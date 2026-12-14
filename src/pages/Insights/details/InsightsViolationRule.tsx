@@ -47,7 +47,7 @@ function InsightsViolationRule({policyIDs, violation, style}: InsightsViolationR
             // A setting belongs to one workspace, so it can only be named when the dashboard reports on exactly one
             const eligiblePolicyIDs = getEligiblePolicyIDs(CONST.INSIGHTS.DASHBOARD.COMPLIANCE, getPoliciesInScope(policies, policyIDs), login);
             const policy = eligiblePolicyIDs.length === 1 ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${eligiblePolicyIDs.at(0)}`] : undefined;
-            return !isArchivedOrPendingDeletePolicy(policy) && isPolicyAdmin(policy) ? policy?.id : undefined;
+            return !isArchivedOrPendingDeletePolicy(policy) && isPolicyAdmin(policy, login) ? policy?.id : undefined;
         },
     });
     const [categoryRules] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${adminPolicyID}`, {
