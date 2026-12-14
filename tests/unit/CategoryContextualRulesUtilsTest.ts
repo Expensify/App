@@ -75,16 +75,16 @@ describe('getCategoryContextualRules', () => {
             isOffline: false,
         });
 
-        // Then both are listed, and the field requirement row carries the rule it opens rather than the category name
+        // Then both are listed, and the field requirement row opens the category's settings
         expect(rules).toHaveLength(2);
         expect(rules.at(0)?.summary).toContain('flag for review');
         expect(rules.at(0)?.summary).toContain('200');
         expect(rules.at(0)?.dynamicRoutePath).toBe(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_RULES_FLAG_FOR_REVIEW_EDIT.path);
         expect(rules.at(1)?.summary).toContain('Require description');
-        expect(rules.at(1)?.dynamicRoutePath).toBe(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_RULES_REQUIRE_FIELDS_EDIT.getRoute('requireFieldsRule'));
+        expect(rules.at(1)?.dynamicRoutePath).toBe(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_RULES_REQUIRE_FIELDS_EDIT.path);
     });
 
-    it('lists a row per field requirement rule, each opening its own rule', () => {
+    it("collapses a category's field requirement rules into one row", () => {
         // Given two field requirement rules on the same category, which is how the engine stores two requirements
         const twoRules: OnyxCollection<Rule> = {
             ...requireFieldsRules,
@@ -109,9 +109,11 @@ describe('getCategoryContextualRules', () => {
             isOffline: false,
         });
 
-        // Then both are listed separately rather than collapsed into one row for the category
-        expect(rules).toHaveLength(2);
-        expect(rules.map((rule) => rule.dynamicRoutePath)).toEqual(['rules/require-fields/requireFieldsRule', 'rules/require-fields/requireFieldsRule2']);
+        // Then the category reads as one setting, with both requirements in its summary
+        expect(rules).toHaveLength(1);
+        expect(rules.at(0)?.dynamicRoutePath).toBe(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_RULES_REQUIRE_FIELDS_EDIT.path);
+        expect(rules.at(0)?.summary).toContain('Require description');
+        expect(rules.at(0)?.summary).toContain('Require attendees');
     });
 
     it('does not list a field requirement rule belonging to another category', () => {
@@ -517,7 +519,7 @@ describe('getCategoryContextualRules', () => {
             };
             const params = {
                 policy: policyWithTaxRule,
-                policyRules: deletingRequireFieldsRules,
+                policyRules: deletingRules,
                 category,
                 categoryName: 'Travel',
                 translate: translateLocal,

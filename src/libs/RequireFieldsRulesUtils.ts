@@ -9,10 +9,10 @@ import ROUTES from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
 import type {RequireFieldsRuleForm, RequireFieldsRuleSettingFieldKey} from '@src/types/form/RequireFieldsRuleForm';
 import INPUT_IDS from '@src/types/form/RequireFieldsRuleForm';
-import type {Policy, PolicyCategory} from '@src/types/onyx';
+import type {Policy, PolicyCategories, PolicyCategory} from '@src/types/onyx';
 import type {GeneratedRuleValues} from '@src/types/onyx/GeneratedRule';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
-import type {RequireFieldActionField, RequireFieldRule} from '@src/types/onyx/RequireFieldRules';
+import type {RequireFieldActionField} from '@src/types/onyx/RequireFieldRules';
 import type Rule from '@src/types/onyx/Rule';
 import type DeepValueOf from '@src/types/utils/DeepValueOf';
 
@@ -21,6 +21,7 @@ import type {ValueOf} from 'type-fest';
 
 import type {OnboardingTaskCompletionOnyxData} from './actions/Task';
 import type {RequireFieldsPendingFieldKey} from './PolicyRulesUtils';
+import type {RequireFieldRuleWithID} from './RequireFieldRuleUtils';
 
 import {
     removePolicyCategoryItemizedReceiptsRequired,
@@ -44,7 +45,7 @@ import {
     isItemizedReceiptWaivedForCategory,
     categoryHasAnyRequireFieldsRule,
 } from './PolicyRulesUtils';
-import {getPolicyRequireFieldRules, getRequireFieldRuleActions, getRequireFieldRuleAmountThreshold, getRequireFieldRuleCategories} from './RequireFieldRuleUtils';
+import {getRequireFieldRuleActions, getRequireFieldRuleAmountThreshold, getRequireFieldRuleCategoryGroups} from './RequireFieldRuleUtils';
 
 const REQUIRE_FIELDS_SETTING_FIELD_KEYS = [INPUT_IDS.DESCRIPTION_SETTING, INPUT_IDS.ATTENDEES_SETTING, INPUT_IDS.RECEIPT_SETTING, INPUT_IDS.ITEMIZED_RECEIPT_SETTING] as const;
 
@@ -406,71 +407,99 @@ function getRequireFieldsWaiveDescription(translate: LocaleContextProps['transla
     }
 }
 
-/** The requirements a rule spells out, one description per field it names. */
-function getRequireFieldsRuleDescriptionsForRule(
-    rule: Rule & RequireFieldRule,
+/** The order a category's requirements read in, so a row stays the same however the collection hands its rules back. */
+const REQUIRE_FIELD_DESCRIPTION_ORDER: RequireFieldActionField[] = [
+    CONST.RULES.REQUIRE_FIELD.FIELD.COMMENT,
+    CONST.RULES.REQUIRE_FIELD.FIELD.RECEIPT,
+    CONST.RULES.REQUIRE_FIELD.FIELD.ITEMIZED_RECEIPT,
+    CONST.RULES.REQUIRE_FIELD.FIELD.ATTENDEES,
+];
+
+/** The requirements a category's rules spell out, one description per field they name. */
+function getRequireFieldsRuleDescriptionsForRules(
+    rules: RequireFieldRuleWithID[],
     translate: LocaleContextProps['translate'],
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
     policyCurrency: string,
 ): string[] {
-    // No amount comparison means the requirement applies from the first cent, which the descriptions spell as 0.
-    const amountThreshold = getRequireFieldRuleAmountThreshold(rule) ?? 0;
+    return rules
+        .flatMap(({rule}) => getRequireFieldRuleActions(rule).map((action) => ({action, rule})))
+        .sort((first, second) => REQUIRE_FIELD_DESCRIPTION_ORDER.indexOf(first.action.field) - REQUIRE_FIELD_DESCRIPTION_ORDER.indexOf(second.action.field))
+        .flatMap(({action, rule}) => {
+            if (action.value === false) {
+                const waiveDescription = getRequireFieldsWaiveDescription(translate, action.field);
+                return waiveDescription ? [waiveDescription] : [];
+            }
 
-    return getRequireFieldRuleActions(rule).flatMap(({field, value}) => {
-        if (value === false) {
-            const waiveDescription = getRequireFieldsWaiveDescription(translate, field);
-            return waiveDescription ? [waiveDescription] : [];
-        }
+            // No amount comparison means the requirement applies from the first cent, which the descriptions spell as 0.
+            const amountThreshold = getRequireFieldRuleAmountThreshold(rule) ?? 0;
 
-        return [getRequireFieldsRuleDescription(translate, RULE_TYPE_BY_REQUIRE_FIELD[field], amountThreshold, convertToDisplayString, policyCurrency)];
-    });
+            return [getRequireFieldsRuleDescription(translate, RULE_TYPE_BY_REQUIRE_FIELD[action.field], amountThreshold, convertToDisplayString, policyCurrency)];
+        });
+}
+
+/**
+ * The pending state a category's row shows.
+ *
+ * A delete only counts once every rule behind the row is going, since one requirement leaving still leaves the row
+ * with the rest of them.
+ */
+function getRequireFieldsRulesPendingAction(rules: RequireFieldRuleWithID[]): PendingAction | undefined {
+    const pendingActions = rules.map(({rule}) => rule.pendingAction);
+
+    if (pendingActions.length > 0 && pendingActions.every((pendingAction) => pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)) {
+        return CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+    }
+
+    return pendingActions.find((pendingAction) => !!pendingAction && pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
 }
 
 function createRequireFieldsTableItem({
     policyID,
-    ruleID,
-    rule,
+    categoryName,
+    rules,
     translate,
     convertToDisplayString,
     policyCurrency,
     onNavigate,
 }: {
     policyID: string;
-    ruleID: string;
-    rule: Rule & RequireFieldRule;
+    categoryName: string;
+    rules: RequireFieldRuleWithID[];
     translate: LocaleContextProps['translate'];
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
     policyCurrency: string;
     onNavigate: (route: Route) => void;
 }): RequireFieldsTableItem {
-    const categoryNames = getRequireFieldRuleCategories(rule);
-    const decodedCategoryNames = categoryNames.map(getDecodedCategoryName);
+    const decodedCategoryName = getDecodedCategoryName(categoryName);
     const typeLabel = translate('workspace.rules.requireFieldsTable.typeLabel');
+    const conditionText = translate('workspace.rules.requireFieldsTable.conditionCategoryIs', decodedCategoryName);
 
-    // A rule that names no category applies to every expense on the workspace, so it has no condition to show.
-    const conditionText = decodedCategoryNames.length > 0 ? translate('workspace.rules.requireFieldsTable.conditionCategoryIs', decodedCategoryNames.join(', ')) : '';
+    const pendingAction = getRequireFieldsRulesPendingAction(rules);
+    const isPendingDelete = pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
 
-    const ruleDescriptions = getRequireFieldsRuleDescriptionsForRule(rule, translate, convertToDisplayString, policyCurrency);
+    const ruleDescriptions = getRequireFieldsRuleDescriptionsForRules(rules, translate, convertToDisplayString, policyCurrency);
     const ruleDescription = formatRequireFieldsRuleDescriptions(ruleDescriptions);
 
     return {
-        keyForList: ruleID,
-        ruleID,
-        categoryName: categoryNames.at(0) ?? '',
+        keyForList: categoryName,
+        ruleID: categoryName,
+        categoryName,
         typeLabel,
         conditionText,
         ruleDescription,
         // The Type column reads "Require" now, but the rules are still called field requirements everywhere else, so
         // the old name stays searchable rather than making admins learn the column's shorthand to find a row.
-        searchTokens: [...decodedCategoryNames, ruleDescription, typeLabel, translate('workspace.rules.requireFieldsRule.title'), ...ruleDescriptions],
-        pendingAction: rule.pendingAction,
-        disabled: rule.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
-        action: () => onNavigate(ROUTES.RULES_REQUIRE_FIELDS_RULE_EDIT.getRoute(policyID, ruleID)),
+        searchTokens: [decodedCategoryName, ruleDescription, typeLabel, translate('workspace.rules.requireFieldsRule.title'), ...ruleDescriptions],
+        pendingAction,
+        disabled: isPendingDelete,
+        action: () => onNavigate(ROUTES.RULES_REQUIRE_FIELDS_RULE_EDIT.getRoute(policyID, categoryName)),
     };
 }
 
 function getRequireFieldsTableData({
     policy,
+    policyCategories,
     rules,
     translate,
     convertToDisplayString,
@@ -479,6 +508,7 @@ function getRequireFieldsTableData({
     onNavigate,
 }: {
     policy: Policy | undefined;
+    policyCategories: PolicyCategories | undefined;
     rules: OnyxCollection<Rule> | undefined;
     translate: LocaleContextProps['translate'];
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
@@ -486,39 +516,48 @@ function getRequireFieldsTableData({
     isOffline: boolean;
     onNavigate: (route: Route) => void;
 }): RequireFieldsTableItem[] {
-    if (!policy?.id) {
+    if (!policy?.id || !policyCategories) {
         return [];
     }
 
     const policyID = policy.id;
     const policyCurrency = policy.outputCurrency ?? CONST.CURRENCY.USD;
 
-    return getPolicyRequireFieldRules(rules, policyID)
-        .filter(({rule}) => isOffline || rule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
-        .map(({ruleID, rule}) =>
-            createRequireFieldsTableItem({
-                policyID,
-                ruleID,
-                rule,
-                translate,
-                convertToDisplayString,
-                policyCurrency,
-                onNavigate,
-            }),
-        )
-        .filter((item) => !!item.ruleDescription)
-        .sort((first, second) => localeCompare(first.conditionText, second.conditionText));
+    return (
+        getRequireFieldRuleCategoryGroups(rules, policyID)
+            // A rule naming no category, or one naming a category that is gone or turned off, has no row to sit in
+            // while the per-category commands are what writes these settings back.
+            .filter(({categoryName}) => !!policyCategories[categoryName]?.enabled)
+            .map(({categoryName, rules: categoryRules}) => ({
+                categoryName,
+                rules: isOffline ? categoryRules : categoryRules.filter(({rule}) => rule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE),
+            }))
+            .filter(({rules: categoryRules}) => categoryRules.length > 0)
+            .map(({categoryName, rules: categoryRules}) =>
+                createRequireFieldsTableItem({
+                    policyID,
+                    categoryName,
+                    rules: categoryRules,
+                    translate,
+                    convertToDisplayString,
+                    policyCurrency,
+                    onNavigate,
+                }),
+            )
+            .filter((item) => !!item.ruleDescription)
+            .sort((first, second) => localeCompare(first.conditionText, second.conditionText))
+    );
 }
 
 type RequireFieldsRuleBackToRouteParams = {
     policyID: string;
     isEditing: boolean;
-    ruleID?: string;
+    categoryName?: string;
 };
 
-function getRequireFieldsRuleBackToRoute({policyID, isEditing, ruleID}: RequireFieldsRuleBackToRouteParams): Route {
-    if (isEditing && ruleID) {
-        return ROUTES.RULES_REQUIRE_FIELDS_RULE_EDIT.getRoute(policyID, ruleID);
+function getRequireFieldsRuleBackToRoute({policyID, isEditing, categoryName}: RequireFieldsRuleBackToRouteParams): Route {
+    if (isEditing && categoryName) {
+        return ROUTES.RULES_REQUIRE_FIELDS_RULE_EDIT.getRoute(policyID, categoryName);
     }
 
     // Create from Rules tab must stay on /new without ?categoryName=, otherwise goBack remounts
@@ -652,7 +691,8 @@ export {
     getRequireFieldsFormFromCategory,
     getRequireFieldsPendingActionForCategory,
     getRequireFieldsRuleBackToRoute,
-    getRequireFieldsRuleDescriptionsForRule,
+    getRequireFieldsRuleDescriptionsForRules,
+    getRequireFieldsRulesPendingAction,
     getRequireFieldsRuleValidationError,
     getRequireFieldsTableData,
     hasRequireFieldsRuleChanges,

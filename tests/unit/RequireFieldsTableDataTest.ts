@@ -7,7 +7,7 @@ import {toIndexMap} from '@libs/RuleUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Rule} from '@src/types/onyx';
+import type {Policy, PolicyCategories, Rule} from '@src/types/onyx';
 import type {RequireFieldRule} from '@src/types/onyx/RequireFieldRules';
 import type {RuleFilterNode} from '@src/types/onyx/RuleFilters';
 
@@ -26,6 +26,12 @@ const policy: Policy = {
     role: CONST.POLICY.ROLE.ADMIN,
     type: CONST.POLICY.TYPE.CORPORATE,
     owner: '',
+};
+
+/** The rows only cover categories the workspace still has turned on, so every rule under test needs one. */
+const policyCategories: PolicyCategories = {
+    Car: {name: 'Car', enabled: true},
+    Meals: {name: 'Meals', enabled: true},
 };
 
 /** Stands in for the real translate, returning the key so assertions name the string the row shows. */
@@ -48,6 +54,7 @@ function buildRule(field: RequireFieldRule['actions'][string]['field'], category
 function buildTableData(rules: Record<string, Rule>, isOffline = false) {
     return getRequireFieldsTableData({
         policy,
+        policyCategories,
         rules,
         translate,
         convertToDisplayString,
@@ -58,7 +65,7 @@ function buildTableData(rules: Record<string, Rule>, isOffline = false) {
 }
 
 describe('getRequireFieldsTableData', () => {
-    it('gives each rule its own row, keyed by ruleID', () => {
+    it("collapses a category's rules into one row keyed by category", () => {
         // Given two rules on the same category, which is how the engine stores two requirements for it
         const rules = {
             [`${ONYXKEYS.COLLECTION.RULE}rule1`]: buildRule(FIELD.COMMENT, 'Car'),
@@ -68,10 +75,48 @@ describe('getRequireFieldsTableData', () => {
         // When the table data is built
         const tableData = buildTableData(rules);
 
-        // Then both rules are listed separately rather than collapsed into one row per category
-        expect(tableData).toHaveLength(2);
-        expect(tableData.map((item) => item.ruleID).sort()).toEqual(['rule1', 'rule2']);
-        expect(tableData.map((item) => item.keyForList).sort()).toEqual(['rule1', 'rule2']);
+        // Then the category reads as one setting, and the row carries the key the write path needs
+        expect(tableData).toHaveLength(1);
+        expect(tableData.at(0)?.keyForList).toBe('Car');
+        expect(tableData.at(0)?.ruleDescription).toContain('requireDescription');
+        expect(tableData.at(0)?.ruleDescription).toContain('requireAttendees');
+    });
+
+    it('gives each category its own row', () => {
+        // Given one rule on each of two categories
+        const rules = {
+            [`${ONYXKEYS.COLLECTION.RULE}rule1`]: buildRule(FIELD.COMMENT, 'Car'),
+            [`${ONYXKEYS.COLLECTION.RULE}rule2`]: buildRule(FIELD.COMMENT, 'Meals'),
+        };
+
+        // When the table data is built
+        const tableData = buildTableData(rules);
+
+        // Then grouping keeps them apart rather than merging unrelated categories
+        expect(tableData.map((item) => item.keyForList)).toEqual(['Car', 'Meals']);
+    });
+
+    it("orders a row's requirements by field rather than by rule", () => {
+        // Given an attendees rule stored ahead of a description rule on the same category
+        const rules = {
+            [`${ONYXKEYS.COLLECTION.RULE}rule1`]: buildRule(FIELD.ATTENDEES, 'Car'),
+            [`${ONYXKEYS.COLLECTION.RULE}rule2`]: buildRule(FIELD.COMMENT, 'Car'),
+        };
+
+        // When the table data is built
+        const summary = buildTableData(rules).at(0)?.ruleDescription ?? '';
+
+        // Then the row reads in field order, so collection order cannot reshuffle what an admin sees
+        expect(summary.indexOf('requireDescription')).toBeLessThan(summary.indexOf('requireAttendees'));
+    });
+
+    it('leaves out a rule on a category the workspace has turned off', () => {
+        // Given a rule on a category that is no longer enabled
+        const rules = {[`${ONYXKEYS.COLLECTION.RULE}rule1`]: buildRule(FIELD.COMMENT, 'Disabled')};
+
+        // When the table data is built
+        // Then it contributes no row, since the per-category command has nothing to write back to
+        expect(buildTableData(rules)).toHaveLength(0);
     });
 
     it('describes a receipt rule with the threshold its filters carry', () => {
@@ -169,5 +214,6 @@ describe('getRequireFieldsTableData', () => {
         // Then the row is dropped online, because the delete has reached the server, and kept offline so it stays visible
         expect(buildTableData(rules)).toHaveLength(0);
         expect(buildTableData(rules, true)).toHaveLength(1);
+        expect(buildTableData(rules, true).at(0)?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
     });
 });

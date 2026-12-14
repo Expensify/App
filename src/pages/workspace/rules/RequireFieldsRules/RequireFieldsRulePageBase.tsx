@@ -69,7 +69,6 @@ function getDefinedSettingFieldKeys(values: Partial<RequireFieldsRuleForm> | und
 type RequireFieldsRulePageBaseProps = {
     policyID: string;
     /** The rule being edited. Absent while creating, and on the category-scoped edit flow. */
-    ruleID?: string;
     categoryName?: string;
     /** Pre-scopes the category when creating a rule (e.g. from the category details RHP). */
     initialCategoryName?: string;
@@ -78,7 +77,7 @@ type RequireFieldsRulePageBaseProps = {
     testID: string;
 };
 
-function RequireFieldsRulePageBase({policyID, ruleID, categoryName, initialCategoryName, isCategoryLocked: isCategoryLockedProp, testID}: RequireFieldsRulePageBaseProps) {
+function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName, isCategoryLocked: isCategoryLockedProp, testID}: RequireFieldsRulePageBaseProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const {translate} = useLocalize();
     const styles = useThemeStyles();
@@ -421,7 +420,9 @@ function RequireFieldsRulePageBase({policyID, ruleID, categoryName, initialCateg
                     </View>
                     <MenuItem.Root
                         onPress={
-                            canEditCategory ? callIfAuthenticated(() => Navigation.navigate(getRequireFieldsRuleCategoryRoute(policyID, isEditing ? ruleID : undefined)), session) : undefined
+                            canEditCategory
+                                ? callIfAuthenticated(() => Navigation.navigate(getRequireFieldsRuleCategoryRoute(policyID, isEditing ? categoryName : undefined)), session)
+                                : undefined
                         }
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.REQUIRE_FIELDS_RULE_CATEGORY}
                     >

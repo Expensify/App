@@ -1,4 +1,5 @@
 import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
+import Table from '@components/Table';
 import type {TableEmptyStateProps} from '@components/Table/TableEmptyStates/TableEmptyState';
 import WorkspaceRequireFieldsTable from '@components/Tables/WorkspaceRequireFieldsTable';
 
@@ -8,6 +9,7 @@ import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
+import usePolicyData from '@hooks/usePolicyData';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -42,11 +44,15 @@ function RulesRequireFieldsTab({policyID, canWriteRules, selectedKeys, onSelecti
     const illustrations = useMemoizedLazyIllustrations(['SortingMachine']);
     const policy = usePolicy(policyID);
     const StyleUtils = useStyleUtils();
+    const policyData = usePolicyData(policyID);
     const {convertToDisplayString} = useCurrencyListActions();
+    const [policyCategoriesOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const arePolicyCategoriesLoading = !!policy?.areCategoriesEnabled && policyCategoriesOnyx === undefined;
 
     const requireFieldsTableData = getRequireFieldsTableData({
         policy,
+        policyCategories: arePolicyCategoriesLoading ? undefined : policyData.categories,
         rules,
         translate,
         convertToDisplayString,
@@ -83,6 +89,10 @@ function RulesRequireFieldsTab({policyID, canWriteRules, selectedKeys, onSelecti
             },
         ],
     };
+
+    if (arePolicyCategoriesLoading) {
+        return <Table.LoadingState />;
+    }
 
     return (
         <WorkspaceRequireFieldsTable

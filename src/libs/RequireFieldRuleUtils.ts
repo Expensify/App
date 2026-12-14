@@ -27,6 +27,14 @@ type RequireFieldRuleWithID = {
     rule: Rule & RequireFieldRule;
 };
 
+type RequireFieldRuleCategoryGroup = {
+    /** The category the rules apply to, or an empty string for rules that name no category */
+    categoryName: string;
+
+    /** Every field requirement rule that applies to the category */
+    rules: RequireFieldRuleWithID[];
+};
+
 const CONDITION = {
     CATEGORY: CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY,
     AMOUNT: CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT,
@@ -126,4 +134,40 @@ function getCategoryRequireFieldRules(rulesCollection: OnyxCollection<Rule> | un
     return getPolicyRequireFieldRules(rulesCollection, policyID).filter(({rule}) => getRequireFieldRuleCategories(rule).includes(categoryName));
 }
 
-export {getCategoryRequireFieldRules, getPolicyRequireFieldRules, getRequireFieldRuleActions, getRequireFieldRuleAmountThreshold, getRequireFieldRuleCategories, getRequireFieldRuleFields};
+/**
+ * The policy's field requirement rules, grouped by the category they apply to.
+ *
+ * A category holds a rule per requirement, so grouping is what lets one category read as a single setting. A rule
+ * naming several categories belongs to each of them, and one naming none applies to every expense, which groups
+ * under an empty category name.
+ */
+function getRequireFieldRuleCategoryGroups(rulesCollection: OnyxCollection<Rule> | undefined, policyID: string | undefined): RequireFieldRuleCategoryGroup[] {
+    const groups = new Map<string, RequireFieldRuleWithID[]>();
+
+    for (const ruleWithID of getPolicyRequireFieldRules(rulesCollection, policyID)) {
+        const categoryNames = getRequireFieldRuleCategories(ruleWithID.rule);
+
+        for (const categoryName of categoryNames.length > 0 ? categoryNames : ['']) {
+            const existingRules = groups.get(categoryName);
+            if (existingRules) {
+                existingRules.push(ruleWithID);
+            } else {
+                groups.set(categoryName, [ruleWithID]);
+            }
+        }
+    }
+
+    return [...groups].map(([categoryName, rules]) => ({categoryName, rules}));
+}
+
+export {
+    getCategoryRequireFieldRules,
+    getPolicyRequireFieldRules,
+    getRequireFieldRuleActions,
+    getRequireFieldRuleAmountThreshold,
+    getRequireFieldRuleCategories,
+    getRequireFieldRuleCategoryGroups,
+    getRequireFieldRuleFields,
+};
+
+export type {RequireFieldRuleCategoryGroup, RequireFieldRuleWithID};

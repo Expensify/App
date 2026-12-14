@@ -23,7 +23,6 @@ import {deleteRule} from '@libs/actions/Policy/Rules';
 import {deleteFlagForReviewRule, getFlagForReviewTableData} from '@libs/FlagForReviewRulesUtils';
 import {getExpenseDefaultsTableData, isMerchantTypeRuleKey} from '@libs/MerchantTypeRulesUtils';
 import Navigation from '@libs/Navigation/Navigation';
-import {getPolicyRequireFieldRules, getRequireFieldRuleCategories} from '@libs/RequireFieldRuleUtils';
 import {deleteRequireFieldsRule, getRequireFieldsTableData} from '@libs/RequireFieldsRulesUtils';
 
 import CONST from '@src/CONST';
@@ -166,6 +165,7 @@ function useRulesTableBulkActions({policyID, activeTab, selectedRuleKeysByTab, c
 
     const requireFieldsTableData = getRequireFieldsTableData({
         policy,
+        policyCategories: arePolicyCategoriesLoading ? undefined : policyData.categories,
         rules,
         translate,
         convertToDisplayString,
@@ -235,14 +235,8 @@ function useRulesTableBulkActions({policyID, activeTab, selectedRuleKeysByTab, c
         if (activeTab === RULES_TAB.REQUIRE_FIELDS) {
             // Drained to {} after the first write so this bulk delete's optimistic task tick fires exactly once.
             let remainingTaskData = getReviewWorkspaceSettingsTaskCompletion();
-            // Rows are keyed by ruleID, while the write path still goes through the per-category commands.
-            const categoryNamesByRuleID = new Map(getPolicyRequireFieldRules(rules, policyID).map(({ruleID, rule}) => [ruleID, getRequireFieldRuleCategories(rule).at(0)]));
-            for (const ruleID of filteredSelectedRequireFieldsRuleKeys) {
-                const categoryName = categoryNamesByRuleID.get(ruleID);
-                if (!categoryName) {
-                    continue;
-                }
-                deleteRequireFieldsRule(policyData, categoryName, isVendorMatchingBetaEnabled, remainingTaskData);
+            for (const ruleKey of filteredSelectedRequireFieldsRuleKeys) {
+                deleteRequireFieldsRule(policyData, ruleKey, isVendorMatchingBetaEnabled, remainingTaskData);
                 remainingTaskData = {};
             }
             clearTableSelection();
