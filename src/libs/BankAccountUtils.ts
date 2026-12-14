@@ -448,6 +448,11 @@ function isWiseOnboardingMoreInfoNeeded(bankAccount: OnyxEntry<Pick<OnyxTypes.Ba
     return bankAccount?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && isWiseOnboardingStatusWaitingOnAdmin(getDisplayedWiseOnboardingStatus(bankAccount));
 }
 
+/** Whether Wise waits on the admin to authorize it to debit the bank account, rather than for more info on the business */
+function isWiseDirectDebitRequired(bankAccount: OnyxEntry<Pick<OnyxTypes.BankAccount, 'accountData' | 'pendingFields'>>): boolean {
+    return getDisplayedWiseOnboardingStatus(bankAccount) === CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED;
+}
+
 /** Whether the account pays cross-border reports through Wise, or will once its Wise onboarding finishes */
 function isWiseEnabledOrOnboarding(bankAccount: OnyxEntry<OnyxTypes.BankAccount>): boolean {
     const additionalData = bankAccount?.accountData?.additionalData;
@@ -636,6 +641,7 @@ export {
     isWiseOnboardingAwaitingDecision,
     isWiseOnboardingMoreInfoNeeded,
     isWiseOnboardingStatusWaitingOnAdmin,
+    isWiseDirectDebitRequired,
     getDisplayedWiseOnboardingStatus,
     isWiseEnabledOrOnboarding,
     getDefaultCompanyWebsite,

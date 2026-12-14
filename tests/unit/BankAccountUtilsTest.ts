@@ -25,6 +25,7 @@ import {
     isUserDOBVerificationRequired,
     getDisplayedWiseOnboardingStatus,
     isWiseOnboardingAwaitingDecision,
+    isWiseDirectDebitRequired,
     isWiseOnboardingMoreInfoNeeded,
     isWiseEnabledOrOnboarding,
     PERSONAL_INFO_STEP,
@@ -1562,6 +1563,18 @@ describe('BankAccountUtils', () => {
             // When the app reads the status to show
             // Then it is the server's, since only a status waiting on the admin can be one the redirect left behind
             expect(getDisplayedWiseOnboardingStatus(bankAccount)).toBe(CONST.WISE.ONBOARDING_STATUS.APPROVED);
+        });
+
+        it.each([
+            [CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED, true],
+            [CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, false],
+        ])('tells whether the onboarding status %s waits for the direct-debit authorization', (status, isDirectDebitRequired) => {
+            // Given an account whose Wise onboarding waits on the admin
+            const bankAccount = createBankAccount(status);
+
+            // When the Wallet row and the Home task pick their copy
+            // Then only the direct-debit status asks for the authorization, since the other one waits for more info on the business
+            expect(isWiseDirectDebitRequired(bankAccount)).toBe(isDirectDebitRequired);
         });
 
         it('returns false when the account is pending deletion', () => {
