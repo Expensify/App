@@ -1745,6 +1745,10 @@ const translations: TranslationDeepObject<typeof en> = {
         movedTransactionToAnotherReport: 'a déplacé cette dépense vers un autre rapport',
         movedTransactionFrom: (reportUrl: string, reportName: string) => `a déplacé cette dépense depuis <a href="${reportUrl}">${reportName}</a>`,
         movedTransactionFromAnotherReport: 'a déplacé cette dépense depuis un autre rapport',
+        mergedReports: ({reportNames}: {reportNames: string}) => ({
+            one: `a fusionné ${reportNames} dans ce rapport`,
+            other: (count: number) => `a fusionné ${count} rapports dans ce rapport : ${reportNames}`,
+        }),
         unreportedTransaction: (reportUrl: string) => `a déplacé cette dépense vers votre <a href="${reportUrl}">espace personnel</a>`,
         movedAction: (shouldHideMovedReportUrl: boolean, movedReportUrl: string, newParentReportUrl: string, toPolicyName: string) => {
             if (shouldHideMovedReportUrl) {
@@ -7659,6 +7663,9 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
                 title: 'Organiser',
                 subtitle: 'Regroupez et analysez les dépenses, enregistrez chaque taxe payée.',
             },
+            configureSection: {
+                title: 'Configurer',
+            },
             distanceRates: {
                 title: 'Taux de distance',
                 subtitle: 'Ajoutez, mettez à jour et appliquez les taux.',
@@ -7933,6 +7940,9 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
                 title: 'Heure',
                 subtitle: 'Définissez un taux horaire facturable pour le suivi du temps.',
                 defaultHourlyRate: 'Taux horaire par défaut',
+            },
+            hr: {
+                subtitle: 'Connectez vos outils RH et synchronisez les approbations des employés.',
             },
             vendors: {
                 title: 'Fournisseurs',
@@ -8424,6 +8434,7 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                 willBeReadyToUse: 'Cette carte sera prête à être utilisée immédiatement.',
                 willBeReadyToShip: 'Cette carte sera prête à être expédiée immédiatement.',
                 cardholder: 'Titulaire de la carte',
+                cardholderContact: 'Coordonnées du titulaire de la carte',
                 cardType: 'Type de carte',
                 limit: 'Limite',
                 limitType: 'Type de limite',
@@ -12079,7 +12090,6 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             myReports: 'Mes rapports',
             expenses: 'Dépenses',
             myExpenses: 'Mes dépenses',
-            allExpenses: 'Toutes les dépenses',
             submit: 'Brouillons',
             approve: 'Nécessite une approbation',
             pay: 'Prêt à payer',

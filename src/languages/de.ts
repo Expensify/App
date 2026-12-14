@@ -1739,6 +1739,10 @@ const translations: TranslationDeepObject<typeof en> = {
         movedTransactionToAnotherReport: 'hat diese Ausgabe in einen anderen Bericht verschoben',
         movedTransactionFrom: (reportUrl: string, reportName: string) => `hat diese Ausgabe von <a href="${reportUrl}">${reportName}</a> verschoben`,
         movedTransactionFromAnotherReport: 'diese Ausgabe aus einem anderen Bericht verschoben',
+        mergedReports: ({reportNames}: {reportNames: string}) => ({
+            one: `${reportNames} mit diesem Bericht zusammengeführt`,
+            other: (count: number) => `${count} Berichte mit diesem Bericht zusammengeführt: ${reportNames}`,
+        }),
         unreportedTransaction: (reportUrl: string) => `hat diese Ausgabe in deinen <a href="${reportUrl}">persönlichen Bereich</a> verschoben`,
         movedAction: (shouldHideMovedReportUrl: boolean, movedReportUrl: string, newParentReportUrl: string, toPolicyName: string) => {
             if (shouldHideMovedReportUrl) {
@@ -7651,6 +7655,9 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
                 title: 'Organisieren',
                 subtitle: 'Ausgaben gruppieren und analysieren, jede gezahlte Steuer erfassen.',
             },
+            configureSection: {
+                title: 'Konfigurieren',
+            },
             distanceRates: {
                 title: 'Kilometersätze',
                 subtitle: 'Sätze Tarife fest, aktualisiere sie und setze sie durch.',
@@ -7914,6 +7921,9 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
                 title: 'Zeit',
                 subtitle: 'Legen Sie einen abrechnungsfähigen Stundensatz für die Zeiterfassung fest.',
                 defaultHourlyRate: 'Standardstundensatz',
+            },
+            hr: {
+                subtitle: 'Verbinden Sie HR-Tools und halten Sie Mitarbeitergenehmigungen synchron.',
             },
             vendors: {
                 title: 'Lieferanten',
@@ -8406,6 +8416,7 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                 willBeReadyToUse: 'Diese Karte ist sofort einsatzbereit.',
                 willBeReadyToShip: 'Diese Karte ist sofort versandbereit.',
                 cardholder: 'Karteninhaber',
+                cardholderContact: 'Kontaktdaten des Karteninhabers',
                 cardType: 'Kartentyp',
                 limit: 'Limit',
                 limitType: 'Limittyp',
@@ -12052,7 +12063,6 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             myReports: 'Meine Berichte',
             expenses: 'Ausgaben',
             myExpenses: 'Meine Ausgaben',
-            allExpenses: 'Alle Ausgaben',
             submit: 'Entwürfe',
             approve: 'Genehmigung erforderlich',
             pay: 'Zahlungsbereit',

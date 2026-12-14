@@ -1735,6 +1735,10 @@ const translations: TranslationDeepObject<typeof en> = {
         movedTransactionToAnotherReport: 'ha spostato questa spesa in un altro report',
         movedTransactionFrom: (reportUrl: string, reportName: string) => `ha spostato questa spesa da <a href="${reportUrl}">${reportName}</a>`,
         movedTransactionFromAnotherReport: 'ha spostato questa nota spese da un altro report',
+        mergedReports: ({reportNames}: {reportNames: string}) => ({
+            one: `ha unito ${reportNames} a questo report`,
+            other: (count: number) => `ha unito ${count} report a questo report: ${reportNames}`,
+        }),
         unreportedTransaction: (reportUrl: string) => `ha spostato questa spesa nel tuo <a href="${reportUrl}">spazio personale</a>`,
         movedAction: (shouldHideMovedReportUrl: boolean, movedReportUrl: string, newParentReportUrl: string, toPolicyName: string) => {
             if (shouldHideMovedReportUrl) {
@@ -7589,6 +7593,9 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
                 title: 'Organizza',
                 subtitle: 'Raggruppa e analizza le spese, registra ogni imposta pagata.',
             },
+            configureSection: {
+                title: 'Configura',
+            },
             distanceRates: {
                 title: 'Tariffe chilometriche',
                 subtitle: 'Aggiungi, aggiorna e applica le tariffe.',
@@ -7861,6 +7868,9 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
                 title: 'Ora',
                 subtitle: 'Imposta una tariffa oraria fatturabile per il rilevamento del tempo.',
                 defaultHourlyRate: 'Tariffa oraria predefinita',
+            },
+            hr: {
+                subtitle: 'Collega gli strumenti HR e mantieni sincronizzate le approvazioni dei dipendenti.',
             },
             vendors: {
                 title: 'Fornitori',
@@ -8347,6 +8357,7 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                 willBeReadyToUse: 'Questa carta sarà pronta all’uso immediatamente.',
                 willBeReadyToShip: 'Questa carta sarà pronta per la spedizione immediatamente.',
                 cardholder: 'Titolare della carta',
+                cardholderContact: 'Contatto del titolare della carta',
                 cardType: 'Tipo di carta',
                 limit: 'Limite',
                 limitType: 'Tipo di limite',
@@ -11990,7 +12001,6 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             myReports: 'I miei report',
             expenses: 'Spese',
             myExpenses: 'Le mie spese',
-            allExpenses: 'Tutte le spese',
             submit: 'Bozze',
             approve: 'Richiede approvazione',
             pay: 'Pronto per pagare',

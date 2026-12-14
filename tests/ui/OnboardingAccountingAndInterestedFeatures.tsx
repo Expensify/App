@@ -20,6 +20,7 @@ import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 import * as useShouldFooterBeInsideListModule from '@hooks/useShouldFooterBeInsideList';
 import * as useThemeModule from '@hooks/useTheme';
 
+import type {OnboardingFeatureMapItem} from '@libs/actions/Welcome/OnboardingFeatures';
 import * as Browser from '@libs/Browser';
 import {isOnboardingAccountingWaitlist} from '@libs/IntegrationWaitlistUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -66,7 +67,7 @@ import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 type MockCompleteOnboardingParams = {
-    featuresMap: Array<{id: string; enabled: boolean}>;
+    featuresMap: OnboardingFeatureMapItem[];
     userReportedIntegration?: string | null;
     userReportedIntegrationName?: string;
     waitlistConnectionName?: string;
@@ -192,6 +193,49 @@ describe('Onboarding interested features and accounting pages', () => {
         expect(mockCompleteOnboardingFlow.mock.calls.at(0)?.at(0)?.userReportedIntegration).toBeUndefined();
         expect(await Onyx.get(ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT)).toBeUndefined();
         expect(await Onyx.get(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION)).toBeUndefined();
+    });
+
+    it('offers HR unselected and completes onboarding with HR off when the user leaves it alone', async () => {
+        // Given a user who reaches the interested features step for the first time
+        renderInterestedFeaturesPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the HR tile is offered without being preselected, because HR is optional
+        const hrCheckbox = screen.getByRole(CONST.ROLE.CHECKBOX, {name: TestHelper.translateLocal('workspace.common.hr')});
+        expect(hrCheckbox).not.toBeChecked();
+
+        // When they turn accounting off so Continue completes onboarding, and continue without touching HR
+        const accountingCheckbox = screen.getByRole(CONST.ROLE.CHECKBOX, {name: TestHelper.translateLocal('workspace.moreFeatures.connections.title')});
+        fireEvent.press(accountingCheckbox);
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('common.continue')));
+
+        // Then onboarding completes with HR sent as off, so the workspace isn't created on Control because of HR
+        await waitFor(() => {
+            expect(mockCompleteOnboardingFlow).toHaveBeenCalledTimes(1);
+        });
+        const featuresMap = mockCompleteOnboardingFlow.mock.calls.at(0)?.at(0)?.featuresMap;
+        expect(featuresMap?.find((feature) => feature.id === CONST.POLICY.MORE_FEATURES.IS_HR_ENABLED)?.enabled).toBe(false);
+    });
+
+    it('completes onboarding with HR on and marked as needing the Control plan when the user selects it', async () => {
+        // Given a user on the interested features step
+        renderInterestedFeaturesPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When they select HR, turn accounting off so Continue completes onboarding, and continue
+        const hrCheckbox = screen.getByRole(CONST.ROLE.CHECKBOX, {name: TestHelper.translateLocal('workspace.common.hr')});
+        fireEvent.press(hrCheckbox);
+        expect(hrCheckbox).toBeChecked();
+        const accountingCheckbox = screen.getByRole(CONST.ROLE.CHECKBOX, {name: TestHelper.translateLocal('workspace.moreFeatures.connections.title')});
+        fireEvent.press(accountingCheckbox);
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('common.continue')));
+
+        // Then HR is sent as on and flagged as needing an update, which is what makes a new workspace Control
+        await waitFor(() => {
+            expect(mockCompleteOnboardingFlow).toHaveBeenCalledTimes(1);
+        });
+        const featuresMap = mockCompleteOnboardingFlow.mock.calls.at(0)?.at(0)?.featuresMap;
+        expect(featuresMap?.find((feature) => feature.id === CONST.POLICY.MORE_FEATURES.IS_HR_ENABLED)).toEqual(expect.objectContaining({enabled: true, requiresUpdate: true}));
     });
 
     it('preserves the submission handler when search changes around the selected integration', async () => {

@@ -1676,6 +1676,10 @@ const translations: TranslationDeepObject<typeof en> = {
         movedTransactionToAnotherReport: '已将此报销移动到另一份报表',
         movedTransactionFrom: (reportUrl: string, reportName: string) => `已将此报销从 <a href="${reportUrl}">${reportName}</a> 中移出`,
         movedTransactionFromAnotherReport: '已将此报销从另一份报表中移出',
+        mergedReports: ({reportNames}: {reportNames: string}) => ({
+            one: `已将 ${reportNames} 合并到此报表`,
+            other: (count: number) => `已将 ${count} 份报表合并到此报表：${reportNames}`,
+        }),
         unreportedTransaction: (reportUrl: string) => `已将此报销移动到你的<a href="${reportUrl}">个人空间</a>`,
         movedAction: (shouldHideMovedReportUrl: boolean, movedReportUrl: string, newParentReportUrl: string, toPolicyName: string) => {
             if (shouldHideMovedReportUrl) {
@@ -7314,6 +7318,9 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 title: '整理',
                 subtitle: '分组并分析支出，记录每一笔已缴税款。',
             },
+            configureSection: {
+                title: '配置',
+            },
             distanceRates: {
                 title: '距离费率',
                 subtitle: '添加、更新并执行费率。',
@@ -7552,6 +7559,9 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 title: '时间',
                 subtitle: '为时间跟踪设置可计费的小时费率。',
                 defaultHourlyRate: '默认时薪',
+            },
+            hr: {
+                subtitle: '连接人力资源工具，并保持员工审批同步。',
             },
             vendors: {
                 title: '供应商',
@@ -8024,6 +8034,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 willBeReadyToUse: '此卡将立即可用。',
                 willBeReadyToShip: '此卡将立即准备发货。',
                 cardholder: '持卡人',
+                cardholderContact: '持卡人联系方式',
                 cardType: '卡类型',
                 limit: '限额',
                 limitType: '限额类型',
@@ -11495,7 +11506,6 @@ ${reportName}`,
             myReports: '我的报告',
             expenses: '报销费用',
             myExpenses: '我的报销费用',
-            allExpenses: '所有报销费用',
             submit: '草稿',
             approve: '待审批',
             pay: '准备付款',
