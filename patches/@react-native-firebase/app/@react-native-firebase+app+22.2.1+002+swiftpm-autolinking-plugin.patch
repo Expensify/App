@@ -1,0 +1,612 @@
+diff --git a/node_modules/@react-native-firebase/app/package.json b/node_modules/@react-native-firebase/app/package.json
+index d68edda..a354b07 100644
+--- a/node_modules/@react-native-firebase/app/package.json
++++ b/node_modules/@react-native-firebase/app/package.json
+@@ -13,6 +13,9 @@
+     "lint:plugin": "eslint plugin/src/*",
+     "prepare": "npm run build && npm run build:plugin"
+   },
++  "swiftpmConfig": {
++    "autolinkingPlugin": "./spm/build/index.js"
++  },
+   "repository": {
+     "type": "git",
+     "url": "https://github.com/invertase/react-native-firebase/tree/main/packages/app"
+@@ -75,6 +78,7 @@
+   "sdkVersions": {
+     "ios": {
+       "firebase": "11.13.0",
++      "firebaseSpmUrl": "https://github.com/firebase/firebase-ios-sdk.git",
+       "iosTarget": "13.0",
+       "macosTarget": "10.15",
+       "tvosTarget": "13.0"
+diff --git a/node_modules/@react-native-firebase/app/spm/build/index.js b/node_modules/@react-native-firebase/app/spm/build/index.js
+new file mode 100644
+index 0000000..b2cde62
+--- /dev/null
++++ b/node_modules/@react-native-firebase/app/spm/build/index.js
+@@ -0,0 +1,82 @@
++"use strict";
++var __importDefault = (this && this.__importDefault) || function (mod) {
++    return (mod && mod.__esModule) ? mod : { "default": mod };
++};
++const fs_1 = __importDefault(require("fs"));
++const path_1 = __importDefault(require("path"));
++const layout_1 = require("./layout");
++const manifest_1 = require("./manifest");
++const packages_1 = require("./packages");
++const scriptPhases_1 = require("./scriptPhases");
++const targets_1 = require("./targets");
++/**
++ * React Native SwiftPM autolinking plugin: builds every autolinked `@react-native-firebase/*`
++ * package with native iOS code into one local SwiftPM package, `ReactNativeFirebase`.
++ */
++function reactNativeFirebaseSpmPlugin(context) {
++    const { appRoot, projectRoot, outputDir, react } = context;
++    if (!react) {
++        throw new Error('@react-native-firebase/app: React Native SwiftPM gave no React package to depend on.');
++    }
++    const firebaseJsonPath = path_1.default.join(projectRoot, 'firebase.json');
++    const packages = (0, packages_1.discoverPackages)(context.autolinking.dependencies ?? {}, readDiscoveryOptions(firebaseJsonPath));
++    const app = packages.find(pkg => pkg.name === packages_1.APP_PACKAGE);
++    if (!app) {
++        throw new Error(`${packages_1.APP_PACKAGE} is not autolinked, so its SwiftPM package cannot be built.`);
++    }
++    const appTargets = (0, targets_1.targetsFor)(app);
++    const targets = packages.flatMap(pkg => (pkg === app ? appTargets : (0, targets_1.targetsFor)(pkg, appTargets)));
++    const packageDir = path_1.default.join(outputDir, manifest_1.PACKAGE_NAME);
++    const appPackageJson = path_1.default.join(app.root, 'package.json');
++    const manifest = (0, manifest_1.renderManifest)({
++        targets,
++        react,
++        reactCodegenPath: path_1.default.join(outputDir, '..', 'ios'),
++        sdk: readIosSdkVersions(appPackageJson),
++        headers: Object.fromEntries(packages.map(pkg => [pkg.module, pkg.headers])),
++    });
++    (0, layout_1.writeLayout)(packageDir, packages, targets, manifest);
++    return {
++        packageDependencies: [{ name: manifest_1.PACKAGE_NAME, path: packageDir }],
++        productDependencies: [{ name: manifest_1.PACKAGE_NAME, package: manifest_1.PACKAGE_NAME }],
++        scriptPhases: packages.flatMap(pkg => (0, scriptPhases_1.scriptPhasesFor)(pkg, appRoot)),
++        watchPaths: [firebaseJsonPath, appPackageJson, ...packages.flatMap(watchPathsFor)],
++    };
++}
++function readDiscoveryOptions(firebaseJsonPath) {
++    const config = fs_1.default.existsSync(firebaseJsonPath) ? readFirebaseJson(firebaseJsonPath) : null;
++    const isSet = (flag) => config?.['react-native']?.[flag] === true;
++    return {
++        analyticsProduct: isSet('analytics_without_ad_id_support')
++            ? 'FirebaseAnalyticsCore'
++            : 'FirebaseAnalytics',
++        analyticsExternalProducts: isSet('analytics_google_app_measurement_on_device_conversion')
++            ? [packages_1.ON_DEVICE_CONVERSION]
++            : [],
++        analyticsFrameworks: isSet('analytics_enable_ad_support') ? ['AdSupport'] : [],
++    };
++}
++function readFirebaseJson(firebaseJsonPath) {
++    const text = fs_1.default.readFileSync(firebaseJsonPath, 'utf8');
++    try {
++        return JSON.parse(text);
++    }
++    catch (error) {
++        const reason = error instanceof Error ? error.message : String(error);
++        throw new Error(`${firebaseJsonPath} is not valid JSON: ${reason}`, { cause: error });
++    }
++}
++function readIosSdkVersions(appPackageJson) {
++    return JSON.parse(fs_1.default.readFileSync(appPackageJson, 'utf8')).sdkVersions.ios;
++}
++function watchPathsFor(pkg) {
++    const iosDir = path_1.default.join(pkg.root, 'ios');
++    return [
++        pkg.podspec,
++        path_1.default.join(pkg.root, 'react-native.config.js'),
++        iosDir,
++        path_1.default.join(iosDir, pkg.sourceFolder),
++        path_1.default.join(iosDir, 'generated', `${pkg.module}TurboModules`),
++    ];
++}
++module.exports = reactNativeFirebaseSpmPlugin;
+diff --git a/node_modules/@react-native-firebase/app/spm/build/layout.js b/node_modules/@react-native-firebase/app/spm/build/layout.js
+new file mode 100644
+index 0000000..8cdc8db
+--- /dev/null
++++ b/node_modules/@react-native-firebase/app/spm/build/layout.js
+@@ -0,0 +1,103 @@
++"use strict";
++var __importDefault = (this && this.__importDefault) || function (mod) {
++    return (mod && mod.__esModule) ? mod : { "default": mod };
++};
++Object.defineProperty(exports, "__esModule", { value: true });
++exports.writeLayout = writeLayout;
++const fs_1 = __importDefault(require("fs"));
++const path_1 = __importDefault(require("path"));
++const targets_1 = require("./targets");
++/**
++ * Lays out `packageDir` so every target path lies inside the package, as SwiftPM requires:
++ *
++ *   src/<Module>              -> the package's `ios/` folder
++ *   headers/<Module>/*.h      -> the module's headers, plus the `<Module>-Swift.h` shim
++ *   Targets/<Target>/root     -> ../../src/<Module>
++ *   Targets/<Target>/headers  -> ../../headers (ObjC targets)
++ *   Targets/<Target>/Public/  module headers, empty unless the target exports a module
++ *
++ * Files are rewritten only when their content changes, so Xcode does not resolve packages again.
++ */
++function writeLayout(packageDir, packages, targets, manifest) {
++    const modules = new Set(packages.map(pkg => pkg.module));
++    pruneChildren(path_1.default.join(packageDir, 'src'), modules);
++    // Not in the upstream plugin. The 22.2.1 sources import `<Firebase/Firebase.h>`, the CocoaPods spelling
++    // of the umbrella header that the firebase-ios-sdk Swift package offers as `<Firebase.h>`. Later
++    // releases guard that import in the sources.
++    pruneChildren(path_1.default.join(packageDir, 'headers'), new Set([...modules, 'Firebase']));
++    writeIfChanged(path_1.default.join(packageDir, 'headers', 'Firebase', 'Firebase.h'), '#import <Firebase.h>\n');
++    pruneChildren(path_1.default.join(packageDir, 'Targets'), new Set(targets.map(target => target.name)));
++    for (const pkg of packages) {
++        const sourceLink = path_1.default.join(packageDir, 'src', pkg.module);
++        ensureSymlink(path_1.default.relative(path_1.default.dirname(sourceLink), path_1.default.join(pkg.root, 'ios')), sourceLink);
++        const headersDir = path_1.default.join(packageDir, 'headers', pkg.module);
++        const swiftShim = pkg.swiftSources.length > 0 ? `${pkg.module}-Swift.h` : undefined;
++        pruneChildren(headersDir, new Set(swiftShim ? [...pkg.headers, swiftShim] : pkg.headers));
++        for (const header of pkg.headers) {
++            ensureSymlink(path_1.default.join('..', '..', 'src', pkg.module, pkg.sourceFolder, header), path_1.default.join(headersDir, header));
++        }
++        if (swiftShim) {
++            // ObjC sources include `<Module/Module-Swift.h>`, which SwiftPM never writes to a search path.
++            writeIfChanged(path_1.default.join(headersDir, swiftShim), `@import ${pkg.module};\n`);
++        }
++    }
++    for (const target of targets) {
++        const targetDir = path_1.default.join(packageDir, 'Targets', target.name);
++        ensureSymlink(path_1.default.join('..', '..', 'src', target.module), path_1.default.join(targetDir, 'root'));
++        if (target.kind === 'swift') {
++            if (target.exportedImport) {
++                writeIfChanged(path_1.default.join(targetDir, (0, targets_1.exportedImportSource)(target.exportedImport)), `@_exported import ${target.exportedImport}\n`);
++            }
++            continue;
++        }
++        ensureSymlink(path_1.default.join('..', '..', 'headers'), path_1.default.join(targetDir, 'headers'));
++        const publicDir = path_1.default.join(targetDir, 'Public');
++        const names = target.moduleHeaders.map(header => path_1.default.basename(header));
++        pruneChildren(publicDir, new Set(names.length > 0 ? [...names, 'module.modulemap'] : []));
++        fs_1.default.mkdirSync(publicDir, { recursive: true });
++        if (names.length > 0) {
++            for (const header of target.moduleHeaders) {
++                ensureSymlink(path_1.default.join('..', header), path_1.default.join(publicDir, path_1.default.basename(header)));
++            }
++            // Explicit `header` entries, not an umbrella directory: clang maps a header to an
++            // umbrella-directory module by its directory, so an `#import "X.h"` found next to the
++            // includer would be parsed again textually and redefine the module's classes.
++            writeIfChanged(path_1.default.join(publicDir, 'module.modulemap'), `module ${target.name} {\n${names.map(name => `  header "${name}"\n`).join('')}  export *\n}\n`);
++        }
++    }
++    writeIfChanged(path_1.default.join(packageDir, 'Package.swift'), manifest);
++}
++// rmSync removes a symlink without following it, so pruning `src/<Module>` keeps the package's ios/.
++function pruneChildren(dir, keep) {
++    if (!fs_1.default.existsSync(dir)) {
++        return;
++    }
++    for (const name of fs_1.default.readdirSync(dir)) {
++        if (!keep.has(name)) {
++            fs_1.default.rmSync(path_1.default.join(dir, name), { recursive: true, force: true });
++        }
++    }
++}
++function ensureSymlink(target, link) {
++    if (readLink(link) === target) {
++        return;
++    }
++    fs_1.default.rmSync(link, { recursive: true, force: true });
++    fs_1.default.mkdirSync(path_1.default.dirname(link), { recursive: true });
++    fs_1.default.symlinkSync(target, link);
++}
++function readLink(link) {
++    try {
++        return fs_1.default.readlinkSync(link);
++    }
++    catch {
++        return undefined;
++    }
++}
++function writeIfChanged(file, content) {
++    if (fs_1.default.existsSync(file) && fs_1.default.readFileSync(file, 'utf8') === content) {
++        return;
++    }
++    fs_1.default.mkdirSync(path_1.default.dirname(file), { recursive: true });
++    fs_1.default.writeFileSync(file, content);
++}
+diff --git a/node_modules/@react-native-firebase/app/spm/build/manifest.js b/node_modules/@react-native-firebase/app/spm/build/manifest.js
+new file mode 100644
+index 0000000..889e411
+--- /dev/null
++++ b/node_modules/@react-native-firebase/app/spm/build/manifest.js
+@@ -0,0 +1,135 @@
++"use strict";
++Object.defineProperty(exports, "__esModule", { value: true });
++exports.PACKAGE_NAME = void 0;
++exports.renderManifest = renderManifest;
++const crypto_1 = require("crypto");
++exports.PACKAGE_NAME = 'ReactNativeFirebase';
++const FIREBASE_PACKAGE = 'firebase-ios-sdk';
++const REACT_CODEGEN_PACKAGE = 'React-GeneratedCode';
++const swift = (value) => JSON.stringify(value);
++const list = (values) => `[${values.map(swift).join(', ')}]`;
++function renderManifest(input) {
++    const body = renderBody(input);
++    const layoutHash = (0, crypto_1.createHash)('sha256')
++        .update(JSON.stringify({ body, headers: input.headers }))
++        .digest('hex')
++        .slice(0, 16);
++    return `// swift-tools-version: 6.0
++// Written by @react-native-firebase/app on every React Native SwiftPM sync. Do not edit.
++// Layout: ${layoutHash}
++${body}`;
++}
++function renderBody({ targets, react, reactCodegenPath, sdk }) {
++    const packages = [
++        reactPackage(react.packageRef),
++        ...(react.products.some(product => product.package === REACT_CODEGEN_PACKAGE)
++            ? [`.package(name: ${swift(REACT_CODEGEN_PACKAGE)}, path: ${swift(reactCodegenPath)})`]
++            : []),
++        `.package(url: ${swift(sdk.firebaseSpmUrl)}, exact: ${swift(sdk.firebase)})`,
++        ...new Set(targets
++            .flatMap(t => t.externalProducts)
++            .map(product => `.package(url: ${swift(product.url)}, from: ${swift(product.from)})`)),
++    ];
++    return `import PackageDescription
++
++let react: [Target.Dependency] = [
++${react.products.map(p => `    .product(name: ${swift(p.name)}, package: ${swift(p.package)}),`).join('\n')}
++]
++
++func firebase(_ products: String...) -> [Target.Dependency] {
++    products.map { .product(name: $0, package: ${swift(FIREBASE_PACKAGE)}) }
++}
++
++func cSettings(_ headerSearchPaths: [String]) -> [CSetting] {
++    headerSearchPaths.map { .headerSearchPath($0) } + [
++        .define("DEBUG", .when(configuration: .debug)),
++        .define("NDEBUG", .when(configuration: .release)),
++    ]
++}
++
++func cxxSettings(_ headerSearchPaths: [String]) -> [CXXSetting] {
++    headerSearchPaths.map { .headerSearchPath($0) } + [
++        .define("DEBUG", .when(configuration: .debug)),
++        .define("NDEBUG", .when(configuration: .release)),
++    ]
++}
++
++func objcTarget(
++    _ name: String,
++    sources: [String],
++    headerSearchPaths: [String],
++    dependencies: [Target.Dependency],
++    frameworks: [String] = []
++) -> Target {
++    .target(
++        name: name,
++        dependencies: dependencies + react,
++        path: "Targets/\\(name)",
++        sources: sources,
++        publicHeadersPath: "Public",
++        cSettings: cSettings(headerSearchPaths),
++        cxxSettings: cxxSettings(headerSearchPaths),
++        linkerSettings: (["UIKit", "Foundation", "CoreGraphics"] + frameworks).map { .linkedFramework($0) }
++    )
++}
++
++func swiftTarget(_ name: String, sources: [String], dependencies: [Target.Dependency]) -> Target {
++    .target(name: name, dependencies: dependencies, path: "Targets/\\(name)", sources: sources)
++}
++
++let package = Package(
++    name: ${swift(exports.PACKAGE_NAME)},
++    platforms: [.iOS(${swift(sdk.iosTarget)}), .macOS(${swift(sdk.macosTarget)}), .tvOS(${swift(sdk.tvosTarget)})],
++    products: [
++        .library(name: ${swift(exports.PACKAGE_NAME)}, targets: ${list(targets.map(t => t.name))}),
++    ],
++    dependencies: [
++${packages.map(declaration => `        ${declaration},`).join('\n')}
++    ],
++    targets: [
++${targets.map(t => (t.kind === 'swift' ? renderSwiftTarget(t) : renderObjcTarget(t))).join('\n')}
++    ],
++    swiftLanguageModes: [.v5],
++    cxxLanguageStandard: .cxx20
++)
++`;
++}
++function reactPackage(ref) {
++    return 'path' in ref
++        ? `.package(name: ${swift(ref.name)}, path: ${swift(ref.path)})`
++        : `.package(url: ${swift(ref.url)}, exact: ${swift(ref.version)})`;
++}
++function renderSwiftTarget(target) {
++    return call('swiftTarget', target.name, [
++        `sources: ${sourceList(target.sources)}`,
++        `dependencies: ${dependencies(target)}`,
++    ]);
++}
++function renderObjcTarget(target) {
++    return call('objcTarget', target.name, [
++        `sources: ${sourceList(target.sources)}`,
++        `headerSearchPaths: ${list(target.headerSearchPaths)}`,
++        `dependencies: ${dependencies(target)}`,
++        ...(target.frameworks.length > 0 ? [`frameworks: ${list(target.frameworks)}`] : []),
++    ]);
++}
++function call(helper, name, args) {
++    return `        ${helper}(
++            ${swift(name)},
++${args.map(arg => `            ${arg}`).join(',\n')}
++        ),`;
++}
++function sourceList(sources) {
++    return `[
++${sources.map(source => `                ${swift(source)},`).join('\n')}
++            ]`;
++}
++function dependencies({ dependencies: targets, firebaseProducts, externalProducts, }) {
++    const external = externalProducts.map(product => `.product(name: ${swift(product.name)}, package: ${swift(product.package)})`);
++    const parts = [
++        ...(targets.length > 0 || firebaseProducts.length === 0 ? [list(targets)] : []),
++        ...(firebaseProducts.length > 0 ? [`firebase(${firebaseProducts.map(swift).join(', ')})`] : []),
++        ...(external.length > 0 ? [`[${external.join(', ')}]`] : []),
++    ];
++    return parts.join(' + ');
++}
+diff --git a/node_modules/@react-native-firebase/app/spm/build/packages.js b/node_modules/@react-native-firebase/app/spm/build/packages.js
+new file mode 100644
+index 0000000..85cc9ae
+--- /dev/null
++++ b/node_modules/@react-native-firebase/app/spm/build/packages.js
+@@ -0,0 +1,114 @@
++"use strict";
++var __importDefault = (this && this.__importDefault) || function (mod) {
++    return (mod && mod.__esModule) ? mod : { "default": mod };
++};
++Object.defineProperty(exports, "__esModule", { value: true });
++exports.ON_DEVICE_CONVERSION = exports.APP_PACKAGE = void 0;
++exports.discoverPackages = discoverPackages;
++const fs_1 = __importDefault(require("fs"));
++const path_1 = __importDefault(require("path"));
++const SCOPE = '@react-native-firebase/';
++exports.APP_PACKAGE = '@react-native-firebase/app';
++const ANALYTICS_PACKAGE = '@react-native-firebase/analytics';
++exports.ON_DEVICE_CONVERSION = {
++    name: 'GoogleAdsOnDeviceConversion',
++    package: 'google-ads-on-device-conversion-ios-sdk',
++    url: 'https://github.com/googleads/google-ads-on-device-conversion-ios-sdk.git',
++    from: '3.6.1',
++};
++// `firebase_dependency(spec, version, spm_products, pods)` (firebase_spm.rb): the third argument
++// lists the firebase-ios-sdk SwiftPM products the package needs.
++const FIREBASE_DEPENDENCY = /firebase_dependency\(\s*s\s*,\s*firebase_sdk_version\s*,\s*\[([^\]]*)\]/;
++const IOS_FRAMEWORKS = /^\s*s\.ios\.frameworks\s*=\s*(.+)$/m;
++/** The autolinked RNFB packages with native iOS code, `@react-native-firebase/app` first. */
++function discoverPackages(dependencies, options) {
++    return Object.entries(dependencies)
++        .filter(([name, { platforms }]) => name.startsWith(SCOPE) && platforms?.ios !== null)
++        .flatMap(([name, { root }]) => {
++        const podspec = findPodspec(root);
++        return podspec && fs_1.default.existsSync(path_1.default.join(root, 'ios'))
++            ? [readPackage(name, root, podspec, options)]
++            : [];
++    })
++        .sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
++}
++const sortKey = (pkg) => (pkg.name === exports.APP_PACKAGE ? '' : pkg.name);
++function findPodspec(root) {
++    const podspec = fs_1.default.readdirSync(root).find(file => file.endsWith('.podspec'));
++    return podspec && path_1.default.join(root, podspec);
++}
++function readPackage(name, root, podspecPath, options) {
++    const iosDir = path_1.default.join(root, 'ios');
++    const sourceFolder = findSourceFolder(name, iosDir);
++    // The podspec name, as with CocoaPods: remote-config keeps its sources in ios/RNFBConfig.
++    const module = path_1.default.basename(podspecPath, '.podspec');
++    const turboModules = path_1.default.join('generated', `${module}TurboModules`);
++    const podspec = stripRubyComments(fs_1.default.readFileSync(podspecPath, 'utf8'));
++    const inSourceFolder = (extensions) => filesIn(path_1.default.join(iosDir, sourceFolder), extensions).map(file => `${sourceFolder}/${file}`);
++    const isAnalytics = name === ANALYTICS_PACKAGE;
++    return {
++        name,
++        root,
++        sourceFolder,
++        module,
++        podspec: podspecPath,
++        swiftSources: inSourceFolder(['.swift']),
++        objcSources: [
++            ...inSourceFolder(['.m', '.mm', '.cpp']),
++            ...filesIn(path_1.default.join(iosDir, turboModules), ['.mm']).map(file => `${turboModules}/${file}`),
++        ],
++        headers: filesIn(path_1.default.join(iosDir, sourceFolder), ['.h']),
++        firebaseProducts: isAnalytics
++            ? [options.analyticsProduct]
++            : podspecFirebaseProducts(name, podspec),
++        externalProducts: isAnalytics ? (options.analyticsExternalProducts ?? []) : [],
++        frameworks: [
++            ...quoted(IOS_FRAMEWORKS.exec(podspec)?.[1] ?? ''),
++            ...(isAnalytics ? (options.analyticsFrameworks ?? []) : []),
++        ],
++    };
++}
++function findSourceFolder(name, iosDir) {
++    const candidates = fs_1.default
++        .readdirSync(iosDir, { withFileTypes: true })
++        .filter(entry => entry.isDirectory())
++        .map(entry => entry.name)
++        .filter(folder => folder.startsWith('RNFB') &&
++        !folder.endsWith('UnitTests') &&
++        !folder.endsWith('.xcodeproj'))
++        // A folder with its own Package.swift is a separate SwiftPM package (app's RNFBFirebase probe).
++        .filter(folder => !fs_1.default.existsSync(path_1.default.join(iosDir, folder, 'Package.swift')));
++    if (candidates.length !== 1) {
++        throw new Error(`${name}: expected one source folder in ${iosDir}, found ${candidates.join(', ') || 'none'}.`);
++    }
++    return candidates[0];
++}
++function podspecFirebaseProducts(name, podspec) {
++    const match = FIREBASE_DEPENDENCY.exec(podspec);
++    if (!match) {
++        // Not in the upstream plugin. The 22.2.1 podspec names a pod (`s.dependency 'Firebase/CoreOnly'`)
++        // and no SwiftPM products; `firebase_dependency` was added to the podspecs in a later release.
++        if (/s\.dependency\s+['"]Firebase\/CoreOnly['"]/.test(podspec)) {
++            return ['FirebaseCore'];
++        }
++        throw new Error(`${name}: the podspec declares no firebase_dependency SwiftPM products.`);
++    }
++    return quoted(match[1]);
++}
++// A `#` inside a quoted literal, such as `"v#{s.version}"`, starts no comment.
++function stripRubyComments(source) {
++    return source.replace(/('(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*")|#.*$/gm, (_, literal) => literal ?? '');
++}
++function filesIn(dir, extensions) {
++    if (!fs_1.default.existsSync(dir)) {
++        return [];
++    }
++    return fs_1.default
++        .readdirSync(dir, { withFileTypes: true })
++        .filter(entry => entry.isFile() && extensions.includes(path_1.default.extname(entry.name)))
++        .map(entry => entry.name)
++        .sort();
++}
++function quoted(text) {
++    return [...text.matchAll(/['"]([^'"]+)['"]/g)].map(match => match[1]);
++}
+diff --git a/node_modules/@react-native-firebase/app/spm/build/scriptPhases.js b/node_modules/@react-native-firebase/app/spm/build/scriptPhases.js
+new file mode 100644
+index 0000000..80529d5
+--- /dev/null
++++ b/node_modules/@react-native-firebase/app/spm/build/scriptPhases.js
+@@ -0,0 +1,42 @@
++"use strict";
++var __importDefault = (this && this.__importDefault) || function (mod) {
++    return (mod && mod.__esModule) ? mod : { "default": mod };
++};
++Object.defineProperty(exports, "__esModule", { value: true });
++exports.scriptPhasesFor = scriptPhasesFor;
++const fs_1 = __importDefault(require("fs"));
++const path_1 = __importDefault(require("path"));
++// Ids seed the Xcode build phase UUIDs, so they are pinned instead of derived from phase names,
++// and a released id never changes. A package that adds an iOS script phase to its
++// react-native.config.js needs an entry here; packages.test.ts fails until it has one.
++const SCRIPT_PHASE_IDS = {
++    '@react-native-firebase/app': '@react-native-firebase/app/core-config',
++    '@react-native-firebase/crashlytics': '@react-native-firebase/crashlytics/config',
++};
++/** The iOS script phases a package declares for CocoaPods in its react-native.config.js. */
++function scriptPhasesFor(pkg, appRoot) {
++    const configPath = path_1.default.join(pkg.root, 'react-native.config.js');
++    if (!fs_1.default.existsSync(configPath)) {
++        return [];
++    }
++    const phases = require(configPath).dependency?.platforms?.ios?.scriptPhases ?? [];
++    if (phases.length === 0) {
++        return [];
++    }
++    const table = 'SCRIPT_PHASE_IDS in packages/app/spm/src/scriptPhases.ts';
++    if (phases.length > 1) {
++        throw new Error(`${pkg.name}: declares ${phases.length} iOS script phases, but ${table} pins one id per package.`);
++    }
++    const id = SCRIPT_PHASE_IDS[pkg.name];
++    if (!id) {
++        throw new Error(`${pkg.name}: its iOS script phase has no pinned id. Add '${pkg.name}' to ${table}.`);
++    }
++    return phases.map(phase => ({
++        id,
++        name: phase.name,
++        script: `bash "$SRCROOT/${path_1.default.relative(appRoot, path_1.default.join(pkg.root, phase.path))}"\n`,
++        position: phase.execution_position === 'before_compile' ? 'beforeCompile' : 'end',
++        inputPaths: phase.input_files ?? [],
++        alwaysOutOfDate: true,
++    }));
++}
+diff --git a/node_modules/@react-native-firebase/app/spm/build/targets.js b/node_modules/@react-native-firebase/app/spm/build/targets.js
+new file mode 100644
+index 0000000..87622c9
+--- /dev/null
++++ b/node_modules/@react-native-firebase/app/spm/build/targets.js
+@@ -0,0 +1,78 @@
++"use strict";
++Object.defineProperty(exports, "__esModule", { value: true });
++exports.exportedImportSource = void 0;
++exports.targetsFor = targetsFor;
++const APP_MODULE = 'RNFBApp';
++// Swift in these modules uses these ObjC classes. A Swift target cannot import the ObjC target
++// that imports its generated header, so the classes move to a `<Module>Core` ObjC target below both.
++// When Swift in a package starts to use one of the package's ObjC classes, add the class here;
++// packages.test.ts fails until you do.
++const CORE_CLASSES = {
++    RNFBFirestore: ['RNFBFirestoreCommon', 'RNFBFirestoreQuery', 'RNFBFirestoreSerialize'],
++};
++const exportedImportSource = (module) => `Generated/${module}Import.swift`;
++exports.exportedImportSource = exportedImportSource;
++/**
++ * The targets of `pkg`. `appTargets` are the targets of `@react-native-firebase/app`, which every
++ * other package builds on; pass none for the app package itself.
++ */
++function targetsFor(pkg, appTargets = []) {
++    const { module, sourceFolder, firebaseProducts, externalProducts } = pkg;
++    const root = (iosPath) => `root/${iosPath}`;
++    const appObjc = names(appTargets.filter(t => t.kind === 'objc'));
++    // `import RNFBApp` in Swift resolves to the target named after the module, Swift or ObjC.
++    const appModule = names(appTargets.filter(t => t.name === APP_MODULE));
++    const coreClasses = CORE_CLASSES[module] ?? [];
++    const coreSources = coreClasses.map(name => `${sourceFolder}/${name}.m`);
++    const core = coreClasses.length > 0 ? `${module}Core` : undefined;
++    const swift = pkg.swiftSources.length > 0 ? module : undefined;
++    const targets = [];
++    if (core) {
++        targets.push({
++            kind: 'objc',
++            name: core,
++            module,
++            sources: coreSources.map(root),
++            headerSearchPaths: [root(sourceFolder), 'headers', `headers/${APP_MODULE}`],
++            dependencies: appObjc,
++            firebaseProducts,
++            externalProducts,
++            frameworks: [],
++            moduleHeaders: coreClasses.map(name => root(`${sourceFolder}/${name}.h`)),
++        });
++    }
++    if (swift) {
++        targets.push({
++            kind: 'swift',
++            name: swift,
++            module,
++            sources: [...pkg.swiftSources.map(root), ...(core ? [(0, exports.exportedImportSource)(core)] : [])],
++            dependencies: compact([core, ...appModule]),
++            // Swift sources import at most the package's primary (first) Firebase product.
++            firebaseProducts: firebaseProducts.slice(0, 1),
++            externalProducts,
++            exportedImport: core,
++        });
++    }
++    targets.push({
++        kind: 'objc',
++        name: swift ? `${module}ObjC` : module,
++        module,
++        sources: pkg.objcSources.filter(source => !coreSources.includes(source)).map(root),
++        headerSearchPaths: [
++            root(sourceFolder),
++            'root/generated',
++            `root/generated/${module}TurboModules`,
++            'headers',
++            `headers/${APP_MODULE}`,
++        ],
++        dependencies: compact([swift, core, ...names(appTargets)]),
++        firebaseProducts,
++        externalProducts,
++        frameworks: pkg.frameworks,
++        moduleHeaders: [],
++    });
++    return targets;
++}
++const compact = (names) => names.filter((name) => name !== undefined);
++const names = (targets) => targets.map(target => target.name);
