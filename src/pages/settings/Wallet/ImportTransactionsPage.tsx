@@ -34,7 +34,6 @@ function ImportTransactionsPage() {
     const {translate} = useLocalize();
     const [importedSpreadsheet] = useOnyx(ONYXKEYS.IMPORTED_SPREADSHEET);
     const [cards] = useOnyx(ONYXKEYS.CARD_LIST);
-    const [customNames] = useOnyx(ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES);
     const [savedLayouts] = useOnyx(ONYXKEYS.NVP_SAVED_CSV_COLUMN_LAYOUT_LIST);
     const hasInitializedName = useRef(false);
 
@@ -53,7 +52,7 @@ function ImportTransactionsPage() {
                 return [];
             }
             personalCardIDs.add(String(card.cardID));
-            return [getExistingCardImportSettings(card, savedLayouts?.[card.cardID], customNames?.[card.cardID]).cardDisplayName];
+            return [getExistingCardImportSettings(card, savedLayouts?.[card.cardID]).cardDisplayName];
         });
         existingNames.push(
             ...Object.entries(savedLayouts ?? {})
@@ -61,7 +60,7 @@ function ImportTransactionsPage() {
                 .map(([, layout]) => layout.name),
         );
         setImportTransactionCardName(getNextCardUploadName(CONST.PERSONAL_CARDS.DEFAULT_UPLOAD_NAME_PREFIX, existingNames));
-    }, [importedSpreadsheet?.importTransactionSettings?.cardDisplayName, cards, customNames, savedLayouts]);
+    }, [importedSpreadsheet?.importTransactionSettings?.cardDisplayName, cards, savedLayouts]);
 
     useEffect(() => {
         // The root stays mounted while editing settings or uploading; reset the draft only once the whole flow has unmounted,

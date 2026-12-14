@@ -42,13 +42,13 @@ import {
     isCardInactive,
     isCardPendingDigitalWalletApproval,
     isExpensifyCard,
+    getAssignedCardTitle,
     isExpensifyCardPending,
     isExpensifyCardPendingAction,
     isExpiredCard,
     isPersonalCard,
     isTravelCard,
     lastFourNumbersFromCardName,
-    maskCardNumber,
 } from '@libs/CardUtils';
 import {getLatestError} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -241,7 +241,6 @@ function PaymentMethodList({
         selector: isActingAsDelegateSelector,
     });
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
-    const [customCardNames] = useOnyx(ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES);
     const [bankAccountList = getEmptyObject<BankAccountList>()] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [userWallet] = useOnyx(ONYXKEYS.USER_WALLET);
     const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
@@ -424,19 +423,12 @@ function PaymentMethodList({
                 }
 
                 if (!isUserExpensifyCard) {
-                    const lastFourPAN = lastFourNumbersFromCardName(card.cardName);
+                    const lastFourPAN = lastFourNumbersFromCardName(card.cardName) || card.lastFourPAN || '';
                     const plaidUrl = getPlaidInstitutionIconUrl(card.bank);
                     const isCSVImportCard = card.bank === CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD;
-                    let cardTitle = isCSVImportCard ? (card.nameValuePairs?.cardTitle ?? card.cardName) : maskCardNumber(card.cardName, card.bank);
-                    let cardDescription;
-                    if (isUserPersonalCard) {
-                        cardTitle = customCardNames?.[card.cardID] ?? cardTitle;
-                        cardDescription = lastFourPAN;
-                    } else if (lastFourPAN) {
-                        cardDescription = `${lastFourPAN} ${CONST.DOT_SEPARATOR} ${getDescriptionForPolicyDomainCard(card.domainName, policiesForAssignedCards)}`;
-                    } else {
-                        cardDescription = getDescriptionForPolicyDomainCard(card.domainName, policiesForAssignedCards);
-                    }
+                    const cardTitle = getAssignedCardTitle(card);
+                    const domainDesc = getDescriptionForPolicyDomainCard(card.domainName, policiesForAssignedCards);
+                    const cardDescription = [lastFourPAN, domainDesc].filter(Boolean).join(` ${CONST.DOT_SEPARATOR} `);
                     // Personal cards (including CSV imported) navigate to the personal card details page
                     // Company cards use the onPress callback (for 3-dot menu behavior)
                     const cardOnPress = isUserPersonalCard
