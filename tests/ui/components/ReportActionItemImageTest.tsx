@@ -1,4 +1,3 @@
-/** Regression coverage for retaining distance map previews during offline rate edits. */
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import type {ReceiptImageProps} from '@components/ReceiptImage';
@@ -79,27 +78,26 @@ describe('ReportActionItemImage', () => {
     });
 
     it.each(['jpg', 'pdf'])('retains the resolved map thumbnail offline for a rate edit on a %s receipt', (extension) => {
-        // Given a receipt with a queued rate edit, whose map geometry has not changed
+        // The rate edit does not change the map geometry, so the stored preview remains valid.
         const transaction = buildTransaction({
             receipt: {source: `https://www.expensify.com/receipts/w_map.${extension}`, filename: `w_map.${extension}`, state: CONST.IOU.RECEIPT_STATE.OPEN},
         });
 
-        // When the preview resolves its image through the same URI builder as chat
         renderImage(transaction);
 
-        // Then the image loader receives the stored map thumbnail and its low-resolution preview, not the live route
+        // Use the stored map thumbnail and low-resolution preview instead of the live route.
         expect(screen.getByTestId('receipt-image')).toHaveProp('source', {uri: `${STORED_MAP_URL}.1024.jpg`});
         expect(screen.getByTestId('receipt-image')).toHaveProp('defaultSource', {uri: `${STORED_MAP_URL}.320.jpg`});
         expect(screen.queryByText('confirmed-route')).not.toBeOnTheScreen();
     });
 
     it('uses the live route on reconnect, then the replacement receipt after synchronization', () => {
-        // Given an offline preview retaining the stored image during a rate edit
         const transaction = buildTransaction();
         const view = renderImage(transaction);
+
         expect(screen.getByTestId('receipt-image')).toBeOnTheScreen();
 
-        // When the network reconnects before regeneration finishes
+        // Once online, show the live route while the updated receipt is being generated.
         mockNetwork.isOffline = false;
         view.rerender(
             <ReportActionItemImage
@@ -110,11 +108,9 @@ describe('ReportActionItemImage', () => {
             />,
         );
 
-        // Then the live route replaces the stored image during online regeneration
         expect(screen.getByText('confirmed-route')).toBeOnTheScreen();
         expect(screen.queryByTestId('receipt-image')).not.toBeOnTheScreen();
 
-        // When synchronization supplies the regenerated receipt and clears the pending edit
         const updatedTransaction = buildTransaction({pendingFields: {}, receipt: {...transaction.receipt, source: 'https://www.expensify.com/receipts/w_updated.jpg'}});
         view.rerender(
             <ReportActionItemImage
@@ -125,18 +121,15 @@ describe('ReportActionItemImage', () => {
             />,
         );
 
-        // Then the replacement thumbnail is loaded
         expect(screen.getByTestId('receipt-image')).toHaveProp('source', {uri: 'https://www.expensify.com/receipts/w_updated.jpg.1024.jpg'});
     });
 
     it.each(['waypoints', 'routes', 'selectedRouteKey', 'distance'] as const)('does not retain the map when %s also changes', (field) => {
-        // Given a rate edit following a route or distance edit
         const transaction = buildTransaction({pendingFields: {...RATE_EDIT_PENDING_FIELDS, [field]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}});
 
-        // When the offline preview renders
         renderImage(transaction);
 
-        // Then it must not show the old map as the updated route
+        // A route or distance change invalidates the stored map preview.
         expect(screen.getByText('confirmed-route')).toBeOnTheScreen();
         expect(screen.queryByTestId('receipt-image')).not.toBeOnTheScreen();
     });
@@ -151,23 +144,19 @@ describe('ReportActionItemImage', () => {
         ['route errors', {errorFields: {route: {error: 'Failed'}}}],
         ['waypoint errors', {errorFields: {waypoints: {error: 'Failed'}}}],
     ] satisfies Array<[string, Partial<Transaction>]>)('keeps the existing fallback for %s', (_, overrides) => {
-        // Given a transaction that is not eligible for retaining a rate-only map preview
         const transaction = buildTransaction(overrides);
 
-        // When the offline preview renders
         renderImage(transaction);
 
-        // Then the existing route/error fallback takes precedence
+        // Ineligible transactions must continue using the existing route or error fallback.
         expect(screen.getByText('confirmed-route')).toBeOnTheScreen();
         expect(screen.queryByTestId('receipt-image')).not.toBeOnTheScreen();
     });
 
     it('leaves non-opted-in surfaces on the existing route fallback', () => {
-        // Given an offline rate edit on a surface such as details or merge that has not opted in
         const transaction = buildTransaction();
-
-        // When it renders without the preview exception
         const receiptURIs = getThumbnailAndImageURIs(transaction);
+
         render(
             <ReportActionItemImage
                 {...receiptURIs}
@@ -175,31 +164,26 @@ describe('ReportActionItemImage', () => {
             />,
         );
 
-        // Then the pending route is still shown
+        // Surfaces that do not opt in must retain the existing behavior.
         expect(screen.getByText('confirmed-route')).toBeOnTheScreen();
     });
 
     it('supports a receipt whose source is derived from its filename', () => {
-        // Given a real receipt filename but no separately stored source
         const transaction = buildTransaction({receipt: {filename: 'w_map.jpg', state: CONST.IOU.RECEIPT_STATE.OPEN}});
 
-        // When the offline preview renders using production URI resolution
         renderImage(transaction);
 
-        // Then the derived image URL is eligible too
         expect(screen.getByTestId('receipt-image')).toHaveProp('source', {uri: getThumbnailAndImageURIs(transaction).thumbnail});
         expect(screen.queryByText('confirmed-route')).not.toBeOnTheScreen();
     });
 
     it('preserves image-load failure reporting when the offline image is unavailable', () => {
-        // Given an eligible preview whose image may have been evicted from the cache
         const onLoadFailure = jest.fn();
         renderImage(buildTransaction(), true, onLoadFailure);
 
-        // When the image loader reports an offline failure
         fireEvent(screen.getByTestId('receipt-image'), 'error');
 
-        // Then existing failure handling still receives it; a stored URI is not treated as proof of a cache hit
+        // A stored URI does not guarantee that the image is available in the device cache.
         expect(onLoadFailure).toHaveBeenCalledTimes(1);
     });
 });
