@@ -71,7 +71,9 @@ const personalDetails = {
     [RECEIVER_ACCOUNT_ID]: {accountID: RECEIVER_ACCOUNT_ID, displayName: 'Main Applause QA', login: RECEIVER_LOGIN},
 };
 
-const createPayload = (overrides: Partial<CopyMessagePayload>): CopyMessagePayload =>
+const createPayload = (
+    overrides: Partial<Pick<CopyMessagePayload, 'selection' | 'report' | 'originalReport' | 'reportActions' | 'isInvoiceLinkedToBill' | 'personalDetails' | 'reportAction'>>,
+): CopyMessagePayload =>
     createMock<CopyMessagePayload>({
         selection: '',
         report: billReport,

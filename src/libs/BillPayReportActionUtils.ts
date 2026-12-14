@@ -41,7 +41,7 @@ function getBillPayHistoryParticipantAccountID(participants: BillPayParticipants
 
 // The API can omit names and logins from personal details for the other company. The submission already includes both emails.
 function getBillPayHistoryParticipantName(
-    personalDetails: PersonalDetails | undefined,
+    personalDetails: PersonalDetails | null | undefined,
     historyParticipant: BillPayHistoryParticipant | undefined,
     translate: LocalizedTranslate,
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
