@@ -22,7 +22,7 @@ import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTop
 import {rand64} from '@libs/NumberUtils';
 import {getIOUActionForReportID, getIOUActionForTransactionID, getOriginalMessage, isActionOfType, isAddCommentAction, isDeletedAction, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {buildOptimisticIOUReportAction, getAncestors, getParsedComment, getReportOrDraftReport} from '@libs/ReportUtils';
-import {buildCannedSearchQuery, buildSearchQueryJSON, getCurrentSearchQueryJSON} from '@libs/SearchQueryUtils';
+import * as SearchQueryUtils from '@libs/SearchQueryUtils';
 import {getAmount} from '@libs/TransactionUtils';
 import * as TransactionUtils from '@libs/TransactionUtils/getUpdatedTransaction';
 
@@ -2823,7 +2823,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             },
             searchContext: {
                 currentSearchHash: parentGroupHash,
-                currentSearchQueryJSON: buildSearchQueryJSON(`type:expense group-by:${groupBy}`),
+                currentSearchQueryJSON: SearchQueryUtils.buildSearchQueryJSON(`type:expense group-by:${groupBy}`),
                 activeGroupSearchHashes: [groupHash],
             },
             policyCategories: undefined,
@@ -8238,7 +8238,7 @@ describe('updateSplitTransactions', () => {
             const knownSnapshotCount: NullishDeep<SearchResults['data']> = {};
             knownSnapshotCount[reportKey] = {transactionCount: 9};
             await Onyx.merge(snapshotKeys[1], {data: knownSnapshotCount});
-            const actualSearchQueryUtils = jest.requireActual<typeof import('@libs/SearchQueryUtils')>('@libs/SearchQueryUtils');
+            const actualSearchQueryUtils = jest.requireActual<typeof SearchQueryUtils>('@libs/SearchQueryUtils');
             const reportsQuery = actualSearchQueryUtils.buildSearchQueryJSON(actualSearchQueryUtils.buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT}));
             if (!reportsQuery) {
                 throw new Error('Missing default Reports search query');
@@ -8266,7 +8266,7 @@ describe('updateSplitTransactions', () => {
             const pendingFetch = mockFetch;
             pendingFetch?.pause?.();
             const writeSpy = jest.spyOn(APIlib, 'write');
-            const cannedQueryMock = jest.mocked(buildCannedSearchQuery);
+            const cannedQueryMock = jest.mocked(SearchQueryUtils.buildCannedSearchQuery);
             const previousCannedQueryImplementation = cannedQueryMock.getMockImplementation();
             try {
                 // The real canned queries create the Reports snapshot even when it has never been loaded.
@@ -8327,7 +8327,7 @@ describe('updateSplitTransactions', () => {
                     const snapshot = await getOnyxValue(snapshotKey);
                     expect(snapshot?.data[reportKey]).toMatchObject(foreignCurrency ? originalTotals : expectedTotals);
                     expect(snapshot?.data[reportKey]).toMatchObject(originalActivity);
-                    expect(snapshot?.data[reportKey]?.transactionCount).toBe(snapshotKey === snapshotKeys[1] ? 9 : unknownCount ? undefined : 5);
+                    expect(snapshot?.data[reportKey]?.transactionCount).toBe(snapshotKey === snapshotKeys[1] ? 9 : snapshotReport?.transactionCount);
                     if (foreignCurrency) {
                         expect(snapshot?.data[reportKey]?.pendingFields?.total).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
                     }
@@ -13383,11 +13383,11 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
 
     it('writes the given current user details as the sender in the expense search snapshot of the planned distance request', async () => {
         // Given an open expense search and a distance request from Rory whose current user details have a display name and avatar
-        const expenseQueryJSON = buildSearchQueryJSON('type:expense');
+        const expenseQueryJSON = SearchQueryUtils.buildSearchQueryJSON('type:expense');
         if (!expenseQueryJSON) {
             throw new Error('The expense search query could not be built');
         }
-        jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(expenseQueryJSON);
+        jest.mocked(SearchQueryUtils.getCurrentSearchQueryJSON).mockReturnValueOnce(expenseQueryJSON);
         const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
         const roryPersonalDetails = {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL, displayName: 'Rory Planner', avatar: 'https://example.com/rory.png'};
 
