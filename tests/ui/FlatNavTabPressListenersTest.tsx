@@ -199,6 +199,7 @@ describe('FlatNavTabPressListeners', () => {
         mockReportsSectionSearchKeys = [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, CONST.SEARCH.SEARCH_KEYS.SUBMIT, CONST.SEARCH.SEARCH_KEYS.APPROVE, CONST.SEARCH.SEARCH_KEYS.PAY];
         await Onyx.set(ONYXKEYS.SEARCH_FILTERS, {[CONST.SEARCH.SEARCH_KEYS.REPORTS]: {timestamp: '2026-11-10 12:00:00', query: LAST_REPORTS_QUERY}});
         await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, null);
+        await Onyx.set(ONYXKEYS.SESSION, null);
     });
 
     it('opens the search the user last had open in the Reports section when Reports is pressed from another tab', async () => {
@@ -242,6 +243,21 @@ describe('FlatNavTabPressListeners', () => {
         // Then all reports open, and the sections are never built, since every write to the data behind them would
         // otherwise rebuild them in this always mounted component
         expect(navigateToSpendTab).toHaveBeenCalledWith(expect.objectContaining({searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS}), LAST_REPORTS_QUERY, expect.any(Function));
+        expect(useFlatNavSectionRows).not.toHaveBeenCalled();
+    });
+
+    it('opens My reports without building the flat nav sections when the Reports section remembers it', async () => {
+        // Given Home focused, after the user left Search on My reports, which the Reports section lists for every user
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1});
+        await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
+        await renderListeners(SCREENS.HOME);
+
+        // When the user presses Reports
+        press(SCREENS.NATIVE_TAB_ITEM.REPORTS);
+
+        // Then My reports opens again, and the sections are never built, since nothing has to be checked against them
+        const myReportsSearch = getSuggestedSearches(1)[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS];
+        expect(navigateToSpendTab).toHaveBeenCalledWith({searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, searchQuery: myReportsSearch.searchQuery}, undefined, expect.any(Function));
         expect(useFlatNavSectionRows).not.toHaveBeenCalled();
     });
 

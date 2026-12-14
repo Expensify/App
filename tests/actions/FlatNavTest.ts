@@ -40,11 +40,11 @@ describe('setFlatNavSectionLastSearchKey', () => {
         // Given the user had Needs approval open in Reports
         setFlatNavSectionLastSearchKey(SEARCH_KEYS.APPROVE);
 
-        // When they open My reports
+        // When they open all reports
         setFlatNavSectionLastSearchKey(SEARCH_KEYS.REPORTS);
         await waitForBatchedUpdates();
 
-        // Then Reports remembers My reports
+        // Then Reports remembers all reports
         expect(await getOnyxValue(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION)).toEqual({[FLAT_NAV.SECTION.REPORTS]: SEARCH_KEYS.REPORTS});
     });
 

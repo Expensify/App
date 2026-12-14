@@ -16,17 +16,18 @@ import {getFlatNavSectionIDForSearchKey} from '@libs/Navigation/FlatNav/FlatNavU
 import openSearchFromTabBar from '@libs/Navigation/FlatNavTabBar/openSearchFromTabBar';
 import {getSpendTabSearch, navigateToSpendTab, showSpendTabSearchOnMountedSearchPage} from '@libs/SearchNavigationUtils';
 import type {SpendTabSearch} from '@libs/SearchNavigationUtils';
+import {buildMyReportsSearchQuery} from '@libs/SearchSuggestionUtils';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
-import {lastExpensesSearchQuerySelector, lastReportsSearchQuerySelector} from '@src/selectors/SearchFilters';
+import {lastExpensesSearchQuerySelector, lastMyReportsSearchQuerySelector, lastReportsSearchQuerySelector} from '@src/selectors/SearchFilters';
 import type {FlatNavLastSearchKeyBySection} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {authTokenTypeSelector} from '@selectors/Session';
+import {accountIDSelector, authTokenTypeSelector} from '@selectors/Session';
 import React, {useEffect, useRef, useState} from 'react';
 import {Image} from 'react-native';
 
@@ -46,8 +47,13 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const [lastExpensesSearchQuery] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: lastExpensesSearchQuerySelector});
     const [lastReportsSearchQuery] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: lastReportsSearchQuerySelector});
+    const [lastMyReportsSearchQuery] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: lastMyReportsSearchQuerySelector});
+    const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
     const [reportsLastSearchKey] = useOnyx(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {selector: reportsLastSearchKeySelector});
-    const rememberedReportsSearchKey = reportsLastSearchKey !== CONST.SEARCH.SEARCH_KEYS.REPORTS ? reportsLastSearchKey : undefined;
+    // All reports and My reports are listed for every user, so only the other searches of the Reports section need the
+    // sections built to tell whether they can still be opened.
+    const isMyReportsRemembered = reportsLastSearchKey === CONST.SEARCH.SEARCH_KEYS.MY_REPORTS;
+    const rememberedReportsSearchKey = reportsLastSearchKey !== CONST.SEARCH.SEARCH_KEYS.REPORTS && !isMyReportsRemembered ? reportsLastSearchKey : undefined;
     const {clearSelectedTransactions} = useSearchSelectionActions();
     // The menu is mounted only while it is open or closing, so its data is not read the rest of the time.
     const [moreMenuState, setMoreMenuState] = useState<MoreMenuState>('closed');
@@ -163,6 +169,11 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
         openSpendTab(search, lastSearchQuery);
     };
 
+    const openListedReportsSearch = () =>
+        isMyReportsRemembered && accountID
+            ? openReportsSearch({searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, searchQuery: buildMyReportsSearchQuery(accountID)}, lastMyReportsSearchQuery)
+            : openReportsSearch(getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.REPORTS), lastReportsSearchQuery);
+
     useEffect(() => {
         const removeListeners = [
             expensesNavigation?.addListener('tabPress', () => {
@@ -170,9 +181,7 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
                 openSpendTab(getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.EXPENSES), lastExpensesSearchQuery);
             }),
             // A remembered Reports search is resolved and opened by the listener that mounts for it below.
-            rememberedReportsSearchKey
-                ? undefined
-                : reportsNavigation?.addListener('tabPress', () => openReportsSearch(getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.REPORTS), lastReportsSearchQuery)),
+            rememberedReportsSearchKey ? undefined : reportsNavigation?.addListener('tabPress', openListedReportsSearch),
             moreNavigation?.addListener('tabPress', () => interceptAnonymousUser(() => (moreMenuState === 'open' ? closeMoreMenu() : openMoreMenu()), session)),
             ...otherTabNavigations.map((tabNavigation) => tabNavigation?.addListener('tabPress', closeMoreMenu)),
         ];
@@ -187,13 +196,12 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
         moreNavigation,
         otherTabNavigations,
         openSpendTab,
-        openReportsSearch,
+        openListedReportsSearch,
         closeMoreMenu,
         openMoreMenu,
         moreMenuState,
         session,
         lastExpensesSearchQuery,
-        lastReportsSearchQuery,
         rememberedReportsSearchKey,
     ]);
 

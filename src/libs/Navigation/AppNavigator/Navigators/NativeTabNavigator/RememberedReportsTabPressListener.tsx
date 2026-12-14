@@ -1,6 +1,6 @@
 /**
  * The press of the Reports item of the flat nav native bar while the Reports section remembers a search other than all
- * reports. Resolving that search builds every flat nav section, so it mounts only then, and the tab press listeners
+ * reports and My reports. Resolving that search builds every flat nav section, so it mounts only then, and the tab press listeners
  * handle the press of Reports themselves the rest of the time.
  */
 import useOnyx from '@hooks/useOnyx';
