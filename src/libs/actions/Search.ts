@@ -1048,6 +1048,17 @@ function saveSearch({id, queryJSON, newName}: {id: string; queryJSON: Readonly<S
     write(WRITE_COMMANDS.SAVE_SEARCH, {jsonQuery, savedSearchID: id, newName: saveSearchName}, {optimisticData, failureData, successData});
 }
 
+/** The query of the saved search that is seeded as "My expenses" */
+function getMyExpensesSeedQuery(currentUserAccountID: number) {
+    return `type:expense from:${currentUserAccountID}`;
+}
+
+/** The ID the seeded "My expenses" saved search is stored under, which is the hash of its query */
+function getMyExpensesSeedSavedSearchID(currentUserAccountID: number) {
+    const queryJSON = buildSearchQueryJSON(getMyExpensesSeedQuery(currentUserAccountID));
+    return queryJSON ? String(queryJSON.hash) : undefined;
+}
+
 function markMyExpensesSearchAsSeeded() {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH>> = [
         {
@@ -1070,8 +1081,7 @@ function markMyExpensesSearchAsSeeded() {
 }
 
 function seedMyExpensesSearch(currentUserAccountID: number, searchName: string, savedSearches: OnyxEntry<SaveSearch>) {
-    const queryString = `type:expense from:${currentUserAccountID}`;
-    const queryJSON = buildSearchQueryJSON(queryString);
+    const queryJSON = buildSearchQueryJSON(getMyExpensesSeedQuery(currentUserAccountID));
     if (!queryJSON) {
         return;
     }
@@ -3336,6 +3346,8 @@ export {
     parseExpenseFilters,
     saveSearch,
     seedMyExpensesSearch,
+    getMyExpensesSeedQuery,
+    getMyExpensesSeedSavedSearchID,
     setHasSeenRejectedSuggestedSearch,
     setHasSeenHeldSuggestedSearch,
     search,

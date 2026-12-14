@@ -323,6 +323,11 @@ function findColumnName(header: string, columnRoles?: ColumnRole[]): string {
 }
 // cspell:enable
 
+/** Headers count as content so named columns without data remain available for mapping. */
+function isEmptySpreadsheetColumn(column: string[]): boolean {
+    return column.every((cell) => cell.trim() === '');
+}
+
 /**
  * Computes the complete company card CSV column mapping for a freshly uploaded file.
  *
@@ -378,6 +383,9 @@ function getCompanyCardColumnMappings(spreadsheetData: string[][], savedColumnMa
         }
         const index = Number(indexValue);
         if (!Number.isInteger(index) || index < 0 || index >= numColumns || columns[index] !== CONST.CSV_IMPORT_COLUMNS.IGNORE) {
+            continue;
+        }
+        if (isEmptySpreadsheetColumn(spreadsheetData.at(index) ?? [])) {
             continue;
         }
         columns[index] = role;
@@ -549,6 +557,7 @@ export {
     getApproverColumnRole,
     getCompanyCardColumnMappings,
     getImportedApprovers,
+    isEmptySpreadsheetColumn,
     normalizeImportedAmount,
     parseApproverColumnRole,
 };

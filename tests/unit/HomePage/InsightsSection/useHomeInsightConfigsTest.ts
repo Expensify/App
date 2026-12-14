@@ -34,7 +34,7 @@ describe('useHomeInsightConfigs', () => {
         await waitForBatchedUpdates();
 
         // Then the widget's subtitle names the default range the charts already query
-        expect(result.current.date).toEqual(DEFAULT_INSIGHTS_FILTERS[CONST.INSIGHTS.DASHBOARD.SPEND].date);
+        expect(result.current.filters.date).toEqual(DEFAULT_INSIGHTS_FILTERS[CONST.INSIGHTS.DASHBOARD.SPEND].date);
     });
 
     it('reports the date saved on the Insights page', async () => {
@@ -50,6 +50,6 @@ describe('useHomeInsightConfigs', () => {
         await waitForBatchedUpdates();
 
         // Then the widget's subtitle names the saved range, since Home's charts share it
-        expect(result.current.date).toEqual(date);
+        expect(result.current.filters.date).toEqual(date);
     });
 });
