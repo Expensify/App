@@ -92,8 +92,9 @@ function WorkspaceWorkflowsApprovalsApprovalLimitPage({policy, isLoadingReportDa
     const amountError = hasSubmitted && amountErrorKey ? translate(amountErrorKey) : undefined;
     const canWriteApprovals = canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.WORKFLOWS_APPROVALS);
 
-    // Without rules every member submits to the first approver, whatever the report total, so the first step can't have a condition
-    const canStepHaveCondition = approverIndex > 0 || shouldUseApprovalWorkflowRules;
+    // Without rules every member submits to the first approver, whatever the report total, so the first step can't have a condition.
+    // The default workflow's first approver is also the workspace's default approver, so it gets every report too.
+    const canStepHaveCondition = approverIndex > 0 || (shouldUseApprovalWorkflowRules && !approvalWorkflow?.isDefault);
 
     const shouldShowNotFoundView =
         (isEmptyObject(policy) && !isLoadingReportData) ||

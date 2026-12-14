@@ -207,8 +207,9 @@ function ApprovalWorkflowEditor({approvalWorkflow, policy, policyID, mode, onMod
                                 approvalWorkflow={approvalWorkflow}
                                 stepIndex={stepIndex}
                                 isAdvancedMode={isAdvancedMode}
-                                // Without rules every member submits to the first approver, whatever the report total
-                                canHaveCondition={stepIndex > 0 || shouldUseApprovalWorkflowRules}
+                                // Without rules every member submits to the first approver, whatever the report total. The default
+                                // workflow's first approver is also the workspace's default approver, so it gets every report too.
+                                canHaveCondition={stepIndex > 0 || (shouldUseApprovalWorkflowRules && !approvalWorkflow.isDefault)}
                                 policyID={policyID}
                                 currency={currency}
                                 errorText={errorText}

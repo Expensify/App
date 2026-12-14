@@ -132,4 +132,3 @@ function useConfirmApprovalWorkflowMembersChange(policy: OnyxEntry<Policy>) {
 }
 
 export default useConfirmApprovalWorkflowMembersChange;
-export type {ApprovalWorkflowMemberOption};

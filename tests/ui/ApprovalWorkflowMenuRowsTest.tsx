@@ -3,6 +3,7 @@ import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import FormHelpMessage from '@components/FormHelpMessage';
 import MenuItem from '@components/MenuItem';
+import type {PopoverMenuProps} from '@components/PopoverMenu';
 import ThreeDotsMenu from '@components/ThreeDotsMenu';
 
 import Navigation from '@libs/Navigation/Navigation';
@@ -38,7 +39,8 @@ jest.mock('@hooks/useLocalize', () => () => ({
     localeCompare: (a: string, b: string) => a.localeCompare(b),
 }));
 jest.mock('@hooks/useCurrencyList', () => ({useCurrencyListActions: () => ({getCurrencyDecimals: () => 2, convertToDisplayString: () => '$10.00'})}));
-jest.mock('@hooks/useShouldUseApprovalWorkflowRules', () => () => false);
+let mockShouldUseApprovalWorkflowRules = false;
+jest.mock('@hooks/useShouldUseApprovalWorkflowRules', () => () => mockShouldUseApprovalWorkflowRules);
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({login: 'admin@example.com'}));
 jest.mock('@hooks/usePersonalDetailsByEmail', () => () => ({[mockAdditionalApproverEmail]: {displayName: 'Additional Approver'}}));
 jest.mock('@userActions/Session', () => ({callIfAuthenticated: (callback: () => void) => callback}));
@@ -84,6 +86,23 @@ jest.mock(
 );
 jest.mock('@components/AmountFormAdapters/AmountFormInline', () => () => null);
 jest.mock('@components/RenderHTML', () => () => null);
+// The popover doesn't open in this environment, so the menu shows its items while it's visible
+jest.mock('@components/PopoverMenu', () => {
+    const {Text} = jest.requireActual<{Text: React.ComponentType<React.PropsWithChildren<{onPress?: () => void}>>}>('react-native');
+    return ({isVisible, menuItems}: PopoverMenuProps) =>
+        isVisible
+            ? menuItems.map((item) => (
+                  <Text
+                      key={item.text}
+                      onPress={() => {
+                          item.onSelected?.();
+                      }}
+                  >
+                      {item.text}
+                  </Text>
+              ))
+            : null;
+});
 jest.mock('@components/UserPill', () => {
     const {Text} = jest.requireActual<{Text: NativeText}>('react-native');
     return ({displayName}: {displayName: string}) => <Text>{displayName}</Text>;
@@ -106,6 +125,7 @@ function renderEditor(mode: ApprovalWorkflowEditorMode = CONST.APPROVAL_WORKFLOW
 
 beforeEach(() => {
     jest.clearAllMocks();
+    mockShouldUseApprovalWorkflowRules = false;
     mockWorkflow = {
         action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
         isDefault: false,
@@ -212,6 +232,21 @@ describe('Approval workflow editor', () => {
         expect(screen.queryByText('workflowsApprovalLimitPage.addCondition')).toBeNull();
     });
 
+    it.each([
+        ['a custom workflow', false, true],
+        ['the default workflow', true, false],
+    ])('with rules, offers a condition on the first step of %s only when it is not the default workflow', (_description, isDefault, shouldOfferCondition) => {
+        // Given approval workflow rules, which can route the first step by report total
+        mockShouldUseApprovalWorkflowRules = true;
+        mockWorkflow.isDefault = isDefault;
+
+        // When the editor is in Advanced
+        renderEditor(CONST.APPROVAL_WORKFLOW.EDITOR_MODE.ADVANCED);
+
+        // Then the default workflow's first step can't get a condition, since its approver is the workspace's default approver
+        expect(!!screen.queryByText('workflowsApprovalLimitPage.addCondition')).toBe(shouldOfferCondition);
+    });
+
     it('only offers to delete the steps after the first one', () => {
         // Given a workflow with a second step
         mockWorkflow.approvers.push({email: mockAdditionalApproverEmail, displayName: 'Additional Approver'});
@@ -223,16 +258,14 @@ describe('Approval workflow editor', () => {
         expect(view.UNSAFE_getAllByType(ThreeDotsMenu)).toHaveLength(1);
     });
 
-    it('deletes a later step from its menu', () => {
+    it('deletes a later step from its menu', async () => {
         // Given a workflow with a second step
         mockWorkflow.approvers.push({email: mockAdditionalApproverEmail, displayName: 'Additional Approver'});
-        const view = renderEditor();
+        renderEditor();
 
-        // When the admin picks Delete step from the second step's menu. The popover doesn't open in this environment, so the item is selected through the menu's props.
-        const deleteStepItem = (view.UNSAFE_getByType(ThreeDotsMenu).props as React.ComponentProps<typeof ThreeDotsMenu>).menuItems.find(
-            (item) => item.text === 'workflowsApprovalPanel.deleteStep',
-        );
-        deleteStepItem?.onSelected?.();
+        // When the admin picks Delete step from the second step's menu
+        fireEvent.press(screen.getByLabelText('common.more'), pressEvent);
+        fireEvent.press(await screen.findByText('workflowsApprovalPanel.deleteStep'));
 
         // Then that step is taken out of the workflow
         expect(removeApprovalWorkflowApprover).toHaveBeenCalledWith({approverIndex: 1, currentApprovalWorkflow: mockWorkflow});
