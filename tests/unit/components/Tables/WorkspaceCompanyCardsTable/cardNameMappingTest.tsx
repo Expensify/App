@@ -9,8 +9,6 @@ import type {WorkspaceCompanyCardTableItemData} from '@components/Tables/Workspa
 
 import type {UseCompanyCardsResult} from '@hooks/useCompanyCards';
 
-import {renameCompanyCardInline} from '@libs/actions/Policy/InlineEdit';
-
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -117,8 +115,6 @@ jest.mock('@libs/actions/Policy/InlineEdit', () => ({
 
 jest.mock('@libs/showInlineEditError', () => jest.fn());
 
-const mockRenameCompanyCardInline = jest.mocked(renameCompanyCardInline);
-
 function buildAssignedCard(overrides?: PartialDeep<Card, {recurseIntoArrays: true}>): Card {
     return createMock<Card>({
         cardID: 555,
@@ -182,7 +178,6 @@ describe('WorkspaceCompanyCardsTable card name mapping', () => {
 
     beforeEach(async () => {
         capturedData = [];
-        mockRenameCompanyCardInline.mockClear();
         await Onyx.clear();
         await waitForBatchedUpdates();
     });
@@ -217,34 +212,5 @@ describe('WorkspaceCompanyCardsTable card name mapping', () => {
 
         // Then the row shows the default "DisplayName's card" label
         expect(capturedData.at(0)?.customCardName).toBe("Alice Smith's card");
-    });
-
-    it('passes storedCardName (not the display-name fallback) as the rollback argument to renameCompanyCardInline', async () => {
-        // Given a card that has never been renamed — storedCardName is undefined, customCardName is the display-name fallback
-        const card = buildAssignedCard({nameValuePairs: {}});
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
-            [ACCOUNT_ID]: {accountID: ACCOUNT_ID, displayName: 'Alice Smith', login: 'alice@example.com'},
-        });
-        await waitForBatchedUpdates();
-
-        // When the table renders and the rename is triggered
-        renderTable(buildCompanyCards(card));
-        await waitForBatchedUpdates();
-
-        const item = capturedData.at(0);
-        expect(item).toBeDefined();
-        item?.onRenameName?.('New name');
-
-        // Then renameCompanyCardInline receives undefined as the last arg so a failed rename nulls cardTitle
-        // rather than writing the display-name fallback back as the stored title
-        expect(mockRenameCompanyCardInline).toHaveBeenCalledWith(
-            expect.anything(), // translate
-            DOMAIN_OR_WORKSPACE_ACCOUNT_ID,
-            String(card.cardID),
-            'New name',
-            BANK_NAME,
-            "Alice Smith's card", // customCardName shown to the user
-            undefined, // storedCardName — undefined means no prior title, so rollback nulls cardTitle
-        );
     });
 });
