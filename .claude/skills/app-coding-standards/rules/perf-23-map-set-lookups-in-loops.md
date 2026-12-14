@@ -97,7 +97,7 @@ Flag when ALL of these are true:
   - `.find`, `.findLast`, `.some`, `.every`, `.includes`, `.indexOf`, `.findIndex`, `.filter` on an array that does not change during the loop
   - a helper that scans a collection, such as `getIOUActionForTransactionID`, `getIOUActionForReportID`, `getPolicyExpenseChat`, `getChatByParticipants`, `isPolicyApprover`, `isApproverOfOutstandingPolicyReports`, `getChildTransactions`
   - any other function, new or existing, that receives the loop item (or a value from it) together with a whole collection, and iterates that collection to find what matches the item. Open the callee to check: follow calls that receive a collection up to 3 levels, and cite the line that iterates it. A callee that only reads by key (`collection[id]`, `map.get(id)`) is not a scan, whatever its parameters look like. When the diff changes the callee, judge it from the diff: the checkout is the base branch, so Read shows the old code.
-- Neither collection is bounded by a small constant.
+- Neither collection is bounded by a small constant. With nested loops, judge the outermost loop: a short inner loop, such as the steps of one approval chain inside a loop over all members, does not make the scan small.
 
 The loop can be indirect: a function that does the scan, called from a loop in its caller, counts the same as a scan written in the loop body. Flag it only when the diff adds the scan, the loop, or the call that puts the scan in a loop. When the loop is in a caller outside the diff, Grep for its callers and name the loop in the comment.
 
