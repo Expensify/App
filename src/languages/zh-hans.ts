@@ -1576,6 +1576,7 @@ const translations: TranslationDeepObject<typeof en> = {
         translationDisclaimer: 'AI 可能会出错。请再次核对原文。',
         translationError: {unreadable: '我们无法清晰读取此收据，因而无法对其进行翻译。', alreadyInLanguage: '该收据已经是你的语言了。', generic: '我们无法翻译此收据。请重试。'},
         translationCurrency: ({currency}: {currency: string}) => `货币：${currency}`,
+        translationTotalWithExpenseAmount: ({total, expenseAmount}: {total: string; expenseAmount: string}) => `${total}（${expenseAmount}）`,
     },
     quickAction: {
         scanReceipt: '扫描收据',

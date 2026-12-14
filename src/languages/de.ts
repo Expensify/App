@@ -1639,6 +1639,7 @@ const translations: TranslationDeepObject<typeof en> = {
             generic: 'Wir konnten diese Quittung nicht übersetzen. Bitte versuchen Sie es erneut.',
         },
         translationCurrency: ({currency}: {currency: string}) => `Währung: ${currency}`,
+        translationTotalWithExpenseAmount: ({total, expenseAmount}: {total: string; expenseAmount: string}) => `${total} (${expenseAmount})`,
     },
     quickAction: {
         scanReceipt: 'Beleg scannen',

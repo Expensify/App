@@ -1619,6 +1619,7 @@ const translations: TranslationDeepObject<typeof en> = {
             generic: 'この領収書を翻訳できませんでした。もう一度お試しください。',
         },
         translationCurrency: ({currency}: {currency: string}) => `通貨：${currency}`,
+        translationTotalWithExpenseAmount: ({total, expenseAmount}: {total: string; expenseAmount: string}) => `${total}（${expenseAmount}）`,
     },
     quickAction: {
         scanReceipt: 'レシートをスキャン',
