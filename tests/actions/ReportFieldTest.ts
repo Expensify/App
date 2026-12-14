@@ -313,16 +313,20 @@ describe('actions/ReportField', () => {
                 fieldList: {[fieldKey]: snapshot},
             };
             const legacyReport = {...report, reportID: '2', fieldList: {[field.fieldID]: snapshot}};
-            // Submitted is below the approved cutoff, so its snapshot must be preserved too
+            // Unsettled reports get the workspace options overlaid, so submitted and approved-but-unpaid must both be preserved
             const submittedReport: Report = {...report, reportID: '8', stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED};
+            const approvedReport: Report = {...report, reportID: '9', stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED};
             const excludedReports: Report[] = [
                 {...report, reportID: '3', policyID: 'other'},
                 {...report, reportID: '4', type: CONST.REPORT.TYPE.CHAT},
-                {...report, reportID: '5', stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED},
+                // Reimbursed reports are settled, so the workspace options are no longer overlaid and the snapshot stays frozen
+                {...report, reportID: '5', stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED},
                 {...report, reportID: '6', fieldList: {}},
                 {...report, reportID: '7', type: CONST.REPORT.TYPE.INVOICE},
             ];
-            const reports = Object.fromEntries([report, legacyReport, submittedReport, ...excludedReports].map((entry) => [`${ONYXKEYS.COLLECTION.REPORT}${entry.reportID}`, entry]));
+            const reports = Object.fromEntries(
+                [report, legacyReport, submittedReport, approvedReport, ...excludedReports].map((entry) => [`${ONYXKEYS.COLLECTION.REPORT}${entry.reportID}`, entry]),
+            );
             // A report whose ID was cleared (e.g. last expense deleted offline) must not produce a report_undefined key
             // @ts-expect-error reportID is intentionally missing to cover the cleared-ID guard
             const reportWithoutID: Report = {...report, reportID: undefined};
@@ -349,6 +353,7 @@ describe('actions/ReportField', () => {
                 ['1', fieldKey],
                 ['2', field.fieldID],
                 ['8', fieldKey],
+                ['9', fieldKey],
             ]) {
                 const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
                 const reportField = updatedReport?.fieldList?.[key];

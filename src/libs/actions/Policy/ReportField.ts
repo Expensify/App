@@ -362,17 +362,12 @@ function deleteReportFields({policy, reportFieldsToUpdate, reports, reviewWorksp
         .filter((field) => field.type === CONST.REPORT_FIELD_TYPES.LIST && WorkspaceReportFieldUtils.isReportFieldTargetValid(field, CONST.REPORT_FIELD_TARGETS.EXPENSE))
         .map((field) => ({field, prefixedKey: ReportUtils.getReportFieldKey(field.fieldID)}));
 
-    // Once the policy field disappears, open and processing reports fall back to their own list options.
-    // Auth recomputes only reports below the approved state, so match that cutoff to keep the cache in sync.
+    // getAvailableReportFields overlays the workspace options onto every unsettled report, so once the policy
+    // field disappears those reports fall back to their own stale snapshot. Preserve the current options on
+    // each unsettled report; settled (reimbursed) reports are never overlaid, so leave them untouched.
     if (listFieldsToDelete.length) {
         for (const report of Object.values(reports ?? {})) {
-            if (
-                !report ||
-                !report.reportID ||
-                report.policyID !== policy.id ||
-                !ReportUtils.isExpenseReport(report) ||
-                (report.stateNum ?? CONST.REPORT.STATE_NUM.OPEN) >= CONST.REPORT.STATE_NUM.APPROVED
-            ) {
+            if (!report || !report.reportID || report.policyID !== policy.id || !ReportUtils.isExpenseReport(report) || ReportUtils.isSettled(report)) {
                 continue;
             }
 
