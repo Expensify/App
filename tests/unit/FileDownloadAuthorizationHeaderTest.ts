@@ -37,6 +37,7 @@ describe.each(PLATFORM_MODULES)('fileDownload on %s', (_platform, modulePath) =>
         await fileDownload(translateLocal, exportURL, 'export.csv', '', false, new FormData(), CONST.NETWORK.METHOD.POST, jest.fn());
 
         // Then the request carries the JWT in the header, so Cloudflare can validate it at the edge
+        expect(mockFetch).toHaveBeenCalledTimes(1);
         expect(mockFetch.mock.calls.at(0)?.[1]?.headers).toEqual({Authorization: `Bearer ${MOCK_JWT_AUTH_TOKEN}`});
     });
 });
@@ -50,6 +51,7 @@ describe('fileDownload on web', () => {
         await fetchFileDownload(translateLocal, 'blob:https://new.expensify.com/attachment', 'receipt.pdf', '', false, undefined, 'get', jest.fn());
 
         // Then the request has no header, because on cross-origin attachment hosts it would force a CORS preflight
+        expect(mockFetch).toHaveBeenCalledTimes(1);
         expect(mockFetch.mock.calls.at(0)?.[1]?.headers).toBeUndefined();
     });
 });

@@ -3865,6 +3865,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
             await payViaABA({...payViaABAParams, reportIDs: ['123']});
 
             // Then the request carries the JWT in the header too, so Cloudflare can validate it at the edge
+            expect(getPayViaABACalls()).toHaveLength(1);
             const [, payViaABARequest] = getPayViaABACalls().at(0) ?? [];
             expect(payViaABARequest?.headers).toEqual({Authorization: `Bearer ${jwtAuthToken}`});
         });
