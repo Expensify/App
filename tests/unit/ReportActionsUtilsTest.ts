@@ -115,6 +115,8 @@ type ConciergeAutoSelectDistanceRateAction = ReportAction<typeof CONST.REPORT.AC
 
 type AddCustomUnitRateAction = ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CUSTOM_UNIT_RATE>;
 
+type UpdateFeatureEnabledAction = ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_FEATURE_ENABLED>;
+
 type LegacyReportActionFields = {
     message?: string;
     originalMessage?: string;
@@ -2175,6 +2177,32 @@ describe('ReportActionsUtils', () => {
 
             // Then it should render the same text as a log without tax details
             expect(message).toBe('added "Cars & Vans (Petrol/Hybrid) - Up to 1400cc" rate of £0.55/mile, valid from September 1, 2026');
+        });
+    });
+
+    describe('getWorkspaceFeatureEnabledMessage', () => {
+        function buildUpdateFeatureEnabledAction(featureName: string, enabled: boolean): UpdateFeatureEnabledAction {
+            return {
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_FEATURE_ENABLED,
+                reportActionID: 'update-feature-enabled-1',
+                created: '2026-12-10 12:00:00.000',
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: '', html: ''}],
+                originalMessage: {featureName, enabled},
+            };
+        }
+
+        it.each(['consolidated travel billing', 'travel invoicing'])('should name Consolidated Travel Billing when the log calls the feature "%s"', (featureName) => {
+            // Given workspace history entries that turned the travel billing feature on and off
+            const enabledAction = buildUpdateFeatureEnabledAction(featureName, true);
+            const disabledAction = buildUpdateFeatureEnabledAction(featureName, false);
+
+            // When building their messages
+            const enabledMessage = ReportActionsUtils.getWorkspaceFeatureEnabledMessage(translateLocal, enabledAction);
+            const disabledMessage = ReportActionsUtils.getWorkspaceFeatureEnabledMessage(translateLocal, disabledAction);
+
+            // Then both use the product name, whichever name the log has
+            expect(enabledMessage).toBe('enabled Consolidated Travel Billing');
+            expect(disabledMessage).toBe('disabled Consolidated Travel Billing');
         });
     });
 
