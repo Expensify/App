@@ -230,11 +230,8 @@
 
 ### [@shopify+flash-list+2.3.2+019+drop-pending-autoscroll-without-threshold.patch](@shopify+flash-list+2.3.2+019+drop-pending-autoscroll-without-threshold.patch)
 
-- Reason: Lets a list turn `maintainVisibleContentPosition.autoscrollToBottomThreshold` off while an autoscroll is pending. `useBoundDetection` sets `pendingAutoscrollToBottom` while the list is within the threshold of its end, and scrolls to the end on the next data or size change. It only updated that flag while the threshold was `>= 0`, so a list that removed the threshold with the flag set still scrolled to the end once more, and nothing outside FlashList could clear the flag. The report list of an expense report sits at its end (the report's top, as the list is inverted) with the flag set, and has to stop the autoscroll while the keyboard opens for an input in the list: the list shrinks on every frame, its content moves up with the keyboard, and each autoscroll, which runs a frame or more later from JS, threw the content back down. Two changes:
-  1. **`checkBounds`** clears the flag when there is no threshold.
-  2. **`runAutoScrollToBottomCheck`** also clears the flag and returns when there is no threshold, because it can run before `checkBounds` does after the threshold is removed.
-  A list that never sets a threshold never has the flag set, so nothing changes for it.
+- Reason: Lets a list turn `maintainVisibleContentPosition.autoscrollToBottomThreshold` off while an autoscroll is pending. `useBoundDetection` sets `pendingAutoscrollToBottom` while the list is within the threshold of its end, and scrolls to the end on the next data or size change. It only updated that flag while the threshold was `>= 0`, so a list that removed the threshold with the flag set still scrolled to the end once more, and nothing outside FlashList could clear the flag. The report list of an expense report sits at its end (the report's top, as the list is inverted) with the flag set, and has to stop the autoscroll while the keyboard opens for an input in the list: the list shrinks on every frame, its content moves up with the keyboard, and each autoscroll, which runs a frame or more later from JS, threw the content back down. `runAutoScrollToBottomCheck`, the only place that reads the flag, now clears it and returns when there is no threshold. A list that never sets a threshold never has the flag set, so nothing changes for it.
 - Files changed: `dist/recyclerview/hooks/useBoundDetection.js`
-- Upstream PR/issue: TBD
+- Upstream PR/issue: https://github.com/Shopify/flash-list/pull/2466
 - E/App issue: https://github.com/Expensify/App/issues/108934
 - PR introducing patch: https://github.com/Expensify/App/pull/109435
