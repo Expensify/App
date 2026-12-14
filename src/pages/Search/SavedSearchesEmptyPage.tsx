@@ -32,7 +32,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import {lastExpensesSearchQuerySelector} from '@src/selectors/SearchFilters';
 
-import {useFocusEffect} from '@react-navigation/native';
+import {useFocusEffect, useIsFocused} from '@react-navigation/native';
 import React from 'react';
 
 function SavedSearchesEmptyPage() {
@@ -71,8 +71,10 @@ function SavedSearchesEmptyPage() {
         Navigation.navigate(redirectRoute, {forceReplace: true});
     });
 
-    // Decided while rendering, so the empty state is never painted while the page is about to be replaced.
-    if (redirectRoute) {
+    // Decided while rendering, so the empty state is never painted while the page is about to be replaced. Under an RHP the
+    // redirect waits for focus, so the page keeps its empty state rather than a spinner that would last until the RHP closes.
+    const isFocused = useIsFocused();
+    if (redirectRoute && isFocused) {
         return <FullScreenLoadingIndicator />;
     }
 

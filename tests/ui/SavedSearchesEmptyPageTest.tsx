@@ -46,6 +46,7 @@ jest.mock('@react-navigation/native', () => {
     const {useEffect} = jest.requireActual<typeof React>('react');
     return {
         ...jest.requireActual<Record<string, unknown>>('@react-navigation/native'),
+        useIsFocused: () => mockIsFocused,
         useFocusEffect: (callback: () => void) => {
             useEffect(() => {
                 if (!mockIsFocused) {
@@ -132,6 +133,19 @@ describe('SavedSearchesEmptyPage', () => {
 
         // Then it does not navigate, so the user is not pulled into Search
         expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    it('should keep the empty state rather than a spinner while an RHP covers it', async () => {
+        // Given a saved search synced while an RHP is open over the empty state, so the page is not focused
+        mockIsFocused = false;
+        await Onyx.set(ONYXKEYS.SAVED_SEARCHES, {savedA: {name: 'Alpha', query: 'type:invoice'}});
+
+        // When the page renders
+        render(<SavedSearchesEmptyPage />, {wrapper: OnyxListItemProvider});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the empty state stays under the RHP, because the hand-over waits for focus and a spinner would last until the RHP closes
+        expect(screen.getByText('search.savedSearchesEmptyState.title')).toBeOnTheScreen();
     });
 
     it('should open Expenses instead of the empty state without flat nav', async () => {
