@@ -558,7 +558,8 @@ function MenuItem({
     } else if (isCompactPopoverItem) {
         descriptionVerticalMargin = styles.mt0Half;
     }
-    const defaultAccessibilityLabel = (shouldShowDescriptionOnTop ? [description, title] : [title, description]).filter(Boolean).join(', ');
+    // The badge sits inside the row's button, so screen readers only hear it through the row's label
+    const defaultAccessibilityLabel = [...(shouldShowDescriptionOnTop ? [description, title] : [title, description]), badgeText].filter(Boolean).join(', ');
     const isNewWindowIcon = iconRight === icons.NewWindow;
     // The label repeats the title, so a masked title also masks the row that carries the label
     const pressableFSClass = forwardedFSClass === CONST.FULLSTORY.CLASS.MASK ? forwardedFSClass : undefined;

@@ -271,7 +271,7 @@ export default function TableRow({
                 style={styles.flex1}
                 isChecked={!!item.selected}
                 disabled={isAccessibilityHidden || !!item.disabled || !!item.isSelectionDisabled}
-                accessibilityLabel={translate('common.select')}
+                accessibilityLabel={[translate('common.select'), accessibilityLabel].filter(Boolean).join(', ')}
                 onPress={(event) => handleCheckboxPress(event)}
                 tabIndex={isAccessibilityHidden ? -1 : undefined}
             />

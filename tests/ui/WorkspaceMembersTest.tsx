@@ -127,7 +127,7 @@ const selectCheckboxByMemberName = (memberName: string) => {
     };
     const displayName = memberName === 'Owner' || memberName === 'Self' ? memberName : `${memberName} User`;
     const row = screen.getByLabelText(new RegExp(`^${displayName}, ${memberEmailByName[memberName]}`));
-    fireEvent.press(within(row).getByLabelText(TestHelper.translateLocal('common.select')));
+    fireEvent.press(within(row).getByLabelText(new RegExp(`^${TestHelper.translateLocal('common.select')}, `)));
 };
 
 describe('WorkspaceMembers', () => {
@@ -768,7 +768,7 @@ describe('WorkspaceMembers', () => {
 
             // When the admin removes that approver
             const row = await screen.findByLabelText(new RegExp(`^${approverWithoutDetails}`));
-            fireEvent.press(within(row).getByLabelText(TestHelper.translateLocal('common.select')));
+            fireEvent.press(within(row).getByLabelText(new RegExp(`^${TestHelper.translateLocal('common.select')}, `)));
             await openBulkActions();
             const removeMenuItem = screen.getByText(TestHelper.translateLocal('workspace.people.removeMembersTitle', {count: 1}));
             fireEvent.press(removeMenuItem, {nativeEvent: {}, type: 'press', target: removeMenuItem, currentTarget: removeMenuItem});

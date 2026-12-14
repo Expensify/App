@@ -139,7 +139,7 @@ async function waitForRequestQueue() {
 
 function getBankAccountRow(title: string) {
     // An open menu repeats the account title in its header, so the list row is the match that has the three-dots button.
-    const row = screen.getAllByLabelText(new RegExp(`^${title}`)).find((element) => !!within(element).queryByLabelText(TestHelper.translateLocal('common.more')));
+    const row = screen.getAllByLabelText(new RegExp(`^${title}`)).find((element) => !!within(element).queryByLabelText(`${TestHelper.translateLocal('common.more')}, ${title}`));
     if (!row) {
         throw new Error(`No bank account row for ${title}`);
     }
@@ -151,7 +151,7 @@ function hasDefaultBadge(title: string) {
 }
 
 async function openThreeDotsMenu(title: string) {
-    fireEvent.press(within(getBankAccountRow(title)).getByLabelText(TestHelper.translateLocal('common.more')), {nativeEvent: {}});
+    fireEvent.press(within(getBankAccountRow(title)).getByLabelText(`${TestHelper.translateLocal('common.more')}, ${title}`), {nativeEvent: {}});
     await waitForBatchedUpdatesWithAct();
 }
 

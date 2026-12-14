@@ -217,6 +217,7 @@ function WorkspaceRowThreeDotsMenu({item, onDeleteWorkspace, onArchiveWorkspace,
                 isContainerFocused={isFocused}
                 threeDotsMenuRef={threeDotsMenuRef}
                 menuItems={menuItems}
+                accessibilityLabel={`${translate('common.more')}, ${item.title}`}
                 iconStyles={styles.h7}
                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.LIST.THREE_DOT_MENU}
                 anchorAlignment={{horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT, vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP}}

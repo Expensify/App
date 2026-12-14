@@ -136,10 +136,12 @@ function renderTable() {
 
 /** Starts editing the name cell, which is the first editable cell in the row, and returns its input. */
 async function startEditingName() {
+    // The edit button is named after the column and the value, so each row's button reads differently
+    const editNameButtonLabel = new RegExp(`^${TestHelper.translateLocal('common.edit')}, ${TestHelper.translateLocal('common.name')}, `);
     await waitFor(() => {
-        expect(screen.getAllByLabelText(TestHelper.translateLocal('common.edit')).length).toBeGreaterThan(0);
+        expect(screen.getAllByLabelText(editNameButtonLabel).length).toBeGreaterThan(0);
     });
-    const editButton = screen.getAllByLabelText(TestHelper.translateLocal('common.edit')).at(0);
+    const editButton = screen.getAllByLabelText(editNameButtonLabel).at(0);
     if (!editButton) {
         throw new Error('Expected the name edit button');
     }

@@ -135,7 +135,7 @@ describe('Amount action buttons', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then the flip button is rendered with its accessible name and text label
-            expect(screen.getByTestId(FLIP_TEST_ID)).toHaveAccessibleName('Flip');
+            expect(screen.getByTestId(FLIP_TEST_ID)).toHaveAccessibleName('Flip, Amount');
             expect(screen.getByText('Flip')).toBeOnTheScreen();
         });
 
@@ -146,7 +146,7 @@ describe('Amount action buttons', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then the text label is hidden from the UI to save space, but the accessible name is preserved
-            expect(screen.getByTestId(FLIP_TEST_ID)).toHaveAccessibleName('Flip');
+            expect(screen.getByTestId(FLIP_TEST_ID)).toHaveAccessibleName('Flip, Amount');
             expect(screen.queryByText('Flip')).not.toBeOnTheScreen();
         });
 

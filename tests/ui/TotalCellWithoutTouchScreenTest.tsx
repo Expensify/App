@@ -131,6 +131,6 @@ describe('TotalCell without a touchscreen', () => {
         await screen.findByLabelText(/^\u2212?Amount \(USD\)$/);
 
         // Then no flip button is shown
-        expect(screen.queryByLabelText('Flip')).not.toBeOnTheScreen();
+        expect(screen.queryByLabelText('Flip, Amount')).not.toBeOnTheScreen();
     });
 });

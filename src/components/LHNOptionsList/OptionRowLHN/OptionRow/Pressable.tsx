@@ -80,7 +80,9 @@ function Pressable({optionItem, isOptionFocused, selectedStyle, hoveredStyle, on
         accessibilityLabelForBadge = translate('common.pinned');
     }
 
+    // A message preview often ends with its own period, which would read twice before the separator
     const accessibilityLabel = [optionItem.text, optionItem.isUnread ? translate('common.unread') : '', optionItem.alternateText ?? '', accessibilityLabelForBadge]
+        .map((part) => (part ?? '').trim().replace(/\.+$/, ''))
         .filter(Boolean)
         .join('. ');
     const contextMenuHint = getContextMenuAccessibilityHint({translate});

@@ -245,7 +245,7 @@ describe('WorkspaceVendorsPage and WorkspaceVendorDetailsPage', () => {
             });
 
             // When the admin clicks the row checkbox and then the row enable toggle
-            fireEvent.press(screen.getAllByLabelText(TestHelper.translateLocal('common.select'))[0]);
+            fireEvent.press(screen.getAllByLabelText(new RegExp(`^${TestHelper.translateLocal('common.select')}, `))[0]);
             await waitForBatchedUpdatesWithAct();
             fireEvent.press(screen.getByRole(CONST.ROLE.SWITCH, {name: `${TestHelper.translateLocal('workspace.vendors.enableVendor')}: AB Consulting`}));
             await waitForBatchedUpdatesWithAct();

@@ -99,6 +99,11 @@ async function renderTable(options: RenderOptions) {
     };
 }
 
+/** The rate cell's edit button is named after the column and the value, so each row's button reads differently. */
+function getEditRateButtonLabel() {
+    return new RegExp(`^${TestHelper.translateLocal('common.edit')}, ${TestHelper.translateLocal('workspace.distanceRates.rate')}, `);
+}
+
 /** The row that lays out the rate text and the bolt after it: the closest view around the rate text. */
 function getRateTextRow() {
     let node = screen.getByText(FORMATTED_RATE).parent;
@@ -140,7 +145,7 @@ describe('WorkspaceDistanceRatesTable rate cell', () => {
 
         // Then the edit button shows and keeps its room after the bolt, so it never covers the bolt
         await waitFor(() => {
-            expect(screen.getByLabelText(TestHelper.translateLocal('common.edit'))).toBeOnTheScreen();
+            expect(screen.getByLabelText(getEditRateButtonLabel())).toBeOnTheScreen();
         });
         expect(getRateTextRow()).toHaveStyle({paddingRight: variables.editableCellEditButtonClearance});
     });
@@ -149,14 +154,14 @@ describe('WorkspaceDistanceRatesTable rate cell', () => {
         // Given a member who can edit rates, with the edit button showing after the bolt
         const rerenderTable = await renderTable({canWriteDistanceRates: true, canEditRate: true});
         await waitFor(() => {
-            expect(screen.getByLabelText(TestHelper.translateLocal('common.edit'))).toBeOnTheScreen();
+            expect(screen.getByLabelText(getEditRateButtonLabel())).toBeOnTheScreen();
         });
 
         // When the rate stops being editable, as when selection mode starts
         await rerenderTable({canWriteDistanceRates: true, canEditRate: false});
 
         // Then the button goes away but its room stays, so the bolt doesn't move
-        expect(screen.queryByLabelText(TestHelper.translateLocal('common.edit'))).not.toBeOnTheScreen();
+        expect(screen.queryByLabelText(getEditRateButtonLabel())).not.toBeOnTheScreen();
         expect(getRateTextRow()).toHaveStyle({paddingRight: variables.editableCellEditButtonClearance});
     });
 
