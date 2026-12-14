@@ -20,7 +20,7 @@ public struct AppIntentInvocation: Codable, Sendable {
         createdAt = now.timeIntervalSince1970 * 1000
     }
 
-    var dictionary: [String: Any] {
+    public var dictionary: [String: Any] {
         return ["id": id, "name": name, "params": params.mapValues(\.foundationValue), "createdAt": createdAt]
     }
 }
@@ -94,6 +94,26 @@ public actor AppIntentDispatcher {
 
     func removePendingInvocation(id: String) throws {
         try writeQueue(readQueue().filter { $0.id != id })
+    }
+
+    /// Takes the queued invocations called one of `names` out of the queue, oldest first, and tells whether other
+    /// invocations are left for NewDot. Expensify Classic runs the requests it has its own screens for, such as scanning
+    /// a receipt, so a user who works in Classic stays there. If the queue cannot be saved, nothing is taken: NewDot then
+    /// runs every request, which is better than Classic running one that NewDot runs again later.
+    public func takePendingInvocations(named names: Set<String>) -> (taken: [AppIntentInvocation], hasOtherInvocations: Bool) {
+        let invocations = pendingInvocations()
+        let taken = invocations.filter { names.contains($0.name) }
+        guard !taken.isEmpty else {
+            return ([], !invocations.isEmpty)
+        }
+
+        do {
+            try writeQueue(invocations.filter { !names.contains($0.name) })
+        } catch {
+            Self.logger.error("Could not take invocations out of the App Intents queue: \(error.localizedDescription, privacy: .public)")
+            return ([], true)
+        }
+        return (taken, taken.count < invocations.count)
     }
 
     func clear() {
