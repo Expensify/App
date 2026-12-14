@@ -5,6 +5,7 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import ConfirmModalWrapper from '@components/Modal/Global/ConfirmModalWrapper';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import type useNetwork from '@hooks/useNetwork';
 
 import CONST from '@src/CONST';
@@ -17,6 +18,7 @@ import Onyx from 'react-native-onyx';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@src/hooks/useResponsiveLayout');
+jest.mock('@hooks/useKeyboardShortcut', () => jest.fn());
 
 const mockUseNetwork = jest.fn<ReturnType<typeof useNetwork>, Parameters<typeof useNetwork>>(() => ({isOffline: false}));
 jest.mock('@hooks/useNetwork', () => ({
@@ -31,7 +33,7 @@ function Wrapper({children}: {children: React.ReactNode}) {
     return <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>{children}</ComposeProviders>;
 }
 
-function renderConfirmModalWrapper(onConfirm?: () => Promise<string | void>, shouldStackButtons = true) {
+function renderConfirmModalWrapper(onConfirm?: () => Promise<string | void>, shouldStackButtons = true, shouldEnableConfirmShortcut = true) {
     const closeModal = jest.fn();
     const resolveModal = jest.fn();
 
@@ -50,6 +52,7 @@ function renderConfirmModalWrapper(onConfirm?: () => Promise<string | void>, sho
                 isConfirmLoading={false}
                 onConfirm={onConfirm}
                 shouldStackButtons={shouldStackButtons}
+                shouldEnableConfirmShortcut={shouldEnableConfirmShortcut}
             />
         </Wrapper>,
     );
@@ -103,6 +106,21 @@ describe('ConfirmModalWrapper (locked BA offline)', () => {
         // And tapping it confirms the modal
         fireEvent.press(confirmButton);
         await waitForBatchedUpdatesWithAct();
+        expect(resolveModal).toHaveBeenCalledWith({action: 'CONFIRM'});
+    });
+
+    it('requires a button press when the confirmation shortcut is disabled', async () => {
+        // Given a confirmation that requires the user to activate its button
+        const {resolveModal} = renderConfirmModalWrapper(undefined, true, false);
+        await waitForBatchedUpdatesWithAct();
+
+        // When an Enter key could trigger a global shortcut, none is active
+        const enterShortcuts = jest.mocked(useKeyboardShortcut).mock.calls.filter(([shortcut]) => shortcut === CONST.KEYBOARD_SHORTCUTS.ENTER);
+        expect(enterShortcuts).not.toHaveLength(0);
+        expect(enterShortcuts.every(([, , config]) => config?.isActive === false)).toBe(true);
+
+        // Then pressing the Confirm button still works
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: CONFIRM_TEXT}));
         expect(resolveModal).toHaveBeenCalledWith({action: 'CONFIRM'});
     });
 
