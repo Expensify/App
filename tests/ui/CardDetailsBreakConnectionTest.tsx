@@ -1,14 +1,21 @@
-import {render} from '@testing-library/react-native';
+import {act, render} from '@testing-library/react-native';
 
+import {useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
+import {ModalActions} from '@components/Modal/Global/ModalContext';
+import type {ModalStateChangePayload} from '@components/Modal/Global/ModalContext';
 
 import useCardsList from '@hooks/useCardsList';
 import useEnvironment from '@hooks/useEnvironment';
 import useOnyx from '@hooks/useOnyx';
 
+import Navigation from '@navigation/Navigation';
+
 import PersonalCardDetailsHeaderMenu from '@pages/settings/Wallet/PersonalCardDetailsHeaderMenu';
 import PersonalCardDetailsPage from '@pages/settings/Wallet/PersonalCardDetailsPage';
 import DynamicWorkspaceCompanyCardDetailsPage from '@pages/workspace/companyCards/DynamicWorkspaceCompanyCardDetailsPage';
+
+import {unassignWorkspaceCompanyCard} from '@userActions/CompanyCards';
 
 import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
@@ -16,11 +23,20 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Card, CompanyCardFeed} from '@src/types/onyx';
 
 import type {ComponentProps} from 'react';
+import type {GestureResponderEvent} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 
 import createMock from '../utils/createMock';
+
+const mockShowDelegateNoAccessModal = jest.fn();
+const mockShowConfirmModal = jest.fn<Promise<ModalStateChangePayload>, [unknown]>();
+
+jest.mock('@components/DelegateNoAccessModalProvider', () => ({
+    useDelegateNoAccessState: jest.fn(() => ({isActingAsDelegate: false, isDelegateAccessRestricted: false})),
+    useDelegateNoAccessActions: () => ({showDelegateNoAccessModal: mockShowDelegateNoAccessModal}),
+}));
 
 jest.mock('@components/Button', () => jest.fn(() => null));
 jest.mock('@components/CardUnsubmittedTransactionsPrompt', () => jest.fn(() => null));
@@ -30,7 +46,7 @@ jest.mock('@components/MenuItem', () => jest.fn(() => null));
 jest.mock('@components/MenuItem/presets/MenuItemAction', () => jest.fn(() => null));
 jest.mock('@components/MenuItem/presets/MenuItemField', () => jest.fn(() => null));
 jest.mock('@components/MenuItemWithTopDescription', () => jest.fn(() => null));
-jest.mock('@components/Modal/Global/ModalContext', () => ({ModalActions: {CONFIRM: 'CONFIRM'}}));
+jest.mock('@components/Modal/Global/ModalContext', () => ({ModalActions: {CONFIRM: 'CONFIRM', CLOSE: 'CLOSE'}}));
 jest.mock('@components/OfflineWithFeedback', () => jest.fn(({children}: {children: React.ReactNode}) => children));
 jest.mock('@components/PlaidCardFeedIcon', () => jest.fn(() => null));
 jest.mock('@components/ScreenWrapper', () => jest.fn(({children}: {children: React.ReactNode}) => children));
@@ -39,7 +55,7 @@ jest.mock('@components/Text', () => jest.fn(() => null));
 jest.mock('@hooks/useCardFeeds', () => () => [undefined]);
 jest.mock('@hooks/useCardsList', () => jest.fn());
 jest.mock('@hooks/useCompanyCardIcons', () => ({useCompanyCardFeedIcons: () => ({})}));
-jest.mock('@hooks/useConfirmModal', () => () => ({showConfirmModal: jest.fn()}));
+jest.mock('@hooks/useConfirmModal', () => () => ({showConfirmModal: mockShowConfirmModal}));
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({}));
 jest.mock('@hooks/useDynamicBackPath', () => () => '');
 jest.mock('@hooks/useEnvironment', () => jest.fn());
@@ -222,5 +238,54 @@ describe('Card details "Break connection" visibility', () => {
             // Then "Break connection" stays hidden because it only exists to test Mock Bank feeds
             expect(isBreakConnectionShown).toBe(false);
         });
+    });
+});
+
+describe('Company-card details unassignment access', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        setUpServer({environment: CONST.ENVIRONMENT.STAGING, storedServer: CONST.SERVER.STAGING, isUsingLocalWeb: false});
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    it('keeps details readable but blocks a Limited Copilot before destructive confirmation', async () => {
+        // Given a Limited Copilot viewing an assigned company card directly
+        jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: true, isDelegateAccessRestricted: true});
+        renderWorkspaceCompanyCardDetailsPage(CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE);
+        const unassignOption = jest.mocked(MenuItemAction).mock.calls.find(([props]) => props.sentryLabel === CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.UNASSIGN_CARD)?.[0];
+        expect(unassignOption).toBeDefined();
+
+        // When they request unassignment
+        await act(async () => unassignOption?.onPress?.(createMock<GestureResponderEvent>({})));
+
+        // Then only the no-access modal opens, without changing the card or leaving its details
+        expect(mockShowDelegateNoAccessModal).toHaveBeenCalledTimes(1);
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
+        expect(unassignWorkspaceCompanyCard).not.toHaveBeenCalled();
+        expect(Navigation.setNavigationActionToMicrotaskQueue).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        [false, ModalActions.CONFIRM],
+        [true, ModalActions.CONFIRM],
+        [false, ModalActions.CLOSE],
+        [true, ModalActions.CLOSE],
+    ])('preserves confirmation behavior for an owner or Full Copilot (delegate: %s, action: %s)', async (isActingAsDelegate, action) => {
+        // Given an owner or Full Copilot and their response to destructive confirmation
+        jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate, isDelegateAccessRestricted: false});
+        mockShowConfirmModal.mockResolvedValue({action});
+        renderWorkspaceCompanyCardDetailsPage(CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE);
+        const unassignOption = jest.mocked(MenuItemAction).mock.calls.find(([props]) => props.sentryLabel === CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.UNASSIGN_CARD)?.[0];
+
+        // When they request unassignment and resolve confirmation
+        await act(async () => unassignOption?.onPress?.(createMock<GestureResponderEvent>({})));
+
+        // Then assignment changes only after explicit confirmation, without a delegate warning
+        expect(mockShowDelegateNoAccessModal).not.toHaveBeenCalled();
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+        expect(unassignWorkspaceCompanyCard).toHaveBeenCalledTimes(action === ModalActions.CONFIRM ? 1 : 0);
     });
 });

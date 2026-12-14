@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/naming-convention */
 import {renderHook} from '@testing-library/react-native';
 
+import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
+
 import useAssignCard from '@hooks/useAssignCard';
 import useCardFeeds from '@hooks/useCardFeeds';
 import * as CurrencyList from '@hooks/useCurrencyList';
@@ -9,7 +11,9 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
 
-import {setAddNewCompanyCardStepAndData, setAssignCardStepAndData} from '@libs/actions/CompanyCards';
+import {clearAddNewCardFlow, clearAssignCardStepAndData, setAddNewCompanyCardStepAndData, setAssignCardStepAndData} from '@libs/actions/CompanyCards';
+import {importPlaidAccounts} from '@libs/actions/Plaid';
+import Navigation from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -117,13 +121,14 @@ jest.mock('@components/DelegateNoAccessModalProvider', () => {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-return
     return {
         ...actual,
-        useDelegateNoAccessState: () => ({isActingAsDelegate: false, isDelegateAccessRestricted: false}),
-        useDelegateNoAccessActions: () => ({showDelegateNoAccessModal: jest.fn()}),
+        useDelegateNoAccessState: jest.fn(),
+        useDelegateNoAccessActions: jest.fn(),
     };
 });
 
 describe('useAssignCard', () => {
     const mockOnOfflineAssign = jest.fn();
+    const mockShowDelegateNoAccessModal = jest.fn();
 
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
@@ -139,6 +144,8 @@ describe('useAssignCard', () => {
         jest.mocked(useNetwork).mockReturnValue({isOffline: false});
         jest.mocked(useIsAllowedToIssueCompanyCard).mockReturnValue(true);
         jest.mocked(useOnyx).mockReturnValue([undefined, {status: 'loaded'}]);
+        jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: false, isDelegateAccessRestricted: false});
+        jest.mocked(useDelegateNoAccessActions).mockReturnValue({showDelegateNoAccessModal: mockShowDelegateNoAccessModal});
     });
 
     afterEach(async () => {
@@ -240,6 +247,45 @@ describe('useAssignCard', () => {
             );
 
             expect(result.current.isAssigningCardDisabled).toBe(false);
+        });
+    });
+
+    describe('delegate access', () => {
+        it.each([false, true])('blocks a Limited Copilot before assignment side effects when offline is %s', (isOffline) => {
+            // Given an eligible direct feed and a Limited Copilot, including when offline
+            jest.mocked(useCardFeeds).mockReturnValue([mockDirectFeedData, {status: 'loaded'}, undefined, {}, workspaceAccountID]);
+            jest.mocked(useNetwork).mockReturnValue({isOffline});
+            jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: true, isDelegateAccessRestricted: true});
+            const {result} = renderHook(() => useAssignCard({feedName: mockDirectFeed, policyID: mockPolicyID, onOfflineAssign: mockOnOfflineAssign}));
+
+            // When assignment is requested, the button remains enabled to explain the restriction
+            expect(result.current.isAssigningCardDisabled).toBe(false);
+            result.current.assignCard('Chase Checking 0000', 'Chase Checking 0000');
+
+            // Then no assignment state, imports, offline prompt, or navigation are started
+            expect(mockShowDelegateNoAccessModal).toHaveBeenCalledTimes(1);
+            expect(mockOnOfflineAssign).not.toHaveBeenCalled();
+            expect(clearAddNewCardFlow).not.toHaveBeenCalled();
+            expect(clearAssignCardStepAndData).not.toHaveBeenCalled();
+            expect(setAssignCardStepAndData).not.toHaveBeenCalled();
+            expect(setAddNewCompanyCardStepAndData).not.toHaveBeenCalled();
+            expect(importPlaidAccounts).not.toHaveBeenCalled();
+            expect(Navigation.setNavigationActionToMicrotaskQueue).not.toHaveBeenCalled();
+        });
+
+        it.each([false, true])('allows assignment for an owner or Full Copilot (acting as delegate: %s)', (isActingAsDelegate) => {
+            // Given an owner or Full Copilot with an eligible commercial feed
+            jest.mocked(useCardFeeds).mockReturnValue([mockCustomFeedData, {status: 'loaded'}, undefined, {}, workspaceAccountID]);
+            jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate, isDelegateAccessRestricted: false});
+            const {result} = renderHook(() => useAssignCard({feedName: mockCustomFeed, policyID: mockPolicyID, onOfflineAssign: mockOnOfflineAssign}));
+
+            // When they start assignment
+            result.current.assignCard('490901XXXXXX1234', 'encryptedCardID');
+
+            // Then the existing flow proceeds without a delegate warning
+            expect(mockShowDelegateNoAccessModal).not.toHaveBeenCalled();
+            expect(setAssignCardStepAndData).toHaveBeenCalledTimes(1);
+            expect(Navigation.navigate).toHaveBeenCalledTimes(1);
         });
     });
 

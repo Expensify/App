@@ -54,6 +54,8 @@ import {Str} from 'expensify-common';
 import React, {useEffect, useState} from 'react';
 import {Keyboard} from 'react-native';
 
+import withAssignCardAccess from './withAssignCardAccess';
+
 type AssigneeStepProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.DYNAMIC_COMPANY_CARDS_ASSIGN_CARD_ASSIGNEE>;
 
 type AssigneeListItem = ListItem & {
@@ -364,4 +366,4 @@ function AssigneeStep({route}: AssigneeStepProps) {
     );
 }
 
-export default AssigneeStep;
+export default withAssignCardAccess(AssigneeStep);

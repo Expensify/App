@@ -45,6 +45,8 @@ import {Str} from 'expensify-common';
 import {useState} from 'react';
 import {View} from 'react-native';
 
+import withAssignCardAccess from './withAssignCardAccess';
+
 type CardSelectionStepProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.COMPANY_CARDS_ASSIGN_CARD_CARD_SELECTION>;
 
 function CardSelectionStep({route}: CardSelectionStepProps) {
@@ -263,4 +265,4 @@ function CardSelectionStep({route}: CardSelectionStepProps) {
     );
 }
 
-export default CardSelectionStep;
+export default withAssignCardAccess(CardSelectionStep);
