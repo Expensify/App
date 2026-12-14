@@ -30,12 +30,11 @@ type ReceiptPageNavigatorOverlayProps = {
     onChangePage: (page: number) => void;
 };
 
-type ImageSizeForUri = Dimensions & {uri: string};
-
 function ReceiptPageNavigatorOverlay({imageUri, page, pageCount, isLoading, onChangePage}: ReceiptPageNavigatorOverlayProps) {
     const styles = useThemeStyles();
     const [areaSize, setAreaSize] = useState<Dimensions>();
-    const [imageSize, setImageSize] = useState<ImageSizeForUri>();
+    const [imageSize, setImageSize] = useState<Dimensions>();
+    const [hasMeasureFailed, setHasMeasureFailed] = useState(false);
 
     useEffect(() => {
         if (!imageUri) {
@@ -48,20 +47,28 @@ function ReceiptPageNavigatorOverlay({imageUri, page, pageCount, isLoading, onCh
                     return;
                 }
                 const {imageWidth, imageHeight} = getDeviceOrientationAwareImageSize({imageSize: size});
-                setImageSize({uri: imageUri, width: imageWidth, height: imageHeight});
+                setImageSize({width: imageWidth, height: imageHeight});
             })
-            // Without the size the navigator stays on the corner of the viewer area
-            .catch(() => {});
+            // If the first page can't be measured, the navigator shows on the corner of the viewer area
+            .catch(() => {
+                if (!isCurrent) {
+                    return;
+                }
+                setHasMeasureFailed(true);
+            });
         return () => {
             isCurrent = false;
         };
     }, [imageUri]);
 
+    // While the next page is measured, the last page's size keeps the navigator on the photo instead of jumping to the viewer's corner
     let photoInset = {horizontal: 0, vertical: 0};
-    if (areaSize?.width && areaSize.height && imageSize?.uri === imageUri && imageSize?.width && imageSize.height) {
+    if (areaSize?.width && areaSize.height && imageSize?.width && imageSize.height) {
         const scale = Math.min(areaSize.width / imageSize.width, areaSize.height / imageSize.height);
         photoInset = {horizontal: (areaSize.width - imageSize.width * scale) / 2, vertical: (areaSize.height - imageSize.height * scale) / 2};
     }
+    // Shown once the first photo is placed, so it doesn't open on the viewer's corner and then jump onto the photo
+    const isPlaced = !!areaSize && (!imageUri || !!imageSize || hasMeasureFailed);
 
     return (
         <View
@@ -75,12 +82,14 @@ function ReceiptPageNavigatorOverlay({imageUri, page, pageCount, isLoading, onCh
                     {left: photoInset.horizontal, right: photoInset.horizontal, top: photoInset.vertical, bottom: photoInset.vertical},
                 ]}
             >
-                <ReceiptPageNavigator
-                    page={page}
-                    pageCount={pageCount}
-                    isLoading={isLoading}
-                    onChangePage={onChangePage}
-                />
+                {isPlaced && (
+                    <ReceiptPageNavigator
+                        page={page}
+                        pageCount={pageCount}
+                        isLoading={isLoading}
+                        onChangePage={onChangePage}
+                    />
+                )}
             </View>
         </View>
     );
