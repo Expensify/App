@@ -2226,8 +2226,14 @@ const translations: TranslationDeepObject<typeof en> = {
             },
         },
         rejectReport: {
-            title: 'Rechazar informe',
-            description: 'Explica por qué rechazas este informe:',
+            title: () => ({
+                one: 'Rechazar informe',
+                other: 'Rechazar informes',
+            }),
+            description: () => ({
+                one: 'Explica por qué rechazas este informe:',
+                other: 'Explica por qué rechazas estos informes:',
+            }),
             rejectReason: 'Motivo del rechazo',
             selectTarget: 'Elige al miembro al que devolver este informe para su revisión:',
             lastApprover: 'Último aprobador',

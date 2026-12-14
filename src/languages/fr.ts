@@ -2245,8 +2245,14 @@ const translations: TranslationDeepObject<typeof en> = {
             },
         },
         rejectReport: {
-            title: 'Rejeter la note de frais',
-            description: 'Expliquez pourquoi vous n’allez pas approuver cette note de frais :',
+            title: () => ({
+                one: 'Rejeter la note de frais',
+                other: 'Rejeter les notes de frais',
+            }),
+            description: () => ({
+                one: 'Expliquez pourquoi vous n’allez pas approuver cette note de frais :',
+                other: 'Expliquez pourquoi vous n’allez pas approuver ces notes de frais :',
+            }),
             rejectReason: 'Motif de rejet',
             selectTarget: 'Choisissez le membre vers qui renvoyer cette note de frais pour examen :',
             lastApprover: 'Dernier approbateur',

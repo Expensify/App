@@ -2318,8 +2318,14 @@ const translations: TranslationDeepObject<typeof en> = {
             },
         },
         rejectReport: {
-            title: 'Odrzuć raport',
-            description: 'Wyjaśnij, dlaczego nie zatwierdzisz tego raportu:',
+            title: () => ({
+                one: 'Odrzuć raport',
+                other: 'Odrzuć raporty',
+            }),
+            description: () => ({
+                one: 'Wyjaśnij, dlaczego nie zatwierdzisz tego raportu:',
+                other: 'Wyjaśnij, dlaczego nie zatwierdzisz tych raportów:',
+            }),
             rejectReason: 'Powód odrzucenia',
             selectTarget: 'Wybierz członka, do którego chcesz odesłać ten raport do ponownego przejrzenia:',
             lastApprover: 'Ostatni akceptujący',

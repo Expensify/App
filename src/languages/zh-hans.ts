@@ -2154,8 +2154,14 @@ const translations: TranslationDeepObject<typeof en> = {
             },
         },
         rejectReport: {
-            title: '拒绝报表',
-            description: '请说明你为何不会批准此报告：',
+            title: () => ({
+                one: '拒绝报表',
+                other: '拒绝报表',
+            }),
+            description: () => ({
+                one: '请说明你为何不会批准此报告：',
+                other: '请说明你为何不会批准这些报告：',
+            }),
             rejectReason: '拒绝原因',
             selectTarget: '选择要将此报表退回给哪位成员以供审核：',
             lastApprover: '最后审批人',
