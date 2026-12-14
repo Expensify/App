@@ -167,10 +167,21 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
     it('names the row after its expense, so rows in the report can be told apart', async () => {
         // Given: An ordinary expense whose merchant was not edited
         // When: Its row renders in the report
-        await renderTransactionItem(buildTransaction({modifiedMerchant: ''}));
+        await renderTransactionItem(buildTransaction({modifiedMerchant: '', created: '2024-01-15', category: 'Food'}));
 
-        // Then: The row is named after the merchant, and "View details" says what pressing it does
-        expect(screen.getByLabelText('Test Merchant')).toBe(screen.getByHintText('View details'));
+        // Then: The row is named after the merchant followed by the other values it shows, and "View details" says what pressing it does
+        expect(screen.getByLabelText(/^Test Merchant, Jan 15, 2024, Food, /)).toBe(screen.getByHintText('View details'));
+    });
+
+    it('names a row without a merchant or description after the values it shows, not only "View details"', async () => {
+        // Given: An expense with no merchant and no description
+        // When: Its row renders in the report
+        await renderTransactionItem(
+            buildTransaction({merchant: CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT, modifiedMerchant: '', comment: {comment: ''}, created: '2024-01-15', category: 'Food'}),
+        );
+
+        // Then: The row is named after its date and category, so it can still be told apart, and "View details" stays the hint
+        expect(screen.getByLabelText(/^Jan 15, 2024, Food, /)).toBe(screen.getByHintText('View details'));
     });
 
     it('should show an edit error once, not again inside the row', async () => {

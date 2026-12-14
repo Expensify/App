@@ -11,7 +11,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {isTravelCardTransaction} from '@libs/CardUtils';
 import {
     getDetailedExpenseTypeTranslationKey,
-    getExpenseTypeTranslationKey,
+    getExpenseTypeDisplayTranslationKey,
     getTransactionType,
     isExpensifyCardTransaction,
     isManagedCardTransaction,
@@ -94,7 +94,7 @@ function TypeCell({transactionItem, shouldUseNarrowLayout, shouldShowTooltip}: T
     };
     const pendingIcon = getPendingIcon();
     const typeIcon = isPendingCardTransaction ? pendingIcon : getTypeIcon(expensifyIcons, type, isExpensifyCard, isManagedCard, isTravelBillingCard);
-    const typeText = isPendingCardTransaction ? 'iou.pending' : getExpenseTypeTranslationKey(type);
+    const typeText = getExpenseTypeDisplayTranslationKey(transactionItem, card);
     const styles = useThemeStyles();
 
     return shouldUseNarrowLayout ? (

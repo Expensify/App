@@ -2,6 +2,7 @@ import DotIndicatorMessage from '@components/DotIndicatorMessage';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import {showContextMenuForReport, useShowContextMenuActions, useShowContextMenuState} from '@components/ShowContextMenuContext';
+import getContextMenuAccessibilityProps from '@components/utils/getContextMenuAccessibilityProps';
 
 import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -28,6 +29,7 @@ import ReportPreviewActionButton from './ReportPreviewActionButton';
 import ReportPreviewHeader from './ReportPreviewHeader';
 import ReportPreviewTotal from './ReportPreviewTotal';
 import TransactionReportCarousel from './TransactionReportCarousel';
+import useReportPreviewSummary from './useReportPreviewSummary';
 
 type MoneyRequestReportPreviewBodyProps = ForwardedFSClassProps & {
     /** Callback passed to the wrapper view's onLayout */
@@ -77,10 +79,27 @@ function MoneyRequestReportPreviewBody({
 
     const {action, iouReport, chatReportID} = useReportPreviewData();
     const {isTransitionPending, isScanning, reportPreviewStyles} = useReportPreviewUIState();
+    const summary = useReportPreviewSummary();
 
     const isReportDeleted = action?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
     const isRejectedReport = hasReportBeenRejectedToSubmitter(iouReport);
     const totalAmountStyle = shouldUseNarrowLayout ? [styles.flexColumnReverse, styles.alignItemsStretch] : [styles.flexRow, styles.alignItemsCenter];
+
+    // The card is read as one element, so its name carries what the header, the rejected message and the total show
+    const cardAccessibilityLabel = [
+        summary.formattedReportName,
+        summary.shouldShowStatusRow && summary.shouldShowReportStatus && summary.reportStatus,
+        summary.shouldShowStatusRow && summary.shouldShowExpenseCount && summary.expenseCount,
+        isRejectedReport && translate('iou.rejectReport.rejectedReportMessage'),
+        summary.shouldShowTotal && `${translate('common.total')} ${summary.totalAmount}`,
+    ]
+        .filter(Boolean)
+        .join(', ');
+    // Web has no accessibility hint, so "View details" is read at the end of the card's name there
+    const {accessibilityLabel, accessibilityHint} = getContextMenuAccessibilityProps({
+        accessibilityLabel: cardAccessibilityLabel || translate('iou.viewDetails'),
+        accessibilityHint: cardAccessibilityLabel ? translate('iou.viewDetails') : undefined,
+    });
 
     return (
         <View
@@ -119,7 +138,8 @@ function MoneyRequestReportPreviewBody({
                         ]}
                         role={CONST.ROLE.BUTTON}
                         isNested
-                        accessibilityLabel={translate('iou.viewDetails')}
+                        accessibilityLabel={accessibilityLabel}
+                        accessibilityHint={accessibilityHint}
                         sentryLabel={CONST.SENTRY_LABEL.REPORT_PREVIEW.CARD}
                     >
                         <View
@@ -132,7 +152,7 @@ function MoneyRequestReportPreviewBody({
                         >
                             <View style={[reportPreviewStyles.wrapperStyle]}>
                                 <View style={[reportPreviewStyles.contentContainerStyle, styles.gap4]}>
-                                    <ReportPreviewHeader />
+                                    <ReportPreviewHeader summary={summary} />
                                     <TransactionReportCarousel />
                                     {isRejectedReport && (
                                         <DotIndicatorMessage
@@ -143,7 +163,7 @@ function MoneyRequestReportPreviewBody({
                                     <View style={[styles.expenseAndReportPreviewTextContainer]}>
                                         <View style={[totalAmountStyle, styles.justifyContentBetween, styles.gap4, StyleUtils.getMinimumHeight(variables.h28)]}>
                                             <ReportPreviewActionButton />
-                                            <ReportPreviewTotal />
+                                            <ReportPreviewTotal summary={summary} />
                                         </View>
                                     </View>
                                 </View>

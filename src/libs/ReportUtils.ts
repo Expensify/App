@@ -6270,6 +6270,26 @@ function getTransactionDisplayAmount(transaction: OnyxInputOrEntry<Transaction>,
 }
 
 /**
+ * Returns the amount text an expense row shows: "Scanning..." while its receipt scans, nothing for a failed scan's
+ * placeholder amount, and the signed amount in the expense's currency otherwise.
+ */
+function getTransactionDisplayAmountText(
+    transaction: OnyxEntry<Transaction>,
+    report: OnyxInputOrEntry<Report>,
+    policy: OnyxInputOrEntry<Policy>,
+    translate: LocaleContextProps['translate'],
+    convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
+): string {
+    if (isScanning(transaction)) {
+        return translate('iou.receiptStatusTitle');
+    }
+    if (isFailedScanAmountPlaceholder(transaction, isSettled(report))) {
+        return '';
+    }
+    return convertToDisplayString(getTransactionDisplayAmount(transaction, report, policy), getCurrency(transaction));
+}
+
+/**
  * Returns the transaction amount in its workspace's output currency, signed the same way as getTransactionDisplayAmount.
  * Expenses created offline have no workspace amount from the server yet, so they return their own amount until the next search.
  */
@@ -16990,6 +17010,7 @@ export {
     getTransactionCommentObject,
     getTransactionDetails,
     getTransactionDisplayAmount,
+    getTransactionDisplayAmountText,
     getTransactionPolicyConvertedDisplayAmount,
     getTransactionReportName,
     getDisplayedReportID,

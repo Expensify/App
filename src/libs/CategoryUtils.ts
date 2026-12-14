@@ -237,6 +237,11 @@ function getDecodedCategoryName(categoryName: string) {
     return Str.htmlDecode(categoryName);
 }
 
+/** Returns the decoded category an expense row shows, or an empty string when the expense has no real category */
+function getCategoryForDisplay(category: string | undefined): string {
+    return isCategoryMissing(category) ? '' : getDecodedCategoryName(category ?? '');
+}
+
 /** The reason a proposed category name is invalid. Callers translate it via `getCategoryNameErrorMessage`. */
 type CategoryNameError =
     | typeof CONST.INPUT_VALIDATION_ERRORS.REQUIRED
@@ -404,6 +409,7 @@ function hasAnyCategoryRules(categories: PolicyCategories | undefined): boolean 
 
 export {
     getCategoryApproverRule,
+    getCategoryForDisplay,
     updateCategoryInMccGroup,
     getEnabledCategoriesCount,
     getMemberVisibleCategoryNames,

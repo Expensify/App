@@ -1,31 +1,26 @@
 import Text from '@components/Text';
 
-import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getMoneyRequestSpendBreakdown} from '@libs/ReportUtils';
-
 import React from 'react';
 import {View} from 'react-native';
 
-import {useReportPreviewData, useReportPreviewUIState} from './MoneyRequestReportPreviewContext';
+import type {ReportPreviewSummary} from './useReportPreviewSummary';
 
-/**
- * Renders the total amount of a multi-expense report preview. Reads the report subject from context and derives the
- * total itself, so the shell does not drill amount data down.
- */
-function ReportPreviewTotal() {
+type ReportPreviewTotalProps = {
+    /** What the card shows about its report, derived once by the card so its screen reader name uses the same values */
+    summary: Pick<ReportPreviewSummary, 'shouldShowTotal' | 'totalAmount'>;
+};
+
+/** Renders the total amount of a multi-expense report preview */
+function ReportPreviewTotal({summary}: ReportPreviewTotalProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const {convertToDisplayString} = useCurrencyListActions();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const {iouReport, transactions} = useReportPreviewData();
-    const {shouldShowAccessPlaceHolder} = useReportPreviewUIState();
-    const {totalDisplaySpend} = getMoneyRequestSpendBreakdown(iouReport);
 
-    if (transactions.length <= 1 || shouldShowAccessPlaceHolder) {
+    if (!summary.shouldShowTotal) {
         return null;
     }
 
@@ -37,7 +32,7 @@ function ReportPreviewTotal() {
             >
                 {translate('common.total')}
             </Text>
-            <Text style={[styles.headerText]}>{convertToDisplayString(totalDisplaySpend, iouReport?.currency)}</Text>
+            <Text style={[styles.headerText]}>{summary.totalAmount}</Text>
         </View>
     );
 }
