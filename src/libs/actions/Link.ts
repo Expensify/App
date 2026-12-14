@@ -438,6 +438,8 @@ function openLink(href: string, environmentURL: string, isAttachment: boolean, s
     const hasSameOrigin = Url.hasSameExpensifyOrigin(href, environmentURL) || isSharedProductHostAppLink(href);
     const hasExpensifyOrigin = Url.hasSameExpensifyOrigin(href, CONFIG.EXPENSIFY.EXPENSIFY_URL) || Url.hasSameExpensifyOrigin(href, CONFIG.EXPENSIFY.STAGING_API_ROOT);
     const internalNewExpensifyPath = getInternalNewExpensifyPath(href);
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the path comes from the link's URL, and nothing checks a string against Route at runtime
+    const internalNewExpensifyRoute = internalNewExpensifyPath as Route;
     const internalExpensifyPath = getInternalExpensifyPath(href);
 
     const isNarrowLayout = getIsNarrowLayout();
@@ -445,19 +447,19 @@ function openLink(href: string, environmentURL: string, isAttachment: boolean, s
     const reportLinkRouteParams = getReportLinkRouteParams(href, internalNewExpensifyPath, hasSameOrigin, hasExpensifyOrigin);
     const reportLinkRoute = getReportLinkRoute(reportLinkRouteParams, isNarrowLayout, currentState, isAnonymousUser(session));
     const focusedSearchReportActionRoute = getFocusedSearchReportActionRoute(reportLinkRouteParams, currentState);
-    const routeToNavigate = reportLinkRoute ?? internalNewExpensifyPath;
+    const routeToNavigate = reportLinkRoute ?? internalNewExpensifyRoute;
     const isRHPOpen = currentState?.routes?.at(-1)?.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR;
     const isOnboardingTaskLink = !!routeToNavigate && hasJoinWorkspaceTaskParam(routeToNavigate);
     let shouldCloseRHP = false;
     if (!isNarrowLayout && isRHPOpen && !focusedSearchReportActionRoute) {
-        const targetWillNavigateToRHP = willRouteNavigateToRHP(routeToNavigate as Route);
+        const targetWillNavigateToRHP = willRouteNavigateToRHP(routeToNavigate);
         if (!targetWillNavigateToRHP && !isOnboardingTaskLink) {
             shouldCloseRHP = true;
         } else if (hasSameOrigin && !isOnboardingTaskLink) {
             // Cross-tab RHP→RHP: swap the background tab in place so the RHP stays mounted and the
             // user sees only the RHP content update + the underlying tab animate, no close+reopen
             // flicker (issue: https://github.com/Expensify/App/issues/89710).
-            swapBackgroundTabForRHPTarget(currentState, routeToNavigate as Route);
+            swapBackgroundTabForRHPTarget(currentState, routeToNavigate);
         }
     }
 
@@ -487,7 +489,7 @@ function openLink(href: string, environmentURL: string, isAttachment: boolean, s
         if (shouldCloseRHP) {
             Navigation.closeRHPFlow();
         }
-        Navigation.navigate(internalNewExpensifyPath as Route);
+        Navigation.navigate(internalNewExpensifyRoute);
         return;
     }
     // If we are handling an old dot Expensify link we need to open it with openOldDotLink() so we can navigate to it with the user already logged in.
@@ -681,6 +683,7 @@ function openReportFromDeepLink(
                         isPending = false;
                         disconnectSubscriptions();
 
+                        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the route is the path of the deep link URL, and nothing checks a string against Route at runtime
                         const deeplinkRoute = route as Route;
 
                         const navigateHandler = (reportParam?: OnyxEntry<Report>) => {

@@ -932,7 +932,7 @@ function setWorkspaceAutoReportingFrequency(
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
 ) {
     const wasPolicyOnManualReporting =
-        PolicyUtils.getCorrectedAutoReportingFrequency({autoReportingFrequency: currentAutoReportingFrequency, harvesting: currentHarvesting} as Policy) ===
+        PolicyUtils.getCorrectedAutoReportingFrequency({autoReportingFrequency: currentAutoReportingFrequency, harvesting: currentHarvesting}) ===
         CONST.POLICY.AUTO_REPORTING_FREQUENCIES.MANUAL;
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
@@ -1944,7 +1944,7 @@ function addBillingCardAndRequestPolicyOwnerChange(
         cardCVV: string;
         addressName: string;
         addressZip: string;
-        currency: string;
+        currency: ValueOf<typeof CONST.PAYMENT_CARD_CURRENCY>;
     },
     source?: string,
 ) {
@@ -2003,7 +2003,7 @@ function addBillingCardAndRequestPolicyOwnerChange(
             cardCVV,
             addressName,
             addressZip,
-            currency: currency as ValueOf<typeof CONST.PAYMENT_CARD_CURRENCY>,
+            currency,
             isP2PDebitCard: false,
         };
         PaymentMethods.addPaymentCardSCA(params, source);
@@ -2016,7 +2016,7 @@ function addBillingCardAndRequestPolicyOwnerChange(
             cardCVV,
             addressName,
             addressZip,
-            currency: currency as ValueOf<typeof CONST.PAYMENT_CARD_CURRENCY>,
+            currency,
         };
 
         API.write(WRITE_COMMANDS.ADD_BILLING_CARD_AND_REQUEST_WORKSPACE_OWNER_CHANGE, params, {optimisticData, successData, failureData});
@@ -7765,6 +7765,9 @@ function setPolicyDefaultReportTitle(
                 fieldList: {
                     [CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: {...currentReportTitleField, pendingFields: {defaultValue: null}},
                 },
+                // The title error sits one level deeper (fieldList, then the field ID) than ErrorFields allows. Typing that changes the shared errorFields type
+                // of Policy and its readers (ReportsDefaultTitle, WorkspaceReportsPage, clearPolicyTitleFieldError), so it waits for a follow-up.
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the type omits the nested fieldList errors the title field really stores
                 errorFields: {
                     fieldList: {
                         [CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: {
