@@ -15757,6 +15757,56 @@ describe('ReportUtils', () => {
                 expect(result).toBe(false);
             });
         });
+
+        describe('reports that are not processing', () => {
+            /** A rules collection that counts how many times the approval rule scan enumerates it. */
+            function createScanCountingRules() {
+                const scan = {count: 0};
+                const scanCountingRules = new Proxy<NonNullable<OnyxCollection<Rule>>>(
+                    {},
+                    {
+                        ownKeys: (target) => {
+                            scan.count++;
+                            return Reflect.ownKeys(target);
+                        },
+                    },
+                );
+                return {scanCountingRules, scan};
+            }
+
+            it.each([
+                ['open', CONST.REPORT.STATE_NUM.OPEN, CONST.REPORT.STATUS_NUM.OPEN],
+                ['approved', CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.APPROVED],
+                ['reimbursed', CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.REIMBURSED],
+                ['closed', CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.CLOSED],
+            ])('returns false for a report that is %s without scanning the approval rules', async (_state, stateNum, statusNum) => {
+                // Given a report whose owner submits to its manager, which would be awaiting first level approval if it were processing
+                await setUpApprovalChain();
+                const report: Report = {...buildProcessingReport(), stateNum, statusNum};
+                const {scanCountingRules, scan} = createScanCountingRules();
+
+                // When the first level approval check runs
+                const result = isAwaitingFirstLevelApproval(report, scanCountingRules, REPORT_OWNER_EMAIL, FIRST_APPROVER_EMAIL);
+
+                // Then it is false, and the approval rules are never scanned, because only a processing report waits on an approver
+                expect(result).toBe(false);
+                expect(scan.count).toBe(0);
+            });
+
+            it('still scans the approval rules for a processing report', async () => {
+                // Given the same report while it is processing
+                await setUpApprovalChain();
+                const report = buildProcessingReport();
+                const {scanCountingRules, scan} = createScanCountingRules();
+
+                // When the first level approval check runs
+                const result = isAwaitingFirstLevelApproval(report, scanCountingRules, REPORT_OWNER_EMAIL, FIRST_APPROVER_EMAIL);
+
+                // Then the approver is resolved through the rules and matches the manager
+                expect(result).toBe(true);
+                expect(scan.count).toBeGreaterThan(0);
+            });
+        });
     });
 
     describe('isReportOutstanding', () => {
