@@ -20,7 +20,7 @@ import Text from '@components/Text';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import formSpacingStyles from '@styles/formSpacing';
+import formSpacingStyles from '@styles/formSpacingStyles';
 
 import CONST from '@src/CONST';
 

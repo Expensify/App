@@ -23,7 +23,7 @@ import {clearErrors, setDraftValues, setErrors, setIsLoading} from '@userActions
 import CONST from '@src/CONST';
 import type {OnyxFormValuesMapping} from '@src/ONYXKEYS';
 import styles from '@src/styles';
-import formSpacingStyles from '@src/styles/formSpacing';
+import formSpacingStyles from '@src/styles/formSpacingStyles';
 import {defaultTheme} from '@src/styles/theme';
 import type {Form} from '@src/types/form';
 

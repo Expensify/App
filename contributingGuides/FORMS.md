@@ -403,7 +403,7 @@ A new input built on it has to:
 
 ## Vertical Spacing in Forms
 
-Use `FormHeader`, `FormSection` and `FormFields` for the vertical spacing in a form instead of margin helpers like `mb4` or `mb6` on each field. The values live in `src/styles/formSpacing.ts`, so every form that uses these components keeps the same rhythm and a design change happens in one file. Forms move to them one area at a time (see https://github.com/Expensify/App/issues/109125), so forms that don't use them yet keep their own margins.
+Use `FormHeader`, `FormSection` and `FormFields` for the vertical spacing in a form instead of margin helpers like `mb4` or `mb6` on each field. The values live in `src/styles/formSpacingStyles.ts`, so every form that uses these components keeps the same rhythm and a design change happens in one file. Forms move to them one area at a time (see https://github.com/Expensify/App/issues/109125), so forms that don't use them yet keep their own margins.
 
 | Element | Spacing |
 |---|---|

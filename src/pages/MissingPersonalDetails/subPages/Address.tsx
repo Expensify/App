@@ -17,7 +17,7 @@ import {getCountryZipRegexDetails, isRequiredFulfilled} from '@libs/ValidationUt
 
 import type {CustomSubPageProps} from '@pages/MissingPersonalDetails/types';
 
-import formSpacingStyles from '@styles/formSpacing';
+import formSpacingStyles from '@styles/formSpacingStyles';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';

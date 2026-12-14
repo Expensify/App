@@ -5,7 +5,7 @@ import FormHeader from '@components/Form/FormHeader';
 import FormSection from '@components/Form/FormSection';
 import Text from '@components/Text';
 
-import formSpacingStyles from '@styles/formSpacing';
+import formSpacingStyles from '@styles/formSpacingStyles';
 
 import React from 'react';
 

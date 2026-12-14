@@ -15,7 +15,7 @@ import {doesContainReservedWord, getFieldRequiredErrors, isRequiredFulfilled, is
 
 import HelpLinks from '@pages/ReimbursementAccount/USD/Requestor/PersonalInfo/HelpLinks';
 
-import formSpacingStyles from '@styles/formSpacing';
+import formSpacingStyles from '@styles/formSpacingStyles';
 
 import CONST from '@src/CONST';
 import type {OnyxFormValuesMapping} from '@src/ONYXKEYS';
