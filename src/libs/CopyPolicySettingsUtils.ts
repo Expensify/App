@@ -6,6 +6,7 @@ import type {Policy} from '@src/types/onyx';
 import type {ConnectionName} from '@src/types/onyx/Policy';
 
 import type {Part} from './actions/Policy/CopyPolicySettings';
+import type {ControlOnlyCopyReason} from './CopyPolicySettingsControlRules';
 
 import {isAuthenticationError} from './actions/connections';
 import {PART_TO_POLICY_FEATURE} from './actions/Policy/CopyPolicySettings';
@@ -356,9 +357,15 @@ const CONTROL_ONLY_COPY_PARTS = new Set<Part>(['rules', 'codingRules']);
  * The selected parts that the Collect (Team) targets can't receive on their current plan. Most parts
  * defer to `canPolicyAccessFeature` (the single source of truth for which features require a Control
  * plan). `CONTROL_ONLY_COPY_PARTS` covers the parts that need Control to be copied even when the
- * target could enable the feature itself. Returns empty when there are no Collect targets.
+ * target could enable the feature itself, and `controlOnlyReasons` covers the parts whose source uses a
+ * Control-only setting inside them (see `getControlOnlyCopyReasons`). Returns empty when there are no Collect targets.
  */
-function getControlOnlySelectedParts(targetPolicies: ReadonlyArray<Policy | undefined>, selectedParts: readonly Part[], sourcePolicy?: Policy | null): Part[] {
+function getControlOnlySelectedParts(
+    targetPolicies: ReadonlyArray<Policy | undefined>,
+    selectedParts: readonly Part[],
+    sourcePolicy?: Policy | null,
+    controlOnlyReasons: readonly ControlOnlyCopyReason[] = [],
+): Part[] {
     const collectTargets = targetPolicies.filter((policy): policy is Policy => isCollectPolicy(policy));
     if (collectTargets.length === 0) {
         return [];
@@ -366,7 +373,7 @@ function getControlOnlySelectedParts(targetPolicies: ReadonlyArray<Policy | unde
     const hasInvoiceFields =
         isInvoiceFieldsEnabled(sourcePolicy ?? undefined) || Object.values(sourcePolicy?.fieldList ?? {}).some((field) => field.target === CONST.REPORT_FIELD_TARGETS.INVOICE);
     return selectedParts.filter((part) => {
-        if (CONTROL_ONLY_COPY_PARTS.has(part)) {
+        if (CONTROL_ONLY_COPY_PARTS.has(part) || controlOnlyReasons.some((reason) => reason.part === part)) {
             return true;
         }
         const featureName = part === 'invoices' && hasInvoiceFields ? CONST.POLICY.MORE_FEATURES.ARE_INVOICE_FIELDS_ENABLED : PART_TO_POLICY_FEATURE[part];
@@ -378,20 +385,52 @@ function getControlOnlySelectedParts(targetPolicies: ReadonlyArray<Policy | unde
 }
 
 /**
+ * What to tell the user needs Control, as translation keys without repeats. A part that needs Control on its
+ * own is named by the part. A part that only needs it because the source uses a Control-only setting inside
+ * it is named by those settings, since the part itself (Members, Categories) doesn't require Control.
+ */
+function getControlOnlyLabelKeys(
+    targetPolicies: ReadonlyArray<Policy | undefined>,
+    selectedParts: readonly Part[],
+    sourcePolicy?: Policy | null,
+    controlOnlyReasons: readonly ControlOnlyCopyReason[] = [],
+): TranslationPaths[] {
+    const partsNeedingControl = new Set(getControlOnlySelectedParts(targetPolicies, selectedParts, sourcePolicy));
+    const labelKeys = getControlOnlySelectedParts(targetPolicies, selectedParts, sourcePolicy, controlOnlyReasons).flatMap((part) => {
+        if (partsNeedingControl.has(part)) {
+            const partLabelKey = FEATURE_ROWS.find((row) => row.part === part)?.labelKey;
+            return partLabelKey ? [partLabelKey] : [];
+        }
+        return controlOnlyReasons.filter((reason) => reason.part === part).map((reason) => reason.labelKey);
+    });
+    return [...new Set(labelKeys)];
+}
+
+/**
  * Returns the Collect (Team) targets that must be upgraded to Control before the copy can run.
  * Upgrade is required when at least one selected part is unavailable on the Collect targets; in that
  * case every selected Collect target is returned so the upgrade step can upgrade them all.
  */
-function getCollectTargetsToUpgrade(targetPolicies: ReadonlyArray<Policy | undefined>, selectedParts: readonly Part[], sourcePolicy?: Policy | null): Policy[] {
-    if (getControlOnlySelectedParts(targetPolicies, selectedParts, sourcePolicy).length === 0) {
+function getCollectTargetsToUpgrade(
+    targetPolicies: ReadonlyArray<Policy | undefined>,
+    selectedParts: readonly Part[],
+    sourcePolicy?: Policy | null,
+    controlOnlyReasons: readonly ControlOnlyCopyReason[] = [],
+): Policy[] {
+    if (getControlOnlySelectedParts(targetPolicies, selectedParts, sourcePolicy, controlOnlyReasons).length === 0) {
         return [];
     }
     return targetPolicies.filter((policy): policy is Policy => isCollectPolicy(policy));
 }
 
 /** Whether the Upgrade step should be shown between Select Features and Confirm. */
-function shouldShowCopyPolicySettingsUpgradeStep(targetPolicies: ReadonlyArray<Policy | undefined>, selectedParts: readonly Part[], sourcePolicy?: Policy | null): boolean {
-    return getCollectTargetsToUpgrade(targetPolicies, selectedParts, sourcePolicy).length > 0;
+function shouldShowCopyPolicySettingsUpgradeStep(
+    targetPolicies: ReadonlyArray<Policy | undefined>,
+    selectedParts: readonly Part[],
+    sourcePolicy?: Policy | null,
+    controlOnlyReasons: readonly ControlOnlyCopyReason[] = [],
+): boolean {
+    return getCollectTargetsToUpgrade(targetPolicies, selectedParts, sourcePolicy, controlOnlyReasons).length > 0;
 }
 
 /** Subtitle for the receipt partners row when Uber is connected on the source. */
@@ -438,6 +477,7 @@ export {
     getReceiptPartnersCopySettingsDescription,
     getCollectTargetsToUpgrade,
     shouldShowCopyPolicySettingsUpgradeStep,
+    getControlOnlyLabelKeys,
     getControlOnlySelectedParts,
     FEATURE_ROWS,
 };

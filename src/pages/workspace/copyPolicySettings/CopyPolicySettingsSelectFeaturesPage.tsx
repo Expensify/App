@@ -7,6 +7,7 @@ import MultiSelectListItem from '@components/SelectionList/ListItem/MultiSelectL
 import type {ConfirmButtonOptions, ListItem} from '@components/SelectionList/types';
 import Text from '@components/Text';
 
+import useControlOnlyCopyReasons from '@hooks/useControlOnlyCopyReasons';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePolicyCopySettingsSelection from '@hooks/usePolicyCopySettingsSelection';
@@ -45,6 +46,8 @@ function CopyPolicySettingsSelectFeaturesPage() {
         {initialParts: copyPolicySettings?.parts ?? []},
     );
 
+    const controlOnlyReasons = useControlOnlyCopyReasons(sourcePolicy, effectiveSelectedFeatures);
+
     const saveAndNavigate = () => {
         if (!sourcePolicyID) {
             return;
@@ -53,7 +56,7 @@ function CopyPolicySettingsSelectFeaturesPage() {
         setCopyPolicySettingsData({parts}).then(() => {
             // Copying Control-only settings onto a Collect (Team) target requires upgrading it first,
             // so insert the upgrade step before Confirm; otherwise skip straight to Confirm.
-            const nextRoute = shouldShowCopyPolicySettingsUpgradeStep(targetPolicies, parts, sourcePolicy)
+            const nextRoute = shouldShowCopyPolicySettingsUpgradeStep(targetPolicies, parts, sourcePolicy, controlOnlyReasons)
                 ? ROUTES.POLICY_COPY_SETTINGS_UPGRADE.getRoute(sourcePolicyID)
                 : ROUTES.POLICY_COPY_SETTINGS_CONFIRM.getRoute(sourcePolicyID);
             Navigation.navigate(nextRoute);

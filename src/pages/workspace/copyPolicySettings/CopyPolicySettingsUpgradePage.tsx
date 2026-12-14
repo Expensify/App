@@ -2,6 +2,7 @@ import Header from '@components/Header';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 
+import useControlOnlyCopyReasons from '@hooks/useControlOnlyCopyReasons';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -9,7 +10,7 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {bulkUpgradeToCorporate} from '@libs/actions/Policy/Policy';
-import {FEATURE_ROWS, getCollectTargetsToUpgrade, getControlOnlySelectedParts} from '@libs/CopyPolicySettingsUtils';
+import {getCollectTargetsToUpgrade, getControlOnlyLabelKeys} from '@libs/CopyPolicySettingsUtils';
 import {formatList} from '@libs/Localize';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -44,21 +45,15 @@ function CopyPolicySettingsUpgradePage() {
     const parts = copyPolicySettingsState?.parts ?? [];
 
     const targetPolicies = targetPolicyIDs.map((id) => policies?.[`${ONYXKEYS.COLLECTION.POLICY}${id}`]);
-    const policiesToUpgrade = getCollectTargetsToUpgrade(targetPolicies, parts, sourcePolicy);
+    const controlOnlyReasons = useControlOnlyCopyReasons(sourcePolicy, parts);
+    const policiesToUpgrade = getCollectTargetsToUpgrade(targetPolicies, parts, sourcePolicy, controlOnlyReasons);
 
     // Don't trust an "all targets are Corporate" reading until every target policy has actually resolved.
     // Otherwise unresolved targets look like `undefined` (not Collect), policiesToUpgrade collapses to 0,
     // and the redirect below skips a required upgrade.
     const areAllTargetPoliciesResolved = targetPolicies.every((policy) => !!policy);
 
-    const controlOnlyFeatures = formatList(
-        getControlOnlySelectedParts(targetPolicies, parts, sourcePolicy)
-            .map((part) => {
-                const labelKey = FEATURE_ROWS.find((row) => row.part === part)?.labelKey;
-                return labelKey ? translate(labelKey) : undefined;
-            })
-            .filter((label): label is string => label !== undefined),
-    );
+    const controlOnlyFeatures = formatList(getControlOnlyLabelKeys(targetPolicies, parts, sourcePolicy, controlOnlyReasons).map((labelKey) => translate(labelKey)));
 
     // Track that the user requested the upgrade and remember the names captured at request time (the
     // targets flip to Corporate optimistically, emptying policiesToUpgrade, so we can't read them later).

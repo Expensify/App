@@ -8,6 +8,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 
+import useControlOnlyCopyReasons from '@hooks/useControlOnlyCopyReasons';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
@@ -49,6 +50,8 @@ function CopyPolicySettingsConfirmPage() {
 
     const targetPolicies = targetPolicyIDs.map((id) => policies?.[`${ONYXKEYS.COLLECTION.POLICY}${id}`]).filter((policy): policy is Policy => policy !== undefined);
 
+    const controlOnlyReasons = useControlOnlyCopyReasons(sourcePolicy, parts);
+
     const areAllTargetPoliciesResolved = targetPolicyIDs.every((id) => !!policies?.[`${ONYXKEYS.COLLECTION.POLICY}${id}`]);
 
     // Copying travel from a provisioned source re-provisions each target with its own Spotnana
@@ -86,7 +89,7 @@ function CopyPolicySettingsConfirmPage() {
         // Editing the workspace selection from this screen can introduce a Collect (Team) target that
         // requires an upgrade for the already-selected Control-only settings, bypassing the Upgrade step.
         // Re-gate at submit time and route to the Upgrade step instead of copying when one is still required.
-        if (shouldShowCopyPolicySettingsUpgradeStep(targetPolicies, parts, sourcePolicy)) {
+        if (shouldShowCopyPolicySettingsUpgradeStep(targetPolicies, parts, sourcePolicy, controlOnlyReasons)) {
             Navigation.navigate(ROUTES.POLICY_COPY_SETTINGS_UPGRADE.getRoute(sourcePolicyID));
             return;
         }
