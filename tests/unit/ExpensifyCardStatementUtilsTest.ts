@@ -9,7 +9,7 @@ import {makeSearchData, makeSelectedTransaction, makeSettlementGroup, makeSettle
 // Mirrors how production turns a selection into download params (useSearchBulkActions.exportExpensifyCardStatementPDF):
 // the export is only offered for a single feed, otherwise the multi-feed alert is shown instead.
 function getStatementParamsForExport(queryJSON: SearchQueryJSON, selectedTransactions: SelectedTransactions, searchData: SearchResultDataType) {
-    const selection = getExpensifyCardStatementSelection(queryJSON, selectedTransactions, searchData);
+    const selection = getExpensifyCardStatementSelection(queryJSON, selectedTransactions, {}, searchData);
     const feed = selection && !selection.hasMultipleFeeds ? selection.feeds.at(0) : undefined;
     return feed ? getExpensifyCardStatementParamsFromFeed(feed) : undefined;
 }
@@ -98,7 +98,7 @@ describe('ExpensifyCardStatementUtils', () => {
             ],
         };
 
-        expect(getExpensifyCardStatementSelection(multiPolicyQueryJSON, selectedTransactions, searchData)).toBeUndefined();
+        expect(getExpensifyCardStatementSelection(multiPolicyQueryJSON, selectedTransactions, {}, searchData)).toBeUndefined();
     });
 
     it('hides the export when the search excludes a workspace (negated policyID filter)', () => {
@@ -118,7 +118,7 @@ describe('ExpensifyCardStatementUtils', () => {
             ],
         };
 
-        expect(getExpensifyCardStatementSelection(negatedPolicyQueryJSON, selectedTransactions, searchData)).toBeUndefined();
+        expect(getExpensifyCardStatementSelection(negatedPolicyQueryJSON, selectedTransactions, {}, searchData)).toBeUndefined();
     });
 
     it('returns undefined when no selected transaction maps to a settlement group', () => {
@@ -127,7 +127,7 @@ describe('ExpensifyCardStatementUtils', () => {
             txn123: makeSelectedTransaction(),
         };
 
-        expect(getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, {})).toBeUndefined();
+        expect(getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, {}, {})).toBeUndefined();
     });
 
     it('includes a settlement selected directly by its row (collapsed, no loaded transactions)', () => {
@@ -136,7 +136,39 @@ describe('ExpensifyCardStatementUtils', () => {
         const selectedTransactions: SelectedTransactions = {[groupKey]: makeSelectedTransaction({reportID: undefined})};
         const searchData = makeSearchData({[groupKey]: makeSettlementGroup({entryID: 123, count: 2})});
 
-        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, searchData);
+        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, {}, searchData);
+        expect(selection?.feeds).toEqual([{policyID: undefined, feedCountry: 'US', fundID: 1, entryIDs: [123], canExportStatement: true}]);
+    });
+
+    it('hides the export when an expense is unchecked from a settlement still selected by its group key', () => {
+        // Given a settlement of three checked from its header, which stands under its group key, with one of its expenses then unchecked from that check
+        const groupKey = `${CONST.SEARCH.GROUP_PREFIX}123`;
+        const selectedTransactions: SelectedTransactions = {[groupKey]: makeSelectedTransaction({reportID: undefined})};
+        const excludedTransactions: SelectedTransactions = {txn0: makeSelectedTransaction({groupKey, reportID: undefined})};
+        const searchData = makeSearchData({[groupKey]: makeSettlementGroup({entryID: 123, count: 3})});
+
+        // When the statement selection is read
+        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, excludedTransactions, searchData);
+
+        // Then the export is hidden, since the statement covers the whole settlement and would include the unchecked expense
+        expect(selection).toBeUndefined();
+    });
+
+    it('keeps the export for a whole settlement when an expense is unchecked from another settlement that is not selected', () => {
+        // Given one settlement selected by its group key, and an exclusion left over from a settlement that is not selected
+        const groupKey = `${CONST.SEARCH.GROUP_PREFIX}123`;
+        const otherGroupKey = `${CONST.SEARCH.GROUP_PREFIX}456`;
+        const selectedTransactions: SelectedTransactions = {[groupKey]: makeSelectedTransaction({reportID: undefined})};
+        const excludedTransactions: SelectedTransactions = {txn0: makeSelectedTransaction({groupKey: otherGroupKey, reportID: undefined})};
+        const searchData = makeSearchData({
+            [groupKey]: makeSettlementGroup({entryID: 123, count: 2}),
+            [otherGroupKey]: makeSettlementGroup({entryID: 456, count: 2}),
+        });
+
+        // When the statement selection is read
+        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, excludedTransactions, searchData);
+
+        // Then only the selected settlement is exported, since the other one is not part of the selection at all
         expect(selection?.feeds).toEqual([{policyID: undefined, feedCountry: 'US', fundID: 1, entryIDs: [123], canExportStatement: true}]);
     });
 
@@ -147,7 +179,7 @@ describe('ExpensifyCardStatementUtils', () => {
         const selectedTransactions = makeSettlementSelection(groupKey, 1);
         const searchData = makeSearchData({[groupKey]: makeSettlementGroup({entryID: 123, count: 2})});
 
-        expect(getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, searchData)).toBeUndefined();
+        expect(getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, {}, searchData)).toBeUndefined();
     });
 
     it('hides the export when one settlement is whole but another is only partially selected', () => {
@@ -164,7 +196,7 @@ describe('ExpensifyCardStatementUtils', () => {
             [partialGroupKey]: makeSettlementGroup({entryID: 456, count: 2}),
         });
 
-        expect(getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, searchData)).toBeUndefined();
+        expect(getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, {}, searchData)).toBeUndefined();
     });
 
     it('includes a settlement when all of its transactions are selected', () => {
@@ -173,7 +205,7 @@ describe('ExpensifyCardStatementUtils', () => {
         const selectedTransactions = makeSettlementSelection(groupKey, 2);
         const searchData = makeSearchData({[groupKey]: makeSettlementGroup({entryID: 123, count: 2})});
 
-        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, searchData);
+        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, {}, searchData);
         expect(selection?.feeds).toEqual([{policyID: undefined, feedCountry: 'US', fundID: 1, entryIDs: [123], canExportStatement: true}]);
     });
 
@@ -188,7 +220,7 @@ describe('ExpensifyCardStatementUtils', () => {
             [zeroCountGroupKey]: makeSettlementGroup({entryID: 456, count: 0}),
         });
 
-        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, searchData);
+        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, {}, searchData);
         expect(selection?.feeds).toEqual([{policyID: undefined, feedCountry: 'US', fundID: 1, entryIDs: [123], canExportStatement: true}]);
     });
 
@@ -197,7 +229,7 @@ describe('ExpensifyCardStatementUtils', () => {
         const selectedTransactions = makeSettlementSelection(groupKey, 2);
         const searchData = makeSearchData({[groupKey]: makeSettlementGroup({entryID: 123, count: 2})});
 
-        const selection = getExpensifyCardStatementSelection(scopedQueryJSON, selectedTransactions, searchData);
+        const selection = getExpensifyCardStatementSelection(scopedQueryJSON, selectedTransactions, {}, searchData);
         expect(selection?.hasMultipleFeeds).toBe(false);
         expect(selection?.feeds).toEqual([{policyID: 'policy1', feedCountry: 'US', fundID: 1, entryIDs: [123], canExportStatement: true}]);
 
@@ -225,7 +257,7 @@ describe('ExpensifyCardStatementUtils', () => {
         const searchData = makeSearchData({[groupKey]: makeSettlementGroup({entryID: 123, policyID: undefined})});
 
         // A settlement that spans workspaces has no single policyID, so it is exported unscoped (no policyID sent).
-        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, searchData);
+        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, {}, searchData);
         expect(selection?.hasMultipleFeeds).toBe(false);
         expect(selection?.feeds).toEqual([{policyID: undefined, feedCountry: 'US', fundID: 1, entryIDs: [123], canExportStatement: true}]);
 
@@ -246,7 +278,7 @@ describe('ExpensifyCardStatementUtils', () => {
         });
 
         // Both settlements are the same feed (US), so they group into one exportable feed.
-        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, searchData);
+        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, {}, searchData);
         expect(selection?.hasMultipleFeeds).toBe(false);
         expect(selection?.feeds.at(0)?.entryIDs).toEqual([123, 456]);
     });
@@ -264,7 +296,7 @@ describe('ExpensifyCardStatementUtils', () => {
             [secondGroupKey]: makeSettlementGroup({entryID: 456, feedCountry: 'US', fundID: 2}),
         });
 
-        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, searchData);
+        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, {}, searchData);
         expect(selection?.hasMultipleFeeds).toBe(true);
         expect(getStatementParamsForExport(expensifyCardStatementQueryJSON, selectedTransactions, searchData)).toBeUndefined();
     });
@@ -283,7 +315,7 @@ describe('ExpensifyCardStatementUtils', () => {
             [secondGroupKey]: makeSettlementGroup({entryID: 456, fundID: 2, canExportStatement: false}),
         });
 
-        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, searchData);
+        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, {}, searchData);
         expect(selection?.hasMultipleFeeds).toBe(true);
         expect(getStatementParamsForExport(expensifyCardStatementQueryJSON, selectedTransactions, searchData)).toBeUndefined();
     });
@@ -302,7 +334,7 @@ describe('ExpensifyCardStatementUtils', () => {
             [secondGroupKey]: makeSettlementGroup({entryID: 456, fundID: undefined}),
         });
 
-        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, searchData);
+        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, {}, searchData);
         expect(selection?.hasMultipleFeeds).toBe(true);
         expect(getStatementParamsForExport(expensifyCardStatementQueryJSON, selectedTransactions, searchData)).toBeUndefined();
     });
@@ -331,7 +363,7 @@ describe('ExpensifyCardStatementUtils', () => {
         });
 
         // When the statement selection is built
-        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, searchData);
+        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, {}, searchData);
 
         // Then they form one feed with both entries, and the feed details come from the settlement
         expect(selection?.hasMultipleFeeds).toBe(false);
@@ -347,7 +379,7 @@ describe('ExpensifyCardStatementUtils', () => {
         });
 
         // When the statement selection is built
-        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, searchData);
+        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, {}, searchData);
 
         // Then it is exported on its own as the feed it was paid through
         expect(selection?.hasMultipleFeeds).toBe(false);
@@ -368,7 +400,7 @@ describe('ExpensifyCardStatementUtils', () => {
         });
 
         // When the statement selection is built
-        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, searchData);
+        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, {}, searchData);
 
         // Then the selection spans two feeds, so the export is blocked with the multi-feed message
         expect(selection?.hasMultipleFeeds).toBe(true);
@@ -389,7 +421,7 @@ describe('ExpensifyCardStatementUtils', () => {
         });
 
         // When the statement selection is built
-        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, searchData);
+        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, {}, searchData);
 
         // Then the credit is not assumed to belong to the settlement's feed and counts as a separate one
         expect(selection?.hasMultipleFeeds).toBe(true);
@@ -412,7 +444,7 @@ describe('ExpensifyCardStatementUtils', () => {
         });
 
         // When the statement selection is built
-        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, searchData);
+        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, {}, searchData);
 
         // Then folding the credit in does not hide that the settlements already span two feeds
         expect(selection?.hasMultipleFeeds).toBe(true);
@@ -431,7 +463,7 @@ describe('ExpensifyCardStatementUtils', () => {
             ],
         };
 
-        expect(getExpensifyCardStatementSelection(narrowedQueryJSON, selectedTransactions, searchData)).toBeUndefined();
+        expect(getExpensifyCardStatementSelection(narrowedQueryJSON, selectedTransactions, {}, searchData)).toBeUndefined();
     });
 
     it('hides the export when a non-all expense status narrows the rows', () => {
@@ -447,7 +479,7 @@ describe('ExpensifyCardStatementUtils', () => {
             ],
         };
 
-        expect(getExpensifyCardStatementSelection(narrowedStatusQueryJSON, selectedTransactions, searchData)).toBeUndefined();
+        expect(getExpensifyCardStatementSelection(narrowedStatusQueryJSON, selectedTransactions, {}, searchData)).toBeUndefined();
     });
 
     it('keeps the export when only statement-scope filters are active', () => {
@@ -462,7 +494,7 @@ describe('ExpensifyCardStatementUtils', () => {
             ],
         };
 
-        const selection = getExpensifyCardStatementSelection(scopeFilteredQueryJSON, selectedTransactions, searchData);
+        const selection = getExpensifyCardStatementSelection(scopeFilteredQueryJSON, selectedTransactions, {}, searchData);
         expect(selection?.feeds).toEqual([{policyID: 'policy1', feedCountry: 'US', fundID: 1, entryIDs: [123], canExportStatement: true}]);
     });
 
@@ -488,7 +520,7 @@ describe('ExpensifyCardStatementUtils', () => {
                 flatFilters: [...expensifyCardStatementQueryJSON.flatFilters, {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.BANK_ACCOUNT, filters}],
             };
 
-            const selection = getExpensifyCardStatementSelection(bankAccountFilteredQueryJSON, selectedTransactions, searchData);
+            const selection = getExpensifyCardStatementSelection(bankAccountFilteredQueryJSON, selectedTransactions, {}, searchData);
             expect(selection?.feeds).toEqual([{policyID: undefined, feedCountry: 'US', fundID: 1, entryIDs: [123], canExportStatement: true}]);
         }
     });
@@ -525,7 +557,7 @@ describe('ExpensifyCardStatementUtils', () => {
             ],
         };
 
-        expect(getExpensifyCardStatementSelection(mixedQueryJSON, selectedTransactions, searchData)).toBeUndefined();
+        expect(getExpensifyCardStatementSelection(mixedQueryJSON, selectedTransactions, {}, searchData)).toBeUndefined();
     });
 
     it('includes failed settlements in the selection (the statement labels their status)', () => {
@@ -533,7 +565,7 @@ describe('ExpensifyCardStatementUtils', () => {
         const selectedTransactions = makeSettlementSelection(groupKey, 1);
         const searchData = makeSearchData({[groupKey]: makeSettlementGroup({entryID: 123, state: 5})});
 
-        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, searchData);
+        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, {}, searchData);
         expect(selection?.feeds).toEqual([{policyID: undefined, feedCountry: 'US', fundID: 1, entryIDs: [123], canExportStatement: true}]);
     });
 
@@ -542,7 +574,7 @@ describe('ExpensifyCardStatementUtils', () => {
         const selectedTransactions = makeSettlementSelection(groupKey, 1);
         const searchData = makeSearchData({[groupKey]: makeSettlementGroup({entryID: 123, state: 0})});
 
-        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, searchData);
+        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, {}, searchData);
         expect(selection?.feeds).toEqual([{policyID: undefined, feedCountry: 'US', fundID: 1, entryIDs: [123], canExportStatement: true}]);
     });
 
@@ -551,7 +583,7 @@ describe('ExpensifyCardStatementUtils', () => {
         const selectedTransactions = makeSettlementSelection(groupKey, 1);
         const searchData = makeSearchData({[groupKey]: makeSettlementGroup({entryID: 123, state: 9})});
 
-        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, searchData);
+        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, {}, searchData);
         expect(selection?.hasMultipleFeeds).toBe(false);
         expect(selection?.feeds).toEqual([{policyID: undefined, feedCountry: 'US', fundID: 1, entryIDs: [123], canExportStatement: true}]);
     });
@@ -563,7 +595,7 @@ describe('ExpensifyCardStatementUtils', () => {
         // the feed (e.g. a cardholder who can still see the settlement in search), so the action must stay hidden.
         const searchData = makeSearchData({[groupKey]: makeSettlementGroup({entryID: 123, canExportStatement: false})});
 
-        expect(getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, searchData)).toBeUndefined();
+        expect(getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, {}, searchData)).toBeUndefined();
     });
 
     it('includes the settlement when the backend marks it as exportable', () => {
@@ -571,7 +603,7 @@ describe('ExpensifyCardStatementUtils', () => {
         const selectedTransactions = makeSettlementSelection(groupKey, 1);
         const searchData = makeSearchData({[groupKey]: makeSettlementGroup({entryID: 123, canExportStatement: true})});
 
-        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, searchData);
+        const selection = getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, selectedTransactions, {}, searchData);
         expect(selection?.feeds).toEqual([{policyID: undefined, feedCountry: 'US', fundID: 1, entryIDs: [123], canExportStatement: true}]);
     });
 });

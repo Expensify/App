@@ -137,6 +137,15 @@ type SelectedTransactionInfo = {
 
     /** Set on a row a refresh left off its group's loaded page and kept selected, whose amount and flags date from when it last loaded */
     isKeptOffPage?: boolean;
+
+    /** The group-by count this excluded row left at when deleted, hidden or moved; the row comes off the count until the count falls below it */
+    leftAtGroupCount?: number;
+
+    /** The order this excluded row left its group in, since the group-by count drops rows in the order their changes reach the server */
+    departureOrder?: number;
+
+    /** Set once the group-by count no longer holds this excluded row, so it stops coming off the group's figures. It stays, as the count can't say which row it dropped. */
+    isDroppedFromGroupCount?: boolean;
 };
 
 /** Model of selected transactions */
@@ -282,7 +291,7 @@ type SearchResultsActionsValue = {
 type SearchSelectionContextValue = {
     currentSelectedTransactionReportID: string | undefined;
     selectedTransactions: SelectedTransactions;
-    /** Loaded transactions explicitly excluded from an all-matching selection. */
+    /** Loaded transactions explicitly excluded from an all-matching selection, or from a header check that still stands for rows not loaded yet. */
     excludedTransactions: SelectedTransactions;
     selectedTransactionIDs: string[];
     selectedReports: SelectedReports[];
@@ -318,6 +327,8 @@ type SearchSelectionActionsValue = {
      * `reconciledExcludedTransactions` refreshes or prunes exclusions when the underlying search data changes.
      * `deselectedWithoutEntry` names keys deselected while they had no entry of their own, such as a group excluded whole,
      * which the previous/next diff cannot see leave.
+     * `excludedFromGroupClaims` names rows unchecked without Select all from a header check that still stands for rows not loaded yet,
+     * which only an exclusion can take out of it. They stay excluded while that check stands and the row stays unchecked.
      */
     applySelection: (
         updater: (previousSelectedTransactions: SelectedTransactions, previousSelection: PreviousSelectionSlices) => SelectedTransactions,
@@ -328,6 +339,7 @@ type SearchSelectionActionsValue = {
             shouldClearAllMatchingSelectionWhenEmpty?: boolean;
             reconciledExcludedTransactions?: SelectedTransactions;
             deselectedWithoutEntry?: SelectedTransactions;
+            excludedFromGroupClaims?: SelectedTransactions;
         },
     ) => void;
     /** Read on demand without subscribing, so a handler can anchor from the live selection without re-rendering every row */
