@@ -18,6 +18,10 @@ import type {ValueOf} from 'type-fest';
 
 import {Str} from 'expensify-common';
 
+import {isCorpayCurrency} from './BankAccountFields';
+
+const DIRECT_BANK_ACCOUNT_CURRENCIES = new Set<string>([CONST.CURRENCY.USD, CONST.CURRENCY.AUD, CONST.CURRENCY.CAD]);
+
 /** Responses of the additional KYB verification checks, hinting at which documents the user still needs to upload */
 type KYBVerificationResponses = NonNullable<ACHData['verifications']>['externalApiResponses'];
 
@@ -309,13 +313,19 @@ function getPolicyBankAccountCurrency(achAccount: OnyxEntry<ACHAccount>, bankAcc
 function canUseMismatchedCurrencyPolicyBankAccount(
     achAccount: OnyxEntry<ACHAccount>,
     isMismatchedReimbursementCurrencyBetaEnabled: boolean,
-    bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>,
+    shouldAllowLockedAccount = false,
+    bankAccountList?: OnyxEntry<OnyxTypes.BankAccountList>,
 ): boolean {
-    if (!isMismatchedReimbursementCurrencyBetaEnabled || !getPolicyBankAccountCurrency(achAccount, bankAccountList) || achAccount?.state !== CONST.BANK_ACCOUNT.STATE.OPEN) {
+    const isStateAllowed = achAccount?.state === CONST.BANK_ACCOUNT.STATE.OPEN || (shouldAllowLockedAccount && achAccount?.state === CONST.BANK_ACCOUNT.STATE.LOCKED);
+    if (!isMismatchedReimbursementCurrencyBetaEnabled || !getPolicyBankAccountCurrency(achAccount, bankAccountList) || !isStateAllowed) {
         return false;
     }
     const linkedBankAccount = achAccount.bankAccountID ? bankAccountList?.[achAccount.bankAccountID] : undefined;
-    return !linkedBankAccount || isCorpayNonUSBankAccount(linkedBankAccount);
+    if (linkedBankAccount) {
+        return isCorpayNonUSBankAccount(linkedBankAccount);
+    }
+    const bankCurrency = getPolicyBankAccountCurrency(achAccount, bankAccountList) ?? '';
+    return isCorpayCurrency(bankCurrency) && !DIRECT_BANK_ACCOUNT_CURRENCIES.has(bankCurrency);
 }
 
 /**
@@ -329,7 +339,7 @@ function isPolicyBankAccountCurrencyMismatched(
     bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>,
 ): boolean {
     return (
-        canUseMismatchedCurrencyPolicyBankAccount(achAccount, isMismatchedReimbursementCurrencyBetaEnabled, bankAccountList) &&
+        canUseMismatchedCurrencyPolicyBankAccount(achAccount, isMismatchedReimbursementCurrencyBetaEnabled, false, bankAccountList) &&
         getPolicyBankAccountCurrency(achAccount, bankAccountList) !== currency
     );
 }

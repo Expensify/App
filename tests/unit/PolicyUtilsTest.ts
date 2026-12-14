@@ -5220,6 +5220,46 @@ describe('PolicyUtils', () => {
                 expect(isBlocked).toBe(false);
             });
 
+            it('should block a currency outside the direct reimbursement list when the linked account is a US USD account without a copy', () => {
+                // Given a Direct workspace whose linked account is in USD and has no copy in the bank account list
+                const policy = createMock<Policy>({
+                    id: '1',
+                    outputCurrency: CONST.CURRENCY.USD,
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                    achAccount: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: CONST.CURRENCY.USD},
+                });
+
+                // When the admin picks NOK with the beta on
+                const isBlocked = isCurrencyChangeBlockedByDirectReimbursement(policy, 'NOK', true, {});
+
+                // Then the change is blocked, because the server rejects a US account
+                expect(isBlocked).toBe(true);
+            });
+
+            it('should block a currency outside the direct reimbursement list when the linked account is a US Corpay account in the list', () => {
+                // Given a Direct workspace whose linked account is a US account in the bank account list
+                const policy = createMock<Policy>({
+                    id: '1',
+                    outputCurrency: CONST.CURRENCY.USD,
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                    achAccount: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: CONST.CURRENCY.USD},
+                });
+                const bankAccountList = createMock<BankAccountList>({
+                    '1': {
+                        methodID: 1,
+                        bankCurrency: CONST.CURRENCY.USD,
+                        bankCountry: CONST.COUNTRY.US,
+                        accountData: {state: CONST.BANK_ACCOUNT.STATE.OPEN, additionalData: {globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY}},
+                    },
+                });
+
+                // When the admin picks NOK with the beta on
+                const isBlocked = isCurrencyChangeBlockedByDirectReimbursement(policy, 'NOK', true, bankAccountList);
+
+                // Then the change is blocked, because the server needs a non-US Corpay account
+                expect(isBlocked).toBe(true);
+            });
+
             it('should still block a currency outside the direct reimbursement list when the beta is off', () => {
                 // Given a Direct workspace with an open EUR VBA and the mismatched currency beta off
                 const policy = createMock<Policy>({
@@ -5236,7 +5276,7 @@ describe('PolicyUtils', () => {
                 expect(isBlocked).toBe(true);
             });
 
-            it('should still block a currency that matches the VBA currency when it is outside the direct reimbursement list', () => {
+            it('should allow switching back to the VBA currency when it is a Corpay currency', () => {
                 // Given a Direct workspace with an open NOK VBA and the beta on
                 const policy = createMock<Policy>({
                     id: '1',
@@ -5248,7 +5288,23 @@ describe('PolicyUtils', () => {
                 // When the admin picks NOK, the same currency as the VBA
                 const isBlocked = isCurrencyChangeBlockedByDirectReimbursement(policy, 'NOK', true);
 
-                // Then the change stays blocked, because the mismatch exception needs a different currency
+                // Then the change goes through, because the server only requires a Corpay currency
+                expect(isBlocked).toBe(false);
+            });
+
+            it('should block a currency that Corpay does not support when a mismatched currency VBA is usable', () => {
+                // Given a Direct workspace with an open EUR VBA and the beta on
+                const policy = createMock<Policy>({
+                    id: '1',
+                    outputCurrency: CONST.CURRENCY.EUR,
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                    achAccount: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: CONST.CURRENCY.EUR},
+                });
+
+                // When the admin picks CHF, which is not a Corpay currency
+                const isBlocked = isCurrencyChangeBlockedByDirectReimbursement(policy, 'CHF', true);
+
+                // Then the change is blocked, because the server rejects it
                 expect(isBlocked).toBe(true);
             });
 

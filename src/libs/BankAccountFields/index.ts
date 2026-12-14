@@ -38,4 +38,10 @@ function getLocalCurrencies(countryISO: string): string[] {
     return Object.keys(localFields[countryISO]?.currenciesFields ?? {});
 }
 
-export {getBankAccountFields, getLocalCurrencies, hasLocalBankAccountFields};
+const corpayCurrencies = new Set(Object.values(localFields).flatMap((country) => Object.keys(country.currenciesFields ?? {})));
+
+function isCorpayCurrency(currency: string): boolean {
+    return corpayCurrencies.has(currency);
+}
+
+export {getBankAccountFields, getLocalCurrencies, hasLocalBankAccountFields, isCorpayCurrency};

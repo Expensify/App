@@ -1548,198 +1548,231 @@ describe('BankAccountUtils', () => {
             expect(isWiseOnboardingMoreInfoNeeded(bankAccount)).toBe(false);
         });
     });
-});
 
-describe('canUseMismatchedCurrencyBankAccount', () => {
-    const buildAccount = (overrides: {provider?: ValueOf<typeof CONST.GLOBAL_REIMBURSEMENT_PROVIDER>; bankCountry?: string; state?: string} = {}) =>
-        createMock<BankAccount>({
-            bankCountry: overrides.bankCountry ?? 'NO',
-            accountData: {
-                state: overrides.state ?? CONST.BANK_ACCOUNT.STATE.OPEN,
-                additionalData: {globalReimbursementProvider: overrides.provider ?? CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY},
-            },
-        });
-
-    it('returns true for an open non-US Corpay account when the beta is on', () => {
-        // Given an open Corpay account outside the US
-        const account = buildAccount();
-
-        // When the beta is on
-        const result = canUseMismatchedCurrencyBankAccount(account, true);
-
-        // Then the account can pay a workspace in another currency
-        expect(result).toBe(true);
-    });
-
-    it('returns false when the beta is off', () => {
-        // Given an account that meets every other condition
-        const account = buildAccount();
-
-        // When the beta is off
-        const result = canUseMismatchedCurrencyBankAccount(account, false);
-
-        // Then behavior stays the same as before the beta
-        expect(result).toBe(false);
-    });
-
-    it('returns false when the provider is not Corpay', () => {
-        // Given a Wise account
-        const account = buildAccount({provider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.WISE});
-
-        // When the beta is on
-        const result = canUseMismatchedCurrencyBankAccount(account, true);
-
-        // Then the account is not allowed
-        expect(result).toBe(false);
-    });
-
-    it('returns false for a US account', () => {
-        // Given a US Corpay account
-        const account = buildAccount({bankCountry: CONST.COUNTRY.US});
-
-        // When the beta is on
-        const result = canUseMismatchedCurrencyBankAccount(account, true);
-
-        // Then the account is not allowed
-        expect(result).toBe(false);
-    });
-
-    it('returns false when the account is not open', () => {
-        // Given a locked Corpay account
-        const account = buildAccount({state: CONST.BANK_ACCOUNT.STATE.LOCKED});
-
-        // When the beta is on
-        const result = canUseMismatchedCurrencyBankAccount(account, true);
-
-        // Then the account is not allowed
-        expect(result).toBe(false);
-    });
-});
-
-describe('isPolicyBankAccountCurrencyMismatched', () => {
-    const achAccount = createMock<ACHAccount>({bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: 'EUR'});
-
-    it('returns true when the beta is on and the account currency differs from the currency', () => {
-        // Given an open EUR linked account
-        // When the beta is on and the currency is USD
-        const result = isPolicyBankAccountCurrencyMismatched(achAccount, 'USD', true, {});
-
-        // Then the account currency is a mismatch
-        expect(result).toBe(true);
-    });
-
-    it('returns false when the account currency is the same as the currency', () => {
-        // Given an open EUR linked account
-        // When the currency is also EUR
-        const result = isPolicyBankAccountCurrencyMismatched(achAccount, 'EUR', true, {});
-
-        // Then no mismatch exists
-        expect(result).toBe(false);
-    });
-
-    it('returns false when the beta is off', () => {
-        // Given an open EUR linked account
-        // When the beta is off and the currency is USD
-        const result = isPolicyBankAccountCurrencyMismatched(achAccount, 'USD', false, {});
-
-        // Then behavior stays the same as before the beta
-        expect(result).toBe(false);
-    });
-});
-
-describe('canUseMismatchedCurrencyPolicyBankAccount', () => {
-    const achAccount = createMock<ACHAccount>({bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: 'EUR'});
-
-    it('returns true for an open account with a currency when the beta is on', () => {
-        // Given an open linked account with a bank currency
-        // When the beta is on
-        const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true, {});
-
-        // Then the account is allowed
-        expect(result).toBe(true);
-    });
-
-    it('returns false when the beta is off', () => {
-        // Given an open linked account with a bank currency
-        // When the beta is off
-        const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, false, {});
-
-        // Then behavior stays the same as before the beta
-        expect(result).toBe(false);
-    });
-
-    it('returns false for a locked account', () => {
-        // Given a locked linked account
-        const locked = {...achAccount, state: CONST.BANK_ACCOUNT.STATE.LOCKED};
-
-        // When the beta is on
-        const result = canUseMismatchedCurrencyPolicyBankAccount(locked, true, {});
-
-        // Then the account is not allowed, because only open accounts can pay
-        expect(result).toBe(false);
-    });
-
-    it('reads the currency from the linked bank account when achAccount has none', () => {
-        // Given an open achAccount without a bank currency and a linked non-US Corpay EUR account
-        const achAccountWithoutCurrency = {...achAccount, bankCurrency: undefined};
-        const bankAccountList = createMock<BankAccountList>({
-            [String(achAccount.bankAccountID)]: {
-                methodID: achAccount.bankAccountID,
-                bankCurrency: 'EUR',
-                bankCountry: 'DE',
-                accountData: {state: CONST.BANK_ACCOUNT.STATE.OPEN, additionalData: {globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY}},
-            },
-        });
-
-        // When the beta is on
-        const result = canUseMismatchedCurrencyPolicyBankAccount(achAccountWithoutCurrency, true, bankAccountList);
-
-        // Then the account is allowed, because the list supplies the currency
-        expect(result).toBe(true);
-        expect(getPolicyBankAccountCurrency(achAccountWithoutCurrency, bankAccountList)).toBe('EUR');
-    });
-
-    describe('with a copy of the linked account in the bank account list', () => {
-        const buildList = (provider: ValueOf<typeof CONST.GLOBAL_REIMBURSEMENT_PROVIDER>, bankCountry: string) =>
-            createMock<BankAccountList>({
-                [String(achAccount.bankAccountID)]: {
-                    methodID: achAccount.bankAccountID,
-                    bankCountry,
-                    accountData: {state: CONST.BANK_ACCOUNT.STATE.OPEN, additionalData: {globalReimbursementProvider: provider}},
+    describe('canUseMismatchedCurrencyBankAccount', () => {
+        const buildAccount = (overrides: {provider?: ValueOf<typeof CONST.GLOBAL_REIMBURSEMENT_PROVIDER>; bankCountry?: string; state?: string} = {}) =>
+            createMock<BankAccount>({
+                bankCountry: overrides.bankCountry ?? 'NO',
+                accountData: {
+                    state: overrides.state ?? CONST.BANK_ACCOUNT.STATE.OPEN,
+                    additionalData: {globalReimbursementProvider: overrides.provider ?? CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY},
                 },
             });
 
-        it('returns true for a non-US Corpay copy', () => {
-            // Given a non-US Corpay copy of the linked account
-            const bankAccountList = buildList(CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY, 'DE');
+        it('returns true for an open non-US Corpay account when the beta is on', () => {
+            // Given an open Corpay account outside the US
+            const account = buildAccount();
 
             // When the beta is on
-            const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true, bankAccountList);
+            const result = canUseMismatchedCurrencyBankAccount(account, true);
 
-            // Then the account is allowed, the same as in the payment menu
+            // Then the account can pay a workspace in another currency
             expect(result).toBe(true);
         });
 
-        it('returns false for a Wise copy', () => {
-            // Given a Wise copy of the linked account
-            const bankAccountList = buildList(CONST.GLOBAL_REIMBURSEMENT_PROVIDER.WISE, 'DE');
+        it('returns false when the beta is off', () => {
+            // Given an account that meets every other condition
+            const account = buildAccount();
 
-            // When the beta is on
-            const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true, bankAccountList);
+            // When the beta is off
+            const result = canUseMismatchedCurrencyBankAccount(account, false);
 
-            // Then the account is rejected, because the payment menu rejects it too
+            // Then behavior stays the same as before the beta
             expect(result).toBe(false);
         });
 
-        it('returns false for a US Corpay copy', () => {
-            // Given a US Corpay copy of the linked account
-            const bankAccountList = buildList(CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY, CONST.COUNTRY.US);
+        it('returns false when the provider is not Corpay', () => {
+            // Given a Wise account
+            const account = buildAccount({provider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.WISE});
 
             // When the beta is on
-            const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true, bankAccountList);
+            const result = canUseMismatchedCurrencyBankAccount(account, true);
 
-            // Then the account is rejected, because the payment menu rejects it too
+            // Then the account is not allowed
             expect(result).toBe(false);
+        });
+
+        it('returns false for a US account', () => {
+            // Given a US Corpay account
+            const account = buildAccount({bankCountry: CONST.COUNTRY.US});
+
+            // When the beta is on
+            const result = canUseMismatchedCurrencyBankAccount(account, true);
+
+            // Then the account is not allowed
+            expect(result).toBe(false);
+        });
+
+        it('returns false when the account is not open', () => {
+            // Given a locked Corpay account
+            const account = buildAccount({state: CONST.BANK_ACCOUNT.STATE.LOCKED});
+
+            // When the beta is on
+            const result = canUseMismatchedCurrencyBankAccount(account, true);
+
+            // Then the account is not allowed
+            expect(result).toBe(false);
+        });
+    });
+
+    describe('isPolicyBankAccountCurrencyMismatched', () => {
+        const achAccount = createMock<ACHAccount>({bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: 'EUR'});
+
+        it('returns true when the beta is on and the account currency differs from the currency', () => {
+            // Given an open EUR linked account
+            // When the beta is on and the currency is USD
+            const result = isPolicyBankAccountCurrencyMismatched(achAccount, 'USD', true, {});
+
+            // Then the account currency is a mismatch
+            expect(result).toBe(true);
+        });
+
+        it('returns false when the account currency is the same as the currency', () => {
+            // Given an open EUR linked account
+            // When the currency is also EUR
+            const result = isPolicyBankAccountCurrencyMismatched(achAccount, 'EUR', true, {});
+
+            // Then no mismatch exists
+            expect(result).toBe(false);
+        });
+
+        it('returns false when the beta is off', () => {
+            // Given an open EUR linked account
+            // When the beta is off and the currency is USD
+            const result = isPolicyBankAccountCurrencyMismatched(achAccount, 'USD', false, {});
+
+            // Then behavior stays the same as before the beta
+            expect(result).toBe(false);
+        });
+    });
+
+    describe('canUseMismatchedCurrencyPolicyBankAccount', () => {
+        const achAccount = createMock<ACHAccount>({bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: 'EUR'});
+
+        it('returns true for an open account with a currency when the beta is on', () => {
+            // Given an open linked account with a bank currency
+            // When the beta is on
+            const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true, false, {});
+
+            // Then the account is allowed
+            expect(result).toBe(true);
+        });
+
+        it('returns false when the beta is off', () => {
+            // Given an open linked account with a bank currency
+            // When the beta is off
+            const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, false, false, {});
+
+            // Then behavior stays the same as before the beta
+            expect(result).toBe(false);
+        });
+
+        it('returns true for a locked account when locked accounts are allowed', () => {
+            // Given a locked linked account with a bank currency
+            const locked = {...achAccount, state: CONST.BANK_ACCOUNT.STATE.LOCKED};
+
+            // When the beta is on and locked accounts are allowed
+            const result = canUseMismatchedCurrencyPolicyBankAccount(locked, true, true, {});
+
+            // Then the account is allowed, so the conversion fees page keeps Employee pays disabled for it
+            expect(result).toBe(true);
+        });
+
+        it('returns false for a locked account', () => {
+            // Given a locked linked account
+            const locked = {...achAccount, state: CONST.BANK_ACCOUNT.STATE.LOCKED};
+
+            // When the beta is on
+            const result = canUseMismatchedCurrencyPolicyBankAccount(locked, true, false, {});
+
+            // Then the account is not allowed, because only open accounts can pay
+            expect(result).toBe(false);
+        });
+
+        it.each(['USD', 'AUD', 'CAD'])('returns false without a copy of the account when the bank currency is %s', (bankCurrency) => {
+            // Given an open linked account in a Direct currency, which can be a US account, and no copy of it in the list
+            const directAccount = {...achAccount, bankCurrency};
+
+            // When the beta is on
+            const result = canUseMismatchedCurrencyPolicyBankAccount(directAccount, true, false, {});
+
+            // Then the account is not allowed, because the server only accepts non-US Corpay accounts
+            expect(result).toBe(false);
+        });
+
+        it('returns false without a copy of the account when the bank currency is not a Corpay currency', () => {
+            // Given an open linked account in CHF, which only a Wise account can hold, and no copy of it in the list
+            const wiseAccount = {...achAccount, bankCurrency: 'CHF'};
+
+            // When the beta is on
+            const result = canUseMismatchedCurrencyPolicyBankAccount(wiseAccount, true, false, {});
+
+            // Then the account is not allowed, because the server would reject the change
+            expect(result).toBe(false);
+        });
+
+        it('reads the currency from the linked bank account when achAccount has none', () => {
+            // Given an open achAccount without a bank currency and a linked non-US Corpay EUR account
+            const achAccountWithoutCurrency = {...achAccount, bankCurrency: undefined};
+            const bankAccountList = createMock<BankAccountList>({
+                [String(achAccount.bankAccountID)]: {
+                    methodID: achAccount.bankAccountID,
+                    bankCurrency: 'EUR',
+                    bankCountry: 'DE',
+                    accountData: {state: CONST.BANK_ACCOUNT.STATE.OPEN, additionalData: {globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY}},
+                },
+            });
+
+            // When the beta is on
+            const result = canUseMismatchedCurrencyPolicyBankAccount(achAccountWithoutCurrency, true, false, bankAccountList);
+
+            // Then the account is allowed, because the list supplies the currency
+            expect(result).toBe(true);
+            expect(getPolicyBankAccountCurrency(achAccountWithoutCurrency, bankAccountList)).toBe('EUR');
+        });
+
+        describe('with a copy of the linked account in the bank account list', () => {
+            const buildList = (provider: ValueOf<typeof CONST.GLOBAL_REIMBURSEMENT_PROVIDER>, bankCountry: string) =>
+                createMock<BankAccountList>({
+                    [String(achAccount.bankAccountID)]: {
+                        methodID: achAccount.bankAccountID,
+                        bankCountry,
+                        accountData: {state: CONST.BANK_ACCOUNT.STATE.OPEN, additionalData: {globalReimbursementProvider: provider}},
+                    },
+                });
+
+            it('returns true for a non-US Corpay copy', () => {
+                // Given a non-US Corpay copy of the linked account
+                const bankAccountList = buildList(CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY, 'DE');
+
+                // When the beta is on
+                const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true, false, bankAccountList);
+
+                // Then the account is allowed, the same as in the payment menu
+                expect(result).toBe(true);
+            });
+
+            it('returns false for a Wise copy', () => {
+                // Given a Wise copy of the linked account
+                const bankAccountList = buildList(CONST.GLOBAL_REIMBURSEMENT_PROVIDER.WISE, 'DE');
+
+                // When the beta is on
+                const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true, false, bankAccountList);
+
+                // Then the account is rejected, because the payment menu rejects it too
+                expect(result).toBe(false);
+            });
+
+            it('returns false for a US Corpay copy', () => {
+                // Given a US Corpay copy of the linked account
+                const bankAccountList = buildList(CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY, CONST.COUNTRY.US);
+
+                // When the beta is on
+                const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true, false, bankAccountList);
+
+                // Then the account is rejected, because the payment menu rejects it too
+                expect(result).toBe(false);
+            });
         });
     });
 });

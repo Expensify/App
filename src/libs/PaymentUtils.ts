@@ -201,6 +201,7 @@ function getBusinessBankAccountOptions(
     currency?: string,
     defaultBankAccountID?: number,
     isMismatchedReimbursementCurrencyBetaEnabled = false,
+    isCompanyPaidFXEnabled = false,
 ): BusinessBankAccountOption[] {
     const options = formattedPaymentMethods
         .filter((method) => {
@@ -215,7 +216,7 @@ function getBusinessBankAccountOptions(
                 (accountData.state === CONST.BANK_ACCOUNT.STATE.OPEN || accountData.state === CONST.BANK_ACCOUNT.STATE.LOCKED) &&
                 method?.methodID != null &&
                 !isPartiallySetup &&
-                (matchesCurrency(method, currency) || canUseMismatchedCurrencyBankAccount(method, isMismatchedReimbursementCurrencyBetaEnabled))
+                (matchesCurrency(method, currency) || (isCompanyPaidFXEnabled && canUseMismatchedCurrencyBankAccount(method, isMismatchedReimbursementCurrencyBetaEnabled)))
             );
         })
         .map((formattedPaymentMethod) => ({
