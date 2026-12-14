@@ -60,7 +60,7 @@ If `<MERGED_AT>` is set, add `created:<YYYY-MM-DD` with its date to the search, 
 
 Rank paths by how likely they are to break and how much it would hurt, for example submitting, approving or paying a report, sending a message, or changing a member's role and then using the workspace. Base the number on what the change puts at risk, not on the diff's size: a one-line change to a shared helper can need many paths, a large change to one screen can need few.
 
-- Write at most 5 paths. Most PRs need 1 to 3, and a style change to one component needs 1 or 2. Write more only when 2a shows the change reaching separate flows, for example through a shared helper, an Onyx key or an action.
+- Write at most 5 paths. Most PRs need 1 to 3. Write more only when 2a shows the change reaching separate flows, for example through a shared helper, an Onyx key or an action.
 - If no path is left (for example the diff only changes tests, docs, CI, or logging and telemetry no user can see), write why in `<DIR>/paths.md` and stop.
 - Each path is one user flow, end to end, with the variants that matter for it. Don't list every combination: run it the way most users do (online, the most common entry point) and name the riskier variants in its reason (2e).
 - Skip the main flow the diff is about, in its default state. The author's QA steps cover it; the value is in everything around it.
