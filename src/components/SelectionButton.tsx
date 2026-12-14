@@ -5,6 +5,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
+import type {Color, ThemeColors} from '@styles/theme/types';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -103,6 +104,33 @@ type SelectionButtonProps =
           role: typeof CONST.ROLE.RADIO;
       } & RadioButtonProps);
 
+type SelectionIndicator = {
+    size: number;
+    caretSize: number;
+    borderRadius: number;
+    getIconFill: (theme: ThemeColors) => Color;
+
+    /** Whether the indicator has the thin border that turns green on hover */
+    hasHoverBorder: boolean;
+};
+
+const INDICATOR_BY_ROLE = {
+    [CONST.ROLE.CHECKBOX]: {
+        size: variables.checkboxSize,
+        caretSize: variables.checkboxCaretSize,
+        borderRadius: variables.componentBorderRadiusSmall,
+        getIconFill: (theme) => theme.buttonSuccessText,
+        hasHoverBorder: true,
+    },
+    [CONST.ROLE.RADIO]: {
+        size: variables.radioButtonSize,
+        caretSize: variables.radioButtonCaretSize,
+        borderRadius: variables.componentBorderRadiusCircle,
+        getIconFill: (theme) => theme.textLight,
+        hasHoverBorder: false,
+    },
+} satisfies Record<SelectionButtonProps['role'], SelectionIndicator>;
+
 /**
  * Selection button that renders as either a checkbox (square) or radio button (circular)
  * based on the role prop. Border radius is automatically derived from role.
@@ -139,10 +167,10 @@ function SelectionButton({
     const StyleUtils = useStyleUtils();
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark', 'Minus']);
 
-    const isCheckbox = role === CONST.ROLE.CHECKBOX;
-    const borderRadius = containerBorderRadius ?? (isCheckbox ? variables.componentBorderRadiusSmall : variables.componentBorderRadiusCircle);
-    const indicatorSize = containerSize ?? (isCheckbox ? variables.checkboxSize : variables.radioButtonSize);
-    const indicatorCaretSize = caretSize ?? (isCheckbox ? variables.checkboxCaretSize : variables.radioButtonCaretSize);
+    const indicator: SelectionIndicator = INDICATOR_BY_ROLE[role];
+    const borderRadius = containerBorderRadius ?? indicator.borderRadius;
+    const indicatorSize = containerSize ?? indicator.size;
+    const indicatorCaretSize = caretSize ?? indicator.caretSize;
     const isSelected = isChecked || isIndeterminate;
 
     const handleSpaceOrEnterKey = (event: ViewKeyDownEvent) => {
@@ -221,8 +249,8 @@ function SelectionButton({
                     <View
                         style={[
                             StyleUtils.getSelectionButtonContainerStyle(indicatorSize, borderRadius),
-                            isCheckbox && styles.checkboxContainer,
-                            isCheckbox && hovered && !disabled && StyleUtils.getBorderColorStyle(theme.success),
+                            indicator.hasHoverBorder && styles.checkboxContainer,
+                            indicator.hasHoverBorder && hovered && !disabled && StyleUtils.getBorderColorStyle(theme.success),
                             containerStyle,
                             isSelected && styles.checkedContainer,
                             hasError && styles.borderColorDanger,
@@ -234,7 +262,7 @@ function SelectionButton({
                         {isSelected && (
                             <Icon
                                 src={isChecked ? icons.Checkmark : icons.Minus}
-                                fill={isCheckbox ? theme.buttonSuccessText : theme.textLight}
+                                fill={indicator.getIconFill(theme)}
                                 height={indicatorCaretSize}
                                 width={indicatorCaretSize}
                             />
