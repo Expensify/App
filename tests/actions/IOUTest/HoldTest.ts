@@ -3,6 +3,7 @@ import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import type {write} from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+import getHoldMenuAmounts from '@libs/HoldMenuUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import * as SequentialQueue from '@libs/Network/SequentialQueue';
 // eslint-disable-next-line no-restricted-imports -- namespace import only types jest.requireActual for the PolicyUtils mock, so there is no runtime use of the billing helper
@@ -36,7 +37,7 @@ import type {MockFetch} from '../../utils/TestHelper';
 import createRandomPolicy from '../../utils/collections/policies';
 import createMock from '../../utils/createMock';
 import getOnyxValue from '../../utils/getOnyxValue';
-import {createGlobalFetchMock, expectAPICommandToHaveBeenCalled, getCurrencyDecimalsLocal} from '../../utils/TestHelper';
+import {convertToDisplayString, createGlobalFetchMock, expectAPICommandToHaveBeenCalled, getCurrencyDecimalsLocal} from '../../utils/TestHelper';
 import {hasDefinedProperty, isObject} from '../../utils/typeGuards';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
@@ -381,6 +382,105 @@ describe('actions/IOU/Hold', () => {
     });
 
     describe('putTransactionsOnHold', () => {
+        test.each([false, true])('keeps the payment amounts correct after bulk hold and partial unhold (reverse order: %p)', async (shouldReverseOrder) => {
+            // Given two reimbursable expenses on the same $29 expense report.
+            const expenseReport: Report = {
+                ...buildOptimisticIOUReport(1, 2, -2900, '1', 'USD', getCurrencyDecimalsLocal),
+                type: CONST.REPORT.TYPE.EXPENSE,
+                total: -2900,
+                reimbursableTotal: -2900,
+                nonReimbursableTotal: 0,
+                unheldTotal: -2900,
+                unheldReimbursableTotal: -2900,
+                unheldNonReimbursableTotal: 0,
+            };
+            const transactions = [1400, 1500].map((amount) =>
+                buildOptimisticTransaction({transactionParams: {amount: -amount, currency: 'USD', reportID: expenseReport.reportID, reimbursable: true}}),
+            );
+            const reportActions = Object.fromEntries(
+                transactions.map((transaction) => {
+                    const action = buildOptimisticIOUReportAction({
+                        type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                        amount: transaction.amount,
+                        currency: transaction.currency,
+                        comment: '',
+                        participants: [],
+                        transactionID: transaction.transactionID,
+                        getCurrencyDecimals: getCurrencyDecimalsLocal,
+                    });
+                    return [action.reportActionID, action];
+                }),
+            );
+            await Onyx.multiSet({
+                [`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`]: expenseReport,
+                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`]: reportActions,
+                ...Object.fromEntries(transactions.map((transaction) => [`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction])),
+            });
+            await waitForBatchedUpdates();
+
+            // When both expenses are held in one synchronous loop, each deduction must include the previous one.
+            const transactionsID = transactions.map((transaction) => transaction.transactionID);
+            putTransactionsOnHold({
+                transactionsID: shouldReverseOrder ? transactionsID.toReversed() : transactionsID,
+                allReports: {[`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`]: expenseReport},
+                comment: 'Review expenses',
+                reportID: expenseReport.reportID,
+                reportActions,
+                isOffline: false,
+                currentUserLogin: RORY_EMAIL,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                allTransactionViolations: undefined,
+                transactions,
+                isTrackIntentUser: false,
+                delegateAccountID: undefined,
+                rules: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then no amount is payable until an expense is unheld.
+            const heldReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
+            expect(heldReport).toMatchObject({unheldTotal: 0, unheldReimbursableTotal: 0, unheldNonReimbursableTotal: 0});
+            const heldTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactions[1].transactionID}`);
+            const updatedActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`);
+            const threadReportID = updatedActions?.[Object.values(reportActions)[1].reportActionID]?.childReportID;
+            expect(threadReportID).toBeDefined();
+
+            // When only the $15 expense is unheld, use the report totals left by the bulk hold.
+            const optimisticUnheldReport = unholdRequest({
+                transactionID: transactions[1].transactionID,
+                reportID: threadReportID ?? '',
+                transactionReport: heldReport,
+                report: undefined,
+                transaction: heldTransaction,
+                policy: undefined,
+                isOffline: false,
+                currentUserLogin: RORY_EMAIL,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                transactionViolations: undefined,
+                isTrackIntentUser: false,
+                delegateAccountID: undefined,
+                rules: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the real payment formatter offers $15 for unheld expenses and $29 for the full report.
+            expect(optimisticUnheldReport).toMatchObject({unheldTotal: -1500, unheldReimbursableTotal: -1500, unheldNonReimbursableTotal: 0});
+            const unheldReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
+            const updatedTransactions = await Promise.all(transactions.map((transaction) => getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`)));
+            expect(unheldReport).toMatchObject({unheldTotal: -1500, unheldReimbursableTotal: -1500, unheldNonReimbursableTotal: 0});
+            expect(
+                getHoldMenuAmounts(
+                    unheldReport,
+                    true,
+                    updatedTransactions.filter((transaction) => !!transaction),
+                    convertToDisplayString,
+                ),
+            ).toMatchObject({
+                nonHeldAmount: '$15.00',
+                fullAmount: '$29.00',
+            });
+        });
+
         test('should call putOnHold for each transaction ID', () => {
             const iouReport = buildOptimisticIOUReport(1, 2, 300, '1', 'USD', getCurrencyDecimalsLocal);
             const transaction1 = buildOptimisticTransaction({
