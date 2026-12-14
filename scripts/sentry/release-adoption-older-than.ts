@@ -144,9 +144,9 @@ async function sentryRequest<T>(path: string, searchParams: URLSearchParams, con
     });
 
     const bodyText = await response.text();
-    let body: T;
+    let body: unknown;
     try {
-        body = bodyText ? (JSON.parse(bodyText) as T) : (null as T);
+        body = bodyText ? JSON.parse(bodyText) : null;
     } catch {
         throw new Error(`Sentry API returned non-JSON response: ${bodyText}`);
     }
@@ -156,7 +156,8 @@ async function sentryRequest<T>(path: string, searchParams: URLSearchParams, con
         throw new Error(`Sentry API ${response.status} ${response.statusText}: ${detail}`);
     }
 
-    return {body, headers: response.headers};
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Sentry's JSON has no runtime schema here; each caller names the response type it expects, and checking every field would need a decoder
+    return {body: body as T, headers: response.headers};
 }
 
 async function resolveProjectId(options: ScriptOptions): Promise<string> {

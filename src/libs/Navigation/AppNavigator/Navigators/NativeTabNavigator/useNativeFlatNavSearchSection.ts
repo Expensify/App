@@ -1,7 +1,9 @@
 /**
  * The flat nav section of the search the Search tab shows, read from its search key so the tab navigator does not build
- * the sections. Saved is checked against the saved searches, Accounting is taken from the key alone, see FlatNavTabBarFocus.
+ * the sections. Saved and Invoices are checked against their visibility, Accounting is taken from the key alone, see
+ * FlatNavTabBarFocus.
  */
+import useCanSendInvoice from '@hooks/useCanSendInvoice';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 
@@ -35,12 +37,15 @@ function useNativeFlatNavSearchSection({isSearchFocused}: NativeFlatNavSearchSec
     }
 
     const isSavedSectionVisible = shouldShowSavedSearchesSection(savedSearchesPresence, isOffline);
+    const isInvoicesSectionVisible = useCanSendInvoice();
 
     return (searchKey) => {
         // Search mounts with no search key and gets the stored search before its first visit, see TabPressListeners, so
         // until then it starts in the placeholder of that search instead of moving there when it mounts.
         const sectionID = getFlatNavSectionIDForSearchKey(searchKey ?? (hasSearchBeenShown ? undefined : storedSearchKey));
-        if (sectionID === FLAT_NAV.SECTION.SAVED && !isSavedSectionVisible) {
+        // A hidden section is not listed by the More menu, so the bar falls back to Expenses instead of highlighting More
+        // with no entry marked, e.g. for an Invoices key that arrives through a link before Search drops it.
+        if ((sectionID === FLAT_NAV.SECTION.SAVED && !isSavedSectionVisible) || (sectionID === FLAT_NAV.SECTION.INVOICES && !isInvoicesSectionVisible)) {
             return undefined;
         }
         return sectionID;

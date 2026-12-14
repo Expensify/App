@@ -66,7 +66,6 @@ Generated distance and per diem receipts can’t be translated. [Learn how to ch
 
 ![Receipt image with Translate icon highlighted]({{site.url}}/assets/images/expense_receipt_hover_translate.png){:width="100%"}
 
-
 ## How to rotate or crop a receipt
 
 You can crop  or rotate uploaded or scanned receipt images. Saving the edited image replaces the original receipt image on the expense.
@@ -100,10 +99,11 @@ Yes. Upload a copy of the receipt file to each expense that needs it.
 ## Why can’t I see Add additional receipt?
 
 **Add additional receipt** appears when your role and the report status allow you to add a supporting receipt. On web, hover over the receipt image to see the available controls. If you can view the expense, select **Expand** to open the receipt full screen.
+
 ## Can I crop or rotate an eReceipt?
 
 No. Expensify supports cropping and rotating uploaded or scanned receipt images, and rotating PDFs in a web browser.
 
-## What should I do if my receipt upload fails?
+[Learn how to troubleshoot receipts that are missing from an expense, didn’t arrive by email or text, or are missing from an export](/articles/new-expensify/reports-and-expenses/Find-a-Missing-Receipt-or-Expense).
 
 If you see “Receipt upload failed. Save the receipt, or delete the expense and lose it,” select **Save receipt** to download the image to your device. Then recreate the expense and attach the saved receipt. If you select **Delete expense** before saving the receipt, you’ll lose the file.

@@ -1581,6 +1581,46 @@ describe('useSearchBulkActions - duplicate report option', () => {
         expect(result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE_REPORT)).toBeUndefined();
     });
 
+    it.each([
+        ['shows', 'can still receive reports', {}, true, true],
+        ['hides', 'is archived', {archivedDate: '2024-01-01'}, true, false],
+        ['hides', "can still receive reports but its chat isn't loaded", {}, false, false],
+    ])('%s the duplicate report option without a default workspace when the report workspace %s', async (_, __, policyOverrides, isChatLoaded, shouldShow) => {
+        // Given no single default workspace (for example an archived default with two eligible workspaces left), and a report on a workspace the user belongs to
+        mockDefaultExpensePolicy = undefined;
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {
+            ...createMock<Policy>({id: 'policy1', type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.USER, name: 'Test WS'}),
+            ...policyOverrides,
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}report1`, {
+            reportID: 'report1',
+            policyID: 'policy1',
+            chatReportID: 'chat1',
+            ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            reportName: 'Test Report',
+        });
+        if (isChatLoaded) {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}chat1`, {
+                reportID: 'chat1',
+                policyID: 'policy1',
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+            });
+        }
+        mockSelectedTransactions = {txn1: makeSelectedTransaction({reportID: 'report1', policyID: 'policy1'})};
+        mockSelectedReports = [makeSelectedReport({reportID: 'report1', policyID: 'policy1', chatReportID: 'chat1'})];
+
+        // When the bulk actions are built for the selection
+        const {result} = renderHookWithProvider(() => useSearchBulkActions({queryJSON: expenseReportQueryJSON}));
+        await waitFor(() => expect(result.current.headerButtonsOptions.length).toBeGreaterThan(0));
+
+        // Then the option is offered only when the copy can stay on the report's own workspace, which needs the workspace to receive reports and its chat to be the copy's parent
+        const option = result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE_REPORT);
+        expect(!!option).toBe(shouldShow);
+    });
+
     it('should not show duplicate report option on expense (non-report) search type', async () => {
         const policyID = 'policy1';
         mockDefaultExpensePolicy = createMock<Policy>({id: policyID, type: CONST.POLICY.TYPE.TEAM, name: 'Test WS'});
