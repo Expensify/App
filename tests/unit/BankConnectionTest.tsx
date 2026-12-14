@@ -57,7 +57,6 @@ const RENEWED = VALID + CONST.DATE.SECONDS_PER_DAY;
 function mockFeedExpiration(expiration: number, isLoading = false) {
     mockUseCardFeeds.mockReturnValue([
         {[FEED]: {feed: CONST.COMPANY_CARD.FEED_BANK_NAME.CAPITAL_ONE, accountList: ['card'], credentials: '', expiration, status: {isLoading}}},
-        {status: 'loaded'},
         undefined,
         {},
         0,

@@ -163,9 +163,9 @@ describe('useCardFeeds', () => {
             const {result} = renderHook(() => useCardFeeds(policyID));
             await waitForBatchedUpdates();
 
-            // Wait for the hook to finish loading before asserting absence, so the negative
-            // assertion can't pass vacuously while Onyx is still hydrating.
-            await waitFor(() => expect(result.current[1].status).toBe('loaded'));
+            // Wait until the hook has read the domain feed before asserting absence, so the negative
+            // assertion can't pass vacuously before the data arrives.
+            await waitFor(() => expect(result.current[2]).toHaveProperty(String(domainID)));
             expect(result.current[0]).not.toHaveProperty([combinedFeedKey]);
         });
 

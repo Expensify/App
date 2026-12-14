@@ -108,13 +108,7 @@ describe('RefreshCardFeedConnectionPage', () => {
     });
 
     beforeEach(() => {
-        mockUseCardFeeds.mockReturnValue([
-            {[MOCK_FEED]: {feed: CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE, accountList: [], credentials: '', expiration: 20240101}},
-            {status: 'loaded'},
-            undefined,
-            {},
-            0,
-        ]);
+        mockUseCardFeeds.mockReturnValue([{[MOCK_FEED]: {feed: CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE, accountList: [], credentials: '', expiration: 20240101}}, undefined, {}, 0]);
     });
 
     it('renders NotFoundPage when currentStep is not set', async () => {
@@ -234,13 +228,7 @@ describe('RefreshCardFeedConnectionPage', () => {
 
         // Simulate bank re-authentication updating the feed expiration (OAuth path).
         // Re-render is needed to propagate the new mock return value.
-        mockUseCardFeeds.mockReturnValue([
-            {[MOCK_FEED]: {feed: CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE, accountList: [], credentials: '', expiration: 20250101}},
-            {status: 'loaded'},
-            undefined,
-            {},
-            0,
-        ]);
+        mockUseCardFeeds.mockReturnValue([{[MOCK_FEED]: {feed: CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE, accountList: [], credentials: '', expiration: 20250101}}, undefined, {}, 0]);
         rerender(
             <RefreshCardFeedConnectionPage
                 policy={MOCK_POLICY}
@@ -260,7 +248,6 @@ describe('RefreshCardFeedConnectionPage', () => {
         });
         mockUseCardFeeds.mockReturnValue([
             {[MOCK_FEED]: {feed: CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE, accountList: [], credentials: '', expiration: 20240101, status: {isLoading: true}}},
-            {status: 'loaded'},
             undefined,
             {},
             0,
@@ -279,7 +266,6 @@ describe('RefreshCardFeedConnectionPage', () => {
         // When the load finishes with a different expiration from the server
         mockUseCardFeeds.mockReturnValue([
             {[MOCK_FEED]: {feed: CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE, accountList: [], credentials: '', expiration: 20250101, status: {isLoading: false}}},
-            {status: 'loaded'},
             undefined,
             {},
             0,
@@ -302,7 +288,7 @@ describe('RefreshCardFeedConnectionPage', () => {
             currentStep: CONST.COMPANY_CARD.STEP.BANK_CONNECTION,
             isRefreshing: true,
         });
-        mockUseCardFeeds.mockReturnValue([undefined, {status: 'loaded'}, undefined, {}, 0]);
+        mockUseCardFeeds.mockReturnValue([undefined, undefined, {}, 0]);
 
         const {rerender} = render(
             <RefreshCardFeedConnectionPage
@@ -315,13 +301,7 @@ describe('RefreshCardFeedConnectionPage', () => {
         });
 
         // When the card feeds finish loading and the feed expiration is read for the first time
-        mockUseCardFeeds.mockReturnValue([
-            {[MOCK_FEED]: {feed: CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE, accountList: [], credentials: '', expiration: 20240101}},
-            {status: 'loaded'},
-            undefined,
-            {},
-            0,
-        ]);
+        mockUseCardFeeds.mockReturnValue([{[MOCK_FEED]: {feed: CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE, accountList: [], credentials: '', expiration: 20240101}}, undefined, {}, 0]);
         rerender(
             <RefreshCardFeedConnectionPage
                 policy={MOCK_POLICY}

@@ -87,13 +87,7 @@ const COMMERCIAL_FEED = `${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}#99999` as con
 const MOCK_POLICY = {id: 'policy1'};
 
 function mockFeeds(feedKey: string) {
-    mockUseCardFeeds.mockReturnValue([
-        {[feedKey]: {feed: CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE, accountList: [], credentials: '', expiration: 20240101}},
-        {status: 'loaded'},
-        undefined,
-        {},
-        0,
-    ]);
+    mockUseCardFeeds.mockReturnValue([{[feedKey]: {feed: CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE, accountList: [], credentials: '', expiration: 20240101}}, undefined, {}, 0]);
 }
 
 function renderPage(feed: string = DIRECT_FEED) {
@@ -168,7 +162,7 @@ describe('BrokenCardFeedConnectionPage', () => {
         it('renders NotFoundPage when the feed is missing from the card feeds', async () => {
             // Given a renderable step but loaded card feeds that do not contain the requested feed
             await Onyx.merge(ONYXKEYS.ASSIGN_CARD, {currentStep: CONST.COMPANY_CARD.STEP.BANK_CONNECTION});
-            mockUseCardFeeds.mockReturnValue([{}, {status: 'loaded'}, undefined, {}, 0]);
+            mockUseCardFeeds.mockReturnValue([{}, undefined, {}, 0]);
 
             // When the page is rendered
             renderPage();
