@@ -116,17 +116,22 @@ describe('lastWorkspaceNumberSelector', () => {
         afterEach(() => IntlStore.load(CONST.LOCALES.DEFAULT));
 
         it('should continue the numbering of group workspaces created in other languages after a language switch', async () => {
-            // Given group workspaces created in English and French, and names that only start with a group workspace name
+            // Given group workspaces created in English and French, and names that only start with a group workspace name. The French and
+            // Spanish names come from the translation files. A failed load keeps the previous locale, so each load is checked
+            await IntlStore.load(CONST.LOCALES.FR);
+            expect(IntlStore.getCurrentLocale()).toBe(CONST.LOCALES.FR);
+            const frenchWorkspaceName = translateLocal('workspace.new.myGroupWorkspace', {workspaceNumber: 4});
+            await IntlStore.load(CONST.LOCALES.ES);
+            expect(IntlStore.getCurrentLocale()).toBe(CONST.LOCALES.ES);
+            const spanishNameWithExtraWord = `${translateLocal('workspace.new.myGroupWorkspace', {})} Team 8`;
             const policies = {
                 [`${ONYXKEYS.COLLECTION.POLICY}1`]: createMock<Policy>({name: 'My Group Workspace 2'}),
-                [`${ONYXKEYS.COLLECTION.POLICY}2`]: createMock<Policy>({name: 'Mon espace de travail de groupe 4'}),
+                [`${ONYXKEYS.COLLECTION.POLICY}2`]: createMock<Policy>({name: frenchWorkspaceName}),
                 [`${ONYXKEYS.COLLECTION.POLICY}3`]: createMock<Policy>({name: 'My Group Workspace Team 9'}),
-                [`${ONYXKEYS.COLLECTION.POLICY}4`]: createMock<Policy>({name: 'Mi Espacio de Trabajo en Grupo Ventas 8'}),
+                [`${ONYXKEYS.COLLECTION.POLICY}4`]: createMock<Policy>({name: spanishNameWithExtraWord}),
             };
 
-            // When a user whose legacy display name falls back to the group workspace name switches to Spanish. A failed load keeps the
-            // previous locale, so the switch is checked to make sure the selector really runs in Spanish
-            await IntlStore.load(CONST.LOCALES.ES);
+            // When a user whose legacy display name falls back to the group workspace name creates a workspace in Spanish
             expect(IntlStore.getCurrentLocale()).toBe(CONST.LOCALES.ES);
             const lastWorkspaceNumber = lastWorkspaceNumberSelector(policies, publicEmail, legacyDisplayName, translateLocal);
             const nextWorkspaceName = generateDefaultWorkspaceName(publicEmail, legacyDisplayName, lastWorkspaceNumber, translateLocal);
