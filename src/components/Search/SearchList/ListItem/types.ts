@@ -118,9 +118,7 @@ type TransactionListItemType = ListItem &
          */
         reportManagerLogin: string | undefined;
 
-        /**
-         * Login of the report's owner, looked up once when the row is built from the personal details the search returned.
-         */
+        /** Login of the report's owner. `from` can be the cardholder or the action author, so it can't stand in for the owner. */
         reportOwnerLogin: string | undefined;
 
         /** final and formatted "from" value used for displaying and sorting */
