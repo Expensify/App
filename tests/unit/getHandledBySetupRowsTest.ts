@@ -1,3 +1,5 @@
+import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+
 import getHandledBySetupRows, {HANDLED_BY_SETUP_ROW} from '@pages/Insights/charts/getHandledBySetupRows';
 
 import CONST from '@src/CONST';
@@ -79,5 +81,53 @@ describe('getHandledBySetupRows', () => {
         // Then the rule row only shows for the stage whose setting is off
         expect(approve).toEqual([HANDLED_BY_SETUP_ROW.AGENT]);
         expect(submit).toEqual([HANDLED_BY_SETUP_ROW.RULE, HANDLED_BY_SETUP_ROW.AGENT]);
+    });
+
+    it('offers the submit rule when Submissions is set to Manually', () => {
+        // Given a workspace set to Manually, which keeps `autoReporting` on, and one that submits weekly
+        const manualPolicy = buildPolicy({autoReporting: true, autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.IMMEDIATE, harvesting: {enabled: false}});
+        const weeklyPolicy = buildPolicy({autoReporting: true, autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.WEEKLY});
+
+        // When the setup rows are worked out for the submit stage
+        const manual = getHandledBySetupRows({policyIDs: ['A1'], policy: manualPolicy, login: ADMIN_LOGIN, stage: CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT});
+        const weekly = getHandledBySetupRows({policyIDs: ['A1'], policy: weeklyPolicy, login: ADMIN_LOGIN, stage: CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT});
+
+        // Then the rule is offered only without a schedule, since nothing submits those reports on its own
+        expect(manual).toEqual([HANDLED_BY_SETUP_ROW.RULE, HANDLED_BY_SETUP_ROW.AGENT]);
+        expect(weekly).toEqual([HANDLED_BY_SETUP_ROW.AGENT]);
+    });
+
+    it('offers nothing for a workspace that is archived or being deleted', () => {
+        // Given an archived workspace and one pending deletion, both without an agent or rules
+        const archivedPolicy = buildPolicy({archivedDate: '2026-01-01 00:00:00'});
+        const deletedPolicy = buildPolicy({pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
+
+        // When the setup rows are worked out
+        const archived = getHandledBySetupRows({policyIDs: ['A1'], policy: archivedPolicy, login: ADMIN_LOGIN, stage: CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE});
+        const deleted = getHandledBySetupRows({policyIDs: ['A1'], policy: deletedPolicy, login: ADMIN_LOGIN, stage: CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE});
+
+        // Then none are offered, since their settings can no longer be changed
+        expect(archived).toEqual([]);
+        expect(deleted).toEqual([]);
+    });
+
+    it('offers the agent row while the only agent is being removed, but not after its removal failed', () => {
+        // Given a workspace whose only agent is pending removal, and one where that removal came back with an error
+        const removedAgent = {email: AGENT_LOGIN, role: CONST.POLICY.ROLE.USER, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE};
+        const removingPolicy = buildPolicy({employeeList: {[ADMIN_LOGIN]: {email: ADMIN_LOGIN, role: CONST.POLICY.ROLE.ADMIN}, [AGENT_LOGIN]: removedAgent}});
+        const failedPolicy = buildPolicy({
+            employeeList: {
+                [ADMIN_LOGIN]: {email: ADMIN_LOGIN, role: CONST.POLICY.ROLE.ADMIN},
+                [AGENT_LOGIN]: {...removedAgent, errors: getMicroSecondOnyxErrorWithTranslationKey('workspace.people.error.genericRemove')},
+            },
+        });
+
+        // When the setup rows are worked out
+        const removing = getHandledBySetupRows({policyIDs: ['A1'], policy: removingPolicy, login: ADMIN_LOGIN, stage: CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE});
+        const failed = getHandledBySetupRows({policyIDs: ['A1'], policy: failedPolicy, login: ADMIN_LOGIN, stage: CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE});
+
+        // Then the agent row shows before the server confirms the removal, also offline, and stays hidden for the agent that is still a member
+        expect(removing).toEqual([HANDLED_BY_SETUP_ROW.RULE, HANDLED_BY_SETUP_ROW.AGENT]);
+        expect(failed).toEqual([HANDLED_BY_SETUP_ROW.RULE]);
     });
 });
