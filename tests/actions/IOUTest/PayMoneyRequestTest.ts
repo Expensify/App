@@ -1264,7 +1264,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
 
             const newExpenseReportID = payMoneyRequest({
                 isChatIOUReportArchived: false,
-                personalDetailsByLogins: {},
+                personalDetailsByLogins: {[adminEmail]: {accountID: adminAccountID, login: adminEmail, displayName: 'Admin User'}},
                 bankAccountList: undefined,
                 isWiseReimbursementsBetaEnabled: false,
                 isASAPSubmitBetaEnabled: false,
@@ -1301,6 +1301,8 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 type: CONST.POLICY.TYPE.CORPORATE,
                 approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL,
                 role: CONST.POLICY.ROLE.ADMIN,
+                // Rory approves the report, so the new report the scan-failed expense moves to gets Rory as its manager
+                approver: RORY_EMAIL,
             };
             const chatReport = {
                 reportID: '456',
@@ -1378,7 +1380,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
             const pay = (expenseReport: Report, iouReportTransactions: Transaction[]) =>
                 payMoneyRequest({
                     isChatIOUReportArchived: false,
-                    personalDetailsByLogins: {},
+                    personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                     bankAccountList: undefined,
                     isWiseReimbursementsBetaEnabled: false,
                     paymentType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
