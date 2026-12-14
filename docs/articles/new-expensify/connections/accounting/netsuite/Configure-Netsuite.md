@@ -78,6 +78,7 @@ To manage how reports are exported from Expensify to NetSuite:
   - Vendor Bills
   - Journal Entries
   - *Expensify Card expenses always export as Journal Entries*
+- **Export Guest role reports to** – Under **Export out-of-pocket expenses as** or **Export company card expenses as**, select this setting to choose a NetSuite employee for guest reports exported as expense reports or journal entries, or a NetSuite vendor for out-of-pocket vendor bills. The default is **Match email**, and the employee selection is shared between both expense types. This setting isn't available for company card vendor bills or credit card charges.
 - **Export Invoices To** – Choose the Accounts Receivable account
 - **Invoice Item** – Select or create the item line for invoices
 - **Export Foreign Currency Amount** – Enable to export original currency values
