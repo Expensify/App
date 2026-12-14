@@ -68,6 +68,9 @@ function DescriptionInputField({transaction, updateParams, isReportInGroupPolicy
     // An input's max height covers its whole box, so the label space above the text and the border are added to give
     // the text as many lines as the row shows, and the field keeps its height when it is pressed.
     const inputMaxHeight = valueMaxHeight + variables.inputPaddingTop + 2 * styles.textInputContainer.borderWidth;
+    const rowPaddingBottom = styles.pb1.paddingBottom;
+    const rowContentMinHeight = variables.inputHeight - 2 * styles.moneyRequestFieldRow.borderWidth - styles.moneyRequestFieldRow.paddingVertical - rowPaddingBottom;
+    const rowLabelLineHeight = styles.textInputContainer.padding + variables.inputPaddingTop - styles.moneyRequestFieldRow.paddingVertical;
 
     // The saved description is HTML, so it is compared and edited as markdown.
     const savedDescription = Parser.htmlToMarkdown(getDescription(transaction));
@@ -137,18 +140,19 @@ function DescriptionInputField({transaction, updateParams, isReportInGroupPolicy
                     <MenuItem.Root
                         onPress={() => setIsEditing(true)}
                         shouldAllowTextSelection={!!descriptionHTML}
-                        style={[styles.moneyRequestFieldRow, !!errorText && styles.borderColorDanger]}
+                        style={[styles.moneyRequestFieldRow, styles.pb1, !!errorText && styles.borderColorDanger]}
                         accessibilityLabel={[descriptionLabel, Parser.htmlToText(descriptionHTML), Parser.htmlToText(hint ?? ''), errorText].filter(Boolean).join(', ')}
                         sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.DESCRIPTION_FIELD}
                     >
                         <MenuItem.Row>
-                            <MenuItem.Content style={styles.gap0}>
+                            <MenuItem.Content style={[styles.gap0, StyleUtils.getMinimumHeight(rowContentMinHeight), !!descriptionHTML && styles.justifyContentStart]}>
                                 {descriptionHTML ? (
                                     <>
-                                        <MenuItem.FieldName>{descriptionLabel}</MenuItem.FieldName>
+                                        <MenuItem.FieldName style={StyleUtils.getLineHeightStyle(rowLabelLineHeight)}>{descriptionLabel}</MenuItem.FieldName>
                                         <ScrollView
                                             ref={setWheelScroller}
                                             style={[StyleUtils.getMaximumHeight(valueMaxHeight), styles.overscrollBehaviorContain]}
+                                            contentContainerStyle={[styles.flexGrow1, styles.justifyContentCenter]}
                                             // Android only lets a ScrollView inside the report's list take a drag when it takes part in nested scrolling
                                             nestedScrollEnabled
                                             // iOS would otherwise bounce a description that fits and keep the drag from scrolling the report
