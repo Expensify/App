@@ -198,6 +198,25 @@ describe('localize', () => {
         });
     });
 
+    describe('translatePlainTextOrKey', () => {
+        beforeEach(async () => {
+            await IntlStore.load(CONST.LOCALES.EN);
+        });
+
+        it.each([
+            ['a plain-text label', 'workspace.xero.trackingCategoriesOptions.TAG', 'Tags'],
+            ['an unknown path', 'workspace.xero.trackingCategoriesOptions.LEGACY', 'workspace.xero.trackingCategoriesOptions.LEGACY'],
+            ['a phrase that needs parameters', 'workspace.netsuite.import.importCustomFields.requiredFieldError', 'workspace.netsuite.import.importCustomFields.requiredFieldError'],
+        ])('returns the right text for %s', (description, path, expectedText) => {
+            // Given a path built at runtime, for example from a saved Xero tracking option
+            // When it is translated with the English translator, which throws for a missing phrase outside production
+            const text = Localize.translatePlainTextOrKey(path, (phrase) => Localize.translate(CONST.LOCALES.EN, phrase));
+
+            // Then a plain-text phrase is translated, and any other path is shown as is without calling the translator
+            expect(text).toBe(expectedText);
+        });
+    });
+
     describe('translate method - missing translation behavior', () => {
         beforeEach(async () => {
             await IntlStore.load(CONST.LOCALES.EN);
