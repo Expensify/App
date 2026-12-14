@@ -12274,7 +12274,8 @@ describe('actions/Report', () => {
         const ROOM_REPORT_ID = '2001';
         const PARENT_REPORT_ID = '2002';
         const PARENT_REPORT_ACTION_ID = '3001';
-        const searchRoute = ROUTES.SEARCH_ROOT.getRoute({query: 'type:trip'});
+        // A query without characters that need encoding, so the backTo param round-trips unchanged.
+        const searchRoute = ROUTES.SEARCH_ROOT.getRoute({query: 'trips'});
         const tripReport = {
             ...createRandomReport(Number(ROOM_REPORT_ID), CONST.REPORT.CHAT_TYPE.TRIP_ROOM),
             type: CONST.REPORT.TYPE.CHAT,
