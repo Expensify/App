@@ -568,8 +568,18 @@ function getVendorDisplayName(policy: OnyxEntry<Policy>, vendor: TransactionComm
     return findVendorByID(policy, vendor.externalID)?.name ?? vendor.name ?? '';
 }
 
+/**
+ * Display name of a transaction's vendor, falling back to its stored externalID or an empty string when none is set.
+ */
 function getVendorDisplayNameOrID(policy: OnyxEntry<Policy>, vendor: TransactionCommentVendor | undefined): string {
-    return findVendorByID(policy, vendor?.externalID)?.name || vendor?.name || vendor?.externalID || '';
+    const vendorName = findVendorByID(policy, vendor?.externalID)?.name || vendor?.name;
+    if (vendorName) {
+        return vendorName;
+    }
+    if (vendor?.externalID) {
+        return vendor.externalID;
+    }
+    return '';
 }
 
 /**
