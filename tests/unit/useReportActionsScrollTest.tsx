@@ -55,10 +55,12 @@ let mockIsFloatingMessageCounterVisible = false;
 let mockIsActionBadgeAboveViewport = false;
 let mockIsActionBadgeBelowViewport = false;
 let mockShouldDisablePillTracking: boolean | undefined;
+let mockHasMessages: boolean | undefined;
 jest.mock('@pages/inbox/report/useReportUnreadMessageScrollTracking', () => ({
     __esModule: true,
-    default: ({shouldDisablePillTracking}: {shouldDisablePillTracking?: boolean}) => {
+    default: ({shouldDisablePillTracking, hasMessages}: {shouldDisablePillTracking?: boolean; hasMessages?: boolean}) => {
         mockShouldDisablePillTracking = shouldDisablePillTracking;
+        mockHasMessages = hasMessages;
         return {
             isFloatingMessageCounterVisible: mockIsFloatingMessageCounterVisible,
             setIsFloatingMessageCounterVisible: mockSetIsFloatingMessageCounterVisible,
@@ -149,11 +151,13 @@ jest.mock('@libs/ReportActionsUtils', () => ({
 // --- ReportUtils ---
 let mockIsMoneyRequestReport = false;
 let mockIsInvoiceReport = false;
+let mockIsThread = false;
 let mockLastVisibleActionCreated: string | undefined = NEWEST_CREATED;
 jest.mock('@libs/ReportUtils', () => ({
     __esModule: true,
     isMoneyRequestReport: () => mockIsMoneyRequestReport,
     isInvoiceReport: () => mockIsInvoiceReport,
+    isThread: () => mockIsThread,
     getReportLastVisibleActionCreated: () => mockLastVisibleActionCreated,
     shouldReportAlignToTop: () => (mockIsTransactionThread && !mockIsSentMoneyReportAction) || mockIsMoneyRequestReport || mockIsInvoiceReport,
 }));
@@ -256,12 +260,14 @@ describe('useReportActionsScroll', () => {
         mockIsActionBadgeAboveViewport = false;
         mockIsActionBadgeBelowViewport = false;
         mockShouldDisablePillTracking = undefined;
+        mockHasMessages = undefined;
         mockIsScrollToBottomEnabled = false;
         mockIsTransactionThread = false;
         mockIsSentMoneyReportAction = false;
         mockIsReportPreviewAction = false;
         mockIsMoneyRequestReport = false;
         mockIsInvoiceReport = false;
+        mockIsThread = false;
         mockLastVisibleActionCreated = NEWEST_CREATED;
         mockIsSafari = false;
         mockScrollOffsetRef.current = 0;
@@ -522,6 +528,29 @@ describe('useReportActionsScroll', () => {
 
             // Then scroll-based pill tracking is disabled so scrolling the hidden list cannot bring the Latest messages pill back
             expect(mockShouldDisablePillTracking).toBe(true);
+        });
+
+        it('hides the Latest messages pill in a chat that only has its welcome content', async () => {
+            // Given a chat whose only action is the CREATED one, which renders the welcome content
+            const created = makeAction('1', {actionName: CONST.REPORT.ACTIONS.TYPE.CREATED});
+
+            // When the hook renders
+            await renderScroll({sortedVisibleReportActions: [created], renderedVisibleReportActions: [created]});
+
+            // Then the pill is turned off, as there is nothing newer than the welcome content to jump to
+            expect(mockHasMessages).toBe(false);
+        });
+
+        it('keeps the Latest messages pill in a thread with no replies', async () => {
+            // Given a thread whose only action is the CREATED one, which renders the parent message, the task or the expense instead of welcome content
+            mockIsThread = true;
+            const created = makeAction('1', {actionName: CONST.REPORT.ACTIONS.TYPE.CREATED});
+
+            // When the hook renders
+            await renderScroll({sortedVisibleReportActions: [created], renderedVisibleReportActions: [created]});
+
+            // Then the pill stays available, as that content can be taller than the window
+            expect(mockHasMessages).toBe(true);
         });
     });
 
