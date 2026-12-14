@@ -608,16 +608,16 @@ describe('Link.openLink', () => {
         await expect(getOpenedClassicURL()).resolves.toBe(href);
     });
 
-    it('opens an integration setup link in Expensify Classic signed in', async () => {
-        // Given the link App opens to connect a workspace to Xero, which needs the user signed in to Classic
-        const href = `${CONFIG.EXPENSIFY.EXPENSIFY_URL}api/ConnectPolicyToXero?policyID=1`;
+    it.each(['ConnectPolicyToXero', 'ConnectPolicyToCount'])('opens the %s integration setup link in Expensify Classic signed in', async (command) => {
+        // Given the link App opens to connect a workspace to an integration, which needs the user signed in to Classic
+        const href = `${CONFIG.EXPENSIFY.EXPENSIFY_URL}api/${command}?policyID=1`;
 
         // When the user opens it
         openLink(href, environmentURL, false, TEST_SESSION);
 
         // Then it opens in Expensify Classic with a token
         expect(mockedMakeRequestWithSideEffects).toHaveBeenCalled();
-        await expect(getOpenedClassicURL()).resolves.toContain('api/ConnectPolicyToXero?policyID=1&authToken=short-lived-token');
+        await expect(getOpenedClassicURL()).resolves.toContain(`api/${command}?policyID=1&authToken=short-lived-token`);
     });
 
     it('navigates for a signed-in session passed in', () => {
