@@ -3,12 +3,12 @@ import {isGroupEntry} from '@libs/SearchUIUtils';
 import CONST from '@src/CONST';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import React, {useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore} from 'react';
 
-import type {SearchData, SearchSelectionActionsValue, SearchSelectionContextValue, SelectedReports, SelectedTransactions} from './types';
+import type {SearchData, SearchSelectionActionsValue, SearchSelectionCheckSlices, SearchSelectionContextValue, SearchSelectionStore, SelectedReports, SelectedTransactions} from './types';
 
 import {useSearchQueryContext, useSearchSelectionActions, useSearchSelectionContext} from './SearchContext';
-import {SearchSelectionActionsContext, SearchSelectionClearGenerationContext, SearchSelectionContext} from './SearchContextDefinitions';
+import {SearchSelectionActionsContext, SearchSelectionClearGenerationContext, SearchSelectionContext, SearchSelectionStoreContext} from './SearchContextDefinitions';
 import {deriveSelectedReports, getClaimedGroupKeys, isRowChecked, releaseGroupChecks} from './selectionBuilders';
 
 type SearchSelectionProviderProps = {
@@ -44,7 +44,7 @@ function SearchSelectionProvider({children}: SearchSelectionProviderProps) {
 
     const [selectionState, setSelectionState] = useState<SelectionState>(defaultSelectionState);
 
-    const [{actions: selectionActionsValue, syncSelection, syncSearchHash}] = useState(() => createSelectionActions(setSelectionState, currentSearchHash));
+    const [{actions: selectionActionsValue, store: selectionStore, syncSelection, syncSearchHash}] = useState(() => createSelectionActions(setSelectionState, currentSearchHash));
 
     // The whole selection is synced as one object, so a handler never reads parts of it from different renders.
     useLayoutEffect(() => {
@@ -70,7 +70,9 @@ function SearchSelectionProvider({children}: SearchSelectionProviderProps) {
     return (
         <SearchSelectionContext value={selectionValue}>
             <SearchSelectionActionsContext value={selectionActionsValue}>
-                <SearchSelectionClearGenerationContext value={clearGeneration}>{children}</SearchSelectionClearGenerationContext>
+                <SearchSelectionStoreContext value={selectionStore}>
+                    <SearchSelectionClearGenerationContext value={clearGeneration}>{children}</SearchSelectionClearGenerationContext>
+                </SearchSelectionStoreContext>
             </SearchSelectionActionsContext>
         </SearchSelectionContext>
     );
@@ -79,6 +81,9 @@ function SearchSelectionProvider({children}: SearchSelectionProviderProps) {
 type SelectionActions = {
     /** The context value, stable for the provider's lifetime */
     actions: SearchSelectionActionsValue;
+
+    /** Stable for the provider's lifetime, notified once the latest selection is synced in */
+    store: SearchSelectionStore;
 
     /** Pushes the latest render's values in, from the provider's layout effect */
     syncSelection: (selectionState: SelectionState) => void;
@@ -93,6 +98,7 @@ function createSelectionActions(setSelectionState: React.Dispatch<React.SetState
     // Starts at the current hash rather than undefined, because a child's layout effect runs before the sync below and may already clear against it.
     let latestSearchHash = initialSearchHash;
     let isTransactionIDListEmpty = true;
+    const listeners = new Set<() => void>();
 
     const setSelectedTransactions: SearchSelectionActionsValue['setSelectedTransactions'] = (transactionIDs, data) => {
         if (transactionIDs instanceof Array) {
@@ -327,8 +333,21 @@ function createSelectionActions(setSelectionState: React.Dispatch<React.SetState
             removeTransaction,
             selectAllMatchingItems,
         },
+        store: {
+            subscribe: (onChange) => {
+                listeners.add(onChange);
+                return () => listeners.delete(onChange);
+            },
+            getSnapshot: () => latestSelectionState,
+        },
         syncSelection: (selectionState) => {
+            if (selectionState === latestSelectionState) {
+                return;
+            }
             latestSelectionState = selectionState;
+            for (const listener of listeners) {
+                listener();
+            }
         },
         syncSearchHash: (currentSearchHash) => {
             latestSearchHash = currentSearchHash;
@@ -361,13 +380,30 @@ function useSyncSelectedReports(data: SearchData) {
     }, [selectedTransactions, setSelectedReports]);
 }
 
+const noopSubscribe = () => () => {};
+
+/** Re-renders only when what `selector` returns changes, so it must return a primitive. Outside the provider it reads the plain selection context. */
+function useSearchSelectionSelector<T>(selector: (selection: SearchSelectionCheckSlices) => T): T {
+    const store = useContext(SearchSelectionStoreContext);
+    // With a store, read the store context again instead, so the row does not subscribe to every selection change.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- both contexts are only read, never provided, through this union
+    const contextValue = useContext((store ? SearchSelectionStoreContext : SearchSelectionContext) as React.Context<SearchSelectionStore | SearchSelectionContextValue | null>);
+    const getSnapshot = () => {
+        if (store) {
+            return selector(store.getSnapshot());
+        }
+        return selector(contextValue && !('subscribe' in contextValue) ? contextValue : defaultSelectionState);
+    };
+    return useSyncExternalStore(store?.subscribe ?? noopSubscribe, getSnapshot);
+}
+
 /** Narrow per-row selection read: whether the row for `keyForList` is selected (or covered by select-all). */
 function useRowSelection(keyForList: string | undefined, parentGroupKey?: string): {isSelected: boolean} {
-    const {selectedTransactions, excludedTransactions, areAllMatchingItemsSelected} = useSearchSelectionContext();
-    if (!keyForList) {
-        return {isSelected: false};
-    }
-    return {isSelected: isRowChecked({rowKey: keyForList, parentGroupKey, selectedTransactions, excludedTransactions, areAllMatchingItemsSelected})};
+    const isSelected = useSearchSelectionSelector(
+        ({selectedTransactions, excludedTransactions, areAllMatchingItemsSelected}) =>
+            !!keyForList && isRowChecked({rowKey: keyForList, parentGroupKey, selectedTransactions, excludedTransactions, areAllMatchingItemsSelected}),
+    );
+    return {isSelected};
 }
 
 /** Aggregate count of currently-selected transactions, for the selection top bar. */
@@ -377,4 +413,4 @@ function useSelectionCounts(): {selected: number} {
     return {selected};
 }
 
-export {SearchSelectionProvider, useSyncSelectedReports, useRowSelection, useSelectionCounts};
+export {SearchSelectionProvider, useSyncSelectedReports, useRowSelection, useSearchSelectionSelector, useSelectionCounts};

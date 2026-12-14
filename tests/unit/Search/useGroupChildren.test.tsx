@@ -1,11 +1,14 @@
 import {renderHook} from '@testing-library/react-native';
 
+import {SearchSelectionContext} from '@components/Search/SearchContext';
 import type {TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
 import useGroupChildren from '@components/Search/SearchList/ListItem/useGroupChildren';
 import {mapEmptyReportToSelectedEntry} from '@components/Search/selectionBuilders';
 import type {SelectedTransactions} from '@components/Search/types';
 
 import CONST from '@src/CONST';
+
+import React from 'react';
 
 import {buildReportGroup, buildTransactionRow} from '../../utils/collections/searchListItems';
 
@@ -26,14 +29,25 @@ const selectEntry = (key: string): SelectedTransactions => {
 const mockSelectedTransactions: {current: SelectedTransactions} = {current: {}};
 const mockExcludedTransactions: {current: SelectedTransactions} = {current: {}};
 const mockAreAllMatchingItemsSelected = {current: false};
-jest.mock('@components/Search/SearchContext', () => ({
-    ...jest.requireActual<Record<string, unknown>>('@components/Search/SearchContext'),
-    useSearchSelectionContext: () => ({
-        selectedTransactions: mockSelectedTransactions.current,
-        excludedTransactions: mockExcludedTransactions.current,
-        areAllMatchingItemsSelected: mockAreAllMatchingItemsSelected.current,
-    }),
-}));
+
+function SelectionWrapper({children}: {children: React.ReactNode}) {
+    return (
+        <SearchSelectionContext
+            value={{
+                currentSelectedTransactionReportID: undefined,
+                selectedTransactions: mockSelectedTransactions.current,
+                excludedTransactions: mockExcludedTransactions.current,
+                selectedTransactionIDs: [],
+                selectedReports: [],
+                shouldTurnOffSelectionMode: false,
+                hasSelectedTransactions: false,
+                areAllMatchingItemsSelected: mockAreAllMatchingItemsSelected.current,
+            }}
+        >
+            {children}
+        </SearchSelectionContext>
+    );
+}
 
 type HookArgs = Parameters<typeof useGroupChildren>[0];
 
@@ -43,7 +57,7 @@ const baseArgs: HookArgs = {
     groupCount: undefined,
 };
 
-const renderGroupChildren = (overrides: Partial<HookArgs> = {}) => renderHook(() => useGroupChildren({...baseArgs, ...overrides}));
+const renderGroupChildren = (overrides: Partial<HookArgs> = {}) => renderHook(() => useGroupChildren({...baseArgs, ...overrides}), {wrapper: SelectionWrapper});
 
 describe('useGroupChildren', () => {
     beforeEach(() => {
