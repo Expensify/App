@@ -269,12 +269,21 @@ type SearchResultsContextValue = {
     /** Whether we're on a main to-do search and should use live Onyx data instead of snapshots */
     shouldUseLiveData: boolean;
     sortedReportIDs: ReadonlyArray<string | undefined>;
+    nextPageState: SearchNextPageState;
     shouldShowFiltersBarLoading: boolean;
     lastSearchType: string | undefined;
 };
 
+type SearchNextPageState = {
+    canLoadNextPage: boolean;
+    isLoadingNextPage: boolean;
+};
+
 type SearchResultsActionsValue = {
     setSortedReportIDs: (ids: ReadonlyArray<string | undefined>) => void;
+    setNextPageState: (state: SearchNextPageState) => void;
+    registerNextPageLoader: (loader: (() => void) | undefined) => void;
+    loadNextPage: () => void;
     setShouldShowFiltersBarLoading: (shouldShow: boolean) => void;
     setLastSearchType: (type: string | undefined) => void;
 };
@@ -541,6 +550,7 @@ type SearchParams = {
     shouldCalculateTotals: boolean;
     isLoading: boolean;
     shouldSaveRecentSearch?: boolean;
+    skipWaitForWrites?: boolean;
 };
 
 type BankAccountMenuItem = {
@@ -589,6 +599,7 @@ type SearchFilterCommonProps<T> = {
 };
 
 export type {
+    SearchNextPageState,
     OtherGroupCheck,
     SelectedTransactionInfo,
     SelectedTransactions,

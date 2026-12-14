@@ -8,7 +8,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {SearchResultsInfo} from '@src/types/onyx/SearchResults';
 
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 // This provider is the source of the snapshot data that `@hooks/useOnyx` later routes consumers onto,
 // so going through that wrapper here would be self-referential. The wrapper also short-circuits its own
 // logic for snapshot keys (see the snapshot collection guard in `isSnapshotCompatibleKey` in @libs/SnapshotUtils),
@@ -16,7 +16,7 @@ import React, {useState} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import {useOnyx} from 'react-native-onyx';
 
-import type {SearchResultsActionsValue, SearchResultsContextValue} from './types';
+import type {SearchNextPageState, SearchResultsActionsValue, SearchResultsContextValue} from './types';
 
 import {useSearchQueryContext} from './SearchContext';
 import {EMPTY_TRANSACTIONS_BY_REPORT_ID, SearchResultsActionsContext, SearchResultsContext, SearchShouldUseLiveDataContext} from './SearchContextDefinitions';
@@ -80,6 +80,8 @@ function SearchResultsProvider({children}: SearchResultsProviderProps) {
     }
 
     const [sortedReportIDs, setSortedReportIDsState] = useState<ReadonlyArray<string | undefined>>(CONST.EMPTY_ARRAY);
+    const [nextPageState, setNextPageStateValue] = useState<SearchNextPageState>({canLoadNextPage: false, isLoadingNextPage: false});
+    const nextPageLoaderRef = useRef<(() => void) | undefined>(undefined);
     const [shouldShowFiltersBarLoading, setShouldShowFiltersBarLoading] = useState(false);
     const [lastSearchType, setLastSearchType] = useState<string>();
 
@@ -90,6 +92,14 @@ function SearchResultsProvider({children}: SearchResultsProviderProps) {
             return hasChanged ? newIDs : prev;
         });
     };
+
+    const setNextPageState: SearchResultsActionsValue['setNextPageState'] = (state) => {
+        setNextPageStateValue((prev) => (prev.canLoadNextPage === state.canLoadNextPage && prev.isLoadingNextPage === state.isLoadingNextPage ? prev : state));
+    };
+    const registerNextPageLoader: SearchResultsActionsValue['registerNextPageLoader'] = (loader) => {
+        nextPageLoaderRef.current = loader;
+    };
+    const loadNextPage = () => nextPageLoaderRef.current?.();
 
     // Computed here, not per row: it scans every snapshot key.
     const searchData = currentSearchResults?.data;
@@ -102,12 +112,16 @@ function SearchResultsProvider({children}: SearchResultsProviderProps) {
         currentSearchViolations,
         shouldUseLiveData,
         sortedReportIDs,
+        nextPageState,
         shouldShowFiltersBarLoading,
         lastSearchType,
     };
 
     const resultsActionsValue: SearchResultsActionsValue = {
         setSortedReportIDs,
+        setNextPageState,
+        registerNextPageLoader,
+        loadNextPage,
         setShouldShowFiltersBarLoading,
         setLastSearchType,
     };

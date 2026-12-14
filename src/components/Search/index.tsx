@@ -199,7 +199,7 @@ function Search({
     const {lastSearchType, shouldUseLiveData} = useSearchResultsContext();
 
     const {setShouldResetSearchQuery} = useSearchQueryActions();
-    const {setShouldShowFiltersBarLoading} = useSearchResultsActions();
+    const {setShouldShowFiltersBarLoading, setNextPageState, registerNextPageLoader} = useSearchResultsActions();
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const {areAllMatchingItemsSelected, selectedTransactions} = useSearchSelectionContext();
     // Wide layout floats the bulk action bar over the end of the list, so the list has to leave room for it.
@@ -1106,6 +1106,14 @@ function Search({
         hasScrolledSinceLastEndRef.current = true;
     };
 
+    const isReportNavigationPagingRef = useRef(false);
+    useEffect(() => {
+        if (!isFocused) {
+            return;
+        }
+        isReportNavigationPagingRef.current = false;
+    }, [isFocused]);
+
     const fetchMoreResults = useCallback(() => {
         // A first-page response replaces the snapshot rather than appending to it, so deriving the next page
         // from `offset` instead of the snapshot's own cursor drifts the moment one lands mid-pagination.
@@ -1130,7 +1138,8 @@ function Search({
             return;
         }
 
-        if (!isFocused || shouldShowLoadingState) {
+        const isPagingForReportNavigation = !isFocused && isReportNavigationPagingRef.current;
+        if ((!isFocused && !isPagingForReportNavigation) || shouldShowLoadingState) {
             return;
         }
 
@@ -1179,6 +1188,7 @@ function Search({
             shouldCalculateTotals: shouldCalculateNextPageTotals,
             prevReportsLength: filteredDataLength,
             isLoading: false,
+            skipWaitForWrites: isPagingForReportNavigation,
         });
         // offline path returned above, so we never arm with no request running
         if (shouldUseLiveData) {
@@ -1206,6 +1216,20 @@ function Search({
         shouldCalculateNextPageTotals,
         filteredDataLength,
     ]);
+
+    const canLoadNextPage = !!searchResults?.search?.hasMoreResults || didLastLivePageFail || (shouldUseLiveData && allDataLength > liveRowLimit);
+    useEffect(() => {
+        setNextPageState({canLoadNextPage, isLoadingNextPage: isLoadingMorePage});
+    }, [canLoadNextPage, isLoadingMorePage, setNextPageState]);
+
+    useEffect(() => {
+        registerNextPageLoader(() => {
+            isReportNavigationPagingRef.current = true;
+            hasScrolledSinceLastEndRef.current = true;
+            fetchMoreResults();
+        });
+        return () => registerNextPageLoader(undefined);
+    }, [fetchMoreResults, registerNextPageLoader]);
 
     // Ask again for a page that never arrived, either because a search was still running when the list hit
     // its end or because a first-page response replaced it. Both leave the request with nothing to retry it.
