@@ -48,9 +48,6 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Approver} from '@src/types/onyx/ApprovalWorkflow';
 import type ApprovalWorkflow from '@src/types/onyx/ApprovalWorkflow';
-import type Rule from '@src/types/onyx/Rule';
-
-import type {OnyxCollection} from 'react-native-onyx';
 
 import {useNavigationState} from '@react-navigation/native';
 import React, {useState} from 'react';
@@ -72,9 +69,8 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const approverIndex = Number(route.params.approverIndex) ?? 0;
     const isMemberFirstApprover = !!approvalWorkflow?.memberWorkflow && approverIndex === 0;
-    const [rulesCollection] = useOnyx(ONYXKEYS.COLLECTION.RULE, {
-        selector: (rules: OnyxCollection<Rule>) => (isMemberFirstApprover ? filterRulesForPolicy(rules, policy?.id) : undefined),
-    });
+    const [allRules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const rulesCollection = isMemberFirstApprover ? filterRulesForPolicy(allRules, policy?.id) : undefined;
     const chooserApproverEmail = route.name === SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER && 'chooserApproverEmail' in route.params ? route.params.chooserApproverEmail : undefined;
     const storedChooserApprover = approvalWorkflow?.memberWorkflow?.chooserApprover;
     const reopenedChooserApprover = isMemberFirstApprover && storedChooserApprover?.email === chooserApproverEmail ? storedChooserApprover : undefined;
