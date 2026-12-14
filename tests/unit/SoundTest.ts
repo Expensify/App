@@ -148,16 +148,20 @@ describe('Sound', () => {
         playSound(SOUNDS.RECEIVE);
 
         // Then only one Howl and one blob URL are created, the blob URL is revoked on load, and the cached Howl is reused
+        await waitFor(() => {
+            expect(firstInstance?.play).toHaveBeenCalledTimes(3);
+        });
         expect(mockHowl).toHaveBeenCalledTimes(1);
         expect(createObjectURL).toHaveBeenCalledTimes(1);
         expect(open).toHaveBeenCalledTimes(1);
         expect(revokeObjectURL).toHaveBeenCalledTimes(1);
         expect(revokeObjectURL).toHaveBeenCalledWith('blob:sound');
-        expect(firstInstance?.play).toHaveBeenCalledTimes(3);
 
-        // When the cache is cleared later, the already-revoked blob URL is not revoked again
+        // When the cache is cleared later, the Howl is unloaded and the already-revoked blob URL is not revoked again
         clearSoundAssetsCache();
-        expect(firstInstance?.unload).toHaveBeenCalledTimes(1);
+        await waitFor(() => {
+            expect(firstInstance?.unload).toHaveBeenCalledTimes(1);
+        });
         expect(revokeObjectURL).toHaveBeenCalledTimes(1);
     });
 
@@ -178,7 +182,10 @@ describe('Sound', () => {
         options?.onload?.(0);
         playSound(SOUNDS.DONE);
 
-        // Then the blob URL stays alive for HTML5 Audio playback until clearSoundAssetsCache is called
+        // Then the same Howl replays and the blob URL stays alive for HTML5 Audio playback until clearSoundAssetsCache is called
+        await waitFor(() => {
+            expect(mockHowlInstances.at(0)?.play).toHaveBeenCalledTimes(2);
+        });
         expect(revokeObjectURL).not.toHaveBeenCalled();
 
         clearSoundAssetsCache();
@@ -214,6 +221,7 @@ describe('Sound', () => {
         await waitFor(() => {
             expect(mockHowl).toHaveBeenCalledTimes(2);
             expect(mockHowl.mock.calls[1]?.[0].src).toEqual(['blob:sound-2']);
+            expect(mockHowlInstances.at(1)?.play).toHaveBeenCalledTimes(1);
         });
     });
 
@@ -267,11 +275,15 @@ describe('Sound', () => {
         // When clearSoundAssetsCache runs before the in-flight load resolves
         clearSoundAssetsCache();
         resolvePendingBlob(blob);
-        await Promise.resolve();
-        await Promise.resolve();
 
         // Then the cached Howl is unloaded and the stale in-flight load does not create a Howl or leak a blob URL
-        expect(doneInstance?.unload).toHaveBeenCalledTimes(1);
+        await waitFor(() => {
+            expect(doneInstance?.unload).toHaveBeenCalledTimes(1);
+        });
+        // Let the stale load finish before checking that it created nothing
+        await new Promise((resolve) => {
+            setTimeout(resolve, 0);
+        });
         expect(mockHowl).toHaveBeenCalledTimes(1);
         expect(createObjectURL).toHaveBeenCalledTimes(1);
 
