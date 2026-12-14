@@ -3931,6 +3931,7 @@ const CONST = {
         ENABLED: 'enabled',
         SYNC_PEOPLE: 'syncPeople',
         AUTO_CREATE_VENDOR: 'autoCreateVendor',
+        CAN_CREATE_VENDORS: 'canCreateVendors',
         REIMBURSEMENT_ACCOUNT_ID: 'reimbursementAccountID',
         COLLECTION_ACCOUNT_ID: 'collectionAccountID',
         FX_EXPENSE_ACCOUNT: 'fxExpenseAccount',

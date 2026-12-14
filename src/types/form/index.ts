@@ -42,6 +42,7 @@ export type {VacationDelegateForm} from './VacationDelegateForm';
 export type {WaypointForm} from './WaypointForm';
 export type {WorkspaceInviteMessageForm} from './WorkspaceInviteMessageForm';
 export type {WorkspaceCategoryForm} from './WorkspaceCategoryForm';
+export type {WorkspaceVendorForm} from './WorkspaceVendorForm';
 export type {WorkspaceSettingsForm} from './WorkspaceSettingsForm';
 export type {ReportPhysicalCardForm} from './ReportPhysicalCardForm';
 export type {WorkspaceDescriptionForm} from './WorkspaceDescriptionForm';

@@ -596,6 +596,7 @@ type QBOConnectionConfig = OnyxCommon.OnyxValueWithOfflineFeedback<{
      * transactions upon import
      */
     autoCreateVendor: boolean;
+    canCreateVendors?: boolean;
 
     /** Default vendor ID for travel expenses */
     travelInvoicingVendorID?: string;

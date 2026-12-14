@@ -2095,6 +2095,7 @@ const SENTRY_LABEL = {
             EDIT_ENABLE_SWITCH: 'WorkspaceTaxes-EditEnableSwitch',
         },
         VENDORS: {
+            ADD_VENDOR_BUTTON: 'WorkspaceVendors-AddVendorButton',
             ROW_ENABLE_SWITCH: 'WorkspaceVendors-RowEnableSwitch',
             BULK_ACTIONS: {
                 ENABLE: 'WorkspaceVendors-BulkActions-Enable',
@@ -2220,6 +2221,7 @@ const SENTRY_LABEL = {
                 TRAVEL_BILLING_CREDIT_CARD_ACCOUNT: 'WorkspaceAccountingQBO-TravelBillingCreditCardAccount',
                 INVITE_EMPLOYEES_SWITCH: 'WorkspaceAccountingQBO-InviteEmployeesSwitch',
                 AUTO_CREATE_VENDOR_SWITCH: 'WorkspaceAccountingQBO-AutoCreateVendorSwitch',
+                CAN_CREATE_VENDORS_SWITCH: 'WorkspaceAccountingQBO-CanCreateVendorsSwitch',
                 SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingQBO-SyncReimbursedReportsSwitch',
                 CHART_OF_ACCOUNTS_IMPORT_SWITCH: 'WorkspaceAccountingQBO-ChartOfAccountsImportSwitch',
                 ENABLE_NEW_CATEGORIES_SWITCH: 'WorkspaceAccountingQBO-EnableNewCategoriesSwitch',

@@ -1,4 +1,5 @@
 import ActivityIndicator from '@components/ActivityIndicator';
+import Button from '@components/Button';
 import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
 import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
@@ -8,6 +9,7 @@ import type {WorkspaceVendorTableRowData} from '@components/Tables/WorkspaceVend
 import WorkspaceVendorsTable from '@components/Tables/WorkspaceVendorsTable';
 
 import useCleanupSelectedOptions from '@hooks/useCleanupSelectedOptions';
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useFilteredSelection from '@hooks/useFilteredSelection';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -28,7 +30,7 @@ import {clearVendorErrors, openPolicyVendorsPage, setPolicyVendorsEnabled} from 
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
-import {getActiveVendorMatchingIntegration, getDefaultVendorID, hasVendorFeature, sortVendors} from '@libs/PolicyUtils';
+import {canCreatePolicyVendor, getActiveVendorMatchingIntegration, getDefaultVendorID, hasVendorFeature, sortVendors} from '@libs/PolicyUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
@@ -146,9 +148,12 @@ function WorkspaceVendorsPage({policy, route}: WorkspaceVendorsPageProps) {
     const {translate, localeCompare} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {isBetaEnabled} = usePermissions();
+    const currentUserPersonalDetails = useCurrentUserPersonalDetails();
+    const icons = useMemoizedLazyExpensifyIcons(['Plus']);
     const shouldDisplayButtonsInSeparateLine = useShouldDisplayButtonsInSeparateLine();
     const isMobileSelectionModeEnabled = useMobileSelectionMode();
     const {canWrite: canWriteVendors, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.VENDORS);
+    const canCreateVendor = canWriteVendors && canCreatePolicyVendor(policy, currentUserPersonalDetails.email);
 
     const [policyVendors] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_VENDORS}${policyID}`);
     const policyData = usePolicyData(policyID);
@@ -246,6 +251,18 @@ function WorkspaceVendorsPage({policy, route}: WorkspaceVendorsPageProps) {
     const vendorBulkActionOptions = useVendorBulkActionOptions({policyID, selectedVendorKeys, policyVendors, defaultVendorID, onClearSelection: clearTableSelection});
     const isLoading = !isOffline && policyVendors === undefined;
 
+    const addVendorButton = canCreateVendor ? (
+        <Button
+            variant={CONST.BUTTON_VARIANT.SUCCESS}
+            onPress={() => Navigation.navigate(ROUTES.WORKSPACE_VENDOR_CREATE.getRoute(policyID))}
+            text={translate('workspace.vendors.addVendor')}
+            icon={icons.Plus}
+            innerStyles={[shouldUseNarrowLayout && styles.alignItemsCenter]}
+            style={shouldDisplayButtonsInSeparateLine ? [styles.flexGrow1, styles.mb3] : undefined}
+            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.VENDORS.ADD_VENDOR_BUTTON}
+        />
+    ) : null;
+
     return (
         <AccessOrNotFoundWrapper
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.PAID]}
@@ -281,6 +298,7 @@ function WorkspaceVendorsPage({policy, route}: WorkspaceVendorsPageProps) {
                             selectedVendorsCount={selectedVendorKeys.length}
                         />
                     )}
+                    {!shouldDisplayButtonsInSeparateLine && !canShowBulkActions && addVendorButton}
                 </HeaderWithBackButton>
                 {shouldDisplayButtonsInSeparateLine && canShowBulkActions && (
                     <View style={[styles.pl5, styles.pr5]}>
@@ -290,6 +308,7 @@ function WorkspaceVendorsPage({policy, route}: WorkspaceVendorsPageProps) {
                         />
                     </View>
                 )}
+                {shouldDisplayButtonsInSeparateLine && !canShowBulkActions && !!addVendorButton && <View style={[styles.pl5, styles.pr5]}>{addVendorButton}</View>}
 
                 {isLoading && (
                     <ActivityIndicator
