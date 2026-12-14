@@ -6,6 +6,7 @@ import type {InsightsHandledByStage} from '@pages/Insights/insightsHandledByStag
 
 import CONST from '@src/CONST';
 import type {Policy} from '@src/types/onyx';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -51,7 +52,9 @@ function getHandledBySetupRows({policyIDs, policy, login, stage}: GetHandledBySe
     if (!isStageRuleEnabled(policy, stage)) {
         rows.push(HANDLED_BY_SETUP_ROW.RULE);
     }
-    const hasAgent = Object.keys(policy.employeeList ?? {}).some((memberLogin) => isAgentEmail(memberLogin));
+    const hasAgent = Object.entries(policy.employeeList ?? {}).some(
+        ([memberLogin, member]) => isAgentEmail(memberLogin) && !(member?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && isEmptyObject(member.errors)),
+    );
     if (!hasAgent) {
         rows.push(HANDLED_BY_SETUP_ROW.AGENT);
     }
