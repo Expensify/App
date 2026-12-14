@@ -63,6 +63,11 @@ type PressableProps = {
     previewNativeID?: string;
 };
 
+/** A message preview often ends with its own period, which would read twice before the separator */
+function trimTrailingPeriods(preview: string) {
+    return preview.trim().replace(/\.+$/, '');
+}
+
 function Pressable({
     optionItem,
     isOptionFocused,
@@ -100,9 +105,12 @@ function Pressable({
     // The preview is masked in FullStory for masked chats, but the row's label isn't, so on the web the preview stays out of it and
     // the row points at the (masked) preview instead, so screen readers still read it as the row's description
     const isPreviewMasked = useIsFSLabelMasked(FS.getChatFSClass(optionItem));
-    // A message preview often ends with its own period, which would read twice before the separator
-    const accessibilityLabel = [optionItem.text, optionItem.isUnread ? translate('common.unread') : '', isPreviewMasked ? '' : (optionItem.alternateText ?? ''), accessibilityLabelForBadge]
-        .map((part) => (part ?? '').trim().replace(/\.+$/, ''))
+    const accessibilityLabel = [
+        optionItem.text,
+        optionItem.isUnread ? translate('common.unread') : '',
+        isPreviewMasked ? '' : trimTrailingPeriods(optionItem.alternateText ?? ''),
+        accessibilityLabelForBadge,
+    ]
         .filter(Boolean)
         .join('. ');
     const contextMenuHint = getContextMenuAccessibilityHint({translate});
