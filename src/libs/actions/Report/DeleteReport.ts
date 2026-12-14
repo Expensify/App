@@ -44,7 +44,7 @@ function deleteReport(reportID: string | undefined, shouldDeleteChildReports = f
         .filter((reportAction): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> => isMoneyRequestAction(reportAction))
         .map((reportAction) => getOriginalMessage(reportAction)?.IOUTransactionID);
 
-    for (const transactionID of [...new Set(transactionIDs)]) {
+    for (const transactionID of new Set(transactionIDs)) {
         onyxData[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`] = null;
     }
 

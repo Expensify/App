@@ -6,7 +6,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {fontScale} from '@styles/typography';
 
-import type {CustomRendererProps, TBlock} from 'react-native-render-html';
+import type {CustomRendererProps, TBlock} from '@native-html/render';
 
 import React from 'react';
 

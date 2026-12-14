@@ -11,12 +11,13 @@ const pulse = css.keyframes({
     '50%': {opacity: 1},
 });
 
-function getSkeletonAnimation(speed: number) {
+function getSkeletonAnimation(speed: number, isPlaying: boolean) {
     return {
         animationName: pulse,
         animationDuration: speed * MILLISECONDS_PER_SECOND,
         animationTimingFunction: 'linear',
         animationIterationCount: 'infinite',
+        animationPlayState: isPlaying ? 'running' : 'paused',
     } as const;
 }
 

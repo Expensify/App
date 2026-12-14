@@ -7,6 +7,7 @@ import type {TabSelectorActionsContextType} from '@components/TabSelector/types.
 
 import variables from '@styles/variables';
 
+import type {ComponentRef} from 'react';
 // eslint-disable-next-line no-restricted-imports -- the row scrolls through the ScrollView of react-native, which is the type its ref holds
 import type {LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, ScrollView} from 'react-native';
 
@@ -33,8 +34,8 @@ const ROW_SCROLL_MARGIN = variables.tabSelectorScrollMarginInline;
 
 const actionsRef: {current: TabSelectorActionsContextType | undefined} = {current: undefined};
 
-const scrollRowTo = jest.fn<void, Parameters<ScrollView['scrollTo']>>();
-const rowScrollView = createMock<ScrollView>({scrollTo: scrollRowTo});
+const scrollRowTo = jest.fn<void, Parameters<ComponentRef<typeof ScrollView>['scrollTo']>>();
+const rowScrollView = createMock<ComponentRef<typeof ScrollView>>({scrollTo: scrollRowTo});
 const containerRefHolder: {current: ReturnType<typeof useTabSelectorState>['containerRef'] | undefined} = {current: undefined};
 
 /**
@@ -189,7 +190,7 @@ describe('TabSelectorContextProvider', () => {
         scrollRowTo.mockClear();
 
         // When the row remounts under the same provider, as a row rendered per tab does, and is laid out again
-        const remountedRow = createMock<ScrollView>({scrollTo: scrollRowTo});
+        const remountedRow = createMock<ComponentRef<typeof ScrollView>>({scrollTo: scrollRowTo});
         act(() => {
             if (containerRefHolder.current) {
                 containerRefHolder.current.current = remountedRow;
