@@ -10,7 +10,7 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWiseEmbeddedFlow from '@hooks/useWiseEmbeddedFlow';
 
-import {clearWisePaymentInstrumentError, getWisePaymentInstrumentEmbeddedLink} from '@userActions/Wise';
+import {clearWisePaymentInstrumentError, getWisePaymentInstrumentEmbeddedLink, setWisePaymentInstrument} from '@userActions/Wise';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -34,7 +34,7 @@ function DirectDebitRequiredContent({bankAccountID, statusPath}: DirectDebitRequ
     const styles = useThemeStyles();
     const illustrations = useMemoizedLazyIllustrations(['BankCheck']);
 
-    // The server could not record the last authorization, which the admin fixes by authorizing again, so that error shows until they do
+    const unsavedPaymentInstrumentID = unsavedPaymentInstrument?.paymentInstrumentID;
     const errors = isEmptyObject(unsavedPaymentInstrument?.errors) ? embeddedLink?.errors : unsavedPaymentInstrument?.errors;
 
     return (
@@ -45,13 +45,18 @@ function DirectDebitRequiredContent({bankAccountID, statusPath}: DirectDebitRequ
                 <ConfirmationPage.Description style={styles.textSupporting}>{translate('walletPage.wiseOnboarding.directDebitRequired.subtitle')}</ConfirmationPage.Description>
             </ConfirmationPage.Content>
             <FixedFooter>
-                {/* A read is not queued offline, so the link can only be fetched online */}
+                {/* A read is not queued offline, so the link can only be fetched online, while a save waits in the queue */}
                 <ConfirmationPage.PrimaryButton
                     text={translate('common.continue')}
-                    isDisabled={isOffline}
+                    isDisabled={isOffline && !unsavedPaymentInstrumentID}
                     isLoading={!!embeddedLink?.isLoading}
                     sentryLabel={CONST.SENTRY_LABEL.WISE_DIRECT_DEBIT_REQUIRED.CONTINUE}
                     onPress={() => {
+                        // Wise refuses to authorize the bank account again, so an authorization the server could not record is sent again instead of reopening Wise's page
+                        if (unsavedPaymentInstrumentID) {
+                            setWisePaymentInstrument(bankAccountID, unsavedPaymentInstrumentID, CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED);
+                            return;
+                        }
                         clearWisePaymentInstrumentError(bankAccountID);
                         openEmbeddedFlow();
                     }}

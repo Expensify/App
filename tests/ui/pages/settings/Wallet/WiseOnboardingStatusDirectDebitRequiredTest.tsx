@@ -219,15 +219,15 @@ describe('WiseOnboardingStatusPage while Wise waits for the direct-debit authori
         expect(screen.getByText('walletPage.wiseOnboarding.inReview.heading')).toBeOnTheScreen();
     });
 
-    it("asks for the authorization again when the server refuses the instrument named at the end of Wise's KYC form", async () => {
-        // Given a review that asks for the admin's answers, and a server that refuses the instrument, for example because the admin authorized another bank account
+    it("asks for the authorization again when the server can't record the instrument named at the end of Wise's KYC form", async () => {
+        // Given a review that asks for the admin's answers, and a server that can't record the instrument, for example because Wise did not answer it
         mockFetch.fail();
 
         // When Wise sends the admin back here from the direct-debit page that ends its KYC form
         await renderPage(CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success', paymentInstrumentId: PAYMENT_INSTRUMENT_ID});
         await waitForBatchedUpdatesWithAct();
 
-        // Then the page offers the authorization again with the error, since the server holds no instrument and the admin can only authorize again
+        // Then the page asks for the authorization again with the error, since the server holds no instrument
         expect(await getOnboardingStatus()).toBe(CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED);
         expect(screen.getByText('walletPage.wiseOnboarding.directDebitRequired.authorizationFailed')).toBeOnTheScreen();
     });
@@ -240,20 +240,22 @@ describe('WiseOnboardingStatusPage while Wise waits for the direct-debit authori
         await renderPage(CONST.WISE.ONBOARDING_STATUS.IN_REVIEW, {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success', paymentInstrumentId: PAYMENT_INSTRUMENT_ID});
         await waitForBatchedUpdatesWithAct();
 
-        // Then the refusal leaves the server's status, since the redirect never changed it, and keeps the error for when Wise asks for the authorization
+        // Then the refusal leaves the server's status, since the redirect never changed it, and keeps the instrument and the error for when Wise asks for the authorization
         expect(await getOnboardingStatus()).toBe(CONST.WISE.ONBOARDING_STATUS.IN_REVIEW);
-        expect((await getOnyxValue(ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS))?.[BANK_ACCOUNT_ID]?.errors).toBeTruthy();
+        const unsavedPaymentInstruments = await getOnyxValue(ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS);
+        expect(unsavedPaymentInstruments?.[BANK_ACCOUNT_ID]?.paymentInstrumentID).toBe(PAYMENT_INSTRUMENT_ID);
+        expect(unsavedPaymentInstruments?.[BANK_ACCOUNT_ID]?.errors).toBeTruthy();
     });
 
-    it('asks for the authorization again with the error when the server refuses the instrument', async () => {
-        // Given a server that refuses the instrument, for example because the admin authorized another bank account on Wise's page
+    it('sends the same instrument again on Continue when the server could not record it', async () => {
+        // Given a server that can't record the instrument, for example because Wise did not answer it
         mockFetch.fail();
 
         // When Wise sends the admin back here with that instrument
         await renderPage(CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED, {bankAccountID: String(BANK_ACCOUNT_ID), status: 'success', paymentInstrumentId: PAYMENT_INSTRUMENT_ID});
         await resumeFetch();
 
-        // Then the page offers the authorization again and says why, since the admin fixes it by authorizing the right bank account
+        // Then the page asks for the authorization again and says why
         expect(await getOnboardingStatus()).toBe(CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED);
         expect(screen.getByText('walletPage.wiseOnboarding.directDebitRequired.authorizationFailed')).toBeOnTheScreen();
 
@@ -266,12 +268,19 @@ describe('WiseOnboardingStatusPage while Wise waits for the direct-debit authori
         // Then the error stays, so the admin still sees why the authorization is asked again
         expect(screen.getByText('walletPage.wiseOnboarding.directDebitRequired.authorizationFailed')).toBeOnTheScreen();
 
-        // When the admin presses Continue to authorize again
+        // When the server can record it again and the admin presses Continue
+        mockFetch.succeed();
         fireEvent.press(screen.getByTestId(CONTINUE_BUTTON_TEST_ID));
         await waitForBatchedUpdatesWithAct();
 
-        // Then the old error goes, since it was about the authorization being replaced
+        // Then the same instrument is sent again and Wise's page doesn't open, since Wise refuses to authorize the bank account a second time
+        TestHelper.expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.SET_WISE_PAYMENT_INSTRUMENT, 1, {bankAccountID: BANK_ACCOUNT_ID, paymentInstrumentID: PAYMENT_INSTRUMENT_ID});
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.GET_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, 0);
+        expect(openWiseEmbeddedFlow).not.toHaveBeenCalled();
         expect(screen.queryByText('walletPage.wiseOnboarding.directDebitRequired.authorizationFailed')).not.toBeOnTheScreen();
+
+        // And the recorded instrument is no longer kept
+        expect((await getOnyxValue(ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS))?.[BANK_ACCOUNT_ID]).toBeUndefined();
     });
 
     it('shows the authorization as failed when Wise returns after a finished authorization without the instrument', async () => {

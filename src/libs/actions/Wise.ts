@@ -43,8 +43,8 @@ function getWisePaymentInstrumentEmbeddedLink(bankAccountID: number, redirectURL
 /**
  * Records the payment instrument Wise created when the admin authorized direct debit, which Wise names only in its redirect back to the app.
  * The admin reaches Wise's direct-debit page either as a standalone step or at the end of Wise's KYC form, so a redirect from it means they finished, and the account
- * shows in review. The pending field keeps it there until the server answers, since updates missed during the redirect can replay first. A refused instrument asks for the
- * authorization again, with its error kept apart from the bank account list.
+ * shows in review. The pending field keeps it there until the server answers, since updates missed during the redirect can replay first. The instrument is kept until the
+ * server records it, since Wise refuses to authorize the bank account again, so a failed save asks the admin to send it again.
  *
  * @param onboardingStatus - the account's status when Wise redirected. Only a status waiting on the admin changes optimistically, so an onboarding that moved on keeps what the server sent.
  */
@@ -65,7 +65,7 @@ function setWisePaymentInstrument(bankAccountID: number, paymentInstrumentID: st
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS,
-                value: {[bankAccountID]: {errors: null}},
+                value: {[bankAccountID]: {paymentInstrumentID, errors: null}},
             },
         ],
         successData: [
@@ -176,7 +176,7 @@ function setWisePaymentInstrumentMissingError(bankAccountID: number) {
     });
 }
 
-/** Drops the error of an authorization the server could not record, once the admin authorizes again */
+/** Drops the error of an authorization that named no instrument, once the admin authorizes again */
 function clearWisePaymentInstrumentError(bankAccountID: number) {
     Onyx.merge(ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS, {[bankAccountID]: null});
 }

@@ -70,7 +70,7 @@ const ONYXKEYS = {
 
     /**
      * The direct-debit authorizations the server has not recorded yet, by bank account ID. They are kept apart from the bank account list, since the Wallet replaces it
-     * each time it loads, which would drop the error.
+     * each time it loads, which would drop the error. They are kept on disk, since Wise names the instrument only once.
      */
     WISE_UNSAVED_PAYMENT_INSTRUMENTS: 'wiseUnsavedPaymentInstruments',
 
