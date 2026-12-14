@@ -17,7 +17,7 @@ import useFlatNavSavedSearchItems from '@libs/Navigation/FlatNav/useFlatNavSaved
 import {clearIdlePreloadedSearchTabRoute, getIsSearchTabHovered, setIdlePreloadedSearchTabRoute, setIsSearchTabHovered} from '@libs/Navigation/helpers/searchTabPreloadStore';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
-import {navigateToFlatNavItem, navigateToFlatNavSection} from '@libs/SearchNavigationUtils';
+import {navigateToFlatNavItem, navigateToFlatNavRoute} from '@libs/SearchNavigationUtils';
 import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 import type {SearchTypeMenuSection} from '@libs/SearchUIUtils';
 import {startNavigateToReportsTabSpans} from '@libs/telemetry/startTabNavigationSpans';
@@ -59,7 +59,7 @@ jest.mock('@libs/Navigation/FlatNav/useFlatNavSavedSearchItems', () => jest.fn()
 jest.mock('@libs/SearchNavigationUtils', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/SearchNavigationUtils'),
     navigateToFlatNavItem: jest.fn(),
-    navigateToFlatNavSection: jest.fn(),
+    navigateToFlatNavRoute: jest.fn(),
 }));
 jest.mock('@libs/interceptAnonymousUser', () => jest.fn((callback: () => void) => callback()));
 jest.mock('@libs/telemetry/startTabNavigationSpans', () => ({
@@ -157,8 +157,8 @@ function querySubnav() {
 }
 
 function getOpenedSection() {
-    const [section] = jest.mocked(navigateToFlatNavSection).mock.calls.at(0) ?? [];
-    return section;
+    const [item] = jest.mocked(navigateToFlatNavItem).mock.calls.at(0) ?? [];
+    return item ? {id: item.sectionID} : undefined;
 }
 
 function getItemLabel(key: TestSearchKey) {
@@ -201,6 +201,7 @@ describe('FlatNavSpendSections', () => {
         jest.mocked(useDeferredTodoCounts).mockReturnValue(undefined);
         jest.mocked(useFlatNavSavedSearchItems).mockReturnValue([SAVED_ITEM]);
         await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
+        await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, null);
         await Onyx.set(ONYXKEYS.SAVED_SEARCHES, {
             [SAVED_ITEM.savedSearchID]: {
                 name: SAVED_ITEM.name,
@@ -294,7 +295,7 @@ describe('FlatNavSpendSections', () => {
             fireEvent.press(getRow(EXPENSES()));
 
             // Then Expenses opens, since the user is not on it yet
-            expect(navigateToFlatNavSection).toHaveBeenCalledTimes(1);
+            expect(navigateToFlatNavItem).toHaveBeenCalledTimes(1);
             expect(getOpenedSection()).toMatchObject({id: FLAT_NAV.SECTION.EXPENSES});
         });
 
@@ -339,14 +340,14 @@ describe('FlatNavSpendSections', () => {
             // When the Reports row is pressed
             fireEvent.press(getRow(REPORTS()));
 
-            // Then both rows were selected, and the press opens the section, since its row leads to all reports instead
+            // Then both rows were selected, and the press opens all reports, since the Reports row leads there
             expect(getRow(REPORTS())).toBeSelected();
             expect(getRow(MY_REPORTS())).toBeSelected();
-            expect(navigateToFlatNavSection).toHaveBeenCalledTimes(1);
-            expect(getOpenedSection()).toMatchObject({id: FLAT_NAV.SECTION.REPORTS, rowItem: {key: SEARCH_KEYS.REPORTS}});
+            expect(navigateToFlatNavItem).toHaveBeenCalledTimes(1);
+            expect(jest.mocked(navigateToFlatNavItem).mock.calls.at(0)?.at(0)).toMatchObject({key: SEARCH_KEYS.REPORTS, sectionID: FLAT_NAV.SECTION.REPORTS});
         });
 
-        it('should list All expenses and My expenses under Expenses and mark My expenses while it is open', async () => {
+        it('should list only My expenses under Expenses and mark it while it is open', async () => {
             // Given a user who has My expenses, with that search open
             jest.mocked(useSearchTypeMenuSectionsForNavigation).mockReturnValue([
                 {
@@ -359,11 +360,28 @@ describe('FlatNavSpendSections', () => {
             // When the bar renders
             await renderSections();
 
-            // Then Expenses is the selected section, its subnav lists both searches, and only My expenses is selected in it
+            // Then Expenses is the selected section, its subnav lists only My expenses, selected, and no All expenses item
             expect(getRow(EXPENSES())).toBeSelected();
-            expect(getRow(translateLocal('search.tabs.allExpenses'))).toBeOnTheScreen();
-            expect(getRow(translateLocal('search.tabs.allExpenses'))).not.toBeSelected();
             expect(getRow(translateLocal('search.tabs.myExpenses'))).toBeSelected();
+            expect(screen.getAllByRole(CONST.ROLE.TAB, {selected: true}).map((row) => getAccessibilityLabel(row.props))).toEqual([EXPENSES(), translateLocal('search.tabs.myExpenses')]);
+        });
+
+        it('should select only the Expenses row while all expenses are open', async () => {
+            // Given a user who has My expenses, on all expenses, which the Expenses row opens and no item lists
+            jest.mocked(useSearchTypeMenuSectionsForNavigation).mockReturnValue([
+                {
+                    translationPath: 'search.tabs.expenseReports',
+                    menuItems: [suggestedSearches[SEARCH_KEYS.EXPENSES], suggestedSearches[SEARCH_KEYS.MY_EXPENSES], suggestedSearches[SEARCH_KEYS.REPORTS]],
+                },
+            ]);
+            mockCurrentSearchKey = SEARCH_KEYS.EXPENSES;
+
+            // When the bar renders
+            await renderSections();
+
+            // Then Expenses is the only selected row, and its subnav offers My expenses without selecting it
+            expect(screen.getAllByRole(CONST.ROLE.TAB, {selected: true}).map((row) => getAccessibilityLabel(row.props))).toEqual([EXPENSES()]);
+            expect(getRow(translateLocal('search.tabs.myExpenses'))).not.toBeSelected();
         });
 
         it('should list no subnav under Expenses for a user without My expenses', async () => {
@@ -376,7 +394,7 @@ describe('FlatNavSpendSections', () => {
             // When the bar renders
             await renderSections();
 
-            // Then Expenses lists a single search, which its row already opens
+            // Then Expenses lists no search, since its row already opens all expenses
             expect(getRow(EXPENSES())).toBeSelected();
             expect(querySubnav()).toBeNull();
         });
@@ -417,6 +435,23 @@ describe('FlatNavSpendSections', () => {
             expect(querySubnav()).toBeNull();
             expect(useTodoCounts).not.toHaveBeenCalled();
             expect(useFlatNavSavedSearchItems).not.toHaveBeenCalled();
+        });
+
+        it('should ask for the approvals to be watched while another tab is on screen only when Reports reopens Needs approval', async () => {
+            // Given another tab on screen, with nothing remembered in Reports
+            await renderSections({isSearchSelected: false});
+
+            // Then the approvals stay idle, since no row depends on them
+            expect(useSearchTypeMenuSectionsForNavigation).toHaveBeenLastCalledWith(false, true, false);
+
+            // When the Reports section remembers Needs approval, which only a watched approval check keeps listed for a
+            // manually assigned approver
+            await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: SEARCH_KEYS.APPROVE});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the approvals are asked for without reporting Search as focused, so the Reports row does not fall back
+            // to all reports and the draft transactions stay unwatched
+            expect(useSearchTypeMenuSectionsForNavigation).toHaveBeenLastCalledWith(false, true, true);
         });
 
         it('should badge the to-dos of the listed searches', async () => {
@@ -596,7 +631,6 @@ describe('FlatNavSpendSections', () => {
         it.each([
             ['from another tab, timing the tab switch', false, undefined, FLAT_NAV.SECTION.REPORTS, REPORTS, true],
             ['inside Search, without timing a tab switch', true, SEARCH_KEYS.APPROVE, FLAT_NAV.SECTION.ACCOUNTING, ACCOUNTING, false],
-            ['from another item of the same section', true, SEARCH_KEYS.APPROVE, FLAT_NAV.SECTION.REPORTS, REPORTS, false],
         ] as const)('should open the section default %s', async (_, isSearchSelected, currentSearchKey, sectionID, getSectionLabel, shouldTimeTabSwitch) => {
             // Given the user is on another tab, or on a search inside Search
             mockCurrentSearchKey = currentSearchKey;
@@ -606,7 +640,7 @@ describe('FlatNavSpendSections', () => {
             fireEvent.press(getRow(getSectionLabel()));
 
             // Then the section opens its default, and only a switch from another tab is timed like any other tab switch
-            expect(navigateToFlatNavSection).toHaveBeenCalledTimes(1);
+            expect(navigateToFlatNavItem).toHaveBeenCalledTimes(1);
             expect(getOpenedSection()).toMatchObject({id: sectionID});
             expect(startNavigateToReportsTabSpans).toHaveBeenCalledTimes(shouldTimeTabSwitch ? 1 : 0);
         });
@@ -620,11 +654,69 @@ describe('FlatNavSpendSections', () => {
             fireEvent.press(getRow(REPORTS()));
 
             // Then nothing happens, as with the old Spend row on the current tab
-            expect(navigateToFlatNavSection).not.toHaveBeenCalled();
+            expect(navigateToFlatNavItem).not.toHaveBeenCalled();
         });
 
-        it('should neither open nor link a section with nothing that can be opened', async () => {
-            // Given the only saved search is pending delete, so the Saved row has no default to open
+        it('should reopen the search the user last had open in the section', async () => {
+            // Given the user left Accounting on Statements for another tab
+            mockCurrentSearchKey = SEARCH_KEYS.STATEMENTS;
+            await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.ACCOUNTING]: SEARCH_KEYS.STATEMENTS});
+            await renderSections({isSearchSelected: false});
+
+            // When the Accounting row is pressed
+            fireEvent.press(getRow(ACCOUNTING()));
+
+            // Then Accounting opens on Statements again instead of its first search, and the row links there too
+            expect(jest.mocked(navigateToFlatNavItem).mock.calls.at(0)?.at(0)).toMatchObject({key: SEARCH_KEYS.STATEMENTS});
+            expect(getRow(ACCOUNTING()).props.href).toBe(
+                `/${ROUTES.SEARCH_ROOT.getRoute({query: suggestedSearches[SEARCH_KEYS.STATEMENTS].searchQuery, searchKey: SEARCH_KEYS.STATEMENTS})}`,
+            );
+        });
+
+        it.each([SEARCH_KEYS.MY_REPORTS, SEARCH_KEYS.APPROVE])('should open all reports from the Reports row while the remembered %s search is on screen', async (searchKey) => {
+            // Given the user is on a search of Reports, which Reports remembers
+            mockCurrentSearchKey = searchKey;
+            await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: searchKey});
+            await renderSections();
+
+            // When the Reports row is pressed
+            fireEvent.press(getRow(REPORTS()));
+
+            // Then all reports open and the row links there, since no subnav item lists all reports and the row is the
+            // only way back to them
+            expect(navigateToFlatNavItem).toHaveBeenCalledTimes(1);
+            expect(jest.mocked(navigateToFlatNavItem).mock.calls.at(0)?.at(0)).toMatchObject({key: SEARCH_KEYS.REPORTS});
+            expect(getRow(REPORTS()).props.href).toBe(`/${ROUTES.SEARCH_ROOT.getRoute({query: suggestedSearches[SEARCH_KEYS.REPORTS].searchQuery, searchKey: SEARCH_KEYS.REPORTS})}`);
+        });
+
+        it('should reopen the remembered search from the Reports row when coming from another section', async () => {
+            // Given the user left Reports on My reports and is now on Awaiting export
+            mockCurrentSearchKey = SEARCH_KEYS.EXPORT;
+            await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: SEARCH_KEYS.MY_REPORTS});
+            await renderSections();
+
+            // When the Reports row is pressed
+            fireEvent.press(getRow(REPORTS()));
+
+            // Then My reports opens again, since the row of a section that is not on screen returns to where the user left it
+            expect(jest.mocked(navigateToFlatNavItem).mock.calls.at(0)?.at(0)).toMatchObject({key: SEARCH_KEYS.MY_REPORTS});
+        });
+
+        it('should do nothing when the Reports row is pressed on all reports', async () => {
+            // Given the user is on all reports, which the Reports row opens
+            mockCurrentSearchKey = SEARCH_KEYS.REPORTS;
+            await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: SEARCH_KEYS.MY_REPORTS});
+            await renderSections();
+
+            // When the Reports row is pressed
+            fireEvent.press(getRow(REPORTS()));
+
+            // Then nothing happens, because the user is already looking at what the row opens
+            expect(navigateToFlatNavItem).not.toHaveBeenCalled();
+        });
+
+        it('should open and link the Saved empty state when no saved search can be opened', async () => {
+            // Given the only saved search is pending delete, so the Saved row has no saved search to open
             await Onyx.set(ONYXKEYS.SAVED_SEARCHES, {
                 [SAVED_ITEM.savedSearchID]: {
                     name: SAVED_ITEM.name,
@@ -637,10 +729,10 @@ describe('FlatNavSpendSections', () => {
             // When the Saved row is pressed
             fireEvent.press(getRow(SAVED()));
 
-            // Then nothing opens or is timed, and the row is no link to nowhere
-            expect(navigateToFlatNavSection).not.toHaveBeenCalled();
-            expect(startNavigateToReportsTabSpans).not.toHaveBeenCalled();
-            expect(getRow(SAVED()).props.href).toBeUndefined();
+            // Then the Saved empty state opens instead of a saved search that is going away, and the row links to it
+            expect(navigateToFlatNavItem).not.toHaveBeenCalled();
+            expect(navigateToFlatNavRoute).toHaveBeenCalledWith(ROUTES.SEARCH_SAVED, expect.any(Function));
+            expect(getRow(SAVED()).props.href).toContain(ROUTES.SEARCH_SAVED);
         });
 
         it('should route a press through the anonymous user check', async () => {
@@ -653,7 +745,7 @@ describe('FlatNavSpendSections', () => {
 
             // Then nothing opens or is timed, because the user is asked to sign in first
             expect(interceptAnonymousUser).toHaveBeenCalledTimes(1);
-            expect(navigateToFlatNavSection).not.toHaveBeenCalled();
+            expect(navigateToFlatNavItem).not.toHaveBeenCalled();
             expect(startNavigateToReportsTabSpans).not.toHaveBeenCalled();
         });
 

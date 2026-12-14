@@ -33,7 +33,7 @@ jest.mock('@hooks/useDocumentTitle', () => jest.fn());
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key, localeCompare: (a: string, b: string) => a.localeCompare(b)}));
 jest.mock('@libs/SearchNavigationUtils', () => ({
     navigateToSpendTab: jest.fn(),
-    getSpendTabSearchQuery: () => 'type:expense',
+    getSpendTabSearch: (searchKey: string) => ({searchKey, searchQuery: 'type:expense'}),
     getCannedSpendSearchRoute: (searchKey: string, searchQuery: string, lastSearchQuery: string | undefined) => `search?q=${lastSearchQuery ?? searchQuery}&searchKey=${searchKey}`,
 }));
 jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn()}));
@@ -93,7 +93,7 @@ describe('SavedSearchesEmptyPage', () => {
         fireEvent.press(screen.getByText('search.savedSearchesEmptyState.goToExpenses'));
 
         // Then Expenses opens the way its own row would, so the user lands where they can filter and save a view
-        expect(navigateToSpendTab).toHaveBeenCalledWith(CONST.SEARCH.SEARCH_KEYS.EXPENSES, LAST_EXPENSES_QUERY, mockClearSelectedTransactions);
+        expect(navigateToSpendTab).toHaveBeenCalledWith({searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, searchQuery: 'type:expense'}, LAST_EXPENSES_QUERY, mockClearSelectedTransactions);
     });
 
     it('should stay on the empty state while the only saved search waits to be deleted', async () => {

@@ -67,7 +67,8 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
         id: FLAT_NAV.SECTION.EXPENSES,
         translationPath: 'search.tabs.expenses',
         iconName: 'ReceiptMultiple',
-        searchKeys: [CONST.SEARCH.SEARCH_KEYS.EXPENSES, CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES],
+        searchKeys: [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES],
+        rowSearchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES,
     },
     {
         id: FLAT_NAV.SECTION.REPORTS,
@@ -109,11 +110,6 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
         searchKeys: ACCOUNTING_SUBTAB_DEFINITIONS.flatMap((definition) => definition.searchKeys),
     },
 ];
-
-/** Labels a search as it reads inside its own section, where repeating the section's label would say nothing. */
-const IN_SECTION_TRANSLATION_PATH_OVERRIDES: Partial<Record<SearchKey, TranslationPaths>> = {
-    [CONST.SEARCH.SEARCH_KEYS.EXPENSES]: 'search.tabs.allExpenses',
-};
 
 type BuildFlatNavSectionsParams = {
     /** The Spend sections with insights omitted and travel gated by the travelApproval beta, ensuring all Spend visibility rules apply */
@@ -182,7 +178,7 @@ function buildCannedSearchItem(searchKey: FlatNavCannedSearchKey, menuItem: Sear
         type: FLAT_NAV.ITEM_TYPE.CANNED_SEARCH,
         key: searchKey,
         sectionID,
-        translationPath: IN_SECTION_TRANSLATION_PATH_OVERRIDES[searchKey] ?? menuItem.translationPath,
+        translationPath: menuItem.translationPath,
         iconName: menuItem.icon,
         searchQuery: menuItem.searchQuery,
     };
@@ -216,20 +212,22 @@ function buildFlatNavSections({typeMenuSections, savedSearchItems, todoCounts}: 
             });
         }
 
-        if (items.length === 0 && !definition.emptyState) {
+        const rowMenuItem = definition.rowSearchKey ? menuItemsByKey.get(definition.rowSearchKey) : undefined;
+        const rowItem = definition.rowSearchKey && rowMenuItem ? buildCannedSearchItem(definition.rowSearchKey, rowMenuItem, definition.id) : undefined;
+
+        if (items.length === 0 && !rowItem && !definition.emptyState) {
             continue;
         }
-        const rowMenuItem = definition.rowSearchKey ? menuItemsByKey.get(definition.rowSearchKey) : undefined;
         const section: FlatNavSection = {
             id: definition.id,
             translationPath: definition.translationPath,
             iconName: definition.iconName,
             items,
-            rowItem: definition.rowSearchKey && rowMenuItem ? buildCannedSearchItem(definition.rowSearchKey, rowMenuItem, definition.id) : undefined,
+            rowItem,
         };
         // Offline, Saved can list only saved searches pending delete. None of them can be opened, so the row opens the
         // empty state, the same page deleting the last saved search lands on.
-        if (definition.emptyState && !getFlatNavSectionDefaultItem(section)) {
+        if (definition.emptyState && !getFlatNavSectionItemToOpen(section)) {
             section.emptyStateRoute = definition.emptyState.route;
         }
         sections.push(section);
@@ -252,9 +250,25 @@ function getActiveFlatNavItem(sections: FlatNavSection[], searchKey: SearchKey |
     return {sectionID: section.id, itemKey: isOpenedFromSection ? searchKey : undefined};
 }
 
-/** The search a section opens when its row is pressed: the row's own search, otherwise the first item that can be opened. */
-function getFlatNavSectionDefaultItem(section: FlatNavSection): FlatNavItem | undefined {
-    return section.rowItem ?? section.items.find((item) => item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH || !item.isDisabled);
+/** Whether a row can open the item: a saved search pending delete cannot be opened. */
+function canOpenFlatNavItem(item: FlatNavItem): boolean {
+    return item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH || !item.isDisabled;
+}
+
+/**
+ * The item a section opens when its row is pressed: the one the user last had open in it, otherwise the row's own
+ * search, otherwise the first item that can be opened. A remembered item that is gone or pending delete is skipped.
+ * The row of the section already on screen opens its own search, which no subnav item lists, so it stays reachable.
+ */
+function getFlatNavSectionItemToOpen(section: FlatNavSection, lastItemKey?: SearchKey, isSectionOnScreen = false): FlatNavItem | undefined {
+    if (isSectionOnScreen && section.rowItem) {
+        return section.rowItem;
+    }
+    const lastItem = lastItemKey ? [section.rowItem, ...section.items].find((item) => item?.key === lastItemKey) : undefined;
+    if (lastItem && canOpenFlatNavItem(lastItem)) {
+        return lastItem;
+    }
+    return section.rowItem ?? section.items.find(canOpenFlatNavItem);
 }
 
 /** Whether a saved search can be opened: one waiting to be deleted is shown greyed out, but leads nowhere. */
@@ -304,7 +318,7 @@ function applyFlatNavTodoCounts(section: FlatNavSection, todoCounts: TodoCounts)
 
 /** Whether a press on the section row opens a search or the section's empty state. */
 function canOpenFlatNavSection(section: FlatNavSection): boolean {
-    return !!getFlatNavSectionDefaultItem(section) || !!section.emptyStateRoute;
+    return !!getFlatNavSectionItemToOpen(section) || !!section.emptyStateRoute;
 }
 
 /** The section whose empty state the screen is, if any. */
@@ -316,16 +330,18 @@ function getFlatNavSectionIDForEmptyStateScreen(screenName: string | undefined):
 }
 
 /**
- * A single item list would only repeat what the row opens, unless the row opens a search of its own. The Saved section
- * always lists its items, because each saved search row has a menu to rename, share or delete it. With subtabs, Accounting
- * lists them even when there is only one, because a subtab names a page rather than repeating the row. A section with no
- * items lists nothing, its row opens its empty state.
+ * Lists the items only when they add something to what the row opens: one item is enough when the row opens a search of
+ * its own, otherwise a single item would only repeat the row. The Saved section always lists its items, because each
+ * saved search row has a menu to rename, share or delete it. With subtabs, Accounting lists them even when there is only
+ * one, because a subtab names a page rather than repeating the row. A section with no items lists nothing, its row opens
+ * its empty state.
  */
 function shouldShowFlatNavSectionSubnav(section: FlatNavSection, isAccountingSubtabsEnabled = false): boolean {
     if (section.items.length === 0) {
         return false;
     }
-    return section.id === FLAT_NAV.SECTION.SAVED || (isAccountingSubtabsEnabled && section.id === FLAT_NAV.SECTION.ACCOUNTING) || section.items.length > 1 || !!section.rowItem;
+    const minItemCount = section.rowItem ? 1 : 2;
+    return section.id === FLAT_NAV.SECTION.SAVED || (isAccountingSubtabsEnabled && section.id === FLAT_NAV.SECTION.ACCOUNTING) || section.items.length >= minItemCount;
 }
 
 /** The subtab a search key belongs to, whether or not the user can see it. */
@@ -396,7 +412,7 @@ function getFlatNavSubnavItems(items: FlatNavItem[], isOffline: boolean): FlatNa
  * Where the marker of the active row starts, counted from the top of the subnav. Undefined when no row is active.
  * Rows have fixed heights, so this is a sum rather than a measurement.
  */
-function getFlatNavSubnavMarkerTop(items: FlatNavItem[], activeItemKey: SearchKey | undefined, rowHeights: FlatNavSubnavRowHeights): number | undefined {
+function getFlatNavSubnavMarkerTop(items: ReadonlyArray<{key: string}>, activeItemKey: string | undefined, rowHeights: FlatNavSubnavRowHeights): number | undefined {
     const activeIndex = activeItemKey ? items.findIndex((item) => item.key === activeItemKey) : -1;
     if (activeIndex === -1) {
         return undefined;
@@ -437,8 +453,8 @@ export {
     getActiveAccountingSubtab,
     getActiveFlatNavItem,
     getFlatNavSectionBadgeText,
-    getFlatNavSectionDefaultItem,
     getFlatNavSectionIDForEmptyStateScreen,
+    getFlatNavSectionItemToOpen,
     getFlatNavSectionIDForSearchKey,
     getFlatNavSubnavContent,
     getFlatNavSubnavItems,

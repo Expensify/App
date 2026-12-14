@@ -55,6 +55,7 @@ describe('useFlatNavSectionPress', () => {
             navigateToItem: jest.fn(),
             navigateToSection,
             getItemRoute: jest.fn(() => ROUTES.SEARCH_SAVED),
+            getSectionItemToOpen: () => undefined,
             getSectionRoute: (section: FlatNavSection) => section.emptyStateRoute,
         });
     });
@@ -67,7 +68,7 @@ describe('useFlatNavSectionPress', () => {
         pressSaved(activeItem);
 
         // Then the empty state opens, because the user is looking at a search, not at the empty state
-        expect(navigateToSection).toHaveBeenCalledWith(savedSection);
+        expect(navigateToSection).toHaveBeenCalledWith(savedSection, true);
     });
 
     it('should open the Saved empty state from the results of a saved search that is gone', () => {
@@ -78,7 +79,7 @@ describe('useFlatNavSectionPress', () => {
         pressSaved(activeItem);
 
         // Then the empty state opens
-        expect(navigateToSection).toHaveBeenCalledWith(savedSection);
+        expect(navigateToSection).toHaveBeenCalledWith(savedSection, true);
     });
 
     it('should do nothing when the Saved empty state is already on screen', () => {

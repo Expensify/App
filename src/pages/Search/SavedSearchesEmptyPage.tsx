@@ -23,7 +23,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {buildFlatNavSavedSearchItems} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import useFlatNavNavigation from '@libs/Navigation/FlatNav/useFlatNavNavigation';
 import Navigation from '@libs/Navigation/Navigation';
-import {getCannedSpendSearchRoute, getSpendTabSearchQuery, navigateToSpendTab} from '@libs/SearchNavigationUtils';
+import {getCannedSpendSearchRoute, getSpendTabSearch, navigateToSpendTab} from '@libs/SearchNavigationUtils';
 
 import variables from '@styles/variables';
 
@@ -57,7 +57,7 @@ function SavedSearchesEmptyPage() {
     const isFlatNavDisabled = isBetaEnabledOrUnknown(CONST.BETAS.FLAT_NAV) === false;
     let redirectRoute: Route | undefined;
     if (isFlatNavDisabled) {
-        redirectRoute = getCannedSpendSearchRoute(CONST.SEARCH.SEARCH_KEYS.EXPENSES, getSpendTabSearchQuery(CONST.SEARCH.SEARCH_KEYS.EXPENSES), lastExpensesSearchQuery);
+        redirectRoute = getCannedSpendSearchRoute(CONST.SEARCH.SEARCH_KEYS.EXPENSES, getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.EXPENSES).searchQuery, lastExpensesSearchQuery);
     } else if (savedSearchToOpen) {
         redirectRoute = getItemRoute(savedSearchToOpen);
     }
@@ -102,7 +102,7 @@ function SavedSearchesEmptyPage() {
                             {
                                 buttonText: translate('search.savedSearchesEmptyState.goToExpenses'),
                                 sentryLabel: CONST.SENTRY_LABEL.SEARCH.SAVED_SEARCHES_EMPTY_STATE_GO_TO_EXPENSES,
-                                buttonAction: () => navigateToSpendTab(CONST.SEARCH.SEARCH_KEYS.EXPENSES, lastExpensesSearchQuery, clearSelectedTransactions),
+                                buttonAction: () => navigateToSpendTab(getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.EXPENSES), lastExpensesSearchQuery, clearSelectedTransactions),
                                 buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
                             },
                         ]}
