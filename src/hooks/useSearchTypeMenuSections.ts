@@ -1,4 +1,4 @@
-import {createTypeMenuSections, omitFlatNavOnlyMenuItems, omitInsightsPageMenuItems, omitTravelApprovalMenuItems} from '@libs/SearchUIUtils';
+import {createTypeMenuSections, isApproveSuggestedByPolicies, omitFlatNavOnlyMenuItems, omitInsightsPageMenuItems, omitTravelApprovalMenuItems} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -69,8 +69,11 @@ const currentUserLoginAndAccountIDSelector = (session: OnyxEntry<Session>) => ({
  *
  * `shouldStayIdleWhileUnfocused` also stops approval-related writes from re-rendering an unfocused consumer, so the
  * "Needs approval" item may be missing until the screen is focused.
+ *
+ * `shouldWatchApprovalsWhileUnfocused` keeps "Needs approval" correct for an unfocused consumer that depends on it. The
+ * draft transaction IDs still follow `isScreenFocused` alone.
  */
-const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUnfocused = false) => {
+const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUnfocused = false, shouldWatchApprovalsWhileUnfocused = false) => {
     const [defaultExpensifyCard] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST, {selector: defaultExpensifyCardSelector});
 
     const {defaultCardFeed, cardFeedsByPolicy, activeExpensifyCardFeedID} = useCardFeedsForDisplay();
@@ -90,7 +93,10 @@ const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUn
 
     // A report awaiting the current user's approval makes the "Needs approval" suggested search relevant even when they
     // are not part of the policy's approval workflow (e.g. an approver chosen manually on a single report).
-    const hasReportAwaitingApproval = useHasReportAwaitingApproval(isScreenFocused, shouldStayIdleWhileUnfocused);
+    // An approval workflow lists "Needs approval" whatever reports await the user, so off screen only a user outside
+    // every workflow needs the reports watched. Every write to them would otherwise re-render an always mounted consumer.
+    const shouldWatchForApprovals = isScreenFocused || (shouldWatchApprovalsWhileUnfocused && !isApproveSuggestedByPolicies(allPolicies, currentUserLoginAndAccountID?.email));
+    const hasReportAwaitingApproval = useHasReportAwaitingApproval(shouldWatchForApprovals, shouldStayIdleWhileUnfocused);
     const {shouldShowRejectedSuggestion, shouldShowHeldSuggestion} = useRejectedAndHeldSearchVisibility(isScreenFocused);
     const [pendingReportCreation, setPendingReportCreation] = useState<{policyID: string; policyName?: string; onConfirm: (shouldDismissEmptyReportsConfirmation: boolean) => void} | null>(
         null,
@@ -141,8 +147,8 @@ const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUn
     return typeMenuSections;
 };
 
-const useSearchTypeMenuSectionsForNavigation = (isScreenFocused = true, shouldStayIdleWhileUnfocused = false) => {
-    const typeMenuSections = useSearchTypeMenuSections(isScreenFocused, shouldStayIdleWhileUnfocused);
+const useSearchTypeMenuSectionsForNavigation = (isScreenFocused = true, shouldStayIdleWhileUnfocused = false, shouldWatchApprovalsWhileUnfocused = false) => {
+    const typeMenuSections = useSearchTypeMenuSections(isScreenFocused, shouldStayIdleWhileUnfocused, shouldWatchApprovalsWhileUnfocused);
     const {isBetaEnabled} = usePermissions();
 
     let sections = typeMenuSections;

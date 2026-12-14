@@ -36,8 +36,6 @@ const onyxKeysToRemove = new Set<ValueOf<typeof ONYXKEYS> | ValueOf<typeof ONYXK
     ONYXKEYS.ONFIDO_APPLICANT_ID,
     // maskFragileData won't catch this one, since the secret sits in a field named "token"
     ONYXKEYS.MAPBOX_ACCESS_TOKEN,
-    // Same story: the QA OAuth tokens sit in fields maskFragileData doesn't key on
-    ONYXKEYS.CLOUDFLARE_SESSION,
     // All three hold the picked image itself in "uri", as a base64 data URL on web. Masking it would only
     // trade a copy of the user's photo for an equally large blob of random characters.
     ONYXKEYS.AVATAR_CROP_DRAFT,
@@ -273,6 +271,7 @@ const safeOnyxKeys = new Set<string>([
     ONYXKEYS.DOMAIN_GROUP_CREATE_PREFERRED_POLICY_ID,
     ONYXKEYS.EARLY_RENEWAL_OFFER_ELIGIBILITY,
     ONYXKEYS.EXPENSIFY_CARD_STATEMENT,
+    ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION,
     ONYXKEYS.FULLSCREEN_VISIBILITY,
     ONYXKEYS.GOVERNMENT_MILEAGE_RATES,
     ONYXKEYS.HAS_DENIED_CONTACT_IMPORT_PROMPT,
