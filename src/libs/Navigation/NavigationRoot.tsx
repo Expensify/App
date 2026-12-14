@@ -11,6 +11,7 @@ import FS from '@libs/Fullstory';
 import {buildPageViewedEvent, trackFullstoryEvent} from '@libs/Fullstory/utils';
 import Log from '@libs/Log';
 import {setupNavigationFocusReturn, teardownNavigationFocusReturn} from '@libs/NavigationFocusReturn';
+import {getRouteFromLink} from '@libs/ReportUtils';
 import {sanitizeUrlForLogging} from '@libs/sanitizeLogParams';
 import shouldOpenLastVisitedPath from '@libs/shouldOpenLastVisitedPath';
 import {getPathFromURL} from '@libs/Url';
@@ -43,7 +44,7 @@ import getActiveTabName from './helpers/getActiveTabName';
 import getAdaptedStateFromPath from './helpers/getAdaptedStateFromPath';
 import getPathFromState from './helpers/getPathFromState';
 import getStateToResetAfterLogout from './helpers/getStateToResetAfterLogout';
-import isJoinWorkspaceTaskPath, {isOnboardingPath} from './helpers/isJoinWorkspaceTaskPath';
+import isJoinWorkspaceTaskPath, {isGuidedOnboardingPath, isOnboardingPath} from './helpers/isJoinWorkspaceTaskPath';
 import {isSplitNavigatorName} from './helpers/isNavigatorName';
 import {saveSettingsTabPathToSessionStorage, saveWorkspacesTabPathToSessionStorage} from './helpers/lastVisitedTabPathUtils';
 import {linkingConfig} from './linkingConfig';
@@ -176,6 +177,13 @@ function NavigationRoot({authenticated, lastVisitedPath, initialUrl, onReady}: N
             return getAdaptedStateFromPath(ROUTES.HOME);
         }
 
+        // React Navigation would open onboarding straight from the URL, before the server says whether the user still needs it.
+        // useOnboardingFlowRouter resumes the saved step from Home if they do.
+        // getRouteFromLink is used because the path of a native link (new-expensify://onboarding/purpose) loses its first segment.
+        if (authenticated && initialUrl && isGuidedOnboardingPath(getRouteFromLink(initialUrl))) {
+            return getAdaptedStateFromPath(ROUTES.HOME);
+        }
+
         if (path?.includes(DYNAMIC_ROUTES.MIGRATED_USER_WELCOME.path) && shouldOpenLastVisitedPath(lastVisitedPath) && isOnboardingCompleted && authenticated) {
             Navigation.isNavigationReady().then(() => {
                 Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MIGRATED_USER_WELCOME.path, lastVisitedPath));
@@ -198,7 +206,8 @@ function NavigationRoot({authenticated, lastVisitedPath, initialUrl, onReady}: N
             const isRootPath = !path || path === '' || path === '/';
             const isSpecificDeepLink = path && !isRootPath;
 
-            if (!isSpecificDeepLink) {
+            // useOnboardingFlowRouter resumes onboarding from ONBOARDING_LAST_VISITED_PATH once it knows the user still needs it
+            if (!isSpecificDeepLink && !isGuidedOnboardingPath(lastVisitedPath)) {
                 Log.info('Restoring last visited path on app startup', false, {lastVisitedPath, initialUrl, path});
                 return getAdaptedStateFromPath(lastVisitedPath);
             }

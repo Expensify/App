@@ -3807,14 +3807,15 @@ function getExportIntegrationActionFragments(
     const base62ReportID = getBase62ReportID(Number(reportID));
 
     const result: Array<{text: string; url: string}> = [];
-    if (isPending) {
-        result.push({
-            text: translate('report.actions.type.exportedToIntegration.pending', displayLabel),
-            url: '',
-        });
-    } else if (markedManually) {
+    // A queued Mark as exported is pending too, but nothing is being exported, so it already reads as marked
+    if (markedManually) {
         result.push({
             text: translate('report.actions.type.exportedToIntegration.manual', displayLabel),
+            url: '',
+        });
+    } else if (isPending) {
+        result.push({
+            text: translate('report.actions.type.exportedToIntegration.pending', displayLabel),
             url: '',
         });
     } else if (automaticAction) {
@@ -5845,6 +5846,20 @@ function getUpdatedMemberWorkArrangementMessage(translate: LocalizedTranslate, r
     return translate('workspaceActions.updatedMemberWorkArrangement', {displayName, newArrangement, oldArrangement});
 }
 
+function getUpdatedMemberTravelAccessMessage(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>): string {
+    if (!isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_TRAVEL_ACCESS)) {
+        return getReportActionText(reportAction);
+    }
+    const {name, email, newValue} = getOriginalMessage(reportAction) ?? {};
+    const formattedEmail = email ? formatPhoneNumber(email) : '';
+    // An empty name falls back to the member's email so the log still names whose access changed.
+    const displayName = name?.trim() ? name : formattedEmail;
+    if (typeof newValue !== 'boolean' || !displayName) {
+        return getReportActionText(reportAction);
+    }
+    return translate('workspaceActions.updatedMemberTravelAccess', {displayName, canUseTravel: newValue});
+}
+
 function getAddedOfficeLocationMessage(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>): string {
     if (!isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_OFFICE_LOCATION)) {
         return getReportActionText(reportAction);
@@ -6433,6 +6448,19 @@ function getIntegrationSyncFailedMessage(translate: LocalizedTranslate, action: 
     return message;
 }
 
+function getExportFailedMessage(translate: LocalizedTranslate, action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED>, policyID?: string): string {
+    const originalMessage = getOriginalMessage(action);
+    const workspaceAccountingRoute = ROUTES.WORKSPACE_CONNECTIONS.getRoute(
+        originalMessage?.policyID ?? policyID,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        CONST.TAB.CONNECTIONS.ACCOUNTING,
+    );
+    return translate('report.actions.type.exportFailed', {count: originalMessage?.failedReportCount ?? 0, workspaceAccountingLink: `${environmentURL}/${workspaceAccountingRoute}`});
+}
+
 /**
  * Returns the feed name the company cards page shows, so admins recognize the feed in the message.
  */
@@ -6814,6 +6842,7 @@ export {
     getUpdatedCommuterExclusionsMessage,
     getPolicyWorkArrangementMessage,
     getUpdatedMemberWorkArrangementMessage,
+    getUpdatedMemberTravelAccessMessage,
     getAddedOfficeLocationMessage,
     getUpdatedOfficeLocationMessage,
     getDeletedOfficeLocationMessage,
@@ -6852,6 +6881,7 @@ export {
     isReopenedAction,
     isRetractedAction,
     getIntegrationSyncFailedMessage,
+    getExportFailedMessage,
     getCommuterExclusionMessage,
     getCompanyCardConnectionBrokenMessage,
     getCompanyCardConnectionBroken30DaysMessage,

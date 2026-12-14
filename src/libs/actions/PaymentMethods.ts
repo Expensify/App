@@ -241,7 +241,10 @@ function addSubscriptionPaymentCard(
  * Goes in the data applied with whichever response carries the link, not optimisticData,
  * so the source lands in the same Onyx flush as its response's link and the two stay paired when 3DS requests overlap.
  */
-function getVerify3dsSubscriptionSourceData(source?: string): Array<OnyxUpdate<typeof ONYXKEYS.VERIFY_3DS_SUBSCRIPTION_SOURCE>> {
+function getVerify3dsSubscriptionSourceData(
+    source?: string,
+    isRetryPayment = false,
+): Array<OnyxUpdate<typeof ONYXKEYS.VERIFY_3DS_SUBSCRIPTION_SOURCE | typeof ONYXKEYS.VERIFY_3DS_SUBSCRIPTION_IS_RETRY_PAYMENT>> {
     if (!source) {
         return [];
     }
@@ -250,6 +253,11 @@ function getVerify3dsSubscriptionSourceData(source?: string): Array<OnyxUpdate<t
             onyxMethod: Onyx.METHOD.SET,
             key: ONYXKEYS.VERIFY_3DS_SUBSCRIPTION_SOURCE,
             value: source,
+        },
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: ONYXKEYS.VERIFY_3DS_SUBSCRIPTION_IS_RETRY_PAYMENT,
+            value: isRetryPayment,
         },
     ];
 }
@@ -326,7 +334,9 @@ function verifySetupIntent(accountID: number, isVerifying = true, source?: strin
             value: true,
         },
     ];
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.SUBSCRIPTION_VERIFY_SETUP_INTENT_PENDING | typeof ONYXKEYS.VERIFY_3DS_SUBSCRIPTION_SOURCE>> = [
+    const successData: Array<
+        OnyxUpdate<typeof ONYXKEYS.SUBSCRIPTION_VERIFY_SETUP_INTENT_PENDING | typeof ONYXKEYS.VERIFY_3DS_SUBSCRIPTION_SOURCE | typeof ONYXKEYS.VERIFY_3DS_SUBSCRIPTION_IS_RETRY_PAYMENT>
+    > = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.SUBSCRIPTION_VERIFY_SETUP_INTENT_PENDING,
