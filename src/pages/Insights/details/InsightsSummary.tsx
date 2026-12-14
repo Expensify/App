@@ -37,18 +37,29 @@ const AVERAGE_PERIOD_KEYS = {
 } as const satisfies Record<Exclude<InsightsTimeGroupBy, typeof CONST.SEARCH.GROUP_BY.YEAR>, TranslationPaths>;
 
 type InsightsSummaryContainerProps = {
+    children: ReactNode;
+};
+
+/** Card of the Summary section */
+function InsightsSummaryContainer({children}: InsightsSummaryContainerProps) {
+    const styles = useThemeStyles();
+
+    return <View style={[styles.highlightBG, styles.borderRadiusComponentLarge, styles.overflowHidden]}>{children}</View>;
+}
+
+type InsightsSummaryContentProps = {
     query: InsightsDetailsQuery;
     state: InsightsDetailsSectionState;
     onRetry: () => void;
     children: ReactNode;
 };
 
-/** Card of the Summary section, showing its loading, offline and error states until the content is ready */
-function InsightsSummaryContainer({query, state, onRetry, children}: InsightsSummaryContainerProps) {
+/** Summary's content, showing its loading, offline and error states until it's ready */
+function InsightsSummaryContent({query, state, onRetry, children}: InsightsSummaryContentProps) {
     const styles = useThemeStyles();
 
     return (
-        <View style={[styles.highlightBG, styles.borderRadiusComponentLarge, styles.overflowHidden]}>
+        <>
             {state === INSIGHTS_DETAILS_SECTION_STATE.OFFLINE && <ChartOfflineState />}
             {(state === INSIGHTS_DETAILS_SECTION_STATE.STALE || state === INSIGHTS_DETAILS_SECTION_STATE.ERROR) && (
                 <View style={styles.pt5}>
@@ -60,7 +71,7 @@ function InsightsSummaryContainer({query, state, onRetry, children}: InsightsSum
             )}
             {state === INSIGHTS_DETAILS_SECTION_STATE.LOADING && <InsightsSummarySkeleton shouldShowPeriod={!query.isTimeGrouped} />}
             {state === INSIGHTS_DETAILS_SECTION_STATE.READY && <View style={[styles.p4, styles.gap5]}>{children}</View>}
-        </View>
+        </>
     );
 }
 
@@ -225,6 +236,7 @@ function InsightsSummaryAverage({query, summary, value}: InsightsSummaryAverageP
 
 const InsightsSummary = {
     Container: InsightsSummaryContainer,
+    Content: InsightsSummaryContent,
     PeriodLabel: InsightsSummaryPeriodLabel,
     Total: InsightsSummaryTotal,
     Caption: InsightsSummaryCaption,

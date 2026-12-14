@@ -59,18 +59,20 @@ function InsightsComplianceSummary({query, summary, state, onRetry, children}: I
                     summary={loadedSummary}
                     value={translate('insightsPage.headline.violationCount', {count: roundedAverage, formattedCount: formatNumber(preferredLocale, roundedAverage)})}
                 />
-                {children}
             </>
         );
     };
 
     return (
-        <InsightsSummary.Container
-            query={query}
-            state={state}
-            onRetry={onRetry}
-        >
-            {!!summary && getContent(summary)}
+        <InsightsSummary.Container>
+            <InsightsSummary.Content
+                query={query}
+                state={state}
+                onRetry={onRetry}
+            >
+                {!!summary && getContent(summary)}
+            </InsightsSummary.Content>
+            {children}
         </InsightsSummary.Container>
     );
 }

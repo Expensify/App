@@ -152,6 +152,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                         <InsightsViolationRule
                                             policyIDs={filters.policyIDs}
                                             violation={itemKey}
+                                            style={[styles.ph4, styles.pb4]}
                                         />
                                     )}
                                 </InsightsComplianceSummary>

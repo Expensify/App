@@ -17,6 +17,8 @@ import {getPoliciesInScope, getReportedPolicies} from '@pages/Insights/dashboard
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
+import type {StyleProp, ViewStyle} from 'react-native';
+
 import React from 'react';
 import {View} from 'react-native';
 
@@ -28,9 +30,11 @@ type InsightsViolationRuleProps = {
 
     /** Violation type of the clicked Top violations item */
     violation: string;
+
+    style?: StyleProp<ViewStyle>;
 };
 
-function InsightsViolationRule({policyIDs, violation}: InsightsViolationRuleProps) {
+function InsightsViolationRule({policyIDs, violation, style}: InsightsViolationRuleProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
@@ -60,7 +64,7 @@ function InsightsViolationRule({policyIDs, violation}: InsightsViolationRuleProp
     };
 
     return (
-        <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3]}>
+        <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, style]}>
             <View style={[styles.flex1, styles.gap1]}>
                 <Text
                     variant="label"
