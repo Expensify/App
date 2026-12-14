@@ -5626,15 +5626,16 @@ const CONST = {
 
     /**
      * Timings of a Home to-do review moving from one report to the next, in ms. RESULT_FALLBACK_DURATION must exceed
-     * RESULT_HOLD_DURATION + EXIT_DURATION so the fallback only restores the action button when the review did not move on.
+     * RESULT_HOLD_DURATION plus the longer of EXIT_DURATION and CONTENT_EXIT_DURATION, so the fallback only restores the
+     * action button when the review did not move on.
      */
     HOME_TODO_REVIEW_ANIMATION: {
         RESULT_HOLD_DURATION: 550,
         RESULT_FALLBACK_DURATION: 3000,
+        /** How long the panel takes to leave after the last report */
         EXIT_DURATION: 150,
-        ENTER_DURATION: 250,
 
-        /** Shows the panel again even if the screen never renders a new report ID, so it cannot stay out of view */
+        /** Shows the content again even if the screen never renders a new report ID, so it cannot stay out of view */
         ENTER_FALLBACK_DELAY: 1000,
 
         /** How far the report content shifts when the prev/next arrows swap reports. The RHP itself stays in place. */
@@ -5642,7 +5643,7 @@ const CONST = {
         CONTENT_EXIT_DURATION: 100,
         CONTENT_ENTER_DURATION: 200,
 
-        /** How far the panel moves while it fades, a short slide so it reads as the same panel leaving and coming back */
+        /** How far the panel moves while it fades out after the last report */
         PANEL_OFFSET: 24,
     },
 

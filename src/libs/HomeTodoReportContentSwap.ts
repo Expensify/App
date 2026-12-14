@@ -2,13 +2,14 @@ import {easing} from '@components/Modal/ReanimatedModal/utils';
 
 import CONST from '@src/CONST';
 
-import {makeMutable, withTiming} from 'react-native-reanimated';
+import {makeMutable, withDelay, withTiming} from 'react-native-reanimated';
 import {scheduleOnRN} from 'react-native-worklets';
 
 /**
- * Plays the light swap when the prev/next arrows of a Home to-do review page to another report, or to another expense
- * in the Home "Review expenses" flow. The RHP panel stays in place, and everything inside it fades and shifts a little
- * in the direction of the arrow, so the user can tell the report changed even when it shows without a loading state.
+ * Plays the light swap when a Home to-do review moves to another report, either with the prev/next arrows or on its own
+ * after the user acts on a report, and when the arrows page to another expense in the Home "Review expenses" flow. The
+ * RHP panel stays in place, and everything inside it fades and shifts a little in the direction of travel, so the user
+ * can tell the report changed even when it shows without a loading state.
  */
 
 const {CONTENT_OFFSET, CONTENT_EXIT_DURATION, CONTENT_ENTER_DURATION, ENTER_FALLBACK_DELAY} = CONST.HOME_TODO_REVIEW_ANIMATION;
@@ -21,6 +22,8 @@ const homeTodoContentTranslateX = makeMutable(0);
 
 /** The report screen whose swap is moving the content right now */
 let activeRouteKey: string | undefined;
+/** Whether the review is moving on by itself after an action, so the arrows can't page away mid-swap */
+let isAutoAdvancing = false;
 let isEnterPending = false;
 /** Counts the swaps, so callbacks queued by an older swap leave a newer one alone */
 let swapID = 0;
@@ -33,6 +36,10 @@ function getHomeTodoContentRouteKey() {
     return activeRouteKey;
 }
 
+function isHomeTodoAutoAdvancing() {
+    return isAutoAdvancing;
+}
+
 function subscribeToHomeTodoContentMoving(listener: () => void) {
     contentMovingListeners.add(listener);
     return () => {
@@ -40,11 +47,12 @@ function subscribeToHomeTodoContentMoving(listener: () => void) {
     };
 }
 
-function setActiveRouteKey(routeKey: string | undefined) {
-    if (activeRouteKey === routeKey) {
+function setActiveSwap(routeKey: string | undefined, isAutomatic = false) {
+    if (activeRouteKey === routeKey && isAutoAdvancing === isAutomatic) {
         return;
     }
     activeRouteKey = routeKey;
+    isAutoAdvancing = isAutomatic;
     for (const listener of contentMovingListeners) {
         listener();
     }
@@ -54,7 +62,7 @@ function finishContentSwap(finishedSwapID: number) {
     if (finishedSwapID !== swapID || isEnterPending) {
         return;
     }
-    setActiveRouteKey(undefined);
+    setActiveSwap(undefined);
 }
 
 /**
@@ -93,26 +101,43 @@ function showNextReportAfterExit(exitingSwapID: number, routeKey: string, enterO
     showNextReport();
 }
 
+type HomeTodoContentSwapOptions = {
+    /** Keeps the current report on screen this many ms first, so the user sees the result of their action */
+    holdDuration?: number;
+
+    /** Whether the review moves on by itself after an action, which locks the arrows until the next report is in */
+    isAutomatic?: boolean;
+};
+
 /**
  * Fades the content of the report screen with `routeKey` out toward `direction`, shows the next report, then lets it
  * move in
  */
-function playHomeTodoContentSwap(routeKey: string, direction: 1 | -1, showNextReport: () => void, isReduceMotionEnabled: boolean) {
+function playHomeTodoContentSwap(
+    routeKey: string,
+    direction: 1 | -1,
+    showNextReport: () => void,
+    isReduceMotionEnabled: boolean,
+    {holdDuration = 0, isAutomatic = false}: HomeTodoContentSwapOptions = {},
+) {
     const offset = isReduceMotionEnabled ? 0 : CONTENT_OFFSET;
     swapID += 1;
     const exitingSwapID = swapID;
     isEnterPending = false;
     clearTimeout(enterFallbackTimeout);
-    setActiveRouteKey(routeKey);
-    homeTodoContentTranslateX.set(withTiming(-direction * offset, {duration: CONTENT_EXIT_DURATION, easing}));
+    setActiveSwap(routeKey, isAutomatic);
+    homeTodoContentTranslateX.set(withDelay(holdDuration, withTiming(-direction * offset, {duration: CONTENT_EXIT_DURATION, easing})));
     homeTodoContentOpacity.set(
-        withTiming(0, {duration: CONTENT_EXIT_DURATION, easing}, (finished) => {
-            // A next arrow press or the screen going away cancels this exit, and it now owns the content.
-            if (!finished) {
-                return;
-            }
-            scheduleOnRN(showNextReportAfterExit, exitingSwapID, routeKey, direction * offset, showNextReport);
-        }),
+        withDelay(
+            holdDuration,
+            withTiming(0, {duration: CONTENT_EXIT_DURATION, easing}, (finished) => {
+                // A next arrow press or the screen going away cancels this exit, and it now owns the content.
+                if (!finished) {
+                    return;
+                }
+                scheduleOnRN(showNextReportAfterExit, exitingSwapID, routeKey, direction * offset, showNextReport);
+            }),
+        ),
     );
 }
 
@@ -123,7 +148,7 @@ function resetHomeTodoContentSwap(routeKey: string) {
     }
     isEnterPending = false;
     clearTimeout(enterFallbackTimeout);
-    setActiveRouteKey(undefined);
+    setActiveSwap(undefined);
     homeTodoContentOpacity.set(1);
     homeTodoContentTranslateX.set(0);
 }
@@ -160,7 +185,9 @@ export {
     resetHomeTodoContentSwap,
     registerHomeTodoContentView,
     getHomeTodoContentRouteKey,
+    isHomeTodoAutoAdvancing,
     subscribeToHomeTodoContentMoving,
     homeTodoContentOpacity,
     homeTodoContentTranslateX,
 };
+export type {HomeTodoContentSwapOptions};

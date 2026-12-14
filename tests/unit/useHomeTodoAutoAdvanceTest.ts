@@ -36,6 +36,9 @@ jest.mock('@react-navigation/native', () => ({
 jest.mock('@libs/Growl', () => ({success: jest.fn(), celebrate: jest.fn()}));
 jest.mock('@libs/Navigation/Navigation', () => ({goBack: jest.fn()}));
 jest.mock('@libs/Navigation/helpers/openReportInPlace', () => jest.fn());
+type ShowNextReport = (routeKey: string, navigatorKey: string | undefined) => void;
+const mockPlayContentSwap = jest.fn<void, [1 | -1, ShowNextReport, unknown]>();
+jest.mock('@hooks/usePlayHomeTodoContentSwap', () => () => mockPlayContentSwap);
 jest.mock('@libs/TodosUtils', () => {
     const actual = jest.requireActual<typeof TodosUtils>('@libs/TodosUtils');
     return {...actual, filterReportIDsNeedingTodoAction: jest.fn(actual.filterReportIDsNeedingTodoAction)};
@@ -254,6 +257,44 @@ describe('useHomeTodoAutoAdvance', () => {
 
         // Then the toast says the report was marked as done, matching the button the user pressed, not that it was submitted
         expect(Growl.success).toHaveBeenCalledWith(expect.objectContaining({bodyText: 'Report marked as done'}));
+    });
+
+    it('swaps only the content to the next report after holding the result of the action', async () => {
+        // Given an open report awaiting the user's approval, with a second report still to review
+        jest.mocked(filterReportIDsNeedingTodoAction).mockReturnValueOnce([NEXT_REPORT_ID]);
+        renderAutoAdvance([REPORT_ID, NEXT_REPORT_ID]);
+        await act(waitForBatchedUpdates);
+
+        // When the user approves it
+        await approveReport();
+
+        // Then the review plays the same content swap as the arrows, held so the user sees the result, and locks the arrows
+        expect(mockPlayContentSwap).toHaveBeenCalledWith(1, expect.any(Function), {
+            holdDuration: CONST.HOME_TODO_REVIEW_ANIMATION.RESULT_HOLD_DURATION,
+            isAutomatic: true,
+        });
+
+        // When the content exit ends
+        mockPlayContentSwap.mock.calls.at(0)?.[1]('report-route', 'navigator');
+
+        // Then the next report opens in place of the approved one
+        expect(openReportInPlace).toHaveBeenCalledWith(NEXT_REPORT_ID, 'report-route', 'navigator');
+    });
+
+    it('opens the next report without an animation when the action was taken on a screen over the report', async () => {
+        // Given an open report covered by another screen, with a second report still to review
+        mockIsFocused = false;
+        jest.mocked(filterReportIDsNeedingTodoAction).mockReturnValueOnce([NEXT_REPORT_ID]);
+        renderAutoAdvance([REPORT_ID, NEXT_REPORT_ID]);
+        await act(waitForBatchedUpdates);
+
+        // When the user approves it from that screen
+        await approveReport();
+
+        // Then the report shows the next one right away and comes back on top, because the hidden content can't animate
+        expect(mockPlayContentSwap).not.toHaveBeenCalled();
+        expect(openReportInPlace).toHaveBeenCalledWith(NEXT_REPORT_ID, 'report-route', 'navigator');
+        expect(Navigation.goBack).toHaveBeenCalledTimes(1);
     });
 
     it('celebrates the last report marked as done with mark-as-done copy', async () => {

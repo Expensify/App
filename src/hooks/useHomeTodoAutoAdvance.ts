@@ -1,6 +1,6 @@
 import DateUtils from '@libs/DateUtils';
 import Growl from '@libs/Growl';
-import {playHomeTodoReportExit, playHomeTodoReportTransition} from '@libs/HomeTodoReportTransition';
+import {playHomeTodoReportExit} from '@libs/HomeTodoReportTransition';
 import {getHomeTodoReviewPause, resumeHomeTodoReview, subscribeToHomeTodoReviewPause} from '@libs/HomeTodoReviewPause';
 import {getHomeTodoReportRoute, getLatestHomeTodoReportAction, getNextHomeTodoReportID, isHomeTodoActionComplete} from '@libs/HomeTodoReviewUtils';
 import openReportInPlace from '@libs/Navigation/helpers/openReportInPlace';
@@ -22,6 +22,7 @@ import {useEffect, useEffectEvent, useRef, useState, useSyncExternalStore} from 
 
 import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
+import usePlayHomeTodoContentSwap from './usePlayHomeTodoContentSwap';
 import useResponsiveLayout from './useResponsiveLayout';
 import useTodoClassificationParams from './useTodoClassificationParams';
 
@@ -77,6 +78,7 @@ function useHomeTodoAutoAdvance({reportID, searchKey, reportIDs}: UseHomeTodoAut
     const route = useRoute();
     const navigation = useNavigation();
     const isFocused = useIsFocused();
+    const playContentSwap = usePlayHomeTodoContentSwap();
     // The to-do classification needs whole collections to find the next report that still needs the action. This
     // hook is mounted only while a report from a to-do row is open, which bounds the cost.
     const todoClassificationParams = useTodoClassificationParams();
@@ -161,18 +163,20 @@ function useHomeTodoAutoAdvance({reportID, searchKey, reportIDs}: UseHomeTodoAut
             position: growlPosition,
         });
 
-        // The report's navigator is targeted directly because a SET_PARAMS action without a target never reaches it
-        // when a screen opened over the report sits in another navigator, as the RHP does on narrow layouts.
-        const navigatorKey = navigation.getState()?.key;
-        playHomeTodoReportTransition(route.key, () => openReportInPlace(nextReportID, route.key, navigatorKey), {
-            isFocused,
-            holdDuration: CONST.HOME_TODO_REVIEW_ANIMATION.RESULT_HOLD_DURATION,
-        });
-
-        // The action was taken on a screen opened over the report, so bring the report, now showing the next one, back on top.
+        // The action was taken on a screen opened over the report, so the report swaps without an animation and comes
+        // back on top showing the next one. The report's navigator is targeted directly because a SET_PARAMS action
+        // without a target never reaches it when that screen sits in another navigator, as the RHP does on narrow layouts.
         if (!isFocused) {
+            openReportInPlace(nextReportID, route.key, navigation.getState()?.key);
             Navigation.goBack(getHomeTodoReportRoute(nextReportID, isSmallScreenWidth));
+            return;
         }
+
+        // The same light swap as the arrows, held a moment so the user sees the result of the action first
+        playContentSwap(1, (routeKey, navigatorKey) => openReportInPlace(nextReportID, routeKey, navigatorKey), {
+            holdDuration: CONST.HOME_TODO_REVIEW_ANIMATION.RESULT_HOLD_DURATION,
+            isAutomatic: true,
+        });
     });
 
     useEffect(() => {

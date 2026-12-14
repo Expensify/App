@@ -1,4 +1,11 @@
-import {getHomeTodoContentRouteKey, homeTodoContentOpacity, playHomeTodoContentEnter, playHomeTodoContentSwap, resetHomeTodoContentSwap} from '@libs/HomeTodoReportContentSwap';
+import {
+    getHomeTodoContentRouteKey,
+    homeTodoContentOpacity,
+    isHomeTodoAutoAdvancing,
+    playHomeTodoContentEnter,
+    playHomeTodoContentSwap,
+    resetHomeTodoContentSwap,
+} from '@libs/HomeTodoReportContentSwap';
 
 type TimingCallback = (finished: boolean) => void;
 
@@ -20,6 +27,7 @@ jest.mock('react-native-reanimated', () => ({
         }
         return toValue;
     },
+    withDelay: (_delay: number, animation: number) => animation,
 }));
 
 jest.mock('@components/Modal/ReanimatedModal/utils', () => ({easing: undefined}));
@@ -107,5 +115,31 @@ describe('HomeTodoReportContentSwap', () => {
         // Then its content moves in, and only that screen applies the content values
         expect(homeTodoContentOpacity.get()).toBe(1);
         expect(getHomeTodoContentRouteKey()).toBe(ROUTE_KEY);
+    });
+
+    it('locks the arrows only until the automatic advance has moved the next report in', () => {
+        // Given the review moving on by itself after the user approved a report
+        playHomeTodoContentSwap(ROUTE_KEY, 1, jest.fn(), false, {holdDuration: 550, isAutomatic: true});
+
+        // Then the arrows are locked, because paging now would be undone by the advance
+        expect(isHomeTodoAutoAdvancing()).toBe(true);
+
+        // When the exit ends and the next report has moved in
+        mockTimingCallbacks.at(0)?.(true);
+        playHomeTodoContentEnter(ROUTE_KEY);
+        mockTimingCallbacks.at(1)?.(true);
+
+        // Then the arrows work again
+        expect(isHomeTodoAutoAdvancing()).toBe(false);
+        expect(getHomeTodoContentRouteKey()).toBeUndefined();
+    });
+
+    it('does not lock the arrows while they page on their own', () => {
+        // Given a review the user pages through with the arrows
+        // When they press an arrow
+        playHomeTodoContentSwap(ROUTE_KEY, 1, jest.fn(), false);
+
+        // Then the next press still works, so the user can page quickly
+        expect(isHomeTodoAutoAdvancing()).toBe(false);
     });
 });

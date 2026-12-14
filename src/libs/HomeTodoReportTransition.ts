@@ -1,34 +1,30 @@
 import {makeMutable} from 'react-native-reanimated';
 
 /**
- * Plays the swap between two reports of a Home to-do review when it advances on its own after the user acts on a report.
- * The whole RHP panel fades and slides out, then fades and slides back in with the next report, so the user can see that
- * one report left and another arrived. The prev/next arrows skip it and swap the report in place. The report screen
- * registers how to play it, and the RHP frame reads the panel values below.
+ * Plays the exit of the last report of a Home to-do review. The whole RHP panel fades and slides out before it closes,
+ * so the user sees the review end. Moving between reports swaps only the panel content instead. The report screen
+ * registers how to play the exit, and the RHP frame reads the panel values below.
  */
 
-/** Opacity of the RHP panel, lowered only while it swaps reports */
+/** Opacity of the RHP panel, lowered only while the last report leaves */
 const homeTodoPanelOpacity = makeMutable(1);
 
-/** Horizontal offset of the RHP panel, moved only while it swaps reports */
+/** Horizontal offset of the RHP panel, moved only while the last report leaves */
 const homeTodoPanelTranslateX = makeMutable(0);
 
 type HomeTodoReportTransitionHandler = {
     /** Moves the current report out after `delay` ms and calls `onFinished` once it is gone */
     playExit: (onFinished: () => void, delay: number) => void;
-
-    /** Keeps the panel out of view, so the next report moves in when the screen renders it */
-    prepareEnter: () => void;
 };
 
 const handlers = new Map<string, HomeTodoReportTransitionHandler>();
 
-/** The report screen whose swap is moving the panel right now. Only it may put the panel back when it unmounts. */
+/** The report screen whose exit is moving the panel right now. Only it may put the panel back when it unmounts. */
 let activeRouteKey: string | undefined;
 
 const panelMovingListeners = new Set<() => void>();
 
-/** Whether a swap is moving the panel, so the RHP frame applies the panel values only then */
+/** Whether an exit is moving the panel, so the RHP frame applies the panel values only then */
 function isHomeTodoPanelMoving() {
     return activeRouteKey !== undefined;
 }
@@ -62,30 +58,6 @@ function registerHomeTodoReportTransition(routeKey: string, handler: HomeTodoRep
 }
 
 /**
- * Swaps the report screen with `routeKey` to another report. `holdDuration` keeps the current report on screen a bit
- * longer, so the user sees the result of the action first. A report hidden behind another screen swaps without an
- * animation, because moving the panel would move the screen on top of it too.
- */
-function playHomeTodoReportTransition(routeKey: string, showNextReport: () => void, {isFocused = true, holdDuration = 0}: {isFocused?: boolean; holdDuration?: number} = {}) {
-    const handler = handlers.get(routeKey);
-    if (!handler || !isFocused) {
-        showNextReport();
-        return;
-    }
-
-    setActiveRouteKey(routeKey);
-    handler.playExit(() => {
-        // The exit also ends when the screen unmounts, and a screen that is gone must not open another report.
-        const currentHandler = handlers.get(routeKey);
-        if (!currentHandler) {
-            return;
-        }
-        currentHandler.prepareEnter();
-        showNextReport();
-    }, holdDuration);
-}
-
-/**
  * Moves the report screen with `routeKey` out without bringing another report in, for the last report of the review.
  * The panel stays out of view until the screen unmounts, so `onExited` should close it.
  */
@@ -106,17 +78,9 @@ function playHomeTodoReportExit(routeKey: string, onExited: () => void, {isFocus
     }, holdDuration);
 }
 
-/** Marks the swap of the report screen with `routeKey` as done, once the next report has moved in */
-function finishHomeTodoReportTransition(routeKey: string) {
-    if (activeRouteKey !== routeKey) {
-        return;
-    }
-    setActiveRouteKey(undefined);
-}
-
 /**
- * Puts the panel back in view when the report screen with `routeKey` goes away mid-swap. Other screens leave it alone,
- * so a report screen unmounting elsewhere does not cut into a swap that is still playing.
+ * Puts the panel back in view when the report screen with `routeKey` goes away, or mid-exit. Other screens leave it
+ * alone, so a report screen unmounting elsewhere does not cut into an exit that is still playing.
  */
 function resetHomeTodoReportTransition(routeKey: string) {
     if (activeRouteKey !== routeKey) {
@@ -129,9 +93,7 @@ function resetHomeTodoReportTransition(routeKey: string) {
 
 export {
     registerHomeTodoReportTransition,
-    playHomeTodoReportTransition,
     playHomeTodoReportExit,
-    finishHomeTodoReportTransition,
     resetHomeTodoReportTransition,
     isHomeTodoPanelMoving,
     subscribeToHomeTodoPanelMoving,
