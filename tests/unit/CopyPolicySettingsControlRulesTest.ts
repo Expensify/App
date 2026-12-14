@@ -55,6 +55,7 @@ describe('getControlOnlyCopyReasons', () => {
         ['members.customRoles', makeSource({employeeList: {'a@test.com': {role: 'integrationAdmin'}}})],
         ['workflows.advancedApproval', makeSource({approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED})],
         ['workflows.advancedApproval', makeSource({approvalMode: CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL})],
+        ['workflows.advancedApproval', makeSource({type: CONST.POLICY.TYPE.TEAM, approvalMode: CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL})],
         ['workflows.autoApproval', makeSource({autoApproval: {limit: 10000}})],
         ['workflows.autoApproval', makeSource({autoApproval: {auditRate: 0.5}, isAutoApprovalEnabled: true})],
         ['workflows.autoPay', makeSource({autoReimbursement: {limit: 10000}, achAccount: {bankAccountID: 1}})],
@@ -85,6 +86,7 @@ describe('getControlOnlyCopyReasons', () => {
             'several tag levels synced by an accounting connection',
             makeSource({connections: {quickbooksOnline: {config: {realmId: '1'}}}}, undefined, {A: tagList([{}], 'A'), B: tagList([{}], 'B')}),
         ],
+        ['an imported tax code that maps to itself', makeSource({taxRates: {taxes: {A: {name: 'Rate', value: '5%', code: 'A', previousTaxCodes: ['A']}}}})],
         ['a tax with no rename history', makeSource({taxRates: {taxes: {A: {name: 'Rate', value: '5%', code: 'A', previousTaxCodes: []}}}})],
     ])('ignores %s', (_description, source) => {
         expect(getReasons(source)).toEqual([]);
@@ -103,6 +105,10 @@ describe('getControlOnlyCopyReasons', () => {
 
         expect(getReasons(source, ['categories'])).toEqual(['categories.codes']);
         expect(getReasons(source, ['overview', 'currency'])).toEqual([]);
+    });
+
+    it('reports category limits for the rules part, which copies them too', () => {
+        expect(getReasons(makeSource({}, category({maxExpenseAmount: 5000})), ['rules'])).toEqual(['categories.limitsAndRequirements']);
     });
 });
 

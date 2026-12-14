@@ -130,8 +130,12 @@ function hasCustomRoles({policy}: ControlRuleSource): boolean {
 }
 
 function hasAdvancedApproval({policy}: ControlRuleSource): boolean {
+    // A downgrade leaves an external workflow in place, whatever the plan.
+    if (policy.approvalMode === CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL) {
+        return true;
+    }
     // Submit workspaces always run in advanced mode for their own approvals, so only a Control workspace has a custom approval workflow.
-    return policy.type === CONST.POLICY.TYPE.CORPORATE && (policy.approvalMode === CONST.POLICY.APPROVAL_MODE.ADVANCED || policy.approvalMode === CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL);
+    return policy.type === CONST.POLICY.TYPE.CORPORATE && policy.approvalMode === CONST.POLICY.APPROVAL_MODE.ADVANCED;
 }
 
 function hasAutoApproval({policy}: ControlRuleSource): boolean {
@@ -180,8 +184,8 @@ function hasMultiLevelTags({policy, tagLists}: ControlRuleSource): boolean {
 }
 
 function hasCustomTaxCodes({policy}: ControlRuleSource): boolean {
-    // A tax code only has a history once someone renamed it, which needs Control.
-    return Object.values(policy.taxRates?.taxes ?? {}).some((tax) => isActiveItem(tax) && (tax.previousTaxCodes?.length ?? 0) > 0);
+    // Renaming a tax code needs Control. An imported code maps to itself, which any plan can have.
+    return Object.entries(policy.taxRates?.taxes ?? {}).some(([taxCode, tax]) => isActiveItem(tax) && !!tax.previousTaxCodes?.some((previousTaxCode) => previousTaxCode !== taxCode));
 }
 
 function hasControlConnection({policy}: ControlRuleSource): boolean {
@@ -194,6 +198,7 @@ const CONTROL_COPY_RULES: readonly ControlCopyRule[] = [
     {part: 'workflows', reason: 'workflows.autoApproval', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.autoApproval', isUsed: hasAutoApproval},
     {part: 'workflows', reason: 'workflows.autoPay', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.autoPay', isUsed: hasAutoPay},
     {part: 'rules', reason: 'rules.autoApproval', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.autoApproval', isUsed: hasAutoApproval},
+    {part: 'rules', reason: 'categories.limitsAndRequirements', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.categoryLimits', isUsed: hasCategoryLimitsOrRequirements},
     {part: 'categories', reason: 'categories.codes', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.categoryCodes', isUsed: hasCategoryCodes},
     {
         part: 'categories',
