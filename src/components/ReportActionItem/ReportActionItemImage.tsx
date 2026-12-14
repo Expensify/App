@@ -165,6 +165,9 @@ function ReportActionItemImage({
     const hasPendingDistanceChange = Object.entries(transaction?.pendingFields ?? {}).some(([field, pendingAction]) => field === 'distance' && !!pendingAction);
     const isRegeneratingReceipt = hasPendingDistanceReceiptRegeneration(transaction);
     const isPreviewNavigationEnabled = enablePreviewModal && !(isMapDistanceRequest && isRegeneratingReceipt);
+    // A queued rate edit does not change the map geometry, so the stored map image stays valid
+    // and can be shown offline where the live route cannot draw. Any pending route/distance/waypoint change would
+    // make the stored image stale, so those cases fall back to ConfirmedRoute instead.
     const canUseCachedMapOffline =
         isMapDistanceRequest &&
         !isOdometerDistanceRequest(transaction) &&
