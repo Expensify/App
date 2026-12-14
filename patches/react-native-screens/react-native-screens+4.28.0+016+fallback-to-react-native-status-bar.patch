@@ -1,0 +1,31 @@
+diff --git a/node_modules/react-native-screens/ios/RNSScreen.mm b/node_modules/react-native-screens/ios/RNSScreen.mm
+--- a/node_modules/react-native-screens/ios/RNSScreen.mm
++++ b/node_modules/react-native-screens/ios/RNSScreen.mm
+@@ -11,3 +11,6 @@
+ #import <React/RCTRootComponentView.h>
+ #import <React/RCTScrollViewComponentView.h>
++#if !TARGET_OS_TV
++#import <React/RCTStatusBarAppearance.h>
++#endif
+ #import <React/RCTSurfaceTouchHandler.h>
+@@ -1272,4 +1275,9 @@
+   if (newScreenProps.statusBarStyle != oldScreenProps.statusBarStyle) {
+-    [self setStatusBarStyle:[RCTConvert
+-                                RNSStatusBarStyle:RCTNSStringFromStringNilIfEmpty(newScreenProps.statusBarStyle)]];
++    if (newScreenProps.statusBarStyle.empty()) {
++      _hasStatusBarStyleSet = NO;
++      [RNSScreenWindowTraits updateStatusBarAppearance];
++    } else {
++      [self setStatusBarStyle:[RCTConvert
++                                  RNSStatusBarStyle:RCTNSStringFromStringNilIfEmpty(newScreenProps.statusBarStyle)]];
++    }
+   }
+@@ -1850,4 +1858,8 @@
+ - (UIStatusBarStyle)preferredStatusBarStyle
+ {
++  // UIKit can ask this screen for its style even when it has no status bar option.
++  if (!self.screenView.hasStatusBarStyleSet) {
++    return RCTStatusBarAppearance.style;
++  }
+   return [RNSScreenWindowTraits statusBarStyleForRNSStatusBarStyle:self.screenView.statusBarStyle];
+ }

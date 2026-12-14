@@ -2,7 +2,7 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import type {WorkspaceListItemType as WorkspaceListItem} from '@components/SelectionList/ListItem/types';
 import type {Section} from '@components/SelectionList/SelectionListWithSections/types';
 
-import {isPolicyAdmin, isArchivedPolicy, shouldShowPolicy, sortWorkspacesBySelected} from '@libs/PolicyUtils';
+import {isPolicyAdmin, isArchivedPolicy, shouldShowPolicyInWorkspaceList, sortWorkspacesBySelected} from '@libs/PolicyUtils';
 import {getDefaultWorkspaceAvatar} from '@libs/ReportUtils';
 import tokenizedSearch from '@libs/tokenizedSearch';
 
@@ -46,12 +46,7 @@ function useWorkspaceList({
     } else {
         const result = [];
         for (const policy of Object.values(policies)) {
-            if (
-                !policy ||
-                policy.isJoinRequestPending ||
-                !shouldShowPolicy(policy, shouldShowPendingDeletePolicy, currentUserLogin, includeArchivedPolicy) ||
-                (additionalFilter && !additionalFilter(policy))
-            ) {
+            if (!shouldShowPolicyInWorkspaceList(policy, shouldShowPendingDeletePolicy, currentUserLogin, includeArchivedPolicy) || (additionalFilter && !additionalFilter(policy))) {
                 continue;
             }
             result.push({

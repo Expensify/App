@@ -26,14 +26,16 @@ To accomplish this, include phrases like:
 
 ---
 
-## How to write instructions that submit all outstanding expense reports at once
+## How to write instructions that submit outstanding expense reports in bulk
 
-**Goal:** Submits every one of the submitter's eligible outstanding (open/draft) expense reports across all of their workspaces in a single action.
+**Goal:** Submits the submitter's eligible outstanding (open/draft) expense reports across all of their workspaces in a single action — every one of them, or only the ones matching a condition such as an amount limit or a date range.
 
 To accomplish this, include phrases like:
 - Submit all my outstanding reports
 - Submit all my open reports
 - Auto-submit all of my pending reports at the end of the month
+- Submit all my outstanding reports under $500
+- Submit every open report from last month
 
 ---
 
@@ -199,9 +201,21 @@ To accomplish this, include phrases like:
 
 ---
 
+## How to write instructions that set report fields
+
+**Goal:** Sets or clears the value of a named report field on an expense report, such as a Destination or Project field that the workspace defines.
+
+To accomplish this, include phrases like:
+- Set the Destination field to Paris
+- Change the Project field to Acme
+- Update the Destination field on this report to London
+- Clear the Cost Center field on this report
+
+---
+
 ## How to write instructions that create expenses
 
-**Goal:** Creates a new expense — a cash or receipt expense, or a distance/mileage entry — for the person who asked, using the details in their message.
+**Goal:** Creates a new expense — a cash or receipt expense, a distance/mileage entry, or a per diem — for the person who asked, using the details in their message. Also copies an existing distance or per diem expense.
 
 To accomplish this, include phrases like:
 - Create an expense when I give you an amount and merchant
@@ -210,6 +224,8 @@ To accomplish this, include phrases like:
 - Track receipts I upload in this chat as expenses
 - Create expenses with the Travel category by default
 - Record my lunch expenses and add them to my open report
+- Duplicate my last mileage expense for today
+- Copy this per diem expense to a new report
 
 ---
 
@@ -294,7 +310,7 @@ To accomplish this, include phrases like:
 
 ## How to write instructions that manage workspace settings and members
 
-**Goal:** Inspects workspace configuration, answers membership questions, reads the Expensify Card limit and remaining spend for anyone allowed to see the Expensify Card, and — for workspace admins — adds or removes members, changes member roles, lists and assigns company cards from a connected card feed, modifies workspace settings such as categories and approval rules, and saves or replaces the workspace expense policy document from a PDF the admin attaches in chat.
+**Goal:** Inspects workspace configuration, answers membership questions, reads the Expensify Card limit and remaining spend for anyone allowed to see the Expensify Card, and — for workspace admins — adds or removes members, changes member roles, lists and assigns company cards from a connected card feed, modifies workspace settings such as categories and approval rules, saves or replaces the workspace expense policy document from a PDF the admin attaches in chat, and proposes supported configuration changes from the saved document before applying them.
 
 To accomplish this, include phrases like:
 - Add new employees to the workspace when they join
@@ -307,6 +323,19 @@ To accomplish this, include phrases like:
 - Assign all unassigned company cards to the matching members
 - How much of our Expensify Card limit is left?
 - Use the PDF I just attached as our workspace expense policy document
+- Read our expense policy document and propose how to configure this workspace
+
+---
+
+## How to write instructions that manage Expensify Card limits
+
+**Goal:** Lists the Expensify Cards on a workspace by cardholder, including whether each card is physical or virtual, and sets the limit on individual cards, where a limit of $0 suspends a card.
+
+To accomplish this, include phrases like:
+- Set the virtual card limit to $0 for anyone who also has a physical card
+- Show all Expensify Cards on this workspace
+- Lower every card limit to $1,000 at the start of each quarter
+- Reactivate the card I suspended for jane@example.com with a $500 limit
 
 ---
 
@@ -324,4 +353,17 @@ To accomplish this, include phrases like:
 
 ---
 
-*This reference covers all 24 AI agent capabilities.*
+## How to write instructions that create and track tasks
+
+**Goal:** Creates, completes, cancels, reopens, edits, reassigns, and lists tasks so the agent can track assignable to-dos in a conversation.
+
+To accomplish this, include phrases like:
+- Create a task for alice@example.com to review the Q3 budget
+- Mark the onboarding task as done
+- Cancel the vendor follow-up task
+- Reassign the audit task to bob@example.com
+- What tasks are open?
+
+---
+
+*This reference covers all 27 AI agent capabilities.*

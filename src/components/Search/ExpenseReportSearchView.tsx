@@ -143,7 +143,8 @@ function ExpenseReportSearchView({
     return (
         <SearchListViewLayout
             shouldListScrollBothAxes
-            columns={columns}
+            // A report row only shows its checkbox while reports can be selected.
+            columns={[...(canSelectMultiple ? [CONST.SEARCH.TABLE_ROW_SLOTS.SELECTION] : []), ...columns, CONST.SEARCH.TABLE_ROW_SLOTS.ARROW]}
             type={type}
             isActionColumnWide={isActionColumnWide}
             columnSizeOptions={columnSizeOptions}

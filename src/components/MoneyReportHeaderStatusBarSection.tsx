@@ -5,7 +5,7 @@ import useTheme from '@hooks/useTheme';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import {isGroupPolicyExpenseReport, isProcessingReport} from '@libs/ReportUtils';
+import {isGroupPolicyExpenseOrBillReport, isProcessingReport} from '@libs/ReportUtils';
 import {getUnsuppressibleBrokenConnectionTransactionID} from '@libs/TransactionUtils';
 
 import variables from '@styles/variables';
@@ -55,7 +55,7 @@ function MoneyReportHeaderStatusBarSection({reportID, statusBarType, iouTransact
         />
     );
 
-    const canOpenReportHistory = isGroupPolicyExpenseReport(moneyRequestReport, policy?.type);
+    const canOpenReportHistory = isGroupPolicyExpenseOrBillReport(moneyRequestReport, policy?.type);
     const getStatusBar = (icon: React.ReactNode, description: string) => {
         const statusBar = (
             <MoneyRequestHeaderStatusBar

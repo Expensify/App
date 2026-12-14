@@ -31,6 +31,7 @@ import usePermissions from './usePermissions';
 import {useGetPersonalDetailsByLogin} from './usePersonalDetailByLogin';
 import {usePersonalDetail} from './usePersonalDetails';
 import usePolicy from './usePolicy';
+import useReportIsArchived from './useReportIsArchived';
 import useReportTransactions from './useReportTransactions';
 
 type ActionHandledType = DeepValueOf<typeof CONST.IOU.REPORT_ACTION_TYPE.PAY | typeof CONST.IOU.REPORT_ACTION_TYPE.APPROVE>;
@@ -73,6 +74,7 @@ function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, payment
     const {getCurrencyDecimals} = useCurrencyListActions();
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const delegateAccountID = useDelegateAccountID();
+    const isChatReportArchived = useReportIsArchived(chatReport?.reportID ?? moneyRequestReport?.chatReportID);
     const {payReportsViaABA} = usePayViaABA();
     const hasViolations = hasViolationsReportUtils(moneyRequestReport?.reportID, transactionViolations, currentUserDetails.accountID, currentUserDetails.email ?? '');
 
@@ -105,8 +107,9 @@ function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, payment
         // like the last message text/time so it doesn't re-render on every new message). The pay/approve actions
         // restore the report on failure by merging it back in, so we grab the full reports here to make sure the
         // chat's last message comes back correctly if the payment fails.
-        const currentMoneyRequestReport = getReportOrDraftReport({reportID: moneyRequestReport?.reportID}) ?? moneyRequestReport;
-        const currentChatReport = getReportOrDraftReport({reportID: chatReport?.reportID}) ?? chatReport;
+        // A report can only be paid or approved once its workspace exists, so neither of these is still a REPORT_DRAFT entry.
+        const currentMoneyRequestReport = getReportOrDraftReport({reportID: moneyRequestReport?.reportID, reportDraft: {}}) ?? moneyRequestReport;
+        const currentChatReport = getReportOrDraftReport({reportID: chatReport?.reportID, reportDraft: {}}) ?? chatReport;
 
         if (isApprove) {
             confirmApproveReportViolations(() => {
@@ -131,6 +134,7 @@ function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, payment
                     delegateAccountID,
                     isTrackIntentUser,
                     allTransactionViolations: transactionViolations,
+                    isChatReportArchived,
                 });
             }, full);
         } else if (paymentMethod === CONST.PAYMENT_METHODS.ABA) {
@@ -165,6 +169,7 @@ function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, payment
                 isTrackIntentUser,
                 conciergeChat,
                 rules,
+                isChatIOUReportArchived: isChatReportArchived,
             });
         }
         onClose();

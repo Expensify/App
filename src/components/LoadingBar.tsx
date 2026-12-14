@@ -1,3 +1,4 @@
+import useIsScreenVisible from '@hooks/useIsScreenVisible';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
@@ -14,8 +15,17 @@ function LoadingBar({shouldShow}: LoadingBarProps) {
     const width = useSharedValue(0);
     const opacity = useSharedValue(0);
     const styles = useThemeStyles();
+    const isScreenVisible = useIsScreenVisible();
 
     useEffect(() => {
+        if (!isScreenVisible) {
+            cancelAnimation(left);
+            cancelAnimation(width);
+            cancelAnimation(opacity);
+            opacity.set(0);
+            return;
+        }
+
         if (shouldShow) {
             left.set(0);
             width.set(0);
@@ -58,9 +68,18 @@ function LoadingBar({shouldShow}: LoadingBarProps) {
                 }),
             );
         }
-        // we want to update only when shouldShow changes
+    }, [shouldShow, isScreenVisible, left, width, opacity]);
+
+    useEffect(
+        () => () => {
+            cancelAnimation(left);
+            cancelAnimation(width);
+            cancelAnimation(opacity);
+        },
+        // Shared values keep their identity for the component lifetime; this cleanup is only for unmount.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [shouldShow]);
+        [],
+    );
 
     const animatedIndicatorStyle = useAnimatedStyle(() => ({
         left: `${left.get()}%`,

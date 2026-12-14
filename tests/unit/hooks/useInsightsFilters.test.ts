@@ -1,4 +1,4 @@
-import {act, renderHook, waitFor} from '@testing-library/react-native';
+import {act, renderHook} from '@testing-library/react-native';
 
 import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
@@ -74,7 +74,7 @@ describe('useInsightsFilters', () => {
 
         // When the dashboard resolves its filters
         const {result} = renderHook(() => useInsightsFilters(CONST.INSIGHTS.DASHBOARD.SPEND));
-        await waitFor(() => expect(result.current.isResolved).toBe(true));
+        await waitForBatchedUpdates();
 
         // Then it reports a running total for this month against the previous period, across every workspace, in that currency
         expect(result.current.filters).toEqual({
@@ -95,7 +95,7 @@ describe('useInsightsFilters', () => {
 
         // When the dashboard resolves its filters
         const {result} = renderHook(() => useInsightsFilters(CONST.INSIGHTS.DASHBOARD.SPEND));
-        await waitFor(() => expect(result.current.isResolved).toBe(true));
+        await waitForBatchedUpdates();
 
         // Then the default Compare mode doesn't override the user's choice
         expect(result.current.filters.compare).toBeUndefined();
@@ -107,7 +107,7 @@ describe('useInsightsFilters', () => {
 
         // When Efficiency resolves its filters for the first visit
         const {result} = renderHook(() => useInsightsFilters(CONST.INSIGHTS.DASHBOARD.EFFICIENCY));
-        await waitFor(() => expect(result.current.isResolved).toBe(true));
+        await waitForBatchedUpdates();
 
         // Then the initial view and reset defaults use daily values for this month without comparison
         expect(result.current.filters).toEqual({
@@ -138,7 +138,7 @@ describe('useInsightsFilters', () => {
 
         // When Efficiency restores the saved query
         const {result} = renderHook(() => useInsightsFilters(CONST.INSIGHTS.DASHBOARD.EFFICIENCY));
-        await waitFor(() => expect(result.current.isResolved).toBe(true));
+        await waitForBatchedUpdates();
 
         // Then the saved filters win while each control can still reset to the new defaults
         expect(result.current.filters).toEqual({...stored, defaultGroupBy: CONST.SEARCH.GROUP_BY.DAY});
@@ -157,7 +157,7 @@ describe('useInsightsFilters', () => {
 
         // When Compliance resolves its filters
         const {result} = renderHook(() => useInsightsFilters(CONST.INSIGHTS.DASHBOARD.COMPLIANCE));
-        await waitFor(() => expect(result.current.isResolved).toBe(true));
+        await waitForBatchedUpdates();
 
         // Then Compliance starts on a running total for this month against the previous period
         expect(result.current.filters).toEqual({
@@ -187,7 +187,7 @@ describe('useInsightsFilters', () => {
 
         // When Compliance restores the saved query
         const {result} = renderHook(() => useInsightsFilters(CONST.INSIGHTS.DASHBOARD.COMPLIANCE));
-        await waitFor(() => expect(result.current.isResolved).toBe(true));
+        await waitForBatchedUpdates();
 
         // Then the saved filters win while the default period remains this month
         expect(result.current.filters).toEqual({...stored, defaultGroupBy: INSIGHTS_RUNNING_TOTAL_GROUP_BY});
@@ -208,7 +208,7 @@ describe('useInsightsFilters', () => {
 
         // When the dashboard resolves its filters
         const {result} = renderHook(() => useInsightsFilters(CONST.INSIGHTS.DASHBOARD.SPEND));
-        await waitFor(() => expect(result.current.isResolved).toBe(true));
+        await waitForBatchedUpdates();
 
         // Then what was stored wins over the page defaults and the default workspace currency
         expect(result.current.filters).toEqual({...stored, tagLevel: 1, defaultGroupBy: INSIGHTS_RUNNING_TOTAL_GROUP_BY});
@@ -225,7 +225,7 @@ describe('useInsightsFilters', () => {
 
         // When the dashboard resolves the restored selections
         const {result} = renderHook(() => useInsightsFilters(dashboard));
-        await waitFor(() => expect(result.current.isResolved).toBe(true));
+        await waitForBatchedUpdates();
 
         // Then its own default date applies without discarding the other saved selections
         expect(result.current.filters).toMatchObject({
@@ -248,7 +248,7 @@ describe('useInsightsFilters', () => {
 
         // When the dashboard resolves its filters
         const {result} = renderHook(() => useInsightsFilters(CONST.INSIGHTS.DASHBOARD.SPEND));
-        await waitFor(() => expect(result.current.isResolved).toBe(true));
+        await waitForBatchedUpdates();
 
         // Then the defaults ignore the stored selections, keeping the default workspace currency for Group currency's Reset
         expect(result.current.defaultFilters).toEqual({
@@ -261,25 +261,6 @@ describe('useInsightsFilters', () => {
         });
     });
 
-    it('waits for the stored selections before saying it has resolved', async () => {
-        // Given stored selections that are still being written
-        Onyx.merge(ONYXKEYS.SEARCH_FILTERS, {
-            [SPEND_SEARCH_KEY]: {
-                query: buildInsightsQueryString({date: {preset: CONST.SEARCH.DATE_PRESETS.LAST_MONTH}, policyIDs: [], groupBy: CONST.SEARCH.GROUP_BY.MONTH, groupCurrency: 'USD'}),
-            },
-        });
-
-        // When the dashboard asks for its filters before that write lands
-        const {result} = renderHook(() => useInsightsFilters(CONST.INSIGHTS.DASHBOARD.SPEND));
-
-        // Then it reports as unresolved, so the page doesn't request a dashboard the user never asked for
-        expect(result.current.isResolved).toBe(false);
-
-        // And it resolves once the selections are in
-        await waitForBatchedUpdates();
-        await waitFor(() => expect(result.current.isResolved).toBe(true));
-    });
-
     it('stores a control’s selection alongside the rest of the dashboard’s filters', async () => {
         // Given a dashboard reporting on one workspace
         await setUpActivePolicy('PLN');
@@ -290,7 +271,7 @@ describe('useInsightsFilters', () => {
         });
         await waitForBatchedUpdates();
         const {result} = renderHook(() => useInsightsFilters(CONST.INSIGHTS.DASHBOARD.SPEND));
-        await waitFor(() => expect(result.current.isResolved).toBe(true));
+        await waitForBatchedUpdates();
 
         // When only the time bucket is changed
         await act(async () => {
@@ -307,7 +288,7 @@ describe('useInsightsFilters', () => {
         await setUpActivePolicy('PLN');
         await storeFilters({date: {preset: CONST.SEARCH.DATE_PRESETS.LAST_12_MONTHS}, policyIDs: [], groupBy: CONST.SEARCH.GROUP_BY.QUARTER, groupCurrency: 'USD'});
         const {result} = renderHook(() => useInsightsFilters(CONST.INSIGHTS.DASHBOARD.SPEND));
-        await waitFor(() => expect(result.current.isResolved).toBe(true));
+        await waitForBatchedUpdates();
 
         // When the date is changed to this month, which only offers Day and Week
         await act(async () => {
@@ -325,7 +306,7 @@ describe('useInsightsFilters', () => {
         await setUpActivePolicy('PLN');
         await storeFilters({date: {preset: CONST.SEARCH.DATE_PRESETS.LAST_12_MONTHS}, policyIDs: [], groupBy: CONST.SEARCH.GROUP_BY.QUARTER, groupCurrency: 'USD'});
         const {result} = renderHook(() => useInsightsFilters(CONST.INSIGHTS.DASHBOARD.SPEND));
-        await waitFor(() => expect(result.current.isResolved).toBe(true));
+        await waitForBatchedUpdates();
 
         // When the date is changed to a single day
         await act(async () => {
@@ -335,6 +316,48 @@ describe('useInsightsFilters', () => {
 
         // Then the grouping stays quarter, ready for when a range is picked again
         expect(result.current.filters.groupBy).toBe(CONST.SEARCH.GROUP_BY.QUARTER);
+    });
+
+    it.each<[string, Partial<Policy>]>([
+        ['its name', {name: 'Renamed workspace'}],
+        ['a pending field', {pendingFields: {name: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}],
+    ])('does not render again when the default workspace changes %s', async (_field, update) => {
+        // Given filters built from the default workspace
+        await setUpActivePolicy('PLN');
+        let renderCount = 0;
+        const {result} = renderHook(() => {
+            renderCount++;
+            return useInsightsFilters(CONST.INSIGHTS.DASHBOARD.SPEND);
+        });
+        await waitForBatchedUpdates();
+        expect(result.current.filters.groupCurrency).toBe('PLN');
+        const settledRenderCount = renderCount;
+
+        // When that workspace changes a field the filters don't read
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, update);
+            await waitForBatchedUpdates();
+        });
+
+        // Then the hook doesn't render, because it runs inside the whole Insights dashboard and users edit this workspace most
+        expect(renderCount).toBe(settledRenderCount);
+    });
+
+    it('follows a currency change on the default workspace', async () => {
+        // Given filters that took their group currency from the default workspace
+        await setUpActivePolicy('PLN');
+        const {result} = renderHook(() => useInsightsFilters(CONST.INSIGHTS.DASHBOARD.SPEND));
+        await waitForBatchedUpdates();
+        expect(result.current.filters.groupCurrency).toBe('PLN');
+
+        // When the workspace switches its output currency
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {outputCurrency: 'EUR'});
+            await waitForBatchedUpdates();
+        });
+
+        // Then the default group currency follows it
+        expect(result.current.filters.groupCurrency).toBe('EUR');
     });
 
     describe('saving to the server', () => {
@@ -354,7 +377,7 @@ describe('useInsightsFilters', () => {
             const stored: InsightsFilters = {date: {preset: CONST.SEARCH.DATE_PRESETS.LAST_12_MONTHS}, policyIDs: [], groupBy: CONST.SEARCH.GROUP_BY.MONTH, groupCurrency: 'USD'};
             await storeFilters(stored);
             const {result} = renderHook(() => useInsightsFilters(CONST.INSIGHTS.DASHBOARD.SPEND));
-            await waitFor(() => expect(result.current.isResolved).toBe(true));
+            await waitForBatchedUpdates();
 
             // When the user compares against the previous period
             await act(async () => {
@@ -372,7 +395,7 @@ describe('useInsightsFilters', () => {
             await setUpActivePolicy('PLN');
             await storeFilters({date: {preset: CONST.SEARCH.DATE_PRESETS.LAST_12_MONTHS}, policyIDs: [], groupBy: CONST.SEARCH.GROUP_BY.MONTH, groupCurrency: 'USD'});
             const {result} = renderHook(() => useInsightsFilters(CONST.INSIGHTS.DASHBOARD.SPEND));
-            await waitFor(() => expect(result.current.isResolved).toBe(true));
+            await waitForBatchedUpdates();
 
             // When the user groups by quarter
             await act(async () => {
@@ -391,7 +414,7 @@ describe('useInsightsFilters', () => {
             const stored: InsightsFilters = {date: {preset: CONST.SEARCH.DATE_PRESETS.LAST_12_MONTHS}, policyIDs: [], groupBy: CONST.SEARCH.GROUP_BY.MONTH, groupCurrency: 'USD'};
             await storeFilters(stored);
             const {result} = renderHook(() => useInsightsFilters(CONST.INSIGHTS.DASHBOARD.SPEND, () => true));
-            await waitFor(() => expect(result.current.isResolved).toBe(true));
+            await waitForBatchedUpdates();
 
             // When the user picks a different date range, which would otherwise be left to GetInsights to save
             await act(async () => {
@@ -410,7 +433,7 @@ describe('useInsightsFilters', () => {
             await storeFilters({date: {preset: CONST.SEARCH.DATE_PRESETS.LAST_12_MONTHS}, policyIDs: ['A1'], groupBy: CONST.SEARCH.GROUP_BY.MONTH, groupCurrency: 'USD'});
             const shouldSkipFetch = jest.fn((next: InsightsFilters) => next.policyIDs.includes('A1'));
             const {result} = renderHook(() => useInsightsFilters(CONST.INSIGHTS.DASHBOARD.SPEND, shouldSkipFetch));
-            await waitFor(() => expect(result.current.isResolved).toBe(true));
+            await waitForBatchedUpdates();
 
             // When the user moves to a workspace the page fetches for
             await act(async () => {

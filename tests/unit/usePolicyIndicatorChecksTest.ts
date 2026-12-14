@@ -845,6 +845,85 @@ describe('usePolicyIndicatorChecks', () => {
         });
     });
 
+    describe('policy writes', () => {
+        afterEach(async () => {
+            await act(async () => {
+                await Onyx.clear();
+                await waitForBatchedUpdatesWithAct();
+            });
+        });
+
+        it('should follow a policy error as writes clear it and add it to another policy', async () => {
+            // Given two admin workspaces, the first one with an error
+            const firstPolicy = createMock<Policy>({id: '10', name: 'First', owner: userID, role: 'admin', errors: {policyError: 'Something went wrong'}});
+            const secondPolicy = createMock<Policy>({id: '11', name: 'Second', owner: userID, role: 'admin'});
+            await act(async () => {
+                await Onyx.clear();
+                await Onyx.multiSet({
+                    [ONYXKEYS.SESSION]: {email: userID},
+                    ...createPolicyCollectionDataSet(firstPolicy),
+                    ...createPolicyCollectionDataSet(secondPolicy),
+                    [ONYXKEYS.CARD_LIST]: {},
+                } satisfies OnyxMultiSetInput);
+                await waitForBatchedUpdatesWithAct();
+            });
+            const {result} = renderHook(() => usePolicyIndicatorChecks());
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the indicator starts on the first policy
+            expect(result.current.indicatorPolicyID).toBe(firstPolicy.id);
+
+            // When a write clears that error
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${firstPolicy.id}`, {errors: null});
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // Then the cached check results of the replaced policy are not reused, so the indicator clears
+            expect(result.current.policyErrorStatus).toBeUndefined();
+
+            // When another write adds an error to the second policy
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${secondPolicy.id}`, {errors: {policyError: 'Something else went wrong'}});
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // Then the indicator points to the second policy
+            expect(result.current.policyErrorStatus).toBe(CONST.INDICATOR_STATUS.HAS_POLICY_ERRORS);
+            expect(result.current.indicatorPolicyID).toBe(secondPolicy.id);
+        });
+
+        it.each([
+            [CONST.POLICY.ROLE.ADMIN, CONST.INDICATOR_STATUS.HAS_HR_CONNECTION_ERROR],
+            [CONST.POLICY.ROLE.USER, undefined],
+        ])('should show an HR connection error only to an admin: %s', async (role, expectedStatus) => {
+            // Given a workspace whose Gusto connection lost its authentication
+            const policy = createMock<Policy>({
+                id: '20',
+                name: 'HR Workspace',
+                owner: userID,
+                role,
+                connections: {gusto: {lastSync: {isAuthenticationError: true}}},
+            });
+            await act(async () => {
+                await Onyx.clear();
+                await Onyx.multiSet({
+                    [ONYXKEYS.SESSION]: {email: userID},
+                    ...createPolicyCollectionDataSet(policy),
+                    [ONYXKEYS.CARD_LIST]: {},
+                } satisfies OnyxMultiSetInput);
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // When the Workspaces tab checks policy indicators
+            const {result} = renderHook(() => usePolicyIndicatorChecks());
+            await waitForBatchedUpdatesWithAct();
+
+            // Then only an admin, who can reconnect it, sees the error
+            expect(result.current.policyErrorStatus).toBe(expectedStatus);
+        });
+    });
+
     describe('multiple policies', () => {
         const SECOND_WORKSPACE = {
             policyID: '2',
@@ -887,6 +966,96 @@ describe('usePolicyIndicatorChecks', () => {
 
             expect(result.current.policyErrorStatus).toBe(CONST.INDICATOR_STATUS.HAS_POLICY_ERRORS);
             expect(result.current.indicatorPolicyID).toBe(SECOND_WORKSPACE.policyID);
+        });
+    });
+
+    describe('policy updates', () => {
+        const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${WORKSPACE.policyID}` as const;
+
+        async function setWorkspace(policy: Partial<Policy>) {
+            await act(async () => {
+                await Onyx.clear();
+                await Onyx.multiSet({
+                    [ONYXKEYS.SESSION]: {email: userID},
+                    ...createPolicyCollectionDataSet(
+                        createMock<Policy>({
+                            id: WORKSPACE.policyID,
+                            name: WORKSPACE.policyName,
+                            owner: userID,
+                            role: 'admin',
+                            policyAccountID: WORKSPACE.policyAccountID,
+                            ...policy,
+                        }),
+                    ),
+                    [ONYXKEYS.CARD_LIST]: {
+                        card1: {
+                            bank: CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE,
+                            fundID: String(WORKSPACE.policyAccountID),
+                            lastScrapeResult: 403,
+                        },
+                    },
+                } satisfies OnyxMultiSetInput);
+                await waitForBatchedUpdatesWithAct();
+            });
+        }
+
+        function renderCountingHook() {
+            const renders = {count: 0};
+            const {result} = renderHook(() => {
+                renders.count++;
+                return usePolicyIndicatorChecks();
+            });
+            return {result, renders};
+        }
+
+        it('does not render again when a policy field none of the checks read changes', async () => {
+            // Given a workspace the user is only a member of, so its card feed errors don't light the Workspaces tab
+            await setWorkspace({role: CONST.POLICY.ROLE.USER});
+            const {result, renders} = renderCountingHook();
+            await waitForBatchedUpdatesWithAct();
+            const rendersBeforeUpdate = renders.count;
+
+            // When the workspace is renamed, as any unrelated policy update does
+            await act(async () => {
+                await Onyx.merge(policyKey, {name: 'Renamed workspace'});
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // Then the hook doesn't render, so the tab bar that reads it doesn't either
+            expect(renders.count).toBe(rendersBeforeUpdate);
+            expect(result.current.policyErrorStatus).toBeUndefined();
+        });
+
+        it.each([
+            {
+                case: 'an admin workspace gets an error',
+                // Not linked to the broken card feed, so only the new error can light the indicator
+                initial: {role: CONST.POLICY.ROLE.ADMIN, policyAccountID: WORKSPACE.policyAccountID + 1},
+                update: {errors: {policyError: 'Something went wrong'}},
+                expectedStatus: CONST.INDICATOR_STATUS.HAS_POLICY_ERRORS,
+            },
+            {
+                case: 'the user becomes an admin of a workspace with card feed errors',
+                initial: {role: CONST.POLICY.ROLE.USER},
+                update: {role: CONST.POLICY.ROLE.ADMIN},
+                expectedStatus: CONST.INDICATOR_STATUS.HAS_POLICY_ADMIN_CARD_FEED_ERRORS,
+            },
+        ])('reports the workspace when $case', async ({initial, update, expectedStatus}) => {
+            // Given a workspace with no indicator showing
+            await setWorkspace(initial);
+            const {result} = renderCountingHook();
+            await waitForBatchedUpdatesWithAct();
+            expect(result.current.policyErrorStatus).toBeUndefined();
+
+            // When the workspace changes in a way one of the checks reads
+            await act(async () => {
+                await Onyx.merge(policyKey, update);
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // Then the indicator shows and leads to that workspace
+            expect(result.current.policyErrorStatus).toBe(expectedStatus);
+            expect(result.current.indicatorPolicyID).toBe(WORKSPACE.policyID);
         });
     });
 });

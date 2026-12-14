@@ -3,6 +3,7 @@ import {canEditMultipleTransactions} from '@libs/ReportUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {OriginalMessageIOU, Policy, Report, ReportActions, SearchResults, Transaction} from '@src/types/onyx';
+import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
@@ -133,6 +134,21 @@ describe('canEditMultipleTransactions', () => {
         expect(result).toBe(false);
     });
 
+    it('returns false when a selected expense is on a report that is archived in the search snapshot', () => {
+        // Given two editable expenses where the second expense's report is archived only in the search snapshot
+        const {transaction1, transaction2, reports, policies, reportActions, report2} = buildTestData();
+        const snapshotData: SearchResultDataType = {};
+        snapshotData[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report2.reportID}`] = {private_isArchived: '2024-01-01 00:00:00'};
+
+        // When checking whether both expenses can be bulk edited with and without the snapshot
+        const resultWithSnapshot = canEditMultipleTransactions([transaction1, transaction2], reportActions, reports, policies, undefined, false, snapshotData);
+        const resultWithoutSnapshot = canEditMultipleTransactions([transaction1, transaction2], reportActions, reports, policies, undefined);
+
+        // Then bulk edit is blocked only when the snapshot marks the report as archived
+        expect(resultWithSnapshot).toBe(false);
+        expect(resultWithoutSnapshot).toBe(true);
+    });
+
     it('returns false when any selected transaction has no editable fields', () => {
         // Given a second expense on another member's open report, in a workspace where the current user isn't an admin
         const {transaction1, transaction2, reports, policies, reportActions, report2, policy2, reportAction2} = buildTestData();
@@ -261,6 +277,29 @@ describe('canEditMultipleTransactions', () => {
         const result = canEditMultipleTransactions([transaction1, transaction2], reportActions, reports, policies, undefined);
 
         expect(result).toBe(false);
+    });
+
+    it.each([
+        [CONST.IOU.REPORT_ACTION_TYPE.CREATE, true],
+        [CONST.IOU.REPORT_ACTION_TYPE.REJECT, false],
+    ])('looks up each expense its own IOU action when both expenses share a report and the second action type is %s', (secondActionType, expected) => {
+        // Given two expenses on the same report, because the IOU actions are indexed once per report and must still resolve per expense
+        const {transaction1, transaction2, reports, policies, report1, reportAction1, reportAction2} = buildTestData();
+        const transactionOnSameReport: Transaction = {...transaction2, reportID: report1.reportID};
+        reportAction2.reportID = report1.reportID;
+        reportAction2.originalMessage = {...reportAction2.originalMessage, type: secondActionType};
+        const sameReportActions: OnyxCollection<ReportActions> = {
+            [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report1.reportID}`]: {
+                [reportAction1.reportActionID]: reportAction1,
+                [reportAction2.reportActionID]: reportAction2,
+            },
+        };
+
+        // When checking whether both expenses can be bulk edited
+        const result = canEditMultipleTransactions([transaction1, transactionOnSameReport], sameReportActions, reports, policies, undefined);
+
+        // Then the result depends on the second expense's own action, so a rejected action blocks bulk edit
+        expect(result).toBe(expected);
     });
 
     it('returns false when selected entities are reports', () => {

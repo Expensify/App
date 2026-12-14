@@ -98,7 +98,7 @@ function KnowATeacherPage() {
                 onSubmit={onSubmit}
                 submitButtonText={translate('common.letsDoThis')}
             >
-                <Text style={[styles.mb6]}>{translate('teachersUnitePage.getInTouch')}</Text>
+                <Text style={styles.mb5}>{translate('teachersUnitePage.getInTouch')}</Text>
                 <View>
                     <InputWrapper
                         InputComponent={TextInput}

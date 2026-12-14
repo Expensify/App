@@ -56,7 +56,6 @@ jest.mock('@components/ScreenWrapper', () => {
     MockScreenWrapper.displayName = 'ScreenWrapper';
     return MockScreenWrapper;
 });
-jest.mock('@components/HeaderWithBackButton', () => () => null);
 jest.mock('@components/ActivityIndicator', () => () => <MockView testID="setup-loading-indicator" />);
 jest.mock(
     '@components/BlockingViews/FullPageOfflineBlockingView',

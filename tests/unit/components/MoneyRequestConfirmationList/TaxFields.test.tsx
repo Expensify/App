@@ -34,12 +34,24 @@ jest.mock('@hooks/useCurrencyList', () => ({
         convertToDisplayString: jest.fn((amount: number) => `display:${amount}`),
     })),
 }));
-// The tax amount input beside the row is its own component with its own tests, so here it only records the error it is given.
+// The tax amount input beside the row is its own component with its own tests, so here it only records the error and the input props it is given.
 let mockTaxAmountErrorText: string | undefined;
-jest.mock('@components/NumberWithSymbolForm', () => ({errorText}: {errorText?: string}) => {
-    mockTaxAmountErrorText = errorText;
-    return null;
-});
+let mockTaxAmountInputProps: {disabled?: boolean; readOnly?: boolean; submitBehavior?: string} | undefined;
+jest.mock('@components/AmountFormField', () => ({
+    __esModule: true,
+    default: Object.assign(
+        ({errorText, children}: {errorText?: string; children?: ReactNode}) => {
+            mockTaxAmountErrorText = errorText;
+            return children;
+        },
+        {
+            Input: (props: {disabled?: boolean; readOnly?: boolean; submitBehavior?: string}) => {
+                mockTaxAmountInputProps = props;
+                return null;
+            },
+        },
+    ),
+}));
 
 // Records what the row decided and renders its list straight away, so each test can read both without pressing anything.
 let mockShouldOpenInDropdown: boolean | undefined;
@@ -90,15 +102,25 @@ type RenderParams = {
     taxPolicy?: Policy | null;
     movingPolicy?: Policy;
     taxAmountError?: TranslationPaths;
+    isDiscardModalVisible?: boolean;
 };
 
-const renderTaxRateRow = ({action = CONST.IOU.ACTION.CREATE, canModifyTaxFields = true, didConfirm = false, taxPolicy = policy, movingPolicy, taxAmountError}: RenderParams = {}) =>
+const renderTaxRateRow = ({
+    action = CONST.IOU.ACTION.CREATE,
+    canModifyTaxFields = true,
+    didConfirm = false,
+    taxPolicy = policy,
+    movingPolicy,
+    taxAmountError,
+    isDiscardModalVisible = false,
+}: RenderParams = {}) =>
     render(
         <ConfirmationFieldsProvider
             transactionID={TRANSACTION_ID}
             reportID={REPORT_ID}
             action={action}
             iouType={CONST.IOU.TYPE.SUBMIT}
+            isDiscardModalVisible={isDiscardModalVisible}
         >
             <ExpenseFormLayoutContext.Provider value={dropdownRowsExpenseFormLayout}>
                 <TaxFields
@@ -127,6 +149,7 @@ describe('TaxFields', () => {
         mockShouldOpenInDropdown = undefined;
         mockDropdownPolicyID = undefined;
         mockTaxAmountErrorText = undefined;
+        mockTaxAmountInputProps = undefined;
         jest.mocked(Navigation.navigate).mockClear();
         await Onyx.clear();
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, draftTransaction);
@@ -195,6 +218,22 @@ describe('TaxFields', () => {
         });
     });
 
+    it.each([
+        {condition: 'the discard prompt covers the form', isDiscardModalVisible: true, didConfirm: false, isReadOnly: true},
+        {condition: 'the expense was confirmed', isDiscardModalVisible: false, didConfirm: true, isReadOnly: true},
+        {condition: 'the user is entering the tax amount', isDiscardModalVisible: false, didConfirm: false, isReadOnly: false},
+    ])('makes the tax amount input read-only only when it must not take focus: $condition', async ({isDiscardModalVisible, didConfirm, isReadOnly}) => {
+        // Given a workspace with a tax rate, on a form where the tax can be changed
+        // When the tax amount input renders while the discard prompt shows, after the expense was confirmed, or during normal entry
+        renderTaxRateRow({isDiscardModalVisible, didConfirm});
+
+        // Then the prompt keeps the input from taking the focus iOS restores after a cancelled back swipe, and a confirmed
+        // expense stays locked, since the input's read-only flag takes precedence over its disabled one
+        await waitFor(() => {
+            expect(mockTaxAmountInputProps?.readOnly).toBe(isReadOnly);
+        });
+    });
+
     it('keeps the full-page selector when editing a saved expense', async () => {
         // Given a workspace with a tax rate, and an expense that already exists
         // When the form renders the tax rate row to edit it
@@ -228,5 +267,28 @@ describe('TaxFields', () => {
         await waitFor(() => {
             expect(mockTaxAmountErrorText).toBe('common.error.fieldRequired');
         });
+    });
+
+    it('disables the tax amount input once the expense is confirmed', async () => {
+        // Given an expense whose confirm was already pressed
+        // When the form renders the tax amount input
+        renderTaxRateRow({didConfirm: true});
+
+        // Then the input is disabled, so the amount can't change while the confirm is in flight
+        await waitFor(() => {
+            expect(mockTaxAmountInputProps?.disabled).toBe(true);
+        });
+    });
+
+    it('keeps the tax amount input editable and submitting on blur before confirming', async () => {
+        // Given an expense that has not been confirmed yet
+        // When the form renders the tax amount input
+        renderTaxRateRow({didConfirm: false});
+
+        // Then the input stays editable, and submits on blur as the other amount inputs do
+        await waitFor(() => {
+            expect(mockTaxAmountInputProps?.disabled).toBe(false);
+        });
+        expect(mockTaxAmountInputProps?.submitBehavior).toBe('blurAndSubmit');
     });
 });

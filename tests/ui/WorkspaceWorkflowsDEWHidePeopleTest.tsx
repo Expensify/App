@@ -35,7 +35,7 @@ jest.mock('@src/components/ConfirmedRoute.tsx');
 
 // RenderHTML is only used by the DEW info banner here, so render its source as a plain View and assert on the banner
 // through the surrounding Info icon instead.
-jest.mock('react-native-render-html', () => {
+jest.mock('@native-html/render', () => {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const {View: MockView} = require('react-native');
     return {

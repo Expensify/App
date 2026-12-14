@@ -8,7 +8,7 @@ import {hasBlockingFieldErrors, hasFieldErrors, NO_FIELD_ERRORS} from '@componen
 import {useState} from 'react';
 
 /** The order the fields appear in on every confirmation, so the first one flagged is the first one the user reaches */
-const FIELDS_IN_SCREEN_ORDER: ConfirmationField[] = ['amount', 'merchant', 'date', 'taxAmount', 'attendees'];
+const FIELDS_IN_SCREEN_ORDER: ConfirmationField[] = ['amount', 'merchant', 'description', 'date', 'taxAmount', 'attendees'];
 
 type UseConfirmationFieldErrorsParams = {
     /** The receipt on screen */

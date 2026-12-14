@@ -3,7 +3,14 @@ import type ONYXKEYS from '@src/ONYXKEYS';
 
 import type {OnyxValue} from 'react-native-onyx';
 
-import {guidedSetupAndTourStatusSelector, hasCompletedGuidedSetupFlowSelector, hasSeenTourSelector, isTrackIntentUserSelector} from '@selectors/Onboarding';
+import {
+    guidedSetupAndTourStatusSelector,
+    guidedSetupAndTourStatusWithStoredFlagSelector,
+    hasCompletedGuidedSetupFlowSelector,
+    hasSeenTourSelector,
+    isExemptFromOnboarding,
+    isTrackIntentUserSelector,
+} from '@selectors/Onboarding';
 
 import createMock from '../utils/createMock';
 
@@ -114,6 +121,58 @@ describe('onboardingSelectors', () => {
         it('Should reflect a fully completed onboarding (tour seen and guided setup done)', () => {
             const onboarding = createMock<NonNullable<OnyxValue<typeof ONYXKEYS.NVP_ONBOARDING>>>({selfTourViewed: true, hasCompletedGuidedSetupFlow: true});
             expect(guidedSetupAndTourStatusSelector(onboarding)).toEqual({isSelfTourViewed: true, hasCompletedGuidedSetupFlow: true});
+        });
+    });
+
+    describe('isExemptFromOnboarding', () => {
+        it.each([
+            ['a member of a group workspace', true, undefined, undefined],
+            ['invited to NewDot', false, true, false],
+            ['migrated from OldDot', undefined, false, true],
+        ])('returns true for an account that is %s', (name, hasNonPersonalPolicy, wasInvitedToNewDot, hasBeenAddedToNudgeMigration) => {
+            // Given an account with one reason to skip onboarding
+            // When the exemption is checked
+            const isExempt = isExemptFromOnboarding(hasNonPersonalPolicy, wasInvitedToNewDot, hasBeenAddedToNudgeMigration);
+
+            // Then it is exempt, so AuthScreens can reopen it with ReconnectApp and the guard and router skip onboarding
+            expect(isExempt).toBe(true);
+        });
+
+        it.each([
+            ['all values are false', false, false, false],
+            ['nothing is loaded yet', undefined, undefined, undefined],
+        ])('returns false when %s', (name, hasNonPersonalPolicy, wasInvitedToNewDot, hasBeenAddedToNudgeMigration) => {
+            // Given an account with no reason to skip onboarding
+            // When the exemption is checked
+            const isExempt = isExemptFromOnboarding(hasNonPersonalPolicy, wasInvitedToNewDot, hasBeenAddedToNudgeMigration);
+
+            // Then it is not exempt, so onboarding may still open once the data is confirmed
+            expect(isExempt).toBe(false);
+        });
+    });
+
+    // openReport falls back on its own when it gets no flag, so callers that feed it need the stored value next to the derived one.
+    describe('guidedSetupAndTourStatusWithStoredFlagSelector', () => {
+        it('Should keep the stored flag next to the derived statuses', () => {
+            // Given an onboarding NVP with the guided setup still pending
+            const onboarding = createMock<NonNullable<OnyxValue<typeof ONYXKEYS.NVP_ONBOARDING>>>({selfTourViewed: true, hasCompletedGuidedSetupFlow: false});
+
+            // When the selector runs
+            const result = guidedSetupAndTourStatusWithStoredFlagSelector(onboarding);
+
+            // Then the stored flag matches the derived one
+            expect(result).toEqual({isSelfTourViewed: true, hasCompletedGuidedSetupFlow: false, storedHasCompletedGuidedSetupFlow: false});
+        });
+
+        it('Should leave the stored flag undefined when the NVP has none, while the derived flag answers true', () => {
+            // Given an onboarding NVP without the completion flag
+            const onboarding = createMock<NonNullable<OnyxValue<typeof ONYXKEYS.NVP_ONBOARDING>>>({});
+
+            // When the selector runs
+            const result = guidedSetupAndTourStatusWithStoredFlagSelector(onboarding);
+
+            // Then only the derived flag defaults to true, so openReport can still apply its own fallback to the stored one
+            expect(result).toEqual({isSelfTourViewed: false, hasCompletedGuidedSetupFlow: true, storedHasCompletedGuidedSetupFlow: undefined});
         });
     });
 });

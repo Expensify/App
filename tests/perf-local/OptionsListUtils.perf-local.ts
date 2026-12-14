@@ -22,7 +22,7 @@ import createRandomOptionData from '../utils/collections/optionData';
 import createPersonalDetails from '../utils/collections/personalDetails';
 import {getRandomDate} from '../utils/collections/reportActions';
 import {createRandomReport} from '../utils/collections/reports';
-import {convertToDisplayString, translateLocal, formatPhoneNumber} from '../utils/TestHelper';
+import {convertToDisplayString, convertToDisplayStringWithoutCurrency, translateLocal, formatPhoneNumber} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const REPORTS_COUNT = 5000;
@@ -127,6 +127,7 @@ const ValidOptionsConfig = {
     dateFnsLocale: undefined,
     getReportByID,
     convertToDisplayString,
+    convertToDisplayStringWithoutCurrency,
     isDefaultRoomsBetaEnabled: true,
     includeRecentReports: true,
     includeTasks: true,
@@ -168,6 +169,7 @@ describe('OptionsListUtils', () => {
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options,
                 isDefaultRoomsBetaEnabled: true,
@@ -275,6 +277,7 @@ describe('OptionsListUtils', () => {
                     dateFnsLocale: undefined,
                     getReportByID,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     isDefaultRoomsBetaEnabled: true,
                     includeMultipleParticipantReports: true,
                     showChatPreviewLine: true,
@@ -513,6 +516,7 @@ describe('OptionsListUtils', () => {
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
                 translate: translateLocal,
                 options: optionLists,
                 isDefaultRoomsBetaEnabled: true,

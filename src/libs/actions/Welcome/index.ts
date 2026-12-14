@@ -25,6 +25,7 @@ import Onyx from 'react-native-onyx';
 
 import type {OnboardingCompanySize} from './OnboardingFlow';
 
+import {resetAppDataSync} from './AppDataSync';
 import {getOnboardingMessages} from './OnboardingFlow';
 
 type JoinWorkspaceOnboardingContentType = 'validateEmail' | 'joinWorkspace' | 'empty';
@@ -185,6 +186,17 @@ function createJoinWorkspaceOnboardingContent(
     return taskReportID;
 }
 
+async function completeOnboardingAfterAccountMerge() {
+    // All onboarding guards must see completion before the merge screen is dismissed, including on hybrid's first transition.
+    await Promise.all([
+        Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true}),
+        Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {classicRedirect: {completedHybridAppOnboarding: true}}),
+    ]);
+    if (CONFIG.IS_HYBRID_APP) {
+        HybridAppModule.completeOnboarding({status: true});
+    }
+}
+
 function completeHybridAppOnboarding() {
     if (!CONFIG.IS_HYBRID_APP) {
         return;
@@ -267,6 +279,7 @@ function resetAllChecks(shouldKeepPendingCallers = false) {
     }
     isLoadingReportData = true;
     hasStartedLoading = false;
+    resetAppDataSync();
 }
 
 function setSelfTourViewed(shouldUpdateOnyxDataOnlyLocally = false) {
@@ -316,6 +329,7 @@ export {
     setOnboardingPolicyID,
     setOnboardingRHPVariant,
     completeHybridAppOnboarding,
+    completeOnboardingAfterAccountMerge,
     setOnboardingErrorMessage,
     setOnboardingCompanySize,
     setSelfTourViewed,
