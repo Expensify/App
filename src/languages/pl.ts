@@ -2831,6 +2831,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 staging: {label: 'Staging', description: 'Kopia produkcji. Używana do ostatecznej weryfikacji'},
                 qa: {label: 'QA', description: 'Eksperymentalne środowisko używane do testów'},
             },
+            confirmServerChangeDescription: 'Przełączenie na ten serwer spowoduje wylogowanie i utratę wszystkich niezapisanych zmian w trybie offline.',
             serverPinnedDescription: 'Ta wersja zawsze łączy się z jednym serwerem, więc nie można tego tutaj zmienić.',
             forceOffline: 'Wymuś tryb offline',
             simulatePoorConnection: 'Symuluj słabe połączenie internetowe',
