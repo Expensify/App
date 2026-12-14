@@ -5,6 +5,7 @@ import getActionBadgeText from '@components/utils/getActionBadgeText';
 import getContextMenuAccessibilityHint from '@components/utils/getContextMenuAccessibilityHint';
 import getContextMenuAccessibilityProps from '@components/utils/getContextMenuAccessibilityProps';
 
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -12,6 +13,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import DomUtils from '@libs/DomUtils';
+import FS from '@libs/Fullstory';
 import ReportActionComposeFocusManager from '@libs/ReportActionComposeFocusManager';
 import type {OptionData} from '@libs/ReportUtils';
 import {startSpan} from '@libs/telemetry/activeSpans';
@@ -56,9 +58,24 @@ type PressableProps = {
 
     /** Whether to show the "Mark as Done" state for this row. */
     shouldShowMarkAsDoneCopy?: boolean;
+
+    /** Native ID of the last message preview, so the row can be described by it when the preview is masked */
+    previewNativeID?: string;
 };
 
-function Pressable({optionItem, isOptionFocused, selectedStyle, hoveredStyle, onSelectRow, onLayout, onHoverIn, onHoverOut, children, shouldShowMarkAsDoneCopy}: PressableProps) {
+function Pressable({
+    optionItem,
+    isOptionFocused,
+    selectedStyle,
+    hoveredStyle,
+    onSelectRow,
+    onLayout,
+    onHoverIn,
+    onHoverOut,
+    children,
+    shouldShowMarkAsDoneCopy,
+    previewNativeID,
+}: PressableProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
@@ -80,8 +97,11 @@ function Pressable({optionItem, isOptionFocused, selectedStyle, hoveredStyle, on
         accessibilityLabelForBadge = translate('common.pinned');
     }
 
+    // The preview is masked in FullStory for masked chats, but the row's label isn't, so on the web the preview stays out of it and
+    // the row points at the (masked) preview instead, so screen readers still read it as the row's description
+    const isPreviewMasked = useIsFSLabelMasked(FS.getChatFSClass(optionItem));
     // A message preview often ends with its own period, which would read twice before the separator
-    const accessibilityLabel = [optionItem.text, optionItem.isUnread ? translate('common.unread') : '', optionItem.alternateText ?? '', accessibilityLabelForBadge]
+    const accessibilityLabel = [optionItem.text, optionItem.isUnread ? translate('common.unread') : '', isPreviewMasked ? '' : (optionItem.alternateText ?? ''), accessibilityLabelForBadge]
         .map((part) => (part ?? '').trim().replace(/\.+$/, ''))
         .filter(Boolean)
         .join('. ');
@@ -173,6 +193,7 @@ function Pressable({optionItem, isOptionFocused, selectedStyle, hoveredStyle, on
                     ]}
                     role={CONST.ROLE.BUTTON}
                     accessibilityLabel={accessibilityLabelWithContextMenuHint}
+                    aria-describedby={isPreviewMasked && !!optionItem.alternateText ? previewNativeID : undefined}
                     accessibilityHint={accessibilityHint}
                     onLayout={onLayout}
                     needsOffscreenAlphaCompositing={(optionItem?.icons?.length ?? 0) >= 2}
