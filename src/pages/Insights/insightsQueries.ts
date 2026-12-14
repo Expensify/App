@@ -357,7 +357,7 @@ function buildInsightsPayload(
     // Like violation stages, the Handled by stage is sent for every chart of the dashboard that offers it
     const requestedHandledByStages: InsightsHandledByStages = Object.fromEntries(
         spec.supportingCharts.flatMap((chart) => {
-            const stage = chart.hasHandledByStageControl ? handledByStages[chart.graphKey] : undefined;
+            const stage = chart.groupBy === CONST.SEARCH.GROUP_BY.HANDLED_BY ? handledByStages[chart.graphKey] : undefined;
             return stage ? [[chart.graphKey, stage]] : [];
         }),
     );

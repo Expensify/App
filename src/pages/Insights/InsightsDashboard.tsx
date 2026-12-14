@@ -376,7 +376,7 @@ function InsightsDashboardContent({
                     />
                 </InsightsChartWidget.Controls>
             )}
-            {!!chart.hasHandledByStageControl && handledByStageOptions.length > 1 && (
+            {chart.groupBy === CONST.SEARCH.GROUP_BY.HANDLED_BY && handledByStageOptions.length > 1 && (
                 <InsightsChartWidget.Controls>
                     <InsightsHandledByStageControl
                         stage={handledByStages[chart.graphKey] ?? CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE}

@@ -124,7 +124,7 @@ function getDashboardState(
     const hasLoadedChart = chartStates.some(({isLoaded}) => isLoaded);
     const hasChartWithRows = chartStates.some(({hasRows}) => hasRows);
     // The other violation or Handled by stage may still have data, so empty charts and their stage controls stay on screen to switch back
-    const hasStageControl = charts.some(({chart}) => chart.hasViolationStageControl || chart.hasHandledByStageControl);
+    const hasStageControl = charts.some(({chart}) => chart.hasViolationStageControl || chart.groupBy === CONST.SEARCH.GROUP_BY.HANDLED_BY);
 
     if (isOffline && !hasLoadedChart && dashboard?.hasResults !== false) {
         return INSIGHTS_DASHBOARD_STATE.OFFLINE;
