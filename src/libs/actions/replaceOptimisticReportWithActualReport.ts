@@ -197,11 +197,9 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
             // We still need getCurrentRoute() for params and screen name as getActiveRoute() only returns the path string.
             const activeRoute = Navigation.getActiveRoute();
             const currentRouteInfo = navigationRef.getCurrentRoute();
-            const currentRouteParams = currentRouteInfo?.params;
-            const backTo =
-                !!currentRouteParams && typeof currentRouteParams === 'object' && 'backTo' in currentRouteParams && typeof currentRouteParams.backTo === 'string'
-                    ? currentRouteParams.backTo
-                    : undefined;
+            // Not narrowed to a string: a repeated backTo query param arrives as an array, and dropping it would change whether the report below is replaced.
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the current route's params have no screen type here, and backTo comes from the URL
+            const backTo = (currentRouteInfo?.params as {backTo?: Route})?.backTo;
             const screenName = currentRouteInfo?.name;
 
             // Besides the central-pane report route (/r/:reportID), the optimistic report can also be focused

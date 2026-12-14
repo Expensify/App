@@ -378,8 +378,8 @@ function buildMinimalTransactionForFormula(
     merchant?: string,
 ): Record<string, MinimalTransaction> {
     return {
-        // Formula helpers (`getCreated`, `isPartialTransaction`, …) tolerate the undefined fields this type does not allow. Typing them optional
-        // changes the Record<string, Transaction> taken by buildOptimisticExpenseReport, buildOptimisticIOUReport and the Formula context, so it waits for a follow-up.
+        // Formula helpers (`getCreated`, `isPartialTransaction`, …) tolerate the undefined fields this type does not allow. Typing them optional changes the
+        // Record<string, Transaction> taken by buildOptimisticExpenseReport, computeOptimisticReportNameWithMetadata and FormulaContext.allTransactions, so it waits for a follow-up.
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the type omits that created, amount, currency and merchant can be undefined
         [transactionID]: {
             transactionID,
@@ -1673,7 +1673,7 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
             const preservedMerchant = merchant || optimisticTransaction.merchant;
             const {merchant: omittedMerchant, ...existingTransactionWithoutMerchant} = existingTransaction;
             // Explicitly set merchant from splitExpense to ensure it's not overwritten
-            optimisticTransaction = {...fastMerge(existingTransactionWithoutMerchant, optimisticTransaction, false), merchant: preservedMerchant};
+            optimisticTransaction = Object.assign(fastMerge(existingTransactionWithoutMerchant, optimisticTransaction, false), {merchant: preservedMerchant});
         } else {
             optimisticTransaction = fastMerge(existingTransaction, optimisticTransaction, false);
         }
