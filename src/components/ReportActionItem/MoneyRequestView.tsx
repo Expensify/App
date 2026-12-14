@@ -78,7 +78,7 @@ import {
     canCreateCategoryInSitu,
     canShowReimbursableToggleForPolicy,
     canSubmitPerDiemExpenseFromWorkspace,
-    findVendorByID,
+    getVendorDisplayNameOrID,
     getDistanceRateCustomUnitRate,
     getLengthOfTag,
     getPerDiemCustomUnit,
@@ -604,16 +604,8 @@ function MoneyRequestView({
     // back to the raw externalID so admins still see a stable identifier for what was assigned — the
     // red INACTIVE_VENDOR violation (from ViolationsUtils, scoped to the active integration) provides
     // the "Vendor no longer valid" indicator separately.
-    const matchedVendorName = findVendorByID(policy, transactionVendor?.externalID)?.name;
-    let transactionVendorName = '';
-    if (matchedVendorName) {
-        transactionVendorName = matchedVendorName;
-    } else if (transactionVendor?.name) {
-        transactionVendorName = transactionVendor.name;
-    } else if (transactionVendor?.externalID) {
-        transactionVendorName = transactionVendor.externalID;
-    }
-    const shouldShowVendor = hasVendorFeature(policy, isVendorMatchingBetaEnabled ?? false) && !(updatedTransaction?.reimbursable ?? !!transactionReimbursable) && !isInvoice;
+    const transactionVendorName = getVendorDisplayNameOrID(policy, transactionVendor);
+    const shouldShowVendor = hasVendorFeature(policy, isVendorMatchingBetaEnabled ?? false) && !isInvoice;
 
     const transactionTripID = transaction?.comment?.tripID;
     const [tripRoomReportID] = useOnyxWithoutSnapshots(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {
