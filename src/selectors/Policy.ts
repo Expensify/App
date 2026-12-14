@@ -719,13 +719,15 @@ function lastWorkspaceNumberSelector(policies: OnyxCollection<Policy>, email: st
         return undefined;
     }
 
-    const displayNameForWorkspace = getDisplayNameForWorkspace(email, userDisplayName, localeTranslate);
+    const displayNameForWorkspace = getDisplayNameForWorkspace(email, userDisplayName);
+    const isGroupWorkspaceName = displayNameForWorkspace === undefined;
     // find default named workspaces and increment the last number
-    const escapedName = escapeRegExp(displayNameForWorkspace);
+    const escapedName = escapeRegExp(displayNameForWorkspace ?? localeTranslate('workspace.new.myGroupWorkspace', {}));
 
-    const domain = emailParts.at(1) ?? '';
-    const isSMSDomain = `@${domain}` === CONST.SMS.DOMAIN;
-    const workspaceRegex = isSMSDomain ? new RegExp(`^${escapedName}\\s*(\\d+)?$`, 'i') : new RegExp(`^(?=.*${escapedName})(?:.*(?:${WORKSPACE_TRANSLATIONS})\\s*(\\d+)?)`, 'i');
+    // A valid name can contain U+2028 or U+2029, which `.` does not match, so [\s\S] lets the match continue past them
+    const workspaceRegex = isGroupWorkspaceName
+        ? new RegExp(`^${escapedName}\\s*(\\d+)?$`, 'i')
+        : new RegExp(`^(?=[\\s\\S]*${escapedName})(?:[\\s\\S]*(?:${WORKSPACE_TRANSLATIONS})\\s*(\\d+)?)`, 'i');
 
     const workspaceNumbers = Object.values(policies ?? {})
         .map((policy) => workspaceRegex.exec(policy?.name ?? ''))

@@ -28,25 +28,54 @@ type OptimisticCustomUnits = {
     outputCurrency: string;
 };
 
-function getDisplayNameForWorkspace(email: string, userDisplayName: string | undefined, localeTranslate: LocalizedTranslate) {
+const LAST_C0_CONTROL_CODE_POINT = 0x1f;
+const DELETE_CODE_POINT = 0x7f;
+const LAST_C1_CONTROL_CODE_POINT = 0x9f;
+const FIRST_SURROGATE_CODE_POINT = 0xd800;
+const LAST_SURROGATE_CODE_POINT = 0xdfff;
+
+/**
+ * Checks a generated name part the same way Auth checks policy names, which rejects C0 controls, DEL, C1 controls and malformed UTF-8.
+ * Iterating a string yields whole code points, so a value in the surrogate range is a surrogate without its pair, which has no UTF-8 form.
+ */
+function isValidWorkspaceNamePart(namePart: string): boolean {
+    for (const character of namePart) {
+        const codePoint = character.codePointAt(0) ?? 0;
+        const isC0Control = codePoint <= LAST_C0_CONTROL_CODE_POINT;
+        const isDeleteOrC1Control = codePoint >= DELETE_CODE_POINT && codePoint <= LAST_C1_CONTROL_CODE_POINT;
+        const isUnpairedSurrogate = codePoint >= FIRST_SURROGATE_CODE_POINT && codePoint <= LAST_SURROGATE_CODE_POINT;
+        if (isC0Control || isDeleteOrC1Control || isUnpairedSurrogate) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * Gets the name that a generated workspace name is built from.
+ *
+ * @returns undefined when the generated name should be the localized group workspace name instead. That is the case for SMS logins, and
+ * for a legacy display name or an email part that Auth rejects in a policy name, because Auth then rejects the whole create request.
+ */
+function getDisplayNameForWorkspace(email: string, userDisplayName: string | undefined): string | undefined {
     const emailParts = email.split('@');
     const domain = emailParts.at(1) ?? '';
     const isSMSDomain = `@${domain}` === CONST.SMS.DOMAIN;
     if (isSMSDomain) {
-        return localeTranslate('workspace.new.myGroupWorkspace', {});
+        return undefined;
     }
 
-    if (!PUBLIC_DOMAINS_SET.has(domain.toLowerCase())) {
-        return Str.UCFirst(domain.split('.').at(0) ?? '');
-    }
-
+    let displayNameForWorkspace: string;
     const displayName = userDisplayName?.trim();
-    if (displayName) {
-        return Str.UCFirst(displayName);
+    if (!PUBLIC_DOMAINS_SET.has(domain.toLowerCase())) {
+        displayNameForWorkspace = Str.UCFirst(domain.split('.').at(0) ?? '');
+    } else if (displayName) {
+        displayNameForWorkspace = Str.UCFirst(displayName);
+    } else {
+        displayNameForWorkspace = Str.UCFirst(emailParts.at(0) ?? '');
     }
 
-    const username = emailParts.at(0) ?? '';
-    return Str.UCFirst(username);
+    return isValidWorkspaceNamePart(displayNameForWorkspace) ? displayNameForWorkspace : undefined;
 }
 
 /**
@@ -57,16 +86,14 @@ function generateDefaultWorkspaceName(email: string, displayName: string | undef
     if (emailParts?.length !== 2) {
         return '';
     }
-    const domain = emailParts.at(1) ?? '';
-    const isSMSDomain = `@${domain}` === CONST.SMS.DOMAIN;
 
-    if (isSMSDomain) {
-        return localeTranslate('workspace.new.myGroupWorkspace', {workspaceNumber: lastWorkspaceNumber !== undefined ? lastWorkspaceNumber + 1 : undefined});
+    const workspaceNumber = lastWorkspaceNumber !== undefined ? lastWorkspaceNumber + 1 : undefined;
+    const displayNameForWorkspace = getDisplayNameForWorkspace(email, displayName);
+    if (displayNameForWorkspace === undefined) {
+        return localeTranslate('workspace.new.myGroupWorkspace', {workspaceNumber});
     }
 
-    const displayNameForWorkspace = getDisplayNameForWorkspace(email, displayName, localeTranslate);
-
-    return localeTranslate('workspace.new.workspaceName', displayNameForWorkspace, lastWorkspaceNumber !== undefined ? lastWorkspaceNumber + 1 : undefined);
+    return localeTranslate('workspace.new.workspaceName', displayNameForWorkspace, workspaceNumber);
 }
 
 /**

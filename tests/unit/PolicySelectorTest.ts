@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/naming-convention */
+import {generateDefaultWorkspaceName} from '@libs/actions/Policy/PolicyDraft';
 import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
 
 import CONST from '@src/CONST';
@@ -81,6 +82,46 @@ describe('lastWorkspaceNumberSelector', () => {
             [`${ONYXKEYS.COLLECTION.POLICY}2`]: createMock<Policy>({name: `${workspaceName.toUpperCase()} 4`}),
         };
         expect(lastWorkspaceNumberSelector(policies, email, displayName, translateLocal)).toBe(4);
+    });
+
+    it('should count group workspace names when a legacy display name has a control character', () => {
+        // Given a public domain user whose legacy display name has a C1 control that Auth rejects, so their default names use the group workspace name
+        const publicEmail = 'jdoe@gmail.com';
+        const legacyDisplayName = 'J\u0085Doe';
+        const groupWorkspaceName = translateLocal('workspace.new.myGroupWorkspace', {});
+        const policies = {
+            [`${ONYXKEYS.COLLECTION.POLICY}1`]: buildPolicy({name: groupWorkspaceName}),
+            [`${ONYXKEYS.COLLECTION.POLICY}2`]: createMock<Policy>({name: `${groupWorkspaceName} 2`}),
+            [`${ONYXKEYS.COLLECTION.POLICY}3`]: createMock<Policy>({name: `${legacyDisplayName}'s Workspace 7`}),
+        };
+
+        // When the last number and the next default name are computed from the same user details
+        const lastWorkspaceNumber = lastWorkspaceNumberSelector(policies, publicEmail, legacyDisplayName, translateLocal);
+        const nextWorkspaceName = generateDefaultWorkspaceName(publicEmail, legacyDisplayName, lastWorkspaceNumber, translateLocal);
+
+        // Then only the group workspace names are counted, so the next name continues that series instead of repeating one
+        expect(lastWorkspaceNumber).toBe(2);
+        expect(nextWorkspaceName).toBe(translateLocal('workspace.new.myGroupWorkspace', {workspaceNumber: 3}));
+    });
+
+    it.each([
+        ['line separator', '\u2028'],
+        ['paragraph separator', '\u2029'],
+    ])('should count default names that contain a Unicode %s', (_separatorName, separator) => {
+        // Given a valid display name with a Unicode line or paragraph separator, which Auth accepts and the name keeps
+        const publicEmail = 'jdoe@gmail.com';
+        const separatorDisplayName = `J${separator}Doe`;
+        const policies = {
+            [`${ONYXKEYS.COLLECTION.POLICY}1`]: createMock<Policy>({name: translateLocal('workspace.new.workspaceName', separatorDisplayName, 4)}),
+        };
+
+        // When the last number and the next default name are computed from the same user details
+        const lastWorkspaceNumber = lastWorkspaceNumberSelector(policies, publicEmail, separatorDisplayName, translateLocal);
+        const nextWorkspaceName = generateDefaultWorkspaceName(publicEmail, separatorDisplayName, lastWorkspaceNumber, translateLocal);
+
+        // Then the separator does not stop the match, so the next name gets a new number instead of repeating the existing name
+        expect(lastWorkspaceNumber).toBe(4);
+        expect(nextWorkspaceName).toBe(translateLocal('workspace.new.workspaceName', separatorDisplayName, 5));
     });
 });
 

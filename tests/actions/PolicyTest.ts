@@ -6088,6 +6088,52 @@ describe('actions/Policy', () => {
             expect(workspaceName).toBe(TestHelper.translateLocal('workspace.new.myGroupWorkspace', {}));
         });
 
+        it.each([
+            ['a C0 control', 'Esh\u0007Gupta'],
+            ['DEL', 'Esh\u007FGupta'],
+            ['a C1 control', 'Esh\u0085Gupta'],
+            ['an unpaired high surrogate', 'Esh\uD800Gupta'],
+            ['an unpaired low surrogate', 'Esh\uDC00Gupta'],
+        ])('should use the group workspace name when the legacy display name has %s', (_invalidPart, legacyDisplayName) => {
+            // Given a display name saved before Auth checked name characters, which Auth now rejects in a policy name
+
+            // When a default name is generated for a public domain user, both without and with an earlier default workspace
+            const workspaceName = Policy.generateDefaultWorkspaceName(TEST_EMAIL, legacyDisplayName, undefined, TestHelper.translateLocal);
+            const numberedWorkspaceName = Policy.generateDefaultWorkspaceName(TEST_EMAIL, legacyDisplayName, 1, TestHelper.translateLocal);
+
+            // Then the localized group workspace name is used instead of a cleaned copy of the display name, so Auth accepts the create request
+            expect(workspaceName).toBe(TestHelper.translateLocal('workspace.new.myGroupWorkspace', {}));
+            expect(numberedWorkspaceName).toBe(TestHelper.translateLocal('workspace.new.myGroupWorkspace', {workspaceNumber: 2}));
+        });
+
+        it.each([
+            ['a line separator', 'Esh\u2028Gupta'],
+            ['a paragraph separator', 'Esh\u2029Gupta'],
+            ['an emoji outside the Basic Multilingual Plane', 'Esh Gupta \u{1F389}'],
+            ['accented and CJK letters', 'Jos\u00E9 \u674E'],
+        ])('should keep a valid display name with %s unchanged', (_validPart, validDisplayName) => {
+            // Given a display name that Auth accepts, including a surrogate pair that must not count as an unpaired surrogate
+
+            // When a default name is generated for a public domain user
+            const workspaceName = Policy.generateDefaultWorkspaceName(TEST_EMAIL, validDisplayName, 1, TestHelper.translateLocal);
+
+            // Then the display name is used exactly as saved, because only names that Auth would reject fall back
+            expect(workspaceName).toBe(TestHelper.translateLocal('workspace.new.workspaceName', validDisplayName, 2));
+        });
+
+        it.each([
+            ['the username of a public domain email', 'esh\u0001@gmail.com'],
+            ['the domain of a private domain email', 'esh@example\u009F.com'],
+        ])('should use the group workspace name when %s has a control character', (_emailPart, email) => {
+            // Given no display name, so the default name would come from the email, and an email part that Auth rejects in a policy name
+
+            // When a default name is generated
+            const workspaceName = Policy.generateDefaultWorkspaceName(email, '', undefined, TestHelper.translateLocal);
+
+            // Then the localized group workspace name is used, because the email fallback is checked the same way as the display name
+            expect(workspaceName).toBe(TestHelper.translateLocal('workspace.new.myGroupWorkspace', {}));
+        });
+
         it('should generate a workspace name with an incremented number even if previous workspaces were created in english lang', async () => {
             await Onyx.set(ONYXKEYS.COLLECTION.POLICY, {});
             await IntlStore.load(CONST.LOCALES.ES);
