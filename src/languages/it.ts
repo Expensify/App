@@ -1385,6 +1385,11 @@ const translations: TranslationDeepObject<typeof en> = {
             farAbove: 'Molto sopra',
             farBelow: 'Molto sotto',
             average: 'la media',
+            flaggedExpenseCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+                one: (count: number) => `${formattedCount ?? count} spesa segnalata`,
+                other: (count: number) => `${formattedCount ?? count} spese segnalate`,
+            }),
+            violationRate: (percentage: string) => `tasso di violazione del ${percentage}`,
         },
         generatingAIInsights: 'Generazione di approfondimenti IA in corso...',
         generatingAIInsightsSubtitle: 'Non dovrebbe volerci più di un minuto',
@@ -1456,6 +1461,33 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             removeAnExclusion: "Rimuovi un'esclusione per vederli qui.",
             editExclusions: 'Modifica esclusioni',
+        },
+        handledBy: {
+            title: 'Chi sta facendo il lavoro',
+            stageLabel: 'Fase',
+            stage: {
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE]: 'Approva',
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT]: 'Invia',
+            },
+            sourceColumn: 'Origine',
+            averageTimeColumn: 'Tempo medio',
+            averageHoursColumn: 'Ore medie',
+            source: {
+                [CONST.INSIGHTS.HANDLED_BY_SOURCE.PEOPLE]: 'Membri',
+                [CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT]: 'Agente AI',
+                [CONST.INSIGHTS.HANDLED_BY_SOURCE.RULES]: 'Regole',
+            },
+            agentSetup: {
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE]: 'Configura un agente personalizzato per approvare i report in pochi minuti, non giorni.',
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT]: 'Configura un agente personalizzato per inviare i report non appena sono pronti.',
+            },
+            ruleSetup: {
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE]: 'Crea regole per ottimizzare automaticamente il tuo processo di approvazione.',
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT]: 'Crea regole per automatizzare e semplificare il tuo flusso di invio.',
+            },
+            setUp: 'Configura',
+            create: 'Crea',
+            lessThanHours: (formattedHours: string) => `<${formattedHours} ore`,
         },
     },
     allSettingsScreen: {
@@ -1730,6 +1762,10 @@ const translations: TranslationDeepObject<typeof en> = {
         movedTransactionToAnotherReport: 'ha spostato questa spesa in un altro report',
         movedTransactionFrom: (reportUrl: string, reportName: string) => `ha spostato questa spesa da <a href="${reportUrl}">${reportName}</a>`,
         movedTransactionFromAnotherReport: 'ha spostato questa nota spese da un altro report',
+        mergedReports: ({reportNames}: {reportNames: string}) => ({
+            one: `ha unito ${reportNames} a questo report`,
+            other: (count: number) => `ha unito ${count} report a questo report: ${reportNames}`,
+        }),
         unreportedTransaction: (reportUrl: string) => `ha spostato questa spesa nel tuo <a href="${reportUrl}">spazio personale</a>`,
         movedAction: (shouldHideMovedReportUrl: boolean, movedReportUrl: string, newParentReportUrl: string, toPolicyName: string) => {
             if (shouldHideMovedReportUrl) {
@@ -5644,6 +5680,11 @@ ${amount} per ${merchant} - ${date}`,
             hotelBlockCard:
                 'Sapevi che puoi prenotare e gestire viaggi di gruppo come questo direttamente in Expensify? Evita lo stress la prossima volta e prova il nostro strumento <a href="https://help.expensify.com/travel/hubs/event-management/">Eventi di viaggio</a>.',
         },
+        memberAccessDisabledModal: {
+            title: 'Viaggi è disattivato per te',
+            message: 'L’amministratore del tuo spazio di lavoro ha disattivato Expensify Travel per te. Contatta il tuo amministratore per ottenere l’accesso.',
+            adminMessage: 'Expensify Travel è disattivato per te in questo workspace. Puoi attivarlo in Membri > Accesso a Travel.',
+        },
         defaultWorkspaceTravelDisabled: {
             title: 'Non puoi ancora prenotare viaggi',
             message:
@@ -6670,6 +6711,13 @@ ${amount} per ${merchant} - ${date}`,
             noAccountsFound: 'Nessun account trovato',
             noAccountsFoundDescription: 'Aggiungi l’account in NetSuite e sincronizza nuovamente la connessione',
             noVendorsFoundDescription: 'Aggiungi fornitori in NetSuite e sincronizza di nuovo la connessione',
+            exportGuestReportsTo: 'Esporta i report del ruolo Ospite in',
+            matchEmail: 'Abbina email',
+            inactiveGuestEntity: 'Record inattivo',
+            inactiveGuestEmployeeDescription: 'Questo dipendente non è più attivo in NetSuite. Seleziona un altro dipendente o passa ad Abbina email.',
+            inactiveGuestVendorDescription: 'Questo fornitore non è più attivo in NetSuite. Seleziona un altro fornitore o passa ad Abbina email.',
+            noEmployeesFound: 'Nessun dipendente trovato',
+            noEmployeesFoundDescription: 'Aggiungi dipendenti in NetSuite e sincronizza di nuovo la connessione',
             noItemsFound: 'Nessuna voce di fattura trovata',
             noItemsFoundDescription: 'Aggiungi le voci della fattura in NetSuite e sincronizza di nuovo la connessione',
             noSubsidiariesFound: 'Nessuna consociata trovata',
@@ -7485,6 +7533,8 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
             csvColumnLimit: 'Limite',
             noCardFeedsAvailable: 'Nessun feed carta disponibile',
             noCardFeedsAvailableDescription: 'Non sono disponibili flussi di carte per questo spazio di lavoro.',
+            addCardFeed: 'Aggiungi flusso carta',
+            shareCardFeedPrompt: 'Conferma che vuoi condividere questo feed di carte e le transazioni con gli amministratori di questo spazio di lavoro.',
         },
         categories: {
             deleteCategories: 'Elimina categorie',
@@ -7572,6 +7622,9 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
                 title: 'Organizza',
                 subtitle: 'Raggruppa e analizza le spese, registra ogni imposta pagata.',
             },
+            configureSection: {
+                title: 'Configura',
+            },
             distanceRates: {
                 title: 'Tariffe chilometriche',
                 subtitle: 'Aggiungi, aggiorna e applica le tariffe.',
@@ -7614,6 +7667,7 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
                             'Invia le categorie, i tag e i campi di rendiconto di questo spazio di lavoro a Expensify Travel così che chi viaggia li compili al momento della prenotazione.',
                     },
                 },
+                members: {offDescription: 'Impossibile prenotare viaggi', onDescription: 'Può prenotare viaggi', travelAccess: 'Accesso ai viaggi'},
                 travelBilling: {
                     travelBookingSection: {
                         title: 'Prenotazione viaggi',
@@ -7843,6 +7897,9 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
                 title: 'Ora',
                 subtitle: 'Imposta una tariffa oraria fatturabile per il rilevamento del tempo.',
                 defaultHourlyRate: 'Tariffa oraria predefinita',
+            },
+            hr: {
+                subtitle: 'Collega gli strumenti HR e mantieni sincronizzate le approvazioni dei dipendenti.',
             },
             vendors: {
                 title: 'Fornitori',
@@ -8329,6 +8386,7 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                 willBeReadyToUse: 'Questa carta sarà pronta all’uso immediatamente.',
                 willBeReadyToShip: 'Questa carta sarà pronta per la spedizione immediatamente.',
                 cardholder: 'Titolare della carta',
+                cardholderContact: 'Contatto del titolare della carta',
                 cardType: 'Tipo di carta',
                 limit: 'Limite',
                 limitType: 'Tipo di limite',
@@ -9470,6 +9528,7 @@ Richiedi dettagli sulle spese come ricevute e descrizioni, imposta limiti e valo
         },
         payAndDowngrade: {
             title: 'Paga e declassa',
+            payAndCloseAccount: 'Paga e chiudi account',
             headline: 'Il tuo pagamento finale',
             description1: (formattedAmount: string) => `L’importo finale per questo abbonamento sarà di <strong>${formattedAmount}</strong>`,
             description2: (date: string) => `Vedi il tuo dettaglio qui sotto per il ${date}:`,
@@ -11481,6 +11540,8 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                 : `ha modificato il workflow di approvazione per ${member} per smettere di inoltrare i report oltre ${previousLimit}`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `ha modificato il flusso di approvazione per ${member} per inoltrare i report superiori a ${limit} (in precedenza ${previousLimit})`,
+        updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
+            canUseTravel ? `ha attivato la prenotazione viaggi per ${displayName}` : `ha disattivato la prenotazione viaggi per ${displayName}`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `ha modificato l'accordo di lavoro di ${displayName} in ${newArrangement} (in precedenza ${oldArrangement})`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>
@@ -11802,10 +11863,11 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                 [CONST.SEARCH.GROUP_BY.WEEK]: 'Settimana',
                 [CONST.SEARCH.GROUP_BY.YEAR]: 'Anno',
                 [CONST.SEARCH.GROUP_BY.QUARTER]: 'Trimestre',
-                [CONST.SEARCH.GROUP_BY.APPROVER]: 'Approvatore',
+                [CONST.SEARCH.GROUP_BY.APPROVER]: 'Approvazione',
                 [CONST.SEARCH.GROUP_BY.VIOLATION]: 'Violazione',
                 [CONST.SEARCH.GROUP_BY.PAID_BY]: 'Pagato da',
-                [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: 'Fase del flusso di lavoro',
+                [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: 'Fase del workflow',
+                [CONST.SEARCH.GROUP_BY.HANDLED_BY]: 'Gestito da',
             },
             feed: 'Feed',
             withdrawalType: {
@@ -11893,6 +11955,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             [CONST.SEARCH.GROUP_BY.VIOLATION]: 'Violazioni',
             [CONST.SEARCH.GROUP_BY.PAID_BY]: 'Pagatori',
             [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: 'Fasi del flusso di lavoro',
+            [CONST.SEARCH.GROUP_BY.HANDLED_BY]: 'Gestito da',
         },
         workflowStages: {
             [CONST.SEARCH.WORKFLOW_STAGES.CREATED_SUBMITTED]: 'Inviato',
@@ -11969,7 +12032,6 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             myReports: 'I miei report',
             expenses: 'Spese',
             myExpenses: 'Le mie spese',
-            allExpenses: 'Tutte le spese',
             submit: 'Bozze',
             approve: 'Richiede approvazione',
             pay: 'Pronto per pagare',

@@ -18,6 +18,9 @@ type TextWithTooltipProps = ForwardedFSClassProps &
 
         testID?: string;
 
+        /** Lets another element point at the text, for example to be described by it */
+        nativeID?: string;
+
         /** Whether this value should be directly selectable inside pressable rows */
         isSelectable?: boolean;
     };
