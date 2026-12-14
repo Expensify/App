@@ -29,7 +29,7 @@ Also follow the data: when the diff changes an Onyx key, a `*Utils` function or 
 
 Every new or changed `if`, ternary, early return, selector or feature flag is a variant to check with data that takes each branch: one item or many, report type (expense, IOU, invoice, chat, self DM, task, workspace room), state (draft, submitted, approved, paid, archived, deleted), amount (positive, negative, zero, foreign currency), role (admin, auditor, approver, member, guest, copilot, delegate), and workspace type and features (Collect vs Control, taxes, categories, tags, report fields, accounting integration).
 
-Add **narrow layout** wherever the code branches on `shouldUseNarrowLayout`, `isSmallScreenWidth` or `useResponsiveLayout`, or touches RHP, the bottom tab bar or modals. Then add the checks past deploy blockers taught us:
+Add **narrow layout** wherever the code branches on `shouldUseNarrowLayout`, `isSmallScreenWidth` or `useResponsiveLayout`, or touches RHP, the bottom tab bar or modals. Then add the checks past deploy blockers taught us, using a row only when the diff itself changes what its left column names:
 
 | The diff changes | Add checks for |
 | --- | --- |
@@ -39,7 +39,7 @@ Add **narrow layout** wherever the code branches on `shouldUseNarrowLayout`, `is
 | Writes or optimistic updates | Offline (go offline, do the action, come back online, check the result and any error), the same action from a second entry point, undo, reopening the item afterwards |
 | Deleting, moving or merging | Where the item ends up (self DM, another report), totals on both sides, the thread and LHN afterwards |
 | A role, permission or membership rule | Set the relationship up first, then change the role, then check everything the role controls (grep its consumers, for example `isPolicyAdmin`, `isPolicyGuest`, `CONST.POLICY.ROLE`) from the admin side and from the member's side, including rooms other than #admins and #announce |
-| Shared UI (`src/components/**`, styles, hooks) | The two or three busiest other screens that render it |
+| Shared UI (a component, style or hook that 2a found on other screens) | The two or three busiest other screens that render it |
 
 ## 2c. Look at history
 
@@ -60,28 +60,34 @@ If `<MERGED_AT>` is set, add `created:<YYYY-MM-DD` with its date to the search, 
 
 Rank paths by how likely they are to break and how much it would hurt, for example submitting, approving or paying a report, sending a message, or changing a member's role and then using the workspace. Base the number on what the change puts at risk, not on the diff's size: a one-line change to a shared helper can need many paths, a large change to one screen can need few.
 
-- Write at most 10 paths.
+- Write at most 5 paths. Most PRs need 1 to 3, and a style change to one component needs 1 or 2. Write more only when 2a shows the change reaching separate flows, for example through a shared helper, an Onyx key or an action.
 - If no path is left (for example the diff only changes tests, docs, CI, or logging and telemetry no user can see), write why in `<DIR>/paths.md` and stop.
-- Each path is one user flow, end to end, with the variants that matter for it. Don't list every combination: run it the way most users do (online, the most common entry point) and name the riskier variants in one line.
+- Each path is one user flow, end to end, with the variants that matter for it. Don't list every combination: run it the way most users do (online, the most common entry point) and name the riskier variants in its reason (2e).
 - Skip the main flow the diff is about, in its default state. The author's QA steps cover it; the value is in everything around it.
-- Every path must point at the code that puts it at risk (`file:line` in the PR's head). No pointer, no path.
+- Every path must point at the changed line that puts it at risk, or at a direct reader of it (`file:line` in the PR's head), and say how it could break. Being on the same screen isn't a reason. No pointer, no path.
 
-The "Not covered" list holds only entry points and variants from 2a and 2b that no path covers. Everything else goes in the run notes.
+The "Not covered" line in 2e holds only entry points and variants from 2a and 2b that no path covers. Everything else goes in the run notes.
 
-## 2e. Write each path in this format
+## 2e. Write the paths in this format
 
-If several paths share the same setup, write it once as a "Common setup" paragraph above path 1 and refer to it.
+Write the setup the paths share once, as a "Common setup" paragraph above path 1. A path's own **Setup** line holds only what differs from it. Each path has 3 to 6 steps and ends with one "Verify". If it applies to one platform or to narrow layout only, say so in its title.
 
 ```md
+**Common setup:** <accounts, roles, workspace type and settings, reports and their state>
+
 ### <n>. <Short title: what might break, where>
 
-**Why it's at risk:** <one or two sentences> (`src/path/File.tsx:123`)
-**Setup:** <accounts, roles, workspace type and settings, reports and their state>
-**Platform:** <All | Narrow layout | Native only | Web only>
+**Setup:** <only what differs from the common setup>
 
 1. <Action>
 2. <Action>
 3. Verify <expected result>
+
+## Why these paths
+
+- **<n>.** <one or two sentences on how the change can break it> (`src/path/File.tsx:123`). <Riskier variants worth trying, if any.>
+
+**Not covered:** <entry points and variants no path covers, one line each>
 ```
 
 Write setup a C+ reviewer can create in a few minutes on a build of this PR, with a fresh account. Spell out the expected result as what the user sees after the step, not only the part the diff changed: the rest of the screen, the URL, and wherever the data ends up (for example the report it moved to, the chat it came from, the LHN). "Works correctly" isn't checkable.
