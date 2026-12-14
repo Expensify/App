@@ -18,8 +18,12 @@ function useIsKeyboardOpenForOtherInput(): boolean {
         const showSubscription = KeyboardEvents.addListener('keyboardWillShow', (event) => {
             setIsKeyboardOpenForOtherInput(!isComposerTag(event.target));
         });
-        // The list keeps resizing until the keyboard is all the way down
-        const hideSubscription = KeyboardEvents.addListener('keyboardDidHide', () => {
+        // The list keeps resizing until the keyboard is all the way down. keyboardDidHide can also fire mid-gesture with
+        // the keyboard still partly on screen, and only the zero-height event means it is actually gone.
+        const hideSubscription = KeyboardEvents.addListener('keyboardDidHide', (event) => {
+            if (event.height !== 0) {
+                return;
+            }
             setIsKeyboardOpenForOtherInput(false);
         });
         return () => {
