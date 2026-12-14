@@ -170,7 +170,7 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
                 shouldRenderFooterAboveSubmit
                 footerContent={selectionError ? <FormHelpMessage message={selectionError} /> : undefined}
             >
-                <View style={styles.mb3}>
+                <View style={styles.mb5}>
                     <Text>{translate('iou.rejectReport.description')}</Text>
                 </View>
                 <View style={styles.mb6}>
