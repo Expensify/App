@@ -13,7 +13,7 @@ import CONST from '@src/CONST';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 import {GestureDetector, usePanGesture} from 'react-native-gesture-handler';
-import {useSharedValue, withTiming} from 'react-native-reanimated';
+import {Easing, useSharedValue, withTiming} from 'react-native-reanimated';
 import {scheduleOnRN} from 'react-native-worklets';
 
 import type {SuggestedItemKey} from './useSuggestedItems';
@@ -25,6 +25,9 @@ import useSuggestedItems from './useSuggestedItems';
 const SWIPE_ACTIVATION_OFFSET = 15;
 
 const SWIPE_THRESHOLD = 50;
+
+// Same curve as modals
+const SLIDE_EASING = Easing.bezier(0.76, 0.0, 0.24, 1.0);
 
 type SuggestedSectionProps = {
     /** Suggested only shows once Getting started is known to be hidden, so the two never show together */
@@ -76,7 +79,7 @@ function SuggestedSectionContent() {
         setIsSliding(true);
         setSelection({key: items.at(targetIndex)?.key, index: targetIndex});
         position.set(
-            withTiming(targetIndex, {duration: CONST.ANIMATED_TRANSITION}, (isFinished) => {
+            withTiming(targetIndex, {duration: CONST.ANIMATED_TRANSITION, easing: SLIDE_EASING}, (isFinished) => {
                 if (!isFinished) {
                     return;
                 }
