@@ -1,6 +1,7 @@
 import {appendTimeToFileName, getFileName, showGeneralErrorAlert} from '@libs/fileDownload/FileUtils';
 import {endShareSheet, startShareSheet} from '@libs/fileDownload/shareSheetState';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
+import getAPIAuthorizationHeader from '@libs/Network/getAPIAuthorizationHeader';
 
 import RNFetchBlob from 'react-native-blob-util';
 import Share from 'react-native-share';
@@ -36,7 +37,7 @@ const downloadAttachmentFile: DownloadAttachmentFile = (translate, url, fileName
     const localPath = `${RNFetchBlob.fs.dirs.CacheDir}/${attachmentName}`;
 
     return RNFetchBlob.config({fileCache: true, path: localPath})
-        .fetch('GET', url)
+        .fetch('GET', url, getAPIAuthorizationHeader(url))
         .then(() => openShareSheet(`file://${localPath}`, growlNonce))
         .then(() => {})
         .catch(() => {
