@@ -40,15 +40,27 @@ let mockAreAllMatchingItemsSelected = false;
 let mockSubmitRejectReason: ((values: {comment: string}) => void) | undefined;
 let mockEnabledWhenOffline: boolean | undefined;
 let mockFormTitle: string | undefined;
+let mockFormDescription: string | undefined;
 let mockSelectedTransactions: Record<string, Partial<SelectedTransactionInfo>> = {};
 let mockExcludedTransactions: Record<string, Partial<SelectedTransactionInfo>> = {};
 let mockSelectedReports: Array<Partial<SelectedReports>> = [];
 
 jest.mock('@pages/iou/RejectReasonFormView', () => {
-    function MockRejectReasonFormView({onSubmit, enabledWhenOffline, title}: {onSubmit: (values: {comment: string}) => void; enabledWhenOffline?: boolean; title?: string}) {
+    function MockRejectReasonFormView({
+        onSubmit,
+        enabledWhenOffline,
+        title,
+        description,
+    }: {
+        onSubmit: (values: {comment: string}) => void;
+        enabledWhenOffline?: boolean;
+        title?: string;
+        description?: string;
+    }) {
         mockSubmitRejectReason = onSubmit;
         mockEnabledWhenOffline = enabledWhenOffline;
         mockFormTitle = title;
+        mockFormDescription = description;
         return null;
     }
     return MockRejectReasonFormView;
@@ -74,10 +86,10 @@ jest.mock('@libs/actions/Search', () => ({
     rejectExpenseReportsOnSearch: jest.fn(),
     rejectMoneyRequestsOnSearch: jest.fn(),
 }));
-// Returns the key, so a test can tell which copy the page picked
+// Returns the key and the count, so a test can tell which copy the page picked and for how many items
 jest.mock('@hooks/useLocalize', () => ({
     __esModule: true,
-    default: () => ({translate: (key: string) => key}),
+    default: () => ({translate: (key: string, params?: {count?: number}) => (params?.count === undefined ? key : `${key}:${params.count}`)}),
 }));
 jest.mock('@libs/Navigation/Navigation', () => ({
     dismissToSuperWideRHP: jest.fn(),
@@ -102,6 +114,7 @@ describe('SearchRejectReasonPage', () => {
         mockSubmitRejectReason = undefined;
         mockEnabledWhenOffline = undefined;
         mockFormTitle = undefined;
+        mockFormDescription = undefined;
         mockCurrentQueryJSON = mockQueryJSON;
         mockSelectedTransactions = {tx1: {reportID: 'report1'}};
         mockExcludedTransactions = {tx2: {reportID: 'report1'}};
@@ -200,16 +213,18 @@ describe('SearchRejectReasonPage', () => {
         expect(mockClearSelectedTransactions).toHaveBeenCalled();
     });
 
-    it('titles the page for reports on the Reports view', async () => {
-        // Given the user is on the Reports view
+    it('titles the page for the selected reports on the Reports view', async () => {
+        // Given the user selected two reports on the Reports view
         mockCurrentQueryJSON = mockExpenseReportQueryJSON;
+        mockSelectedReports = [{reportID: 'report1'}, {reportID: 'report2'}];
 
         // When the reject reason page opens
         renderPage(false);
         await waitForBatchedUpdatesWithAct();
 
-        // Then the page asks for a reason to reject the report, not an expense
-        expect(mockFormTitle).toBe('iou.rejectReport.title');
+        // Then the page asks for a reason to reject reports, not an expense, and counts them so the copy reads "Reject reports"
+        expect(mockFormTitle).toBe('iou.rejectReport.title:2');
+        expect(mockFormDescription).toBe('iou.rejectReport.description:2');
     });
 
     it('keeps the expense title on the Expenses view', async () => {

@@ -2209,8 +2209,14 @@ const translations: TranslationDeepObject<typeof en> = {
             },
         },
         rejectReport: {
-            title: 'Bericht ablehnen',
-            description: 'Erläutern Sie, warum Sie diesen Bericht nicht genehmigen werden:',
+            title: () => ({
+                one: 'Bericht ablehnen',
+                other: 'Berichte ablehnen',
+            }),
+            description: () => ({
+                one: 'Erläutern Sie, warum Sie diesen Bericht nicht genehmigen werden:',
+                other: 'Erläutern Sie, warum Sie diese Berichte nicht genehmigen werden:',
+            }),
             rejectReason: 'Ablehnungsgrund',
             selectTarget: 'Wählen Sie das Mitglied aus, an das dieser Bericht zur Überprüfung zurückgewiesen werden soll:',
             lastApprover: 'Letzte*r Genehmigende*r',

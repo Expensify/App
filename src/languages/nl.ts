@@ -2198,8 +2198,14 @@ const translations: TranslationDeepObject<typeof en> = {
             },
         },
         rejectReport: {
-            title: 'Rapport afwijzen',
-            description: 'Leg uit waarom je dit rapport niet goedkeurt:',
+            title: () => ({
+                one: 'Rapport afwijzen',
+                other: 'Rapporten afwijzen',
+            }),
+            description: () => ({
+                one: 'Leg uit waarom je dit rapport niet goedkeurt:',
+                other: 'Leg uit waarom je deze rapporten niet goedkeurt:',
+            }),
             rejectReason: 'Reden van afwijzing',
             selectTarget: 'Kies het lid naar wie je dit rapport wilt afkeuren voor beoordeling:',
             lastApprover: 'Laatste fiatteur',

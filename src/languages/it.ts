@@ -2199,8 +2199,14 @@ const translations: TranslationDeepObject<typeof en> = {
             },
         },
         rejectReport: {
-            title: 'Rifiuta rapporto',
-            description: 'Spiega perché non approverai questo report:',
+            title: () => ({
+                one: 'Rifiuta rapporto',
+                other: 'Rifiuta rapporti',
+            }),
+            description: () => ({
+                one: 'Spiega perché non approverai questo report:',
+                other: 'Spiega perché non approverai questi report:',
+            }),
             rejectReason: 'Motivo del rifiuto',
             selectTarget: 'Scegli il membro a cui rimandare questo report per la revisione:',
             lastApprover: 'Ultimo approvatore',

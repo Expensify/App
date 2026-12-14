@@ -2178,8 +2178,14 @@ const translations: TranslationDeepObject<typeof en> = {
             },
         },
         rejectReport: {
-            title: 'レポートを却下',
-            description: 'このレポートを承認しない理由を説明してください:',
+            title: () => ({
+                one: 'レポートを却下',
+                other: 'レポートを却下',
+            }),
+            description: () => ({
+                one: 'このレポートを承認しない理由を説明してください:',
+                other: 'これらのレポートを承認しない理由を説明してください:',
+            }),
             rejectReason: '却理由',
             selectTarget: 'このレポートを差し戻して再確認してもらうメンバーを選択してください：',
             lastApprover: '最終承認者',

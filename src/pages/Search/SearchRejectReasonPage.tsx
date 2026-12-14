@@ -160,8 +160,8 @@ function SearchRejectReasonPage({route}: SearchRejectReasonPageProps) {
             }}
             validate={validate}
             enabledWhenOffline={!shouldQueueOnServer}
-            title={shouldRejectReports ? translate('iou.rejectReport.title') : undefined}
-            description={shouldRejectReports ? translate('iou.rejectReport.description') : undefined}
+            title={shouldRejectReports ? translate('iou.rejectReport.title', {count: selectedReports.length}) : undefined}
+            description={shouldRejectReports ? translate('iou.rejectReport.description', {count: selectedReports.length}) : undefined}
         />
     );
 }
