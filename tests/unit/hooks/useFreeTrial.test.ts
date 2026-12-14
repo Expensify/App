@@ -26,6 +26,7 @@ jest.mock('@hooks/useSubscriptionPlan', () => ({
 }));
 
 jest.mock('@libs/PolicyUtils', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/PolicyUtils'),
     getOwnedPaidPolicies: jest.fn(() => [{id: 'policyID'}]),
 }));
 
@@ -98,6 +99,19 @@ describe('useFreeTrial', () => {
 
             const {result} = renderHook(() => useFreeTrial());
 
+            expect(result.current.shouldShowFreeTrialSection).toBe(false);
+        });
+
+        it('should not show section when all the owned paid workspaces are archived', () => {
+            // Given a trial user with no billing card whose only owned paid workspace was archived
+            mockedIsUserOnFreeTrial.mockReturnValue(true);
+            mockedDoesUserHavePaymentCardAdded.mockReturnValue(false);
+            mockedGetOwnedPaidPolicies.mockReturnValue([createMock<ReturnType<typeof getOwnedPaidPolicies>[number]>({id: 'policyID', archivedDate: '2026-12-14 00:06:54'})]);
+
+            // When the hook renders
+            const {result} = renderHook(() => useFreeTrial());
+
+            // Then the free trial section is hidden, since there is no workspace left to pay for
             expect(result.current.shouldShowFreeTrialSection).toBe(false);
         });
     });

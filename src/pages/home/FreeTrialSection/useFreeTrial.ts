@@ -1,4 +1,4 @@
-import useHasOwnedPaidPolicy from '@hooks/useHasOwnedPaidPolicy';
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useHasTeam2025Pricing from '@hooks/useHasTeam2025Pricing';
 import useOnyx from '@hooks/useOnyx';
 import useSubscriptionPlan from '@hooks/useSubscriptionPlan';
@@ -8,6 +8,7 @@ import {calculateRemainingFreeTrialDays, doesUserHavePaymentCardAdded, getEarlyD
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import {createOwnedPaidPoliciesCountsSelector} from '@src/selectors/Policy';
 
 import {useEffect, useState} from 'react';
 
@@ -38,7 +39,9 @@ function useFreeTrial(): FreeTrialState {
     const [userBillingFundID] = useOnyx(ONYXKEYS.NVP_BILLING_FUND_ID);
     const hasTeam2025Pricing = useHasTeam2025Pricing();
     const subscriptionPlan = useSubscriptionPlan();
-    const hasOwnedPaidPolicy = useHasOwnedPaidPolicy();
+    const {accountID} = useCurrentUserPersonalDetails();
+    const [ownedPaidPoliciesCounts] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: createOwnedPaidPoliciesCountsSelector(accountID)});
+    const hasOwnedPaidPolicy = !!ownedPaidPoliciesCounts?.total;
 
     const onFreeTrial = isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial);
     const hasPaymentCard = doesUserHavePaymentCardAdded(userBillingFundID);

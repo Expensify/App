@@ -67,6 +67,7 @@ async function setUpTrialUser(accountID: number, trialAgeMs: number, onboarding:
     });
     await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
     await waitForBatchedUpdatesWithAct();
+    return policy.id;
 }
 
 describe('useTrialPaymentReminder', () => {
@@ -293,5 +294,24 @@ describe('useTrialPaymentReminder', () => {
 
         // Then no dismissal is saved, so the day 1 window stays open for the second session
         expect(setNameValuePair).not.toHaveBeenCalled();
+    });
+
+    it('stays hidden once the owner archives their only paid workspace', async () => {
+        // Given an existing trial user whose reminder shows for their paid workspace
+        const policyID = await setUpTrialUser(ACCOUNT_ID, 2 * DAY_MS + MINUTE_MS, {
+            hasCompletedGuidedSetupFlow: true,
+        });
+        const {result} = renderHook(() => useTrialPaymentReminder());
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current.isEligibleToShow).toBe(true);
+
+        // When they archive that workspace, which keeps it in Onyx with an archivedDate
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {archivedDate: '2026-12-14 00:06:54'});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the reminder no longer shows, since they have no workspace left to pay for
+        expect(result.current.isEligibleToShow).toBe(false);
     });
 });

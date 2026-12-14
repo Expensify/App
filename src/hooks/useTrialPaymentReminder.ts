@@ -3,7 +3,7 @@
  * to display, based on the user's free-trial dates, payment-card status, and prior dismissals.
  * It stays hidden during a new user's first session.
  */
-import {getOwnedPaidPolicies, isPendingDeletePolicy} from '@libs/PolicyUtils';
+import {getOwnedPaidPolicies, isArchivedOrPendingDeletePolicy} from '@libs/PolicyUtils';
 import {calculateRemainingTrialSeconds, calculateTrialDayNumber, doesUserHavePaymentCardAdded, isUserOnFreeTrial} from '@libs/SubscriptionUtils';
 
 import {setNameValuePair} from '@userActions/User';
@@ -217,7 +217,7 @@ function useTrialPaymentReminder() {
         isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial) &&
         !doesUserHavePaymentCardAdded(billingFundID) &&
         readinessState === READINESS_STATE.READY &&
-        getOwnedPaidPolicies(policies, currentUserAccountID).some((policy) => !isPendingDeletePolicy(policy)) &&
+        getOwnedPaidPolicies(policies, currentUserAccountID).some((policy) => !isArchivedOrPendingDeletePolicy(policy)) &&
         !!currentVariation;
 
     if (isEligibleToShow && dismissedTimestamp && currentVariation) {
