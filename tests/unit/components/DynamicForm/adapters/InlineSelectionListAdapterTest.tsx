@@ -5,11 +5,11 @@ import SelectionList from '@components/SelectionList';
 
 import CONST from '@src/CONST';
 
-import {useFocusEffect} from '@react-navigation/native';
+import * as NativeNavigation from '@react-navigation/native';
 import React from 'react';
 
 jest.mock('@react-navigation/native', () => ({
-    ...jest.requireActual<typeof import('@react-navigation/native')>('@react-navigation/native'),
+    ...jest.requireActual<typeof NativeNavigation>('@react-navigation/native'),
     useFocusEffect: jest.fn(),
 }));
 jest.mock('@components/SelectionList', () => jest.fn(() => null));
@@ -118,7 +118,7 @@ describe('InlineSelectionListAdapter', () => {
 
         // When the user advances and then returns to the same mounted step
         act(() => {
-            jest.mocked(useFocusEffect).mock.lastCall?.[0]();
+            jest.mocked(NativeNavigation.useFocusEffect).mock.lastCall?.[0]();
         });
 
         // Then the latest answer is visible above the keyboard
