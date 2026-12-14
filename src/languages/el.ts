@@ -1425,6 +1425,11 @@ const translations: TranslationDeepObject<typeof en> = {
             farAbove: 'Πολύ πάνω από',
             farBelow: 'Πολύ κάτω από',
             average: 'τον μέσο όρο',
+            flaggedExpenseCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+                one: (count: number) => `${formattedCount ?? count} επισημασμένη δαπάνη`,
+                other: (count: number) => `${formattedCount ?? count} επισημασμένες δαπάνες`,
+            }),
+            violationRate: (percentage: string) => `ποσοστό παραβάσεων ${percentage}`,
         },
         generatingAIInsights: 'Δημιουργία AI Insights...',
         generatingAIInsightsSubtitle: 'Αυτό δεν θα πάρει πάνω από ένα λεπτό',
@@ -1496,6 +1501,33 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             removeAnExclusion: 'Αφαιρέστε έναν αποκλεισμό για να τους δείτε εδώ.',
             editExclusions: 'Επεξεργασία εξαιρέσεων',
+        },
+        handledBy: {
+            title: 'Ποιος κάνει τη δουλειά',
+            stageLabel: 'Στάδιο',
+            stage: {
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE]: 'Έγκριση',
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT]: 'Υποβολή',
+            },
+            sourceColumn: 'Πηγή',
+            averageTimeColumn: 'Μέσος χρόνος',
+            averageHoursColumn: 'Μέσες ώρες',
+            source: {
+                [CONST.INSIGHTS.HANDLED_BY_SOURCE.PEOPLE]: 'Μέλη',
+                [CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT]: 'Πράκτορας ΤΝ',
+                [CONST.INSIGHTS.HANDLED_BY_SOURCE.RULES]: 'Κανόνες',
+            },
+            agentSetup: {
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE]: 'Ρυθμίστε έναν προσαρμοσμένο εκπρόσωπο για να εγκρίνει αναφορές σε λεπτά, όχι σε ημέρες.',
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT]: 'Ρυθμίστε έναν προσαρμοσμένο agent ώστε να υποβάλλει αναφορές μόλις είναι έτοιμες.',
+            },
+            ruleSetup: {
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE]: 'Δημιουργήστε κανόνες για να αυτοματοποιήσετε τη ροή έγκρισής σας.',
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT]: 'Δημιουργήστε κανόνες για να αυτοματοποιήσετε και να απλοποιήσετε τη ροή υποβολών σας.',
+            },
+            setUp: 'Ρύθμιση',
+            create: 'Δημιουργία',
+            lessThanHours: (formattedHours: string) => `<${formattedHours} ώρες`,
         },
     },
     allSettingsScreen: {
@@ -1775,6 +1807,10 @@ const translations: TranslationDeepObject<typeof en> = {
         movedTransactionToAnotherReport: 'μετέφερε αυτή τη δαπάνη σε άλλη αναφορά',
         movedTransactionFrom: (reportUrl: string, reportName: string) => `μετέφερε αυτή την δαπάνη από την αναφορά <a href="${reportUrl}">${reportName}</a>`,
         movedTransactionFromAnotherReport: 'μετακίνησε αυτήν τη δαπάνη από άλλη αναφορά',
+        mergedReports: ({reportNames}: {reportNames: string}) => ({
+            one: `συγχώνευσε ${reportNames} σε αυτήν την αναφορά`,
+            other: (count: number) => `συγχώνευσε ${count} αναφορές σε αυτήν την αναφορά: ${reportNames}`,
+        }),
         unreportedTransaction: (reportUrl: string) => `μετέφερε αυτήν την δαπάνη στον <a href="${reportUrl}">προσωπικό σας χώρο</a>`,
         movedAction: (shouldHideMovedReportUrl: boolean, movedReportUrl: string, newParentReportUrl: string, toPolicyName: string) => {
             if (shouldHideMovedReportUrl) {
@@ -5745,6 +5781,11 @@ ${amount} για ${merchant} - ${date}`,
             hotelBlockCard:
                 'Γνωρίζατε ότι μπορείτε να κλείνετε και να διαχειρίζεστε ομαδικά ταξίδια όπως αυτό απευθείας στο Expensify; Γλιτώστε ταλαιπωρία την επόμενη φορά και δοκιμάστε το εργαλείο μας <a href="https://help.expensify.com/travel/hubs/event-management/">Travel Events</a>.',
         },
+        memberAccessDisabledModal: {
+            title: 'Η δυνατότητα ταξιδιών είναι απενεργοποιημένη για εσάς',
+            message: 'Ο διαχειριστής του χώρου εργασίας σας έχει απενεργοποιήσει το Expensify Travel για εσάς. Επικοινωνήστε με τον διαχειριστή σας για να αποκτήσετε πρόσβαση.',
+            adminMessage: 'Το Expensify Travel είναι απενεργοποιημένο για εσάς σε αυτόν τον χώρο εργασίας. Μπορείτε να το ενεργοποιήσετε από Μέλη > Πρόσβαση στο ταξίδι.',
+        },
         defaultWorkspaceTravelDisabled: {
             title: 'Δεν μπορείτε ακόμη να κάνετε κράτηση ταξιδιού',
             message:
@@ -6803,6 +6844,13 @@ ${amount} για ${merchant} - ${date}`,
             noAccountsFound: 'Δεν βρέθηκαν λογαριασμοί',
             noAccountsFoundDescription: 'Παρακαλούμε προσθέστε τον λογαριασμό στο NetSuite και συγχρονίστε ξανά τη σύνδεση',
             noVendorsFoundDescription: 'Παρακαλούμε προσθέστε προμηθευτές στο NetSuite και συγχρονίστε ξανά τη σύνδεση',
+            exportGuestReportsTo: 'Εξαγωγή αναφορών ρόλου επισκέπτη σε',
+            matchEmail: 'Αντιστοίχιση email',
+            inactiveGuestEntity: 'Ανενεργή εγγραφή',
+            inactiveGuestEmployeeDescription: 'Αυτός ο υπάλληλος δεν είναι πλέον ενεργός στο NetSuite. Επιλέξτε άλλον υπάλληλο ή μεταβείτε στην Αντιστοίχιση email.',
+            inactiveGuestVendorDescription: 'Αυτός ο προμηθευτής δεν είναι πλέον ενεργός στο NetSuite. Επιλέξτε άλλον προμηθευτή ή μεταβείτε στην Αντιστοίχιση email.',
+            noEmployeesFound: 'Δεν βρέθηκαν υπάλληλοι',
+            noEmployeesFoundDescription: 'Παρακαλούμε προσθέστε υπαλλήλους στο NetSuite και συγχρονίστε ξανά τη σύνδεση',
             noItemsFound: 'Δεν βρέθηκαν στοιχεία τιμολογίου',
             noItemsFoundDescription: 'Παρακαλούμε προσθέστε στοιχεία τιμολογίου στο NetSuite και συγχρονίστε ξανά τη σύνδεση',
             noSubsidiariesFound: 'Δεν βρέθηκαν θυγατρικές',
@@ -7647,6 +7695,8 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             remaining: 'Υπόλοιπο',
             noCardFeedsAvailable: 'Δεν υπάρχουν διαθέσιμες ροές καρτών',
             noCardFeedsAvailableDescription: 'Δεν υπάρχουν διαθέσιμες ροές καρτών για αυτόν τον χώρο εργασίας.',
+            addCardFeed: 'Προσθήκη ροής κάρτας',
+            shareCardFeedPrompt: 'Επιβεβαιώστε ότι θέλετε να κοινοποιήσετε αυτήν τη ροή κάρτας και τις συναλλαγές στους διαχειριστές αυτού του χώρου εργασίας.',
         },
         categories: {
             deleteCategories: 'Διαγραφή κατηγοριών',
@@ -7734,6 +7784,9 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 title: 'Οργανώστε',
                 subtitle: 'Ομαδοποιήστε και αναλύστε τις δαπάνες, καταγράψτε κάθε φόρο που πληρώθηκε.',
             },
+            configureSection: {
+                title: 'Ρύθμιση',
+            },
             distanceRates: {
                 title: 'Τιμές χιλιομετρικής αποζημίωσης',
                 subtitle: 'Προσθέστε, ενημερώστε και εφαρμόστε τιμές.',
@@ -7777,6 +7830,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                             'Σπρώξτε τις κατηγορίες, τις ετικέτες και τα πεδία αναφοράς αυτού του χώρου εργασίας στο Expensify Travel, ώστε οι ταξιδιώτες να τα απαντούν κατά την ώρα της κράτησης.',
                     },
                 },
+                members: {offDescription: 'Δεν είναι δυνατή η κράτηση ταξιδιού', onDescription: 'Μπορεί να κλείνει ταξίδια', travelAccess: 'Πρόσβαση ταξιδιού'},
                 travelBilling: {
                     travelBookingSection: {
                         title: 'Κράτηση ταξιδιού',
@@ -8007,6 +8061,9 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 title: 'Ώρα',
                 subtitle: 'Ορίστε χρέωση ανά ώρα για χρονοπαρακολούθηση.',
                 defaultHourlyRate: 'Προεπιλεγμένη ωριαία χρέωση',
+            },
+            hr: {
+                subtitle: 'Συνδέστε εργαλεία HR και διατηρείτε τις εγκρίσεις εργαζομένων συγχρονισμένες.',
             },
             vendors: {
                 title: 'Προμηθευτές',
@@ -8501,6 +8558,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 willBeReadyToUse: 'Αυτή η κάρτα θα είναι έτοιμη για χρήση αμέσως.',
                 willBeReadyToShip: 'Αυτή η κάρτα θα είναι έτοιμη για αποστολή άμεσα.',
                 cardholder: 'Κάτοχος κάρτας',
+                cardholderContact: 'Στοιχεία επικοινωνίας κατόχου κάρτας',
                 cardType: 'Τύπος κάρτας',
                 limit: 'Όριο',
                 limitType: 'Τύπος ορίου',
@@ -9815,6 +9873,7 @@ ${reportName}`,
         },
         payAndDowngrade: {
             title: 'Πληρωμή & υποβιβασμός',
+            payAndCloseAccount: 'Πληρωμή & κλείσιμο λογαριασμού',
             headline: 'Η τελική σας πληρωμή',
             description1: (formattedAmount: string) => `Ο τελικός λογαριασμός σας για αυτήν τη συνδρομή θα είναι <strong>${formattedAmount}</strong>`,
             description2: (date: string) => `Δείτε την ανάλυσή σας παρακάτω για τις ${date}:`,
@@ -11713,6 +11772,8 @@ ${reportName}`,
                 : `άλλαξε τη ροή έγκρισης για τον/την ${member} ώστε να σταματήσει η προώθηση αναφορών πάνω από ${previousLimit}`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `άλλαξε τη ροή έγκρισης για τον/την ${member} ώστε να προωθεί αναφορές πάνω από ${limit} (προηγουμένως ${previousLimit})`,
+        updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
+            canUseTravel ? `ενεργοποίησε την κράτηση ταξιδιών για τον/την ${displayName}` : `απενεργοποίησε την κράτηση ταξιδιών για τον/την ${displayName}`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `άλλαξε τη ρύθμιση εργασίας του/της ${displayName} σε ${newArrangement} (προηγουμένως: ${oldArrangement})`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>
@@ -11828,7 +11889,6 @@ ${reportName}`,
             myReports: 'Οι αναφορές μου',
             expenses: 'Έξοδα',
             myExpenses: 'Τα έξοδά μου',
-            allExpenses: 'Όλα τα έξοδα',
             submit: 'Πρόχειρα',
             approve: 'Χρειάζεται έγκριση',
             pay: 'Έτοιμο για πληρωμή',
@@ -12081,6 +12141,7 @@ ${reportName}`,
                 [CONST.SEARCH.GROUP_BY.VIOLATION]: 'Παράβαση',
                 [CONST.SEARCH.GROUP_BY.PAID_BY]: 'Πληρώθηκε από',
                 [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: 'Στάδιο ροής εργασιών',
+                [CONST.SEARCH.GROUP_BY.HANDLED_BY]: 'Διεκπεραιώθηκε από',
             },
             feed: 'Ροή',
             withdrawalType: {
@@ -12167,11 +12228,12 @@ ${reportName}`,
             [CONST.SEARCH.GROUP_BY.MONTH]: 'Μήνες',
             [CONST.SEARCH.GROUP_BY.WEEK]: 'Εβδομάδες',
             [CONST.SEARCH.GROUP_BY.YEAR]: 'Έτη',
-            [CONST.SEARCH.GROUP_BY.QUARTER]: 'Τρίμηνα',
+            [CONST.SEARCH.GROUP_BY.QUARTER]: 'Τετράμηνα',
             [CONST.SEARCH.GROUP_BY.APPROVER]: 'Εγκρίνοντες',
-            [CONST.SEARCH.GROUP_BY.VIOLATION]: 'Παραβάσεις',
+            [CONST.SEARCH.GROUP_BY.VIOLATION]: 'Παραβιάσεις',
             [CONST.SEARCH.GROUP_BY.PAID_BY]: 'Πληρωτές',
-            [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: 'Στάδια ροής εργασιών',
+            [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: 'Στάδια ροής εργασίας',
+            [CONST.SEARCH.GROUP_BY.HANDLED_BY]: 'Διεκπεραιώθηκε από',
         },
         workflowStages: {
             [CONST.SEARCH.WORKFLOW_STAGES.CREATED_SUBMITTED]: 'Υποβλήθηκε',

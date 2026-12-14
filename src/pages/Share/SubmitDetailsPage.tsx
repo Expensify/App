@@ -197,7 +197,7 @@ function SubmitDetailsPage({
     const enteredCurrencyRef = useRef<string | undefined>(undefined);
 
     useEffect(() => {
-        if (transaction?.isAmountSet && transaction.currency) {
+        if ((transaction?.isAmountSet || transaction?.isCurrencySet) && transaction.currency) {
             enteredCurrencyRef.current = transaction.currency;
         }
 
@@ -228,6 +228,7 @@ function SubmitDetailsPage({
         hasOnlyPersonalPolicies,
         enteredDate,
         transaction?.isAmountSet,
+        transaction?.isCurrencySet,
         transaction?.currency,
     ]);
 
@@ -462,6 +463,8 @@ function SubmitDetailsPage({
                     delegateAccountID,
                     reportActionsList: undefined,
                     rules,
+                    // Only used for the optimistic manager of a new workspace expense report, and expenses tracked in the self DM never create one
+                    personalDetailsByLogins: undefined,
                 });
             } else {
                 const existingTransactionDraft = existingTransactionID ? transactionDrafts?.[existingTransactionID] : undefined;

@@ -4,6 +4,7 @@ import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeed
 import {showContextMenuForReport, useShowContextMenuActions, useShowContextMenuState} from '@components/ShowContextMenuContext';
 
 import useIsAttachmentDownloading from '@hooks/useIsAttachmentDownloading';
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -36,6 +37,8 @@ function BaseAnchorForAttachmentsOnly({style, source = '', displayName = '', onP
     const isDownloading = useIsAttachmentDownloading(source);
     const session = useSession();
     const {translate} = useLocalize();
+    // On the web, file names from a masked chat stay out of the label, which FullStory would record
+    const isFileNameMasked = useIsFSLabelMasked();
 
     const {isOffline} = useNetwork();
     const styles = useThemeStyles();
@@ -64,7 +67,7 @@ function BaseAnchorForAttachmentsOnly({style, source = '', displayName = '', onP
                 showContextMenuForReport(event, anchor, report?.reportID, action, checkIfContextMenuActive, originalReportID, isInSidePanel);
             }}
             shouldUseHapticsOnLongPress
-            accessibilityLabel={displayName}
+            accessibilityLabel={isFileNameMasked ? translate('common.attachment') : displayName}
             role={CONST.ROLE.BUTTON}
             sentryLabel={CONST.SENTRY_LABEL.BASE_ANCHOR_FOR_ATTACHMENTS_ONLY.DOWNLOAD_BUTTON}
         >
