@@ -372,8 +372,11 @@ describe('DatePicker typing', () => {
 
     it('holds back the submit that finishes a date, and lets the next one through', async () => {
         // Given a month typed as a single zero, which the field reads as no date at all until it settles the zero
-        // into the first month
-        const onInputChange = jest.fn();
+        // into the first month. The date the consumer holds is what a submit made on this press would store.
+        let heldDate = '2024-03-17';
+        const onInputChange = jest.fn((newDate: string) => {
+            heldDate = newDate;
+        });
         await renderDatePicker({value: '2024-03-17', onInputChange, minDate: new Date('1900-01-01'), maxDate: new Date('2100-12-31')});
         focusSegment(SEGMENT_LABELS.month);
         pressKeys(SEGMENT_LABELS.month, ['0']);
@@ -381,19 +384,23 @@ describe('DatePicker typing', () => {
         expect(onInputChange).not.toHaveBeenCalled();
 
         // When the form is submitted from the field
+        const heldDateBeforeFinishingPress = heldDate;
         const finishingPress = pressEnter(SEGMENT_LABELS.month);
         await waitForBatchedUpdatesWithAct();
 
         // Then the date is handed over, and the submit is held back, since it would have run against the date this
         // one replaced
+        expect(heldDateBeforeFinishingPress).toBe('2024-03-17');
         expect(onInputChange).toHaveBeenLastCalledWith('2024-01-17');
         expect(finishingPress.wasSubmitReached).toBe(false);
 
         // When the form is submitted again, now that the field has nothing left to finish
+        const heldDateBeforeSubmittingPress = heldDate;
         const submittingPress = pressEnter(SEGMENT_LABELS.month);
         await waitForBatchedUpdatesWithAct();
 
-        // Then the submit runs, against the date on screen
+        // Then the submit runs, against the date on screen rather than the one it replaced
+        expect(heldDateBeforeSubmittingPress).toBe('2024-01-17');
         expect(submittingPress.wasSubmitReached).toBe(true);
     });
 
