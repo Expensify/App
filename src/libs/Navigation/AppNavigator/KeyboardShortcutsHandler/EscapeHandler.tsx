@@ -1,4 +1,4 @@
-import {useWideRHPState} from '@components/WideRHPContextProvider';
+import {useWideRHPActions, useWideRHPState} from '@components/WideRHPContextProvider';
 
 import useOnyx from '@hooks/useOnyx';
 
@@ -47,13 +47,9 @@ function handleEscapeKeyInWorkspaceNavigator() {
 
 function EscapeHandler() {
     const [modal] = useOnyx(ONYXKEYS.MODAL);
-    const {
-        shouldRenderSecondaryOverlayForWideRHP,
-        shouldRenderSecondaryOverlayForRHPOnWideRHP,
-        shouldRenderSecondaryOverlayForRHPOnSuperWideRHP,
-        shouldRenderTertiaryOverlay,
-        wideRHPCountAboveNarrowRHP,
-    } = useWideRHPState();
+    const {shouldRenderSecondaryOverlayForWideRHP, shouldRenderSecondaryOverlayForRHPOnWideRHP, shouldRenderSecondaryOverlayForRHPOnSuperWideRHP, shouldRenderTertiaryOverlay} =
+        useWideRHPState();
+    const {getRHPScreenCountToClose} = useWideRHPActions();
 
     useEffect(() => {
         const shortcutConfig = CONST.KEYBOARD_SHORTCUTS.ESCAPE;
@@ -68,8 +64,9 @@ function EscapeHandler() {
                     return;
                 }
 
-                if (wideRHPCountAboveNarrowRHP > 0) {
-                    Navigation.closeRHPFlow(wideRHPCountAboveNarrowRHP);
+                const rhpScreenCountToClose = getRHPScreenCountToClose();
+                if (rhpScreenCountToClose > 0) {
+                    Navigation.closeRHPFlow(rhpScreenCountToClose);
                     return;
                 }
 
@@ -113,7 +110,7 @@ function EscapeHandler() {
     }, [
         modal?.disableDismissOnEscape,
         modal?.willAlertModalBecomeVisible,
-        wideRHPCountAboveNarrowRHP,
+        getRHPScreenCountToClose,
         shouldRenderSecondaryOverlayForRHPOnSuperWideRHP,
         shouldRenderSecondaryOverlayForRHPOnWideRHP,
         shouldRenderSecondaryOverlayForWideRHP,

@@ -2,7 +2,7 @@ import {DialogLabelProvider, useDialogLabelData} from '@components/DialogLabelCo
 import NoDropZone from '@components/DragAndDrop/NoDropZone';
 import FocusTrapExtraContainersContext from '@components/FocusTrap/FocusTrapExtraContainersContext';
 import RHPResizeHandle from '@components/RHPResizeHandle';
-import {expandedRHPProgress, thirdOverlayProgress, useWideRHPState} from '@components/WideRHPContextProvider';
+import {expandedRHPProgress, thirdOverlayProgress, useWideRHPActions, useWideRHPState} from '@components/WideRHPContextProvider';
 
 import useOnyx from '@hooks/useOnyx';
 import useResizableSingleRHP from '@hooks/useResizableSingleRHP';
@@ -197,9 +197,8 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
         shouldRenderSecondaryOverlayForRHPOnSuperWideRHP,
         isWideRHPFocused,
         isSuperWideRHPFocused,
-        wideRHPCountAboveNarrowRHP,
     } = useWideRHPState();
-    const isWideRHPOnNarrowRHP = wideRHPCountAboveNarrowRHP > 0;
+    const {getRHPScreenCountToClose} = useWideRHPActions();
     const {windowWidth} = useWindowDimensions();
     const modalStackScreenOptions = useModalStackScreenOptions();
     const styles = useThemeStyles();
@@ -298,8 +297,9 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
         // We need to block overlay press function in such case because it would go back from the currently active full screen.
         // Without this, the bug described in https://github.com/Expensify/App/issues/78440 would occur.
         if (currentState.routes.at(-1)?.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR) {
-            if (isWideRHPOnNarrowRHP) {
-                Navigation.closeRHPFlow(wideRHPCountAboveNarrowRHP);
+            const rhpScreenCountToClose = getRHPScreenCountToClose();
+            if (rhpScreenCountToClose > 0) {
+                Navigation.closeRHPFlow(rhpScreenCountToClose);
             } else {
                 navigation.goBack();
             }
@@ -311,8 +311,15 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
         }
     };
 
-    // Wide RHP screens on a narrow one go back to that narrow screen, which dismissToPreviousRHP would skip to reach the wide screen under it.
-    const dismissToScreenBelow = isWideRHPOnNarrowRHP ? () => Navigation.closeRHPFlow(wideRHPCountAboveNarrowRHP) : Navigation.dismissToPreviousRHP;
+    // Wide RHP screens go back to the nearest narrow or wider screen, which dismissToPreviousRHP would skip when it is narrow.
+    const dismissToScreenBelow = () => {
+        const rhpScreenCountToClose = getRHPScreenCountToClose();
+        if (rhpScreenCountToClose > 0) {
+            Navigation.closeRHPFlow(rhpScreenCountToClose);
+            return;
+        }
+        Navigation.dismissToPreviousRHP();
+    };
 
     // Pressing the dimmed gap around the focused card goes back one level when a card is stacked below, and closes the RHP when it is not.
     const floatingCardGapProgress = shouldRenderTertiaryOverlay ? thirdOverlayProgress : undefined;

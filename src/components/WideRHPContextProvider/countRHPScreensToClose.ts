@@ -5,10 +5,13 @@ import NAVIGATORS from '@src/NAVIGATORS';
 
 import type {NavigationState} from '@react-navigation/native';
 
-/** Counts the RHP screens covered by the focused wide or super wide one, down to the nearest narrow or wider RHP screen. */
-function getWideRHPCountAboveNarrowRHP(state: NavigationState | undefined, focusedRouteKey: string | undefined, widthRouteKeys: Set<string>, superWideRouteKeys: Set<string>): number {
+import {findFocusedRoute} from '@react-navigation/native';
+
+/** Counts the RHP screens to close, from the focused wide or super wide one down to the nearest narrow or wider RHP screen. */
+function countRHPScreensToClose(state: NavigationState | undefined, widthRouteKeys: Set<string>, superWideRouteKeys: Set<string>): number {
     // The RHP must be on top and its focused screen registered as wide or super wide.
     const rhpRoute = state?.routes.at(-1);
+    const focusedRouteKey = state ? findFocusedRoute(state)?.key : undefined;
     if (rhpRoute?.name !== NAVIGATORS.RIGHT_MODAL_NAVIGATOR || !rhpRoute.state || !focusedRouteKey || !widthRouteKeys.has(focusedRouteKey)) {
         return 0;
     }
@@ -31,4 +34,4 @@ function getWideRHPCountAboveNarrowRHP(state: NavigationState | undefined, focus
     return rhpScreens.length - 1 - screenToRevealIndex;
 }
 
-export default getWideRHPCountAboveNarrowRHP;
+export default countRHPScreensToClose;

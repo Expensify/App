@@ -9,13 +9,13 @@ const defaultWideRHPStateContextValue: WideRHPStateContextType = {
     shouldRenderTertiaryOverlay: false,
     isWideRHPFocused: false,
     isSuperWideRHPFocused: false,
-    wideRHPCountAboveNarrowRHP: 0,
 };
 
 const defaultWideRHPActionsContextValue: WideRHPActionsContextType = {
     setRHPWidth: () => {},
     removeRHPRouteKey: () => {},
     markReportRHPWidth: () => {},
+    getRHPScreenCountToClose: () => 0,
 };
 
 export {defaultWideRHPStateContextValue, defaultWideRHPActionsContextValue};

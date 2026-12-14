@@ -28,9 +28,6 @@ type WideRHPStateContextType = {
 
     // Whether the currently focused route is inside the super wide RHP set
     isSuperWideRHPFocused: boolean;
-
-    // Number of RHP screens covered by the focused wide or super wide one, so dismissing them reveals the nearest narrow or wider one
-    wideRHPCountAboveNarrowRHP: number;
 };
 
 type WideRHPActionsContextType = {
@@ -42,6 +39,9 @@ type WideRHPActionsContextType = {
 
     // Leaves a width for the screen this press opens. The latest mark wins.
     markReportRHPWidth: (reportID: string | undefined, width: RHPWidthHint) => void;
+
+    // Number of RHP screens to close to reveal the nearest narrow or wider one, read from the navigation state at call time
+    getRHPScreenCountToClose: () => number;
 };
 
 export type {RHPWidth, RHPWidthHint, WideRHPStateContextType, WideRHPActionsContextType};
