@@ -10109,6 +10109,80 @@ describe('ReportActionsUtils', () => {
     });
 
     describe('getWorkspaceCategoryUpdateMessage', () => {
+        describe.each(['originalMessage', 'message'] as const)('category renames using %s', (messageField) => {
+            function buildRenameAction(oldName: unknown, newName: unknown, categoryName?: unknown): ReportAction {
+                // Cast deliberately malformed historical payloads to exercise runtime validation.
+                const originalMessage = {oldName: oldName as string, newName: newName as string, categoryName: categoryName as string};
+                return createMock<ReportAction>({
+                    actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME,
+                    message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: 'Existing category rename message'}],
+                    [messageField]: {...originalMessage, text: 'Existing category rename message'},
+                });
+            }
+
+            it.each([
+                [6000, 'Marketing', '6000', 'Marketing'],
+                ['Advertising', 7000, 'Advertising', '7000'],
+                [0, 6000, '0', '6000'],
+                [6000, 0, '6000', '0'],
+                ['Food &amp; Drink', 'Meals &amp; Travel', 'Food & Drink', 'Meals & Travel'],
+                ['006000', '007000', '006000', '007000'],
+            ])('renders supported names %p and %p', (oldName, newName, expectedOldName, expectedNewName) => {
+                // Given a historical rename with numeric or encoded category names
+                const action = buildRenameAction(oldName, newName);
+
+                // When formatting the audit message
+                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+
+                // Then numeric names and HTML entities remain readable without losing leading zeroes in strings
+                expect(actual).toBe(`renamed the category "${expectedOldName}" to "${expectedNewName}"`);
+            });
+
+            it.each([{}, [], true, false, null, undefined, '', NaN, Infinity])('falls back for unsupported name %p', (name) => {
+                // Given an unsupported value in either rename field
+                const actions = [buildRenameAction(name, 'Marketing'), buildRenameAction('Advertising', name)];
+
+                // When formatting each audit message
+                const messages = actions.map((action) => ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action));
+
+                // Then the existing text is preserved instead of decoding malformed values
+                expect(messages).toEqual(['Existing category rename message', 'Existing category rename message']);
+            });
+
+            it('ignores an unrelated malformed categoryName on rename actions', () => {
+                // Given a rename with valid names but an unused malformed categoryName
+                const action = buildRenameAction('Advertising', 'Marketing', {});
+
+                // When formatting the audit message
+                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+
+                // Then the unused field does not prevent the rename from rendering
+                expect(actual).toBe('renamed the category "Advertising" to "Marketing"');
+            });
+        });
+
+        it.each([
+            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CATEGORY, 0, 'added the category "0"'],
+            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_CATEGORY, 6000, 'removed the category "6000"'],
+            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY, 6000, 'enabled the category "6000"'],
+            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CATEGORY, {}, 'Existing category message'],
+            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_CATEGORY, true, 'Existing category message'],
+            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY, [], 'Existing category message'],
+        ])('handles %s with categoryName %p', (actionName, categoryName, expected) => {
+            // Given a category action whose name would otherwise reach the eager decoder unchecked
+            const action = createMock<ReportAction>({
+                actionName,
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: 'Existing category message'}],
+                originalMessage: {categoryName: categoryName as string, updatedField: 'enabled', oldValue: false},
+            });
+
+            // When formatting the audit message
+            const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+
+            // Then numeric names are supported and malformed names preserve the existing text
+            expect(actual).toBe(expected);
+        });
+
         function buildUpdateCategoryAction(originalMessage: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY>['originalMessage']) {
             const action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY> = {
                 reportActionID: '1',

@@ -4241,6 +4241,19 @@ function getCategoryVisibilityUpdateMessage(
     return lines.join('\n');
 }
 
+function normalizeCategoryAuditName(value: unknown): string | undefined {
+    if (typeof value === 'string') {
+        return value || undefined;
+    }
+
+    // Historical category names can be numeric, but other malformed values should use the existing message text.
+    if (typeof value === 'number' && Number.isFinite(value)) {
+        return String(value);
+    }
+
+    return undefined;
+}
+
 function getWorkspaceCategoryUpdateMessage(
     translate: LocalizedTranslate,
     action: ReportAction,
@@ -4257,17 +4270,18 @@ function getWorkspaceCategoryUpdateMessage(
             : undefined;
     const {categoryName, oldValue, newName, oldName, updatedField, newValue, currency} = categoryOriginalMessage ?? {};
 
-    const decodedOptionName = getDecodedCategoryName(categoryName ?? '');
+    const normalizedCategoryName = normalizeCategoryAuditName(categoryName);
+    const decodedOptionName = normalizedCategoryName ? getDecodedCategoryName(normalizedCategoryName) : '';
 
-    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CATEGORY && categoryName) {
+    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CATEGORY && normalizedCategoryName) {
         return translate('workspaceActions.addCategory', decodedOptionName);
     }
 
-    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_CATEGORY && categoryName) {
+    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_CATEGORY && normalizedCategoryName) {
         return translate('workspaceActions.deleteCategory', decodedOptionName);
     }
 
-    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY && categoryName) {
+    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY && normalizedCategoryName) {
         if (updatedField === 'commentHint') {
             // Description hints are stored as HTML, so they have to be converted back to plain text to read correctly in a message
             const newHint = typeof newValue === 'string' && newValue ? Parser.htmlToText(newValue) : undefined;
@@ -4353,8 +4367,12 @@ function getWorkspaceCategoryUpdateMessage(
         }
     }
 
-    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME && oldName && newName) {
-        return translate('workspaceActions.setCategoryName', getDecodedCategoryName(oldName), getDecodedCategoryName(newName));
+    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME) {
+        const normalizedOldName = normalizeCategoryAuditName(oldName);
+        const normalizedNewName = normalizeCategoryAuditName(newName);
+        if (normalizedOldName && normalizedNewName) {
+            return translate('workspaceActions.setCategoryName', getDecodedCategoryName(normalizedOldName), getDecodedCategoryName(normalizedNewName));
+        }
     }
 
     if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_VISIBILITY)) {

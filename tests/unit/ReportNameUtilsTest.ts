@@ -1446,7 +1446,10 @@ describe('ReportNameUtils', () => {
                 'changed the "Advertising" category attendees to required (previously not required)',
             ],
             [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME, {oldName: 'Advertising', newName: 'Marketing'}, 'renamed the category "Advertising" to "Marketing"'],
+            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME, {oldName: 6000 as unknown as string, newName: 0 as unknown as string}, 'renamed the category "6000" to "0"'],
+            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME, {oldName: {} as string, newName: 'Marketing'}, ''],
         ])('%s parent action renders the same message as the system message in the chat', (actionName, originalMessage, expected) => {
+            // Given a thread whose parent is a category audit action, including historical malformed names
             const thread: Report = createWorkspaceThread(161);
             const parentAction = createMock<ReportAction>({
                 actionName,
@@ -1465,6 +1468,7 @@ describe('ReportNameUtils', () => {
                 },
             };
 
+            // When computing the thread title from its parent action
             const name = computeReportName(
                 thread,
                 emptyCollections.reports,
@@ -1475,6 +1479,7 @@ describe('ReportNameUtils', () => {
                 reportActionsCollection,
                 currentUserAccountID,
             );
+            // Then the title uses the same normalization or fallback as the audit message
             expect(name).toBe(expected);
         });
 
