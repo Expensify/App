@@ -32,9 +32,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 
-import type {TupleToUnion} from 'type-fest';
-
-import React, {useRef} from 'react';
+import React from 'react';
 
 type WorkspaceInvoiceVBASectionProps = {
     /** The policy ID currently being configured */
@@ -47,8 +45,6 @@ type WorkspaceInvoiceVBASectionProps = {
     showReadOnlyModal: () => void;
 };
 
-type CurrencyType = TupleToUnion<typeof CONST.DIRECT_REIMBURSEMENT_CURRENCIES>;
-
 // TODO: can be refactored to use ThreeDotsMenu component instead handling the popover and positioning
 function WorkspaceInvoiceVBASection({policyID, canWriteMoreFeatures, showReadOnlyModal}: WorkspaceInvoiceVBASectionProps) {
     const icons = useMemoizedLazyExpensifyIcons(['Star', 'Trashcan']);
@@ -60,7 +56,6 @@ function WorkspaceInvoiceVBASection({policyID, canWriteMoreFeatures, showReadOnl
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [personalPolicyID] = useOnyx(ONYXKEYS.PERSONAL_POLICY_ID);
     const {paymentMethod, setPaymentMethod, resetSelectedPaymentMethodData} = usePaymentMethodState();
-    const paymentMethodButtonRef = useRef<HTMLDivElement | null>(null);
     const {showConfirmModal} = useConfirmModal();
     // Determines whether or not the modal popup is mounted from the bottom of the screen instead of the side mount on Web screen
     const isPopoverBottomMount = shouldUseNarrowLayout;
@@ -77,7 +72,7 @@ function WorkspaceInvoiceVBASection({policyID, canWriteMoreFeatures, showReadOnl
     // The invoice default can change while a menu is open, so the menu and Make default check the current accounts, not the values captured when the menu opened.
     const selectedAvailableBankAccountID = getAvailableBankAccountID(paymentMethod.methodID);
     const shouldShowMakeDefaultButton = selectedAvailableBankAccountID !== undefined && selectedAvailableBankAccountID !== invoiceDefaultBankAccountID;
-    const isSupportedGlobalReimbursement = isCurrencySupportedForGlobalReimbursement((policy?.outputCurrency ?? '') as CurrencyType);
+    const isSupportedGlobalReimbursement = isCurrencySupportedForGlobalReimbursement(policy?.outputCurrency);
 
     const isNonUSDWorkspace = policy?.outputCurrency !== CONST.CURRENCY.USD;
     const achData = reimbursementAccount?.achData;
@@ -95,9 +90,7 @@ function WorkspaceInvoiceVBASection({policyID, canWriteMoreFeatures, showReadOnl
     /**
      * Display the delete/default menu, or the add payment method menu
      */
-    const paymentMethodPressed = ({event, accountData, accountType, methodID, icon, description}: PaymentMethodPressHandlerParams) => {
-        paymentMethodButtonRef.current = event?.currentTarget as HTMLDivElement;
-
+    const paymentMethodPressed = ({accountData, accountType, methodID, icon, description}: PaymentMethodPressHandlerParams) => {
         // The delete/default menu
         if (accountType) {
             let formattedSelectedPaymentMethod: FormattedSelectedPaymentMethod = {

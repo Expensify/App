@@ -335,6 +335,7 @@ function WorkspaceInviteMessageComponent({
                 if (approvalWorkflowDraft?.pendingInviteMembers) {
                     setApprovalWorkflowMembers(approvalWorkflowDraft.pendingInviteMembers);
                 }
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the nested backTo is a route string read from the backTo URL, and no check can prove it is a known route
                 Navigation.goBack(nestedBackTo as Routes);
             } else if (approvalWorkflow?.isFastEdit) {
                 const invitedEmails = new Set(Object.keys(invitedEmailsToAccountIDsDraft ?? {}));

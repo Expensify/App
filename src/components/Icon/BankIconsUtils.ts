@@ -72,4 +72,4 @@ function getBankNameKey(bankName: string): BankNameKey | '' {
 }
 
 export {getBankIconAsset, getBankNameKey};
-export type {BankName, BankIconParams};
+export type {BankIconParams};
