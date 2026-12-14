@@ -1,8 +1,8 @@
 diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.mm b/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.mm
-index 3c2acf0..3565fe5 100644
+index 99b92f1..f702b3a 100644
 --- a/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.mm
 +++ b/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.mm
-@@ -320,6 +320,13 @@ static void rns_pushViewController(__unsafe_unretained id self,
+@@ -439,6 +439,13 @@ - (void)performContainerUpdate
        self.tabBarItemSelectionHidden = NO;
        [self.tabBar layoutIfNeeded];
      }];

@@ -1,0 +1,17 @@
+diff --git a/node_modules/react-native-screens/ios/RNSScreen.mm b/node_modules/react-native-screens/ios/RNSScreen.mm
+index 384ce57..422c50a 100644
+--- a/node_modules/react-native-screens/ios/RNSScreen.mm
++++ b/node_modules/react-native-screens/ios/RNSScreen.mm
+@@ -1560,6 +1560,12 @@ - (void)finalizeUpdates:(RNComponentViewUpdateMask)updateMask
+ 
+ - (void)handleCommand:(const NSString *)commandName args:(const NSArray *)args
+ {
++  // FullStory sends its own `setBatchProperties` command to every view that carries FullStory attributes and
++  // intercepts it only on direct subclasses of RCTViewComponentView. This class is not one, so the command
++  // would arrive here and be reported as unsupported.
++  if ([commandName isEqualToString:@"setBatchProperties"]) {
++    return;
++  }
+   RCTRNSScreenHandleCommand(self, commandName, args);
+ }
+ 

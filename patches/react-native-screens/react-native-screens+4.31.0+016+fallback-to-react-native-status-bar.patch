@@ -1,14 +1,20 @@
 diff --git a/node_modules/react-native-screens/ios/RNSScreen.mm b/node_modules/react-native-screens/ios/RNSScreen.mm
+index 088fb68..384ce57 100644
 --- a/node_modules/react-native-screens/ios/RNSScreen.mm
 +++ b/node_modules/react-native-screens/ios/RNSScreen.mm
-@@ -11,3 +11,6 @@
+@@ -10,6 +10,9 @@
+ #import <React/RCTFabricComponentsPlugins.h>
  #import <React/RCTRootComponentView.h>
  #import <React/RCTScrollViewComponentView.h>
 +#if !TARGET_OS_TV
 +#import <React/RCTStatusBarAppearance.h>
 +#endif
  #import <React/RCTSurfaceTouchHandler.h>
-@@ -1272,4 +1275,9 @@
+ #import <react/renderer/components/rnscreens/EventEmitters.h>
+ #import <react/renderer/components/rnscreens/Props.h>
+@@ -1422,8 +1425,13 @@ - (void)updateProps:(react::Props::Shared const &)props oldProps:(react::Props::
+   }
+ 
    if (newScreenProps.statusBarStyle != oldScreenProps.statusBarStyle) {
 -    [self setStatusBarStyle:[RCTConvert
 -                                RNSStatusBarStyle:RCTNSStringFromStringNilIfEmpty(newScreenProps.statusBarStyle)]];
@@ -20,7 +26,10 @@ diff --git a/node_modules/react-native-screens/ios/RNSScreen.mm b/node_modules/r
 +                                  RNSStatusBarStyle:RCTNSStringFromStringNilIfEmpty(newScreenProps.statusBarStyle)]];
 +    }
    }
-@@ -1850,4 +1858,8 @@
+ 
+   if (newScreenProps.statusBarAnimation != oldScreenProps.statusBarAnimation) {
+@@ -2095,6 +2103,10 @@ - (UIViewController *)childViewControllerForStatusBarStyle
+ 
  - (UIStatusBarStyle)preferredStatusBarStyle
  {
 +  // UIKit can ask this screen for its style even when it has no status bar option.
@@ -29,3 +38,4 @@ diff --git a/node_modules/react-native-screens/ios/RNSScreen.mm b/node_modules/r
 +  }
    return [RNSScreenWindowTraits statusBarStyleForRNSStatusBarStyle:self.screenView.statusBarStyle];
  }
+ 

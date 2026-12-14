@@ -1,26 +1,26 @@
 diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.mm b/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.mm
-index aa64db3..5ff9656 100644
+index f702b3a..51750fe 100644
 --- a/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.mm
 +++ b/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.mm
-@@ -89,6 +89,9 @@ @implementation RNSTabBarController {
+@@ -126,6 +126,9 @@ @implementation RNSTabBarController {
    // Set when the selection is shown again together with a tab switch from JS, so it appears on the new tab.
    BOOL _isSelectionRevealDeferred;
  
 +  // Views over the items of the tabs native must not select, which take their taps before the tab bar sees them.
 +  NSMutableArray<UIControl *> *_Nonnull _preventedSelectionTouchViews;
 +
-   RNSTabsNavigationStateObserverRegistry *_observerRegistry;
- 
-   RNSParentContainerItemRegistry *_Nonnull _parentContainerRegistry;
-@@ -97,6 +100,7 @@ @implementation RNSTabBarController {
+   /// UITab path only. YES while this controller itself writes `tabs` / `selectedTab` /
+   /// `selectedViewController`. UIKit sends `didSelectTab:` synchronously from inside those writes -
+   /// this flag filters them out, so that only UIKit-driven (user) selections reach the delegate
+@@ -154,6 +157,7 @@ @implementation RNSTabBarController {
  - (instancetype)init
  {
    if (self = [super init]) {
 +    _preventedSelectionTouchViews = [NSMutableArray new];
      _tabScreenControllers = nil;
+     _installedScreenControllers = nil;
      _tabBarAppearanceCoordinator = [RNSTabBarAppearanceCoordinator new];
-     _tabsHostComponentView = nil;
-@@ -186,6 +190,127 @@ - (void)viewDidLayoutSubviews
+@@ -249,6 +253,129 @@ - (void)viewDidLayoutSubviews
    if (_tabBarItemSelectionHidden) {
      [self updateTabBarItemSelectionIn:self.view];
    }
@@ -33,7 +33,8 @@ index aa64db3..5ff9656 100644
 +- (void)updatePreventedSelectionTouchViews
 +{
 +  NSArray<UIView *> *tabButtons = @[];
-+  NSArray<UIViewController *> *viewControllers = self.viewControllers;
++  // Not `self.viewControllers`, which is empty where the tabs are given to UIKit as `UITab`s (iOS 26.1 and later).
++  NSArray<RNSTabsScreenViewController *> *viewControllers = [self installedScreenControllers];
 +  // Nothing is looked up or added for a tab bar with no such tab, which is every tab bar that does not ask for it.
 +  BOOL hasInterceptedTab = NO;
 +  for (UIViewController *viewController in viewControllers) {
@@ -68,7 +69,8 @@ index aa64db3..5ff9656 100644
 +  for (NSUInteger index = 0; index < tabButtons.count; index++) {
 +    UIViewController *viewController = viewControllers[index];
 +    // The selected tab keeps its taps: a repeated selection is not prevented.
-+    if (viewController == self.selectedViewController || ![self shouldInterceptPreventedSelectionTapOf:viewController]) {
++    if ([self isScreenControllerCurrentlySelected:viewController] ||
++        ![self shouldInterceptPreventedSelectionTapOf:viewController]) {
 +      continue;
 +    }
 +    UIControl *touchView = nil;
@@ -114,7 +116,7 @@ index aa64db3..5ff9656 100644
 +
 +- (void)didTapPreventedSelectionTouchView:(UIControl *)touchView
 +{
-+  NSArray<UIViewController *> *viewControllers = self.viewControllers;
++  NSArray<RNSTabsScreenViewController *> *viewControllers = [self installedScreenControllers];
 +  if (touchView.tag < 0 || static_cast<NSUInteger>(touchView.tag) >= viewControllers.count) {
 +    return;
 +  }
@@ -148,27 +150,27 @@ index aa64db3..5ff9656 100644
  }
  
  - (void)setTabBarItemSelectionHidden:(BOOL)tabBarItemSelectionHidden
-@@ -341,6 +466,7 @@ - (void)performContainerUpdate
-   [self updateTabBarAppearanceIfNeeded];
+@@ -456,6 +583,7 @@ - (void)performContainerUpdate
    [self updateTabBarA11yIfNeeded];
+   [self updateProminentIdentifierIfNeeded];
    [self updateOrientationIfNeeded];
 +  [self updatePreventedSelectionTouchViews];
  }
  
  /**
-@@ -524,6 +650,7 @@ - (void)tabBarController:(UITabBarController *)tabBarController
+@@ -647,6 +775,7 @@ - (void)tabBarController:(UITabBarController *)tabBarController
  
    [self userDidSelectViewController:viewController];
    _isHandlingExplicitSelectionUpdate = NO;
 +  [self updatePreventedSelectionTouchViews];
  }
  
- #pragma mark - UINavigationControllerDelegate
+ - (nullable id<UIViewControllerAnimatedTransitioning>)tabBarController:(UITabBarController *)tabBarController
 diff --git a/node_modules/react-native-screens/ios/tabs/screen/RNSTabsScreenComponentView.h b/node_modules/react-native-screens/ios/tabs/screen/RNSTabsScreenComponentView.h
-index ebd8f2f..f0d3df0 100644
+index a823f98..a830aac 100644
 --- a/node_modules/react-native-screens/ios/tabs/screen/RNSTabsScreenComponentView.h
 +++ b/node_modules/react-native-screens/ios/tabs/screen/RNSTabsScreenComponentView.h
-@@ -69,6 +69,11 @@ NS_ASSUME_NONNULL_BEGIN
+@@ -74,6 +74,11 @@ NS_ASSUME_NONNULL_BEGIN
  
  @property (nonatomic, readonly) BOOL preventNativeSelection;
  
@@ -181,10 +183,10 @@ index ebd8f2f..f0d3df0 100644
  
  @property (nonatomic, readonly, nullable) NSString *tabItemTestID;
 diff --git a/node_modules/react-native-screens/ios/tabs/screen/RNSTabsScreenComponentView.mm b/node_modules/react-native-screens/ios/tabs/screen/RNSTabsScreenComponentView.mm
-index b165717..ac2ba07 100644
+index e7a40b1..da48bad 100644
 --- a/node_modules/react-native-screens/ios/tabs/screen/RNSTabsScreenComponentView.mm
 +++ b/node_modules/react-native-screens/ios/tabs/screen/RNSTabsScreenComponentView.mm
-@@ -358,6 +358,10 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
+@@ -336,6 +336,10 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
      _preventNativeSelection = newComponentProps.preventNativeSelection;
    }
  
@@ -196,10 +198,10 @@ index b165717..ac2ba07 100644
        oldComponentProps.overrideScrollViewContentInsetAdjustmentBehavior) {
      _overrideScrollViewContentInsetAdjustmentBehavior =
 diff --git a/node_modules/react-native-screens/src/fabric/tabs/TabsScreenIOSNativeComponent.ts b/node_modules/react-native-screens/src/fabric/tabs/TabsScreenIOSNativeComponent.ts
-index 80a2fec..11afd19 100644
+index a564acc..465a95e 100644
 --- a/node_modules/react-native-screens/src/fabric/tabs/TabsScreenIOSNativeComponent.ts
 +++ b/node_modules/react-native-screens/src/fabric/tabs/TabsScreenIOSNativeComponent.ts
-@@ -120,6 +120,7 @@ export interface NativeProps extends ViewProps {
+@@ -128,6 +128,7 @@ export interface NativeProps extends ViewProps {
    // Control
    screenKey: string;
    preventNativeSelection?: CT.WithDefault<boolean, false>;
