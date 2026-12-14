@@ -453,7 +453,7 @@ describe('AutoGrowHeightInputContainer', () => {
         if (!nativeScrollViewElement || typeof nativeScrollViewElement === 'string') {
             throw new Error('Expected the container to render a native scroll view');
         }
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the test renderer types mounted instances as any; this is React Native's mocked scroll view, whose native node the container measures once the keyboard settles
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the test renderer types mounted instances as any, and this is React Native's mocked scroll view, whose native node the container measures once the keyboard settles
         const nativeScrollView = nativeScrollViewElement.instance as {getNativeScrollRef: jest.Mock};
         const mockNativeSlot = (height: number) => ({measure: (callback: MeasureOnSuccessCallback) => callback(0, 0, 300, height, 0, 0)});
         fireEvent(container, 'layout', {nativeEvent: {layout: {height: 800, width: 300}}});
@@ -529,7 +529,7 @@ describe('AutoGrowHeightInputContainer', () => {
         if (!nativeScrollViewElement || typeof nativeScrollViewElement === 'string') {
             throw new Error('Expected the container to render a native scroll view');
         }
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the test renderer types mounted instances as any; this is React Native's mocked scroll view, whose native node the container measures once the keyboard settles
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the test renderer types mounted instances as any, and this is React Native's mocked scroll view, whose native node the container measures once the keyboard settles
         const nativeScrollView = nativeScrollViewElement.instance as {getNativeScrollRef: jest.Mock};
         const mockNativeSlot = (height: number) => ({measure: (callback: MeasureOnSuccessCallback) => callback(0, 0, 300, height, 0, 0)});
         fireEvent(container, 'layout', {nativeEvent: {layout: {height: 800, width: 300}}});
@@ -769,7 +769,7 @@ describe('AutoGrowHeightInputContainer', () => {
         });
         await waitFor(() => expect(screen.getByTestId('coincident-keyboard-layout-height').props.accessibilityLabel).toBe('476'));
 
-        // No second reduced layout arrives; the exact keyboard layout must remain authoritative.
+        // No second reduced layout arrives, so the exact keyboard layout must remain authoritative.
         isKeyboardActive = true;
         keyboardActiveHeight = 300;
         rerender(renderInput());

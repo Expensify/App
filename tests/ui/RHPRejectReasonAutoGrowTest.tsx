@@ -65,6 +65,7 @@ jest.mock('@components/Form/InputWrapper', () => {
         },
     };
 });
+jest.mock('@components/Header/composed/HeaderWithBackButtonAndTitle', () => () => null);
 jest.mock('@components/HeaderWithBackButton', () => () => null);
 jest.mock('@components/ScreenWrapper', () => {
     const MockReact = jest.requireActual<typeof React>('react');
@@ -143,6 +144,8 @@ describe('RHP rejection reason inputs', () => {
     });
 
     it('gives hold reasons the available editor height while reserving the submit action', () => {
+        // Given the hold reason form, whose single reason input should fill the panel.
+        // When it renders inside the measuring container.
         render(
             <HoldReasonFormView
                 backTo=""
@@ -151,12 +154,15 @@ describe('RHP rejection reason inputs', () => {
             />,
         );
 
+        // Then the submit button stays at its own size and the input grows up to the measured height.
         expect(mockFormProvider.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({submitFlexEnabled: false}));
         expect(mockInputWrapper.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({autoGrowHeight: true}));
         expectMeasuredHeightPropagation();
     });
 
     it('passes the measured available height to the transaction rejection input', () => {
+        // Given the expense rejection form, whose single reason input should fill the panel.
+        // When it renders inside the measuring container.
         render(
             <RejectReasonFormView
                 onSubmit={jest.fn()}
@@ -164,22 +170,26 @@ describe('RHP rejection reason inputs', () => {
             />,
         );
 
+        // Then the submit button stays at its own size and the input grows up to the measured height.
         expect(mockFormProvider.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({submitFlexEnabled: false}));
         expect(mockInputWrapper.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({autoGrowHeight: true}));
         expectMeasuredHeightPropagation();
     });
 
     it('passes the measured available height to the report rejection input', () => {
+        // Given a report with no previous approver, so the reason input is the only field.
         mockReportData();
 
+        // When the report rejection page renders.
         render(<RejectExpenseReportPage {...getReportPageProps()} />);
 
+        // Then the submit button stays at its own size and the input grows up to the measured height.
         expect(mockFormProvider.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({submitFlexEnabled: false}));
         expect(mockInputWrapper.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({autoGrowHeight: true}));
         expectMeasuredHeightPropagation();
     });
 
-    it('keeps the optional previous-approver selector outside the measured report input', () => {
+    it('keeps the optional previous-approver selector selectable while the report input gets the measured height', () => {
         // Given a report forwarded by an approver distinct from its owner and the current user.
         mockReportData(true);
 

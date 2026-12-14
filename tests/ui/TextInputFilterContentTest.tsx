@@ -312,6 +312,8 @@ describe('TextInputFilterContent', () => {
     });
 
     it('passes the measured height to a populated Search RHP text input', () => {
+        // Given a Search filter page that already holds a value.
+        // When the fill-height content renders.
         render(
             <TextInputFilterContentFillHeight
                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_SAVE_BUTTON}
@@ -322,6 +324,7 @@ describe('TextInputFilterContent', () => {
             />,
         );
 
+        // Then the input grows up to the height the container measured.
         expect(mockTextInput.mock.calls.at(-1)?.[0]).toEqual(
             expect.objectContaining({
                 autoGrowHeight: true,
@@ -332,6 +335,8 @@ describe('TextInputFilterContent', () => {
     });
 
     it('uses a compact fallback without replacing the auto-growing input while it is empty', () => {
+        // Given a Search filter page with no value yet.
+        // When the fill-height content renders.
         render(
             <TextInputFilterContentFillHeight
                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_SAVE_BUTTON}
@@ -342,6 +347,7 @@ describe('TextInputFilterContent', () => {
             />,
         );
 
+        // Then the same auto-growing input starts at the compact height, so it is not replaced when the user types.
         expect(mockTextInput.mock.calls.at(-1)?.[0]).toEqual(
             expect.objectContaining({
                 autoGrowHeight: true,
@@ -352,6 +358,8 @@ describe('TextInputFilterContent', () => {
     });
 
     it('preserves negation controls in the fill-height Search RHP layout', () => {
+        // Given a negated merchant filter, which shows the negation controls.
+        // When the fill-height content renders.
         render(
             <TextInputFilterContentFillHeight
                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_SAVE_BUTTON}
@@ -362,12 +370,15 @@ describe('TextInputFilterContent', () => {
             />,
         );
 
+        // Then the negation controls keep their state and the input still grows.
         expect(mockNegatableFilter.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({isNegated: true, style: {flex: 1}}));
         expect(mockTextInput.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({autoGrowHeight: true, maxAutoGrowHeight: 420}));
     });
 
     it('preserves Enter-to-confirm for the multiline Search RHP input', () => {
+        // Given a multiline merchant filter, where Enter must still confirm instead of adding a line.
         const onChange = jest.fn<void, [string | undefined, boolean]>();
+        // When the fill-height content renders.
         render(
             <TextInputFilterContentFillHeight
                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_SAVE_BUTTON}
@@ -378,6 +389,7 @@ describe('TextInputFilterContent', () => {
             />,
         );
 
+        // Then Enter submits from the input and through the Enter shortcut.
         const textInputProps = mockTextInput.mock.calls.at(-1)?.[0];
         expect(textInputProps?.submitBehavior).toBe('submit');
         expect(typeof textInputProps?.onSubmitEditing).toBe('function');
@@ -385,18 +397,23 @@ describe('TextInputFilterContent', () => {
         // The Enter shortcut is registered too, so Enter still confirms when focus is outside the input. On web it skips Enter pressed in a textarea, so it never submits twice
         expect(mockKeyboardShortcut).toHaveBeenCalled();
 
+        // When the user changes the value and the negation, then presses Enter.
         act(() => {
             mockTextInput.mock.calls.at(-1)?.[0].onChangeText?.('Tea');
             mockNegatableFilter.mock.calls.at(-1)?.[0].onNegationChange?.(false);
         });
         mockTextInput.mock.calls.at(-1)?.[0].onSubmitEditing?.();
+
+        // Then the edited value is applied once.
         expect(onChange).toHaveBeenCalledTimes(1);
         expect(onChange).toHaveBeenCalledWith('Tea', false);
     });
 
     it('preserves built-in validation semantics in the fill-height path', () => {
+        // Given a keyword value that fails validation.
         mockValidationError = 'Invalid search term';
 
+        // When the fill-height content renders.
         const onChange = jest.fn<void, [string | undefined, boolean]>();
 
         render(
@@ -409,6 +426,7 @@ describe('TextInputFilterContent', () => {
             />,
         );
 
+        // Then the error shows under the input.
         expect(mockTextInput.mock.calls.at(-1)?.[0]).toEqual(
             expect.objectContaining({
                 errorText: 'Invalid search term',
@@ -417,13 +435,19 @@ describe('TextInputFilterContent', () => {
                 maxAutoGrowHeight: 420,
             }),
         );
+
+        // When the user presses Enter.
         mockTextInput.mock.calls.at(-1)?.[0].onSubmitEditing?.();
+
+        // Then the invalid value is not applied.
         expect(onChange).not.toHaveBeenCalled();
     });
 
     it('keeps the compact popup path single-line', () => {
+        // Given the compact popup content, which must keep its existing single-line layout.
         mockValidationError = 'Invalid search term';
 
+        // When it renders with a validation error.
         render(
             <TextInputFilterContent
                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_SAVE_BUTTON}
@@ -434,6 +458,7 @@ describe('TextInputFilterContent', () => {
             />,
         );
 
+        // Then the input does not grow, Enter does not submit from the input, and only the Confirm shortcut is registered.
         expect(mockTextInput.mock.calls.at(-1)?.[0]).toEqual(
             expect.objectContaining({
                 autoGrowHeight: undefined,
@@ -506,6 +531,7 @@ describe('TextInputFilterContent', () => {
         });
 
         it.each(['\n', '\r\n', '\r', '\u2028'])('keeps a pasted %j line break inside one merchant filter', (lineBreak) => {
+            // Given a negated merchant filter.
             const onChange = jest.fn<void, [string | undefined, boolean]>();
             const inputValue = `Acme${lineBreak}Office`;
             render(
@@ -518,10 +544,16 @@ describe('TextInputFilterContent', () => {
                 />,
             );
 
+            // When the user pastes a value with a line break.
             act(() => mockTextInput.mock.calls.at(-1)?.[0].onChangeText?.(inputValue));
+
+            // Then the field keeps the break while editing.
             expect(mockTextInput.mock.calls.at(-1)?.[0].value).toBe(inputValue);
+
+            // When the user presses Confirm.
             mockButton.mock.calls.at(-1)?.[0].onPress?.();
 
+            // Then the applied value and the query hold one line with a space.
             expect(onChange).toHaveBeenCalledWith('Acme Office', true);
             const savedValue = onChange.mock.calls.at(-1)?.[0] ?? '';
             const query = `merchant:${sanitizeSearchValue(savedValue)}`;
@@ -529,6 +561,7 @@ describe('TextInputFilterContent', () => {
         });
 
         it.each([undefined, '', 'Coffee'])('preserves %j when no normalization is needed', (value) => {
+            // Given a merchant value without line breaks.
             const onChange = jest.fn<void, [string | undefined, boolean]>();
             render(
                 <FilterContent
@@ -539,12 +572,17 @@ describe('TextInputFilterContent', () => {
                     onChange={onChange}
                 />,
             );
+
+            // When the user presses Confirm without editing.
             mockButton.mock.calls.at(-1)?.[0].onPress?.();
+
+            // Then the value is applied unchanged.
             expect(onChange).toHaveBeenCalledWith(value, false);
         });
     });
 
     it('validates and submits the normalized value at the merchant byte limit using Enter', () => {
+        // Given a merchant value whose line break would push it over the byte limit unless it becomes a space.
         const onChange = jest.fn<void, [string | undefined, boolean]>();
         const prefix = 'a'.repeat(CONST.MERCHANT_NAME_MAX_BYTES - 2);
         render(
@@ -557,13 +595,19 @@ describe('TextInputFilterContent', () => {
             />,
         );
 
+        // When the user enters it.
         act(() => mockTextInput.mock.calls.at(-1)?.[0].onChangeText?.(`${prefix}\r\nb`));
+
+        // Then it passes validation, and Enter applies it with a space.
         expect(mockTextInput.mock.calls.at(-1)?.[0].hasError).toBe(false);
         mockTextInput.mock.calls.at(-1)?.[0].onSubmitEditing?.();
         expect(onChange).toHaveBeenCalledWith(`${prefix} b`, false);
 
+        // When the user adds one more character.
         onChange.mockClear();
         act(() => mockTextInput.mock.calls.at(-1)?.[0].onChangeText?.(`${prefix}\r\nbc`));
+
+        // Then it fails validation, and Enter does not apply it.
         expect(mockTextInput.mock.calls.at(-1)?.[0].hasError).toBe(true);
         mockTextInput.mock.calls.at(-1)?.[0].onSubmitEditing?.();
         expect(onChange).not.toHaveBeenCalled();
