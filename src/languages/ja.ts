@@ -10621,6 +10621,7 @@ ${reportName}`,
             enableNewCategoriesDescription: '新しい Dynamics 365 Business Central アカウントは、カテゴリとして利用できるようになります。',
         },
         count: {
+            workspace: 'ワークスペース',
             importDescription: 'COUNT からインポートするコーディング設定を選択してください。',
             accountTypesDescription: '有効な COUNT 経費勘定は、カテゴリとしてインポートされます。',
             enableNewAccountsTitle: '新しくインポートされた口座を有効にする',

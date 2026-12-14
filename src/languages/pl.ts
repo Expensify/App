@@ -10853,6 +10853,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             enableNewCategoriesDescription: 'Nowe konta Dynamics 365 Business Central będą dostępne jako kategorie.',
         },
         count: {
+            workspace: 'Przestrzeń robocza',
             importDescription: 'Wybierz, które konfiguracje kodowania zaimportować z COUNT.',
             accountTypesDescription: 'Twoje aktywne konta wydatków COUNT zostaną zaimportowane jako kategorie.',
             enableNewAccountsTitle: 'Włącz nowo zaimportowane konta',

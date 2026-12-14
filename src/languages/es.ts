@@ -10740,6 +10740,7 @@ ${reportName}`,
             enableNewCategoriesDescription: 'Las nuevas cuentas de Dynamics 365 Business Central estarán disponibles como categorías.',
         },
         count: {
+            workspace: 'Espacio de trabajo',
             importDescription: 'Elige qué configuraciones de codificación quieres importar desde COUNT.',
             accountTypesDescription: 'Tus cuentas de gastos activas de COUNT se importarán como categorías.',
             enableNewAccountsTitle: 'Habilitar cuentas recién importadas',

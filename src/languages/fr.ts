@@ -10880,6 +10880,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             enableNewCategoriesDescription: 'Les nouveaux comptes Dynamics 365 Business Central seront disponibles en tant que catégories.',
         },
         count: {
+            workspace: 'Espace de travail',
             importDescription: 'Choisissez quelles configurations de codage importer depuis COUNT.',
             accountTypesDescription: 'Vos comptes de dépenses COUNT actifs seront importés en tant que catégories.',
             enableNewAccountsTitle: 'Activer les comptes nouvellement importés',

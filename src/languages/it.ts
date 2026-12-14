@@ -10785,6 +10785,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             enableNewCategoriesDescription: 'I nuovi account Dynamics 365 Business Central saranno disponibili come categorie.',
         },
         count: {
+            workspace: 'Spazio di lavoro',
             importDescription: 'Scegli quali configurazioni di codifica importare da COUNT.',
             accountTypesDescription: 'I tuoi conti spese COUNT attivi verranno importati come categorie.',
             enableNewAccountsTitle: 'Attiva i conti appena importati',

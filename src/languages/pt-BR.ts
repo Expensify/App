@@ -10781,6 +10781,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             enableNewCategoriesDescription: 'Novas contas do Dynamics 365 Business Central estarão disponíveis como categorias.',
         },
         count: {
+            workspace: 'Espaço de trabalho',
             importDescription: 'Escolha quais configurações de codificação importar do COUNT.',
             accountTypesDescription: 'Suas contas de despesa ativas do COUNT serão importadas como categorias.',
             enableNewAccountsTitle: 'Ativar novas contas importadas',

@@ -10856,6 +10856,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             enableNewCategoriesDescription: 'Neue Dynamics 365 Business Central-Konten werden als Kategorien verfügbar sein.',
         },
         count: {
+            workspace: 'Workspace',
             importDescription: 'Wählen Sie aus, welche Codierungskonfigurationen Sie aus COUNT importieren möchten.',
             accountTypesDescription: 'Ihre aktiven COUNT-Spesenkonten werden als Kategorien importiert.',
             enableNewAccountsTitle: 'Neu importierte Konten aktivieren',

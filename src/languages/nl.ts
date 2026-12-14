@@ -10767,6 +10767,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             enableNewCategoriesDescription: 'Nieuwe Dynamics 365 Business Central-accounts zijn beschikbaar als categorieën.',
         },
         count: {
+            workspace: 'Werkruimte',
             importDescription: 'Kies welke coderingsconfiguraties je wilt importeren uit COUNT.',
             accountTypesDescription: 'Je actieve COUNT-uitgavenrekeningen worden geïmporteerd als categorieën.',
             enableNewAccountsTitle: 'Nieuw geïmporteerde rekeningen inschakelen',

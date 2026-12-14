@@ -10346,6 +10346,7 @@ ${reportName}`,
             enableNewCategoriesDescription: '新的 Dynamics 365 Business Central 科目将可作为类别使用。',
         },
         count: {
+            workspace: '工作区',
             importDescription: '选择要从 COUNT 导入的编码配置。',
             accountTypesDescription: '您在 COUNT 中的有效费用账户将作为类别导入。',
             enableNewAccountsTitle: '启用新导入的账户',
