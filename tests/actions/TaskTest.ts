@@ -386,13 +386,19 @@ describe('actions/Task', () => {
             expect(Object.values(getFinishOnboardingTaskOnyxData(taskReport, parentReport, true, 2, false, undefined, undefined)).length).toBe(0);
         });
         it('forwards delegateAccountID when delegateAccountID is provided', () => {
+            // Given an onboarding task and no personal details for the copilot, so only the passed accountID can identify them
+            // When the copilot finishes the onboarding task
             const onyxData = getFinishOnboardingTaskOnyxData(taskReport, parentReport, false, 2, false, undefined, DELEGATE_ACCOUNT_ID);
+            // Then the optimistic TASK_COMPLETED action carries the copilot's accountID
             const reportActionsUpdate = getRequiredOnyxUpdate(onyxData, 'optimisticData', `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${taskReport.reportID}`);
             const completedAction = getRequiredReportAction(reportActionsUpdate, CONST.REPORT.ACTIONS.TYPE.TASK_COMPLETED);
             expect(completedAction.delegateAccountID).toBe(DELEGATE_ACCOUNT_ID);
         });
         it('does not set delegateAccountID when delegateAccountID is undefined', () => {
+            // Given an onboarding task and no copilot
+            // When the user finishes the onboarding task
             const onyxData = getFinishOnboardingTaskOnyxData(taskReport, parentReport, false, 2, false, undefined, undefined);
+            // Then the optimistic TASK_COMPLETED action has no copilot
             const reportActionsUpdate = getRequiredOnyxUpdate(onyxData, 'optimisticData', `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${taskReport.reportID}`);
             const completedAction = getRequiredReportAction(reportActionsUpdate, CONST.REPORT.ACTIONS.TYPE.TASK_COMPLETED);
             expect(completedAction.delegateAccountID).toBeUndefined();
@@ -1391,6 +1397,7 @@ describe('actions/Task', () => {
         });
 
         it('should include delegateAccountID in optimistic report action when delegateAccountID is provided', () => {
+            // Given an open task and no personal details for the copilot
             const reportID = 'task_report_complete_delegate_1';
             const taskReport = {
                 reportID,
@@ -1400,8 +1407,10 @@ describe('actions/Task', () => {
                 ownerAccountID: CURRENT_USER_ACCOUNT_ID,
             };
 
+            // When the copilot completes the task
             completeTask(taskReport, false, false, undefined, DELEGATE_ACCOUNT_ID);
 
+            // Then the optimistic TASK_COMPLETED action carries the copilot's accountID
             const calls = mockWrite.mock.calls;
             expect(calls).toHaveLength(1);
 
@@ -1413,6 +1422,7 @@ describe('actions/Task', () => {
         });
 
         it('should set delegateAccountID to undefined when delegateAccountID is undefined', () => {
+            // Given an open task and no copilot
             const reportID = 'task_report_complete_delegate_2';
             const taskReport = {
                 reportID,
@@ -1422,8 +1432,10 @@ describe('actions/Task', () => {
                 ownerAccountID: CURRENT_USER_ACCOUNT_ID,
             };
 
+            // When the owner completes the task
             completeTask(taskReport, false, false, undefined, undefined);
 
+            // Then the optimistic TASK_COMPLETED action has no copilot
             const calls = mockWrite.mock.calls;
             expect(calls).toHaveLength(1);
 
@@ -1513,6 +1525,7 @@ describe('actions/Task', () => {
         });
 
         it('should include delegateAccountID in optimistic report action when delegateAccountID is provided', () => {
+            // Given a task and no personal details for the copilot
             const reportID = 'task_report_edit_1';
             const taskReport = {
                 reportID,
@@ -1520,8 +1533,10 @@ describe('actions/Task', () => {
                 reportName: 'Original Task Title',
             };
 
+            // When the copilot edits the task title
             editTask(taskReport, {title: 'Updated Title'}, DELEGATE_ACCOUNT_ID);
 
+            // Then the optimistic TASK_EDITED action carries the copilot's accountID
             const calls = mockWrite.mock.calls;
             expect(calls).toHaveLength(1);
 
@@ -1533,6 +1548,7 @@ describe('actions/Task', () => {
         });
 
         it('should set delegateAccountID to undefined when delegateAccountID is undefined', () => {
+            // Given a task and no copilot
             const reportID = 'task_report_edit_2';
             const taskReport = {
                 reportID,
@@ -1540,8 +1556,10 @@ describe('actions/Task', () => {
                 reportName: 'Original Task Title',
             };
 
+            // When the owner edits the task title
             editTask(taskReport, {title: 'Updated Title'}, undefined);
 
+            // Then the optimistic TASK_EDITED action has no copilot
             const calls = mockWrite.mock.calls;
             expect(calls).toHaveLength(1);
 
@@ -1582,6 +1600,7 @@ describe('actions/Task', () => {
         });
 
         it('should include delegateAccountID in optimistic report action when delegateAccountID is provided', () => {
+            // Given a task and no personal details for the copilot
             const reportID = 'task_report_assignee_1';
             const taskReport = {
                 reportID,
@@ -1589,6 +1608,7 @@ describe('actions/Task', () => {
                 reportName: 'Task with assignee',
             };
 
+            // When the copilot changes the assignee
             editTaskAssignee({
                 report: taskReport,
                 parentReport: undefined,
@@ -1602,6 +1622,7 @@ describe('actions/Task', () => {
                 formatPhoneNumber,
             });
 
+            // Then the optimistic TASK_EDITED action carries the copilot's accountID
             const calls = mockWrite.mock.calls;
             expect(calls).toHaveLength(1);
 
@@ -1613,6 +1634,7 @@ describe('actions/Task', () => {
         });
 
         it('should set delegateAccountID to undefined when delegateAccountID is undefined', () => {
+            // Given a task and no copilot
             const reportID = 'task_report_assignee_2';
             const taskReport = {
                 reportID,
@@ -1620,6 +1642,7 @@ describe('actions/Task', () => {
                 reportName: 'Task with assignee',
             };
 
+            // When the owner changes the assignee
             editTaskAssignee({
                 report: taskReport,
                 parentReport: undefined,
@@ -1633,6 +1656,7 @@ describe('actions/Task', () => {
                 formatPhoneNumber,
             });
 
+            // Then the optimistic TASK_EDITED action has no copilot
             const calls = mockWrite.mock.calls;
             expect(calls).toHaveLength(1);
 
@@ -1886,6 +1910,7 @@ describe('actions/Task', () => {
         });
 
         it('should include delegateAccountID in optimistic report action when delegateAccountID is provided', async () => {
+            // Given an open task stored in Onyx and no personal details for the copilot
             const reportID = 'task_report_delete_delegate_1';
             const taskReport = {
                 reportID,
@@ -1901,8 +1926,10 @@ describe('actions/Task', () => {
             });
             await waitForBatchedUpdatesWithAct();
 
+            // When the copilot deletes the task
             deleteTask(taskReport, undefined, false, mockCurrentUserAccountID, false, undefined, undefined, DELEGATE_ACCOUNT_ID, undefined);
 
+            // Then the optimistic TASK_CANCELLED action carries the copilot's accountID
             const calls = mockWrite.mock.calls;
             expect(calls).toHaveLength(1);
 
@@ -1914,6 +1941,7 @@ describe('actions/Task', () => {
         });
 
         it('should set delegateAccountID to undefined when delegateAccountID is undefined', async () => {
+            // Given an open task stored in Onyx and no copilot
             const reportID = 'task_report_delete_delegate_2';
             const taskReport = {
                 reportID,
@@ -1929,8 +1957,10 @@ describe('actions/Task', () => {
             });
             await waitForBatchedUpdatesWithAct();
 
+            // When the owner deletes the task
             deleteTask(taskReport, undefined, false, mockCurrentUserAccountID, false, undefined, undefined, undefined, undefined);
 
+            // Then the optimistic TASK_CANCELLED action has no copilot
             const calls = mockWrite.mock.calls;
             expect(calls).toHaveLength(1);
 
