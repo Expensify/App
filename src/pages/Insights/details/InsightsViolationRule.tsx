@@ -9,9 +9,10 @@ import useOnyx from '@hooks/useOnyx';
 import useRequiredFieldsList from '@hooks/useRequiredFieldsList';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {hasAnyCategoryRules} from '@libs/CategoryUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
-import {isPolicyAdmin} from '@libs/PolicyUtils';
+import {arePolicyRulesEnabled, isPolicyAdmin} from '@libs/PolicyUtils';
 import {isArchivedOrPendingDeletePolicy} from '@libs/PolicyUtils/policyType';
 
 import {getEligiblePolicyIDs, getPoliciesInScope} from '@pages/Insights/dashboardSpecs';
@@ -41,13 +42,17 @@ function InsightsViolationRule({policyIDs, violation, style}: InsightsViolationR
     const {translate} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
     const {login} = useCurrentUserPersonalDetails();
-    const [rule] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
+    const [adminPolicyID] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: (policies) => {
             // A setting belongs to one workspace, so it can only be named when the dashboard reports on exactly one
             const eligiblePolicyIDs = getEligiblePolicyIDs(CONST.INSIGHTS.DASHBOARD.COMPLIANCE, getPoliciesInScope(policies, policyIDs), login);
             const policy = eligiblePolicyIDs.length === 1 ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${eligiblePolicyIDs.at(0)}`] : undefined;
-            return !isArchivedOrPendingDeletePolicy(policy) && isPolicyAdmin(policy) ? getInsightsViolationRule(violation, policy) : undefined;
+            return !isArchivedOrPendingDeletePolicy(policy) && isPolicyAdmin(policy) ? policy?.id : undefined;
         },
+    });
+    const [hasCategoryRules] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${adminPolicyID}`, {selector: hasAnyCategoryRules});
+    const [rule] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${adminPolicyID}`, {
+        selector: (policy) => (arePolicyRulesEnabled(policy, undefined, hasCategoryRules) ? getInsightsViolationRule(violation, policy) : undefined),
     });
     const requiredFieldsList = useRequiredFieldsList(rule?.setting === INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_FIELDS ? rule.policyID : undefined);
 
