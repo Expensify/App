@@ -20,6 +20,7 @@ import React, {useEffect} from 'react';
 import {View} from 'react-native';
 
 import InboxTabSelector from './InboxTabSelector';
+import InboxTabSwipeArea from './InboxTabSwipeArea';
 import SidebarLinksData from './SidebarLinksData';
 
 function BaseSidebarScreen() {
@@ -66,10 +67,12 @@ function BaseSidebarScreen() {
                         {shouldShowSkeleton ? (
                             <OptionsListSkeletonView shouldAnimate />
                         ) : (
-                            <SidebarLinksData
-                                insets={insets}
-                                listHeaderComponent={shouldRenderHeaderInList ? header : undefined}
-                            />
+                            <InboxTabSwipeArea>
+                                <SidebarLinksData
+                                    insets={insets}
+                                    listHeaderComponent={shouldRenderHeaderInList ? header : undefined}
+                                />
+                            </InboxTabSwipeArea>
                         )}
                     </View>
                     <DebugTabViewPlaceholder selectedTab={NAVIGATION_TABS.INBOX} />

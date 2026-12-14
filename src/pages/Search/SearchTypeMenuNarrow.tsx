@@ -6,6 +6,7 @@ import type {SearchQueryJSON} from '@components/Search/types';
 import TabSelectorBase from '@components/TabSelector/TabSelectorBase';
 import TabSelectorContextProvider from '@components/TabSelector/TabSelectorContext';
 import type {TabSelectorBaseItem} from '@components/TabSelector/types';
+import type {TabSwipeDirection} from '@components/TabSwipeArea/types';
 
 import useDeleteSavedSearch from '@hooks/useDeleteSavedSearch';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
@@ -47,15 +48,23 @@ import type {ComponentRef} from 'react';
 // static version still looks visually identical.
 import {useIsFocused, useNavigation} from '@react-navigation/native';
 import {deepEqual} from 'fast-equals';
-import React, {useRef, useState} from 'react';
+import React, {useImperativeHandle, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import useResolvedSavedSearchTitles from './hooks/useResolvedSavedSearchTitles';
 import useSavedSearchIcons from './hooks/useSavedSearchIcons';
 
+type SearchTabSwitcherHandle = {
+    hasAdjacentTab: (direction: TabSwipeDirection) => boolean;
+    switchToAdjacentTab: (direction: TabSwipeDirection) => void;
+};
+
 type SearchTypeMenuNarrowProps = {
     queryJSON?: SearchQueryJSON;
     onTabPress?: () => void;
+
+    /** Lets the page open the tab next to the active one, for the swipe over the results */
+    tabSwitcherRef?: React.RefObject<SearchTabSwitcherHandle | null>;
 };
 
 type SearchTypeMenuNarrowContentProps = {
@@ -96,7 +105,7 @@ function isHiddenSavedSearch(savedSearch: SaveSearchItem, isOffline: boolean) {
     return savedSearch.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && !isOffline;
 }
 
-function SearchTypeMenuNarrow({queryJSON, onTabPress}: SearchTypeMenuNarrowProps) {
+function SearchTypeMenuNarrow({queryJSON, onTabPress, tabSwitcherRef}: SearchTypeMenuNarrowProps) {
     const {isOffline} = useNetwork();
     const navigation = useNavigation();
     const {translate, localeCompare} = useLocalize();
@@ -228,6 +237,23 @@ function SearchTypeMenuNarrow({queryJSON, onTabPress}: SearchTypeMenuNarrowProps
         });
     };
 
+    const getAdjacentTab = (direction: TabSwipeDirection) => {
+        const tabs = stableMenu.tabItems.filter((tab) => !tab.isDisabled || tab.key === currentSearchKey);
+        const activeIndex = tabs.findIndex((tab) => tab.key === currentSearchKey);
+        return activeIndex === -1 ? undefined : tabs[activeIndex + direction];
+    };
+
+    useImperativeHandle(tabSwitcherRef, () => ({
+        hasAdjacentTab: (direction) => !!getAdjacentTab(direction),
+        switchToAdjacentTab: (direction) => {
+            const adjacentTab = getAdjacentTab(direction);
+            if (!adjacentTab) {
+                return;
+            }
+            handleTabPress(adjacentTab.key);
+        },
+    }));
+
     return (
         <SearchTypeMenuNarrowContent
             tabs={stableMenu.tabItems}
@@ -266,4 +292,4 @@ function SearchTypeMenuNarrow({queryJSON, onTabPress}: SearchTypeMenuNarrowProps
 
 export {SearchTypeMenuNarrowContent};
 export default SearchTypeMenuNarrow;
-export type {SearchTypeMenuNarrowProps};
+export type {SearchTabSwitcherHandle, SearchTypeMenuNarrowProps};
