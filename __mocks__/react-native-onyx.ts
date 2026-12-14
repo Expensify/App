@@ -17,18 +17,17 @@ type ReactNativeOnyxMock = {
 } & typeof Onyx;
 
 type ConnectionCallback<TKey extends OnyxKey> = NonNullable<ConnectOptions<TKey>['callback']>;
-type ConnectionCallbackParams<TKey extends OnyxKey> = Parameters<ConnectionCallback<TKey>>;
 
 const reactNativeOnyxMock: ReactNativeOnyxMock = {
     ...Onyx,
     connectWithoutView: <TKey extends OnyxKey>(mapping: ConnectOptions<TKey>) => {
-        const callback = (...params: ConnectionCallbackParams<TKey>) => {
+        const callback: ConnectionCallback<TKey> = (...params) => {
             if (connectCallbackDelay > 0) {
                 setTimeout(() => {
-                    (mapping.callback as (...args: ConnectionCallbackParams<TKey>) => void)?.(...params);
+                    mapping.callback?.(...params);
                 }, connectCallbackDelay);
             } else {
-                (mapping.callback as (...args: ConnectionCallbackParams<TKey>) => void)?.(...params);
+                mapping.callback?.(...params);
             }
         };
         return Onyx.connectWithoutView({

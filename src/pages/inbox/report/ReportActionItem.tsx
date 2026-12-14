@@ -1,4 +1,5 @@
 import * as ActionSheetAwareScrollView from '@components/ActionSheetAwareScrollView';
+import HiddenAccessibilityDescription from '@components/HiddenAccessibilityDescription';
 import Hoverable from '@components/Hoverable';
 import InlineSystemMessage from '@components/InlineSystemMessage';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
@@ -15,6 +16,7 @@ import UnreadActionIndicator from '@components/UnreadActionIndicator';
 import useConfirmModal from '@hooks/useConfirmModal';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -99,7 +101,7 @@ import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {displayNameOrDefaultSelector} from '@selectors/PersonalDetails';
 import {agentZeroProcessingAgentIDsSelector, isLinkedToBillSelector} from '@selectors/ReportNameValuePairs';
 import mapValues from 'lodash/mapValues';
-import React, {useContext, useEffect, useRef, useState} from 'react';
+import React, {useContext, useEffect, useId, useRef, useState} from 'react';
 import {Keyboard, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
@@ -257,6 +259,9 @@ function ReportActionItem({
     const shouldEditInComposer = useShouldEditInComposer();
     const theme = useTheme();
     const styles = useThemeStyles();
+    // The message label holds the whole message, so in a masked chat the message is named from its content instead
+    const isMessageMasked = useIsFSLabelMasked();
+    const senderSummaryID = useId();
     const isInSidePanel = useIsInSidePanel();
     const StyleUtils = useStyleUtils();
     const [isContextMenuActive, setIsContextMenuActive] = useReportActionItemState(() => isActiveReportAction(action.reportActionID));
@@ -376,6 +381,8 @@ function ReportActionItem({
     };
 
     const onClose = () => {
+        // Report action errors are typed `Errors | ErrorFields`, but getLatestErrorMessageField only accepts `Errors`. Typing it for nested error maps means reviewing its 14 call sites in 12 files, so it is a separate change.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
         const errors = linkedTransactionRouteError ?? getLatestErrorMessageField(action as OnyxDataWithErrors);
         const errorEntries = Object.entries(errors ?? {});
         const errorMessages = mapValues(Object.fromEntries(errorEntries), (error) => error);
@@ -480,7 +487,7 @@ function ReportActionItem({
                 callbacks: {
                     onShow: toggleContextMenuFromActiveReportAction,
                     onHide: toggleContextMenuFromActiveReportAction,
-                    setIsEmojiPickerActive: setIsEmojiPickerActive as () => void,
+                    setIsEmojiPickerActive,
                 },
                 disabledOptions: disabledActions,
                 isInSidePanel,
@@ -564,7 +571,10 @@ function ReportActionItem({
     const plainMessage = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.AGENT_PROMPT_UPDATED)
         ? getAgentPromptUpdatedMessage(translate, action)
         : getPaymentMessageWithExpectedDate(translate, dateFnsLocale, getReportActionText(action), paymentExpectedDate);
-    const accessibilityLabel = `${actorDisplayName ?? ''}, ${formattedTimestamp}, ${plainMessage}`;
+    const accessibilityLabel = isMessageMasked ? '' : `${actorDisplayName ?? ''}, ${formattedTimestamp}, ${plainMessage}`;
+    // A grouped message has no header with its sender and time, so its masked content doesn't name them. A label would replace the
+    // content the message is read from, so on the web they go in a description instead, from a hidden summary inside the masked chat
+    const shouldDescribeWithSenderSummary = isMessageMasked && displayAsGroup;
 
     return (
         <ShowContextMenuStateContext.Provider value={contextMenuStateValue}>
@@ -577,6 +587,12 @@ function ReportActionItem({
                             draftMessage={draftMessage}
                             shouldHideThreadDividerLine={shouldHideThreadDividerLine}
                             hasActionsAfterCreated={hasActionsAfterCreated}
+                        />
+                    )}
+                    {shouldDescribeWithSenderSummary && (
+                        <HiddenAccessibilityDescription
+                            description={`${actorDisplayName ?? ''}, ${formattedTimestamp}`}
+                            nativeID={senderSummaryID}
                         />
                     )}
                     <PressableWithSecondaryInteraction
@@ -598,6 +614,7 @@ function ReportActionItem({
                         preventDefaultContextMenu={!isContextMenuDisabled}
                         withoutFocusOnSecondaryInteraction
                         accessibilityLabel={accessibilityLabel}
+                        aria-describedby={shouldDescribeWithSenderSummary ? senderSummaryID : undefined}
                         accessibilityHint={translate('accessibilityHints.chatMessage')}
                         accessibilityRole={isSafari() && hasHoverSupport() ? undefined : CONST.ROLE.BUTTON}
                         shouldAllowTextSelection={hasHoverSupport()}
@@ -654,6 +671,8 @@ function ReportActionItem({
                                                     hasDraft ? undefined : (action.pendingAction ?? (action.isOptimisticAction ? CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD : undefined))
                                                 }
                                                 shouldHideOnDelete={!isDeletedParentAction}
+                                                // Report action errors are typed `Errors | ErrorFields`, but getLatestErrorMessageField only accepts `Errors`. Typing it for nested error maps means reviewing its 14 call sites in 12 files, so it is a separate change.
+                                                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
                                                 errors={(linkedTransactionRouteError ?? !isOnSearch) ? getLatestErrorMessageField({errors: visibleActionErrors} as OnyxDataWithErrors) : {}}
                                                 errorRowStyles={styles.ml10}
                                                 needsOffscreenAlphaCompositing={isMoneyRequestAction(action)}

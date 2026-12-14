@@ -57,8 +57,8 @@ type MoneyRequestReportTableHeaderRowProps = {
     /** Width bucket of the tax-amount column */
     taxAmountColumnSize: TableColumnSize;
 
-    /** True when the table scrolls horizontally, so the column headers must stay visible */
-    shouldScrollHorizontally: boolean;
+    /** True when the rows render as the table at medium width, so the column headers must stay visible */
+    shouldShowTableAtMediumWidth: boolean;
 
     /** Replaces each column's heading. See `SortableTableHeader`. */
     children?: React.ReactNode;
@@ -79,7 +79,7 @@ function MoneyRequestReportTableHeaderRow({
     postedColumnSize,
     amountColumnSize,
     taxAmountColumnSize,
-    shouldScrollHorizontally,
+    shouldShowTableAtMediumWidth,
     children,
 }: MoneyRequestReportTableHeaderRowProps) {
     const styles = useThemeStyles();
@@ -126,9 +126,9 @@ function MoneyRequestReportTableHeaderRow({
                         containerStyle={isDesktopTableLayout && styles.m0}
                         style={isDesktopTableLayout && styles.mr3}
                     />
-                    {isMediumScreenWidth && !shouldScrollHorizontally && <Text style={[styles.labelStrong]}>{translate('workspace.people.selectAll')}</Text>}
+                    {isMediumScreenWidth && !shouldShowTableAtMediumWidth && <Text style={[styles.labelStrong]}>{translate('workspace.people.selectAll')}</Text>}
                 </View>
-                {(!isMediumScreenWidth || shouldScrollHorizontally) && (
+                {(!isMediumScreenWidth || shouldShowTableAtMediumWidth) && (
                     <MoneyRequestReportTableHeader
                         shouldShowSorting
                         sortBy={sortBy}

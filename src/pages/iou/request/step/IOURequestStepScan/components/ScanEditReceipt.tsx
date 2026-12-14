@@ -19,6 +19,7 @@ import getFileSource from '@pages/iou/request/step/IOURequestStepScan/utils/getF
 import StepScreenDragAndDropWrapper from '@pages/iou/request/step/StepScreenDragAndDropWrapper';
 
 import {replaceReceipt, setMoneyRequestReceipt} from '@userActions/IOU/Receipt';
+import {setDraftReceiptCameraMode} from '@userActions/IOU/ReceiptPages';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -26,6 +27,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import ROUTES from '@src/ROUTES';
 import type {Report} from '@src/types/onyx';
+import type {ReceiptCameraMode} from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -48,8 +50,9 @@ type ScanEditReceiptProps = {
  */
 function ScanEditReceipt({report, transactionID, backTo, isEditing}: ScanEditReceiptProps) {
     const {translate} = useLocalize();
-    const {isBetaEnabledOrUnknown} = usePermissions();
+    const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
+    const isMultiPageReceiptsEnabled = isBetaEnabled(CONST.BETAS.MULTI_PAGE_RECEIPTS);
     const policy = usePolicy(report?.policyID);
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${report?.policyID}`);
     const [policyTagList] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy?.id}`);
@@ -80,7 +83,7 @@ function ScanEditReceipt({report, transactionID, backTo, isEditing}: ScanEditRec
         }
     };
 
-    const handleCapture = (file: FileObject, source: string) => {
+    const handleCapture = (file: FileObject, source: string, cameraMode?: ReceiptCameraMode) => {
         cancelSpan(CONST.TELEMETRY.SPAN_RECEIPT_PREPARE);
         if (isEditing) {
             setMoneyRequestReceipt(transactionID, source, file.name ?? '', false, file.type);
@@ -100,6 +103,10 @@ function ScanEditReceipt({report, transactionID, backTo, isEditing}: ScanEditRec
             });
         } else {
             setMoneyRequestReceipt(transactionID, source, file.name ?? '', true, file.type);
+            // Only receipts that can take more pages keep the camera mode, so without the beta they edit as plain receipts
+            if (cameraMode && isMultiPageReceiptsEnabled) {
+                setDraftReceiptCameraMode(transactionID, cameraMode);
+            }
         }
         navigateBack();
     };

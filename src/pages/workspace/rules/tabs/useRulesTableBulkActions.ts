@@ -12,10 +12,9 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyData from '@hooks/usePolicyData';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
-import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useWideConfirmModalStyle from '@hooks/useWideConfirmModalStyle';
 
 import {deleteExpensifyCardRule} from '@libs/actions/Card';
 import {openPolicyCategoriesPage} from '@libs/actions/Policy/Category';
@@ -26,8 +25,6 @@ import {getExpenseDefaultsTableData, isMerchantTypeRuleKey} from '@libs/Merchant
 import Navigation from '@libs/Navigation/Navigation';
 import {getPolicyRequireFieldRules, getRequireFieldRuleCategories} from '@libs/RequireFieldRuleUtils';
 import {deleteRequireFieldsRule, getRequireFieldsTableData} from '@libs/RequireFieldsRulesUtils';
-
-import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -60,8 +57,7 @@ function useRulesTableBulkActions({policyID, activeTab, selectedRuleKeysByTab, c
     const styles = useThemeStyles();
     const {isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
-    const StyleUtils = useStyleUtils();
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const wideConfirmModalStyle = useWideConfirmModalStyle();
     const {showConfirmModal} = useConfirmModal();
     const illustrations = useMemoizedLazyIllustrations(['ExpensifyCardProtectionIllustration']);
     const {isOffline} = useNetwork();
@@ -121,7 +117,7 @@ function useRulesTableBulkActions({policyID, activeTab, selectedRuleKeysByTab, c
             promptStyles: [styles.mb1],
             shouldShowCancelButton: false,
             confirmText: translate('common.buttonConfirm'),
-            innerContainerStyle: shouldUseNarrowLayout ? undefined : StyleUtils.getWidthStyle(variables.wideConfirmModalWidth),
+            innerContainerStyle: wideConfirmModalStyle,
         });
     };
 
