@@ -168,7 +168,7 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import {loginSelector} from '@src/selectors/PersonalDetails';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {TransactionPendingFieldsKey} from '@src/types/onyx/Transaction';
-import {isEmptyObject, isEmptyValueObject} from '@src/types/utils/EmptyObject';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -647,7 +647,8 @@ function MoneyRequestView({
     const isMarkAsCash =
         parentReport && currentUserEmailParam ? isMarkAsCashActionForTransaction(currentUserEmailParam, currentUserAccountIDParam, parentReport, transactionViolations, policy) : false;
     // Opening details leaves the list row's opacity behind, so a transaction-wide update needs a local owner.
-    const hasTransactionPendingOpacity = shouldApplyPendingOpacity(isOffline, pendingAction, !isEmptyValueObject(transaction?.errors ?? {}));
+    // This View does not render transaction errors, which may belong to an earlier failed attempt.
+    const hasTransactionPendingOpacity = shouldApplyPendingOpacity(isOffline, pendingAction, false);
     const hasPendingOpacity = hasParentPendingAction || hasTransactionPendingOpacity;
     // Field feedback must defer only when a surrounding layer actually dims the expense.
     const getPendingFieldAction = (fieldPath: TransactionPendingFieldsKey) => (hasPendingOpacity ? undefined : transaction?.pendingFields?.[fieldPath]);

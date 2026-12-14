@@ -256,8 +256,11 @@ describe('MoneyRequestView edit fields', () => {
         {parent: 'none', isOffline: true, hasErrors: false, expectedExpenseLayers: 1, expectedFieldLayers: 1},
         {parent: 'pending', isOffline: true, hasErrors: false, expectedExpenseLayers: 1, expectedFieldLayers: 1},
         {parent: 'errored', isOffline: true, hasErrors: false, expectedExpenseLayers: 1, expectedFieldLayers: 1},
-        {parent: 'none', isOffline: true, hasErrors: true, expectedExpenseLayers: 0, expectedFieldLayers: 1},
+        {parent: 'none', isOffline: true, hasErrors: true, expectedExpenseLayers: 1, expectedFieldLayers: 1},
+        {parent: 'pending', isOffline: true, hasErrors: true, expectedExpenseLayers: 1, expectedFieldLayers: 1},
+        {parent: 'errored', isOffline: true, hasErrors: true, expectedExpenseLayers: 1, expectedFieldLayers: 1},
         {parent: 'none', isOffline: false, hasErrors: false, expectedExpenseLayers: 0, expectedFieldLayers: 0},
+        {parent: 'none', isOffline: false, hasErrors: true, expectedExpenseLayers: 0, expectedFieldLayers: 0},
     ])('handles a transaction UPDATE with parent=$parent offline=$isOffline errors=$hasErrors', async ({parent, isOffline, hasErrors, expectedExpenseLayers, expectedFieldLayers}) => {
         // Given details opened without inheriting the list row's pending opacity
         const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
@@ -265,7 +268,7 @@ describe('MoneyRequestView edit fields', () => {
         await act(async () => {
             await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: isOffline});
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
-                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                pendingAction: hasErrors ? null : CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                 pendingFields: {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, merchant: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
                 errors: hasErrors ? {edit: 'Edit failed'} : undefined,
             });
@@ -277,14 +280,25 @@ describe('MoneyRequestView edit fields', () => {
         const view = renderMoneyRequestView(threadReport, undefined, false, parent === 'pending' && isOffline, reportFeedback);
         await waitForBatchedUpdatesWithAct();
 
-        // Then details and the inline receipt dim once, while real errors and online updates do not claim opacity
+        if (hasErrors) {
+            // When a failed update is retried, its previous error can remain until the retry succeeds
+            if (parent === 'none') {
+                expect(countPendingOpacityLayers(screen.getByLabelText(amountLabel))).toBe(0);
+            }
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE});
+            });
+            await waitForBatchedUpdatesWithAct();
+        }
+
+        // Then offline updates dim details and the inline receipt once, even with errors from a previous attempt
         expect(countPendingOpacityLayers(screen.getByLabelText(amountLabel))).toBe(expectedExpenseLayers);
         expect(countPendingOpacityLayers(screen.getByTestId('money-request-receipt-view'))).toBe(expectedExpenseLayers);
         expect(countPendingOpacityLayers(screen.getByLabelText(fieldLabel('common.merchant')))).toBe(expectedFieldLayers);
         expect(countPendingOpacityLayers(screen.getByLabelText(fieldLabel('common.report')))).toBe(expectedFieldLayers);
         expect(view.UNSAFE_getByType(MoneyRequestReceiptView).props.hasParentPendingAction).toBe(expectedExpenseLayers === 1);
 
-        if (parent === 'none' && isOffline && !hasErrors) {
+        if (parent === 'none' && isOffline) {
             // When the transaction-wide update settles before its field edits
             await act(async () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {pendingAction: null});
