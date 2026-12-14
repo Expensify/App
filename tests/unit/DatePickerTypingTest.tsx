@@ -414,6 +414,28 @@ describe('DatePicker typing', () => {
         expect(submittingPress.wasSubmitReached).toBe(true);
     });
 
+    it('tells the form again when a submit settles into the date it already holds', async () => {
+        // Given a day retyped as the single digit of the date the form already holds, which the field reads as no
+        // date at all while it could still grow
+        const onInputChange = jest.fn();
+        await renderDatePicker({value: '1990-05-02', onInputChange, minDate: new Date('1900-01-01'), maxDate: new Date('2100-12-31')});
+        focusSegment(SEGMENT_LABELS.day);
+        pressKeys(SEGMENT_LABELS.day, ['2']);
+        await waitForBatchedUpdatesWithAct();
+        expect(onInputChange).not.toHaveBeenCalled();
+
+        // When the form is submitted from the field
+        const submittingPress = pressEnter(SEGMENT_LABELS.day);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the date is handed over even though the form already holds it, so the message that submit stored is
+        // checked again rather than left under a date the field has finished
+        expect(onInputChange).toHaveBeenLastCalledWith('1990-05-02');
+
+        // Then the press is left to reach the submit, since the date it settled into is the one the submit reads
+        expect(submittingPress.wasSubmitReached).toBe(true);
+    });
+
     it('carries an entry on after a submit has settled it', async () => {
         // Given a day left holding one digit, which a submit settles into a date of its own
         const onInputChange = jest.fn();

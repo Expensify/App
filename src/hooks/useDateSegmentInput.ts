@@ -680,8 +680,10 @@ function useDateSegmentInput({value, isEnabled, minDate, maxDate, onCommit, onLe
         const settledDate = getISODateFromSegments(completedSegments);
 
         // Settling is also what finishes a segment the user only typed one digit into, so a date held back while it
-        // could still grow is handed over here rather than being left behind with the field.
-        if (settledDate && settledDate !== value) {
+        // could still grow is handed over here rather than being left behind with the field. A submit hands it over
+        // even when it settles into the date the form already holds, since nothing else asks the form to look at the
+        // field again, and the message it stored on that submit would stay under a date that is now finished.
+        if (settledDate && (settledDate !== value || shouldKeepEditing)) {
             onCommit(settledDate);
         }
 

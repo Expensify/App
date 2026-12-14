@@ -149,7 +149,9 @@ function DatePicker({
             return;
         }
 
-        hasHandedOverDateRef.current = true;
+        // A date the field already shows is one a submit already reads the same way, so the press that hands it over
+        // again is left to reach that submit rather than being spent on catching it up.
+        hasHandedOverDateRef.current = newDate !== selectedDate;
         onInputChange?.(newDate);
     };
 
