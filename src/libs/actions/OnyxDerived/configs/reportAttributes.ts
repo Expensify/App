@@ -4,10 +4,12 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import computeReportName from '@libs/computeReportName';
 import {convertToFrontendAmountAsInteger, sanitizeCurrencyCode} from '@libs/CurrencyUtils';
+import {getCachedEnvironment} from '@libs/Environment/getEnvironment';
 import {formatPhoneNumberWithCountryCode} from '@libs/LocalePhoneNumber';
 import {translate as translateForLocale} from '@libs/Localize';
 import {getIsOffline} from '@libs/NetworkState';
 import {format, formatToParts} from '@libs/NumberFormatUtils';
+import Permissions from '@libs/Permissions';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {isPolicyFieldListEmpty} from '@libs/PolicyUtils';
 import {getLinkedTransactionID, getOriginalMessage, isActionableCardFraudAlert, isDeletedAction, isReportPreviewAction} from '@libs/ReportActionsUtils';
@@ -294,6 +296,9 @@ export default createOnyxDerivedValueConfig({
         ONYXKEYS.CURRENCY_LIST,
         ONYXKEYS.COLLECTION.RULE,
         ONYXKEYS.CARD_LIST,
+        ONYXKEYS.BETAS,
+        ONYXKEYS.BETA_CONFIGURATION,
+        ONYXKEYS.BETA_OVERRIDES,
     ],
     compute: (
         [
@@ -314,6 +319,9 @@ export default createOnyxDerivedValueConfig({
             currencyList,
             rules,
             cardList,
+            betas,
+            betaConfiguration,
+            betaOverrides,
         ],
         {currentValue, sourceValues, triggeredKeys},
     ) => {
@@ -391,7 +399,12 @@ export default createOnyxDerivedValueConfig({
             hasKeyTriggeredCompute(ONYXKEYS.NVP_INTRO_SELECTED, triggeredKeys) ||
             // Amount-bearing report names format with the currency list's decimals/symbols, so names computed before
             // the list arrived (or with a stale list) must all be redone. This loads roughly once per session.
-            hasKeyTriggeredCompute(ONYXKEYS.CURRENCY_LIST, triggeredKeys);
+            hasKeyTriggeredCompute(ONYXKEYS.CURRENCY_LIST, triggeredKeys) ||
+            // The trip Approve badges show only with the TravelApproval beta, so a beta change can add or remove them anywhere
+            hasKeyTriggeredCompute(ONYXKEYS.BETAS, triggeredKeys) ||
+            hasKeyTriggeredCompute(ONYXKEYS.BETA_CONFIGURATION, triggeredKeys) ||
+            hasKeyTriggeredCompute(ONYXKEYS.BETA_OVERRIDES, triggeredKeys);
+        const isTravelApprovalEnabled = Permissions.isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL, betas, betaConfiguration, betaOverrides, getCachedEnvironment());
 
         const policyChangedReportKeys: string[] = [];
         // Reports whose policy change touched only fields that don't feed the report name (type, approvalMode,
@@ -723,6 +736,8 @@ export default createOnyxDerivedValueConfig({
                     currentUserLogin: session?.email ?? '',
                     isOffline,
                     reportsTransactions,
+                    allReportNameValuePairs: reportNameValuePairs,
+                    isTravelApprovalEnabled,
                 });
 
                 const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`];
