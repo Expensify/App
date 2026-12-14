@@ -4062,8 +4062,8 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                     }),
             },
         ])('$name updates the formula title only when formula inputs can change', ({command, expectedReportName, update}) => {
-            // Given the expense report's RNVP marks its title as a formula, but only the caller has it and Onyx doesn't,
-            // so the title can only be recalculated if the wrapper passes the entry on
+            // Given a formula title whose RNVP only the caller has, not Onyx. Date and merchant edits can change the formula's
+            // inputs, so they only recalculate the title if the wrapper passes the RNVP on. Description and tax edits cannot
             // eslint-disable-next-line rulesdir/no-multiple-api-calls
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 

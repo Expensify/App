@@ -319,17 +319,20 @@ describe('actions/IOU', () => {
         );
 
         it.each([
-            {name: 'amount with category', changes: {category: 'Meals', amount: -2000}, updatedFields: {amount: -2000}},
-            {name: 'date with tag', changes: {tag: 'Trip', created: '2026-12-10'}, updatedFields: {created: '2026-12-10'}},
-            {name: 'distance without amount', changes: {distance: 20}, updatedFields: {amount: -2000}},
-            {name: 'waypoints without amount', changes: {waypoints: {}}, updatedFields: {amount: -2000}},
-            {name: 'unknown key with category', changes: {category: 'Meals', futureFormulaInput: undefined}, updatedFields: {}},
-            {name: 'merchant', changes: {merchant: 'New merchant'}, updatedFields: {merchant: 'New merchant'}},
-        ])('still recalculates for $name', ({changes, updatedFields}) => {
-            // Given a report with a loaded formula title and an expense whose inputs may change
+            {name: 'amount with category', changes: {category: 'Meals', amount: -2000}, updatedFields: {amount: -2000}, startDate: '2026-12-09'},
+            {name: 'date with tag', changes: {tag: 'Trip', created: '2026-12-10'}, updatedFields: {created: '2026-12-10'}, startDate: '2026-12-10'},
+            {name: 'distance without amount', changes: {distance: 20}, updatedFields: {amount: -2000}, startDate: '2026-12-09'},
+            {name: 'waypoints without amount', changes: {waypoints: {}}, updatedFields: {amount: -2000}, startDate: '2026-12-09'},
+            {name: 'unknown key with category', changes: {category: 'Meals', futureFormulaInput: undefined}, updatedFields: {}, startDate: '2026-12-09'},
+            {name: 'merchant', changes: {merchant: 'New merchant'}, updatedFields: {merchant: 'New merchant'}, startDate: '2026-12-09'},
+        ])('still recalculates for $name', ({changes, updatedFields, startDate}) => {
+            // Given a title the formula can't produce, so a recalculation shows up even when the date and total don't change
+            // and the result differs from the server title only by how the currency is formatted
+            const staleTitleReport: Report = {...report, reportName: 'Stale title'};
+
             // When any changed key is outside the explicitly safe set, including indirect total inputs
             const {updatedMoneyRequestReport} = getUpdatedMoneyRequestReportData(
-                report,
+                staleTitleReport,
                 {...transaction, ...updatedFields},
                 transaction,
                 false,
@@ -342,8 +345,8 @@ describe('actions/IOU', () => {
                 {expensify_text_title: titleField},
             );
 
-            // Then the formula still runs instead of preserving a potentially stale title
-            expect(updatedMoneyRequestReport?.reportName).not.toBe(report.reportName);
+            // Then the formula still runs and replaces the stale title with its own output
+            expect(updatedMoneyRequestReport?.reportName).toMatch(new RegExp(`^${startDate} - `));
         });
     });
 
