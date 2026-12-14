@@ -52,16 +52,27 @@ function InsightsViolationRule({policyIDs, violation, style}: InsightsViolationR
         return null;
     }
 
-    const getSettingText = () => {
+    const getSetting = () => {
         switch (rule.type) {
+            case CONST.VIOLATIONS.RECEIPT_REQUIRED:
+                return {
+                    label: translate('insightsPage.violationRule.receiptRequiredOver'),
+                    value: translate('insightsPage.violationRule.over', convertToDisplayString(rule.amount, rule.currency)),
+                };
+            case CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED:
+                return {
+                    label: translate('insightsPage.violationRule.itemizedReceiptRequiredOver'),
+                    value: translate('insightsPage.violationRule.over', convertToDisplayString(rule.amount, rule.currency)),
+                };
+            case CONST.VIOLATIONS.OVER_LIMIT:
+                return {label: translate('workspace.rules.generalTab.expensesAboveAmount'), value: convertToDisplayString(rule.amount, rule.currency)};
             case CONST.VIOLATIONS.MAX_AGE:
-                return translate('violations.maxAge', rule.days);
+                return {label: translate('workspace.rules.generalTab.expensesOlderThan'), value: translate('workspace.rules.individualExpenseRules.maxExpenseAgeDays', {count: rule.days})};
             case CONST.VIOLATIONS.MISSING_CATEGORY:
-                return translate('violations.missingCategory');
-            default:
-                return translate(`violations.${rule.type}`, convertToDisplayString(rule.amount, rule.currency));
+                return {label: translate('workspace.rules.requireFields.title'), value: translate('workspace.rules.requireFields.category')};
         }
     };
+    const setting = getSetting();
 
     return (
         <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, style]}>
@@ -70,9 +81,9 @@ function InsightsViolationRule({policyIDs, violation, style}: InsightsViolationR
                     variant="label"
                     style={styles.textSupporting}
                 >
-                    {translate('insightsPage.violationRule.rule')}
+                    {setting.label}
                 </Text>
-                <Text>{getSettingText()}</Text>
+                <Text>{setting.value}</Text>
             </View>
             <Button
                 size={CONST.BUTTON_SIZE.SMALL}
