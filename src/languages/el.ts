@@ -7714,12 +7714,6 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             settlePartialBalance: 'Εξόφληση μερικού υπολοίπου',
             settlePartialBalanceAmount: 'Ποσό',
             settleBalanceAmountAboveMaximum: (maximum: string) => `Εισαγάγετε ένα ποσό έως ${maximum}`,
-            settlePartialBalanceConfirmation: (amount: string) =>
-                `Αυτό θα εκκαθαριστεί σε ${amount} την επόμενη εργάσιμη ημέρα. Μόλις ολοκληρωθεί με επιτυχία, το ποσό θα προστεθεί ξανά στο υπόλοιπο ορίου σας.`,
-            settlePartialBalanceRounded: (requestedAmount: string, roundedAmount: string) =>
-                `Στρογγυλοποιήσαμε το ποσό ${requestedAmount} προς τα πάνω σε ${roundedAmount} ώστε ο διακανονισμός να αντιστοιχεί σε ακέραιες συναλλαγές.`,
-            settlePartialBalanceExact: 'Δεν απαιτήθηκε στρογγυλοποίηση. Αυτό το ποσό ταιριάζει με ολόκληρες συναλλαγές.',
-            settlePartialBalanceEverything: 'Αυτό καλύπτει όλα όσα μπορούν να τακτοποιηθούν τώρα.',
             settleBalanceError: 'Δεν μπορέσαμε να προγραμματίσουμε τον διακανονισμό. Παρακαλούμε δοκιμάστε ξανά.',
             settleBalanceFailedSettlementError: 'Δεν μπορείτε να εξοφλήσετε μερικό υπόλοιπο όσο μια προηγούμενη εκκαθάριση έχει αποτύχει.',
             settleBalanceAlreadyQueuedError: 'Μια τακτοποίηση είναι ήδη σε αναμονή για αυτόν τον χώρο εργασίας.',

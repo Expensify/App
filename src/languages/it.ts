@@ -7551,12 +7551,6 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
             settlePartialBalance: 'Regola saldo parziale',
             settlePartialBalanceAmount: 'Importo',
             settleBalanceAmountAboveMaximum: (maximum: string) => `Inserisci un importo fino a ${maximum}`,
-            settlePartialBalanceConfirmation: (amount: string) =>
-                `Questo salderà ${amount} il prossimo giorno lavorativo. Una volta completata l’operazione, l’importo verrà aggiunto nuovamente al tuo limite disponibile.`,
-            settlePartialBalanceRounded: (requestedAmount: string, roundedAmount: string) =>
-                `Abbiamo arrotondato ${requestedAmount} a ${roundedAmount} così che il saldo corrisponda a transazioni intere.`,
-            settlePartialBalanceExact: 'Non è stato necessario alcun arrotondamento. Questo importo corrisponde a transazioni intere.',
-            settlePartialBalanceEverything: 'Questo copre tutto ciò che può essere saldato in questo momento.',
             settleBalanceError: 'Non siamo riusciti a mettere in coda il regolamento. Riprova.',
             settleBalanceFailedSettlementError: 'Non puoi saldare un saldo parziale mentre una precedente chiusura è non riuscita.',
             settleBalanceAlreadyQueuedError: 'Una liquidazione è già in coda per questo spazio di lavoro.',

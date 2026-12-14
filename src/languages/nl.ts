@@ -7550,12 +7550,6 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             settlePartialBalance: 'Deel van saldo vereffenen',
             settlePartialBalanceAmount: 'Bedrag',
             settleBalanceAmountAboveMaximum: (maximum: string) => `Voer een bedrag in tot maximaal ${maximum}`,
-            settlePartialBalanceConfirmation: (amount: string) =>
-                `Dit zal ${amount} binnen de volgende werkdag vereffenen. Zodra dit is gelukt, wordt het bedrag weer toegevoegd aan je resterende limiet.`,
-            settlePartialBalanceRounded: (requestedAmount: string, roundedAmount: string) =>
-                `We hebben ${requestedAmount} naar boven afgerond op ${roundedAmount}, zodat de afrekening overeenkomt met hele transacties.`,
-            settlePartialBalanceExact: 'Afronding was niet nodig. Dit bedrag komt overeen met volledige transacties.',
-            settlePartialBalanceEverything: 'Dit dekt alles wat nu kan worden vereffend.',
             settleBalanceError: 'We konden de afwikkeling niet in de wachtrij zetten. Probeer het opnieuw.',
             settleBalanceFailedSettlementError: 'Je kunt geen gedeeltelijk saldo afrekenen zolang een eerdere afrekening is mislukt.',
             settleBalanceAlreadyQueuedError: 'Er staat al een vereffening in de wachtrij voor deze werkruimte.',

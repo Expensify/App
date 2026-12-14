@@ -7532,12 +7532,6 @@ ${amount} para ${merchant} - ${date}`,
             settlePartialBalance: 'Liquidar saldo parcial',
             settlePartialBalanceAmount: 'Importe',
             settleBalanceAmountAboveMaximum: (maximum: string) => `Introduce una cantidad de hasta ${maximum}`,
-            settlePartialBalanceConfirmation: (amount: string) =>
-                `Esto liquidará ${amount} el siguiente día hábil. Una vez completado con éxito, el importe se añadirá de nuevo a tu límite restante.`,
-            settlePartialBalanceRounded: (requestedAmount: string, roundedAmount: string) =>
-                `Hemos redondeado ${requestedAmount} a ${roundedAmount} para que la liquidación coincida con transacciones completas.`,
-            settlePartialBalanceExact: 'No fue necesario redondear. Este importe coincide con transacciones completas.',
-            settlePartialBalanceEverything: 'Esto cubre todo lo que se puede liquidar ahora mismo.',
             settleBalanceError: 'No hemos podido poner en cola la liquidación. Por favor, inténtalo de nuevo.',
             settleBalanceFailedSettlementError: 'No puedes liquidar un saldo parcial mientras haya un pago de liquidación anterior que haya fallado.',
             settleBalanceAlreadyQueuedError: 'Ya hay una liquidación en cola para este espacio de trabajo.',

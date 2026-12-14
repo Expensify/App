@@ -7457,11 +7457,6 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             settlePartialBalance: '一部残高を精算',
             settlePartialBalanceAmount: '金額',
             settleBalanceAmountAboveMaximum: (maximum: string) => `${maximum}までの金額を入力してください`,
-            settlePartialBalanceConfirmation: (amount: string) => `この操作により、${amount} は翌営業日に精算されます。完了すると、その金額は残りの利用可能枠に戻ります。`,
-            settlePartialBalanceRounded: (requestedAmount: string, roundedAmount: string) =>
-                `精算が端数のない取引金額と一致するように、${requestedAmount} を切り上げて ${roundedAmount} にしました。`,
-            settlePartialBalanceExact: '丸め処理は不要でした。この金額は取引額と完全に一致しています。',
-            settlePartialBalanceEverything: 'これは現時点で清算できるすべてを含みます。',
             settleBalanceError: '決済をキューに追加できませんでした。もう一度お試しください。',
             settleBalanceFailedSettlementError: '前回の精算が失敗しているため、一部残高のみを精算することはできません。',
             settleBalanceAlreadyQueuedError: 'このワークスペースではすでに精算がキューに登録されています。',

@@ -8363,12 +8363,6 @@ const translations = {
             settlePartialBalanceConfirmTitle: 'Confirm amount',
             settlePartialBalanceRoundedUp: (requestedAmount: string) => `Your entered amount of ${requestedAmount} was rounded up to match a whole number of settled transactions.`,
             settlePartialBalanceConfirmAmount: (roundedAmount: string) => `Your partial settlement amount will be <strong>${roundedAmount}</strong>.`,
-            settlePartialBalanceConfirmation: (amount: string) =>
-                `This will settle ${amount} in the next business day. Once successful, the amount will be added back to your remaining limit.`,
-            settlePartialBalanceRounded: (requestedAmount: string, roundedAmount: string) =>
-                `We rounded ${requestedAmount} up to ${roundedAmount} so the settlement matches whole transactions.`,
-            settlePartialBalanceExact: 'No rounding was needed. This amount matches whole transactions.',
-            settlePartialBalanceEverything: 'This covers everything that can be settled right now.',
             settleBalanceError: 'We couldn’t queue the settlement. Please try again.',
             settleBalanceFailedSettlementError: 'You can’t settle a partial balance while a previous settlement has failed.',
             settleBalanceAlreadyQueuedError: 'A settlement is already queued for this workspace.',

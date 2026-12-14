@@ -7621,12 +7621,6 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
             settlePartialBalance: 'Régler une partie du solde',
             settlePartialBalanceAmount: 'Montant',
             settleBalanceAmountAboveMaximum: (maximum: string) => `Saisissez un montant jusqu’à ${maximum}`,
-            settlePartialBalanceConfirmation: (amount: string) =>
-                `Cela réglera ${amount} le jour ouvrable suivant. Une fois l’opération réussie, le montant sera réintégré à votre plafond restant.`,
-            settlePartialBalanceRounded: (requestedAmount: string, roundedAmount: string) =>
-                `Nous avons arrondi ${requestedAmount} à ${roundedAmount} pour que le règlement corresponde à des transactions entières.`,
-            settlePartialBalanceExact: 'Aucun arrondissement n’a été nécessaire. Ce montant correspond à des transactions entières.',
-            settlePartialBalanceEverything: 'Cela couvre tout ce qui peut être réglé maintenant.',
             settleBalanceError: 'Nous n’avons pas pu mettre le règlement en file d’attente. Veuillez réessayer.',
             settleBalanceFailedSettlementError: 'Vous ne pouvez pas régler un solde partiel tant qu’un règlement précédent a échoué.',
             settleBalanceAlreadyQueuedError: 'Un règlement est déjà en attente pour cet espace de travail.',
