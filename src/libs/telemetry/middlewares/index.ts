@@ -10,6 +10,7 @@ import maxDurationFilter from './maxDurationFilter';
 import metricUserFilter from './metricUserFilter';
 import onyxDerivedComputeDurationFilter from './onyxDerivedComputeDurationFilter';
 import onyxLogFilter from './onyxLogFilter';
+import redactSpanURLCredentials from './redactSpanURLCredentials';
 
 type TelemetryBeforeSend = (event: TransactionEvent, hint: EventHint) => TransactionEvent | null | Promise<TransactionEvent | null>;
 type TelemetryBeforeSendLog = (log: Log) => Log | null;
@@ -26,7 +27,7 @@ const middlewares: TelemetryBeforeSend[] = [
     attachGlobalSpanAttributes,
 ];
 const logMiddlewares: TelemetryBeforeSendLog[] = [onyxLogFilter];
-const spanMiddlewares: TelemetryBeforeSendSpan[] = [attachInpCategory];
+const spanMiddlewares: TelemetryBeforeSendSpan[] = [attachInpCategory, redactSpanURLCredentials];
 const metricMiddlewares: TelemetryBeforeSendMetric[] = [metricUserFilter];
 
 function processBeforeSendTransactions(event: TransactionEvent, hint: EventHint): Promise<TransactionEvent | null> {

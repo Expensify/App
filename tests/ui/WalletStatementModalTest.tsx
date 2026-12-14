@@ -10,6 +10,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Session} from '@src/types/onyx';
 
 import React from 'react';
+import {View as MockView} from 'react-native';
 
 const {default: WalletStatementModal} = jest.requireActual<typeof WebWalletStatementModal>('../../src/components/WalletStatementModal/index.tsx');
 
@@ -18,11 +19,7 @@ let mockSession: Session | undefined;
 
 jest.mock('@components/WalletStatementModal/walletNavigationUtils', () => jest.fn());
 jest.mock('@components/WalletStatementModal/postToFrame', () => jest.fn());
-jest.mock('@components/ActivityIndicator', () => {
-    const ReactModule = jest.requireActual<typeof React>('react');
-    const {View} = jest.requireActual<{View: React.ComponentType<{testID?: string}>}>('react-native');
-    return jest.fn(() => ReactModule.createElement(View, {testID: 'statement-loading-indicator'}));
-});
+jest.mock('@components/ActivityIndicator', () => () => <MockView testID="statement-loading-indicator" />);
 jest.mock('@hooks/useOnyx', () => (key: string) => [key === mockSessionKey ? mockSession : undefined, {status: 'loaded'}]);
 jest.mock('@hooks/usePersonalDetails', () => ({usePersonalDetailsByIDs: () => [undefined, {status: 'loaded'}]}));
 jest.mock('@hooks/useDelegateAccountID', () => () => undefined);
@@ -55,7 +52,7 @@ describe('WalletStatementModal on web', () => {
     function renderModal() {
         const renderResult = render(<WalletStatementModal statementPageURL={STATEMENT_PAGE_URL} />, {createNodeMock: (element) => (element.type === 'iframe' ? statementFrame : null)});
 
-        // The test renderer never loads the iframe, so fire the load event the browser would fire once the statement page is ready.
+        // The test renderer never loads the iframe, so fire the load event the browser fires when the iframe finishes loading a document.
         fireEvent(findIframe(), 'load');
         return renderResult;
     }
@@ -82,18 +79,15 @@ describe('WalletStatementModal on web', () => {
         expect(postToFrame).toHaveBeenCalledWith(STATEMENT_PAGE_URL, iframe.props.name, {authToken: AUTH_TOKEN});
 
         // And no iframe attribute holds the token, because telemetry, session replays and request logs record the iframe URL
-        const stringAttributes = Object.values(iframe.props as Record<string, unknown>).filter((value): value is string => typeof value === 'string');
-        expect(iframe.props.src).toBeUndefined();
-        expect(stringAttributes.some((value) => value.includes(AUTH_TOKEN))).toBe(false);
+        expect(Object.values(iframe.props)).not.toContainEqual(expect.stringContaining(AUTH_TOKEN));
     });
 
     it('keeps the loading indicator when the iframe loads before the statement page is requested', () => {
-        // Given the statement page has not been requested yet, which happens when the browser inserts the iframe with its blank initial document
+        // Given the statement page has not been requested yet, as when the browser inserts the iframe with its blank initial document
         mockSession = undefined;
-        render(<WalletStatementModal statementPageURL={STATEMENT_PAGE_URL} />, {createNodeMock: () => statementFrame});
 
         // When the iframe fires its load event for that blank document
-        fireEvent(findIframe(), 'load');
+        renderModal();
 
         // Then the loading indicator stays, because the statement has not loaded
         expect(postToFrame).not.toHaveBeenCalled();

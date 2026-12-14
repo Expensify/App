@@ -1,19 +1,16 @@
 /**
- * Filters credentials such as `authToken` and `encryptedAuthToken` out of URL query strings before an event leaves the client.
- * The SDK filters the `url.full` attribute it collects, but it records resource span names, the page URL and breadcrumbs with
- * the raw URL. Attachment images, Expensify Classic links and sign-in hand-offs carry tokens in their query string.
+ * Filters credentials such as `authToken` and `shortLivedAuthToken` out of the page URL and breadcrumbs before an event leaves the
+ * client. The SDK records both with the raw URL, and Expensify Classic links, attachment images and sign-in hand-offs carry tokens in
+ * their query string.
  */
-import type {Breadcrumb, Client, Integration} from '@sentry/core';
+import type {Breadcrumb, Integration} from '@sentry/core';
 
 import {filterCollectedUrl} from '@sentry/core';
-
-/** Resource spans, such as image and iframe loads, are named after the URL they load. */
-const RESOURCE_SPAN_OP_PREFIX = 'resource.';
 
 /** Fetch and XHR breadcrumbs keep the request URL in `url`, and navigation breadcrumbs keep the old and new page in `from` and `to`. */
 const BREADCRUMB_URL_KEYS = ['url', 'from', 'to'];
 
-function filterBreadcrumbURLs(breadcrumb: Breadcrumb, client: Client) {
+function filterBreadcrumbURLs(breadcrumb: Breadcrumb) {
     const data = breadcrumb.data;
     if (!data) {
         return;
@@ -22,30 +19,24 @@ function filterBreadcrumbURLs(breadcrumb: Breadcrumb, client: Client) {
     for (const key of BREADCRUMB_URL_KEYS) {
         const value: unknown = data[key];
         if (typeof value === 'string') {
-            data[key] = filterCollectedUrl(value, client);
+            data[key] = filterCollectedUrl(value);
         }
     }
 }
 
 const urlCredentialFilterIntegration: Integration = {
     name: 'URLCredentialFilter',
-    processEvent: (event, hint, client) => {
+    processEvent: (event) => {
         const request = event.request;
         if (request?.url) {
-            request.url = filterCollectedUrl(request.url, client);
+            request.url = filterCollectedUrl(request.url);
         }
         if (request?.headers?.Referer) {
-            request.headers.Referer = filterCollectedUrl(request.headers.Referer, client);
+            request.headers.Referer = filterCollectedUrl(request.headers.Referer);
         }
 
         for (const breadcrumb of event.breadcrumbs ?? []) {
-            filterBreadcrumbURLs(breadcrumb, client);
-        }
-
-        for (const span of event.spans ?? []) {
-            if (span.description && span.op?.startsWith(RESOURCE_SPAN_OP_PREFIX)) {
-                span.description = filterCollectedUrl(span.description, client);
-            }
+            filterBreadcrumbURLs(breadcrumb);
         }
 
         return event;

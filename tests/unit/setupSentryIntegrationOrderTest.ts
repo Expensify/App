@@ -38,22 +38,13 @@ describe('setupSentry integration order', () => {
         jest.clearAllMocks();
     });
 
-    it('registers the CanvasKit rejection filter', () => {
-        // Given the web CanvasKit filter export
+    it.each(['CanvasKitNoiseFilter', 'URLCredentialFilter'])('registers %s', (filterName) => {
+        // Given a filter exported from the integrations module
         // When Sentry initializes
         const names = initIntegrationNames();
 
         // Then the filter participates in event processing
-        expect(names).toContain('CanvasKitNoiseFilter');
-    });
-
-    it('registers the URL credential filter', () => {
-        // Given the filter that removes credentials from URLs in events
-        // When Sentry initializes
-        const names = initIntegrationNames();
-
-        // Then the filter participates in event processing, so tokens in URLs never leave the client
-        expect(names).toContain('URLCredentialFilter');
+        expect(names).toContain(filterName);
     });
 
     it.each(['ClassCallCheckNoiseFilter', 'GoogleTranslateRecursionNoiseFilter'])('registers thirdPartyErrorFilter before %s, whose predicate reads its tag', (filterName) => {

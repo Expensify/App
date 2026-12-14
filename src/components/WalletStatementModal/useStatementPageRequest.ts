@@ -2,10 +2,7 @@ import {useEffect, useId, useRef, useState} from 'react';
 
 import postToFrame from './postToFrame';
 
-/**
- * Loads the statement page into the iframe named `iframeName`, with the auth token in the body of a POST request, because telemetry,
- * session replays and request logs record the iframe URL. `isLoading` stays true until the requested page finishes loading.
- */
+/** Loads the statement page into the iframe named `iframeName` once the auth token is known. `isLoading` stays true until that page loads. */
 function useStatementPageRequest(statementPageURL: string, authToken: string | undefined) {
     const [isLoading, setIsLoading] = useState(true);
 
