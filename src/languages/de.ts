@@ -2240,8 +2240,14 @@ const translations: TranslationDeepObject<typeof en> = {
             },
         },
         rejectReport: {
-            title: 'Bericht ablehnen',
-            description: 'Erläutern Sie, warum Sie diesen Bericht nicht genehmigen werden:',
+            title: () => ({
+                one: 'Bericht ablehnen',
+                other: 'Berichte ablehnen',
+            }),
+            description: () => ({
+                one: 'Erläutern Sie, warum Sie diesen Bericht nicht genehmigen werden:',
+                other: 'Erläutern Sie, warum Sie diese Berichte nicht genehmigen werden:',
+            }),
             rejectReason: 'Ablehnungsgrund',
             selectTarget: 'Wählen Sie das Mitglied aus, an das dieser Bericht zur Überprüfung zurückgewiesen werden soll:',
             lastApprover: 'Letzte*r Genehmigende*r',
@@ -2371,6 +2377,8 @@ const translations: TranslationDeepObject<typeof en> = {
         successABAFile: 'Ihre ABA-Datei wurde erstellt! Falls der Download nicht automatisch gestartet wurde, verwenden Sie die Schaltfläche unten.',
         reportsWithNothingToPayViaABA: 'Ein oder mehrere Berichte haben keinen zu zahlenden Betrag und wurden daher nicht in die ABA-Datei aufgenommen.',
         reportsLeftOutOfABAFile: 'Ein oder mehrere Berichte wurden nicht in die ABA-Datei aufgenommen. Bitte versuchen Sie es später noch einmal.',
+        payViaABADifferentWorkspaces: 'Sie können nur Abrechnungen innerhalb desselben Workspace bezahlen.',
+        nothingToPayViaABA: 'Die ausgewählten Berichte enthalten keine zu zahlenden Beträge, daher wurde keine ABA-Datei erstellt.',
     },
     transactionMerge: {
         listPage: {
@@ -4350,7 +4358,7 @@ ${amount} für ${merchant} – ${date}`,
             subtitle: (workEmail: string | undefined) =>
                 `Wir konnten ${workEmail} nicht hinzufügen. Bitte versuche es später in den Einstellungen erneut oder chatte mit Concierge, um Unterstützung zu erhalten.`,
             validatedPublicDomainSubtitle: (workEmail: string | undefined) =>
-                `Wir konnten ${workEmail} nicht hinzufügen. Um diese Konten zusammenzuführen, melden Sie sich bitte als ${workEmail} an und gehen Sie zu Konto > Sicherheit > Konten zusammenführen, um den Vorgang abzuschließen.`,
+                `Melden Sie sich mit ${workEmail} an und führen Sie dieses Konto über Konto > Sicherheit > Konten zusammenführen zusammen.`,
             workAccountClosedSubtitle:
                 'Das Arbeitskonto, das mit dieser E-Mail-Adresse verknüpft ist, wurde geschlossen. Bitte wenden Sie sich an Ihre Unternehmensadministratorin bzw. Ihren Unternehmensadministrator, um es zu reaktivieren, oder registrieren Sie sich mit einer anderen E-Mail-Adresse.',
             domainControlledSubtitle: (workEmail: string | undefined) => `${workEmail} ist ein domänengesteuerter Login für ein bestehendes Expensify-Konto.`,

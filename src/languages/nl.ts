@@ -2229,8 +2229,14 @@ const translations: TranslationDeepObject<typeof en> = {
             },
         },
         rejectReport: {
-            title: 'Rapport afwijzen',
-            description: 'Leg uit waarom je dit rapport niet goedkeurt:',
+            title: () => ({
+                one: 'Rapport afwijzen',
+                other: 'Rapporten afwijzen',
+            }),
+            description: () => ({
+                one: 'Leg uit waarom je dit rapport niet goedkeurt:',
+                other: 'Leg uit waarom je deze rapporten niet goedkeurt:',
+            }),
             rejectReason: 'Reden van afwijzing',
             selectTarget: 'Kies het lid naar wie je dit rapport wilt afkeuren voor beoordeling:',
             lastApprover: 'Laatste fiatteur',
@@ -2357,6 +2363,8 @@ const translations: TranslationDeepObject<typeof en> = {
         successABAFile: 'Je ABA-bestand is gegenereerd! Als het niet automatisch is gedownload, gebruik dan de knop hieronder.',
         reportsWithNothingToPayViaABA: 'Een of meer rapporten hebben niets om uit te betalen en zijn daarom niet opgenomen in het ABA-bestand.',
         reportsLeftOutOfABAFile: 'Een of meer rapporten zijn niet opgenomen in het ABA-bestand. Probeer het later opnieuw.',
+        payViaABADifferentWorkspaces: 'Je kunt alleen rapporten betalen binnen dezelfde workspace.',
+        nothingToPayViaABA: 'De geselecteerde rapporten hebben niets om te betalen, dus er is geen ABA-bestand aangemaakt.',
     },
     transactionMerge: {
         listPage: {
@@ -4327,8 +4335,7 @@ ${amount} voor ${merchant} - ${date}`,
         mergeBlockScreen: {
             title: 'Werkmail kon niet worden toegevoegd',
             subtitle: (workEmail: string | undefined) => `We konden ${workEmail} niet toevoegen. Probeer het later opnieuw in Instellingen of chat met Concierge voor hulp.`,
-            validatedPublicDomainSubtitle: (workEmail: string | undefined) =>
-                `We konden ${workEmail} niet toevoegen. Om deze accounts samen te voegen, log je in als ${workEmail} en ga je naar Account > Beveiliging > Accounts samenvoegen om het proces te voltooien.`,
+            validatedPublicDomainSubtitle: (workEmail: string | undefined) => `Log in met ${workEmail} en voeg deze account samen via Account > Beveiliging > Accounts samenvoegen.`,
             workAccountClosedSubtitle:
                 'De zakelijke account die aan dit e-mailadres is gekoppeld, is gesloten. Neem contact op met de beheerder van je bedrijf om het opnieuw te activeren, of meld je aan met een ander e-mailadres.',
             domainControlledSubtitle: (workEmail: string | undefined) => `${workEmail} is een door het domein beheerde login voor een bestaand Expensify-account.`,

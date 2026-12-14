@@ -2186,7 +2186,9 @@ function isAwaitingFirstLevelApproval(
     reportManagerLogin?: string,
     reportActions?: OnyxEntry<ReportActions> | ReportAction[],
 ): boolean {
-    if (!report) {
+    // Only a processing report can wait on approval. Most reports a user looks back at are approved or paid,
+    // so return before the approval rule scan below.
+    if (!report || !isProcessingReport(report)) {
         return false;
     }
 
@@ -2207,7 +2209,7 @@ function isAwaitingFirstLevelApproval(
     const submitToLogin = getSubmitToEmail(policy, report, resolvedOwnerLogin, rules);
 
     // Comparing logins means the login the report submits to never has to be turned into an account ID.
-    return isProcessingReport(report) && !!submitToLogin && submitToLogin === resolvedManagerLogin && !hasReportBeenForwardedSinceLastSubmit(report, reportActions);
+    return !!submitToLogin && submitToLogin === resolvedManagerLogin && !hasReportBeenForwardedSinceLastSubmit(report, reportActions);
 }
 
 type PolicyOptimisticOnyxData = OnyxData<
@@ -7793,8 +7795,14 @@ function getModifiedExpenseOriginalMessage(
     // Tax rate can change as a result of currency update. In such cases, we want to skip displaying a system message, as discussed.
     const didTaxCodeChange = 'taxCode' in transactionChanges;
     if (didTaxCodeChange && !didAmountOrCurrencyChange) {
-        originalMessage.oldTaxRate = policy?.taxRates?.taxes[resolveCurrentTaxCode(policy, getTaxCode(oldTransaction))]?.value;
-        originalMessage.taxRate = transactionChanges?.taxCode && policy?.taxRates?.taxes[resolveCurrentTaxCode(policy, transactionChanges.taxCode)]?.value;
+        // A moved expense can retain a rate that is missing or different in the destination policy.
+        const oldTaxRate = oldTransaction?.taxValue ?? policy?.taxRates?.taxes[resolveCurrentTaxCode(policy, getTaxCode(oldTransaction))]?.value ?? '';
+        const taxRate = transactionChanges.taxCode ? (transactionChanges.taxValue ?? policy?.taxRates?.taxes[resolveCurrentTaxCode(policy, transactionChanges.taxCode)]?.value ?? '') : '';
+        // Empty strings must survive the Onyx merge to recognize setting or removing a rate, but two unknown rates cannot form a meaningful message.
+        if (oldTaxRate || taxRate) {
+            originalMessage.oldTaxRate = oldTaxRate;
+            originalMessage.taxRate = taxRate;
+        }
     }
 
     // We only want to display a tax amount update system message when tax amount is updated by user.
@@ -12047,9 +12055,10 @@ function getAllReportActionsErrorsAndReportActionThatRequiresAttention(
         }
     }
 
-    if (!isReportArchived && hasSmartscanError(reportActionsArray, report, allTransactions, currentUserAccountID, reports)) {
+    const smartscanErrorAction = isReportArchived ? undefined : getReportActionWithSmartscanError(reportActionsArray, report, allTransactions, currentUserAccountID, reports);
+    if (smartscanErrorAction) {
         reportActionErrors.smartscan = getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericSmartscanFailureMessage');
-        reportAction = getReportActionWithSmartscanError(reportActionsArray, report, allTransactions, currentUserAccountID, reports);
+        reportAction = smartscanErrorAction;
     }
 
     if (!isReportArchived && isReportOwner(report) && report?.statusNum === CONST.REPORT.STATUS_NUM.OPEN) {
@@ -13665,8 +13674,9 @@ function getReportActionWithSmartscanError(
         }
         const IOUReportID = getIOUReportIDFromReportActionPreview(action);
         const iouReport = IOUReportID ? reports?.[`${ONYXKEYS.COLLECTION.REPORT}${IOUReportID}`] : undefined;
+        // Most previews in an old chat link to settled reports, so rule those out with a lookup before scanning the report's actions.
         const isReportPreviewError =
-            isReportPreview && shouldShowRBRForMissingSmartscanFields(iouReport ?? report, IOUReportID, allTransactions, currentUserAccountID) && !isSettled(IOUReportID);
+            isReportPreview && !isSettled(IOUReportID) && shouldShowRBRForMissingSmartscanFields(iouReport ?? report, IOUReportID, allTransactions, currentUserAccountID);
         if (isReportPreviewError) {
             return true;
         }
@@ -15105,8 +15115,20 @@ function prepareOnboardingOnyxData({
         });
     }
 
-    const successData: Array<TupleToUnion<typeof tasksForSuccessData> | OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.NVP_ONBOARDING> | PersonalDetailsOnyxUpdate> =
-        shouldDeferOptimisticTasks ? [] : [...tasksForSuccessData];
+    const successData: Array<
+        | TupleToUnion<typeof tasksForSuccessData>
+        | OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.NVP_ONBOARDING | typeof ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY>
+        | PersonalDetailsOnyxUpdate
+    > = shouldDeferOptimisticTasks ? [] : [...tasksForSuccessData];
+
+    // Keep blocked guidance through navigation and failed/offline completion attempts, until onboarding actually succeeds.
+    if (!wasInvited && !isIncremental) {
+        successData.push({
+            onyxMethod: Onyx.METHOD.SET,
+            key: ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY,
+            value: null,
+        });
+    }
 
     if (message && !shouldDeferOptimisticTasks) {
         successData.push({

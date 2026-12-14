@@ -2226,8 +2226,14 @@ const translations: TranslationDeepObject<typeof en> = {
             },
         },
         rejectReport: {
-            title: 'Rejeitar relatório',
-            description: 'Explique por que você não vai aprovar este relatório:',
+            title: () => ({
+                one: 'Rejeitar relatório',
+                other: 'Rejeitar relatórios',
+            }),
+            description: () => ({
+                one: 'Explique por que você não vai aprovar este relatório:',
+                other: 'Explique por que você não vai aprovar estes relatórios:',
+            }),
             rejectReason: 'Motivo da rejeição',
             selectTarget: 'Escolha o membro para quem rejeitar este relatório para revisão:',
             lastApprover: 'Último aprovador',
@@ -2350,6 +2356,8 @@ const translations: TranslationDeepObject<typeof en> = {
         successABAFile: 'Seu arquivo ABA foi gerado! Se ele não foi baixado automaticamente, use o botão abaixo.',
         reportsWithNothingToPayViaABA: 'Um ou mais relatórios não têm nada a pagar, então não foram incluídos no arquivo ABA.',
         reportsLeftOutOfABAFile: 'Um ou mais relatórios não foram incluídos no arquivo ABA. Tente novamente mais tarde.',
+        payViaABADifferentWorkspaces: 'Você só pode pagar relatórios no mesmo espaço de trabalho.',
+        nothingToPayViaABA: 'Os relatórios selecionados não têm nada a pagar, portanto nenhum arquivo ABA foi criado.',
     },
     transactionMerge: {
         listPage: {
@@ -4326,8 +4334,7 @@ ${amount} para ${merchant} - ${date}`,
             title: 'Não foi possível adicionar o e-mail de trabalho',
             subtitle: (workEmail: string | undefined) =>
                 `Não foi possível adicionar ${workEmail}. Tente novamente mais tarde em Configurações ou converse com o Concierge para obter orientação.`,
-            validatedPublicDomainSubtitle: (workEmail: string | undefined) =>
-                `Não foi possível adicionar ${workEmail}. Para mesclar essas contas, faça login como ${workEmail} e vá em Conta > Segurança > Mesclar contas para concluir o processo.`,
+            validatedPublicDomainSubtitle: (workEmail: string | undefined) => `Acesse com ${workEmail} e mescle esta conta em Conta > Segurança > Mesclar contas.`,
             workAccountClosedSubtitle:
                 'A conta de trabalho associada a este e-mail foi encerrada. Entre em contato com o administrador da sua empresa para reativá-la ou inscreva-se com um e-mail diferente.',
             domainControlledSubtitle: (workEmail: string | undefined) => `${workEmail} é um login controlado por domínio de uma conta existente do Expensify.`,

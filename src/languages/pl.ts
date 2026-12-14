@@ -2318,8 +2318,14 @@ const translations: TranslationDeepObject<typeof en> = {
             },
         },
         rejectReport: {
-            title: 'Odrzuć raport',
-            description: 'Wyjaśnij, dlaczego nie zatwierdzisz tego raportu:',
+            title: () => ({
+                one: 'Odrzuć raport',
+                other: 'Odrzuć raporty',
+            }),
+            description: () => ({
+                one: 'Wyjaśnij, dlaczego nie zatwierdzisz tego raportu:',
+                other: 'Wyjaśnij, dlaczego nie zatwierdzisz tych raportów:',
+            }),
             rejectReason: 'Powód odrzucenia',
             selectTarget: 'Wybierz członka, do którego chcesz odesłać ten raport do ponownego przejrzenia:',
             lastApprover: 'Ostatni akceptujący',
@@ -2450,6 +2456,8 @@ const translations: TranslationDeepObject<typeof en> = {
         successABAFile: 'Twój plik ABA został wygenerowany! Jeśli nie pobrał się automatycznie, użyj przycisku poniżej.',
         reportsWithNothingToPayViaABA: 'Jeden lub więcej raportów nie ma nic do wypłaty, więc nie zostały uwzględnione w pliku ABA.',
         reportsLeftOutOfABAFile: 'Jeden lub więcej raportów nie zostało uwzględnionych w pliku ABA. Spróbuj ponownie później.',
+        payViaABADifferentWorkspaces: 'Możesz opłacać raporty tylko w ramach tego samego workspace.',
+        nothingToPayViaABA: 'Wybrane raporty nie zawierają nic do zapłaty, więc plik ABA nie został utworzony.',
     },
     transactionMerge: {
         listPage: {
@@ -4418,8 +4426,7 @@ ${amount} dla ${merchant} - ${date}`,
         mergeBlockScreen: {
             title: 'Nie udało się dodać służbowego adresu e-mail',
             subtitle: (workEmail: string | undefined) => `Nie udało się dodać ${workEmail}. Spróbuj ponownie później w Ustawieniach lub porozmawiaj z Concierge, aby uzyskać pomoc.`,
-            validatedPublicDomainSubtitle: (workEmail: string | undefined) =>
-                `Nie udało się dodać ${workEmail}. Żeby scalić te konta, zaloguj się jako ${workEmail} i przejdź do Konto > Zabezpieczenia > Scal konta, aby dokończyć proces.`,
+            validatedPublicDomainSubtitle: (workEmail: string | undefined) => `Zaloguj się przy użyciu ${workEmail} i połącz to konto w Ustawienia konta > Zabezpieczenia > Scal konta.`,
             workAccountClosedSubtitle:
                 'Konto służbowe powiązane z tym adresem e‑mail jest zamknięte. Skontaktuj się z administratorem w swojej firmie, żeby je ponownie aktywować, albo zarejestruj się przy użyciu innego adresu e‑mail.',
             domainControlledSubtitle: (workEmail: string | undefined) => `${workEmail} to login kontrolowany przez domenę dla istniejącego konta Expensify.`,

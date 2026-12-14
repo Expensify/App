@@ -2230,8 +2230,14 @@ const translations: TranslationDeepObject<typeof en> = {
             },
         },
         rejectReport: {
-            title: 'Rifiuta rapporto',
-            description: 'Spiega perché non approverai questo report:',
+            title: () => ({
+                one: 'Rifiuta rapporto',
+                other: 'Rifiuta rapporti',
+            }),
+            description: () => ({
+                one: 'Spiega perché non approverai questo report:',
+                other: 'Spiega perché non approverai questi report:',
+            }),
             rejectReason: 'Motivo del rifiuto',
             selectTarget: 'Scegli il membro a cui rimandare questo report per la revisione:',
             lastApprover: 'Ultimo approvatore',
@@ -2359,6 +2365,8 @@ const translations: TranslationDeepObject<typeof en> = {
         successABAFile: 'Il tuo file ABA è stato generato! Se non è stato scaricato automaticamente, usa il pulsante qui sotto.',
         reportsWithNothingToPayViaABA: 'Uno o più report non hanno nulla da pagare, quindi non sono stati inclusi nel file ABA.',
         reportsLeftOutOfABAFile: 'Uno o più report non sono stati inclusi nel file ABA. Riprova più tardi.',
+        payViaABADifferentWorkspaces: 'Puoi pagare solo i report nello stesso spazio di lavoro.',
+        nothingToPayViaABA: 'I report selezionati non hanno nulla da pagare, quindi non è stato creato alcun file ABA.',
     },
     transactionMerge: {
         listPage: {
@@ -4323,8 +4331,7 @@ ${amount} per ${merchant} - ${date}`,
             title: "Impossibile aggiungere l'email di lavoro",
             subtitle: (workEmail: string | undefined) =>
                 `Non è stato possibile aggiungere ${workEmail}. Riprova più tardi in Impostazioni oppure chatta con Concierge per ricevere assistenza.`,
-            validatedPublicDomainSubtitle: (workEmail: string | undefined) =>
-                `Non siamo riusciti ad aggiungere ${workEmail}. Per unire questi account, accedi come ${workEmail} e vai su Account > Sicurezza > Unisci account per completare la procedura.`,
+            validatedPublicDomainSubtitle: (workEmail: string | undefined) => `Accedi con ${workEmail} e unisci questo account da Account > Sicurezza > Unisci account.`,
             workAccountClosedSubtitle:
                 'L’account di lavoro associato a questa email è chiuso. Contatta l’amministratore della tua azienda per riattivarlo oppure registrati con un’altra email.',
             domainControlledSubtitle: (workEmail: string | undefined) => `${workEmail} è un accesso controllato dal dominio per un account Expensify esistente.`,

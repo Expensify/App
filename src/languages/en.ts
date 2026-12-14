@@ -2027,11 +2027,13 @@ const translations = {
         settleBusiness: (formattedAmount?: string) => (formattedAmount ? `Pay ${formattedAmount} as a business` : `Pay with business account`),
         payElsewhere: (formattedAmount?: string) => (formattedAmount ? `Mark ${formattedAmount} as paid` : `Mark as paid`),
         payViaABA: 'Pay via ABA',
+        payViaABADifferentWorkspaces: 'You can only pay reports on the same workspace.',
         waitForABAFile: 'Please wait while we generate the ABA file.',
         successABAFile: "Your ABA file has been generated! If it didn't automatically download, use the button below.",
         missingABADepositAccount: ({name}: {name: string}) => `${name} doesn't have an AUD bank account. Please ask them to add one and try again.`,
         submittersMissingABADepositAccount: "One or more submitters don't have an AUD bank account. Please ask them to add one and try again.",
         reportsWithNothingToPayViaABA: "One or more reports have nothing to pay, so they weren't included in the ABA file.",
+        nothingToPayViaABA: 'The selected reports have nothing to pay, so no ABA file was created.',
         reportsLeftOutOfABAFile: "One or more reports weren't included in the ABA file. Please try again later.",
         confirmPaymentReceivedModalTitle: 'Confirm payment received',
         receivedPayment: 'Received payment',
@@ -2395,8 +2397,14 @@ const translations = {
             },
         },
         rejectReport: {
-            title: 'Reject report',
-            description: 'Explain why you will not approve this report:',
+            title: () => ({
+                one: 'Reject report',
+                other: 'Reject reports',
+            }),
+            description: () => ({
+                one: 'Explain why you will not approve this report:',
+                other: 'Explain why you will not approve these reports:',
+            }),
             rejectReason: 'Rejection reason',
             selectTarget: 'Choose the member to reject this report back to for review:',
             lastApprover: 'Last approver',
@@ -4561,8 +4569,7 @@ const translations = {
         mergeBlockScreen: {
             title: 'Couldn’t add work email',
             subtitle: (workEmail: string | undefined) => `We couldn’t add ${workEmail}. Please try again later in Settings or chat with Concierge for guidance.`,
-            validatedPublicDomainSubtitle: (workEmail: string | undefined) =>
-                `We couldn’t add ${workEmail}. To merge these accounts, please log in as ${workEmail} and go to Account > Security > Merge Accounts to complete the process.`,
+            validatedPublicDomainSubtitle: (workEmail: string | undefined) => `Sign in with ${workEmail} and merge this account from Account > Security > Merge accounts.`,
             workAccountClosedSubtitle: 'The work account associated with this email is closed. Please contact your company admin to reactivate it, or sign up with a different email.',
             domainControlledSubtitle: (workEmail: string | undefined) => `${workEmail} is a domain controlled login for an existing Expensify account.`,
         },

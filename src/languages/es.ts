@@ -2226,8 +2226,14 @@ const translations: TranslationDeepObject<typeof en> = {
             },
         },
         rejectReport: {
-            title: 'Rechazar informe',
-            description: 'Explica por qué rechazas este informe:',
+            title: () => ({
+                one: 'Rechazar informe',
+                other: 'Rechazar informes',
+            }),
+            description: () => ({
+                one: 'Explica por qué rechazas este informe:',
+                other: 'Explica por qué rechazas estos informes:',
+            }),
             rejectReason: 'Motivo del rechazo',
             selectTarget: 'Elige al miembro al que devolver este informe para su revisión:',
             lastApprover: 'Último aprobador',
@@ -2349,6 +2355,8 @@ const translations: TranslationDeepObject<typeof en> = {
         successABAFile: '¡Tu archivo ABA se ha generado! Si no se descargó automáticamente, usa el botón de abajo.',
         reportsWithNothingToPayViaABA: 'Uno o más informes no tienen nada que pagar, por lo que no se incluyeron en el archivo ABA.',
         reportsLeftOutOfABAFile: 'Uno o más informes no se incluyeron en el archivo ABA. Por favor, inténtalo de nuevo más tarde.',
+        payViaABADifferentWorkspaces: 'Solo puedes pagar informes dentro del mismo espacio de trabajo.',
+        nothingToPayViaABA: 'Los informes seleccionados no tienen nada que pagar, por lo que no se creó ningún archivo ABA.',
     },
     transactionMerge: {
         listPage: {
@@ -4308,8 +4316,7 @@ ${amount} para ${merchant} - ${date}`,
         mergeBlockScreen: {
             title: 'No se pudo añadir el correo electrónico de trabajo',
             subtitle: (workEmail) => `No pudimos añadir ${workEmail}. Por favor, inténtalo de nuevo más tarde en Configuración o chatea con Concierge para obtener ayuda.`,
-            validatedPublicDomainSubtitle: (workEmail: string | undefined) =>
-                `No pudimos añadir ${workEmail}. Para fusionar estas cuentas, inicia sesión como ${workEmail} y ve a Cuenta > Seguridad > Fusionar cuentas para completar el proceso.`,
+            validatedPublicDomainSubtitle: (workEmail: string | undefined) => `Inicia sesión con ${workEmail} y fusiona esta cuenta desde Cuenta > Seguridad > Fusionar cuentas.`,
             workAccountClosedSubtitle:
                 'La cuenta de trabajo asociada a este correo electrónico está cerrada. Ponte en contacto con el administrador de tu empresa para reactivarla o regístrate con un correo electrónico diferente.',
             domainControlledSubtitle: (workEmail) => `${workEmail} es un inicio de sesión controlado por dominio de una cuenta de Expensify existente.`,

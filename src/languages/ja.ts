@@ -2209,8 +2209,14 @@ const translations: TranslationDeepObject<typeof en> = {
             },
         },
         rejectReport: {
-            title: 'レポートを却下',
-            description: 'このレポートを承認しない理由を説明してください:',
+            title: () => ({
+                one: 'レポートを却下',
+                other: 'レポートを却下',
+            }),
+            description: () => ({
+                one: 'このレポートを承認しない理由を説明してください:',
+                other: 'これらのレポートを承認しない理由を説明してください:',
+            }),
             rejectReason: '却理由',
             selectTarget: 'このレポートを差し戻して再確認してもらうメンバーを選択してください：',
             lastApprover: '最終承認者',
@@ -2337,6 +2343,8 @@ const translations: TranslationDeepObject<typeof en> = {
         successABAFile: 'ABA ファイルが生成されました！自動的にダウンロードされない場合は、下のボタンを使用してください。',
         reportsWithNothingToPayViaABA: '1 つ以上のレポートに支払う金額がないため、ABA ファイルには含まれていません。',
         reportsLeftOutOfABAFile: '1 つ以上のレポートが ABA ファイルに含まれていませんでした。時間をおいて、もう一度お試しください。',
+        payViaABADifferentWorkspaces: '同じワークスペース内のレポートにのみ支払いできます。',
+        nothingToPayViaABA: '選択されたレポートには支払うものがないため、ABA ファイルは作成されませんでした。',
     },
     transactionMerge: {
         listPage: {
@@ -4284,7 +4292,7 @@ ${date} の ${merchant} への ${amount}`,
             subtitle: (workEmail: string | undefined) =>
                 `${workEmail} を追加できませんでした。後で「設定」からもう一度お試しいただくか、ガイダンスについて Concierge にチャットでお問い合わせください。`,
             validatedPublicDomainSubtitle: (workEmail: string | undefined) =>
-                `${workEmail} を追加できませんでした。これらのアカウントを統合するには、${workEmail} としてログインし、「アカウント」＞「セキュリティ」＞「アカウントの統合」に進んで処理を完了してください。`,
+                `${workEmail} でサインインし、「アカウント」＞「セキュリティ」＞「アカウントの統合」からこのアカウントを統合してください。`,
             workAccountClosedSubtitle:
                 'このメールアドレスに関連付けられている業務用アカウントは停止されています。再有効化するには会社の管理者にご連絡いただくか、別のメールアドレスでサインアップしてください。',
             domainControlledSubtitle: (workEmail: string | undefined) => `${workEmail} は既存のExpensifyアカウントのドメイン管理ログインです。`,

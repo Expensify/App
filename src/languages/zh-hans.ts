@@ -2154,8 +2154,14 @@ const translations: TranslationDeepObject<typeof en> = {
             },
         },
         rejectReport: {
-            title: '拒绝报表',
-            description: '请说明你为何不会批准此报告：',
+            title: () => ({
+                one: '拒绝报表',
+                other: '拒绝报表',
+            }),
+            description: () => ({
+                one: '请说明你为何不会批准此报告：',
+                other: '请说明你为何不会批准这些报告：',
+            }),
             rejectReason: '拒绝原因',
             selectTarget: '选择要将此报表退回给哪位成员以供审核：',
             lastApprover: '最后审批人',
@@ -2268,6 +2274,8 @@ const translations: TranslationDeepObject<typeof en> = {
         successABAFile: '您的 ABA 文件已生成！如果没有自动下载，请使用下方按钮。',
         reportsWithNothingToPayViaABA: '一个或多个报销单没有可支付的金额，因此未包含在 ABA 文件中。',
         reportsLeftOutOfABAFile: '一个或多个报表未包含在 ABA 文件中。请稍后重试。',
+        payViaABADifferentWorkspaces: '您只能支付同一工作区中的报表。',
+        nothingToPayViaABA: '所选报表没有需要支付的金额，因此未创建 ABA 文件。',
     },
     transactionMerge: {
         listPage: {
@@ -4174,8 +4182,7 @@ ${amount}，商户：${merchant} - 日期：${date}`,
         mergeBlockScreen: {
             title: '无法添加工作邮箱',
             subtitle: (workEmail: string | undefined) => `我们无法添加 ${workEmail}。请稍后在设置中重试，或与 Concierge 聊天以获取指导。`,
-            validatedPublicDomainSubtitle: (workEmail: string | undefined) =>
-                `我们无法添加 ${workEmail}。若要合并这些账户，请以 ${workEmail} 身份登录，并前往“账户 > 安全 > 合并账户”以完成此流程。`,
+            validatedPublicDomainSubtitle: (workEmail: string | undefined) => `使用 ${workEmail} 登录，然后前往“账户 > 安全 > 合并账户”来合并此账户。`,
             workAccountClosedSubtitle: '与此邮箱关联的工作账户已被关闭。请联系您公司的管理员以重新激活该账户，或使用其他邮箱注册。',
             domainControlledSubtitle: (workEmail: string | undefined) => `${workEmail} 是现有 Expensify 账户的域控制登录。`,
         },
