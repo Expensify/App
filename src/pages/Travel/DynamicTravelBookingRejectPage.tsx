@@ -58,6 +58,7 @@ function DynamicTravelBookingRejectPage({route}: DynamicTravelBookingRejectPageP
         <RejectReasonFormView
             title={translate('travel.approval.rejectBookingTitle')}
             description={translate('travel.approval.rejectBookingDescription')}
+            label={translate('travel.approval.rejectReasonOptional')}
             onSubmit={submitRejection}
             validate={acceptAnyReason}
             backTo={backPath}

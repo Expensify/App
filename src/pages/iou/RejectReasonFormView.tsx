@@ -35,11 +35,15 @@ type RejectReasonFormViewProps = {
 
     /** The text above the reason, when rejecting something other than an expense */
     description?: string;
+
+    /** The reason field label, when rejecting something other than an expense */
+    label?: string;
 };
 
-function RejectReasonFormView({backTo, validate, onSubmit, enabledWhenOffline = true, title, description}: RejectReasonFormViewProps) {
+function RejectReasonFormView({backTo, validate, onSubmit, enabledWhenOffline = true, title, description, label}: RejectReasonFormViewProps) {
     const {translate} = useLocalize();
     const pageTitle = title ?? translate('iou.reject.reasonPageTitle');
+    const reasonLabel = label ?? translate('iou.reject.rejectReason');
     const styles = useThemeStyles();
     const {inputCallbackRef} = useAutoFocusInput();
 
@@ -73,8 +77,8 @@ function RejectReasonFormView({backTo, validate, onSubmit, enabledWhenOffline = 
                         valueType="string"
                         name="comment"
                         defaultValue={undefined}
-                        label={translate('iou.reject.rejectReason')}
-                        accessibilityLabel={translate('iou.reject.rejectReason')}
+                        label={reasonLabel}
+                        accessibilityLabel={reasonLabel}
                         ref={inputCallbackRef}
                     />
                 </View>
