@@ -8,6 +8,7 @@ import useHasVerticalBar from '@hooks/useHasVerticalBar';
 import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
+import useShouldShowBottomDockedModalAsCard from '@hooks/useShouldShowBottomDockedModalAsCard';
 import useSingleExecution from '@hooks/useSingleExecution';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
@@ -16,6 +17,8 @@ import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import type {EmojiPickerList, EmojiPickerListItem} from '@libs/EmojiUtils';
 import {getRemovedSkinToneEmoji} from '@libs/EmojiUtils';
+
+import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
@@ -37,6 +40,7 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
     const theme = useTheme();
     const {windowWidth} = useWindowDimensions();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const shouldShowBottomDockedModalAsCard = useShouldShowBottomDockedModalAsCard();
     const {translate} = useLocalize();
     const {singleExecution} = useSingleExecution();
     const {
@@ -58,6 +62,10 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
     const hasVerticalBar = useHasVerticalBar();
     const {paddingLeft: safeAreaPaddingLeft, paddingRight: safeAreaPaddingRight} = StyleUtils.getPlatformSafeAreaPadding(insets, {hasVerticalBar});
     const [searchText, setSearchText] = useState('');
+    // The list and its category headers take their width as a number, so it is worked out from the modal the picker sits
+    // in rather than measured: the modal shrinks to fit its content, so a measured width would hold it at that width, and
+    // a card shown in landscape would stay a card after rotating to portrait.
+    const listWidth = shouldShowBottomDockedModalAsCard ? variables.wideMobileBottomDockedModalMaxWidth : Math.floor(windowWidth - safeAreaPaddingLeft - safeAreaPaddingRight);
 
     const headerRefs = useRef<Record<number, React.RefObject<ComponentRef<typeof View> | null>>>({});
     const pendingHeaderFocusIndexRef = useRef<number | null>(null);
@@ -163,7 +171,7 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
                         accessible
                         accessibilityRole="header"
                         accessibilityLabel={translate(`emojiPicker.headers.${item.code}`)}
-                        style={[styles.emojiHeaderContainer, target === 'StickyHeader' ? styles.mh4 : {width: windowWidth}]}
+                        style={[styles.emojiHeaderContainer, target === 'StickyHeader' ? styles.mh4 : StyleUtils.getWidthStyle(listWidth)]}
                         onLayout={() => handleHeaderLayout(index)}
                     >
                         <Text style={styles.textLabelSupporting}>{translate(`emojiPicker.headers.${item.code}`)}</Text>
@@ -187,7 +195,7 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
                 />
             );
         },
-        [styles, windowWidth, preferredSkinTone, singleExecution, onEmojiSelected, translate, activeEmoji, getHeaderRef, handleHeaderLayout],
+        [styles, StyleUtils, listWidth, preferredSkinTone, singleExecution, onEmojiSelected, translate, activeEmoji, getHeaderRef, handleHeaderLayout],
     );
 
     return (
@@ -217,12 +225,7 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
                 headerEmojis={headerEmojis}
                 selectedHeaderIndex={selectedHeaderIndex}
                 scrollToHeader={scrollToHeader}
-                listWrapperStyle={[
-                    listStyle,
-                    {
-                        width: Math.floor(windowWidth - safeAreaPaddingLeft - safeAreaPaddingRight),
-                    },
-                ]}
+                listWrapperStyle={[listStyle, StyleUtils.getWidthStyle(listWidth)]}
                 ref={emojiListRef}
                 data={filteredEmojis}
                 renderItem={renderItem}
