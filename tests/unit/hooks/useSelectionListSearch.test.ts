@@ -247,6 +247,74 @@ describe('useSelectionListSearch', () => {
         expect(result.current.textInputOptions.headerMessage).toBe('common.noResultsFound');
     });
 
+    it('keeps the row threshold independent of displayed-text-only matching', () => {
+        // Given a short account list that must not match hidden IDs
+        const {result, rerender} = renderHook((data: Item[]) => useSelectionListSearch(data, 'common.noResultsFound', false, true), {
+            initialProps: buildItems(CONST.STANDARD_LIST_ITEM_LIMIT - 1, 0),
+        });
+        expect(result.current.textInputOptions.label).toBeUndefined();
+
+        // When the eligible list reaches the search threshold
+        rerender(buildItems(CONST.STANDARD_LIST_ITEM_LIMIT, 0));
+
+        // Then search appears and stays visible even when filtering leaves one row
+        expect(result.current.textInputOptions.label).toBe('common.search');
+        searchAndSettle(result.current.textInputOptions.onChangeText, 'iTeM 12');
+        expect(result.current.filteredData.map((item) => item.value)).toEqual(['12']);
+        expect(result.current.textInputOptions.label).toBe('common.search');
+    });
+
+    it.each(['9876', 'external-tax-id', 'default'])('excludes the hidden value %s without forcing search visibility', (value) => {
+        // Given an account whose hidden identifier differs from its displayed name
+        const account: Item = {value, text: 'Acme Supplies', keyForList: value};
+        const data = [...buildItems(CONST.STANDARD_LIST_ITEM_LIMIT - 1, -1), account];
+        const {result} = renderHook(() => useSelectionListSearch(data, 'common.noResultsFound', false, true));
+
+        // When searching for the identifier instead of the displayed name
+        searchAndSettle(result.current.textInputOptions.onChangeText, value);
+
+        // Then no result matches, but a mixed-case substring matches and preserves the original row
+        expect(result.current.filteredData).toEqual([]);
+        expect(result.current.textInputOptions.headerMessage).toBe('common.noResultsFound');
+        searchAndSettle(result.current.textInputOptions.onChangeText, 'Me sUP');
+        expect(result.current.filteredData).toEqual([account]);
+        expect(result.current.filteredData.at(0)).toBe(account);
+        expect(result.current.textInputOptions.headerMessage).toBeUndefined();
+    });
+
+    it('preserves value matching for existing callers that omit the new argument', () => {
+        // Given an existing account picker using the default matching behavior
+        const account: Item = {value: 'hidden-account-id', text: 'Acme Supplies', keyForList: 'account'};
+        const data = [...buildItems(CONST.STANDARD_LIST_ITEM_LIMIT - 1, -1), account];
+        const {result} = renderHook(() => useSelectionListSearch(data, 'common.noResultsFound'));
+
+        // When the user searches by internal value
+        searchAndSettle(result.current.textInputOptions.onChangeText, 'hidden-account-id');
+
+        // Then existing pickers still match values as before
+        expect(result.current.filteredData).toEqual([account]);
+    });
+
+    it.each([
+        {value: '', text: 'None', keyForList: ''},
+        {value: 'default', text: 'Default approval account', keyForList: 'default'},
+    ])('filters the special row $text like an ordinary row and restores it when clearing search', (specialRow) => {
+        // Given a searchable picker with a special row and a saved selection
+        const data = [specialRow, ...buildItems(CONST.STANDARD_LIST_ITEM_LIMIT, 3)];
+        const {result} = renderHook(() => useSelectionListSearch(data, 'common.noResultsFound', false, true));
+        const initialOrder = result.current.filteredData;
+
+        // When searching for a different row, the special row is excluded
+        searchAndSettle(result.current.textInputOptions.onChangeText, 'Item 05');
+        expect(result.current.filteredData.map((item) => item.value)).toEqual(['05']);
+
+        // Then searching its displayed label finds it, and clearing restores the original order
+        searchAndSettle(result.current.textInputOptions.onChangeText, specialRow.text);
+        expect(result.current.filteredData).toEqual([specialRow]);
+        searchAndSettle(result.current.textInputOptions.onChangeText, '');
+        expect(result.current.filteredData).toEqual(initialOrder);
+    });
+
     it('keeps the search query when a list with shouldAlwaysShowSearch shrinks below the item-limit threshold, and clears it only when emptied', () => {
         // Given a list with shouldAlwaysShowSearch enabled and an active search query
         const {result, rerender} = renderHook((data: Item[]) => useSelectionListSearch(data, 'common.noResultsFound', true), {
