@@ -313,6 +313,11 @@ function getCommercialFeedCardDescription(translate: LocalizedTranslate, card: C
         return undefined;
     }
 
+    const cardTitle = card.nameValuePairs?.cardTitle;
+    if (cardTitle) {
+        return `${cardTitle} ${CONST.DOT_SEPARATOR} ${card.lastFourPAN}`;
+    }
+
     const customFeedName = cardFeedsForDomain?.settings?.companyCardNicknames?.[card.bank];
     return `${getCustomOrFormattedFeedName(translate, card.bank, customFeedName)} - ${card.lastFourPAN}`;
 }

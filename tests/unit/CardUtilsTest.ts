@@ -4079,6 +4079,23 @@ describe('CardUtils', () => {
             const description = getCommercialFeedCardDescription(translateLocal, cardWithoutLastFour, cardFeedsCollection.FAKE_ID_1);
             expect(description).toBe(undefined);
         });
+
+        it('prefers cardTitle over the feed name when cardTitle is set', () => {
+            // Given a commercial feed card with an authoritative cardTitle.
+            const cardWithTitle: Card = createMock<Card>({
+                bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA,
+                cardID: 21310091,
+                cardName: '480801XXXXXX2554',
+                lastFourPAN: '2554',
+                nameValuePairs: {cardTitle: 'Corporate Visa'},
+            });
+
+            // When the feed also has a custom nickname.
+            const description = getCommercialFeedCardDescription(translateLocal, cardWithTitle, cardFeedsCollection.FAKE_ID_1);
+
+            // Then cardTitle is used instead of the feed name or nickname.
+            expect(description).toBe('Corporate Visa • 2554');
+        });
     });
 
     describe('isTravelCardTransaction', () => {
