@@ -1,10 +1,11 @@
 import {act, render} from '@testing-library/react-native';
 
-import type {SelectedTransactions} from '@components/Search/types';
+import type {SearchQueryJSON, SelectedTransactions} from '@components/Search/types';
 
 import {createNewReport} from '@libs/actions/Report';
 import {changeTransactionsReport} from '@libs/actions/Transaction';
 import Navigation from '@libs/Navigation/Navigation';
+import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import SearchTransactionsChangeReport from '@pages/Search/SearchTransactionsChangeReport';
 
@@ -34,6 +35,11 @@ const OTHER_OWNER_ACCOUNT_ID = 50;
 let mockSelectedTransactions: SelectedTransactions = {};
 let mockOnyxValues: Record<string, unknown> = {};
 let mockPolicyForMovingExpensesID: string | undefined;
+let mockShouldSelectPolicy = false;
+let mockIsOffline = false;
+let mockAreAllMatchingItemsSelected = false;
+let mockQueryJSON: SearchQueryJSON | undefined;
+const mockShowOfflineModal = jest.fn();
 let mockOnCreateReport: ((shouldDismissEmptyReportsConfirmation?: boolean) => void | Promise<void>) | undefined;
 const mockHandleCreateReport = jest.fn();
 type EditReportCommonProps = Record<string, unknown> & {
@@ -48,10 +54,10 @@ jest.mock('@pages/iou/request/step/IOURequestEditReportCommon', () => ({
     default: (props: EditReportCommonProps) => mockEditReportCommon(props),
 }));
 jest.mock('@components/Search/SearchContext', () => ({
-    useSearchSelectionContext: () => ({selectedTransactions: mockSelectedTransactions, areAllMatchingItemsSelected: false, excludedTransactions: {}}),
+    useSearchSelectionContext: () => ({selectedTransactions: mockSelectedTransactions, areAllMatchingItemsSelected: mockAreAllMatchingItemsSelected, excludedTransactions: {}}),
     useSearchSelectionActions: () => ({clearSelectedTransactions: jest.fn()}),
     useSearchResultsContext: () => ({currentSearchResults: undefined}),
-    useSearchQueryContext: () => ({currentSearchQueryJSON: undefined}),
+    useSearchQueryContext: () => ({currentSearchQueryJSON: mockQueryJSON}),
 }));
 jest.mock('@components/OnyxListItemProvider', () => ({
     usePersonalDetails: () => ({}),
@@ -76,7 +82,7 @@ jest.mock('@libs/Navigation/helpers/setNavigationActionToMicrotaskQueue', () => 
     __esModule: true,
     default: (callback: () => void) => callback(),
 }));
-jest.mock('@hooks/useAlertModals', () => ({__esModule: true, default: () => ({showOfflineModal: jest.fn()})}));
+jest.mock('@hooks/useAlertModals', () => ({__esModule: true, default: () => ({showOfflineModal: mockShowOfflineModal})}));
 jest.mock('@hooks/useChangeTransactionsReportReports', () => ({__esModule: true, default: () => ({})}));
 jest.mock('@hooks/useConditionalCreateEmptyReportConfirmation', () => ({
     __esModule: true,
@@ -90,12 +96,12 @@ jest.mock('@hooks/useDelegateAccountID', () => ({__esModule: true, default: () =
 jest.mock('@hooks/useHasPerDiemTransactions', () => ({__esModule: true, default: () => false}));
 jest.mock('@hooks/useHydrateReportsFromSnapshot', () => ({__esModule: true, default: () => undefined}));
 jest.mock('@hooks/useLoadSearchCardData', () => ({__esModule: true, default: () => ({areCardsLoaded: true})}));
-jest.mock('@hooks/useNetwork', () => ({__esModule: true, default: () => ({isOffline: false})}));
+jest.mock('@hooks/useNetwork', () => ({__esModule: true, default: () => ({isOffline: mockIsOffline})}));
 jest.mock('@hooks/usePermissions', () => ({__esModule: true, default: () => ({isBetaEnabled: () => false, isBetaEnabledOrUnknown: () => false})}));
 jest.mock('@hooks/usePersonalPolicy', () => ({__esModule: true, default: () => undefined}));
 jest.mock('@hooks/usePolicyForMovingExpenses', () => ({
     __esModule: true,
-    default: () => ({policyForMovingExpensesID: mockPolicyForMovingExpensesID, shouldSelectPolicy: false, shouldNavigateToUpgradePath: false}),
+    default: () => ({policyForMovingExpensesID: mockPolicyForMovingExpensesID, shouldSelectPolicy: mockShouldSelectPolicy, shouldNavigateToUpgradePath: false}),
 }));
 
 function makeUnreportedCardExpense(transactionID: string, cardID: number): SelectedTransactions[string] {
@@ -130,6 +136,10 @@ describe('SearchTransactionsChangeReport', () => {
         mockOnyxValues = {};
         mockSelectedTransactions = {};
         mockPolicyForMovingExpensesID = undefined;
+        mockShouldSelectPolicy = false;
+        mockIsOffline = false;
+        mockAreAllMatchingItemsSelected = false;
+        mockQueryJSON = undefined;
         mockOnCreateReport = undefined;
         await Onyx.clear();
     });
@@ -299,6 +309,40 @@ describe('SearchTransactionsChangeReport', () => {
         // Then the report creation starts without a billing check
         expect(mockHandleCreateReport).toHaveBeenCalledTimes(1);
         expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    it('asks the user to pick a workspace instead of creating the report when they belong to several', async () => {
+        // Given a user in several workspaces whose active workspace can't take the expenses, so usePolicyForMovingExpenses asks them to pick one
+        mockShouldSelectPolicy = true;
+        mockSelectedTransactions = {tx1: makeReportedExpense('tx1', 'report1')};
+        const props = renderAndGetEditReportProps();
+
+        // When the user creates a new report for the expenses
+        await act(async () => {
+            await props?.createReport?.();
+        });
+
+        // Then the workspace picker opens and no report is created yet
+        expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+        expect(mockHandleCreateReport).not.toHaveBeenCalled();
+    });
+
+    it('shows the offline message instead of moving every matching expense while offline', async () => {
+        // Given "Select all" while offline, since the backend would move whatever matches once the device reconnects
+        mockIsOffline = true;
+        mockAreAllMatchingItemsSelected = true;
+        mockQueryJSON = buildSearchQueryJSON('type:expense');
+        mockSelectedTransactions = {tx1: makeReportedExpense('tx1', 'report1')};
+        const props = renderAndGetEditReportProps();
+
+        // When the user picks a report
+        await act(async () => {
+            await props?.selectReport?.({value: 'report2', policyID: POLICY_ID});
+        });
+
+        // Then the offline message shows and nothing moves
+        expect(mockShowOfflineModal).toHaveBeenCalledTimes(1);
+        expect(changeTransactionsReport).not.toHaveBeenCalled();
     });
 
     it("sends a member to the restricted page when the workspace owner's grace period ended", async () => {

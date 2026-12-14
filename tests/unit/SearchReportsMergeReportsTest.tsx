@@ -8,6 +8,7 @@ import type {ListItem} from '@components/SelectionList/types';
 
 import {mergeReports} from '@libs/actions/Report';
 import type * as ReportActions from '@libs/actions/Report';
+import {canMergeReports} from '@libs/ReportUtils';
 
 import SearchMergeReports from '@pages/Search/SearchReportsMergeReports';
 
@@ -108,6 +109,7 @@ describe('SearchMergeReports', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
+        jest.mocked(canMergeReports).mockReturnValue(true);
         mockSelectRow = undefined;
         mockSubmitMerge = undefined;
         await Onyx.clear();
@@ -147,5 +149,16 @@ describe('SearchMergeReports', () => {
                 isTrackIntentUser: true,
             }),
         );
+    });
+
+    it('does not merge when the reports cannot be merged', async () => {
+        // Given two reports that merge eligibility rejects, which keeps Confirm disabled
+        jest.mocked(canMergeReports).mockReturnValue(false);
+
+        // When the merge is confirmed anyway, since the handler checks eligibility again on its own
+        await confirmMergeIntoDestination();
+
+        // Then nothing is merged
+        expect(mergeReports).not.toHaveBeenCalled();
     });
 });
