@@ -1229,7 +1229,6 @@ const ContextMenuActions: ContextMenuAction[] = [
                 card,
                 originalReport,
                 originalReportActions,
-                reportActions,
                 isInvoiceLinkedToBill,
                 isHarvestReport,
                 isTryNewDotNVPDismissed,
@@ -1271,10 +1270,10 @@ const ContextMenuActions: ContextMenuAction[] = [
                     // When the user has highlighted part of a message, always copy exactly what's selected,
                     // regardless of the report action type (including system messages like "marked as paid").
                     setClipboardMessageWithCleanedMentions(selection, reportIDToName, accountIDToName);
-                } else if (isBillPayHistoryAction(reportAction, originalReport ?? report, !!isInvoiceLinkedToBill)) {
+                } else if (isBillPayHistoryAction(reportAction, originalReport, !!isInvoiceLinkedToBill)) {
                     // Match BillPayHistoryContent, which reads the report and actions that own the action
-                    const participants = billPayParticipantsSelector(originalReport ?? report);
-                    const historyParticipant = getBillPayHistoryParticipantSelector(originalReportActions ?? reportActions, reportAction.reportActionID);
+                    const participants = billPayParticipantsSelector(originalReport);
+                    const historyParticipant = getBillPayHistoryParticipantSelector(originalReportActions, reportAction.reportActionID);
                     const participantAccountID = getBillPayHistoryParticipantAccountID(participants, historyParticipant);
                     const participant = getBillPayHistoryParticipantName(
                         participantAccountID ? personalDetails?.[participantAccountID] : undefined,
