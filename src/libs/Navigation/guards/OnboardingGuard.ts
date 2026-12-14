@@ -131,7 +131,7 @@ Onyx.connectWithoutView({
  * Helper to get the correct onboarding route based on current progress
  */
 function getOnboardingRoute(): Route {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the path can be the onboarding path saved in Onyx; Route is a union of literal routes and nothing checks a string against it at runtime
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- getOnboardingInitialPath returns a path string (the saved onboarding path or a built one); the REDIRECT result asks for a Route and nothing checks a string against it at runtime
     return getOnboardingInitialPath({
         onboardingValuesParam: onboarding,
         isUserFromPublicDomain: !!account?.isFromPublicDomain,
