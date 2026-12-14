@@ -222,6 +222,24 @@ describe('ApprovalWorkflowSection', () => {
         expect(screen.queryByText('Final approver')).toBeNull();
     });
 
+    it('names the last approver final when the first step only gets the reports over an amount', () => {
+        // Given a workflow whose first step has a condition, so the only regular approver comes after it
+        const conditionalFirstStepWorkflow: ApprovalWorkflow = {
+            ...baseWorkflow,
+            approvers: [
+                {email: 'erica@example.com', displayName: 'Erica', overLimitAmount: 10000},
+                {email: 'joe@example.com', displayName: 'Joe'},
+            ],
+        };
+
+        // When the workflow card renders
+        renderSection({approvalWorkflow: conditionalFirstStepWorkflow, onPress: jest.fn()});
+
+        // Then the regular approver is the final one, not the first, since every report ends with them
+        expect(screen.getByText('Final approver')).toBeTruthy();
+        expect(screen.queryByText('First approver')).toBeNull();
+    });
+
     it('does not show the non-member error to someone who cannot edit the workflow', () => {
         // Given a workflow whose approver was removed from the workspace, shown read-only
         const brokenWorkflow: ApprovalWorkflow = {...baseWorkflow, approvers: [{email: 'removed@example.com', displayName: 'removed@example.com', isNotWorkspaceMember: true}]};

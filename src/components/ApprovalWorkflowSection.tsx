@@ -96,8 +96,8 @@ function ApprovalWorkflowSection({
                 return translate('workflowsPage.approver');
             }
 
-            const title =
-                position > 0 && isLast ? translate('workflowsPage.finalApprover') : `${toLocaleOrdinalWithWords(position + 1)} ${translate('workflowsPage.approver').toLowerCase()}`;
+            // A first step with a condition isn't counted in `position`, so the last step can be at position 0 and still be final
+            const title = isLast ? translate('workflowsPage.finalApprover') : `${toLocaleOrdinalWithWords(position + 1)} ${translate('workflowsPage.approver').toLowerCase()}`;
             if (isRecruitingAdvancedMode && position === 0) {
                 return `${title}${fromProviderSuffix}`;
             }

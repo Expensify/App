@@ -168,7 +168,7 @@ function ApprovalWorkflowEditor({approvalWorkflow, policy, policyID, mode, onMod
         >
             <View style={[styles.mh5, styles.pb5]}>
                 <Text
-                    variant="labelStrong"
+                    variant="textStrong"
                     style={[styles.mt3, styles.mb3]}
                 >
                     {translate('workflowsApprovalPanel.whoIsThisFor')}
@@ -202,7 +202,7 @@ function ApprovalWorkflowEditor({approvalWorkflow, policy, policyID, mode, onMod
                             key={`step-${approver?.email}-${stepIndex}`}
                             pendingAction={getApprovalPendingAction(stepIndex)}
                         >
-                            {stepIndex > 0 && <View style={[styles.borderLeft, styles.h10, styles.alignSelfCenter]} />}
+                            {stepIndex > 0 && <View style={[styles.borderLeft, styles.h7, styles.alignSelfCenter]} />}
                             <ApprovalWorkflowStepCard
                                 approvalWorkflow={approvalWorkflow}
                                 stepIndex={stepIndex}
@@ -227,12 +227,12 @@ function ApprovalWorkflowEditor({approvalWorkflow, policy, policyID, mode, onMod
                 })}
                 {canAddStep && (
                     <>
-                        <View style={[styles.borderLeft, styles.h10, styles.alignSelfCenter]} />
+                        <View style={[styles.borderLeft, styles.h7, styles.alignSelfCenter]} />
                         <Button
                             onPress={callIfAuthenticated(addStep, session)}
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_ADDITIONAL_APPROVER}
                             size={CONST.BUTTON_SIZE.LARGE}
-                            innerStyles={styles.outlinedButton}
+                            innerStyles={[styles.outlinedButton, styles.borderRadiusComponentLarge]}
                         >
                             <Button.Icon src={icons.Plus} />
                             <Button.Text>{translate('workflowsApprovalPanel.addStep')}</Button.Text>

@@ -64,7 +64,7 @@ type ApprovalWorkflowStepCardProps = {
 function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, canHaveCondition, policyID, currency, errorText, children}: ApprovalWorkflowStepCardProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
-    const icons = useMemoizedLazyExpensifyIcons(['Close', 'Filters', 'MoneyCircle', 'Plus', 'Trashcan']);
+    const icons = useMemoizedLazyExpensifyIcons(['Clear', 'Filters', 'MoneyCircle', 'Plus', 'Trashcan']);
     const {translate, formatPhoneNumber} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
@@ -82,7 +82,7 @@ function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, 
     const deleteStep = () => removeApprovalWorkflowApprover({approverIndex: stepIndex, currentApprovalWorkflow: approvalWorkflow});
 
     return (
-        <View style={[styles.borderedContentCardLarge, styles.p5, styles.gap3]}>
+        <View style={[styles.borderedContentCardLarge, styles.p4, styles.gap3]}>
             <View style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween]}>
                 <Badge
                     success
@@ -93,6 +93,7 @@ function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, 
                 {stepIndex > 0 && (
                     <ThreeDotsMenu
                         shouldSelfPosition
+                        iconStyles={[styles.h7, styles.mrn2]}
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_STEP_MENU}
                         menuItems={[
                             {
@@ -116,15 +117,15 @@ function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, 
                     <Icon
                         src={icons.MoneyCircle}
                         fill={theme.icon}
-                        width={variables.iconSizeNormal}
-                        height={variables.iconSizeNormal}
+                        width={variables.iconSizeSmall}
+                        height={variables.iconSizeSmall}
                     />
                     <RenderHTML html={translate('workflowsApprovalPanel.ifReportIsOver', {amount: convertToDisplayString(step?.overLimitAmount, currency)})} />
                 </PressableWithFeedback>
             )}
             <View style={[styles.flexRow, styles.flexWrap, styles.gap3]}>
                 {approver ? (
-                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.alignSelfStart, styles.mw100, styles.userPill]}>
+                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.alignSelfStart, styles.userPill, styles.mw100, styles.h10, styles.ph3]}>
                         <PressableWithFeedback
                             onPress={callIfAuthenticated(openApproverPicker, session)}
                             accessibilityRole={CONST.ROLE.BUTTON}
@@ -146,7 +147,7 @@ function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, 
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_REMOVE_APPROVER}
                         >
                             <Icon
-                                src={icons.Close}
+                                src={icons.Clear}
                                 fill={theme.icon}
                                 width={variables.iconSizeSmall}
                                 height={variables.iconSizeSmall}

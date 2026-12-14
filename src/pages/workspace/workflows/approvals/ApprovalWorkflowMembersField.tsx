@@ -113,7 +113,7 @@ function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, onClose, ...
             isSearchable
             title={translate('workflowsApprovalPanel.workflowAppliesTo')}
             backButtonSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_MEMBERS_BACK}
-            shouldShowHeader
+            shouldFitContentHeight
         >
             <SelectionList
                 data={filteredItems}

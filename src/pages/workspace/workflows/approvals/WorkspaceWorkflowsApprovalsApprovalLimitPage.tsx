@@ -179,7 +179,7 @@ function WorkspaceWorkflowsApprovalsApprovalLimitPage({policy, isLoadingReportDa
                         keyboardShouldPersistTaps="handled"
                     >
                         <Text
-                            variant="labelStrong"
+                            variant="textStrong"
                             style={[styles.mh5, styles.mv3]}
                         >
                             {approver
