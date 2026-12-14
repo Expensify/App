@@ -138,7 +138,7 @@ function ChartXAxisLabels({
     const labelY = chartBoundsBottom + VictoryTheme.axis.xAxisLabelGap + rotatedLabelYOffset(ascent, descent, angleRad);
 
     return truncatedLabels.map((label, i) => {
-        if (i % labelSkipInterval !== 0 || label.length === 0) {
+        if (label.length === 0) {
             return null;
         }
 
