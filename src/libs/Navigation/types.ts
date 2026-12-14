@@ -455,6 +455,9 @@ type MoneyRequestNavigatorParamList = {
         transactionID: string;
         reportID: string;
         backToReport?: string;
+
+        /** Page of a draft receipt taken over several photos that the new photo replaces, counted from 1 */
+        receiptPage?: string;
     };
     [SCREENS.MONEY_REQUEST.DYNAMIC_RECEIPT_VIEW]: {
         transactionID: string;

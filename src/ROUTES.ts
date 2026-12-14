@@ -709,14 +709,14 @@ const DYNAMIC_ROUTES = {
             SCREENS.MONEY_REQUEST.DYNAMIC_SPLIT_EXPENSE_EDIT,
             SCREENS.SPLIT_DETAILS.DYNAMIC_ROOT,
         ],
-        getRoute: (action: IOUAction, iouType: IOUType, transactionID: string | undefined, reportID: string | undefined) => {
+        getRoute: (action: IOUAction, iouType: IOUType, transactionID: string | undefined, reportID: string | undefined, receiptPage?: number) => {
             if (!transactionID || !reportID) {
                 Log.warn('Invalid transactionID or reportID is used to build the MONEY_REQUEST_STEP_SCAN route');
             }
 
-            return getUrlWithParams('expense-scan', {action, iouType, transactionID, reportID});
+            return getUrlWithParams('expense-scan', {action, iouType, transactionID, reportID, receiptPage});
         },
-        queryParams: ['action', 'iouType', 'transactionID', 'reportID'],
+        queryParams: ['action', 'iouType', 'transactionID', 'reportID', 'receiptPage'],
     },
     MONEY_REQUEST_STEP_WAYPOINT: {
         path: 'expense-waypoint',

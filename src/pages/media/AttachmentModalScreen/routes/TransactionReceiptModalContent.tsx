@@ -756,6 +756,8 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                                               iouType,
                                               draftTransactionID ?? transaction?.transactionID,
                                               report?.reportID,
+                                              // Replace acts on the page on screen, like Rotate and Crop
+                                              isMultiPageDraftReceipt ? pageIndex + 1 : undefined,
                                           ),
                                       );
                             };
