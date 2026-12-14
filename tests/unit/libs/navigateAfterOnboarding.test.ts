@@ -1,6 +1,6 @@
 import SidePanelActions from '@libs/actions/SidePanel';
 import {setOnboardingRHPVariant} from '@libs/actions/Welcome';
-import {navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue, setDeepLinkToOpenAfterOnboarding} from '@libs/navigateAfterOnboarding';
+import {navigateToConciergeAfterSubmitOnboardingWithMicrotaskQueue, setDeepLinkToOpenAfterOnboarding} from '@libs/navigateAfterOnboarding';
 import Navigation from '@libs/Navigation/Navigation';
 
 import ROUTES from '@src/ROUTES';
@@ -29,27 +29,16 @@ jest.mock('@libs/actions/Modal', () => ({
 
 const navigationMock = jest.mocked(Navigation);
 
-describe('navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue', () => {
+describe('navigateToConciergeAfterSubmitOnboardingWithMicrotaskQueue', () => {
     beforeEach(() => {
         jest.clearAllMocks();
-    });
-
-    it('navigates to HOME without opening the side panel when policyID is missing', () => {
-        navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue(undefined);
-
-        expect(navigationMock.dismissModal).toHaveBeenCalledTimes(1);
-        expect(navigationMock.navigate).toHaveBeenCalledTimes(1);
-        expect(navigationMock.navigate).toHaveBeenCalledWith(ROUTES.HOME);
-        // Without a workspace there is no #admins room to surface in the side panel.
-        expect(setOnboardingRHPVariant).not.toHaveBeenCalled();
-        expect(SidePanelActions.openSidePanel).not.toHaveBeenCalled();
     });
 
     it('navigates to the Concierge DM without opening the side panel', () => {
         // Given a user who just created or joined a Submit workspace, from onboarding, the Submit plan welcome modal or the intent=submit link
 
         // When they are navigated after onboarding
-        navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue('test-policy-id', 'concierge-report-id');
+        navigateToConciergeAfterSubmitOnboardingWithMicrotaskQueue('concierge-report-id');
 
         // Then they land on the Concierge DM, where the Submit welcome is posted, because #admins stays hidden until a second member joins
         expect(navigationMock.dismissModal).toHaveBeenCalledTimes(1);
@@ -64,7 +53,7 @@ describe('navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue', () => {
         // Given a Submit workspace user whose Concierge DM report ID is not in Onyx yet
 
         // When they are navigated after onboarding
-        navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue('test-policy-id', undefined);
+        navigateToConciergeAfterSubmitOnboardingWithMicrotaskQueue(undefined);
 
         // Then they go to the Concierge route, which finds or creates the Concierge DM
         expect(navigationMock.navigate).toHaveBeenCalledTimes(1);
@@ -77,7 +66,7 @@ describe('navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue', () => {
         setDeepLinkToOpenAfterOnboarding(openDeepLink);
 
         // When a Submit workspace user is navigated after onboarding
-        navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue('test-policy-id', 'concierge-report-id');
+        navigateToConciergeAfterSubmitOnboardingWithMicrotaskQueue('concierge-report-id');
 
         // Then the parked deep link opens and the Concierge landing is skipped, because the user's own destination wins
         expect(openDeepLink).toHaveBeenCalledTimes(1);

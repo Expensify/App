@@ -11139,7 +11139,7 @@ function buildOptimisticWorkspaceChats(
             policyID,
             ownerAccountID: CONST.POLICY.OWNER_ACCOUNT_ID_FAKE,
             oldPolicyName: policyName,
-            // The server hides #admins on a new Submit workspace until a second member joins.
+            // The server hides #admins on a new Submit workspace until a second admin joins.
             notificationPreference: policyType === CONST.POLICY.TYPE.SUBMIT ? CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN : undefined,
             isPinned: shouldPinAdminRoomByDefault(currentUserEmail, hasOwnedPaidPolicy, engagementChoice, policyType),
             currentUserAccountID,

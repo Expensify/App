@@ -22,7 +22,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {addErrorMessage} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
 import {getEmailDomain} from '@libs/LoginUtils';
-import {navigateAfterOnboardingWithMicrotaskQueue, navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue} from '@libs/navigateAfterOnboarding';
+import {navigateAfterOnboardingWithMicrotaskQueue, navigateToConciergeAfterSubmitOnboardingWithMicrotaskQueue} from '@libs/navigateAfterOnboarding';
 import Navigation from '@libs/Navigation/Navigation';
 import {EMPTY_ONBOARDING_MESSAGE, getJoinWorkspaceMessage, isAutoJoinSubmitPolicy, isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {isSubmitPolicy} from '@libs/PolicyUtils';
@@ -133,7 +133,7 @@ function BaseOnboardingPersonalDetails({currentUserPersonalDetails, shouldUseNat
             setOnboardingPolicyID();
 
             if (isJoiningSubmitPolicy) {
-                navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue(onboardingPolicyID, conciergeChatReportID);
+                navigateToConciergeAfterSubmitOnboardingWithMicrotaskQueue(conciergeChatReportID);
                 setIsLoading(false);
                 return;
             }

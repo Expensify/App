@@ -3806,6 +3806,7 @@ function buildDuplicatePolicyData(sourcePolicy: Policy, options: DuplicatePolicy
     };
     const policyCategories = buildDuplicateSettingCollection(sourceCategories);
 
+    const isMemberOptionSelected = parts.includes('members');
     const {
         adminsChatReportID,
         adminsChatData,
@@ -3816,8 +3817,17 @@ function buildDuplicatePolicyData(sourcePolicy: Policy, options: DuplicatePolicy
         expenseReportActionData,
         expenseCreatedReportActionID,
         pendingChatMembers,
-    } = ReportUtils.buildOptimisticWorkspaceChats(targetPolicyID, policyName, currentUserAccountID, currentUserEmail);
-    const isMemberOptionSelected = parts.includes('members');
+    } = ReportUtils.buildOptimisticWorkspaceChats(
+        targetPolicyID,
+        policyName,
+        currentUserAccountID,
+        currentUserEmail,
+        undefined,
+        undefined,
+        undefined,
+        // Without copied members the duplicate has a single admin, so a Submit duplicate starts with #admins hidden and unpinned, as Auth does.
+        isMemberOptionSelected ? undefined : sourcePolicy.type,
+    );
 
     const policyMemberAccountIDs = isMemberOptionSelected ? Object.values(getMemberAccountIDsForWorkspace(policy?.employeeList, personalDetailsByLogins, false, false)) : [];
     const distanceCustomUnitID = generateCustomUnitID();
