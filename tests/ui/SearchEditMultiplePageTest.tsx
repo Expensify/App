@@ -464,6 +464,25 @@ describe('SearchEditMultiplePage', () => {
         expect(dismissSpy).toHaveBeenCalledTimes(1);
     });
 
+    it('passes the stored tag loading states to the bulk update on save', async () => {
+        // Given a stored tag loading state, which the bulk update checks before it clears a tag the workspace does not list
+        const policyTagsLoadingStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE}otherPolicy` as const;
+        const policyTagsLoadingState = {isLoading: false, hasOnceLoaded: true};
+        await Onyx.set(policyTagsLoadingStateKey, policyTagsLoadingState);
+        await selectTransactions([OPEN_TRANSACTION_ID], {merchant: 'New merchant'});
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When Save is pressed
+        fireEvent.press(screen.getByText('Save'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the stored loading state reaches the bulk update
+        expect(updateMultipleMoneyRequests).toHaveBeenCalledWith(
+            expect.objectContaining({policyTagsLoadingStates: expect.objectContaining({[policyTagsLoadingStateKey]: policyTagsLoadingState})}),
+        );
+    });
+
     it('fetches policy categories and tags when they are enabled but not loaded yet', async () => {
         // Given a workspace with categories and tags enabled whose categories and tags were never loaded, as after a cache clear
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {areCategoriesEnabled: true, areTagsEnabled: true});

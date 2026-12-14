@@ -10,10 +10,12 @@ import SearchRejectReasonPage from '@pages/Search/SearchRejectReasonPage';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
+import type {ReportNameValuePairs, Rule} from '@src/types/onyx';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import createMock from '../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const mockQueryJSON: SearchQueryJSON = {
@@ -35,6 +37,8 @@ const mockExpenseReportQueryJSON: SearchQueryJSON = {
     filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.AND, left: 'type', right: 'expense-report'},
 };
 let mockCurrentQueryJSON = mockQueryJSON;
+const RULES = {[`${ONYXKEYS.COLLECTION.RULE}1` as const]: createMock<Rule>({scope: CONST.RULES.SCOPE.POLICY, scopeID: 'policy1'})};
+const REPORT_NAME_VALUE_PAIRS = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}report1` as const]: createMock<ReportNameValuePairs>({private_isArchived: '2026-01-01 00:00:00'})};
 const mockClearSelectedTransactions = jest.fn();
 let mockAreAllMatchingItemsSelected = false;
 let mockSubmitRejectReason: ((values: {comment: string}) => void) | undefined;
@@ -171,6 +175,20 @@ describe('SearchRejectReasonPage', () => {
         // Then the selected expenses are rejected directly and nothing is queued on the backend
         expect(rejectMoneyRequestsOnSearch).toHaveBeenCalledTimes(1);
         expect(queueBulkExpenseAction).not.toHaveBeenCalled();
+    });
+
+    it('passes the stored rules and report name value pairs to the reject when Select all is not checked', async () => {
+        // Given stored workspace rules, which decide where a rejected expense goes, and a stored archived report, which the reject uses to tell whether a chat is archived
+        await Onyx.multiSet({...RULES, ...REPORT_NAME_VALUE_PAIRS});
+        renderPage(false);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user submits a reason
+        mockSubmitRejectReason?.({comment: 'missing receipts'});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the stored rules and report name value pairs still reach the reject
+        expect(rejectMoneyRequestsOnSearch).toHaveBeenCalledWith(expect.objectContaining({rules: RULES, allReportNameValuePairs: expect.objectContaining(REPORT_NAME_VALUE_PAIRS)}));
     });
 
     it('keeps the reason form from submitting offline when Select all is checked', async () => {

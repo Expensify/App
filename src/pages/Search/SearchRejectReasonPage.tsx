@@ -49,7 +49,6 @@ function SearchRejectReasonPage({route}: SearchRejectReasonPageProps) {
     const {getCurrencyDecimals} = useCurrencyListActions();
 
     const {isBetaEnabled} = usePermissions();
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const {accountID: currentUserAccountID, login: currentUserLogin, displayName: currentUserDisplayName, avatar: currentUserAvatar} = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
@@ -96,6 +95,7 @@ function SearchRejectReasonPage({route}: SearchRejectReasonPageProps) {
         }
 
         if (shouldRejectReports) {
+            const rules = await Onyx.get(ONYXKEYS.COLLECTION.RULE);
             rejectExpenseReportsOnSearch({
                 hash: currentSearchHash,
                 currentSearchKey,
@@ -116,7 +116,7 @@ function SearchRejectReasonPage({route}: SearchRejectReasonPageProps) {
         }
 
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a module-level Onyx.connect used only by handlers, never read a snapshot
-        const allReportNameValuePairs = await Onyx.get(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
+        const [allReportNameValuePairs, rules] = await Onyx.multiGet([ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, ONYXKEYS.COLLECTION.RULE]);
         const urlToNavigateBack = rejectMoneyRequestsOnSearch({
             hash: currentSearchHash,
             selectedTransactions: selectedTransactionsForReject,

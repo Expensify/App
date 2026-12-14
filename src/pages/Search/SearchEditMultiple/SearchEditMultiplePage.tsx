@@ -23,6 +23,7 @@ import ROUTES from '@src/ROUTES';
 import type {TransactionChanges} from '@src/types/onyx/Transaction';
 
 import React, {useState} from 'react';
+import Onyx from 'react-native-onyx';
 
 import type {EditMultiplePickerRoutes} from './EditMultipleExpensesForm';
 
@@ -56,7 +57,6 @@ function SearchEditMultiplePage() {
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
     const [allPolicyTags] = useOnyx(ONYXKEYS.COLLECTION.POLICY_TAGS);
-    const [allPolicyTagsLoadingStates] = useOnyx(ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE);
     const [allPolicyCategories] = useOnyx(ONYXKEYS.COLLECTION.POLICY_CATEGORIES);
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const [personalDetailsList] = usePersonalDetailsByIDs(
@@ -92,7 +92,8 @@ function SearchEditMultiplePage() {
     const commit = (changes: TransactionChanges, startWithLoading?: StartWithLoading) => {
         setIsSaving(true);
 
-        const applyChanges = () => {
+        const applyChanges = async () => {
+            const allPolicyTagsLoadingStates = await Onyx.get(ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE);
             updateMultipleMoneyRequests({
                 translate,
                 isVendorMatchingBetaEnabled,

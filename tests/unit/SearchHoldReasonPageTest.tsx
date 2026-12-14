@@ -1,8 +1,8 @@
-import {render} from '@testing-library/react-native';
+import {act, render} from '@testing-library/react-native';
 
 import type {SearchQueryJSON, SelectedTransactionInfo} from '@components/Search/types';
 
-import {putOnHold} from '@libs/actions/IOU/Hold';
+import {putOnHold, putTransactionsOnHold} from '@libs/actions/IOU/Hold';
 import {queueBulkExpenseAction} from '@libs/actions/Search';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 
@@ -11,10 +11,12 @@ import SearchHoldReasonPage from '@pages/Search/SearchHoldReasonPage';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
+import type {Rule} from '@src/types/onyx';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import createMock from '../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const mockQueryJSON: SearchQueryJSON = {
@@ -29,16 +31,17 @@ const mockQueryJSON: SearchQueryJSON = {
     view: CONST.SEARCH.VIEW.TABLE,
     filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.AND, left: 'type', right: 'expense'},
 };
+const RULES = {[`${ONYXKEYS.COLLECTION.RULE}1` as const]: createMock<Rule>({scope: CONST.RULES.SCOPE.POLICY, scopeID: 'policy1'})};
 const mockClearSelectedTransactions = jest.fn();
 let mockAreAllMatchingItemsSelected = false;
-let mockSubmitHoldReason: ((values: {comment: string}) => void) | undefined;
+let mockSubmitHoldReason: ((values: {comment: string}) => void | Promise<void>) | undefined;
 let mockEnabledWhenOffline: boolean | undefined;
 
 let mockSearchKey: SearchKey | undefined;
 let mockSelectedTransactions: Record<string, Partial<SelectedTransactionInfo>> = {};
 let mockExcludedTransactions: Record<string, Partial<SelectedTransactionInfo>> = {};
 jest.mock('@pages/iou/HoldReasonFormView', () => {
-    function MockHoldReasonFormView({onSubmit, enabledWhenOffline}: {onSubmit: (values: {comment: string}) => void; enabledWhenOffline?: boolean}) {
+    function MockHoldReasonFormView({onSubmit, enabledWhenOffline}: {onSubmit: (values: {comment: string}) => void | Promise<void>; enabledWhenOffline?: boolean}) {
         mockSubmitHoldReason = onSubmit;
         mockEnabledWhenOffline = enabledWhenOffline;
         return null;
@@ -72,11 +75,19 @@ jest.mock('@hooks/useDynamicBackPath', () => ({
     default: () => '',
 }));
 
-function renderPage(areAllMatchingItemsSelected: boolean) {
+function renderPage(areAllMatchingItemsSelected: boolean, isBulkHold = false) {
     mockAreAllMatchingItemsSelected = areAllMatchingItemsSelected;
-    const route = {name: SCREENS.SEARCH.TRANSACTION_HOLD_REASON_RHP, key: 'hold', params: {backTo: ''}};
+    const route = isBulkHold
+        ? {name: SCREENS.SEARCH.DYNAMIC_MONEY_REQUEST_REPORT_HOLD_TRANSACTIONS, key: 'hold', params: {reportID: 'report1'}}
+        : {name: SCREENS.SEARCH.TRANSACTION_HOLD_REASON_RHP, key: 'hold', params: {backTo: ''}};
     // @ts-expect-error the page only reads route.name and route.params
     render(<SearchHoldReasonPage route={route} />);
+}
+
+async function submitHoldReason(comment: string) {
+    await act(async () => {
+        await mockSubmitHoldReason?.({comment});
+    });
 }
 
 describe('SearchHoldReasonPage', () => {
@@ -151,11 +162,37 @@ describe('SearchHoldReasonPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the user submits a reason
-        mockSubmitHoldReason?.({comment: 'needs a receipt'});
+        await submitHoldReason('needs a receipt');
 
         // Then the selected expense is held directly and nothing is queued on the backend
         expect(putOnHold).toHaveBeenCalledTimes(1);
         expect(queueBulkExpenseAction).not.toHaveBeenCalled();
+    });
+
+    it('passes the stored rules and track intent to each expense held when Select all is not checked', async () => {
+        // Given stored workspace rules and a user who picked a track intent during onboarding, since both change how a hold is applied
+        await Onyx.multiSet({...RULES, [ONYXKEYS.NVP_INTRO_SELECTED]: {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL}});
+        renderPage(false);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user submits a reason
+        await submitHoldReason('needs a receipt');
+
+        // Then the stored rules and the track intent still reach the hold of the selected expense
+        expect(putOnHold).toHaveBeenCalledWith(expect.objectContaining({rules: RULES, isTrackIntentUser: true}));
+    });
+
+    it('passes the stored rules and track intent to the bulk hold from a report', async () => {
+        // Given stored workspace rules and a user who picked a track intent during onboarding, on the report's bulk hold page
+        await Onyx.multiSet({...RULES, [ONYXKEYS.NVP_INTRO_SELECTED]: {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL}});
+        renderPage(false, true);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user submits a reason
+        await submitHoldReason('needs a receipt');
+
+        // Then the stored rules and the track intent still reach the bulk hold
+        expect(putTransactionsOnHold).toHaveBeenCalledWith(expect.objectContaining({rules: RULES, isTrackIntentUser: true}));
     });
 
     it('keeps the reason form from submitting offline when Select all is checked', async () => {
