@@ -3822,17 +3822,18 @@ function getCardSections(
             // Presence in the non-personal list definitively identifies workspace/company-feed cards as NOT personal.
             const isPersonal = !!card && isPersonalCard(card) && !nonPersonalAndWorkspaceCardList?.[cardGroup.cardID];
 
-            // Personal-card renames live in the per-viewer NVP. For company cards, cardTitle is the authoritative
-            // source; the per-viewer NVP is a legacy fallback for cards not yet reached by the backfill or absent
-            // from the viewer's card lists.
-            let formattedCardName = isPersonal ? customCardNames?.[cardGroup.cardID] : (card?.nameValuePairs?.cardTitle ?? customCardNames?.[cardGroup.cardID]);
-            if (formattedCardName === undefined) {
-                const cached = cardDescriptionByCardID.get(cardGroup.cardID);
-                if (cached !== undefined) {
-                    formattedCardName = cached;
-                } else {
-                    if (cardGroup.feedCountry === CONST.TRAVEL.PROGRAM_TRAVEL_US) {
-                        formattedCardName = translate('cardTransactions.travelBilling');
+            let formattedCardName: string | undefined;
+            if (cardGroup.feedCountry === CONST.TRAVEL.PROGRAM_TRAVEL_US) {
+                formattedCardName = translate('cardTransactions.travelBilling');
+            } else {
+                // Personal-card renames live in the per-viewer NVP. For company cards, cardTitle is the authoritative
+                // source; the per-viewer NVP is a legacy fallback for cards not yet reached by the backfill or absent
+                // from the viewer's card lists.
+                formattedCardName = isPersonal ? customCardNames?.[cardGroup.cardID] : (card?.nameValuePairs?.cardTitle ?? customCardNames?.[cardGroup.cardID]);
+                if (formattedCardName === undefined) {
+                    const cached = cardDescriptionByCardID.get(cardGroup.cardID);
+                    if (cached !== undefined) {
+                        formattedCardName = cached;
                     } else {
                         formattedCardName = getCardDescriptionForSearchTable(
                             {
@@ -3845,11 +3846,11 @@ function getCardSections(
                             translate,
                             personalDetails?.displayName,
                         );
+                        cardDescriptionByCardID.set(cardGroup.cardID, formattedCardName);
                     }
-                    cardDescriptionByCardID.set(cardGroup.cardID, formattedCardName);
+                } else if (cardGroup.lastFourPAN) {
+                    formattedCardName = formattedCardNameWithDotAndLastFour(formattedCardName, cardGroup.lastFourPAN);
                 }
-            } else if (cardGroup.lastFourPAN) {
-                formattedCardName = formattedCardNameWithDotAndLastFour(formattedCardName, cardGroup.lastFourPAN);
             }
             cardSections[key] = {
                 groupedBy: CONST.SEARCH.GROUP_BY.CARD,

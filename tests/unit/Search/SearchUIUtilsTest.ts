@@ -4314,6 +4314,118 @@ describe('SearchUIUtils', () => {
             expect(sections[0].formattedCardName).toBe('My Chase • 8888');
         });
 
+        it('shows "Travel Billing" for a travel card with no cardTitle', () => {
+            // Given a travel card with feedCountry set to the US travel program and no cardTitle.
+            const travelCardID = 11111111;
+            const data: OnyxTypes.SearchResults['data'] = {
+                personalDetailsList: {},
+                [`${CONST.SEARCH.GROUP_PREFIX}${travelCardID}` as const]: {
+                    accountID: adminAccountID,
+                    bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA,
+                    cardID: travelCardID,
+                    cardName: 'Travel Card',
+                    count: 1,
+                    currency: 'USD',
+                    feedCountry: CONST.TRAVEL.PROGRAM_TRAVEL_US,
+                    lastFourPAN: '9999',
+                    total: 100,
+                },
+            };
+
+            const cardList = createMock<OnyxTypes.CardList>({
+                [travelCardID]: createMock<OnyxTypes.Card>({
+                    cardID: travelCardID,
+                    bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA,
+                    nameValuePairs: {cardTitle: undefined},
+                }),
+            });
+
+            const nonPersonalAndWorkspaceCardList = createMock<OnyxTypes.CardList>({
+                [travelCardID]: createMock<OnyxTypes.Card>({cardID: travelCardID, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}),
+            });
+
+            const [sections] = getSectionsByType(
+                SearchUIUtils.getSections({
+                    dateFnsLocale: undefined,
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                    data,
+                    currentAccountID: adminAccountID,
+                    currentUserEmail: '',
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                    bankAccountList: {},
+                    approvalRulesByPolicyID: undefined,
+                    groupBy: CONST.SEARCH.GROUP_BY.CARD,
+                    cardFeeds: undefined,
+                    cardList,
+                    nonPersonalAndWorkspaceCardList,
+                    conciergeReportID: undefined,
+                    convertToDisplayString,
+                    reportAttributesDerivedValue: undefined,
+                }),
+                (item): item is TransactionCardGroupListItemType => SearchUIUtils.isTransactionGroupListItemType(item) && 'cardID' in item,
+            );
+
+            // Then the heading shows "Travel Billing" with no last four appended.
+            expect(sections[0].formattedCardName).toBe('Travel Billing');
+        });
+
+        it('shows "Travel Billing" for a travel card even when cardTitle is set', () => {
+            // Given a travel card whose feedCountry marks it as a travel card and that also has a cardTitle.
+            const travelCardID = 22222222;
+            const data: OnyxTypes.SearchResults['data'] = {
+                personalDetailsList: {},
+                [`${CONST.SEARCH.GROUP_PREFIX}${travelCardID}` as const]: {
+                    accountID: adminAccountID,
+                    bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA,
+                    cardID: travelCardID,
+                    cardName: 'Travel Card',
+                    count: 1,
+                    currency: 'USD',
+                    feedCountry: CONST.TRAVEL.PROGRAM_TRAVEL_US,
+                    lastFourPAN: '7777',
+                    total: 200,
+                },
+            };
+
+            const cardList = createMock<OnyxTypes.CardList>({
+                [travelCardID]: createMock<OnyxTypes.Card>({
+                    cardID: travelCardID,
+                    bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA,
+                    nameValuePairs: {cardTitle: 'Corporate Travel Card'},
+                }),
+            });
+
+            const nonPersonalAndWorkspaceCardList = createMock<OnyxTypes.CardList>({
+                [travelCardID]: createMock<OnyxTypes.Card>({cardID: travelCardID, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}),
+            });
+
+            const [sections] = getSectionsByType(
+                SearchUIUtils.getSections({
+                    dateFnsLocale: undefined,
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                    data,
+                    currentAccountID: adminAccountID,
+                    currentUserEmail: '',
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                    bankAccountList: {},
+                    approvalRulesByPolicyID: undefined,
+                    groupBy: CONST.SEARCH.GROUP_BY.CARD,
+                    cardFeeds: undefined,
+                    cardList,
+                    nonPersonalAndWorkspaceCardList,
+                    conciergeReportID: undefined,
+                    convertToDisplayString,
+                    reportAttributesDerivedValue: undefined,
+                }),
+                (item): item is TransactionCardGroupListItemType => SearchUIUtils.isTransactionGroupListItemType(item) && 'cardID' in item,
+            );
+
+            // Then the heading shows "Travel Billing", not the cardTitle, and no last four is appended.
+            expect(sections[0].formattedCardName).toBe('Travel Billing');
+        });
+
         it('should return getWithdrawalIDSections result when type is EXPENSE and groupBy is withdrawal-id', () => {
             expect(
                 SearchUIUtils.getSections({
