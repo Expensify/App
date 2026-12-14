@@ -312,7 +312,7 @@ describe('SearchTransactionsChangeReport', () => {
 
         // Then the new report gets the stored rules and the track onboarding choice
         expect(createNewReport).toHaveBeenCalledWith(expect.objectContaining({rules: RULES, isTrackIntentUser: true}));
-        // Then the move uses that workspace's stored categories, tags and rules and the track onboarding choice
+        // And the move gets the same rules and onboarding choice, plus that workspace's stored categories and tags
         expect(changeTransactionsReport).toHaveBeenCalledWith(
             expect.objectContaining({
                 policyCategories: POLICY_CATEGORIES,

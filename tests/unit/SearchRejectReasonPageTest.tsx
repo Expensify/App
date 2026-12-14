@@ -139,6 +139,7 @@ describe('SearchRejectReasonPage', () => {
 
         // When the user submits a reason
         mockSubmitRejectReason?.({comment: 'missing receipts'});
+        await waitForBatchedUpdatesWithAct();
 
         // Then the expense checked again goes to the backend with the search, since the search leaves its group out
         const [, , rowsCheckedInExcludedGroups] = jest.mocked(queueBulkExpenseAction).mock.calls.at(0) ?? [];
@@ -153,6 +154,7 @@ describe('SearchRejectReasonPage', () => {
 
         // When the user submits a reason
         mockSubmitRejectReason?.({comment: 'missing receipts'});
+        await waitForBatchedUpdatesWithAct();
 
         // Then every matching expense is rejected by the backend, except the deselected one, and nothing is rejected from the app
         const [action, allMatchingQuery, , comment] = jest.mocked(queueBulkExpenseAction).mock.calls.at(0) ?? [];
@@ -178,7 +180,7 @@ describe('SearchRejectReasonPage', () => {
     });
 
     it('passes the stored rules and report name value pairs to the reject when Select all is not checked', async () => {
-        // Given stored workspace rules, which decide where a rejected expense goes, and a stored archived report, which the reject uses to tell whether a chat is archived
+        // Given stored workspace rules and report name value pairs that mark the chat as archived, since the reject reads both
         await Onyx.multiSet({...RULES, ...REPORT_NAME_VALUE_PAIRS});
         renderPage(false);
         await waitForBatchedUpdatesWithAct();

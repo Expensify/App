@@ -112,7 +112,7 @@ describe('SearchHoldReasonPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the user submits a reason
-        mockSubmitHoldReason?.({comment: 'needs a receipt'});
+        await submitHoldReason('needs a receipt');
 
         // Then the query sent to the backend keeps that search key
         const [, allMatchingQuery] = jest.mocked(queueBulkExpenseAction).mock.calls.at(0) ?? [];
@@ -131,7 +131,7 @@ describe('SearchHoldReasonPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the user submits a reason
-        mockSubmitHoldReason?.({comment: 'needs a receipt'});
+        await submitHoldReason('needs a receipt');
 
         // Then the expense checked again goes to the backend with the search, since the search leaves its group out
         const [, , rowsCheckedInExcludedGroups] = jest.mocked(queueBulkExpenseAction).mock.calls.at(0) ?? [];
@@ -145,7 +145,7 @@ describe('SearchHoldReasonPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the user submits a reason
-        mockSubmitHoldReason?.({comment: 'needs a receipt'});
+        await submitHoldReason('needs a receipt');
 
         // Then every matching expense is held by the backend, except the deselected one, and nothing is held per expense
         const [action, allMatchingQuery, , comment] = jest.mocked(queueBulkExpenseAction).mock.calls.at(0) ?? [];

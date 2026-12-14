@@ -204,7 +204,7 @@ function EmptySearchViewContent({
         onCreateReport: handleCreateWorkspaceReport,
     });
 
-    // Read the session and drafts on press, since a drafts subscription would re-render this hidden tab when Create expense writes its draft.
+    // Only this press uses the session and drafts. A drafts subscription would also re-render this hidden tab whenever Create expense writes its draft.
     const createMoneyRequest = async (iouType: typeof CONST.IOU.TYPE.CREATE | typeof CONST.IOU.TYPE.INVOICE) => {
         const [session, drafts] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.COLLECTION.TRANSACTION_DRAFT]);
         interceptAnonymousUser(() => {
