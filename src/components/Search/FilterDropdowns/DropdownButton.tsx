@@ -4,6 +4,7 @@ import Icon from '@components/Icon';
 import Text from '@components/Text';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLocalize from '@hooks/useLocalize';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -42,6 +43,7 @@ type DropdownButtonProps = WithRequiredSentryLabel &
 function DropdownButton({label, value, medium = false, labelStyle, innerStyles, caretWrapperStyle, hoverStyles, sentryLabel, onClosePress, ...props}: DropdownButtonProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
+    const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Close']);
 
     const shouldShowCloseButton = !!onClosePress;
@@ -107,6 +109,7 @@ function DropdownButton({label, value, medium = false, labelStyle, innerStyles, 
                                 removeBorderRadius={CONST.BUTTON_REMOVE_BORDER_RADIUS.LEFT}
                                 innerStyles={[styles.pl0, styles.pr0half, styles.filterDropDownCloseIcon]}
                                 onPress={onClosePress}
+                                accessibilityLabel={translate('workspace.common.clearFilter')}
                             >
                                 <Icon
                                     src={icons.Close}

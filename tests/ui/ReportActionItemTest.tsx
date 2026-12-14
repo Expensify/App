@@ -1681,6 +1681,25 @@ describe('ReportActionItem', () => {
             ).toBeOnTheScreen();
         });
 
+        it('names a user mention by its visible text rather than by its profile route', async () => {
+            // Given an action whose message mentions a user by account ID
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.AGENT_PROMPT_UPDATED, {
+                previousPrompt: 'Categorize coffee as Meals.',
+                newPrompt: 'Categorize coffee as Meals and taxi trips as Travel.',
+                updatedByAccountID: ACTOR_ACCOUNT_ID,
+                updatedBy: actorEmail,
+            });
+            action.message = [];
+
+            // When the action renders
+            renderItemWithAction(action);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the mention link is announced as the mention the user sees, since a route path means nothing when read aloud
+            expect(screen.getByLabelText(`@${actorEmail}`)).toBeOnTheScreen();
+            expect(screen.queryByLabelText(new RegExp(`/a/${ACTOR_ACCOUNT_ID}`))).toBeNull();
+        });
+
         it('DELETED_TRANSACTION action shows deleted transaction message', async () => {
             const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.DELETED_TRANSACTION, {
                 amount: 1500,

@@ -145,6 +145,7 @@ function HeaderFirstRow<TItem extends ListItem>({
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {isLargeScreenWidth} = useResponsiveLayout();
+    const {translate} = useLocalize();
     const theme = useTheme();
     const {isOffline} = useNetwork();
     const [isActionLoading] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportItem.reportID}`, {selector: isActionLoadingSelector});
@@ -198,7 +199,7 @@ function HeaderFirstRow<TItem extends ListItem>({
                             onPress={onDownArrowClick}
                             style={[styles.pl3, styles.justifyContentCenter, styles.alignItemsEnd]}
                             accessibilityRole={CONST.ROLE.BUTTON}
-                            accessibilityLabel={isExpanded ? CONST.ACCESSIBILITY_LABELS.COLLAPSE : CONST.ACCESSIBILITY_LABELS.EXPAND}
+                            accessibilityLabel={isExpanded ? translate('common.collapse') : translate('common.expand')}
                             sentryLabel={CONST.SENTRY_LABEL.SEARCH.REPORT_EXPAND_COLLAPSE}
                         >
                             {({hovered}) => (

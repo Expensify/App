@@ -96,7 +96,7 @@ describe('ApprovalWorkflowSection', () => {
 
         // Then the admin sees an error telling them to fix it
         expect(screen.getByText('workflowsPage.approverNotWorkspaceMember')).toBeTruthy();
-        expect(screen.getByLabelText(CONST.ACCESSIBILITY_LABELS.ERROR)).toBeTruthy();
+        expect(screen.getByLabelText('accessibilityHints.error')).toBeTruthy();
         const approverRow = screen.UNSAFE_getAllByType(MenuItem).find((item) => item.props.sentryLabel === CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_SECTION_APPROVER);
         expect(approverRow?.props.brickRoadIndicator).toBeUndefined();
         expect(approverRow?.props.shouldBeAccessible).toBe(false);
@@ -132,7 +132,7 @@ describe('ApprovalWorkflowSection', () => {
         // And its text starts under the approver title, with the dot in the icon column instead of beside the text
         expect(errorMessage?.props.shouldShowRedDotIndicator).toBe(false);
         expect(errorMessage?.props.style).toEqual(expect.arrayContaining([expect.objectContaining({marginLeft: 12})]));
-        expect(screen.getByLabelText(CONST.ACCESSIBILITY_LABELS.ERROR)).toBeTruthy();
+        expect(screen.getByLabelText('accessibilityHints.error')).toBeTruthy();
     });
 
     it('does not show the non-member error for a regular approver', () => {

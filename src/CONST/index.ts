@@ -8060,12 +8060,6 @@ const CONST = {
         EXPENSIFY_LOGO_MARGIN_RATIO: 0.03,
     },
 
-    ACCESSIBILITY_LABELS: {
-        COLLAPSE: 'Collapse',
-        EXPAND: 'Expand',
-        ERROR: 'Error',
-    },
-
     /**
      * Acceptable values for the `role` attribute on react native components.
      *

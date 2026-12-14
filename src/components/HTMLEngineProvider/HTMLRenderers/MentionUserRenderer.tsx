@@ -50,6 +50,8 @@ function MentionUserLink({style, tnode, accountID, mentionDisplayText, navigatio
 
     const flattenStyle = StyleSheet.flatten(style) ?? {};
     const {color, ...styleWithoutColor} = flattenStyle;
+    // Screen readers read the mention as it is shown, not the profile route behind it
+    const accessibilityLabel = !htmlAttribAccountID && 'data' in tnode ? tnode.data.replace(CONST.UNICODE.LTR, '') : `@${mentionDisplayText}`;
 
     return (
         <Text
@@ -69,7 +71,7 @@ function MentionUserLink({style, tnode, accountID, mentionDisplayText, navigatio
                 Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.PROFILE.getRoute(accountID, mentionDisplayText), Navigation.getReportRHPActiveRoute()));
             }}
             role={CONST.ROLE.LINK}
-            accessibilityLabel={`/${navigationRoute}`}
+            accessibilityLabel={accessibilityLabel}
             sentryLabel={CONST.SENTRY_LABEL.HTML_RENDERER.MENTION_USER}
         >
             <UserDetailsTooltip

@@ -456,6 +456,7 @@ const translations: TranslationDeepObject<typeof en> = {
         submitViaPDF: 'Per PDF einreichen',
         print: 'Drucken',
         help: 'Hilfe',
+        collapse: 'Einklappen',
         collapsed: 'Eingeklappt',
         expand: 'Erweitern',
         expanded: 'Ausgeklappt',
@@ -12420,6 +12421,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         selectAllValues: 'Alle Werte auswählen',
         selectAllRules: 'Alle Regeln auswählen',
         openConciergeActionsMenu: 'Concierge-Aktionsmenü öffnen',
+        message: 'Nachricht',
+        error: 'Fehler',
         chatDetails: (chatName: string) => `${chatName}-Details`,
     },
     parentReportAction: {

@@ -308,7 +308,7 @@ describe('StatusClearAfterPage', () => {
         if (timeHasError) {
             expect(getRowIconProps(timeRow).at(0)?.fill).toBe(theme.danger);
         }
-        expect(screen.queryByRole('img', {name: CONST.ACCESSIBILITY_LABELS.ERROR})).not.toBeOnTheScreen();
+        expect(screen.queryByRole('img', {name: translateLocal('accessibilityHints.error')})).not.toBeOnTheScreen();
     });
 
     it('keeps empty picker fields as placeholders when the status draft has errors', async () => {

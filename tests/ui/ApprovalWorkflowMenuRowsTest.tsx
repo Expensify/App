@@ -169,7 +169,7 @@ describe('Approval workflow composed rows', () => {
         const view = renderEditor();
 
         // Then errors keep their dots beside the feedback rather than restoring trailing row indicators
-        expect(screen.getAllByLabelText(CONST.ACCESSIBILITY_LABELS.ERROR)).toHaveLength(2);
+        expect(screen.getAllByLabelText('accessibilityHints.error')).toHaveLength(2);
         expect(screen.queryByTestId('menu-item-brick-road-indicator')).toBeNull();
         expect(screen.getByText('common.error.fieldRequired')).toBeOnTheScreen();
         const feedback = view.UNSAFE_getAllByType(FormHelpMessage);

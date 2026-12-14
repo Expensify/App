@@ -127,7 +127,7 @@ function TabSelectorItem({
                     fill={theme.danger}
                     size={CONST.ICON_SIZE.EXTRA_SMALL}
                     additionalStyles={styles.ml2}
-                    accessibilityLabel={CONST.ACCESSIBILITY_LABELS.ERROR}
+                    accessibilityLabel={translate('accessibilityHints.error')}
                 />
             )}
             {!!badgeText && (

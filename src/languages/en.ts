@@ -575,6 +575,8 @@ const translations = {
         submitViaPDF: 'Submit via PDF',
         print: 'Print',
         help: 'Help',
+        // @context Screen reader label of a button that collapses a section, a verb.
+        collapse: 'Collapse',
         collapsed: 'Collapsed',
         expand: 'Expand',
         expanded: 'Expanded',
@@ -12824,6 +12826,10 @@ const translations = {
         openActionsMenu: 'Open actions menu',
         // @context Screen reader label of the + button in the Ask Concierge box on Home. It must differ from the floating + button's "Open actions menu" on the same screen.
         openConciergeActionsMenu: 'Open Concierge actions menu',
+        // @context Screen reader label of a message input in a chat or in the Ask Concierge box, a noun. Its placeholder is an example prompt, so this names the input instead.
+        message: 'Message',
+        // @context Screen reader label of the red dot that marks an error, such as next to a form error message, a noun.
+        error: 'Error',
         selectAllCategories: 'Select all categories',
         selectAllDistanceRates: 'Select all distance rates',
         selectAllTags: 'Select all tags',

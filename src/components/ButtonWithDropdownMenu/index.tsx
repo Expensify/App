@@ -8,6 +8,7 @@ import Tooltip from '@components/Tooltip';
 
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLocalize from '@hooks/useLocalize';
 import usePopoverPosition from '@hooks/usePopoverPosition';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -105,6 +106,7 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
     const theme = useTheme();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
+    const {translate} = useLocalize();
     const [selectedItemIndex, setSelectedItemIndex] = useState(defaultSelectedIndex);
     const [isMenuVisible, setIsMenuVisible] = useState(false);
     // In tests, skip the popover anchor position calculation. The default values are needed for popover menu to be rendered in tests.
@@ -265,6 +267,7 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
                             ref={dropdownAnchor}
                             variant={variant}
                             isDisabled={isDisabled}
+                            accessibilityLabel={translate('common.more')}
                             accessibilityState={{expanded: isMenuVisible}}
                             stayNormalOnDisable={stayNormalOnDisable}
                             style={[styles.pl0]}

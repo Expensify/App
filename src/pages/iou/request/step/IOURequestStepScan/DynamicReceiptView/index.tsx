@@ -111,6 +111,7 @@ function DynamicReceiptView({route}: DynamicReceiptViewProps) {
                     onPress={handleDeleteReceiptPress}
                     innerStyles={styles.bgTransparent}
                     size={CONST.BUTTON_SIZE.LARGE}
+                    accessibilityLabel={translate('receipt.deleteReceipt')}
                     sentryLabel={CONST.SENTRY_LABEL.IOU_REQUEST_STEP.RECEIPT_DELETE_BUTTON}
                 >
                     <Button.Icon src={expensifyIcons.Trashcan} />

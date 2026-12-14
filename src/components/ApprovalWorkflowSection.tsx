@@ -260,7 +260,7 @@ function ApprovalWorkflowSection({
                                     <View
                                         accessible
                                         role={CONST.ROLE.IMG}
-                                        accessibilityLabel={CONST.ACCESSIBILITY_LABELS.ERROR}
+                                        accessibilityLabel={translate('accessibilityHints.error')}
                                         style={styles.popoverMenuIcon}
                                     >
                                         <Icon

@@ -36,7 +36,7 @@ const padNumbers = [
 
 function BigNumberPad({numberPressed, longPressHandlerStateChanged = () => {}, id = 'numPadView', isLongPressDisabled = false}: BigNumberPadProps) {
     const icons = useMemoizedLazyExpensifyIcons(['BackArrow']);
-    const {toLocaleDigit} = useLocalize();
+    const {translate, toLocaleDigit} = useLocalize();
 
     const styles = useThemeStyles();
     const timerRef = useRef<NodeJS.Timeout | null>(null);
@@ -133,6 +133,7 @@ function BigNumberPad({numberPressed, longPressHandlerStateChanged = () => {}, i
                                 }}
                                 isLongPressDisabled={isLongPressDisabled}
                                 testID={`button_${column}`}
+                                accessibilityLabel={column === '<' ? translate('common.delete') : undefined}
                             >
                                 {column === '<' ? <Button.Icon src={icons.BackArrow} /> : <Button.Text>{toLocaleDigit(column)}</Button.Text>}
                             </Button>

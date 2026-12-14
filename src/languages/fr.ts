@@ -455,6 +455,7 @@ const translations: TranslationDeepObject<typeof en> = {
         submitViaPDF: 'Soumettre via PDF',
         print: 'Imprimer',
         help: 'Aide',
+        collapse: 'Réduire',
         collapsed: 'Réduit',
         expand: 'Agrandir',
         expanded: 'Développé',
@@ -12447,6 +12448,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         selectAllValues: 'Sélectionner toutes les valeurs',
         selectAllRules: 'Sélectionner toutes les règles',
         openConciergeActionsMenu: 'Ouvrir le menu des actions de Concierge',
+        message: 'Message',
+        error: 'Erreur',
         chatDetails: (chatName: string) => `Détails de ${chatName}`,
     },
     parentReportAction: {

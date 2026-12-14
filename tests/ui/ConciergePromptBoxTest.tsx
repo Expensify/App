@@ -45,6 +45,7 @@ const GREETING = /^homePage\.conciergePrompt\.good/;
 const PLUS_BUTTON = 'accessibilityHints.openConciergeActionsMenu';
 const FAB_BUTTON = 'accessibilityHints.openActionsMenu';
 const SEND_BUTTON = 'common.send';
+const MESSAGE_INPUT = 'accessibilityHints.message';
 const TEAMMATE = {accountID: 2, login: 'alex@expensify.com', displayName: 'Alex Adams'};
 const OTHER_TEAMMATE = {accountID: 3, login: 'blake@expensify.com', displayName: 'Blake Brown'};
 
@@ -238,7 +239,7 @@ function setAskConcierge(shouldShowAskConcierge = true) {
 }
 
 function getInput() {
-    return screen.getByLabelText(/inputPlaceholder/);
+    return screen.getByLabelText(MESSAGE_INPUT);
 }
 
 function pressEnter(options?: {shiftKey?: boolean}) {
@@ -847,13 +848,26 @@ describe('ConciergePromptBox', () => {
             measureLongPlaceholder(200);
 
             // Then the short copy stays, so the long one never flashes wrapped
-            expect(screen.getByLabelText(SHORT_PLACEHOLDER)).toBeOnTheScreen();
+            expect(getInput()).toHaveProp('placeholder', SHORT_PLACEHOLDER);
 
             // When it fits one line instead
             measureLongPlaceholder(20);
 
             // Then the long copy is used
-            expect(screen.getByLabelText(LONG_PLACEHOLDER)).toBeOnTheScreen();
+            expect(getInput()).toHaveProp('placeholder', LONG_PLACEHOLDER);
+        });
+
+        it('names the input by its purpose rather than by the example prompt', () => {
+            // Given a wide layout
+            render(<ConciergePromptBoxWrapper />);
+
+            // When the long copy fits one line
+            measureLongPlaceholder(20);
+
+            // Then screen readers announce the input as a message field, since reading the example prompt as its name
+            // repeats the placeholder on iOS and hides what the field is for
+            expect(getInput()).toHaveProp('placeholder', LONG_PLACEHOLDER);
+            expect(screen.queryByLabelText(LONG_PLACEHOLDER)).toBeNull();
         });
 
         it('keeps the short copy on the narrow layout', () => {
@@ -865,7 +879,7 @@ describe('ConciergePromptBox', () => {
             measureLongPlaceholder(20);
 
             // Then the short copy stays
-            expect(screen.getByLabelText(SHORT_PLACEHOLDER)).toBeOnTheScreen();
+            expect(getInput()).toHaveProp('placeholder', SHORT_PLACEHOLDER);
         });
 
         it('shows no placeholder copy until the probe has measured on the wide layout', () => {
