@@ -51,13 +51,19 @@ function transformAndSave(
 ): Promise<SavedImage & {transformDurationMs: number; isTransformed: boolean}> {
     const startedAt = performance.now();
     return callAsPromise(() => transformImage(image)).then(
-        ({image: transformed, sourceReleased}) => {
+        ({image: transformed, sourceReleased, imageReleased}) => {
             const transformDurationMs = Math.round(performance.now() - startedAt);
             const save = transformed
                 ? callAsPromise(() => transformed.saveToFileAsync(path, 'jpg', SNAPSHOT_JPEG_QUALITY))
                       .then(() => ({width: transformed.width, height: transformed.height}))
                       .finally(() => {
-                          transformed.dispose();
+                          if (!imageReleased) {
+                              transformed.dispose();
+                              return;
+                          }
+                          imageReleased.finally(() => {
+                              transformed.dispose();
+                          });
                       })
                 : saveUnchanged();
             Promise.allSettled([sourceReleased, save]).then(() => {

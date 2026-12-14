@@ -3,6 +3,7 @@ import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import {hasSynchronizationErrorMessage, isConnectionInProgress, isConnectionUnverified} from '@libs/actions/connections';
 import {getDisplayNameForWorkspace} from '@libs/actions/Policy/Policy';
 import {getConnectedHRProvider} from '@libs/merge/HRUtils';
+import {isMergeConnectionName, isMergeSyncing} from '@libs/merge/MergeUtils';
 import {getConnectedATSProvider} from '@libs/merge/RecruitingUtils';
 import type {PolicyPaymentAttribution} from '@libs/PolicyPaymentUtils';
 import {
@@ -28,6 +29,7 @@ import {
     isArchivedPolicy,
     isGroupPolicy,
     isPolicyProvisionedForTravel,
+    isSubmitterAndApprover,
     isTimeTrackingEnabled,
     shouldShowPolicy,
 } from '@libs/PolicyUtils';
@@ -55,7 +57,8 @@ type ReusablePolicyConnectionName =
     | typeof CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE
     | typeof CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS
     | typeof CONST.POLICY.CONNECTIONS.NAME.DIGITS
-    | typeof CONST.POLICY.CONNECTIONS.NAME.ODOO;
+    | typeof CONST.POLICY.CONNECTIONS.NAME.ODOO
+    | typeof CONST.POLICY.CONNECTIONS.NAME.COUNT;
 
 const ownerPoliciesSelector = (policies: OnyxCollection<Policy>, currentUserAccountID: number) => getOwnedPaidPolicies(policies, currentUserAccountID);
 
@@ -105,6 +108,9 @@ const createIsInternationalCountrySelector =
         Object.values(policies ?? {}).some(
             (policy) => !!policy?.isCollectDepositAccountsEnabled && !isArchivedOrPendingDeletePolicy(policy) && !(countryISO in (policy.reimbursement?.countries ?? {})),
         );
+
+/** Whether the user both submits and approves on the workspaces they are in, which decides who gets the "My expenses" search. */
+const createIsSubmitterAndApproverSelector = (currentUserEmail: string | undefined) => (policies: OnyxCollection<Policy>) => isSubmitterAndApprover(policies, currentUserEmail);
 
 /**
  * Creates a selector returning only the IDs of policies eligible as copy-settings targets, so
@@ -250,12 +256,13 @@ const createTimeSensitiveAdminPoliciesSelector =
                 continue;
             }
 
-            // Check if there's a sync in progress for this policy using the proper check that handles JOB_DONE and timeout
             const syncProgress = connectionSyncProgress?.[`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${policy.id}`];
-            const isSyncInProgress = isConnectionInProgress(syncProgress, policy);
 
             for (const [connectionName] of ObjectUtils.typedEntries(policyConnections)) {
-                if (!hasSynchronizationErrorMessage(policy, connectionName, isSyncInProgress)) {
+                // Merge reports sync status in the connection's lastSync record, while accounting integrations
+                // use the separate sync-progress key with JOB_DONE and timeout handling.
+                const isThisConnectionSyncing = isMergeConnectionName(connectionName) ? isMergeSyncing(policy, connectionName) : isConnectionInProgress(syncProgress, policy, connectionName);
+                if (!hasSynchronizationErrorMessage(policy, connectionName, isThisConnectionSyncing)) {
                     continue;
                 }
                 let integrationName: string = CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[connectionName];
@@ -666,6 +673,9 @@ const adminPoliciesConnectedToDigitsSelector = (policies: OnyxCollection<Policy>
 const adminPoliciesConnectedToOdooSelector = (policies: OnyxCollection<Policy>) =>
     Object.values(policies ?? {}).filter<Policy>((policy): policy is Policy => isAdminPolicyConnectedTo(policy, CONST.POLICY.CONNECTIONS.NAME.ODOO));
 
+const adminPoliciesConnectedToCountSelector = (policies: OnyxCollection<Policy>) =>
+    Object.values(policies ?? {}).filter<Policy>((policy): policy is Policy => isAdminPolicyConnectedTo(policy, CONST.POLICY.CONNECTIONS.NAME.COUNT));
+
 const reusableConnectionAdminSelectors: Record<ReusablePolicyConnectionName, (policies: OnyxCollection<Policy>) => Policy[]> = {
     [CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: adminPoliciesConnectedToNetSuiteSelector,
     [CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT]: adminPoliciesConnectedToSageIntacctSelector,
@@ -677,6 +687,7 @@ const reusableConnectionAdminSelectors: Record<ReusablePolicyConnectionName, (po
     [CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS]: adminPoliciesConnectedToZohoBooksSelector,
     [CONST.POLICY.CONNECTIONS.NAME.DIGITS]: adminPoliciesConnectedToDigitsSelector,
     [CONST.POLICY.CONNECTIONS.NAME.ODOO]: adminPoliciesConnectedToOdooSelector,
+    [CONST.POLICY.CONNECTIONS.NAME.COUNT]: adminPoliciesConnectedToCountSelector,
 };
 
 function isReusablePolicyConnection(policy: Policy, connectionName: ReusablePolicyConnectionName, currentPolicyID?: string) {
@@ -863,6 +874,7 @@ export {
     isAdminForPolicyByIDSelector,
     isCollectingDepositAccountsSelector,
     createIsInternationalCountrySelector,
+    createIsSubmitterAndApproverSelector,
     groupByPolicyAccountIDPoliciesSelector,
     createPolicyViolationVisibilitySelector,
 };

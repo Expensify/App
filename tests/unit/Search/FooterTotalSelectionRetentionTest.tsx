@@ -86,6 +86,7 @@ function Wrapper({children}: {children: React.ReactNode}) {
                 type={CONST.SEARCH.DATA_TYPES.EXPENSE}
                 areItemsGrouped={false}
                 isExpenseReportType={false}
+                doGroupsShareExpenses={false}
                 isSearchResultsEmpty={false}
             >
                 {children}

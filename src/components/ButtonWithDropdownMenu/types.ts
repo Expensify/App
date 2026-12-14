@@ -1,6 +1,8 @@
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import type {SwitchProps} from '@components/Switch';
 
+import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
+
 import type {ButtonVariant} from '@styles/utils/types';
 
 import type CONST from '@src/CONST';
@@ -18,7 +20,7 @@ type WorkspaceMemberBulkActionType = DeepValueOf<typeof CONST.POLICY.MEMBERS_BUL
 
 type RoomMemberBulkActionType = DeepValueOf<typeof CONST.REPORT.ROOM_MEMBERS_BULK_ACTION_TYPES>;
 
-type DomainMemberBulkActionType = DeepValueOf<typeof CONST.DOMAIN.MEMBERS.BULK_ACTION_TYPES>;
+type DomainMemberBulkActionType = DeepValueOf<typeof CONST.DOMAIN.MEMBERS.BULK_ACTION_TYPES> | undefined;
 
 type WorkspaceDistanceRatesBulkActionType = DeepValueOf<typeof CONST.POLICY.BULK_ACTION_TYPES>;
 
@@ -93,6 +95,7 @@ type DropdownOption<TValueType> = WithRequiredSentryLabel & {
 };
 
 type ButtonWithDropdownMenuProps<TValueType> = WithRequiredSentryLabel & {
+    forwardedFSClass?: ForwardedFSClassProps['forwardedFSClass'];
     /** The custom text to display on the main button instead of selected option */
     customText?: string;
 

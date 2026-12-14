@@ -66,6 +66,7 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
         pressOnEnter = false,
         shouldAlwaysShowDropdownMenu = false,
         menuHeaderText = '',
+        forwardedFSClass,
         customText,
         style,
         buttonStyle,
@@ -330,6 +331,7 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
             )}
             {(shouldAlwaysShowDropdownMenu || options.length > 1) && !!popoverAnchorPosition && (
                 <PopoverMenu
+                    forwardedFSClass={forwardedFSClass}
                     isVisible={isMenuVisible}
                     onClose={() => {
                         setIsMenuVisible(false);

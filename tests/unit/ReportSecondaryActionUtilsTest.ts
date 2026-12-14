@@ -7647,7 +7647,17 @@ describe('getSecondaryTransactionThreadActions', () => {
             );
 
             // When the split action is checked, listing the approval rules would fail the test
-            const result = isSplitAction(submittedReport, [submittedTransaction], createMock<Transaction>({}), EMPLOYEE_EMAIL, EMPLOYEE_ACCOUNT_ID, rules, EMPLOYEE_EMAIL, adminPolicy);
+            const result = isSplitAction({
+                report: submittedReport,
+                reportTransactions: [submittedTransaction],
+                originalTransaction: createMock<Transaction>({}),
+                currentUserLogin: EMPLOYEE_EMAIL,
+                currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+                rules,
+                reportOwnerLogin: EMPLOYEE_EMAIL,
+                reportManagerLogin: MANAGER_EMAIL,
+                policy: adminPolicy,
+            });
 
             // Then the split is allowed without checking whether the report was forwarded, which only hides the split from submitters who are not admins
             expect(result).toBe(true);
@@ -7658,7 +7668,17 @@ describe('getSecondaryTransactionThreadActions', () => {
             const hasOnlyNonReimbursableTransactionsSpy = jest.spyOn(ReportUtils, 'hasOnlyNonReimbursableTransactions');
 
             // When the split action is checked
-            isSplitAction(submittedReport, [submittedTransaction], createMock<Transaction>({}), EMPLOYEE_EMAIL, EMPLOYEE_ACCOUNT_ID, {}, EMPLOYEE_EMAIL, adminPolicy);
+            isSplitAction({
+                report: submittedReport,
+                reportTransactions: [submittedTransaction],
+                originalTransaction: createMock<Transaction>({}),
+                currentUserLogin: EMPLOYEE_EMAIL,
+                currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+                rules: {},
+                reportOwnerLogin: EMPLOYEE_EMAIL,
+                reportManagerLogin: MANAGER_EMAIL,
+                policy: adminPolicy,
+            });
 
             // Then the report's expenses are not read, because that check only matters on Submit & Close workspaces with instant submit
             expect(hasOnlyNonReimbursableTransactionsSpy).not.toHaveBeenCalled();
@@ -7688,18 +7708,18 @@ describe('getSecondaryTransactionThreadActions', () => {
                     [forwardedAction.reportActionID]: forwardedAction,
                 });
                 const checkSplit = (reportActions?: ReportAction[]) =>
-                    isSplitAction(
-                        submittedReport,
-                        [submittedTransaction],
-                        createMock<Transaction>({}),
-                        EMPLOYEE_EMAIL,
-                        EMPLOYEE_ACCOUNT_ID,
-                        {},
-                        EMPLOYEE_EMAIL,
-                        memberPolicy,
-                        undefined,
+                    isSplitAction({
+                        report: submittedReport,
+                        reportTransactions: [submittedTransaction],
+                        originalTransaction: createMock<Transaction>({}),
+                        currentUserLogin: EMPLOYEE_EMAIL,
+                        currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+                        rules: {},
+                        reportOwnerLogin: EMPLOYEE_EMAIL,
+                        reportManagerLogin: MANAGER_EMAIL,
+                        policy: memberPolicy,
                         reportActions,
-                    );
+                    });
 
                 // When the split check gets the caller's list, Then the submitter can split, because the report still awaits its first approver there
                 expect(checkSplit([submittedAction])).toBe(true);
@@ -7973,7 +7993,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined);
 
             expect(result).toBe(false);
-            expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenCalledWith(reports.at(0), false, undefined, undefined);
+            expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenCalledWith(reports.at(0), false, undefined, undefined, undefined);
         });
 
         it('should return true for single transaction when report is eligible for merge', () => {
@@ -7986,7 +8006,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined);
 
             expect(result).toBe(true);
-            expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenCalledWith(reports.at(0), true, undefined, undefined);
+            expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenCalledWith(reports.at(0), true, undefined, undefined, undefined);
         });
 
         it('should return true for two eligible transactions', () => {
@@ -8061,7 +8081,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined);
 
             expect(result).toBe(true);
-            expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenCalledWith(reports.at(0), true, undefined, undefined);
+            expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenCalledWith(reports.at(0), true, undefined, undefined, undefined);
         });
 
         it('should return false for non-admin user with ineligible reports', () => {
@@ -8074,7 +8094,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined);
 
             expect(result).toBe(false);
-            expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenCalledWith(reports.at(0), false, undefined, undefined);
+            expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenCalledWith(reports.at(0), false, undefined, undefined, undefined);
         });
 
         it('should return false when one of multiple reports is not eligible', () => {
@@ -8096,8 +8116,8 @@ describe('getSecondaryTransactionThreadActions', () => {
 
             expect(result).toBe(false);
             expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenCalledTimes(2);
-            expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenNthCalledWith(1, reports.at(0), true, undefined, undefined);
-            expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenNthCalledWith(2, reports.at(1), false, undefined, undefined);
+            expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenNthCalledWith(1, reports.at(0), true, undefined, undefined, undefined);
+            expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenNthCalledWith(2, reports.at(1), false, undefined, undefined, undefined);
         });
 
         describe('preventing merge for transactions belonging to different users', () => {
