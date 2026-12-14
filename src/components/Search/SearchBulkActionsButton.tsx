@@ -36,9 +36,9 @@ import type {BulkPaySelectionData, SearchQueryJSON, SelectedTransactions} from '
 
 import BulkDuplicateHandler from './BulkDuplicateHandler';
 import BulkDuplicateReportHandler from './BulkDuplicateReportHandler';
-import useSharedGroupUnion, {SHARED_GROUP_UNION_STATUS} from './hooks/useSharedGroupUnion';
+import useSharedGroupUnion, {getSharedGroupUnionCount, SHARED_GROUP_UNION_STATUS} from './hooks/useSharedGroupUnion';
 import {useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from './SearchContext';
-import {getRowsCheckedInExcludedGroups, mergeRowsIntoPartlyLoadedGroups} from './selectionBuilders';
+import {getCheckedGroupCount, getRowsCheckedInExcludedGroups, mergeRowsIntoPartlyLoadedGroups} from './selectionBuilders';
 
 type SearchBulkActionsButtonProps = {
     queryJSON: SearchQueryJSON;
@@ -120,7 +120,7 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
                           isCashBack?: boolean;
                       }
                     | undefined;
-                return count + (group?.isCashBack ? cashBackCount : (group?.count ?? 0));
+                return count + (group?.isCashBack ? cashBackCount : getCheckedGroupCount(group?.count ?? 0, transactionsToCount[key]));
             }
             return count + 1;
         }, 0);
@@ -133,7 +133,7 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
     const {selectedItemsCount, excludedItemsCount} = {
         selectedItemsCount:
             sharedGroupUnion && sharedGroupAnswer
-                ? sharedGroupAnswer.count + sharedGroupUnion.looseEntries.length
+                ? getSharedGroupUnionCount(sharedGroupAnswer.count, sharedGroupUnion)
                 : getItemsCount(mergeRowsIntoPartlyLoadedGroups(selectedTransactions, searchData, areAllMatchingItemsSelected), 1),
         // Excluded items come off the server count, which only sums expenses, so a cash back row takes nothing off.
         excludedItemsCount: getItemsCount(excludedTransactions, 0) - getItemsCount(getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions), 0),

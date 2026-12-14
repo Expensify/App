@@ -523,6 +523,51 @@ describe('SearchSelectionFooter', () => {
             expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 1, total: 300, currency: CONST.CURRENCY.USD, isTotalLoading: false}));
         });
 
+        it('leaves out an expense unchecked out of a group checked while collapsed', async () => {
+            // Given Missing category, holding three expenses worth 500, checked while collapsed, and Y, worth 100, then unchecked out of it under another group
+            mockCurrentSearchResults.current = {
+                data: {[missingCategoryKey]: {violation: CONST.VIOLATIONS.MISSING_CATEGORY, count: 3, total: 500, currency: CONST.CURRENCY.USD}},
+            };
+            mockSelectedTransactions.current = {
+                [missingCategoryKey]: {
+                    ...buildSelectedGroup(-500, {[CONST.SEARCH.FOOTER_TOTAL.TOTAL]: 500}),
+                    uncheckedRows: {Y: {...buildSelectedTransaction(CONST.CURRENCY.USD), transaction: createMock<Transaction>({transactionID: 'transactionY'})}},
+                },
+            };
+
+            // When the footer shows the selection
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 3, 500)} />);
+            await waitForBatchedUpdates();
+
+            // Then the group's own figures lose Y, which the group's entry no longer stands for
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 2, total: 400, currency: CONST.CURRENCY.USD}));
+        });
+
+        it('takes an expense unchecked out of a group checked while collapsed off the union of the groups', async () => {
+            // Given both groups checked while collapsed, Missing category holding X and Y and Receipt required holding X, and Y, worth 100, then unchecked
+            mockCurrentSearchResults.current = {
+                data: {
+                    [missingCategoryKey]: {violation: CONST.VIOLATIONS.MISSING_CATEGORY, count: 2, total: 400, currency: CONST.CURRENCY.USD},
+                    [receiptRequiredKey]: {violation: CONST.VIOLATIONS.RECEIPT_REQUIRED, count: 1, total: 300, currency: CONST.CURRENCY.USD},
+                },
+            };
+            mockSelectedTransactions.current = {
+                [missingCategoryKey]: {
+                    ...buildSelectedTransaction(CONST.CURRENCY.USD),
+                    uncheckedRows: {Y: {...buildSelectedTransaction(CONST.CURRENCY.USD), transaction: createMock<Transaction>({transactionID: 'transactionY'})}},
+                },
+                [receiptRequiredKey]: buildSelectedTransaction(CONST.CURRENCY.USD),
+            };
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 2, 400)} />);
+            await waitForBatchedUpdates();
+
+            // When the server answers for the union, which still holds Y, since the groups' query can't leave it out
+            await answerUnionRequest(2, 400);
+
+            // Then the footer takes Y off the union's figures, leaving X
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 1, total: 300, currency: CONST.CURRENCY.USD, isTotalLoading: false}));
+        });
+
         it('asks for the union again when a group gains an expense, even while the groups total stays the same', async () => {
             // Given both groups checked and their union asked for
             mockSelectedTransactions.current = {

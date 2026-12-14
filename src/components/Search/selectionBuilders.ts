@@ -532,6 +532,91 @@ function isRowCheckedOnItsOwnInGroup(transaction: SelectedTransactionInfo | unde
     return !!transaction?.isSelected && !transaction.isSelectedViaGroup && transaction.groupKey === groupKey;
 }
 
+/** How many of a group's expenses its entry still stands for: a group checked while collapsed leaves out the expenses unchecked out of it since then. */
+function getCheckedGroupCount(groupCount: number, groupEntry: SelectedTransactionInfo | undefined): number {
+    return Math.max(groupCount - Object.keys(groupEntry?.uncheckedRows ?? {}).length, 0);
+}
+
+/** Whether a group checked while collapsed had any of its expenses unchecked since then, which leaves it partly selected. */
+function hasUncheckedRows(groupEntry: SelectedTransactionInfo | undefined): boolean {
+    return !!groupEntry?.uncheckedRows && !isEmptyObject(groupEntry.uncheckedRows);
+}
+
+/**
+ * Unchecks one expense out of the given groups checked while collapsed, each of which keeps its check on its other expenses. Their rows aren't loaded, so
+ * the group's entry lists the expense as one it leaves out. A group left with none of its expenses is unchecked.
+ */
+function uncheckRowInGroupEntries(
+    selectedTransactions: SelectedTransactions,
+    rowKey: string,
+    row: SelectedTransactionInfo,
+    groupKeys: Iterable<string>,
+    getGroupCount: (groupKey: string) => number | undefined,
+): SelectedTransactions {
+    const nextSelectedTransactions = {...selectedTransactions};
+    for (const groupKey of groupKeys) {
+        const groupEntry = nextSelectedTransactions[groupKey];
+        if (!isGroupEntry(groupKey) || !groupEntry?.isSelected) {
+            continue;
+        }
+        const uncheckedRows = {...groupEntry.uncheckedRows, [rowKey]: row};
+        const groupCount = getGroupCount(groupKey) ?? groupEntry.claimedGroupCount;
+        if (groupCount !== undefined && Object.keys(uncheckedRows).length >= groupCount) {
+            delete nextSelectedTransactions[groupKey];
+            continue;
+        }
+        nextSelectedTransactions[groupKey] = {...groupEntry, uncheckedRows};
+    }
+    return nextSelectedTransactions;
+}
+
+/**
+ * Checks an expense again in the groups checked while collapsed that it was unchecked out of. Their checks cover it once more, so a row of its own lists them
+ * among its other checks, as it would had it been selected when they were checked, or the footer and the bar would count it a second time. Without a row of
+ * its own, the groups' entries are all that check it.
+ */
+function recheckRowInGroupEntries(selectedTransactions: SelectedTransactions, rowKey: string): SelectedTransactions {
+    const row = selectedTransactions[rowKey];
+    const nextSelectedTransactions = {...selectedTransactions};
+    const otherGroupChecks: Record<string, OtherGroupCheck> = {
+        ...row?.otherGroupChecks,
+    };
+    let hasRecheckedRow = false;
+    for (const [groupKey, groupEntry] of Object.entries(selectedTransactions)) {
+        if (!isGroupEntry(groupKey) || !groupEntry.uncheckedRows?.[rowKey]) {
+            continue;
+        }
+        hasRecheckedRow = true;
+        const uncheckedRows = Object.fromEntries(Object.entries(groupEntry.uncheckedRows).filter(([uncheckedRowKey]) => uncheckedRowKey !== rowKey));
+        const {uncheckedRows: previousUncheckedRows, ...groupEntryWithoutUncheckedRows} = groupEntry;
+        nextSelectedTransactions[groupKey] = isEmptyObject(uncheckedRows) ? groupEntryWithoutUncheckedRows : {...groupEntryWithoutUncheckedRows, uncheckedRows};
+        if (row && row.groupKey !== groupKey) {
+            otherGroupChecks[groupKey] = getClaimedGroupCountField(groupEntry.claimedGroupCount);
+        }
+    }
+    if (!hasRecheckedRow) {
+        return selectedTransactions;
+    }
+    if (row) {
+        nextSelectedTransactions[rowKey] = {
+            ...row,
+            ...getOtherGroupChecksField(otherGroupChecks),
+        };
+    }
+    return nextSelectedTransactions;
+}
+
+/** The expenses unchecked out of the selected groups checked while collapsed, once each, which the groups' own figures still count. */
+function getUncheckedRowsOfGroupEntries(selectedTransactions: SelectedTransactions): Record<string, SelectedTransactionInfo> {
+    const uncheckedRows: Record<string, SelectedTransactionInfo> = {};
+    for (const [key, transaction] of Object.entries(selectedTransactions)) {
+        if (isGroupEntry(key) && transaction.isSelected && transaction.uncheckedRows) {
+            Object.assign(uncheckedRows, transaction.uncheckedRows);
+        }
+    }
+    return uncheckedRows;
+}
+
 /**
  * Rows checked again inside a group excluded whole from Select all. The group's exclusion still takes them off with the rest of the group,
  * so a count or a total adds them back.
@@ -555,7 +640,9 @@ function getLowerCount(firstCount: number | undefined, secondCount: number | und
 }
 
 /** A group's count as a field of a selected row. The key is left out when there is no count, because the selection's equality checks read an undefined key as a change. */
-function getClaimedGroupCountField(claimedGroupCount: number | undefined): {claimedGroupCount?: number} {
+function getClaimedGroupCountField(claimedGroupCount: number | undefined): {
+    claimedGroupCount?: number;
+} {
     return claimedGroupCount === undefined ? {} : {claimedGroupCount};
 }
 
@@ -927,10 +1014,23 @@ function getGroupCheckboxState({groupKey, children, selectedTransactions, exclud
         }
     }
     // The group's own key answers for the rows it has not loaded, which is every row while none are.
-    const areUnloadedRowsChecked = !!groupKey && isRowChecked({rowKey: groupKey, parentGroupKey: undefined, selectedTransactions, excludedTransactions, areAllMatchingItemsSelected});
+    const areUnloadedRowsChecked =
+        !!groupKey &&
+        isRowChecked({
+            rowKey: groupKey,
+            parentGroupKey: undefined,
+            selectedTransactions,
+            excludedTransactions,
+            areAllMatchingItemsSelected,
+        });
+    // A group checked while collapsed that had some of its expenses unchecked since is only partly checked, wherever those expenses are.
+    const hasGroupUncheckedRows = !!groupKey && areUnloadedRowsChecked && hasUncheckedRows(selectedTransactions[groupKey]);
     // A group carrying no rows answers from its own key. One whose rows are all being deleted has rows, so it does not.
     if (children.length === 0) {
-        return {isSelectAllChecked: areUnloadedRowsChecked, isIndeterminate: false};
+        return {
+            isSelectAllChecked: areUnloadedRowsChecked && !hasGroupUncheckedRows,
+            isIndeterminate: hasGroupUncheckedRows,
+        };
     }
     const hasUnloadedRows = groupCount !== undefined && groupCount > children.length;
     const hasCheckedUnloadedRows = hasUnloadedRows && areUnloadedRowsChecked;
@@ -953,8 +1053,11 @@ function getGroupCheckboxState({groupKey, children, selectedTransactions, exclud
     const hasExcludedRowLeftOut = () => Object.entries(excludedTransactions).some(([key, entry]) => isRowLeftOut(key, entry));
     const hasCheckedRowLeftOut = () => Object.entries(selectedTransactions).some(([key, entry]) => !!entry.isSelected && isRowLeftOut(key, entry));
     const areUnloadedRowsCovered = () => !hasUnloadedRows || ((areUnloadedRowsChecked || isGroupCoveredByLoadedRows()) && !hasExcludedRowLeftOut());
-    const isSelectAllChecked = selectableCount > 0 && checkedCount === selectableCount && areUnloadedRowsCovered();
-    return {isSelectAllChecked, isIndeterminate: !isSelectAllChecked && (checkedCount > 0 || hasCheckedUnloadedRows || (hasUnloadedRows && hasCheckedRowLeftOut()))};
+    const isSelectAllChecked = selectableCount > 0 && checkedCount === selectableCount && areUnloadedRowsCovered() && !hasGroupUncheckedRows;
+    return {
+        isSelectAllChecked,
+        isIndeterminate: !isSelectAllChecked && (checkedCount > 0 || hasCheckedUnloadedRows || hasGroupUncheckedRows || (hasUnloadedRows && hasCheckedRowLeftOut())),
+    };
 }
 
 type RowCheckedParams = {
@@ -983,8 +1086,9 @@ function isRowChecked({rowKey, parentGroupKey, selectedTransactions, excludedTra
     if (Object.hasOwn(excludedTransactions, rowKey) || (!!parentGroupKey && Object.hasOwn(excludedTransactions, parentGroupKey))) {
         return false;
     }
-    // Otherwise it is checked by whatever covers it: every matching item, or its group being selected as a whole.
-    return areAllMatchingItemsSelected || !!(parentGroupKey && selectedTransactions[parentGroupKey]?.isSelected);
+    // Otherwise it is checked by whatever covers it: every matching item, or its group being selected as a whole, unless it was unchecked out of that group.
+    const parentGroupEntry = parentGroupKey ? selectedTransactions[parentGroupKey] : undefined;
+    return areAllMatchingItemsSelected || (!!parentGroupEntry?.isSelected && !parentGroupEntry.uncheckedRows?.[rowKey]);
 }
 
 /** Openness is the gate, not the rows: a closed group still carries the ones it loaded. */
@@ -1071,9 +1175,14 @@ function spellOutGroupSelection(selection: SelectedTransactions, childKey: strin
         return selection;
     }
     const {groupKey} = block;
+    const uncheckedRows = selection[groupKey]?.uncheckedRows;
     const spelledOut: SelectedTransactions = {...selection};
     delete spelledOut[groupKey];
     for (const child of selectable) {
+        // The user unchecked this expense while the group was collapsed, so writing the group out must not check it again
+        if (uncheckedRows?.[child.keyForList]) {
+            continue;
+        }
         const [key, info] = lookups.buildSelectedEntry(child);
         // No `isSelectedViaGroup`: the caller is about to drop one of these, so the group stops being a whole-group selection.
         spelledOut[key] = {...info, groupKey};
@@ -1519,6 +1628,11 @@ export {
     getSelectedRowKeysByGroupKey,
     getRemainingSearchGroupCount,
     getRowsCheckedInExcludedGroups,
+    getCheckedGroupCount,
+    hasUncheckedRows,
+    uncheckRowInGroupEntries,
+    recheckRowInGroupEntries,
+    getUncheckedRowsOfGroupEntries,
     mergeRowsIntoPartlyLoadedGroups,
     stampGroupCoverageFlags,
 };

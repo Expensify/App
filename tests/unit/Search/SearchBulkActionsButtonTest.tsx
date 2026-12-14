@@ -370,6 +370,18 @@ describe('SearchBulkActionsButton group selection label', () => {
         expect(getBarProps().selectedCount).toBe(12);
     });
 
+    it('leaves out the expenses unchecked out of a group checked while collapsed', () => {
+        // Given a group of 12 expenses checked while collapsed, two of which were then unchecked under other groups
+        mockSearchData = {[`${CONST.SEARCH.GROUP_PREFIX}cleared`]: {count: 12}};
+        mockSelectedTransactions = {[`${CONST.SEARCH.GROUP_PREFIX}cleared`]: {...makeTransaction(), uncheckedRows: {X: makeTransaction(), Y: makeTransaction()}}};
+
+        // When the selection count renders
+        render(<SearchBulkActionsButton queryJSON={queryJSON} />);
+
+        // Then the count is the group's expenses still checked
+        expect(getBarProps().selectedCount).toBe(10);
+    });
+
     it('counts a selected cash back group as one item even though it holds no expenses', () => {
         // Given a selected cash back row, which holds no expenses
         mockSearchData = {[`${CONST.SEARCH.GROUP_PREFIX}cashBack`]: {count: 0, isCashBack: true}};
@@ -499,6 +511,18 @@ describe('SearchBulkActionsButton with violation groups that share an expense', 
 
         // Then only the expense outside the groups is added, since the union already counts the other one
         expect(getBarProps()).toEqual({selectedCount: 3, isSelectedCountLoading: false});
+    });
+
+    it('takes an expense unchecked out of a group checked while collapsed off the union', () => {
+        // Given Y unchecked out of Missing category, which the union the server answered still counts
+        mockSelectedTransactions = {...mockSelectedTransactions, [missingCategoryKey]: {...makeTransaction(), uncheckedRows: {Y: makeTransaction()}}};
+        mockFooterConversion = {searchTotals: {[getUnionHash()]: {USD: {count: 2, total: 6000}}}};
+
+        // When the selection count renders
+        renderButton();
+
+        // Then the bar counts only X
+        expect(getBarProps()).toEqual({selectedCount: 1, isSelectedCountLoading: false});
     });
 
     it('says how many groups are selected offline, when no answer can arrive', () => {

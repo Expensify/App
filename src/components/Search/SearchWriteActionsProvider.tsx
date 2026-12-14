@@ -66,6 +66,8 @@ import {
     resolveGroupCount,
     spellOutGroupSelection,
     releaseGroupChecks,
+    recheckRowInGroupEntries,
+    uncheckRowInGroupEntries,
     stampGroupCoverageFlags,
 } from './selectionBuilders';
 
@@ -252,8 +254,13 @@ function useReconcileSelectionWithData({
             const loadedRowKeys = getLoadedGroupRowKeys(filteredData);
             const groupsByKey = new Map(isGroupedItemArray(filteredData) ? filteredData.map((group) => [group.keyForList, group]) : []);
             // Where groups share expenses, a checked group holds an expense through the expense's violations even while the expense loads only under another group
+            // An expense unchecked out of a group checked while collapsed isn't held by it.
             const getHoldingGroupKey = (transactionItem: TransactionListItemType, listingGroupKey: string | undefined) =>
-                getSharedGroupKeys?.(transactionItem).find((groupKey) => groupKey !== listingGroupKey && (!!selectedTransactions[groupKey]?.isSelected || groupClaims.has(groupKey)));
+                getSharedGroupKeys?.(transactionItem).find(
+                    (groupKey) =>
+                        groupKey !== listingGroupKey &&
+                        ((!!selectedTransactions[groupKey]?.isSelected && !selectedTransactions[groupKey]?.uncheckedRows?.[transactionItem.keyForList]) || groupClaims.has(groupKey)),
+                );
             // Claims that groups sharing a row add or end on it, applied once every group has been read, since the group the row is stored under can come later.
             const groupClaimChangesByRowKey = new Map<string, GroupClaimChange>();
             // Groups whose header selection ended in this refresh. A shared row can still name one of them while it is off that group's page, so the claim is ended on every row.
@@ -282,6 +289,7 @@ function useReconcileSelectionWithData({
                         inferredExcludedTransactions[reportKey] = liveSelectionEntries.get(reportKey) ?? mapEmptyReportToSelectedEntry(transactionGroup)[1];
                     } else if (reportKey && !Object.hasOwn(excludedTransactions, reportKey) && (reportKey in selectedTransactions || areAllMatchingItemsSelected)) {
                         const emptyReportSelection = liveSelectionEntries.get(reportKey) ?? mapEmptyReportToSelectedEntry(transactionGroup)[1];
+                        const uncheckedRows = selectedTransactions[reportKey]?.uncheckedRows;
                         newTransactionList[reportKey] = {
                             ...emptyReportSelection,
                             isSelected: areAllMatchingItemsSelected || selectedTransactions[reportKey]?.isSelected,
@@ -289,6 +297,8 @@ function useReconcileSelectionWithData({
                                 ? {}
                                 : {
                                       claimedGroupCount: getLowerCount(selectedTransactions[reportKey]?.claimedGroupCount, getGroupByCount(transactionGroup, searchResultsData, reportKey)),
+                                      // The entry is rebuilt from the group's figures, which would drop the expenses unchecked out of it, so counts, totals and exports would take them in again
+                                      ...(uncheckedRows ? {uncheckedRows} : {}),
                                   }),
                         };
                     }
@@ -331,8 +341,14 @@ function useReconcileSelectionWithData({
                 if (!!getSharedGroupKeys && isClaimEnding && !!groupClaim && reportKey) {
                     endedGroupKeys.add(reportKey);
                 }
+                // The expenses unchecked out of a group checked while collapsed. Its entry still stands for its other rows that haven't loaded, so it stays
+                // while some haven't, and its loaded rows read their check from it. Once every row has loaded, the group is written out without them,
+                // as rows checked one by one, which is how a loaded group reads once one of its rows is unchecked.
+                const uncheckedRowsOfGroup = !isExpenseReportType && wasReportSelected && reportKey ? selectedTransactions[reportKey]?.uncheckedRows : undefined;
+                const isKeepingUncheckedGroupEntry = !!uncheckedRowsOfGroup && hasUnloadedRows;
                 // A group checked through its header stands for every row in it, loaded or not, so the rows it is written out into and the rows that load later keep that claim.
-                const isWritingOutGroupSelection = !isExpenseReportType && (wasReportSelected || (!!groupClaim && !hasClaimCoveredGroup && !hasExpenseJoinedSinceClaim));
+                const isWritingOutGroupSelection =
+                    !isExpenseReportType && !isKeepingUncheckedGroupEntry && (wasReportSelected || (!!groupClaim && !hasClaimCoveredGroup && !hasExpenseJoinedSinceClaim));
                 const propagateSelectionToAllRows = isExpenseReportType && (wasReportSelected || hasIndividualSelectedInGroup);
                 const isParentGroupExcluded =
                     !!reportKey &&
@@ -353,7 +369,8 @@ function useReconcileSelectionWithData({
                     // report takes its destination's state, which is the same rule the source-report check above states.
                     const isExcluded = (isExpenseReportType || !isSelected) && (isParentGroupExcluded || isDirectlyExcluded);
                     // A group selection is not written out to a row being deleted, which the header click leaves out as well.
-                    const isReachedByGroupSelection = propagateSelectionToAllRows || (isWritingOutGroupSelection && !isTransactionPendingDelete(transactionItem));
+                    const isReachedByGroupSelection =
+                        propagateSelectionToAllRows || (isWritingOutGroupSelection && !isTransactionPendingDelete(transactionItem) && !uncheckedRowsOfGroup?.[listKey]);
 
                     const holdingGroupKey = !isSelected && !isReachedByGroupSelection && !areAllMatchingItemsSelected ? getHoldingGroupKey(transactionItem, reportKey) : undefined;
 
@@ -432,7 +449,7 @@ function useReconcileSelectionWithData({
                     const isSelectedViaGroup =
                         isClaimEnding || (hasMovedGroup && !isPromotingClaim)
                             ? false
-                            : isPromotingClaim || (previousSelection?.isSelectedViaGroup ?? (isWritingOutGroupSelection ? true : undefined));
+                            : isPromotingClaim || (previousSelection?.isSelectedViaGroup ?? (isWritingOutGroupSelection ? !uncheckedRowsOfGroup : undefined));
                     const liveSelectionEntry: SelectedTransactionInfo = {
                         ...baseEntry,
                         isSelected: isEntrySelected,
@@ -504,7 +521,7 @@ function useReconcileSelectionWithData({
                 }
 
                 // A group selected under its own key keeps that entry while none of its loaded rows can take the selection and some of its rows have not loaded.
-                if (reportKey && wasReportSelected && !isExpenseReportType && loadedSelectableCount === 0 && hasUnloadedRows) {
+                if (reportKey && wasReportSelected && !isExpenseReportType && (isKeepingUncheckedGroupEntry || (loadedSelectableCount === 0 && hasUnloadedRows))) {
                     newTransactionList[reportKey] = selectedTransactions[reportKey];
                 }
             }
@@ -938,6 +955,22 @@ function SearchWriteActionsProvider({
             }
             const lookups = readGroupLookups();
             applySelection((selectedTransactions, {areAllMatchingItemsSelected}) => {
+                // A group checked while collapsed whose rows then loaded only in part keeps its entry, which checks its rows, so a click on one of them only
+                // takes it out of, or puts it back in, the groups' entries. Writing the rows out would drop the group's rows that haven't loaded.
+                const listingGroupKey = item.selectionGroupKey;
+                const listingGroupEntry = lookups.getSharedGroupKeys && listingGroupKey && isGroupEntry(listingGroupKey) ? selectedTransactions[listingGroupKey] : undefined;
+                if (lookups.getSharedGroupKeys && listingGroupKey && listingGroupEntry?.isSelected && !areAllMatchingItemsSelected && !selectedTransactions[item.keyForList]) {
+                    if (listingGroupEntry.uncheckedRows?.[item.keyForList]) {
+                        return recheckRowInGroupEntries(selectedTransactions, item.keyForList);
+                    }
+                    return uncheckRowInGroupEntries(
+                        selectedTransactions,
+                        item.keyForList,
+                        lookups.buildSelectedEntry(item)[1],
+                        [listingGroupKey, ...lookups.getSharedGroupKeys(item)],
+                        lookups.getGroupCount,
+                    );
+                }
                 const {itemTransaction, originalItemTransaction, parentReport: itemParentReport} = resolveTransactionRefs(item, transactions, searchResultsData);
                 const baseSelection = spellOutGroupSelection(selectedTransactions, item.keyForList, areAllMatchingItemsSelected, lookups);
                 const updatedTransactions = prepareTransactionsList({
@@ -975,10 +1008,21 @@ function SearchWriteActionsProvider({
                         for (const claimedGroupKey of getClaimedGroupKeys(baseSelection[item.keyForList])) {
                             releasedGroupKeys.add(claimedGroupKey);
                         }
-                        // An unchecked expense also ends the check of a group checked while collapsed, which holds it through the expense's violations
-                        if (lookups.getSharedGroupKeys && !updatedTransactions[item.keyForList]) {
-                            for (const violationGroupKey of lookups.getSharedGroupKeys(item)) {
-                                releasedGroupKeys.add(violationGroupKey);
+                        // An unchecked expense also leaves the groups checked while collapsed that hold it through its violations. Each of them keeps its check
+                        // on its other expenses, which it stands for without their rows, so only the expense leaves it, and its check isn't released.
+                        if (lookups.getSharedGroupKeys && !areAllMatchingItemsSelected && !updatedTransactions[item.keyForList]) {
+                            const collapsedGroupKeys = [...releasedGroupKeys, ...lookups.getSharedGroupKeys(item)].filter(
+                                (key) => isGroupEntry(key) && !!updatedTransactions[key]?.isSelected,
+                            );
+                            const uncheckedRow = baseSelection[item.keyForList] ?? lookups.buildSelectedEntry(item)[1];
+                            const withRowUnchecked = uncheckRowInGroupEntries(updatedTransactions, item.keyForList, uncheckedRow, collapsedGroupKeys, lookups.getGroupCount);
+                            for (const collapsedGroupKey of collapsedGroupKeys) {
+                                if (withRowUnchecked[collapsedGroupKey]) {
+                                    updatedTransactions[collapsedGroupKey] = withRowUnchecked[collapsedGroupKey];
+                                    releasedGroupKeys.delete(collapsedGroupKey);
+                                } else {
+                                    releasedGroupKeys.add(collapsedGroupKey);
+                                }
                             }
                         }
                         for (const [key, transaction] of Object.entries(updatedTransactions)) {
@@ -1009,6 +1053,10 @@ function SearchWriteActionsProvider({
                         }
                         if (updatedTransactions[item.keyForList]) {
                             updatedTransactions[item.keyForList] = {...updatedTransactions[item.keyForList], groupKey};
+                            // An expense checked again goes back into the groups checked while collapsed that it was unchecked out of
+                            if (lookups.getSharedGroupKeys) {
+                                Object.assign(updatedTransactions, recheckRowInGroupEntries(updatedTransactions, item.keyForList));
+                            }
                         }
                     }
 

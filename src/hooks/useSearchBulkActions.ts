@@ -13,6 +13,7 @@ import {
     getRowsCheckedInExcludedGroups,
     getTemplateGroupExportQuery,
     getUngroupedTemplateExportQuery,
+    getUncheckedRowsOfGroupEntries,
     mergeRowsIntoPartlyLoadedGroups,
     TEMPLATE_EXPORTABLE_GROUP_BYS,
 } from '@components/Search/selectionBuilders';
@@ -278,6 +279,13 @@ function getGroupExportScope(queryJSON: SearchQueryJSON | undefined, selectedTra
         isGroupExport,
         transactionIDList: isGroupExport ? selectedTransactionsKeys.filter((key) => !isGroupSelection(key, selectedTransactions[key])) : selectedTransactionsKeys,
     };
+}
+
+/** The expenses unchecked out of the selected groups checked while collapsed, which a group's filter would still match. */
+function getUncheckedTransactionIDs(selectedTransactions: SelectedTransactions): string[] {
+    return Object.values(getUncheckedRowsOfGroupEntries(selectedTransactions))
+        .map((transaction) => transaction.transaction?.transactionID)
+        .filter((transactionID): transactionID is string => !!transactionID);
 }
 
 /**
@@ -1214,11 +1222,14 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             }
             const exportParameters = getCSVExportParameters(isBasicExport, queryJSONToExport);
             const searchViolationNameList = isGroupExport && transactionIDList.length > 0 && queryJSON?.groupBy === CONST.SEARCH.GROUP_BY.VIOLATION ? getSearchViolationNames(queryJSON) : [];
+            // The groups' filter still matches the expenses unchecked out of the groups checked while collapsed, so they are left out by ID
+            const excludedTransactionIDList = isGroupExport ? getUncheckedTransactionIDs(selectedTransactions) : [];
             await exportSearchItemsToCSV(
                 {
                     jsonQuery: exportParameters.jsonQuery,
                     reportIDList: isGroupExport ? [] : reportIDList,
                     transactionIDList,
+                    excludedTransactionIDList,
                     isBasicExport: exportParameters.isBasicExport,
                     exportColumnLabels: exportParameters.exportColumnLabels,
                     exportName,
@@ -2339,7 +2350,10 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 doAllSelectedItemsBelongToCADPolicies,
                 hasCardEnabledAdminPolicy,
             );
-            const shouldHideTemplateExports = (isExpenseType || isExpenseReportType) && areAllMatchingItemsSelected && Object.keys(excludedTransactions).length > 0;
+            // A template export can't leave expenses out, which Select all with unchecked expenses and a group with expenses unchecked out of it both need
+            const shouldHideTemplateExports =
+                ((isExpenseType || isExpenseReportType) && areAllMatchingItemsSelected && Object.keys(excludedTransactions).length > 0) ||
+                getUncheckedTransactionIDs(selectedTransactions).length > 0;
             const availableCustomTemplates = shouldHideTemplateExports
                 ? customTemplates.filter((template) => template.templateName === CONST.REPORT.EXPORT_OPTIONS.DOWNLOAD_CSV)
                 : customTemplates;

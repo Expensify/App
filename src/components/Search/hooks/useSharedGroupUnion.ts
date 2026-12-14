@@ -1,5 +1,12 @@
 import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionContext} from '@components/Search/SearchContext';
-import {getClaimedGroupKeys, getGroupKeysSelectedViaGroup, getSearchGroupCountByKey, getSharedGroupKeysLookup, getTemplateGroupExportQuery} from '@components/Search/selectionBuilders';
+import {
+    getClaimedGroupKeys,
+    getGroupKeysSelectedViaGroup,
+    getSearchGroupCountByKey,
+    getSharedGroupKeysLookup,
+    getTemplateGroupExportQuery,
+    getUncheckedRowsOfGroupEntries,
+} from '@components/Search/selectionBuilders';
 import type {SearchQueryJSON, SelectedTransactionInfo, SelectedTransactions} from '@components/Search/types';
 
 /**
@@ -33,6 +40,9 @@ type SharedGroupUnion = {
 
     /** Expenses checked on their own that none of the selected groups hold, which are added to the union's figures */
     looseEntries: SelectedTransactionInfo[];
+
+    /** Expenses unchecked out of the groups checked while collapsed, which the union's figures still hold and are taken off them */
+    uncheckedEntries: SelectedTransactionInfo[];
 
     /** The currency the selected groups are summed in, which the union is asked in when the search names none */
     currency: string | undefined;
@@ -90,8 +100,14 @@ function getSharedGroupUnion(
         // Sorted, since the groups are listed in the order they were checked, which says nothing about what they hold
         groupsFigures: groupFigures.sort().join(','),
         looseEntries,
+        uncheckedEntries: Object.values(getUncheckedRowsOfGroupEntries(selectedTransactions)),
         currency,
     };
+}
+
+/** How many expenses the selection holds, from the server's count for the union: the expenses checked on its own are added, and the ones unchecked out of the groups taken off. */
+function getSharedGroupUnionCount(answerCount: number, sharedGroupUnion: SharedGroupUnion): number {
+    return Math.max(answerCount + sharedGroupUnion.looseEntries.length - sharedGroupUnion.uncheckedEntries.length, 0);
 }
 
 /** Where the union's answer stands, which the footer and the selection bar both show the same way */
@@ -154,4 +170,4 @@ function useSharedGroupUnion(): SharedGroupUnionState {
 }
 
 export default useSharedGroupUnion;
-export {getSharedGroupUnion, SHARED_GROUP_UNION_STATUS};
+export {getSharedGroupUnion, getSharedGroupUnionCount, SHARED_GROUP_UNION_STATUS};
