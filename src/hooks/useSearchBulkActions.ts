@@ -1130,6 +1130,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
             const exportableColumns = getExportableColumns(columnsToExport);
             const exportableGroupColumns = getExportableColumns(groupColumnsToExport);
+            const shouldTranslateFeed = exportableColumns.includes(CONST.SEARCH.TABLE_COLUMNS.FEED) || exportableGroupColumns.includes(CONST.SEARCH.TABLE_COLUMNS.GROUP_FEED);
 
             const exportColumnLabels: Partial<Record<SearchColumnType, string>> = {};
             for (const column of [...exportableColumns, ...exportableGroupColumns]) {
@@ -1146,7 +1147,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                       // so an ungrouped export sends the same payload it always did.
                       groupColumns: groupBy ? exportableGroupColumns : undefined,
                       searchKey: currentSearchKey,
-                      feedLabelTranslations: exportableColumns.includes(CONST.SEARCH.TABLE_COLUMNS.FEED)
+                      feedLabelTranslations: shouldTranslateFeed
                           ? {
                                 personal: formatSearchFeedLabel(translate, {type: 'personal'}),
                                 deleted: formatSearchFeedLabel(translate, {type: 'deleted'}),

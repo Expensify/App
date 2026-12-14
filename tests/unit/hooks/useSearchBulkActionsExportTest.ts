@@ -2579,6 +2579,30 @@ describe('useSearchBulkActions - export options', () => {
         expect(JSON.parse(parameters?.jsonQuery ?? '{}')).toHaveProperty('groupBy', CONST.SEARCH.GROUP_BY.CATEGORY);
     });
 
+    it('sends feed label translations when only card groups show Feed', async () => {
+        // Given a card group selection with Feed visible only on the group rows.
+        await Onyx.merge(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM, {columns: [CONST.SEARCH.TABLE_COLUMNS.GROUP_FEED, CONST.SEARCH.TABLE_COLUMNS.MERCHANT]});
+        mockAreAllMatchingItemsSelected = true;
+        mockSelectedTransactions = {tx1: makeSelectedTransaction()};
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: cardGroupedExpenseQueryJSON}), {wrapper: OnyxListItemProvider});
+        await waitFor(() => {
+            expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.currentViewGroupsOnly')).toBeDefined();
+        });
+
+        // When the user exports just the group summaries.
+        getExportOptionByText(result.current.headerButtonsOptions, 'export.currentViewGroupsOnly')?.onSelected?.();
+
+        // Then Auth gets the label format even without an expense Feed column.
+        await waitFor(() => {
+            expect(queueExportSearchItemsToCSV).toHaveBeenCalledWith(expect.objectContaining({isGroupsOnly: true}));
+        });
+        const parameters = jest.mocked(queueExportSearchItemsToCSV).mock.calls.at(-1)?.at(0);
+        const query: unknown = JSON.parse(parameters?.jsonQuery ?? '{}');
+        expect(query).toHaveProperty('groupColumns', expect.arrayContaining([CONST.SEARCH.TABLE_COLUMNS.GROUP_FEED]));
+        expect(query).not.toHaveProperty('columns', expect.arrayContaining([CONST.SEARCH.TABLE_COLUMNS.FEED]));
+        expect(query).toHaveProperty('feedLabelTranslations.default', 'Cards: {feedName}');
+    });
+
     it('keeps the Export entry as a submenu for grouped exports alongside other actions', async () => {
         // Given deleted expenses in a grouped search, where Undelete sits alongside Export.
         mockSelectedTransactions = {
