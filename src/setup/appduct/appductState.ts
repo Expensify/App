@@ -21,7 +21,6 @@ const state: {
     onboardingPolicyID?: string;
     onboardingAdminsChatReportID?: string;
     activePolicyID?: string;
-    countryCode?: number;
     policies?: Record<string, Policy | undefined>;
 } = {};
 
@@ -34,12 +33,8 @@ Onyx.connectWithoutView({key: ONYXKEYS.IS_LOADING_APP, callback: (value) => (sta
 Onyx.connectWithoutView({key: ONYXKEYS.ONBOARDING_POLICY_ID, callback: (value) => (state.onboardingPolicyID = value)});
 Onyx.connectWithoutView({key: ONYXKEYS.ONBOARDING_ADMINS_CHAT_REPORT_ID, callback: (value) => (state.onboardingAdminsChatReportID = value)});
 Onyx.connectWithoutView({key: ONYXKEYS.NVP_ACTIVE_POLICY_ID, callback: (value) => (state.activePolicyID = value)});
-Onyx.connectWithoutView({key: ONYXKEYS.COUNTRY_CODE, callback: (value) => (state.countryCode = value)});
 Onyx.connectWithoutView({key: ONYXKEYS.COLLECTION.POLICY, callback: (policies) => (state.policies = policies)});
 
-// Commands waiting to reach the server. A request is pending while it sits in either queue key: the sequential queue
-// moves its head request from PERSISTED_REQUESTS into PERSISTED_ONGOING_REQUESTS before the response lands, so a tool
-// that watched only one key would miss it and could send a second copy.
 function getPendingCommandNames(value: AnyRequest | AnyRequest[] | null | undefined): Set<string> {
     const requests = Array.isArray(value) ? value : [value];
     const commands = new Set<string>();

@@ -6,7 +6,7 @@ import {getOnboardingMessages} from '@libs/actions/Welcome/OnboardingFlow';
 import {waitForWrites} from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import getIsSmallScreenWidth from '@libs/getIsSmallScreenWidth';
-import {formatPhoneNumberWithCountryCode} from '@libs/LocalePhoneNumber';
+import {formatPhoneNumber} from '@libs/LocalePhoneNumber';
 import {translate} from '@libs/Localize';
 import {navigateAfterOnboardingWithMicrotaskQueue} from '@libs/navigateAfterOnboarding';
 import navigationRef from '@libs/Navigation/navigationRef';
@@ -77,10 +77,8 @@ const MODAL_CLOSE_BUDGET_MS = 5_000;
 const POLICY_BUDGET_MS = 60_000;
 const QUEUE_SETTLE_BUDGET_MS = 2_000;
 
-// A response's Onyx data lands shortly after the queue drains, or later only while another write is queued behind it.
 const MEMBER_SETTLE_BUDGET_MS = 30_000;
-// One budget per handler, so its serial waits can never sum past the tools' 180s timeout and have the SDK kill a
-// call that would have answered with a reason. Leaves slack for the sync work between waits.
+// Shared by each handler's serial waits, so they cannot sum past the 180s timeoutMs the tools declare.
 const TOOL_DEADLINE_MS = 165_000;
 const MAX_INVITEES = 20;
 
@@ -97,15 +95,8 @@ const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 
 const toStringList = (value: unknown) => (Array.isArray(value) ? value.map(text).filter(Boolean) : []);
 
-// IntlStore holds the locale the render path already loaded, so tool output matches what the UI shows.
 const translateInCurrentLocale: LocalizedTranslate = (path, ...parameters) => translate(IntlStore.getCurrentLocale(), path, ...parameters);
 
-const formatPhoneNumber = (phoneNumber: string) => formatPhoneNumberWithCountryCode(phoneNumber, state.countryCode ?? CONST.DEFAULT_COUNTRY_CODE);
-
-/**
- * One deadline for a whole handler call: every wait draws from the remaining budget, so serial waits cannot sum past
- * it and have the SDK kill a call at timeoutMs that would still have answered with a reason.
- */
 function createDeadline(budgetMs: number) {
     const deadline = Date.now() + budgetMs;
     const remaining = () => Math.max(0, deadline - Date.now());
@@ -276,9 +267,6 @@ const completeOnboardingTool: AppductTool = {
             if (!(await waitFor(() => !isRequestPending(WRITE_COMMANDS.COMPLETE_GUIDED_SETUP), QUEUE_SETTLE_BUDGET_MS))) {
                 return fail('CompleteGuidedSetup never left the queue (offline? the server never saw it)');
             }
-            // The flag's optimistic true is reverted by the response's failure data, and for a write that data lands
-            // only when the queued Onyx updates flush — which a data-gap pause defers. Read the flag only once that
-            // flush ran, or a server-rejected onboarding reads back as its own optimistic value.
             if (!(await waitFor(isQueuedOnyxUpdatesEmpty, QUEUE_SETTLE_BUDGET_MS))) {
                 return fail('the CompleteGuidedSetup response data never applied (the queue may be paused syncing a data gap)');
             }
@@ -300,10 +288,6 @@ const completeOnboardingTool: AppductTool = {
 
 type PolicyReadBack = {ok: true; policy: Policy} | {ok: false; reason: string};
 
-/**
- * A policy whose add pendingAction is still set never reached the server: CreateWorkspace clears it on success and its
- * failure data leaves it in place, so a stuck one is a failed create rather than a slow one.
- */
 async function readBackPolicy(policyID: string, budgetMs: number): Promise<PolicyReadBack> {
     const settled = await waitFor(() => {
         const policy = getPolicy(policyID);
@@ -327,12 +311,10 @@ async function readBackPolicy(policyID: string, budgetMs: number): Promise<Polic
 const createWorkspaceTool: AppductTool = {
     name: 'create_workspace',
     description:
-        'Create a workspace owned and administered by the signed-in user through the same action the new-workspace flow performs (CreateWorkspace). ' +
-        'Returns the policyID to pass to invite_members. Waits for the write to reach the server and reads the policy back, so ok:true means the ' +
-        'workspace exists and this user administers it. With a name, a repeated call reports already:true and the existing policyID instead of ' +
-        'creating a second workspace; the name match is case-insensitive and needs the currency to match, and fails if several workspaces share the name. ' +
-        'Without a name, every call creates another. The new workspace becomes the active one when the user had no active non-personal workspace. ' +
-        'Returns ok:false with a reason instead of throwing.',
+        'Create a workspace owned and administered by the signed-in user. state reports the policyID to pass to invite_members, plus name, role and owner. ' +
+        'ok:true means the workspace reached the server and this user administers it, and it becomes the active workspace unless a non-personal one already was. ' +
+        'Pass a name to make a repeated call report already:true with the existing policyID instead of creating a duplicate; without a name every call creates ' +
+        'another workspace. Returns ok:false with a reason instead of throwing.',
     inputSchema: {type: 'object', properties: {name: {type: 'string'}, currency: {type: 'string'}}},
     outputSchema: OUTPUT_SCHEMA,
     timeoutMs: 180_000,
@@ -347,8 +329,6 @@ const createWorkspaceTool: AppductTool = {
         const personalDetail = getPersonalDetail(accountID);
         const login = personalDetail?.login ?? getSessionLogin() ?? '';
 
-        // A CreateWorkspace from an earlier call may still be in flight. Its optimistic policy carries the add
-        // pendingAction, so neither the name match below nor the default-name counter can be trusted until it settles.
         if (isRequestPending(WRITE_COMMANDS.CREATE_WORKSPACE) && !(await until(() => !isRequestPending(WRITE_COMMANDS.CREATE_WORKSPACE), POLICY_BUDGET_MS))) {
             return fail('a previous CreateWorkspace was still queued (offline? the server never saw it)');
         }
@@ -368,9 +348,8 @@ const createWorkspaceTool: AppductTool = {
         }
 
         if (requestedName) {
-            // A CreateWorkspace whose queue entry just cleared can still be settling: the response's Onyx data lands
-            // after the queue key, so the optimistic policy keeps its add pendingAction into that gap. Without this
-            // wait, the match below skips it and this call creates a second workspace under the same name.
+            // A create's response data lands after its queue key clears, so a same-named policy can still hold the add
+            // pendingAction here and be skipped by the match below, which would create a duplicate.
             const lowerName = requestedName.toLowerCase();
             const isSameNameBeingCreated = () =>
                 Object.values(state.policies ?? {}).some((policy) => policy?.name?.toLowerCase() === lowerName && policy?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
@@ -378,9 +357,6 @@ const createWorkspaceTool: AppductTool = {
                 return fail(`a workspace named "${requestedName}" was still being created (offline? the server never saw it)`);
             }
 
-            // An earlier run's deleted workspace is archived rather than gone from Onyx, and it keeps the admin role, so
-            // without this it would be handed back as an already-existing workspace the next invite cannot use.
-            // A policy_ record can be merged field-by-field before its id lands, so an id is required to be matchable.
             const matches = Object.values(state.policies ?? {}).filter(
                 (policy) =>
                     policy?.id &&
@@ -389,8 +365,6 @@ const createWorkspaceTool: AppductTool = {
                     !isArchivedOrPendingDeletePolicy(policy) &&
                     !getErrorMessages(policy) &&
                     isPolicyAdmin(policy, login) &&
-                    // The currency is part of what was asked for: handing back a USD workspace when the caller asked
-                    // for PLN would seed a run with the wrong plan currency.
                     (!requestedCurrency || policy.outputCurrency === requestedCurrency),
             );
             if (matches.length === 1) {
@@ -402,8 +376,6 @@ const createWorkspaceTool: AppductTool = {
                 };
             }
             if (matches.length > 1) {
-                // Two same-name workspaces mean the caller cannot identify the one it wants; creating a third would
-                // add state it cannot find later either.
                 return fail(`${matches.length} workspaces are named "${requestedName}" (${matches.map((policy) => policy?.id).join(', ')}); use unique names or create without a name`);
             }
         }
@@ -417,8 +389,8 @@ const createWorkspaceTool: AppductTool = {
             engagementChoice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM,
             currency: requestedCurrency || personalDetail?.localCurrencyCode || '',
             file: undefined,
-            // A seeded test workspace gets no Concierge onboarding tasks and no welcome message, so a run that creates
-            // several workspaces is not followed by a task in each #admins room.
+            // Seeded workspaces skip onboarding tasks and the welcome message, so a run that creates several is not
+            // followed by a task in each #admins room.
             shouldAddOnboardingTasks: false,
             shouldAddGuideWelcomeMessage: false,
             introSelected: state.introSelected,
@@ -451,45 +423,23 @@ const createWorkspaceTool: AppductTool = {
 
 type InviteOutcome = {
     email: string;
-    /** The invitee's real accountID once a server-backed personal details entry holds it; null while only the synthetic ID used for the wire call is known */
     accountID: number | null;
     status: 'invited' | 'already' | 'failed' | 'not added';
     role?: string;
     detail?: string;
-
-    /** Error keys the member entry held before this invite, ignored when reading the entry back */
     staleErrorKeys?: ReadonlySet<string>;
 };
 
-/**
- * The invitee's accountID once a server-backed personal details entry holds it, or null while the entry is still the
- * optimistic one the invite wrote: a rejected invite's cleanup rides the same deferred flush as the failure data, so
- * the optimistic entry can outlive the response, and its ID is a hash of the email, not one the server ever saw.
- */
 function getConfirmedAccountIDByLogin(login: string): number | null {
     const detail = getPersonalDetailByLogin(login);
     return detail && !detail.isOptimisticPersonalDetail ? detail.accountID : null;
 }
 
 function findEmployee(employeeList: PolicyEmployeeList | undefined, email: string): PolicyEmployee | undefined {
-    // The exact key is tried as given, then the list is matched case-insensitively, so a caller passing a mixed-case
-    // email still finds the entry however Onyx happens to key it
     const lowerEmail = email.toLowerCase();
     return employeeList?.[email] ?? Object.entries(employeeList ?? {}).find(([login]) => login.toLowerCase() === lowerEmail)?.[1];
 }
 
-/**
- * Turns each 'invited' outcome into what the member reads back as. The queue key clears when the request is removed,
- * but the response's failure data is applied to Onyx only when the queued updates flush, which can be later, so
- * checking for errors without first waiting for the optimistic add to clear would report a rejected invite as invited.
- * A retry rolls the request back into the queue and removes the optimistic entry with it, so a missing member is only
- * settled when no AddMembersToWorkspace is pending that would re-add it. What stays unsettled by the budget end
- * reports 'not added': the server's answer for that address is not yet observable.
- * An accepted member's answer is the cleared add plus the personal details the response sends for every accepted
- * invitee; a rejected one is the errors merged onto the entry. Neither arriving means the invite flow dropped the
- * address before its error bookkeeping (see filterOutBlockedInviteeEmails server-side: blocked users and domains and
- * disposable addresses are skipped with no account created and no error), so that too reports 'not added'.
- */
 async function settleInvitedOutcomes(policyID: string, outcomes: InviteOutcome[], role: string, budgetMs: number): Promise<void> {
     const pending = outcomes.filter((outcome) => outcome.status === 'invited');
     if (pending.length === 0) {
@@ -497,46 +447,29 @@ async function settleInvitedOutcomes(policyID: string, outcomes: InviteOutcome[]
     }
 
     await waitFor(() => {
-        // One policy read and one queue read per poll: values can change between polls, but not within one check
         const employeeList = getPolicy(policyID)?.employeeList;
         const writeQueued = isRequestPending(WRITE_COMMANDS.ADD_MEMBERS_TO_WORKSPACE);
-        // The case-insensitive fallback map is built at most once per poll, and only when some pending invitee
-        // misses the exact key: a retry-rollback window misses all of them, and rescanning a large employeeList
-        // per invitee per poll competes with Onyx applying that same list on the JS thread.
-        let lower: Map<string, PolicyEmployee> | undefined;
-        const find = (email: string) => {
-            const exact = employeeList?.[email];
-            if (exact) {
-                return exact;
-            }
-            lower ??= new Map(Object.entries(employeeList ?? {}).map(([login, employee]) => [login.toLowerCase(), employee]));
-            return lower.get(email.toLowerCase());
-        };
         return pending.every((outcome) => {
-            const member = find(outcome.email);
+            const member = findEmployee(employeeList, outcome.email);
             if (!member) {
-                // An absent entry with the write still queued is a rollback between retries, not a settled rejection
+                // A missing entry while the write is queued is a retry rollback window, not a settled rejection
                 return !writeQueued;
             }
-            // The server's rejection for this address: its errors arrive with the same update that clears the add
             if (getErrorMessages(member, outcome.staleErrorKeys)) {
                 return true;
             }
             if (member.pendingAction != null) {
                 return false;
             }
-            // The add cleared without a rejection: the response sends server-backed personal details for every address
-            // it accepted, so their absence is the invite flow having dropped the address before its error bookkeeping
+            // A cleared add without a rejection is only settled once the response's personal details for the accepted
+            // address arrive; without them the invite flow dropped the address before its error bookkeeping
             return getConfirmedAccountIDByLogin(outcome.email) !== null;
         });
     }, budgetMs);
 
-    // The loop below runs synchronously after the wait, so one read sees every member as the wait left them
     const employeeList = getPolicy(policyID)?.employeeList;
     for (const outcome of pending) {
         const member = findEmployee(employeeList, outcome.email);
-        // The server resolves the invitee's real accountID into personal details, so it is only read here, not the
-        // synthetic one sent for unknown logins, and not while personal details are still the optimistic ones.
         outcome.accountID = getConfirmedAccountIDByLogin(outcome.email);
         if (!member) {
             outcome.status = 'not added';
@@ -555,9 +488,6 @@ async function settleInvitedOutcomes(policyID: string, outcomes: InviteOutcome[]
             continue;
         }
         if (outcome.accountID === null) {
-            // The invite's own success data cleared the optimistic add for every address it sent, including ones the
-            // server skipped without a rejection or an account (filterOutBlockedInviteeEmails: blocked users and
-            // domains, disposable addresses). No server-backed details means nothing was ever added.
             outcome.status = 'not added';
             outcome.detail = 'the invite reached the server but the address was dropped (no account was created and no error was returned)';
             continue;
@@ -569,17 +499,11 @@ async function settleInvitedOutcomes(policyID: string, outcomes: InviteOutcome[]
 const inviteMembers: AppductTool = {
     name: 'invite_members',
     description:
-        'Invite email addresses to a workspace the signed-in user administers, through the same action the invite flow performs (AddMembersToWorkspace). ' +
-        'An address with no Expensify account gets one, and sign_in can no longer sign that account in afterwards because it only creates brand-new ones. ' +
-        'The invite sends the invited user an email and an in-app mention, so invite addresses the run owns. Waits for the write to reach the server and ' +
-        'reads each member back from the policy (a Submit workspace forces editor for everyone). An invite from an earlier call that is still in flight is ' +
-        'waited for, never resent. Each member reports status: invited (a member now, confirmed by the server-backed personal details the response sends for ' +
-        'accepted addresses), already (was a member before this call; its existing role is shown, the requested role is not applied to existing members), ' +
-        'failed (the server rejected it; detail holds the error), or not added (unconfirmed when the budget ran out, or the server dropped the address ' +
-        'without creating an account or returning an error: blocked or disposable addresses are skipped that way). accountID is the server-resolved ' +
-        'accountID, null until the server answers for that login (an invite writes an optimistic personal ' +
-        'details entry whose ID is a hash of the email, and that ID is only ever sent on the wire, never reported). ok:true only when every ' +
-        'address ended up a member; already:true only when every address was a settled member and nothing was sent or waited for. Returns ok:false with a reason instead of throwing.',
+        'Invite email addresses to a workspace the signed-in user administers. Each member reports status invited, already, failed or not added, with a detail ' +
+        'explaining any status other than invited, and its server-resolved accountID once known. ok:true means the server confirmed every address as a member; ' +
+        'already:true when they all were already. Inviting an address with no Expensify account creates one, which sign_in can no longer sign in afterwards, ' +
+        'and the invite emails the address and mentions it in the workspace, so invite addresses the run owns. A Submit workspace makes every member an editor. ' +
+        'Returns ok:false with a reason instead of throwing.',
     inputSchema: {
         type: 'object',
         properties: {policyID: {type: 'string'}, emails: {type: 'array', items: {type: 'string'}}, role: {type: 'string'}},
@@ -600,7 +524,6 @@ const inviteMembers: AppductTool = {
             return fail(`emails holds ${emails.length} addresses; the limit is ${MAX_INVITEES}`);
         }
 
-        // The serial waits below share one budget, so they cannot sum past the tool's timeout
         const {until, remaining} = createDeadline(TOOL_DEADLINE_MS);
 
         if (!(await until(() => isSignedIn() && state.isLoadingApp === false, POLICY_BUDGET_MS))) {
@@ -611,15 +534,15 @@ const inviteMembers: AppductTool = {
         const currentUserDetail = getPersonalDetail(accountID);
         const login = currentUserDetail?.login ?? getSessionLogin() ?? '';
 
-        // A valid policyID can be absent from this client's Onyx: the policies still stream in after boot, and a
-        // workspace the caller was just added to arrives only when it is opened. Ask for it, the way the workspace
-        // screens do, then wait for it rather than failing on the first poll.
         if (!getPolicy(policyID)) {
             openWorkspace(policyID, []);
         }
-        // Presence is part of the predicate: without it `?.pendingAction == null` is true for an absent policy, so the
-        // wait would resolve at once on the very case it is meant to cover.
-        if (!(await until(() => !!getPolicy(policyID) && getPolicy(policyID)?.pendingAction == null, POLICY_BUDGET_MS))) {
+        if (
+            !(await until(() => {
+                const loadedPolicy = getPolicy(policyID);
+                return !!loadedPolicy && loadedPolicy.pendingAction == null;
+            }, POLICY_BUDGET_MS))
+        ) {
             const policy = getPolicy(policyID);
             return fail(policy ? `workspace ${policyID} is still being created (pendingAction=${String(policy.pendingAction)})` : `policy ${policyID} never arrived in Onyx`);
         }
@@ -627,20 +550,14 @@ const inviteMembers: AppductTool = {
         if (!policy) {
             return fail(`policy ${policyID} not found in Onyx`);
         }
-        // The invite screen gates on MEMBERS write access, which admins hold on any workspace and editors on Submit
-        // ones (Submit has no admin role, so its editors manage it); People Admins hold it too. isPolicyAdmin would
-        // turn away the Submit owner this tool is meant to help, and would not reject archived workspaces.
         if (!canMemberWrite(policy, login, CONST.POLICY.POLICY_FEATURE.MEMBERS)) {
             return fail(`the signed-in user cannot manage members of ${policyID} (role=${String(getPolicyRole(policy, login))})`);
         }
 
         const requestedRole = text(input.role) || CONST.POLICY.ROLE.USER;
-        // A Submit workspace forces everyone to Editor regardless of the request, the way the action itself does, so
-        // the request is only checked where it is actually honoured.
+        // A Submit workspace gives everyone the editor role regardless of the request, the way the invite flow itself does.
         const role = isSubmitPolicy(policy) ? CONST.POLICY.ROLE.EDITOR : requestedRole;
         if (!isSubmitPolicy(policy)) {
-            // SELECTABLE_ROLES is the invite screen's own whitelist, and it leaves Editor out: an Editor invite on a
-            // Collect or Control workspace is a payload the UI cannot build, so Auth would be the one to reject it.
             if (!(SELECTABLE_ROLES as readonly string[]).includes(requestedRole)) {
                 return fail(`"${requestedRole}" is not a role the invite flow assigns (${SELECTABLE_ROLES.join(', ')}); pass one of those or omit role for "${CONST.POLICY.ROLE.USER}"`);
             }
@@ -652,8 +569,6 @@ const inviteMembers: AppductTool = {
         const rejected: string[] = [];
         const invitedEmailsToAccountIDs: InvitedEmailsToAccountIDs = {};
         const outcomes: InviteOutcome[] = [];
-        // How many addresses hold an optimistic add: an invite from an earlier call the server has not answered.
-        // Re-sending would race it, and reporting it as `already` would claim a member the server never saw.
         let invitedAlreadyPending = 0;
         const seen = new Set<string>();
         for (const rawEmail of emails) {
@@ -675,15 +590,11 @@ const inviteMembers: AppductTool = {
                 continue;
             }
 
-            // A server-backed accountID is what the outcome reports. The wire call may carry the optimistic (hashed)
-            // ID for an unknown login, which the server replaces by resolving the login itself; reporting a hashed ID
-            // as the invitee's accountID would hand a caller a number that is wrong.
             const knownAccountID = getPersonalDetailByLogin(email)?.accountID;
             const confirmedAccountID = getConfirmedAccountIDByLogin(email);
             const existing = findEmployee(policy.employeeList, email);
             if (existing && existing.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD) {
                 invitedAlreadyPending += 1;
-                // Waited for below, never resent, and reported as what it becomes rather than as an already-member
                 outcomes.push({email, accountID: confirmedAccountID, status: 'invited'});
                 continue;
             }
@@ -692,10 +603,6 @@ const inviteMembers: AppductTool = {
                 outcomes.push({email, accountID: confirmedAccountID, status: 'already', role: existing.role ?? role});
                 continue;
             }
-            // A member whose add failed holds an entry with errors and no pendingAction; re-inviting is the way to
-            // clear it, so the entry is neither an already-member nor an in-flight invite. The retry's own success
-            // data clears only the pendingAction, so the old error keys survive a successful retry: record them now
-            // and ignore them when reading the entry back, so only a fresh rejection counts as failed.
             outcomes.push({email, accountID: confirmedAccountID, status: 'invited', staleErrorKeys: existing ? new Set(Object.keys(existing.errors ?? {})) : undefined});
             invitedEmailsToAccountIDs[addSMSDomainIfPhoneNumber(email)] = knownAccountID ?? generateAccountID(email);
         }
@@ -704,8 +611,6 @@ const inviteMembers: AppductTool = {
             return fail(rejected.join('; '));
         }
 
-        // An earlier call's invite may still be waiting for its response even when this call sends others; those
-        // outcomes were kept above as 'invited' and settle below.
         if (Object.keys(invitedEmailsToAccountIDs).length > 0) {
             const {newAccountIDs, newLogins} = getNewAccountIDsAndLogins(invitedEmailsToAccountIDs, getAllPersonalDetails());
             const invitation = translateInCurrentLocale('workspace.common.invitedYouToWorkspace', currentUserDetail?.displayName ?? '', policy.name);
@@ -717,8 +622,6 @@ const inviteMembers: AppductTool = {
                 Object.values(getMemberAccountIDsForWorkspace(policy.employeeList, getPersonalDetailsByLogin(getAllPersonalDetails()), false, false)),
                 role,
                 {accountID, displayName: currentUserDetail?.displayName, email: login, avatar: currentUserDetail?.avatar},
-                // The list only un-archives the expense-chat reports of members who already had one, which a fresh test
-                // workspace has none of, and the server sends the real report state either way.
                 {},
             );
 
@@ -728,8 +631,6 @@ const inviteMembers: AppductTool = {
             }
         }
 
-        // Whatever the deadline leaves is the settle budget; an exhausted one reads the members once and reports
-        // honestly rather than waiting past timeoutMs.
         await settleInvitedOutcomes(policyID, outcomes, role, Math.min(MEMBER_SETTLE_BUDGET_MS, remaining()));
 
         const failures = outcomes.filter((outcome) => outcome.status !== 'invited' && outcome.status !== 'already');
@@ -744,7 +645,6 @@ const inviteMembers: AppductTool = {
                 reason: `members not invited: ${failures.map((outcome) => `${outcome.email} (${outcome.status}${outcome.detail ? `: ${outcome.detail}` : ''})`).join(', ')}`,
             };
         }
-        // `already` means this call sent nothing and inherited nothing: every address was a settled member already.
         const sentNewInvites = Object.keys(invitedEmailsToAccountIDs).length > 0;
         return !sentNewInvites && invitedAlreadyPending === 0 ? {...result, already: true} : result;
     },
