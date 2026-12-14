@@ -1,0 +1,219 @@
+/**
+ * Control-only settings a source workspace actually uses, per copy part.
+ *
+ * Keep this in step with `PolicyCopier::getControlCopyRules()` in Auth, which rejects the same copies on
+ * the server. A rule fires only for a value someone chose, never for the defaults the Control upgrade
+ * writes (`glCodes`, disabled expense limits), so a Control workspace nobody customized copies to Collect.
+ * `reports` and `invoices` need no rule here because the feature gate already requires Control for them.
+ */
+import CONST from '@src/CONST';
+import type {TranslationPaths} from '@src/languages/types';
+import type {Policy, PolicyCategories, PolicyTagLists} from '@src/types/onyx';
+
+import type {Part} from './actions/Policy/CopyPolicySettings';
+
+type ControlOnlyCopyReason = {
+    part: Part;
+    reason: string;
+    labelKey: TranslationPaths;
+};
+
+type ControlRuleSource = {
+    policy: Policy;
+    categories: PolicyCategories | undefined;
+    tagLists: PolicyTagLists | undefined;
+};
+
+type ControlCopyRule = {
+    part: Part;
+    reason: string;
+    labelKey: TranslationPaths;
+    isUsed: (source: ControlRuleSource) => boolean;
+};
+
+const INTEGRATION_ADMIN_ROLE = 'integrationAdmin';
+
+const CORPORATE_ONLY_ROLES = new Set<string>([
+    CONST.POLICY.ROLE.AUDITOR,
+    CONST.POLICY.ROLE.CARD_ADMIN,
+    CONST.POLICY.ROLE.PEOPLE_ADMIN,
+    CONST.POLICY.ROLE.PAYMENTS_ADMIN,
+    INTEGRATION_ADMIN_ROLE,
+    CONST.POLICY.ROLE.GUEST,
+    CONST.POLICY.ROLE.APPROVE_ONLY,
+]);
+
+const BILLCOM_ADDON_CONNECTION_NAME = 'billcomAddon';
+
+const CREDENTIALS_COMPANY_ID_PATH = ['config', 'credentials', 'companyID'];
+const SUBSIDIARY_ID_PATH = ['config', 'subsidiaryID'];
+
+/** Where each connection stores the ID of the external company it points at. Its keys are the connections a copy brings over. */
+const CONNECTION_COMPANY_ID_PATHS: Record<string, string[]> = {
+    [CONST.POLICY.CONNECTIONS.NAME.QBO]: ['config', 'realmId'],
+    [CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: ['accountID'],
+    [CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT]: CREDENTIALS_COMPANY_ID_PATH,
+    [CONST.POLICY.CONNECTIONS.NAME.QBD]: CREDENTIALS_COMPANY_ID_PATH,
+    [CONST.POLICY.CONNECTIONS.NAME.XERO]: CREDENTIALS_COMPANY_ID_PATH,
+    [BILLCOM_ADDON_CONNECTION_NAME]: CREDENTIALS_COMPANY_ID_PATH,
+    [CONST.POLICY.CONNECTIONS.NAME.CERTINIA]: CREDENTIALS_COMPANY_ID_PATH,
+    [CONST.POLICY.CONNECTIONS.NAME.RILLET]: CREDENTIALS_COMPANY_ID_PATH,
+    [CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS]: CREDENTIALS_COMPANY_ID_PATH,
+    [CONST.POLICY.CONNECTIONS.NAME.DUALENTRY]: SUBSIDIARY_ID_PATH,
+    [CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE]: SUBSIDIARY_ID_PATH,
+    [CONST.POLICY.CONNECTIONS.NAME.ODOO]: SUBSIDIARY_ID_PATH,
+    [CONST.POLICY.CONNECTIONS.NAME.DIGITS]: ['data', 'company', 'id'],
+    [CONST.POLICY.CONNECTIONS.NAME.COUNT]: ['data', 'workspace', 'id'],
+};
+
+const CONTROL_ONLY_CONNECTION_NAMES = new Set<string>([
+    CONST.POLICY.CONNECTIONS.NAME.QBD,
+    CONST.POLICY.CONNECTIONS.NAME.NETSUITE,
+    CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT,
+    CONST.POLICY.CONNECTIONS.NAME.DUALENTRY,
+    CONST.POLICY.CONNECTIONS.NAME.RILLET,
+]);
+
+const isPositiveNumber = (value: unknown): boolean => typeof value === 'number' && value > 0;
+
+const isNonEmptyString = (value: unknown): boolean => typeof value === 'string' && value.length > 0;
+
+/** Auth treats any non-empty string, even "0" or "false", as set. */
+const isTruthy = (value: unknown): boolean => {
+    if (value === null || value === undefined) {
+        return false;
+    }
+    if (typeof value === 'string') {
+        return value.length > 0;
+    }
+    if (typeof value === 'number') {
+        return value !== 0;
+    }
+    if (typeof value === 'boolean') {
+        return value;
+    }
+    return typeof value === 'object' && Object.keys(value).length > 0;
+};
+
+const isActiveItem = (item: {pendingAction?: unknown} | null | undefined): boolean => !!item && item.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+
+/** A limit counts when it differs from the disabled value the Control upgrade writes. */
+function hasExpenseLimitOverride(value: unknown): boolean {
+    if (typeof value === 'number') {
+        return Math.trunc(value) !== CONST.DISABLED_MAX_EXPENSE_VALUE;
+    }
+    if (typeof value === 'string' && value.trim().length > 0) {
+        return (Number.parseInt(value, 10) || 0) !== CONST.DISABLED_MAX_EXPENSE_VALUE;
+    }
+    return false;
+}
+
+function getValueAtPath(data: unknown, path: string[]): unknown {
+    let current = data;
+    for (const key of path) {
+        if (!current || typeof current !== 'object') {
+            return undefined;
+        }
+        current = Reflect.get(current, key);
+    }
+    return current;
+}
+
+function hasConfiguredConnection(policy: Policy, connectionName: string): boolean {
+    const connection: unknown = (policy.connections as Record<string, unknown> | undefined)?.[connectionName];
+    const path = CONNECTION_COMPANY_ID_PATHS[connectionName];
+    return !!connection && typeof connection === 'object' && !!path && isNonEmptyString(getValueAtPath(connection, path));
+}
+
+function hasCustomRoles({policy}: ControlRuleSource): boolean {
+    return Object.values(policy.employeeList ?? {}).some((employee) => isActiveItem(employee) && CORPORATE_ONLY_ROLES.has(employee?.role ?? ''));
+}
+
+function hasAdvancedApproval({policy}: ControlRuleSource): boolean {
+    // Submit workspaces always run in advanced mode for their own approvals, so only a Control workspace has a custom approval workflow.
+    return policy.type === CONST.POLICY.TYPE.CORPORATE && (policy.approvalMode === CONST.POLICY.APPROVAL_MODE.ADVANCED || policy.approvalMode === CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL);
+}
+
+function hasAutoApproval({policy}: ControlRuleSource): boolean {
+    if (!policy.autoApproval) {
+        return false;
+    }
+    // Older workspaces turned auto-approval on with a flag and no limit. The audit rate alone does nothing without a limit.
+    if (policy.autoApproval.limit === undefined) {
+        return isTruthy(Reflect.get(policy, 'isAutoApprovalEnabled'));
+    }
+    return isPositiveNumber(policy.autoApproval.limit);
+}
+
+function hasAutoPay({policy}: ControlRuleSource): boolean {
+    // Auto-pay is copied only together with its bank account.
+    return !!policy.autoReimbursement && !!policy.achAccount && isPositiveNumber(policy.autoReimbursement.limit);
+}
+
+function hasCategoryCodes({categories}: ControlRuleSource): boolean {
+    return Object.values(categories ?? {}).some((category) => isActiveItem(category) && (isNonEmptyString(category['GL Code']) || isNonEmptyString(category['Payroll Code'])));
+}
+
+function hasCategoryLimitsOrRequirements({categories}: ControlRuleSource): boolean {
+    return Object.values(categories ?? {}).some(
+        (category) =>
+            isActiveItem(category) &&
+            (hasExpenseLimitOverride(category.maxExpenseAmount) ||
+                hasExpenseLimitOverride(category.maxAmountNoReceipt) ||
+                hasExpenseLimitOverride(category.maxAmountNoItemizedReceipt) ||
+                isTruthy(category.areCommentsRequired) ||
+                isTruthy(category.areAttendeesRequired) ||
+                isNonEmptyString(category.commentHint)),
+    );
+}
+
+function hasTagGLCodes({tagLists}: ControlRuleSource): boolean {
+    return Object.values(tagLists ?? {}).some((tagList) => Object.values(tagList?.tags ?? {}).some((tag) => isActiveItem(tag) && isNonEmptyString(tag['GL Code'])));
+}
+
+function hasMultiLevelTags({policy, tagLists}: ControlRuleSource): boolean {
+    if (Object.values(tagLists ?? {}).filter(isActiveItem).length < 2) {
+        return false;
+    }
+    // Accounting connections sync several tag levels (such as classes and locations) into any plan, so only levels built by hand need Control.
+    return !Object.keys(CONNECTION_COMPANY_ID_PATHS).some((connectionName) => hasConfiguredConnection(policy, connectionName));
+}
+
+function hasCustomTaxCodes({policy}: ControlRuleSource): boolean {
+    // A tax code only has a history once someone renamed it, which needs Control.
+    return Object.values(policy.taxRates?.taxes ?? {}).some((tax) => isActiveItem(tax) && (tax.previousTaxCodes?.length ?? 0) > 0);
+}
+
+function hasControlConnection({policy}: ControlRuleSource): boolean {
+    return [...CONTROL_ONLY_CONNECTION_NAMES].some((connectionName) => hasConfiguredConnection(policy, connectionName));
+}
+
+const CONTROL_COPY_RULES: readonly ControlCopyRule[] = [
+    {part: 'members', reason: 'members.customRoles', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.customRoles', isUsed: hasCustomRoles},
+    {part: 'workflows', reason: 'workflows.advancedApproval', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.advancedApproval', isUsed: hasAdvancedApproval},
+    {part: 'workflows', reason: 'workflows.autoApproval', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.autoApproval', isUsed: hasAutoApproval},
+    {part: 'workflows', reason: 'workflows.autoPay', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.autoPay', isUsed: hasAutoPay},
+    {part: 'rules', reason: 'rules.autoApproval', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.autoApproval', isUsed: hasAutoApproval},
+    {part: 'categories', reason: 'categories.codes', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.categoryCodes', isUsed: hasCategoryCodes},
+    {
+        part: 'categories',
+        reason: 'categories.limitsAndRequirements',
+        labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.categoryLimits',
+        isUsed: hasCategoryLimitsOrRequirements,
+    },
+    {part: 'tags', reason: 'tags.glCodes', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.tagGLCodes', isUsed: hasTagGLCodes},
+    {part: 'tags', reason: 'tags.multiLevel', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.multiLevelTags', isUsed: hasMultiLevelTags},
+    {part: 'taxes', reason: 'taxes.customCodes', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.customTaxCodes', isUsed: hasCustomTaxCodes},
+    {part: 'accounting', reason: 'accounting.controlConnection', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.controlConnection', isUsed: hasControlConnection},
+];
+
+/** The Control-only settings the source uses for the selected parts. Empty when the source can be copied to a Collect workspace as is. */
+function getControlOnlyCopyReasons(source: ControlRuleSource | undefined, parts: readonly Part[]): ControlOnlyCopyReason[] {
+    if (!source) {
+        return [];
+    }
+    return CONTROL_COPY_RULES.filter((rule) => parts.includes(rule.part) && rule.isUsed(source)).map(({part, reason, labelKey}) => ({part, reason, labelKey}));
+}
+
+export {getControlOnlyCopyReasons};
+export type {ControlOnlyCopyReason, ControlRuleSource};
