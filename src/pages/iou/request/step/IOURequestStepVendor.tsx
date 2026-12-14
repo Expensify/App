@@ -14,6 +14,7 @@ import usePolicyForTransaction from '@hooks/usePolicyForTransaction';
 import useShowNotFoundPageInIOUStep from '@hooks/useShowNotFoundPageInIOUStep';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {setMoneyRequestVendor} from '@libs/actions/IOU/MoneyRequest';
 import {updateMoneyRequestVendor} from '@libs/actions/IOU/UpdateMoneyRequest';
 import {openPolicyVendorsPage} from '@libs/actions/Policy/Vendor';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
@@ -90,8 +91,7 @@ function IOURequestStepVendor({
     }, [isFeatureAvailable, policy?.id, policyVendors]);
     const emptyState = getVendorEmptyState(policy, translate);
 
-    // Vendor is scoped to non-reimbursable expenses on a policy expense chat; block deep-link / stale-open access if the transaction is reimbursable or is an invoice (invoices are non-reimbursable but don't route through the vendor-matching flow).
-    const isReimbursable = !!transaction?.reimbursable;
+    // Block invoice access because invoices do not use expense-level vendors.
     const isInvoice = iouType === CONST.IOU.TYPE.INVOICE;
 
     const currentVendorID = transaction?.comment?.vendor?.externalID;
@@ -150,7 +150,7 @@ function IOURequestStepVendor({
     const rowsWithDisabledVendor = disabledCurrentVendorRow ? [disabledCurrentVendorRow, ...filteredEnabledRows] : filteredEnabledRows;
     const data: VendorListItem[] = shouldShowNoneRow ? withClearRow(rowsWithDisabledVendor, noneRow, isSelectionPinnedToTop) : rowsWithDisabledVendor;
 
-    const shouldShowNotFoundPage = useShowNotFoundPageInIOUStep(action, iouType, reportActionID, report, transaction) || !isFeatureAvailable || isReimbursable || isInvoice;
+    const shouldShowNotFoundPage = useShowNotFoundPageInIOUStep(action, iouType, reportActionID, report, transaction) || !isFeatureAvailable || isInvoice;
 
     const navigateBack = () => {
         Navigation.goBack();
@@ -158,19 +158,24 @@ function IOURequestStepVendor({
 
     const selectVendor = (item: VendorListItem) => {
         if (item.value !== currentVendorID) {
-            updateMoneyRequestVendor({
-                transactionID,
-                vendorID: item.value,
-                // The injected "None" row clears the vendor: its value is '' but its text is the localized "None" label.
-                // Only forward a display name for a real vendor so a clear request never persists a bogus name.
-                vendorName: item.value ? (item.text ?? '') : '',
-                transaction,
-                transactionThreadReport: report,
-                parentReport,
-                policy,
-                delegateAccountID,
-                transactionViolations,
-            });
+            // The injected "None" row clears the vendor: its value is '' but its text is the localized "None" label.
+            // Only forward a display name for a real vendor so a clear request never persists a bogus name.
+            const vendorName = item.value ? (item.text ?? '') : '';
+            if (action === CONST.IOU.ACTION.CREATE) {
+                setMoneyRequestVendor(transactionID, item.value, vendorName);
+            } else {
+                updateMoneyRequestVendor({
+                    transactionID,
+                    vendorID: item.value,
+                    vendorName,
+                    transaction,
+                    transactionThreadReport: report,
+                    parentReport,
+                    policy,
+                    delegateAccountID,
+                    transactionViolations,
+                });
+            }
         }
         navigateBack();
     };
