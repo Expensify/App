@@ -272,7 +272,8 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
 
     const screenListeners = {
         blur: () => {
-            const rhpParams = navigation.getState().routes.find((innerRoute) => innerRoute.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR)?.params;
+            // The route name does not narrow the root params union, so read the params as unknown and check them.
+            const rhpParams: unknown = navigation.getState().routes.find((innerRoute) => innerRoute.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR)?.params;
             const isTransactionDuplicateStillOpen = isRecord(rhpParams) && rhpParams.screen === SCREENS.RIGHT_MODAL.TRANSACTION_DUPLICATE;
 
             if (isTransactionDuplicateStillOpen || route.params?.screen !== SCREENS.RIGHT_MODAL.TRANSACTION_DUPLICATE) {
