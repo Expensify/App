@@ -7,7 +7,7 @@ import {splitExtensionFromFileName} from '@libs/fileDownload/FileUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type OnyxRequest from '@src/types/onyx/Request';
-import type {AnyRequest, ConflictActionData} from '@src/types/onyx/Request';
+import type {AnyRequest, ConflictActionData, ConflictData} from '@src/types/onyx/Request';
 
 import type {OnyxKey, OnyxUpdate} from 'react-native-onyx';
 import type {TupleToUnion} from 'type-fest';
@@ -325,7 +325,7 @@ function resolveEditCommentWithNewAddCommentRequest<TKey extends OnyxKey>(
     }
 
     const currentAddComment = persistedRequests.at(addCommentIndex);
-    let nextAction = null;
+    let nextAction: ConflictData | undefined;
     if (currentAddComment) {
         currentAddComment.data = {...currentAddComment.data, ...parameters};
 
@@ -364,7 +364,7 @@ function resolveEditCommentWithNewAddCommentRequest<TKey extends OnyxKey>(
         if (indicesToDelete.length === 0) {
             return {
                 conflictAction: nextAction,
-            } as ConflictActionData;
+            };
         }
     }
 
@@ -375,7 +375,7 @@ function resolveEditCommentWithNewAddCommentRequest<TKey extends OnyxKey>(
             pushNewRequest: false,
             nextAction,
         },
-    } as ConflictActionData;
+    };
 }
 
 function resolveEnableFeatureConflicts<TKey extends OnyxKey>(

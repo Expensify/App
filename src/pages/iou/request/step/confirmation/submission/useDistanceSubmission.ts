@@ -95,6 +95,7 @@ function useDistanceSubmission({
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
+    const [existingTransactionDraft] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`);
     const participantsPolicyTags = useParticipantsPolicyTags(selectedParticipants);
 
     const {policyRecentlyUsedCategories, policyRecentlyUsedTags, policyRecentlyUsedCurrencies} = useSubmissionRecentlyUsedData(policy?.id);
@@ -114,6 +115,7 @@ function useDistanceSubmission({
     const [selectedParticipantsReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${firstSelectedParticipantReportID}`);
     const iouReportPolicyID = (moneyRequestReportID ? moneyRequestReport?.policyID : undefined) ?? currentChatReport?.policyID ?? selectedParticipantsReport?.policyID;
     const [iouReportPolicyTagList] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${iouReportPolicyID}`);
+    const [iouReportPolicyDraft] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${iouReportPolicyID}`);
     const [reusableDistanceRoutes] = useOnyx(ONYXKEYS.REUSABLE_DISTANCE_ROUTES);
 
     function createTransaction({shouldHandleNavigation, writeBarrier}: CreateTransactionParams) {
@@ -146,6 +148,7 @@ function useDistanceSubmission({
             currentUserPersonalDetails,
             iouType,
             existingTransaction: transaction,
+            existingTransactionDraft,
             policyParams: {
                 policy,
                 policyCategories,
@@ -197,6 +200,7 @@ function useDistanceSubmission({
             rules,
             personalDetailsByLogins: getPersonalDetailsByLogin(),
             reusableDistanceRoutes,
+            policyDraft: iouReportPolicyDraft,
         });
         commitDistanceRequest(distanceRequestPlan, writeBarrier);
         const {chatReportID: distanceChatReportID, transactionID: distanceTransactionID} = distanceRequestPlan;

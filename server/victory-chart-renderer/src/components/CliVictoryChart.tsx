@@ -9,15 +9,10 @@ import VICTORY_HTML_ELEMENT_MODELS from '@components/HTMLEngineProvider/HTMLRend
 import themes from '@styles/theme';
 import ThemeContext from '@styles/theme/context/ThemeContext';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 
+import {TRenderEngineProvider} from '@native-html/render';
 import React from 'react';
-import {TRenderEngineProvider} from 'react-native-render-html';
-
-// react-native-render-html/lib/commonjs/TRenderEngineProvider.js references
-// `defaultSystemFonts` in a default parameter, but only imports `_defaultSystemFonts`.
-// Passing systemFonts avoids that broken default when Bun bundles the CJS build.
-const RENDER_HTML_SYSTEM_FONTS = ['Arial', 'Courier New', 'Georgia'];
 
 type CliVictoryChartProps = {
     tnode: TNode;
@@ -32,10 +27,7 @@ function CliVictoryChart({tnode, fonts, processedResult, type, width, height}: C
     const explicitSize = {width, height};
     return (
         <ThemeContext.Provider value={themes.light}>
-            <TRenderEngineProvider
-                customHTMLElementModels={VICTORY_HTML_ELEMENT_MODELS}
-                systemFonts={RENDER_HTML_SYSTEM_FONTS}
-            >
+            <TRenderEngineProvider customHTMLElementModels={VICTORY_HTML_ELEMENT_MODELS}>
                 <ChartFontsContext.Provider value={fonts}>
                     <VictoryChartProvider
                         tnode={tnode}

@@ -54,11 +54,19 @@ abstract class HybridDocumentDetectorModuleSpec: HybridObject() {
   
   @DoNotStrip
   @Keep
-  abstract fun detectInImage(image: com.margelo.nitro.image.HybridImageSpec): Promise<DetectedDocument?>
+  abstract fun detectInImage(image: com.margelo.nitro.image.HybridImageSpec, outline: Array<DocumentCorner>?): Promise<DetectedDocument?>
   
   @DoNotStrip
   @Keep
   abstract fun warpImage(image: com.margelo.nitro.image.HybridImageSpec, quad: Array<DocumentCorner>, maxLongSide: Double): Promise<com.margelo.nitro.image.HybridImageSpec>
+  
+  @DoNotStrip
+  @Keep
+  abstract fun evenLighting(image: com.margelo.nitro.image.HybridImageSpec): Promise<com.margelo.nitro.image.HybridImageSpec>
+  
+  @DoNotStrip
+  @Keep
+  abstract fun enhanceTones(image: com.margelo.nitro.image.HybridImageSpec): Promise<com.margelo.nitro.image.HybridImageSpec>
 
   // Default implementation of `HybridObject.toString()`
   override fun toString(): String {

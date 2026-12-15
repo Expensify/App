@@ -150,6 +150,10 @@ async function measureWrites(write: (run: number, index: number) => Promise<unkn
     let run = 0;
     const scenario = async () => {
         await screen.findByTestId('report-actions-list');
+        // FlashList finishes its first layout in a later frame. Let it commit now, so it can't join the first write's render.
+        await act(async () => {
+            await waitForBatchedUpdates();
+        });
         const currentRun = run;
         for (let index = 0; index < WRITES_PER_SCENARIO; index++) {
             await act(async () => {

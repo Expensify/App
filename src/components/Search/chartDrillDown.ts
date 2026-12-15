@@ -19,6 +19,7 @@ function buildChartDrillDownQuery(queryJSON: Readonly<SearchQueryJSON>, filterQu
 
     return buildSearchQueryString({
         ...pointQueryJSON,
+        flatFilters: pointQueryJSON.flatFilters.filter((filter) => filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.GROUP_CURRENCY),
         groupBy: undefined,
         limit: undefined,
         view: CONST.SEARCH.VIEW.TABLE,
@@ -33,6 +34,7 @@ function buildViewOnSpendQuery(queryJSON: Readonly<SearchQueryJSON>): SearchQuer
     if (!isGroupBySupportedBySearch(queryJSON.groupBy)) {
         return buildSearchQueryString({
             ...queryJSON,
+            flatFilters: queryJSON.flatFilters.filter((filter) => filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.GROUP_CURRENCY),
             groupBy: undefined,
             limit: undefined,
             view: CONST.SEARCH.VIEW.TABLE,

@@ -2,6 +2,7 @@
  * Renders children as a static base and a pulsing foreground, so they must be pure geometry
  * without effects, subscriptions, or interactive content.
  */
+import useIsScreenVisible from '@hooks/useIsScreenVisible';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Accessibility from '@libs/Accessibility';
@@ -19,6 +20,7 @@ import SkeletonViewRect from './SkeletonViewRect';
 
 function Skeleton({children, width, height, style, backgroundColor, foregroundColor, shouldAnimate = true, speed = DEFAULT_SPEED_SECONDS, testID}: SkeletonProps) {
     const styles = useThemeStyles();
+    const isScreenVisible = useIsScreenVisible();
     const isReducedMotionEnabled = Accessibility.useReducedMotion();
     const isAnimating = shouldAnimate && !isReducedMotionEnabled && speed > 0 && Number.isFinite(speed);
     const context = {backgroundColor, foregroundColor, isForegroundLayer: false};
@@ -35,7 +37,7 @@ function Skeleton({children, width, height, style, backgroundColor, foregroundCo
             {isAnimating && (
                 <Animated.View
                     testID={testID ? `${testID}-pulse` : undefined}
-                    style={[StyleSheet.absoluteFill, getSkeletonAnimation(speed)]}
+                    style={[StyleSheet.absoluteFill, getSkeletonAnimation(speed, isScreenVisible)]}
                 >
                     <SkeletonContext.Provider value={{...context, isForegroundLayer: true}}>{children}</SkeletonContext.Provider>
                 </Animated.View>

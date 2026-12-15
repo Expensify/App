@@ -287,6 +287,70 @@ describe('PopoverMenu integration — submenu open/close behaviors', () => {
             />,
         );
 
+    it('masks a sensitive header directly, including the measurement copy', () => {
+        // Given sensitive header data that can render before the popover itself is mounted
+        render(
+            <PopoverMenu
+                isVisible
+                headerText="Synthetic card header"
+                forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                menuItems={baseMenu}
+                onClose={() => {}}
+                anchorPosition={anchorPosition}
+                anchorRef={anchorRef}
+            />,
+        );
+
+        // When the same header content is used for measurement or the visible menu
+        const header = screen.getByText('Synthetic card header');
+
+        // Then the text protects itself without relying on the popover wrapper
+        expect(header).toHaveProp('fsClass', CONST.FULLSTORY.CLASS.MASK);
+    });
+
+    it.each([undefined, CONST.FULLSTORY.CLASS.UNMASK])('preserves the requested privacy setting for an ordinary header: %s', (forwardedFSClass) => {
+        // Given an ordinary menu that does not request masking
+        render(
+            <PopoverMenu
+                isVisible
+                headerText="Ordinary menu header"
+                forwardedFSClass={forwardedFSClass}
+                menuItems={baseMenu}
+                onClose={() => {}}
+                anchorPosition={anchorPosition}
+                anchorRef={anchorRef}
+            />,
+        );
+
+        // When the header is rendered without sensitive input
+        const header = screen.getByText('Ordinary menu header');
+
+        // Then the fix forwards the existing setting instead of masking every menu
+        expect(header.props.fsClass).toBe(forwardedFSClass);
+    });
+
+    it.each([CONST.FULLSTORY.CLASS.MASK, CONST.FULLSTORY.CLASS.UNMASK, CONST.FULLSTORY.CLASS.EXCLUDE])(
+        'updates the header privacy setting without dropping its content: %s',
+        (forwardedFSClass) => {
+            // Given an already rendered menu whose privacy setting can change with its caller.
+            const props = {isVisible: true, headerText: 'Review header', menuItems: baseMenu, onClose: () => {}, anchorPosition, anchorRef};
+            const {rerender} = render(<PopoverMenu {...props} />);
+
+            // When the caller supplies a new privacy setting to the same mounted header.
+            rerender(
+                <PopoverMenu
+                    {...props}
+                    forwardedFSClass={forwardedFSClass}
+                />,
+            );
+
+            // Then the current setting reaches the text directly and the readable UI label stays unchanged.
+            expect(screen.getByText('Review header')).toHaveProp('fsClass', forwardedFSClass);
+            rerender(<PopoverMenu {...props} />);
+            expect(screen.getByText('Review header').props.fsClass).toBeUndefined();
+        },
+    );
+
     it('keeps submenu open when root item is added', async () => {
         const {rerender} = renderPopover(baseMenu);
 
@@ -743,6 +807,69 @@ describe('PopoverMenu integration — focus policy and close lifecycle', () => {
         );
         return onClose;
     }
+
+    it('runs an item that asks for the hide promise at the press, with a promise that settles once the menu has hidden', async () => {
+        // Given an item that reads Onyx and so asks for the hide promise, which wins over the shouldCallAfterModalHide the dropdown wrappers set on every item, and a plain item
+        const onAtPressSelected = jest.fn<void, [Promise<void> | undefined]>();
+        const onPlainSelected = jest.fn<void, [Promise<void> | undefined]>();
+        renderLifecycleMenu([
+            {text: 'At Press', sentryLabel, shouldCallAfterModalHide: true, shouldPassMenuHidden: true, onSelected: onAtPressSelected},
+            {text: 'Plain', sentryLabel, onSelected: onPlainSelected},
+        ]);
+
+        // When the user picks the item that asks for the hide promise
+        fireEvent.press(screen.getByTestId('PopoverMenuItem-At Press'));
+
+        // Then it runs at the press, and its promise closes the menu but stays pending while the menu is on screen
+        expect(onAtPressSelected).toHaveBeenCalledTimes(1);
+        const menuHidden = onAtPressSelected.mock.calls.at(0)?.[0];
+        expect(menuHidden).toBeInstanceOf(Promise);
+        expect(mockClose).toHaveBeenCalledTimes(1);
+        const hasHidden = jest.fn();
+        menuHidden?.then(hasHidden);
+        await Promise.resolve();
+        expect(hasHidden).not.toHaveBeenCalled();
+
+        // When the menu has hidden
+        await act(async () => {
+            await mockClose.mock.calls.at(0)?.[0]?.();
+        });
+
+        // Then the promise settles
+        expect(hasHidden).toHaveBeenCalledTimes(1);
+
+        // When the user picks the plain item
+        fireEvent.press(screen.getByTestId('PopoverMenuItem-Plain'));
+
+        // Then it gets no promise, since it doesn't wait for the menu
+        expect(onPlainSelected).toHaveBeenCalledWith();
+    });
+
+    it('leaves closing the menu to an item that runs at the press without asking for the hide promise', () => {
+        // Given an item that keeps the menu open with a spinner (Delete while the bill is calculated), and one that closes the menu itself before opening a modal (Pay someone for a restricted copilot)
+        const onKeepOpenSelected = jest.fn<void, [Promise<void> | undefined]>();
+        const showNoAccessModal = jest.fn();
+        const onSelfClosingSelected = jest.fn<void, [Promise<void> | undefined]>(() => mockClose(showNoAccessModal, undefined, undefined));
+        renderLifecycleMenu([
+            {text: 'Keep Open', sentryLabel, shouldCallAfterModalHide: false, shouldKeepModalOpen: true, onSelected: onKeepOpenSelected},
+            {text: 'Self Closing', sentryLabel, shouldCallAfterModalHide: false, onSelected: onSelfClosingSelected},
+        ]);
+
+        // When the user picks the item that keeps the menu open
+        fireEvent.press(screen.getByTestId('PopoverMenuItem-Keep Open'));
+
+        // Then it runs at the press, and the menu isn't closed under its spinner
+        expect(onKeepOpenSelected).toHaveBeenCalledWith();
+        expect(mockClose).not.toHaveBeenCalled();
+
+        // When the user picks the item that closes the menu itself
+        fireEvent.press(screen.getByTestId('PopoverMenuItem-Self Closing'));
+
+        // Then only its own close runs, so its modal still waits for the menu to hide
+        expect(onSelfClosingSelected).toHaveBeenCalledWith();
+        expect(mockClose).toHaveBeenCalledTimes(1);
+        expect(mockClose).toHaveBeenCalledWith(showNoAccessModal, undefined, undefined);
+    });
 
     it('commits DELETE focus policy before close and invokes marked action after hide', () => {
         const order: string[] = [];

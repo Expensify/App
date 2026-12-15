@@ -44,7 +44,7 @@ jobs:
   postGitHubCommentBuildStarted:
     name: Post build started comment
     if: ${{ inputs.APP_PR_NUMBER != '' || inputs.MOBILE_EXPENSIFY_PR != '' }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     steps:
       - name: Add build start comment to Expensify/App PR
         if: ${{ inputs.APP_PR_NUMBER != '' }}
@@ -152,7 +152,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: 3eb3df6f8c190fa13c3fc0a53c30af1a
 
   postGithubComment:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     if: ${{ always() && (inputs.APP_PR_NUMBER != '' || inputs.MOBILE_EXPENSIFY_PR != '') }}
     name: Post a GitHub comment with app download links for testing
     needs: [buildWeb, deployWebAdHoc, buildAndroid, buildIOS]
@@ -194,7 +194,7 @@ jobs:
           IOS_LINK: ${{ needs.buildIOS.outputs.ROCK_ARTIFACT_URL }}
 
   buildSummary:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     if: ${{ always() && (inputs.APP_PR_NUMBER != '' || needs.buildAndroid.outputs.ROCK_ARTIFACT_URL != '' || needs.buildIOS.outputs.ROCK_ARTIFACT_URL != '') }}
     name: Build Summary
     needs: [buildWeb, deployWebAdHoc, buildAndroid, buildIOS]

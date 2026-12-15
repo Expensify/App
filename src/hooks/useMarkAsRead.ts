@@ -85,7 +85,6 @@ function resetMarkAsReadScopes() {
 
 type UseMarkAsReadParams = {
     reportID: string;
-    report: OnyxEntry<OnyxTypes.Report>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     sortedVisibleReportActions: OnyxTypes.ReportAction[];
 
@@ -118,7 +117,6 @@ type UseMarkAsReadResult = {
 
 function useMarkAsRead({
     reportID,
-    report,
     transactionThreadReport,
     sortedVisibleReportActions,
     sortedReportActions,
@@ -129,6 +127,8 @@ function useMarkAsRead({
     scopeKey = 'default',
     shouldRequireScreenFocus = false,
 }: UseMarkAsReadParams): UseMarkAsReadResult {
+    // Read here so callers can hold the stable report, which leaves out the read and last message fields this hook needs
+    const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`);
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const isAnonymousUser = useIsAnonymousUser();
     const route = useRoute<PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();

@@ -3,10 +3,11 @@ import {act, fireEvent, render, screen} from '@testing-library/react-native';
 import usePolicy from '@hooks/usePolicy';
 import useScrollOnKeyboardReopen from '@hooks/useScrollOnKeyboardReopen';
 
-import {openPolicyCategoriesPage} from '@libs/actions/Policy/Category';
+import {getPolicyCategories} from '@libs/actions/Policy/Category';
 import * as API from '@libs/API';
 import type {GenerateRuleParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
+import getPlatform from '@libs/getPlatform';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -58,12 +59,16 @@ jest.mock('@hooks/useLocalize', () =>
     })),
 );
 jest.mock('@hooks/usePolicy', () => jest.fn());
+jest.mock('@libs/getPlatform', () => ({
+    __esModule: true,
+    default: jest.fn(() => 'ios'),
+}));
 jest.mock('@hooks/useScrollOnKeyboardReopen', () => jest.fn(() => jest.fn()));
 jest.mock('@hooks/useTheme', () => jest.fn(() => ({icon: '#000'})));
 jest.mock('@components/Icon', () => () => null);
 jest.mock('@libs/actions/Policy/Category', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/actions/Policy/Category'),
-    openPolicyCategoriesPage: jest.fn(),
+    getPolicyCategories: jest.fn(),
 }));
 jest.mock('@hooks/useConfirmModal', () => jest.fn(() => ({showConfirmModal: jest.fn()})));
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn(() => ({isSmallScreenWidth: false, shouldUseNarrowLayout: false})));
@@ -118,24 +123,28 @@ jest.mock('@components/Button', () => {
 });
 jest.mock('@components/Form/InputWrapper', () => {
     const ReactModule = jest.requireActual<typeof React>('react');
-    const {TextInput} = jest.requireActual<{TextInput: React.ComponentType<{accessibilityLabel?: string; onFocus?: () => void}>}>('react-native');
-    return ({accessibilityLabel, onFocus}: {accessibilityLabel: string; onFocus?: () => void}) => ReactModule.createElement(TextInput, {accessibilityLabel, onFocus});
+    const {TextInput} = jest.requireActual<{TextInput: React.ComponentType<{accessibilityLabel?: string; onFocus?: () => void; onChangeText?: (value: string) => void}>}>('react-native');
+    return ({accessibilityLabel, onFocus, onValueChange}: {accessibilityLabel: string; onFocus?: () => void; onValueChange?: (value: string) => void}) =>
+        ReactModule.createElement(TextInput, {accessibilityLabel, onFocus, onChangeText: onValueChange});
 });
 jest.mock('@components/Form/FormProvider', () => {
     const ReactModule = jest.requireActual<typeof React>('react');
-    const {Pressable, Text} = jest.requireActual<{
+    const {Pressable, ScrollView, Text} = jest.requireActual<{
         Pressable: React.ComponentType<{accessibilityLabel?: string; onPress?: () => void; children?: React.ReactNode}>;
+        ScrollView: React.ComponentType<{testID?: string; onScroll?: (event: unknown) => void; children?: React.ReactNode}>;
         Text: React.ComponentType<{children?: React.ReactNode}>;
     }>('react-native');
     function MockFormProvider({
         children,
         onSubmit,
+        onScroll,
         submitButtonText,
         footerContent,
         ref,
     }: {
         children: React.ReactNode;
         onSubmit: (values: {prompt: string}) => void;
+        onScroll?: (event: unknown) => void;
         submitButtonText: string;
         footerContent?: React.ReactNode;
         ref: React.Ref<{scrollToEnd: () => void}>;
@@ -147,8 +156,8 @@ jest.mock('@components/Form/FormProvider', () => {
             },
         }));
         return ReactModule.createElement(
-            ReactModule.Fragment,
-            null,
+            ScrollView,
+            {testID: 'describeRuleForm', onScroll},
             children,
             ReactModule.createElement(
                 Pressable,
@@ -169,8 +178,12 @@ const mockedUsePolicy = jest.mocked(usePolicy);
 
 type WriteSpy = jest.SpiedFunction<typeof API.write>;
 
-function setAdminPolicy(areCategoriesEnabled = false) {
-    mockedUsePolicy.mockReturnValue({...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE), id: POLICY_ID, role: CONST.POLICY.ROLE.ADMIN, areCategoriesEnabled});
+async function setAdminPolicy(areCategoriesEnabled = false) {
+    const policy = {...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE), id: POLICY_ID, role: CONST.POLICY.ROLE.ADMIN, areCategoriesEnabled};
+    mockedUsePolicy.mockReturnValue(policy);
+    await act(async () => {
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
+    });
 }
 
 async function renderRulesNewPage(categoryName?: string) {
@@ -214,14 +227,19 @@ function getAddPolicyAgentRuleCalls(writeSpy: WriteSpy) {
     return writeSpy.mock.calls.filter(([command]) => command === WRITE_COMMANDS.ADD_POLICY_AGENT_RULE);
 }
 
+function scrollDescribeRuleForm(offset: number, visibleHeight: number) {
+    fireEvent.scroll(screen.getByTestId('describeRuleForm'), {nativeEvent: {contentOffset: {x: 0, y: offset}, layoutMeasurement: {width: 300, height: visibleHeight}}});
+}
+
 describe('New rule describe section', () => {
     let writeSpy: WriteSpy;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         jest.clearAllMocks();
+        jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.IOS);
         mockPrompt = '';
         writeSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
-        setAdminPolicy();
+        await setAdminPolicy();
     });
 
     afterEach(async () => {
@@ -295,6 +313,104 @@ describe('New rule describe section', () => {
 
         // Then the box top goes to the keyboard-driven scroll, and a drag since the focus doesn't cancel it
         expect(mockScrollWithKeyboard).toHaveBeenCalledWith(420, {shouldIgnoreEarlierDrag: true});
+    });
+
+    it('scrolls back to the describe box on the first key after the form was scrolled away', async () => {
+        // Given the describe box is focused, and the admin drags the form so the box leaves the screen while the keyboard stays open
+        await renderRulesNewPage();
+        const input = screen.getByLabelText('workspace.rules.newRule.describeRuleInputLabel');
+        fireEvent(input, 'layout', {nativeEvent: {layout: {x: 0, y: 420, width: 300, height: 96}}});
+        fireEvent(input, 'focus');
+        scrollDescribeRuleForm(600, 300);
+        mockScrollWithKeyboard.mockClear();
+
+        // When the admin types, which sends no new focus event
+        fireEvent.changeText(input, 'T');
+
+        // Then the box top goes to the keyboard-driven scroll, and the drag since the focus doesn't cancel it
+        expect(mockScrollWithKeyboard).toHaveBeenCalledWith(420, {shouldIgnoreEarlierDrag: true});
+    });
+
+    it('does not scroll on typing on web, where the browser already scrolls to the caret', async () => {
+        // Given mobile web, and the admin drags the form so the focused describe box leaves the screen
+        jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.WEB);
+        await renderRulesNewPage();
+        const input = screen.getByLabelText('workspace.rules.newRule.describeRuleInputLabel');
+        fireEvent(input, 'layout', {nativeEvent: {layout: {x: 0, y: 420, width: 300, height: 96}}});
+        fireEvent(input, 'focus');
+        scrollDescribeRuleForm(600, 300);
+        mockScrollWithKeyboard.mockClear();
+
+        // When the admin types
+        fireEvent.changeText(input, 'T');
+
+        // Then nothing scrolls, because a second scroll after the browser's own one makes the page jump
+        expect(mockScrollWithKeyboard).not.toHaveBeenCalled();
+    });
+
+    it('scrolls back only once while the admin keeps typing', async () => {
+        // Given the admin typed once after scrolling the form, which already brought the box back
+        await renderRulesNewPage();
+        const input = screen.getByLabelText('workspace.rules.newRule.describeRuleInputLabel');
+        fireEvent(input, 'layout', {nativeEvent: {layout: {x: 0, y: 420, width: 300, height: 96}}});
+        fireEvent(input, 'focus');
+        scrollDescribeRuleForm(600, 300);
+        fireEvent.changeText(input, 'T');
+        mockScrollWithKeyboard.mockClear();
+
+        // When the admin keeps typing without scrolling again
+        fireEvent.changeText(input, 'Te');
+        fireEvent.changeText(input, 'Tex');
+
+        // Then nothing scrolls, because only the first key after a scroll brings the box back
+        expect(mockScrollWithKeyboard).not.toHaveBeenCalled();
+    });
+
+    it('does not scroll on typing when the form was not scrolled', async () => {
+        // Given the describe box is focused and the form stayed where the focus put it
+        await renderRulesNewPage();
+        const input = screen.getByLabelText('workspace.rules.newRule.describeRuleInputLabel');
+        fireEvent(input, 'layout', {nativeEvent: {layout: {x: 0, y: 420, width: 300, height: 96}}});
+        fireEvent(input, 'focus');
+        mockScrollWithKeyboard.mockClear();
+
+        // When the admin types
+        fireEvent.changeText(input, 'T');
+
+        // Then nothing scrolls, because the box is already in view
+        expect(mockScrollWithKeyboard).not.toHaveBeenCalled();
+    });
+
+    it('does not move the describe box on typing when the form scrolled but the box is still fully visible', async () => {
+        // Given the form scrolled, e.g. to show a refusal below the box, and the whole box is still on screen
+        await renderRulesNewPage();
+        const input = screen.getByLabelText('workspace.rules.newRule.describeRuleInputLabel');
+        fireEvent(input, 'layout', {nativeEvent: {layout: {x: 0, y: 420, width: 300, height: 96}}});
+        fireEvent(input, 'focus');
+        scrollDescribeRuleForm(300, 300);
+        mockScrollWithKeyboard.mockClear();
+
+        // When the admin types
+        fireEvent.changeText(input, 'T');
+
+        // Then nothing scrolls, because moving a box that is already in view only makes the page jump
+        expect(mockScrollWithKeyboard).not.toHaveBeenCalled();
+    });
+
+    it('does not scroll to the describe box top on typing when the box is taller than the screen', async () => {
+        // Given a short screen, like Android landscape, where the box is taller than the area above the keyboard
+        await renderRulesNewPage();
+        const input = screen.getByLabelText('workspace.rules.newRule.describeRuleInputLabel');
+        fireEvent(input, 'layout', {nativeEvent: {layout: {x: 0, y: 420, width: 300, height: 400}}});
+        fireEvent(input, 'focus');
+        scrollDescribeRuleForm(600, 300);
+        mockScrollWithKeyboard.mockClear();
+
+        // When the admin types on a lower line of the box
+        fireEvent.changeText(input, 'T');
+
+        // Then nothing scrolls, because going to the box top would hide the line being typed
+        expect(mockScrollWithKeyboard).not.toHaveBeenCalled();
     });
 
     it('hides the describe section when New rule opens for a category', async () => {
@@ -484,7 +600,7 @@ describe('New rule describe section', () => {
 
         // Then New rule shows the reason and the suggestion, and nothing opens, because no rule can be drafted
         expect(screen.getByText('workspace.rules.newRule.impossible.explanationWithSuggestion Rules cannot send text messages.')).toBeOnTheScreen();
-        expect(screen.getByText('workspace.rules.newRule.impossible.quotedSuggestion Comment on the report when it is submitted')).toBeOnTheScreen();
+        expect(screen.getByText('workspace.rules.newRule.quotedText Comment on the report when it is submitted')).toBeOnTheScreen();
         expect(Navigation.navigate).not.toHaveBeenCalled();
         expect(await getOnyxValue(ONYXKEYS.FORMS.ADD_AGENT_RULE_FORM_DRAFT)).toBeUndefined();
     });
@@ -524,7 +640,7 @@ describe('New rule describe section', () => {
         const generateRuleRequestCount = writeSpy.mock.calls.filter(([command]) => command === WRITE_COMMANDS.GENERATE_RULE).length;
 
         // When the admin keeps their own description and taps Create anyway, the button that replaces Next next to Use suggestion
-        fireEvent.press(screen.getByLabelText('workspace.rules.newRule.impossible.createAnyway'));
+        fireEvent.press(screen.getByLabelText('workspace.rules.newRule.createAnyway'));
         await waitForBatchedUpdatesWithAct();
 
         // Then the description becomes the agent rule draft without another request to Concierge, because Concierge already answered it
@@ -556,7 +672,7 @@ describe('New rule describe section', () => {
         expect(screen.getByText('workspace.rules.newRule.impossible.useSuggestion')).toBeOnTheScreen();
 
         // When the admin opens the agent rule editor with their own description
-        fireEvent.press(screen.getByLabelText('workspace.rules.newRule.impossible.createAnyway'));
+        fireEvent.press(screen.getByLabelText('workspace.rules.newRule.createAnyway'));
         await waitForBatchedUpdatesWithAct();
 
         // Then the form is ready for a new description when revealed, but the editor can still read the original answer
@@ -587,15 +703,18 @@ describe('New rule describe section', () => {
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.RULES_AGENT_NEW.getRoute(POLICY_ID, suggestedParameters.generationID));
     });
 
-    it('loads the policy categories when the workspace uses categories and none are loaded', async () => {
-        // Given a workspace that uses categories, with no categories loaded
-        setAdminPolicy(true);
+    it('loads all the policy categories when the workspace uses categories and only some are cached', async () => {
+        // Given a workspace that uses categories, with only the category of one expense cached
+        await setAdminPolicy(true);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}`, {Fees: {name: 'Fees', enabled: true}});
+        });
 
         // When New rule opens with the describe section
         await renderRulesNewPage();
 
-        // Then New rule requests the categories, because the describe form keeps only a category that the workspace has
-        expect(openPolicyCategoriesPage).toHaveBeenCalledWith(POLICY_ID);
+        // Then New rule requests all the categories, because the describe form keeps only a category that the workspace has
+        expect(getPolicyCategories).toHaveBeenCalledWith(POLICY_ID);
     });
 
     it('keeps the inline error for an unintelligible description', async () => {

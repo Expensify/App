@@ -21,6 +21,7 @@ function ValidateCodeActionContent({
     title,
     descriptionPrimary,
     descriptionSecondary,
+    shouldMaskDescription = false,
     onClose,
     shouldShowCloseButton = false,
     validateError,
@@ -96,8 +97,20 @@ function ValidateCodeActionContent({
                 keyboardShouldPersistTaps="handled"
             >
                 <View style={[themeStyles.ph5, themeStyles.mt3, themeStyles.mb5, themeStyles.flex1]}>
-                    <Text style={themeStyles.mb3}>{descriptionPrimary}</Text>
-                    {!!descriptionSecondary && <Text style={themeStyles.mb3}>{descriptionSecondary}</Text>}
+                    <Text
+                        style={themeStyles.mb3}
+                        fsClass={shouldMaskDescription ? CONST.FULLSTORY.CLASS.MASK : undefined}
+                    >
+                        {descriptionPrimary}
+                    </Text>
+                    {!!descriptionSecondary && (
+                        <Text
+                            style={themeStyles.mb3}
+                            fsClass={shouldMaskDescription ? CONST.FULLSTORY.CLASS.MASK : undefined}
+                        >
+                            {descriptionSecondary}
+                        </Text>
+                    )}
                     <ValidateCodeForm
                         isLoading={isLoading}
                         validatePendingAction={validatePendingAction}
