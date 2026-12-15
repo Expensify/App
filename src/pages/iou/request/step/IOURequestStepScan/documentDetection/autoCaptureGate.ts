@@ -155,5 +155,5 @@ function getNextAutoCaptureGate(gate: AutoCaptureGate, sample: AutoCaptureSample
     return {phase, anchor: gate.anchor, steadySince: gate.steadySince};
 }
 
-export {AUTO_CAPTURE_PHASE, IDLE_AUTO_CAPTURE_GATE, STEADY_DURATION_MS, getNextAutoCaptureGate, getQuadArea, getQuadCentre};
+export {AUTO_CAPTURE_PHASE, IDLE_AUTO_CAPTURE_GATE, getNextAutoCaptureGate, getQuadArea, getQuadCentre};
 export type {AutoCaptureGate, AutoCapturePhase, AutoCaptureSample};
