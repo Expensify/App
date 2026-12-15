@@ -80,6 +80,24 @@ describe('versionUpdater', () => {
         });
     });
 
+    describe('getPackageJsonVersion', () => {
+        test.each([
+            {name: 'a non-empty version string', packageJson: {version: '9.5.63-1'}, expectedVersion: '9.5.63-1'},
+            {name: 'an empty version', packageJson: {version: ''}, expectedVersion: undefined},
+            {name: 'a version that is not a string', packageJson: {version: 9}, expectedVersion: undefined},
+            {name: 'no version field', packageJson: {}, expectedVersion: undefined},
+            {name: 'null', packageJson: null, expectedVersion: undefined},
+            {name: 'a bare string', packageJson: '9.5.63-1', expectedVersion: undefined},
+        ])('reads the version from $name', ({packageJson, expectedVersion}) => {
+            // Given parsed package.json content of a given shape
+            // When the version is read from it
+            const version = versionUpdater.getPackageJsonVersion(packageJson);
+
+            // Then only a non-empty version string comes back, so every caller can stop on anything else
+            expect(version).toBe(expectedVersion);
+        });
+    });
+
     describe('getPreviousVersion', () => {
         test.each([
             ['1.0.0-0', versionUpdater.SEMANTIC_VERSION_LEVELS.MAJOR, '1.0.0-0'],

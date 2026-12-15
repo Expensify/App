@@ -79,6 +79,7 @@ import {canPayOffline} from '@libs/PaymentUtils';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {canAccessPolicyBankAccount} from '@libs/PolicyPaymentUtils';
 import {canCreateReportOnPolicy, canPayViaABA, getConnectedIntegration, hasDynamicExternalWorkflow, isAdminOfCardEnabledPolicy, isSubmitPolicy} from '@libs/PolicyUtils';
+import {getLastComputedReportAttributes} from '@libs/ReportAttributesCache';
 import {getReportName} from '@libs/ReportNameUtils';
 import {getReportAccountingExportActions, isMergeActionForSelectedTransactions} from '@libs/ReportSecondaryActionUtils';
 import {
@@ -116,7 +117,9 @@ import {
     canPolicyAdminChangeApprover,
     getAllMatchingExpenseActionQuery,
     getAllMatchingExportQueryAndExclusions,
+    getChatReportForBulkPay,
     getColumnsToShow,
+    getExportCurrencyColumn,
     getSearchColumnTranslationKey,
     getTransactionsByReportID,
     getViolationsFromSearchData,
@@ -162,7 +165,6 @@ import ROUTES from '@src/ROUTES';
 import {columnsSelector} from '@src/selectors/AdvancedSearchFiltersForm';
 import {doesPersonalDetailExistSelector} from '@src/selectors/PersonalDetails';
 import type {BillingGraceEndPeriod, ExportTemplate, Policy, Report, ReportAction, ReportNameValuePairs, SearchResults, Transaction, TransactionViolations} from '@src/types/onyx';
-import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type DeepValueOf from '@src/types/utils/DeepValueOf';
 import {getEmptyObject, isEmptyObject} from '@src/types/utils/EmptyObject';
 
@@ -432,20 +434,6 @@ function shouldShowBulkDuplicateOption({
 
         return true;
     });
-}
-
-function getChatReportForBulkPay(
-    iouReport: Report,
-    chatReportID: string | undefined,
-    searchData: SearchResultDataType | undefined,
-    allReports: OnyxCollection<Report> | undefined,
-): OnyxEntry<Report> {
-    const resolvedChatReportID = chatReportID ?? iouReport.chatReportID ?? iouReport.parentReportID;
-    if (!resolvedChatReportID) {
-        return undefined;
-    }
-
-    return getReportFromSearchSnapshot(resolvedChatReportID, searchData, allReports) ?? getReportOrDraftReport({reportID: resolvedChatReportID});
 }
 
 /**
@@ -795,12 +783,13 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         bankAccountList,
     });
 
-    // Since ABA files pay from one workspace's withdrawal account, we only show it if all the reports are from one workspace.
-    // Selecting all items is not supported for now, it will be added in the second release.
+    // An ABA file pays from one workspace's withdrawal account, so reports from several workspaces can't be paid together.
+    // We still show the option so that we can display an error message.
     const bulkPayPolicy = payScopedPolicyIDs.length === 1 ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${payScopedPolicyIDs.at(0)}`] : undefined;
-    const shouldShowPayViaABAOption = !areAllMatchingItemsSelected && canPayViaABA(bulkPayPolicy, isBetaEnabled(CONST.BETAS.PAY_VIA_ABA));
+    const isPayViaABABetaEnabled = isBetaEnabled(CONST.BETAS.PAY_VIA_ABA);
+    const shouldShowPayViaABAOption = payScopedPolicyIDs.some((policyID) => canPayViaABA(policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`], isPayViaABABetaEnabled));
     const hasSelectedBulkPayReport = !!selectedBulkPayReportID;
-    const {payReportsViaABA} = usePayViaABA();
+    const {payReportsViaABA, payAllMatchingReportsViaABA, showDifferentWorkspacesError} = usePayViaABA();
 
     // The bulk pay menus have no hook for when they open, so the payment methods are loaded when the selection is made instead
     useEffect(() => {
@@ -1126,9 +1115,14 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             const exportableColumns = getExportableColumns(columnsToExport);
             const exportableGroupColumns = getExportableColumns(groupColumnsToExport);
 
-            const exportColumnLabels: Partial<Record<SearchColumnType, string>> = {};
+            const exportColumnLabels: Partial<Record<SearchColumnType | ValueOf<typeof CONST.SEARCH.EXPORT_CURRENCY_COLUMNS>, string>> = {};
             for (const column of [...exportableColumns, ...exportableGroupColumns]) {
                 exportColumnLabels[column] = translate(getSearchColumnTranslationKey(column, exportSearchType));
+
+                const currencyColumn = getExportCurrencyColumn(column);
+                if (currencyColumn) {
+                    exportColumnLabels[currencyColumn.key] = translate(currencyColumn.translationKey);
+                }
             }
 
             // searchKey changes what the backend query matches (e.g. reconciliation includes Expensify Card cash back),
@@ -1653,10 +1647,20 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 return;
             }
 
+            const isABAPayment = additionalData?.paymentMethod === CONST.PAYMENT_METHODS.ABA;
+            if (isABAPayment && payScopedPolicyIDs.length > 1) {
+                showDifferentWorkspacesError();
+                return;
+            }
             if (areAllMatchingItemsSelected) {
                 const allMatchingQuery = queryJSON ? getAllMatchingReportActionQuery(queryJSON, excludedTransactions, isExpenseReportType) : undefined;
                 if (!allMatchingQuery) {
                     Log.info('[BulkPay] Dropping bulk pay: the unchecked expenses cannot be left out of the matching reports');
+                    return;
+                }
+                if (isABAPayment) {
+                    payAllMatchingReportsViaABA(serializeQueryJSONForBackend(allMatchingQuery), bulkPayPolicy);
+                    clearSelectedTransactions();
                     return;
                 }
                 queueBulkPayReports(
@@ -1669,7 +1673,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             }
 
             // A report with nothing owed can only be marked as paid, so a bank payment leaves it out and lists it for the user once the rest are paid
-            const isABAPayment = additionalData?.paymentMethod === CONST.PAYMENT_METHODS.ABA;
             const bankPaySkippedReports = getSkippedReportsForPayment({paymentMethod, isABAPayment, bankAccountID: expenseReportBankAccountID});
             const bankPaySkippedReportsByID = bankPaySkippedReports.skippedReportsByID;
             if (bankPaySkippedReports.isEveryReportSkipped) {
@@ -1678,13 +1681,8 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 return;
             }
 
-            const [conciergeReportID, introSelected, onboarding, reportAttributes] = await Onyx.multiGet([
-                ONYXKEYS.CONCIERGE_REPORT_ID,
-                ONYXKEYS.NVP_INTRO_SELECTED,
-                ONYXKEYS.NVP_ONBOARDING,
-                ONYXKEYS.DERIVED.REPORT_ATTRIBUTES,
-            ]);
-            const showBankPaySkippedReports = () => bankPaySkippedReports.showSkippedReports(reportAttributes);
+            const [conciergeReportID, introSelected, onboarding] = await Onyx.multiGet([ONYXKEYS.CONCIERGE_REPORT_ID, ONYXKEYS.NVP_INTRO_SELECTED, ONYXKEYS.NVP_ONBOARDING]);
+            const showBankPaySkippedReports = () => bankPaySkippedReports.showSkippedReports(getLastComputedReportAttributes());
             const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
             const isSelfTourViewed = hasSeenTourSelector(onboarding);
             const activeRoute = Navigation.getActiveRoute();
@@ -1996,7 +1994,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         },
                         pendingReportNames,
                         skippedReportNames: [...reportNamesNeedingGlobalReimbursements.values()],
-                        nothingOwedReportNames: bankPaySkippedReports.getSkippedReportNames(reportAttributes),
+                        nothingOwedReportNames: bankPaySkippedReports.getSkippedReportNames(getLastComputedReportAttributes()),
                         hasPaidReports: hasPaidInvoices || (!shouldWaitForResponses && expensePayments.length > 0),
                     });
                 }
@@ -2085,6 +2083,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             amountOwed,
             policies,
             bulkPayPolicy,
+            payScopedPolicyIDs.length,
             showDelegateNoAccessModal,
             allReports,
             allReportActions,
@@ -2112,6 +2111,8 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             rules,
             translate,
             payReportsViaABA,
+            payAllMatchingReportsViaABA,
+            showDifferentWorkspacesError,
         ],
     );
 
@@ -3382,16 +3383,14 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             options.push(unapproveButtonOption);
         }
 
-        const hasNoRejectedTransaction = selectedTransactionsKeys.every(
-            (id) => !hasTransactionBeenRejected(allTransactionViolations?.[ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS + id] ?? []),
-        );
-
+        // On the Reports view Reject rejects whole reports, so like Unapprove every selected expense must belong to a selected report and every report must be rejectable.
         const shouldShowRejectOption =
-            queryJSON?.type !== CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT &&
             !isOffline &&
-            selectedTransactionsKeys.length > 0 &&
-            selectedTransactionsKeys.every((id) => selectedTransactions[id].canReject) &&
-            hasNoRejectedTransaction;
+            (isExpenseReportType
+                ? areSelectedTransactionsIncludedInReports && selectedReports.length > 0 && selectedReports.every((report) => report.canReject)
+                : selectedTransactionsKeys.length > 0 &&
+                  selectedTransactionsKeys.every((id) => selectedTransactions[id].canReject) &&
+                  selectedTransactionsKeys.every((id) => !hasTransactionBeenRejected(allTransactionViolations?.[ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS + id] ?? [])));
 
         if (shouldShowRejectOption) {
             options.push(rejectOption);

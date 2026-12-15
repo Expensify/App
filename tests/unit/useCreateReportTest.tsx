@@ -232,7 +232,7 @@ describe('useCreateReport', () => {
 
             // When the user presses "Create report"
             await act(async () => {
-                await result.current.createReport();
+                await result.current();
             });
 
             // Then an eligible preferred workspace wins without a selector, and anything else falls back to the normal rules
@@ -265,7 +265,7 @@ describe('useCreateReport', () => {
 
             // When they press "Create report"
             await act(async () => {
-                await result.current.createReport();
+                await result.current();
             });
 
             // Then they are sent to the upgrade flow for reports, since there is nowhere to create the report yet
@@ -292,7 +292,7 @@ describe('useCreateReport', () => {
 
             // When they press "Create report"
             await act(async () => {
-                await result.current.createReport();
+                await result.current();
             });
 
             // Then the selector opens so the user picks a workspace instead of the hook guessing
@@ -317,7 +317,7 @@ describe('useCreateReport', () => {
 
             // When they press "Create report"
             await act(async () => {
-                await result.current.createReport();
+                await result.current();
             });
 
             // Then the selector opens so the user isn't dead-ended on the restricted-action page
@@ -343,7 +343,7 @@ describe('useCreateReport', () => {
 
             // When they press "Create report"
             await act(async () => {
-                await result.current.createReport();
+                await result.current();
             });
 
             // Then the selector opens because there is no meaningful default to create on
@@ -366,7 +366,7 @@ describe('useCreateReport', () => {
 
             // When they press "Create report"
             await act(async () => {
-                await result.current.createReport();
+                await result.current();
             });
 
             // Then per spec the report goes straight to the default, with no selector
@@ -389,7 +389,7 @@ describe('useCreateReport', () => {
 
             // When they press "Create report"
             await act(async () => {
-                await result.current.createReport();
+                await result.current();
             });
 
             // Then the report goes straight to the Submit default instead of opening the selector
@@ -416,7 +416,7 @@ describe('useCreateReport', () => {
 
             // When they press "Create report"
             await act(async () => {
-                await result.current.createReport();
+                await result.current();
             });
 
             // Then per spec the report goes to the only candidate, with nothing to choose between
@@ -440,7 +440,7 @@ describe('useCreateReport', () => {
 
             // When they press "Create report"
             await act(async () => {
-                await result.current.createReport();
+                await result.current();
             });
 
             // Then the anonymous-user guard gets the stored session and the billing check gets the stored billing data
@@ -468,7 +468,7 @@ describe('useCreateReport', () => {
 
             // When they press "Create report"
             await act(async () => {
-                await result.current.createReport();
+                await result.current();
             });
 
             // Then the report is created right away without any navigation
@@ -491,7 +491,7 @@ describe('useCreateReport', () => {
 
             // When they press "Create report"
             await act(async () => {
-                await result.current.createReport();
+                await result.current();
             });
 
             // Then the confirmation opens first, so the user doesn't pile up empty reports by accident
@@ -516,7 +516,7 @@ describe('useCreateReport', () => {
 
             // When they press "Create report"
             await act(async () => {
-                await result.current.createReport();
+                await result.current();
             });
 
             // Then the billing restriction page opens for that workspace
@@ -539,7 +539,7 @@ describe('useCreateReport', () => {
 
             // When they press "Create report"
             await act(async () => {
-                await result.current.createReport();
+                await result.current();
             });
 
             // Then the upgrade flow wins over the selector, since an empty selector would be a dead end
@@ -563,7 +563,7 @@ describe('useCreateReport', () => {
 
             // When they press "Create report"
             await act(async () => {
-                await result.current.createReport();
+                await result.current();
             });
 
             // Then the report is created directly and the upgrade flow is never opened
@@ -594,49 +594,12 @@ describe('useCreateReport', () => {
 
             // When they press "Create report"
             await act(async () => {
-                await result.current.createReport();
+                await result.current();
             });
 
             // Then the report is created without asking again
             expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), false);
             expect(mockOpenCreateReportConfirmation).not.toHaveBeenCalled();
-        });
-    });
-
-    describe('returns', () => {
-        it('returns createReport function and isVisible flag', () => {
-            // Given any user state
-            const onCreateReport = jest.fn();
-
-            setEligiblePolicies([]);
-
-            // When the hook renders
-            const {result} = renderHook(() =>
-                useCreateReport({
-                    onCreateReport,
-                }),
-            );
-
-            // Then callers get both the press handler and the visibility flag they render with
-            expect(typeof result.current.createReport).toBe('function');
-            expect(typeof result.current.isVisible).toBe('boolean');
-        });
-
-        it('isVisible is true when policies exist', () => {
-            // Given policies have loaded and the user has an eligible workspace
-            const onCreateReport = jest.fn();
-
-            setEligiblePolicies([makePaidPolicy()]);
-
-            // When the hook renders
-            const {result} = renderHook(() =>
-                useCreateReport({
-                    onCreateReport,
-                }),
-            );
-
-            // Then the entry point is shown
-            expect(result.current.isVisible).toBe(true);
         });
     });
 });

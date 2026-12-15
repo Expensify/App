@@ -2,7 +2,7 @@ import * as Reconnect from '@libs/actions/Reconnect';
 import redirectToSignIn from '@libs/actions/SignInRedirect';
 import Reauthentication, {resetReauthentication} from '@libs/Middleware/Reauthentication';
 import SaveResponseInOnyx from '@libs/Middleware/SaveResponseInOnyx';
-import reauthenticate from '@libs/Reauthentication';
+import reauthenticate, {UnableToRetryAuthenticateError} from '@libs/Reauthentication';
 import RequestThrottle from '@libs/RequestThrottle';
 import trackAuthenticationError from '@libs/telemetry/trackAuthenticationError';
 
@@ -253,10 +253,10 @@ describe('Reauthentication middleware', () => {
         });
     });
 
-    test('should report one exception when reauthentication runs out of retries and signs the user out', () => {
-        // Given every Authenticate attempt fails on the network and the retry throttle has no retries left
-        const networkError = new Error('Unable to retry Authenticate request');
-        jest.mocked(reauthenticate).mockRejectedValueOnce(networkError);
+    test('should report one exception when reauthentication runs out of retries on an unexpected error and signs the user out', () => {
+        // Given every Authenticate attempt fails with an error that is not a network failure, and the retry throttle has no retries left
+        const unexpectedError = new Error('Something broke');
+        jest.mocked(reauthenticate).mockRejectedValueOnce(unexpectedError);
         const sleepSpy = jest.spyOn(RequestThrottle.prototype, 'sleep').mockRejectedValueOnce(undefined);
 
         const request: OnyxRequest<typeof ONYXKEYS.NETWORK> = {
@@ -268,14 +268,152 @@ describe('Reauthentication middleware', () => {
         // When an expired session triggers reauthentication
         return Reauthentication(Promise.resolve({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED}), request, false)
             .then(() => {
-                // Then the sign-out is reported once as an actionable exception, since the per-attempt network_retry reports only go to Sentry logs
+                // Then the user is signed out, and the sign-out is reported once as an actionable exception
+                expect(redirectToSignIn).toHaveBeenCalledWith(CONST.SIGN_OUT_REASON.REAUTH_FAILED, 'passwordForm.error.fallback');
                 expect(trackAuthenticationError).toHaveBeenCalledTimes(1);
-                expect(trackAuthenticationError).toHaveBeenCalledWith(networkError, expect.objectContaining({errorType: 'retries_exhausted', functionName: 'reauthenticate'}));
+                expect(trackAuthenticationError).toHaveBeenCalledWith(unexpectedError, expect.objectContaining({errorType: 'retries_exhausted', functionName: 'reauthenticate'}));
             })
             .finally(() => {
                 sleepSpy.mockRestore();
                 resetReauthentication();
             });
+    });
+
+    describe('when reauthentication runs out of retries on network failures', () => {
+        let sleepSpy: jest.SpyInstance;
+
+        // A request that gets a 407, so it waits on reauthentication
+        const sendExpiredRequest = (
+            request: OnyxRequest<typeof ONYXKEYS.NETWORK> = {command: 'OpenReport', data: {apiRequestType: CONST.API_REQUEST_TYPE.READ}},
+            isFromSequentialQueue = false,
+        ) => Reauthentication(Promise.resolve({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED}), request, isFromSequentialQueue);
+
+        beforeEach(() => {
+            // The retry throttle has no retries left, so each reauthentication gives up after its first failed attempt
+            sleepSpy = jest.spyOn(RequestThrottle.prototype, 'sleep').mockRejectedValue(undefined);
+
+            // The real reauthenticate pauses the network before it sends Authenticate
+            NetworkStore.setIsAuthenticating(true);
+        });
+
+        afterEach(() => {
+            sleepSpy.mockRestore();
+            NetworkStore.setIsAuthenticating(false);
+            resetReauthentication();
+        });
+
+        test('keeps the session, unpauses the network and fails the request like a network error', async () => {
+            // Given a request with failure updates whose reauthentication fails on the network
+            jest.mocked(reauthenticate).mockRejectedValueOnce(new UnableToRetryAuthenticateError());
+            const resolve = jest.fn();
+            const request: OnyxRequest<typeof ONYXKEYS.NETWORK> = {
+                command: 'OpenReport',
+                data: {apiRequestType: CONST.API_REQUEST_TYPE.MAKE_REQUEST_WITH_SIDE_EFFECTS},
+                failureData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NETWORK, value: {shouldFailAllRequests: true}}],
+                resolve,
+            };
+
+            // When reauthentication gives up
+            await sendExpiredRequest(request);
+
+            // Then the server never rejected the credentials, so the user stays signed in and the network can send requests again
+            expect(redirectToSignIn).not.toHaveBeenCalled();
+            expect(NetworkStore.isAuthenticating()).toBe(false);
+
+            // And the request fails like any other network failure, keeping its failure updates so its loading state is cleared
+            expect(resolve).toHaveBeenCalledWith({jsonCode: CONST.JSON_CODE.UNABLE_TO_RETRY});
+            expect(request.failureData).toBeDefined();
+
+            // And it is reported once with the type that goes to Sentry logs, not as the retries_exhausted exception
+            expect(trackAuthenticationError).toHaveBeenCalledTimes(1);
+            expect(trackAuthenticationError).toHaveBeenCalledWith(expect.any(UnableToRetryAuthenticateError), expect.objectContaining({errorType: 'network_retries_exhausted'}));
+        });
+
+        test('rejects a queued write instead of signing out', async () => {
+            // Given a queued write with failure updates whose reauthentication fails on the network
+            jest.mocked(reauthenticate).mockRejectedValueOnce(new UnableToRetryAuthenticateError());
+            const request: OnyxRequest<typeof ONYXKEYS.NETWORK> = {
+                command: 'TestCommand',
+                data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE},
+                failureData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NETWORK, value: {shouldFailAllRequests: true}}],
+            };
+
+            // When reauthentication gives up
+            const result = sendExpiredRequest(request, true);
+
+            // Then the write is rejected, which leaves it to the sequential queue's own retries, and the user stays signed in
+            await expect(result).rejects.toThrow('Failed to reauthenticate');
+            expect(redirectToSignIn).not.toHaveBeenCalled();
+            expect(request.failureData).toBeDefined();
+        });
+
+        test('keeps the session when an earlier attempt failed with an unexpected error', async () => {
+            // Given the throttle allows one retry, the first Authenticate attempt fails with an unexpected error and the last one fails on the network
+            sleepSpy.mockResolvedValueOnce(undefined);
+            jest.mocked(reauthenticate).mockRejectedValueOnce(new Error('Something broke')).mockRejectedValueOnce(new UnableToRetryAuthenticateError());
+
+            // When reauthentication gives up
+            await sendExpiredRequest();
+
+            // Then only the last attempt decides the outcome, so the earlier error neither signs the user out nor reports the give-up a second time
+            expect(reauthenticate).toHaveBeenCalledTimes(2);
+            expect(redirectToSignIn).not.toHaveBeenCalled();
+            expect(trackAuthenticationError).toHaveBeenCalledTimes(1);
+            expect(trackAuthenticationError).toHaveBeenCalledWith(expect.any(UnableToRetryAuthenticateError), expect.objectContaining({errorType: 'network_retries_exhausted'}));
+        });
+
+        test('signs the user out once the give-ups reach the limit in a row', async () => {
+            // Given every reauthentication before the last allowed one already gave up on the network, as when the server answers
+            // Authenticate with an app-level 503 that never takes the app offline
+            for (let giveUp = 1; giveUp < CONST.NETWORK.MAX_CONSECUTIVE_REAUTH_NETWORK_GIVE_UPS; giveUp++) {
+                jest.mocked(reauthenticate).mockRejectedValueOnce(new UnableToRetryAuthenticateError());
+                await sendExpiredRequest();
+            }
+            expect(redirectToSignIn).not.toHaveBeenCalled();
+
+            // When the next reauthentication gives up as well
+            jest.mocked(reauthenticate).mockRejectedValueOnce(new UnableToRetryAuthenticateError());
+            await sendExpiredRequest();
+
+            // Then the loop stops by signing the user out, and that sign-out is reported as the actionable exception
+            expect(redirectToSignIn).toHaveBeenCalledWith(CONST.SIGN_OUT_REASON.REAUTH_FAILED, 'passwordForm.error.fallback');
+            expect(trackAuthenticationError).toHaveBeenLastCalledWith(expect.any(UnableToRetryAuthenticateError), expect.objectContaining({errorType: 'retries_exhausted'}));
+        });
+
+        test('starts counting again after a reauthentication that does not give up on the network', async () => {
+            // Given reauthentication gave up on the network one time short of the limit
+            for (let giveUp = 1; giveUp < CONST.NETWORK.MAX_CONSECUTIVE_REAUTH_NETWORK_GIVE_UPS; giveUp++) {
+                jest.mocked(reauthenticate).mockRejectedValueOnce(new UnableToRetryAuthenticateError());
+                await sendExpiredRequest();
+            }
+
+            // When the next one ends without giving up on the network, under the same token, and a later one gives up on the network
+            jest.mocked(reauthenticate).mockResolvedValueOnce({wasSuccessful: false});
+            await sendExpiredRequest();
+            jest.mocked(reauthenticate).mockRejectedValueOnce(new UnableToRetryAuthenticateError());
+            await sendExpiredRequest();
+
+            // Then the earlier give-ups no longer count, so the user is not signed out on that give-up
+            expect(redirectToSignIn).not.toHaveBeenCalled();
+        });
+
+        test('starts counting again when the session token changes outside reauthentication', async () => {
+            // Given reauthentication gave up on the network one time short of the limit
+            NetworkStore.setAuthToken('expiredToken');
+            for (let giveUp = 1; giveUp < CONST.NETWORK.MAX_CONSECUTIVE_REAUTH_NETWORK_GIVE_UPS; giveUp++) {
+                jest.mocked(reauthenticate).mockRejectedValueOnce(new UnableToRetryAuthenticateError());
+                await sendExpiredRequest();
+            }
+
+            // When the token is replaced without this flow, as when another tab re-authenticates or the user signs in again,
+            // and reauthentication of the new session gives up on the network
+            NetworkStore.setAuthToken('newSessionToken');
+            jest.mocked(reauthenticate).mockRejectedValueOnce(new UnableToRetryAuthenticateError());
+            await sendExpiredRequest();
+
+            // Then the new session does not inherit the old session's give-ups, so it is not signed out on its first one
+            expect(redirectToSignIn).not.toHaveBeenCalled();
+        });
     });
 
     test('does not reauthenticate HTTP 407 while offline', () => {

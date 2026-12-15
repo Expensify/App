@@ -1,12 +1,14 @@
-import {act, renderHook, waitFor} from '@testing-library/react-native';
+import {act, renderHook} from '@testing-library/react-native';
 
 import {FALLBACK_NAVIGATION_CONTEXT_VALUE} from '@components/withNavigationFallback';
+
+import * as NetworkState from '@libs/NetworkState';
 
 import useReportActionsNewActionLiveTail from '@pages/inbox/report/useReportActionsNewActionLiveTail';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ReportAction} from '@src/types/onyx';
+import type {ReportAction, ReportPaginationState} from '@src/types/onyx';
 
 import {millisecondsInWeek} from 'date-fns/constants';
 import Onyx from 'react-native-onyx';
@@ -17,6 +19,7 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 const mockNavigationSetParams = jest.fn();
 const mockGlobalSetParams = jest.fn();
 const mockOpenReport = jest.fn<void, [{liveTailRequestID?: string}]>();
+const mockPruneReportActionPages = jest.fn();
 const mockLogAlert = jest.fn();
 let newActionHandler: ((isFromCurrentUser: boolean, action?: ReportAction) => void) | undefined;
 
@@ -75,7 +78,9 @@ jest.mock('@libs/actions/Report', () => ({
     openReport: (params: {liveTailRequestID?: string}) => mockOpenReport(params),
     clearLiveTailRequestResult: jest.fn(),
     pruneExpiredLiveTailResults: jest.fn(),
-    pruneReportActionPagesToNewestWindow: jest.fn(),
+    pruneReportActionPagesToNewestWindow: (...args: unknown[]) => {
+        mockPruneReportActionPages(...args);
+    },
 }));
 
 jest.mock('@libs/actions/Report/reportActionSubscribers', () => ({
@@ -109,24 +114,34 @@ function sendComment(index: number) {
     act(() => newActionHandler?.(true, getFakeReportAction(index, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT})));
 }
 
+function setReportActionPages(reportID: string, pages: string[][]) {
+    return act(() => Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${reportID}`, pages));
+}
+
+function setLiveTailRequestResults(reportID: string, liveTailRequestResults: ReportPaginationState['liveTailRequestResults'] | null) {
+    return act(() => Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${reportID}`, {liveTailRequestResults}));
+}
+
+// The hook enables the deferred scroll in a microtask, so let it run before the list flushes it.
+async function flushPendingScrollToBottomAfterMicrotasks(flushPendingScrollToBottom: () => void) {
+    await act(() => waitForBatchedUpdates());
+    act(() => flushPendingScrollToBottom());
+}
+
 function buildParams(overrides: Partial<HookParams> = {}): HookParams {
     return {
         reportID: '1',
-        policyID: undefined,
-        isOffline: false,
         reportScrollManager,
+        resetScrollOffset: jest.fn(),
         setIsFloatingMessageCounterVisible: jest.fn(),
-        setActionIdToHighlight: jest.fn(),
         unreadMarkerReportActionID: null,
         hasNewerActions: true,
         linkedReportActionID: undefined,
         hasNewestReportAction: false,
         sortedVisibleReportActions: [],
         sortedAllReportActionsForPagination: [newestRow],
-        reportActionPages: [[CONST.PAGINATION_START_ID, newestRow.reportActionID]],
         setTreatAsNoPaginationAnchor: jest.fn(),
         treatAsNoPaginationAnchor: false,
-        liveTailRequestResults: undefined,
         ...overrides,
     };
 }
@@ -140,30 +155,63 @@ describe('useReportActionsNewActionLiveTail', () => {
         mockIsInSidePanel = false;
     });
 
-    it('shows the cached newest window when sending offline from a linked action', () => {
-        // Given an older linked action while offline
-        const params = buildParams({isOffline: true, linkedReportActionID: '2'});
+    it('shows the cached newest window when sending offline from a linked action', async () => {
+        // Given an older linked action and a connection that goes offline after mount
+        const params = buildParams({linkedReportActionID: '2'});
+        const reportActionPages = [
+            [CONST.PAGINATION_START_ID, '1'],
+            ['2', CONST.PAGINATION_END_ID],
+        ];
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${params.reportID}`, reportActionPages);
         const {result} = renderHook(() => useReportActionsNewActionLiveTail(params));
+        const offlineStatus = jest.spyOn(NetworkState, 'getIsOffline').mockReturnValueOnce(true);
         // When the current user sends a comment
         act(() => newActionHandler?.(true, getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT})));
-        // Then reveal the cached live tail and release the override after scrolling
+        offlineStatus.mockRestore();
+        // Then reveal the cached live tail, but keep the old pages until layout
         expect(params.setTreatAsNoPaginationAnchor).toHaveBeenLastCalledWith(true);
         expect(mockNavigationSetParams.mock.calls).toEqual([[{reportActionID: ''}]]);
-        act(() => result.current.completeLiveTailPruneAfterScrollToBottom());
+        expect(mockPruneReportActionPages).not.toHaveBeenCalled();
+        reportScrollManager.scrollToBottom.mockClear();
+        jest.mocked(params.setIsFloatingMessageCounterVisible).mockClear();
+
+        // When layout flushes the deferred scroll
+        act(() => result.current.flushPendingScrollToBottom());
+
+        // Then scroll, clear the stale offset and pill, and release the anchor override after pruning
+        expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
+        expect(params.resetScrollOffset).toHaveBeenCalledTimes(1);
+        expect(params.setIsFloatingMessageCounterVisible).toHaveBeenCalledWith(false);
+        expect(mockPruneReportActionPages).toHaveBeenCalledWith(params.reportID, params.sortedAllReportActionsForPagination, reportActionPages);
         expect(params.setTreatAsNoPaginationAnchor).toHaveBeenLastCalledWith(false);
     });
 
+    it('does nothing on layout when no scroll is pending', () => {
+        // Given a list that has not requested a deferred scroll
+        const params = buildParams();
+        const {result} = renderHook(() => useReportActionsNewActionLiveTail(params));
+
+        // When the list lays out
+        act(() => result.current.flushPendingScrollToBottom());
+
+        // Then neither its position nor its pagination changes
+        expect(reportScrollManager.scrollToBottom).not.toHaveBeenCalled();
+        expect(params.resetScrollOffset).not.toHaveBeenCalled();
+        expect(mockPruneReportActionPages).not.toHaveBeenCalled();
+    });
+
     it('reads the openReport inputs from Onyx for the catch-up openReport call', async () => {
-        // Given the Concierge chat, onboarding, intro, session and full policy snapshot in Onyx. The hook subscribes to none
-        // of them, so it must read them when the jump happens for the guided setup data openReport builds.
+        // Given a report with a policy and the catch-up request inputs in Onyx
+        const params = buildParams();
         const conciergeChat = createMockReport({reportID: 'concierge-live-tail-1'});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${params.reportID}`, createMockReport({reportID: params.reportID, policyID: 'policy-1'}));
         await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, conciergeChat.reportID);
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${conciergeChat.reportID}`, conciergeChat);
         await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {selfTourViewed: true, hasCompletedGuidedSetupFlow: false});
         await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.EMPLOYER});
         await Onyx.set(ONYXKEYS.SESSION, {accountID: 42});
         await Onyx.set(`${ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT}policy-1`, {lastModified: 123});
-        renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: buildParams({policyID: 'policy-1'})});
+        renderHook(() => useReportActionsNewActionLiveTail(params));
 
         // When the current user sends a comment while the newest actions are not loaded
         act(() => {
@@ -187,6 +235,7 @@ describe('useReportActionsNewActionLiveTail', () => {
     it('makes the "Latest messages" pill wait for the newest page before it leaves an old message link', async () => {
         // Given a chat opened at an old message, whose loaded page ends before the newest actions
         const params = buildParams({linkedReportActionID: 'old', hasNewerActions: false});
+        await setReportActionPages(params.reportID, [[CONST.PAGINATION_START_ID, newestRow.reportActionID]]);
         const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
 
         // When the reader presses the pill twice before the newest page has arrived
@@ -200,70 +249,77 @@ describe('useReportActionsNewActionLiveTail', () => {
         expect(mockOpenReport).toHaveBeenCalledTimes(1);
         expect(mockOpenReport).toHaveBeenCalledWith(expect.objectContaining({reportID: '1'}));
         expect(mockNavigationSetParams).not.toHaveBeenCalled();
-        expect(result.current.isScrollToBottomEnabled).toBe(false);
+        act(() => result.current.flushPendingScrollToBottom());
+        expect(reportScrollManager.scrollToBottom).not.toHaveBeenCalled();
 
         // When the request succeeds and its page reaches the list
-        const loaded = {...params, liveTailRequestResults: {[lastLiveTailRequestID()]: loadedNewestPage}};
-        rerender(loaded);
+        await setLiveTailRequestResults(params.reportID, {[lastLiveTailRequestID()]: loadedNewestPage});
         expect(params.setTreatAsNoPaginationAnchor).toHaveBeenLastCalledWith(true);
-        rerender({...loaded, treatAsNoPaginationAnchor: true, hasNewestReportAction: true});
+        rerender({...params, treatAsNoPaginationAnchor: true, hasNewestReportAction: true});
 
-        // Then the chat leaves the link, and the remounted list scrolls to the newest actions
+        // Then the chat leaves the link, and the remounted list scrolls to the newest actions on layout
         expect(mockNavigationSetParams.mock.calls).toEqual([[{reportActionID: ''}]]);
-        await waitFor(() => expect(result.current.isScrollToBottomEnabled).toBe(true));
         expect(reportScrollManager.scrollToBottom).not.toHaveBeenCalled();
+        await flushPendingScrollToBottomAfterMicrotasks(() => result.current.flushPendingScrollToBottom());
+        expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
     });
 
     it.each([false, true])('leaves an old message link offline without a request (anchor already released: %s)', (treatAsNoPaginationAnchor) => {
         // Given an offline chat at an old message. Its cached newest actions need no request, and a released anchor triggers no render.
-        const params = buildParams({isOffline: true, linkedReportActionID: 'old', treatAsNoPaginationAnchor});
+        const params = buildParams({linkedReportActionID: 'old', treatAsNoPaginationAnchor});
         const {result} = renderHook(() => useReportActionsNewActionLiveTail(params));
+        const offlineStatus = jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(true);
 
         // When the reader presses the "Latest messages" pill
         act(() => result.current.requestLiveTailJump());
+        offlineStatus.mockRestore();
 
-        // Then the chat leaves the link at once, and the remounted list scrolls to the cached newest actions
+        // Then the chat leaves the link at once, and the remounted list scrolls to the cached newest actions on layout
         expect(mockOpenReport).not.toHaveBeenCalled();
         expect(params.setTreatAsNoPaginationAnchor).toHaveBeenLastCalledWith(true);
         expect(mockNavigationSetParams.mock.calls).toEqual([[{reportActionID: ''}]]);
-        expect(result.current.isScrollToBottomEnabled).toBe(true);
-        act(() => result.current.completeLiveTailPruneAfterScrollToBottom());
+        act(() => result.current.flushPendingScrollToBottom());
+        expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
         expect(params.setTreatAsNoPaginationAnchor).toHaveBeenLastCalledWith(false);
     });
 
     it('scrolls to the cached newest actions offline when there is no link to leave', () => {
         // Given an offline chat without a link, scrolled up from cached actions older than the report's newest action
-        const params = buildParams({isOffline: true, hasNewerActions: false});
+        const params = buildParams({hasNewerActions: false});
         const {result} = renderHook(() => useReportActionsNewActionLiveTail(params));
+        const offlineStatus = jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(true);
 
         // When the reader presses the "Latest messages" pill
         act(() => result.current.requestLiveTailJump());
+        offlineStatus.mockRestore();
 
         // Then the list scrolls right away. Nothing remounts it, so a deferred scroll would never run.
         expect(mockOpenReport).not.toHaveBeenCalled();
         expect(mockNavigationSetParams).not.toHaveBeenCalled();
         expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
-        expect(result.current.isScrollToBottomEnabled).toBe(false);
+        act(() => result.current.flushPendingScrollToBottom());
+        expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
     });
 
     it('scrolls once the newest page arrives when there is no link to leave', async () => {
         // Given a chat without a link whose loaded actions end before the newest action
         const params = buildParams({hasNewerActions: false});
+        await setReportActionPages(params.reportID, [[CONST.PAGINATION_START_ID, newestRow.reportActionID]]);
         const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
         act(() => result.current.requestLiveTailJump());
         await waitForBatchedUpdates();
-        const loaded = {...params, liveTailRequestResults: {[lastLiveTailRequestID()]: loadedNewestPage}};
-        rerender(loaded);
+        await setLiveTailRequestResults(params.reportID, {[lastLiveTailRequestID()]: loadedNewestPage});
         expect(reportScrollManager.scrollToBottom).not.toHaveBeenCalled();
 
         // When the newest page reaches the list
-        rerender({...loaded, treatAsNoPaginationAnchor: true, hasNewestReportAction: true});
+        rerender({...params, treatAsNoPaginationAnchor: true, hasNewestReportAction: true});
 
         // Then the list scrolls right away, because no link change remounts it to run a deferred scroll, and the jump is done
         expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
         expect(params.setTreatAsNoPaginationAnchor).toHaveBeenLastCalledWith(false);
         expect(mockNavigationSetParams).not.toHaveBeenCalled();
-        expect(result.current.isScrollToBottomEnabled).toBe(false);
+        act(() => result.current.flushPendingScrollToBottom());
+        expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
         act(() => result.current.requestLiveTailJump());
         await waitForBatchedUpdates();
         expect(mockOpenReport).toHaveBeenCalledTimes(2);
@@ -280,18 +336,19 @@ describe('useReportActionsNewActionLiveTail', () => {
         const firstID = lastLiveTailRequestID();
 
         // When the other request succeeds first and the send's request subsequently fails.
-        rerender({...params, liveTailRequestResults: {earlier: loadedNewestPage}});
+        await setLiveTailRequestResults(params.reportID, {earlier: loadedNewestPage});
         expect(mockNavigationSetParams).not.toHaveBeenCalled();
         expect(params.setTreatAsNoPaginationAnchor).not.toHaveBeenCalled();
-        rerender({...params, liveTailRequestResults: {[firstID]: {settled: true}}});
+        await setLiveTailRequestResults(params.reportID, {[firstID]: {settled: true}});
 
         // Then the chat leaves the link for the cached newest messages, so the send and its error are visible, and a subsequent send can request the page again.
         expect(params.setTreatAsNoPaginationAnchor).toHaveBeenLastCalledWith(true);
         expect(mockNavigationSetParams.mock.calls).toEqual([[{reportActionID: ''}]]);
-        await waitFor(() => expect(result.current.isScrollToBottomEnabled).toBe(true));
-        act(() => result.current.completeLiveTailPruneAfterScrollToBottom());
+        await flushPendingScrollToBottomAfterMicrotasks(() => result.current.flushPendingScrollToBottom());
+        expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
         expect(params.setTreatAsNoPaginationAnchor).toHaveBeenLastCalledWith(false);
-        rerender({...params, linkedReportActionID: undefined, liveTailRequestResults: undefined});
+        await setLiveTailRequestResults(params.reportID, null);
+        rerender({...params, linkedReportActionID: undefined});
         sendComment(11);
         await waitForBatchedUpdates();
         expect(mockOpenReport).toHaveBeenCalledTimes(2);
@@ -304,31 +361,30 @@ describe('useReportActionsNewActionLiveTail', () => {
         const params = buildParams({
             linkedReportActionID: oldRow.reportActionID,
             hasNewestReportAction: true,
-            reportActionPages: [[CONST.PAGINATION_START_ID, oldRow.reportActionID]],
             sortedAllReportActionsForPagination: [oldRow],
         });
+        await setReportActionPages(params.reportID, [[CONST.PAGINATION_START_ID, oldRow.reportActionID]]);
         const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
         sendComment(9);
         await waitForBatchedUpdates();
 
         // When the request result and page keys arrive before the action itself.
-        const settled = {...params, liveTailRequestResults: {[lastLiveTailRequestID()]: loadedNewestPage}};
-        rerender(settled);
+        await setLiveTailRequestResults(params.reportID, {[lastLiveTailRequestID()]: loadedNewestPage});
         expect(params.setTreatAsNoPaginationAnchor).not.toHaveBeenCalled();
-        const page = {...settled, reportActionPages: [[CONST.PAGINATION_START_ID, newestRow.reportActionID]]};
-        rerender(page);
+        await setReportActionPages(params.reportID, [[CONST.PAGINATION_START_ID, newestRow.reportActionID]]);
         expect(params.setTreatAsNoPaginationAnchor).not.toHaveBeenCalled();
         expect(mockNavigationSetParams).not.toHaveBeenCalled();
 
-        // Then the reader switches to the newest window once its action arrives, before FlashList scrolls.
-        const available = {...page, sortedAllReportActionsForPagination: [newestRow, oldRow], hasNewestReportAction: false};
+        // Then the reader switches to the newest window once its action arrives, before the list scrolls.
+        const available = {...params, sortedAllReportActionsForPagination: [newestRow, oldRow], hasNewestReportAction: false};
         rerender(available);
         expect(params.setTreatAsNoPaginationAnchor).toHaveBeenCalledWith(true);
         expect(mockNavigationSetParams).not.toHaveBeenCalled();
         rerender({...available, treatAsNoPaginationAnchor: true});
         expect(mockNavigationSetParams).not.toHaveBeenCalled();
         rerender({...available, treatAsNoPaginationAnchor: true, hasNewestReportAction: true});
-        await waitFor(() => expect(result.current.isScrollToBottomEnabled).toBe(true));
+        await flushPendingScrollToBottomAfterMicrotasks(() => result.current.flushPendingScrollToBottom());
+        expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
         expect(mockNavigationSetParams).toHaveBeenCalledWith({reportActionID: ''});
         expect(mockGlobalSetParams).not.toHaveBeenCalled();
     });
@@ -359,11 +415,11 @@ describe('useReportActionsNewActionLiveTail', () => {
 
     it('keeps a successful jump when another send happens before its page arrives', async () => {
         // Given a send whose request succeeded while its page has not reached this tab yet.
-        const params = buildParams({linkedReportActionID: 'old', reportActionPages: undefined});
-        const {rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
+        const params = buildParams({linkedReportActionID: 'old'});
+        renderHook(() => useReportActionsNewActionLiveTail(params));
         sendComment(9);
         await waitForBatchedUpdates();
-        rerender({...params, liveTailRequestResults: {[lastLiveTailRequestID()]: loadedNewestPage}});
+        await setLiveTailRequestResults(params.reportID, {[lastLiveTailRequestID()]: loadedNewestPage});
 
         // When the reader sends again.
         sendComment(10);
@@ -375,12 +431,13 @@ describe('useReportActionsNewActionLiveTail', () => {
 
     it('requests a fresh newest page when a later response strips the marker from the page the jump waits for', async () => {
         // Given a send whose request succeeded, and a delayed GetNewerActions response that then removed the start marker from its page.
-        const params = buildParams({linkedReportActionID: 'old', reportActionPages: undefined});
-        const {rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
+        const params = buildParams({linkedReportActionID: 'old'});
+        renderHook(() => useReportActionsNewActionLiveTail(params));
         sendComment(9);
         await waitForBatchedUpdates();
         const firstID = lastLiveTailRequestID();
-        rerender({...params, liveTailRequestResults: {[firstID]: loadedNewestPage}, reportActionPages: [[newestRow.reportActionID]]});
+        await setLiveTailRequestResults(params.reportID, {[firstID]: loadedNewestPage});
+        await setReportActionPages(params.reportID, [[newestRow.reportActionID]]);
 
         // When the reader sends again.
         sendComment(10);
@@ -394,13 +451,13 @@ describe('useReportActionsNewActionLiveTail', () => {
     it('requests the newest page again when a buffered collection replacement skipped it', async () => {
         // Given a send from a historical message.
         const params = buildParams({linkedReportActionID: 'old'});
-        const {rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
+        renderHook(() => useReportActionsNewActionLiveTail(params));
         sendComment(9);
         await waitForBatchedUpdates();
         const firstID = lastLiveTailRequestID();
 
         // When its request settles without a page because a collection replacement was buffered.
-        rerender({...params, liveTailRequestResults: {[firstID]: {settled: true, shouldRetry: true}}});
+        await setLiveTailRequestResults(params.reportID, {[firstID]: {settled: true, shouldRetry: true}});
         await waitForBatchedUpdates();
 
         // Then the hook retries without waiting for another send, and the link stays open.
@@ -414,18 +471,19 @@ describe('useReportActionsNewActionLiveTail', () => {
         mockNavigation = {...FALLBACK_NAVIGATION_CONTEXT_VALUE};
         mockIsInSidePanel = isInSidePanel;
         const params = buildParams({linkedReportActionID: 'old'});
+        await setReportActionPages(params.reportID, [[CONST.PAGINATION_START_ID, newestRow.reportActionID]]);
         const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
         sendComment(9);
         await waitForBatchedUpdates();
 
-        // When the requested page becomes available to FlashList.
-        const loaded = {...params, liveTailRequestResults: {[lastLiveTailRequestID()]: loadedNewestPage}};
-        rerender(loaded);
+        // When the requested page becomes available to the list.
+        await setLiveTailRequestResults(params.reportID, {[lastLiveTailRequestID()]: loadedNewestPage});
         expect(params.setTreatAsNoPaginationAnchor).toHaveBeenCalledWith(true);
-        rerender({...loaded, treatAsNoPaginationAnchor: true, hasNewestReportAction: true});
+        rerender({...params, treatAsNoPaginationAnchor: true, hasNewestReportAction: true});
 
-        // Then FlashList can finish scrolling. Only a report screen dispatches the route change.
-        await waitFor(() => expect(result.current.isScrollToBottomEnabled).toBe(true));
+        // Then the list can finish scrolling. Only a report screen dispatches the route change.
+        await flushPendingScrollToBottomAfterMicrotasks(() => result.current.flushPendingScrollToBottom());
+        expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
         expect(mockLogAlert).toHaveBeenCalledTimes(isInSidePanel ? 0 : 1);
         expect(mockGlobalSetParams).not.toHaveBeenCalled();
     });
@@ -447,7 +505,14 @@ describe('useReportActionsNewActionLiveTail', () => {
         expect(mockOpenReport).not.toHaveBeenCalled();
         expect(setIsFloatingMessageCounterVisible).toHaveBeenCalledWith(false);
         expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
-        expect(result.current.isScrollToBottomEnabled).toBe(true);
+
+        // When layout and then a content size change both try to flush the pending scroll
+        act(() => result.current.flushPendingScrollToBottom());
+        act(() => result.current.flushPendingScrollToBottom());
+
+        // Then only the first flush scrolls, and neither prunes the already-current window
+        expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(2);
+        expect(mockPruneReportActionPages).not.toHaveBeenCalled();
     });
 
     it('still loads the live tail when an unread marker is set and the newest actions are not loaded', async () => {

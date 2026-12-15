@@ -32,6 +32,9 @@ type FlatNavSectionDefinition = {
 
     /** Canned search keys in render order. Empty for the Saved section, whose items come from the user's saved searches. */
     searchKeys: readonly FlatNavCannedSearchKey[];
+
+    /** The search the section row opens when it is none of the items, e.g. all reports or all expenses, which no item of their section lists */
+    rowSearchKey?: FlatNavCannedSearchKey;
 };
 
 type AccountingSubtabID = ValueOf<typeof FLAT_NAV.ACCOUNTING_SUBTAB>;
@@ -57,7 +60,7 @@ type FlatNavCannedSearchItem = {
     key: FlatNavCannedSearchKey;
     sectionID: FlatNavSectionID;
 
-    /** Label as it reads inside its section, e.g. `reports` reads "My reports" under Reports */
+    /** Label of the item in the section subnav */
     translationPath: TranslationPaths;
 
     iconName: SearchTypeMenuItem['icon'];
@@ -101,6 +104,9 @@ type FlatNavSection = {
     iconName: ExpensifyIconName;
     items: FlatNavItem[];
 
+    /** The search the row opens when it is none of the items. Undefined when the row opens its first item. */
+    rowItem?: FlatNavCannedSearchItem;
+
     /** Todo count of the whole section, for when its items are hidden. Undefined when the section has no todo items or its count is 0. */
     badgeText?: string;
 };
@@ -108,7 +114,7 @@ type FlatNavSection = {
 type ActiveFlatNavItem = {
     sectionID: FlatNavSectionID;
 
-    /** Undefined when the search belongs to the section but has no visible row, e.g. a deleted saved search */
+    /** Set when an item or the section row opens the search. Undefined when the search belongs to the section but has no visible row, e.g. a deleted saved search. */
     itemKey: SearchKey | undefined;
 };
 

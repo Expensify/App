@@ -6,9 +6,9 @@ import {isRecord} from '@libs/ObjectUtils';
 import {mergeAndSortContinuousPages, mergePagesByIDOverlap} from '@libs/PaginationUtils';
 
 import CONST from '@src/CONST';
-import type {OnyxCollectionKey, OnyxPagesKey, OnyxValues} from '@src/ONYXKEYS';
+import type {OnyxPagesKey} from '@src/ONYXKEYS';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ReportLoadingState, ReportPaginationState, Request} from '@src/types/onyx';
+import type {ReportAction, ReportActions, ReportLoadingState, ReportPaginationState, Request} from '@src/types/onyx';
 import type Pages from '@src/types/onyx/Pages';
 import type {AnyOnyxUpdate, PaginatedRequest} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
@@ -20,19 +20,17 @@ import Onyx from 'react-native-onyx';
 
 import type Middleware from './types';
 
-type PagedResource<TResourceKey extends OnyxCollectionKey> = OnyxValues[TResourceKey] extends Record<string, infer TResource> ? TResource : never;
+type ReportActionsCollectionKey = typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS;
 
-// Simplified type for paginated resource collections to avoid complex union type errors
-type PaginatedResourceCollection = Record<string, unknown>;
-
-type PaginationCommonConfig<TResourceKey extends OnyxCollectionKey = OnyxCollectionKey, TPageKey extends OnyxPagesKey = OnyxPagesKey> = {
-    resourceCollectionKey: TResourceKey;
-    pageCollectionKey: TPageKey;
-    sortItems: (items: OnyxValues[TResourceKey], reportID: string) => Array<PagedResource<TResourceKey>>;
-    getItemID: (item: PagedResource<TResourceKey>) => string;
+// Report actions are the only paginated resource (see registerReportActionsPagination), so the config is typed for them
+type PaginationCommonConfig = {
+    resourceCollectionKey: ReportActionsCollectionKey;
+    pageCollectionKey: OnyxPagesKey;
+    sortItems: (items: ReportActions, reportID: string) => ReportAction[];
+    getItemID: (item: ReportAction) => string;
 };
 
-type PaginationConfig<TResourceKey extends OnyxCollectionKey, TPageKey extends OnyxPagesKey> = PaginationCommonConfig<TResourceKey, TPageKey> & {
+type PaginationConfig = PaginationCommonConfig & {
     initialCommand: ApiCommand;
     previousCommand: ApiCommand;
     nextCommand: ApiCommand;
@@ -48,10 +46,10 @@ type PaginationConfigMapValue = PaginationCommonConfig & {
 const paginationConfigs = new Map<string, PaginationConfigMapValue>();
 
 // Local cache of paginated Onyx resources
-const resources = new Map<OnyxCollectionKey, OnyxCollection<OnyxValues[OnyxCollectionKey]>>();
+const resources = new Map<ReportActionsCollectionKey, OnyxCollection<ReportActions>>();
 
 // Local cache of Onyx pages objects
-const pages = new Map<OnyxPagesKey, OnyxCollection<OnyxValues[OnyxPagesKey]>>();
+const pages = new Map<OnyxPagesKey, OnyxCollection<Pages>>();
 
 // Updates to this RAM-only state land only when the update manager accepts a response, so it records what accepted responses fetched.
 let reportLoadingStates: OnyxCollection<ReportLoadingState>;
@@ -62,33 +60,16 @@ Onyx.connectWithoutView({
     },
 });
 
-function registerPaginationConfig<TResourceKey extends OnyxCollectionKey, TPageKey extends OnyxPagesKey>({
-    initialCommand,
-    previousCommand,
-    nextCommand,
-    additionalReadyPromise = Promise.resolve(),
-    ...config
-}: PaginationConfig<TResourceKey, TPageKey>): Promise<void> {
+function registerPaginationConfig({initialCommand, previousCommand, nextCommand, additionalReadyPromise = Promise.resolve(), ...config}: PaginationConfig): Promise<void> {
     const resourceSnapshot = Promise.withResolvers<void>();
     const pageSnapshot = Promise.withResolvers<void>();
     const readyPromise = Promise.all([resourceSnapshot.promise, pageSnapshot.promise, additionalReadyPromise]).then(() => undefined);
 
-    paginationConfigs.set(initialCommand, {
-        ...config,
-        readyPromise,
-        type: 'initial',
-    } as unknown as PaginationConfigMapValue);
-    paginationConfigs.set(previousCommand, {
-        ...config,
-        readyPromise,
-        type: 'previous',
-    } as unknown as PaginationConfigMapValue);
-    paginationConfigs.set(nextCommand, {
-        ...config,
-        readyPromise,
-        type: 'next',
-    } as unknown as PaginationConfigMapValue);
-    Onyx.connectWithoutView<OnyxCollectionKey>({
+    const commonConfig = {...config, readyPromise};
+    paginationConfigs.set(initialCommand, {...commonConfig, type: 'initial'});
+    paginationConfigs.set(previousCommand, {...commonConfig, type: 'previous'});
+    paginationConfigs.set(nextCommand, {...commonConfig, type: 'next'});
+    Onyx.connectWithoutView<ReportActionsCollectionKey>({
         key: config.resourceCollectionKey,
         callback: (data) => {
             resources.set(config.resourceCollectionKey, data);
@@ -129,8 +110,9 @@ function processResponse<TKey extends OnyxKey>(requestResponse: Promise<Response
         const pageKey = `${pageCollectionKey}${resourceID}` as const;
 
         // Create a new page based on the response
-        const pageData = response.onyxData?.find((data) => data.key === resourceKey) as {value?: PaginatedResourceCollection} | undefined;
-        const pageItems: PaginatedResourceCollection = pageData?.value ?? {};
+        const pageValue = response.onyxData?.find((data) => data.key === resourceKey)?.value;
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the response value for a report actions key is the server's report actions, and checking each action would need a decoder
+        const pageItems = (isRecord(pageValue) ? pageValue : {}) as ReportActions;
         const sortedPageItems = sortItems(pageItems, resourceID);
         if (sortedPageItems.length === 0) {
             // Must have at least 1 action to create a page.
@@ -150,7 +132,12 @@ function processResponse<TKey extends OnyxKey>(requestResponse: Promise<Response
 
         const resourceCollections = resources.get(resourceCollectionKey) ?? {};
         const pagesCollections = pages.get(pageCollectionKey) ?? {};
-        const existingItems = getQueuedCollectionMember(resourceCollectionKey, resourceID, (resourceCollections[resourceKey] ?? {}) as PaginatedResourceCollection, isRecord);
+        const existingResource = resourceCollections[resourceKey];
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- a queued report actions value is report actions the app wrote, and checking each action would need a decoder
+        const existingItems = getQueuedCollectionMember<Record<string, unknown>>(resourceCollectionKey, resourceID, isRecord(existingResource) ? existingResource : {}, isRecord) as
+            | ReportActions
+            | null
+            | undefined;
         const bufferedPages = getQueuedCollectionMember(pageCollectionKey, resourceID, pagesCollections[pageKey] ?? [], isPageList);
         if (existingItems === null || bufferedPages === null) {
             Log.hmmm('[Pagination] Skipping page metadata during a buffered collection replacement', {resourceCollectionKey, pageCollectionKey});
@@ -196,36 +183,34 @@ function processResponse<TKey extends OnyxKey>(requestResponse: Promise<Response
 
         // Store cursor IDs scoped to pagination direction so backfill (getOlderActions)
         // doesn't overwrite the forward cursor used by auto-pagination.
-        if (resourceCollectionKey === ONYXKEYS.COLLECTION.REPORT_ACTIONS) {
-            // Display sorting adds DEW routed rows that belong in pages, but the API only accepts IDs returned by the server.
-            const newestFetchedID = newPage.find((id) => id !== CONST.PAGINATION_START_ID && id !== CONST.PAGINATION_END_ID && Object.hasOwn(pageItems, id));
-            const oldestFetchedID = newPage.findLast((id) => id !== CONST.PAGINATION_START_ID && id !== CONST.PAGINATION_END_ID);
-            const isOlderDirection = type === 'previous';
-            const value: ReportPaginationState = {};
-            if (newestFetchedID && !isOlderDirection) {
-                value.newestFetchedReportActionID = newestFetchedID;
-            }
-            if (request.liveTailRequestID && newestFetchedID && shouldMarkNoNewerActions && response.jsonCode === CONST.JSON_CODE.SUCCESS) {
-                // The update manager discards this receipt together with the page if the response is stale.
-                value.liveTailRequestResults = {[request.liveTailRequestID]: {newestActionID: newestFetchedID}};
-            }
-            if (oldestFetchedID && isOlderDirection) {
-                value.oldestFetchedReportActionID = oldestFetchedID;
-            }
-            if (Object.keys(value).length > 0) {
-                paginationUpdates.push({
-                    key: `${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${resourceID}`,
-                    onyxMethod: Onyx.METHOD.MERGE,
-                    value,
-                });
-            }
-            if (shouldMarkNoNewerActions) {
-                paginationUpdates.push({
-                    key: loadingStateKey,
-                    onyxMethod: Onyx.METHOD.MERGE,
-                    value: {confirmedNewestReportActionID: getNewestID(mergedPages)},
-                });
-            }
+        // Display sorting adds DEW routed rows that belong in pages, but the API only accepts IDs returned by the server.
+        const newestFetchedID = newPage.find((id) => id !== CONST.PAGINATION_START_ID && id !== CONST.PAGINATION_END_ID && Object.hasOwn(pageItems, id));
+        const oldestFetchedID = newPage.findLast((id) => id !== CONST.PAGINATION_START_ID && id !== CONST.PAGINATION_END_ID);
+        const isOlderDirection = type === 'previous';
+        const value: ReportPaginationState = {};
+        if (newestFetchedID && !isOlderDirection) {
+            value.newestFetchedReportActionID = newestFetchedID;
+        }
+        if (request.liveTailRequestID && newestFetchedID && shouldMarkNoNewerActions && response.jsonCode === CONST.JSON_CODE.SUCCESS) {
+            // The update manager discards this receipt together with the page if the response is stale.
+            value.liveTailRequestResults = {[request.liveTailRequestID]: {newestActionID: newestFetchedID}};
+        }
+        if (oldestFetchedID && isOlderDirection) {
+            value.oldestFetchedReportActionID = oldestFetchedID;
+        }
+        if (Object.keys(value).length > 0) {
+            paginationUpdates.push({
+                key: `${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${resourceID}`,
+                onyxMethod: Onyx.METHOD.MERGE,
+                value,
+            });
+        }
+        if (shouldMarkNoNewerActions) {
+            paginationUpdates.push({
+                key: loadingStateKey,
+                onyxMethod: Onyx.METHOD.MERGE,
+                value: {confirmedNewestReportActionID: getNewestID(mergedPages)},
+            });
         }
 
         return paginationUpdates;
@@ -240,7 +225,7 @@ function processResponse<TKey extends OnyxKey>(requestResponse: Promise<Response
 
         const paginationUpdates = buildPaginationUpdates(response);
         if (paginationUpdates === null) {
-            if (request.liveTailRequestID && resourceCollectionKey === ONYXKEYS.COLLECTION.REPORT_ACTIONS) {
+            if (request.liveTailRequestID) {
                 // Keep the server items. The caller retries after the replacement commits instead of acknowledging an unverified page.
                 (response.onyxData as AnyOnyxUpdate[]).push({
                     key: `${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${resourceID}`,

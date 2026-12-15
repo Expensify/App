@@ -35,6 +35,9 @@ type ReportLoadingState = {
 
     /** IDs of accepted responses whose page is rebuilt once a buffered collection replacement lands */
     acceptedPageRebuilds?: Record<string, boolean>;
+
+    /** In-flight and failed export retries, keyed by the workspace alert's action ID. */
+    exportRetryByActionID?: Record<string, {isLoading: boolean; hasError: boolean}>;
 };
 
 export default ReportLoadingState;
