@@ -52,7 +52,13 @@ function OnboardingModalNavigatorContentWrapper({children, onboardingIsMediumOrL
                     <ModalVerticalBar>
                         <View
                             onClick={(e) => e.stopPropagation()}
-                            style={[styles.flexShrink1, styles.overflowHidden, styles.appBG, styles.OnboardingNavigatorInnerView(onboardingIsMediumOrLargerScreenWidth)]}
+                            style={[
+                                styles.flexShrink1,
+                                styles.maxWidth100Percentage,
+                                styles.overflowHidden,
+                                styles.appBG,
+                                styles.OnboardingNavigatorInnerView(onboardingIsMediumOrLargerScreenWidth),
+                            ]}
                         >
                             {children}
                             <OnboardingStickyHeader />
