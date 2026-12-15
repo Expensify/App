@@ -160,7 +160,7 @@ function useReportSubmitToPopover({reportID, onSubmitSuccess, anchorAlignment = 
         clearDismissGuard();
     };
 
-    const handleCombinedSubmitSuccess = (attempt?: ReportActionAttempt) => {
+    const completePopoverSubmission = (attempt?: ReportActionAttempt) => {
         if (!canSubmitRef.current) {
             return;
         }
@@ -283,7 +283,7 @@ function useReportSubmitToPopover({reportID, onSubmitSuccess, anchorAlignment = 
                     policy={policy}
                     isLoadingReportData={isLoadingReportData}
                     onDismiss={closeReportSubmitToPopover}
-                    onSubmitSuccess={handleCombinedSubmitSuccess}
+                    onSubmitSuccess={completePopoverSubmission}
                     onSubmitWithManagerEmail={isSearchSubmitFlow ? handleSearchSubmitWithManagerEmail : undefined}
                     shouldResolveAcknowledgedViolations={shouldResolveViolationsOnOpen}
                     canSubmitRef={canSubmitRef}
