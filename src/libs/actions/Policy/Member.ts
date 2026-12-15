@@ -7,6 +7,7 @@ import type {
     CheckBulkTransferPolicyBillingOwnerParams,
     DeleteMembersFromWorkspaceParams,
     OpenPolicyMemberProfilePageParams,
+    OpenWorkspaceAgentsPageParams,
     OpenWorkspaceMembersPageParams,
     QueueBulkTransferPolicyBillingOwnerParams,
     RequestWorkspaceOwnerChangeParams,
@@ -1563,6 +1564,19 @@ function openWorkspaceMembersPage(policyID: string, clientMemberEmails: string[]
     API.read(READ_COMMANDS.OPEN_WORKSPACE_MEMBERS_PAGE, params);
 }
 
+function openWorkspaceAgentsPage(policyID: string) {
+    if (!policyID) {
+        Log.warn('openWorkspaceAgentsPage invalid params', {policyID});
+        return;
+    }
+
+    const params: OpenWorkspaceAgentsPageParams = {
+        policyID,
+    };
+
+    API.read(READ_COMMANDS.OPEN_WORKSPACE_AGENTS_PAGE, params);
+}
+
 function openPolicyMemberProfilePage(policyID: string, accountID: number) {
     const params: OpenPolicyMemberProfilePageParams = {
         policyID,
@@ -1870,6 +1884,7 @@ export {
     clearUpdateMemberRoleError,
     clearBlockedRoleChange,
     openWorkspaceMembersPage,
+    openWorkspaceAgentsPage,
     setWorkspaceInviteMembersDraft,
     inviteMemberToWorkspace,
     joinAccessiblePolicy,
