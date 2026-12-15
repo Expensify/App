@@ -1,5 +1,7 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
+import OnyxListItemProvider from '@components/OnyxListItemProvider';
+
 import {useAppLoadSkeletonVisibility} from '@hooks/useInFlightRequests';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useTodoCounts from '@hooks/useTodoCounts';
@@ -7,6 +9,7 @@ import useTodoCounts from '@hooks/useTodoCounts';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import Navigation from '@libs/Navigation/Navigation';
 import type * as NetworkStateModule from '@libs/NetworkState';
+import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 
 import ForYouSection from '@pages/home/ForYouSection';
 
@@ -114,6 +117,7 @@ jest.mock('@hooks/useTheme', () => jest.fn(() => ({})));
 
 const RECEIPT_SEARCH_ASSET = {testID: 'receipt-search-icon'};
 const USER_SHIELD_ASSET = {testID: 'user-shield-icon'};
+const LUGGAGE_ASSET = {testID: 'luggage-icon'};
 
 // Onyx's key for a domain's pending adminship requesters. Referenced through a variable (rather than a literal
 // property name) so the snake_case key doesn't trip the naming-convention lint rule on these object literals.
@@ -127,6 +131,7 @@ jest.mock('@hooks/useLazyAsset', () => ({
         Export: null,
         ReceiptSearch: RECEIPT_SEARCH_ASSET,
         UserShield: USER_SHIELD_ASSET,
+        Luggage: LUGGAGE_ASSET,
     })),
     useMemoizedLazyIllustrations: jest.fn(() => ({
         ThumbsUpStars: null,
@@ -187,6 +192,29 @@ async function seedFlaggedExpenses(...expenses: Array<{transactionID: string; re
 /**
  * Seeds a domain where ACCOUNT_ID is an admin, along with a set of pending domain_adminRequesters entries.
  */
+/**
+ * Seeds trip rooms whose tripData has an outstanding booking waiting on ACCOUNT_ID, the way SearchForTodos loads them.
+ */
+async function seedTripsWaitingOnApprover(...tripRoomIDs: string[]) {
+    await Promise.all(
+        tripRoomIDs.map((tripRoomID) =>
+            Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${tripRoomID}`, {
+                tripData: {
+                    tripID: `trip-${tripRoomID}`,
+                    bookingApprovalState: {
+                        hotel: {
+                            status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING,
+                            approvalType: CONST.TRAVEL.BOOKING_APPROVAL.TYPE.HARD,
+                            approvalID: `approval-${tripRoomID}`,
+                            approverAccountIDs: [ACCOUNT_ID],
+                        },
+                    },
+                },
+            }),
+        ),
+    );
+}
+
 async function seedDomainAdmin(domainAccountID: number, requesterAccountIDs: number[]) {
     const domain: Domain = {
         validated: true,
@@ -237,6 +265,15 @@ function ForYouSectionHarness() {
 
 function renderForYouSection() {
     return render(<ForYouSectionHarness />);
+}
+
+// Betas reach usePermissions through OnyxListItemProvider, so the trip approval rows need it to see the beta
+function renderForYouSectionWithBetas() {
+    return render(
+        <OnyxListItemProvider>
+            <ForYouSectionHarness />
+        </OnyxListItemProvider>,
+    );
 }
 
 function pressFirstBeginButton() {
@@ -1170,6 +1207,69 @@ describe('ForYouSection', () => {
             await waitForBatchedUpdatesWithAct();
 
             expect(screen.queryByText(/homePage\.forYouSection\.reviewDomainAdminRequests/)).not.toBeOnTheScreen();
+        });
+    });
+
+    describe('approve trips row', () => {
+        it('shows how many trips wait on the approver with the Luggage icon, and nothing without the travel approval beta', async () => {
+            // Given two trips waiting on the approver, but no travel approval beta
+            await act(async () => {
+                await seedTripsWaitingOnApprover('101', '102');
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            const {UNSAFE_root: unsafeRoot} = renderForYouSectionWithBetas();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the row stays hidden, since trip approvals are behind the beta
+            expect(screen.queryByText(/homePage\.forYouSection\.approveTrips/)).not.toBeOnTheScreen();
+
+            // When the beta is on
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.TRAVEL_APPROVAL]);
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the row counts both trips with the Luggage icon
+            expect(screen.getByText('homePage.forYouSection.approveTrips:{"count":2}')).toBeOnTheScreen();
+            expect(unsafeRoot.findAll((node) => node.props && (node.props as {icon?: unknown}).icon === LUGGAGE_ASSET).length).toBeGreaterThan(0);
+        });
+
+        it('opens the trip room when one trip waits on the approver', async () => {
+            // Given one trip waiting on the approver
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.TRAVEL_APPROVAL]);
+                await seedTripsWaitingOnApprover('101');
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            renderForYouSectionWithBetas();
+            await waitForBatchedUpdatesWithAct();
+
+            // When they press Begin
+            pressFirstBeginButton();
+
+            // Then the trip room opens, since there's nothing to choose between
+            expect(mockNavigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('101', undefined, undefined, ROUTES.HOME));
+        });
+
+        it('opens Needs approval when several trips wait on the approver', async () => {
+            // Given two trips waiting on the approver
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.TRAVEL_APPROVAL]);
+                await seedTripsWaitingOnApprover('101', '102');
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            renderForYouSectionWithBetas();
+            await waitForBatchedUpdatesWithAct();
+
+            // When they press Begin
+            pressFirstBeginButton();
+
+            // Then Travel → Needs approval opens with both trips
+            const needsApprovalQuery = getSuggestedSearches(ACCOUNT_ID)[CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS].searchQuery;
+            expect(mockNavigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: needsApprovalQuery, searchKey: CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS}));
         });
     });
 });
