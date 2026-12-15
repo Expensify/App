@@ -11,7 +11,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {setDraftRequireFieldsRule} from '@libs/actions/User';
 import {getDecodedCategoryName} from '@libs/CategoryUtils';
 import Navigation from '@libs/Navigation/Navigation';
-import {categoryHasAnyRequireFieldsRule, getEffectiveRequireFieldsRuleForm, getRequireFieldsDisplayedSetting, getRequireFieldsRuleBackToRoute} from '@libs/RequireFieldsRulesUtils';
+import {categoryHasAnyRequireFieldRule} from '@libs/RequireFieldRuleUtils';
+import {getEffectiveRequireFieldsRuleForm, getRequireFieldsDisplayedSetting, getRequireFieldsRuleBackToRoute} from '@libs/RequireFieldsRulesUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 
@@ -42,6 +43,7 @@ function RequireFieldsRuleCategoryPageBase({policyID, categoryName}: RequireFiel
     const styles = useThemeStyles();
 
     const [form] = useOnyx(ONYXKEYS.FORMS.REQUIRE_FIELDS_RULE_FORM);
+    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const selectedCategoryName = form?.[INPUT_IDS.CATEGORY];
 
@@ -54,7 +56,7 @@ function RequireFieldsRuleCategoryPageBase({policyID, categoryName}: RequireFiel
         policyID,
         // Keep the currently selected / route category available, but don't offer other
         // categories that already have field requirements (avoids silent overwrite).
-        isEligible: (category) => category.name === categoryName || category.name === selectedCategoryName || !categoryHasAnyRequireFieldsRule(category),
+        isEligible: (category) => category.name === categoryName || category.name === selectedCategoryName || !categoryHasAnyRequireFieldRule(rules, policyID, category.name),
     });
 
     const selectedCategory = selectedCategoryName ? policyCategories?.[selectedCategoryName] : undefined;

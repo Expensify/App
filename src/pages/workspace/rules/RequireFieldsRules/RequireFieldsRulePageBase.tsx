@@ -25,8 +25,8 @@ import {clearDraftRequireFieldsRule, setDraftRequireFieldsRule, updateDraftRequi
 import {getDecodedCategoryName} from '@libs/CategoryUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {isAttendeeTrackingEnabled} from '@libs/PolicyUtils';
+import {categoryHasAnyRequireFieldRule} from '@libs/RequireFieldRuleUtils';
 import {
-    categoryHasAnyRequireFieldsRule,
     deleteRequireFieldsRule,
     getActiveFieldRequirementsDirection,
     getEffectiveRequireFieldsRuleForm,
@@ -98,6 +98,7 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
 
     const [form] = useOnyx(ONYXKEYS.FORMS.REQUIRE_FIELDS_RULE_FORM);
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
+    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [shouldShowError, setShouldShowError] = useState(false);
     const [touchedFields, setTouchedFields] = useState<Set<RequireFieldsRuleSettingFieldKey>>(() => new Set());
     // Edit-only: fields the user deselected that still have an active category override to remove on save.
@@ -425,7 +426,7 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
     // category's own pending state is the rule's: while a delete is in flight, deleting again would repeat the writes.
     const isRuleBeingDeleted = !!category && getRequireFieldsPendingActionForCategory(category) === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
     const {deleteIconButtonProps} = useRuleDeleteHeaderProps({
-        canDelete: canWriteRules && isEditing && !!category && categoryHasAnyRequireFieldsRule(category) && !isRuleBeingDeleted,
+        canDelete: canWriteRules && isEditing && categoryHasAnyRequireFieldRule(rules, policyID, categoryName) && !isRuleBeingDeleted,
         onDelete: () => {
             deleteRequireFieldsRule(policyData, categoryName ?? '', isVendorMatchingBetaEnabled, getReviewWorkspaceSettingsTaskCompletion());
             return true;
@@ -471,7 +472,7 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
                         ruleType={CONST.GENERATED_RULE.RULE_TYPE.REQUIRE_FIELDS}
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.REQUIRE_FIELDS_RULE_DESCRIBE}
                         onRuleGenerated={applyGeneratedRule}
-                        isCategoryEligible={(generatedCategory) => !categoryHasAnyRequireFieldsRule(generatedCategory)}
+                        isCategoryEligible={(generatedCategory) => !categoryHasAnyRequireFieldRule(rules, policyID, generatedCategory.name)}
                     />
                 )
             }

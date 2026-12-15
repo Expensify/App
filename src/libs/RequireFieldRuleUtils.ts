@@ -134,6 +134,11 @@ function getCategoryRequireFieldRules(rulesCollection: OnyxCollection<Rule> | un
     return getPolicyRequireFieldRules(rulesCollection, policyID).filter(({rule}) => getRequireFieldRuleCategories(rule).includes(categoryName));
 }
 
+/** Whether a category already spells out any field requirement, which is what makes opening it an edit rather than a create. */
+function categoryHasAnyRequireFieldRule(rulesCollection: OnyxCollection<Rule> | undefined, policyID: string | undefined, categoryName: string | undefined): boolean {
+    return getCategoryRequireFieldRules(rulesCollection, policyID, categoryName).length > 0;
+}
+
 /**
  * The policy's field requirement rules, grouped by the category they apply to.
  *
@@ -161,6 +166,7 @@ function getRequireFieldRuleCategoryGroups(rulesCollection: OnyxCollection<Rule>
 }
 
 export {
+    categoryHasAnyRequireFieldRule,
     getCategoryRequireFieldRules,
     getPolicyRequireFieldRules,
     getRequireFieldRuleActions,
