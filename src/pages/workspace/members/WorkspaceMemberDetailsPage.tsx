@@ -673,7 +673,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                     pendingAction={approverPendingActionByMemberEmail[memberLogin]}
                                     errors={member?.errorFields?.submitsTo}
                                     errorRowStyles={styles.ph5}
-                                    onClose={() => clearMemberApproverError(policyID, memberLogin)}
+                                    onClose={() => clearMemberApproverError(policyID, memberLogin, shouldUseApprovalWorkflowRules ? rulesCollection : undefined)}
                                 >
                                     <MenuItem.Root
                                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_APPROVER}

@@ -1,4 +1,4 @@
-import {saveMemberApprovalWorkflow, selectMemberApprovalWorkflowDestination} from '@libs/actions/Workflow';
+import {clearMemberApproverError, saveMemberApprovalWorkflow, selectMemberApprovalWorkflowDestination} from '@libs/actions/Workflow';
 import {write} from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
@@ -72,6 +72,84 @@ describe('Members approval workflow', () => {
     beforeEach(async () => {
         jest.mocked(write).mockClear();
         await Onyx.clear();
+    });
+
+    it.each([false, true])('dismisses failed member rules and restores saved routing (existing destination=%s)', async (joinExisting) => {
+        // Given a member changing workflows and other members with independent failed or pending rules
+        const policy = buildPolicy();
+        const rules: OnyxCollection<Rule> = {};
+        for (const [index, workflow] of [source, destination].entries()) {
+            for (const [ruleIndex, rule] of buildApprovalWorkflowRules(workflow).entries()) {
+                const key = `${ONYXKEYS.COLLECTION.RULE}${index}-${ruleIndex}` as const;
+                const scopedRule = {...rule, scope: CONST.RULES.SCOPE.POLICY, scopeID: policyID};
+                rules[key] = scopedRule;
+                await Onyx.set(key, scopedRule);
+            }
+        }
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+        selectMemberApprovalWorkflowDestination(buildPreview(), destinationApprover, joinExisting ? destination : undefined);
+        await waitForBatchedUpdates();
+        saveMemberApprovalWorkflow({approvalWorkflow: await getDraft(), policy, rules, shouldUseApprovalWorkflowRules: true});
+        const data = jest.mocked(write).mock.lastCall?.[2];
+        await Onyx.update(data?.optimisticData ?? []);
+        await Onyx.update(data?.failureData ?? []);
+
+        const unrelatedKey = `${ONYXKEYS.COLLECTION.RULE}unrelated` as const;
+        const otherPolicyKey = `${ONYXKEYS.COLLECTION.RULE}other-policy` as const;
+        const pendingKey = `${ONYXKEYS.COLLECTION.RULE}pending` as const;
+        const unrelatedRule = {
+            ...buildApprovalWorkflowRules({members: [peer], approvers: [destinationApprover], isDefault: false})[0],
+            scope: CONST.RULES.SCOPE.POLICY,
+            scopeID: policyID,
+            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+            errors: {save: 'Unrelated failure'},
+        };
+        const otherPolicyRule = {
+            ...buildApprovalWorkflowRules(source)[0],
+            scope: CONST.RULES.SCOPE.POLICY,
+            scopeID: 'other-policy',
+            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+            errors: {save: 'Other policy failure'},
+        };
+        const pendingRule = {...buildApprovalWorkflowRules(source)[0], scope: CONST.RULES.SCOPE.POLICY, scopeID: policyID, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD};
+        await Onyx.set(unrelatedKey, unrelatedRule);
+        await Onyx.set(otherPolicyKey, otherPolicyRule);
+        await Onyx.set(pendingKey, pendingRule);
+        const failedRules = (await getOnyxValue(ONYXKEYS.COLLECTION.RULE)) ?? {};
+        const failedAddKeys = Object.keys(failedRules).filter((key) => {
+            const rule = failedRules[key as keyof typeof failedRules];
+            return rule?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD && !!rule.errors && key !== unrelatedKey && key !== otherPolicyKey;
+        });
+        if (!joinExisting) {
+            expect(failedAddKeys.length).toBeGreaterThan(0);
+        }
+        expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`))?.employeeList?.[member.email]?.errorFields?.submitsTo).toBeTruthy();
+
+        // When the member's save error is dismissed, even with rules from other policies in the supplied collection
+        clearMemberApproverError(policyID, member.email, failedRules);
+        await waitForBatchedUpdates();
+
+        // Then failed additions are removed, saved routing returns, and unrelated/pending rules survive
+        const restoredRules = (await getOnyxValue(ONYXKEYS.COLLECTION.RULE)) ?? {};
+        for (const key of failedAddKeys) {
+            expect(restoredRules[key as keyof typeof restoredRules]).toBeFalsy();
+        }
+        expect(restoredRules[unrelatedKey]).toEqual(unrelatedRule);
+        expect(restoredRules[otherPolicyKey]).toEqual(otherPolicyRule);
+        expect(restoredRules[pendingKey]).toEqual(pendingRule);
+        for (const [key, rule] of Object.entries(rules)) {
+            expect(restoredRules[key as keyof typeof restoredRules]).toEqual(expect.objectContaining(rule));
+        }
+        const restoredPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+        expect(restoredPolicy?.employeeList?.[member.email]?.errorFields?.submitsTo).toBeFalsy();
+        const {approvalWorkflows} = convertApprovalWorkflowRulesToWorkflows({
+            policy: restoredPolicy,
+            personalDetails: {},
+            rules: getApprovalWorkflowRulesForPolicy(restoredRules, policyID),
+            localeCompare,
+            currentUserLogin: '',
+        });
+        expect(approvalWorkflows.find((workflow) => workflow.members.some((entry) => entry.email === member.email))?.approvers.at(0)?.email).toBe(sourceApprover.email);
     });
 
     it('does not overwrite shared legacy routes when editing the opening chain', () => {
@@ -155,6 +233,15 @@ describe('Members approval workflow', () => {
         const restored = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
         expect(restored?.employeeList?.[member.email]?.submitsTo).toBe(sourceApprover.email);
         expect(Object.values(restored?.employeeList?.[member.email]?.errorFields?.submitsTo ?? {})).toEqual([translateLocal('workflowsApproverPage.genericErrorMessage')]);
+        if (!shouldUseApprovalWorkflowRules) {
+            // When legacy feedback is dismissed without any rules, only its error is cleared
+            clearMemberApproverError(policyID, member.email);
+            await waitForBatchedUpdates();
+            // Then the restored employee routing stays intact
+            const dismissed = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(dismissed?.employeeList?.[member.email]?.submitsTo).toBe(sourceApprover.email);
+            expect(dismissed?.employeeList?.[member.email]?.errorFields?.submitsTo).toBeFalsy();
+        }
     });
 
     it.each(['unchanged', 'reverted', 'first-approver', 'metadata'] as const)('rejects opening drafts without eligible chain edits (%s)', (change) => {

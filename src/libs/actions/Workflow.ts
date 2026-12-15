@@ -3,7 +3,7 @@ import type {CreateWorkspaceApprovalParams, RemoveWorkspaceApprovalParams, SetAp
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {getDefaultApprover, getPolicyApproverLogins, hasDynamicExternalWorkflow, shouldFilterExpensifyTeam} from '@libs/PolicyUtils';
 import type {ApprovalWorkflowRulesDiff} from '@libs/RuleUtils';
-import {getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
+import {filterRulesForPolicy, getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
 import {
     addMembersToDefaultWorkflowRules,
     applyApprovalWorkflowRulesDiff,
@@ -1155,7 +1155,8 @@ function saveMemberApprovalWorkflow({approvalWorkflow, policy, rules, shouldUseA
     clearApprovalWorkflow();
 }
 
-function clearMemberApproverError(policyID: string, memberEmail: string) {
+function clearMemberApproverError(policyID: string, memberEmail: string, rules?: OnyxCollection<Rule>) {
+    clearApprovalWorkflowRulesErrors({members: buildMembersFromEmails([memberEmail]), rules: filterRulesForPolicy(rules, policyID)});
     Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {employeeList: {[memberEmail]: {errorFields: {submitsTo: null}}}});
 }
 
