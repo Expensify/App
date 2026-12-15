@@ -105,6 +105,7 @@ async function editWorkflowWithRemovedApprover() {
         personalDetails: buildPersonalDetailsList(),
         localeCompare,
         currentUserLogin: ADMIN_EMAIL,
+        hasLoadedMembers: true,
     });
     const workflow = approvalWorkflows.find((approvalWorkflow) => approvalWorkflow.approvers.at(0)?.email === BOB_EMAIL);
     if (!workflow) {
@@ -184,6 +185,7 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
             await Onyx.set(ONYXKEYS.HAS_LOADED_APP, true);
             await Onyx.set(ONYXKEYS.IS_LOADING_REPORT_DATA, false);
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildPolicy(buildEmployeeList()));
+            await Onyx.set(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${POLICY_ID}`, {hasOnceLoaded: true});
             await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, buildPersonalDetailsList());
             await Onyx.merge(ONYXKEYS.SESSION, {email: ADMIN_EMAIL, accountID: ADMIN_ACCOUNT_ID});
         });

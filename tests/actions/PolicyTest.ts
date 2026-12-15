@@ -1,6 +1,6 @@
 import type {GuidedSetupTask} from '@libs/actions/Report';
 import * as APIModule from '@libs/API';
-import {WRITE_COMMANDS} from '@libs/API/types';
+import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import GoogleTagManager from '@libs/GoogleTagManager';
 import * as SequentialQueue from '@libs/Network/SequentialQueue';
 import * as NetworkState from '@libs/NetworkState';
@@ -13,7 +13,7 @@ import IntlStore from '@src/languages/IntlStore';
 import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
 import type {Part} from '@src/libs/actions/Policy/CopyPolicySettings';
 import {setWorkspaceDistanceAutoUpdate} from '@src/libs/actions/Policy/DistanceRate';
-import {askToJoinPolicy, joinAccessiblePolicy} from '@src/libs/actions/Policy/Member';
+import {askToJoinPolicy, joinAccessiblePolicy, openWorkspaceMembersPage} from '@src/libs/actions/Policy/Member';
 import * as Policy from '@src/libs/actions/Policy/Policy';
 import {getDefaultOnboardingFeaturesMap} from '@src/libs/actions/Welcome/OnboardingFeatures';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -110,6 +110,78 @@ describe('actions/Policy', () => {
         IntlStore.load(CONST.LOCALES.EN);
         jest.clearAllMocks();
         return Onyx.clear().then(waitForBatchedUpdates);
+    });
+
+    describe.each([
+        [READ_COMMANDS.OPEN_POLICY_INITIAL_PAGE, (policyID: string) => Policy.openPolicyInitialPage(policyID)],
+        [READ_COMMANDS.OPEN_POLICY_WORKFLOWS_PAGE, (policyID: string) => Policy.openPolicyWorkflowsPage(policyID)],
+        [READ_COMMANDS.OPEN_WORKSPACE, (policyID: string) => Policy.openWorkspace(policyID, [])],
+        [READ_COMMANDS.OPEN_WORKSPACE_MEMBERS_PAGE, (policyID: string) => openWorkspaceMembersPage(policyID, [])],
+    ] as const)('member hydration through %s', (command, openPage) => {
+        it('certifies membership only after a successful response supplies the full list', async () => {
+            // Given an inactive policy initially contains only the current user
+            const policyID = '1';
+            const key = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+            const loadingStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${policyID}` as const;
+            await Onyx.set(key, createMock<PolicyType>({id: policyID, employeeList: {[TEST_EMAIL]: {email: TEST_EMAIL}}}));
+            mockFetch.mockAPICommand(command, () => ({
+                jsonCode: 200,
+                onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: {employeeList: {[TEST_EMAIL_2]: {email: TEST_EMAIL_2}}}}],
+            }));
+            mockFetch.pause();
+
+            // When a full member read is in flight
+            openPage(policyID);
+            await waitForBatchedUpdates();
+
+            // Then the partial list is not treated as complete yet
+            expect((await getOnyxValue(loadingStateKey))?.hasOnceLoaded).toBeFalsy();
+
+            // When the read succeeds
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then membership validation is available with the returned employees
+            expect((await getOnyxValue(loadingStateKey))?.hasOnceLoaded).toBe(true);
+            expect((await getOnyxValue(key))?.employeeList?.[TEST_EMAIL_2]?.email).toBe(TEST_EMAIL_2);
+        });
+
+        it.each([false, true])('does not certify a failed read or discard previously loaded members (%s)', async (hasOnceLoaded) => {
+            // Given a policy either has never loaded members or has loaded them earlier in the session
+            const policyID = '1';
+            const loadingStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${policyID}` as const;
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, createMock<PolicyType>({id: policyID}));
+            await Onyx.set(loadingStateKey, {hasOnceLoaded});
+            mockFetch.mockAPICommand(command, () => ({jsonCode: 400}));
+
+            // When the member request fails
+            openPage(policyID);
+            await waitForBatchedUpdates();
+
+            // Then failure neither claims completeness nor invalidates previously loaded data
+            expect((await getOnyxValue(loadingStateKey))?.hasOnceLoaded).toBe(hasOnceLoaded);
+        });
+    });
+
+    describe.each([
+        [READ_COMMANDS.OPEN_POLICY_INITIAL_PAGE, (policyID: string) => Policy.openPolicyInitialPage(policyID)],
+        [READ_COMMANDS.OPEN_WORKSPACE, (policyID: string) => Policy.openWorkspace(policyID, [])],
+        [READ_COMMANDS.OPEN_WORKSPACE_MEMBERS_PAGE, (policyID: string) => openWorkspaceMembersPage(policyID, [])],
+    ] as const)('member hydration through %s on a deleted policy', (command, openPage) => {
+        it('does not recreate a policy the response deleted', async () => {
+            // Given the server answers the read for a deleted policy by clearing it
+            const policyID = '1';
+            const key = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+            await Onyx.set(key, createMock<PolicyType>({id: policyID}));
+            mockFetch.mockAPICommand(command, () => ({jsonCode: 200, onyxData: [{onyxMethod: Onyx.METHOD.SET, key, value: null}]}));
+
+            // When the read succeeds
+            openPage(policyID);
+            await waitForBatchedUpdates();
+
+            // Then the success data leaves the policy deleted instead of writing a stub back into it
+            expect(await getOnyxValue(key)).toBeUndefined();
+        });
     });
 
     describe('createWorkspace', () => {

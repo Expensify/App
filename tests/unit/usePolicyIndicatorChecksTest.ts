@@ -10,7 +10,7 @@ import * as WorkflowUtils from '@libs/WorkflowUtils';
 import CONST from '@src/CONST';
 import initOnyxDerivedValues from '@src/libs/actions/OnyxDerived';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Domain, Policy, Rule} from '@src/types/onyx';
+import type {Domain, Policy, PolicyDataLoadingState, Rule} from '@src/types/onyx';
 import type {CustomUnit} from '@src/types/onyx/Policy';
 import {toCollectionDataSet} from '@src/types/utils/CollectionDataSet';
 
@@ -44,6 +44,11 @@ function createCustomUnitErrorFixture(customUnitError: string): CustomUnitErrorM
 
 function createPolicyCollectionDataSet(policy: Policy) {
     return toCollectionDataSet(ONYXKEYS.COLLECTION.POLICY, [policy], (item) => item.id);
+}
+
+/** Marks the policies' full member lists as loaded, so an approver missing from them counts as removed. */
+function createMembersLoadedDataSet(policyIDs: string[]): Record<`${typeof ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${string}`, PolicyDataLoadingState> {
+    return Object.fromEntries(policyIDs.map((policyID) => [`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${policyID}`, {hasOnceLoaded: true}]));
 }
 
 function createNonMemberApproverPolicy(policyID: string) {
@@ -340,8 +345,8 @@ describe('usePolicyIndicatorChecks', () => {
             expect(result.current.indicatorPolicyID).toBe(WORKSPACE.policyID);
         });
 
-        it('returns HAS_APPROVAL_WORKFLOW_NON_MEMBER_APPROVER when a member submits to someone no longer on the workspace', async () => {
-            // Given an advanced-approval workspace the admin can edit, where a member still submits to a removed approver
+        it('defers HAS_APPROVAL_WORKFLOW_NON_MEMBER_APPROVER until the workspace members have loaded', async () => {
+            // Given an advanced-approval workspace summary cannot establish whether an absent approver was removed
             await act(async () => {
                 await Onyx.clear();
                 await Onyx.multiSet({
@@ -366,9 +371,16 @@ describe('usePolicyIndicatorChecks', () => {
                 await waitForBatchedUpdatesWithAct();
             });
 
-            // When the policy indicator checks run
+            // When the policy indicator checks run before the member request finishes
             const {result} = renderHook(() => usePolicyIndicatorChecks());
             await waitForBatchedUpdatesWithAct();
+            expect(result.current.policyErrorStatus).toBeUndefined();
+
+            // When the full member list loads and the approver really is absent
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${WORKSPACE.policyID}`, {hasOnceLoaded: true});
+                await waitForBatchedUpdatesWithAct();
+            });
 
             // Then the Workspaces tab gets the red dot for that workspace, matching the flagged card on its Workflows page
             expect(result.current.policyErrorStatus).toBe(CONST.INDICATOR_STATUS.HAS_APPROVAL_WORKFLOW_NON_MEMBER_APPROVER);
@@ -382,6 +394,7 @@ describe('usePolicyIndicatorChecks', () => {
                 await Onyx.multiSet({
                     [ONYXKEYS.SESSION]: {email: userID},
                     ...toCollectionDataSet(ONYXKEYS.COLLECTION.POLICY, [createNonMemberApproverPolicy('1'), createNonMemberApproverPolicy('2')], (item) => item.id),
+                    ...createMembersLoadedDataSet(['1', '2']),
                 } satisfies OnyxMultiSetInput);
                 await waitForBatchedUpdatesWithAct();
             });
@@ -402,6 +415,7 @@ describe('usePolicyIndicatorChecks', () => {
                 await Onyx.multiSet({
                     [ONYXKEYS.SESSION]: {email: userID},
                     ...createPolicyCollectionDataSet(createNonMemberApproverPolicy(WORKSPACE.policyID)),
+                    ...createMembersLoadedDataSet([WORKSPACE.policyID]),
                 } satisfies OnyxMultiSetInput);
                 await waitForBatchedUpdatesWithAct();
             });
@@ -426,6 +440,7 @@ describe('usePolicyIndicatorChecks', () => {
                 await Onyx.multiSet({
                     [ONYXKEYS.SESSION]: {email: userID},
                     ...createPolicyCollectionDataSet(createNonMemberApproverPolicy(WORKSPACE.policyID)),
+                    ...createMembersLoadedDataSet([WORKSPACE.policyID]),
                 } satisfies OnyxMultiSetInput);
                 await waitForBatchedUpdatesWithAct();
             });
@@ -460,6 +475,7 @@ describe('usePolicyIndicatorChecks', () => {
                     [ONYXKEYS.SESSION]: {email: userID},
                     [ONYXKEYS.BETAS]: [CONST.BETAS.MULTIPLE_APPROVERS],
                     ...toCollectionDataSet(ONYXKEYS.COLLECTION.POLICY, [createRulesOnlyPolicy('1'), createRulesOnlyPolicy('2')], (item) => item.id),
+                    ...createMembersLoadedDataSet(['1', '2']),
                     ...createApprovalWorkflowRuleDataSet('1', otherUserID, userID),
                     ...createApprovalWorkflowRuleDataSet('2', otherUserID, 'removed@example.com'),
                 } satisfies OnyxMultiSetInput);

@@ -15,6 +15,7 @@ import usePressLoading from '@hooks/usePressLoading';
 import useShouldUseApprovalWorkflowRules from '@hooks/useShouldUseApprovalWorkflowRules';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
@@ -56,6 +57,7 @@ import type {ComponentRef} from 'react';
 import type {ScrollView} from 'react-native';
 import type {OnyxCollection} from 'react-native-onyx';
 
+import {hasLoadedPolicyMembersSelector} from '@selectors/Policy';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
@@ -71,6 +73,9 @@ function WorkspaceWorkflowsApprovalsEditPage({policy, isLoadingReportData = true
     const [approvalWorkflow] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW);
     const policyRulesSelector = (rules: OnyxCollection<Rule>) => filterRulesForPolicy(rules, route.params.policyID);
     const [rulesCollection] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: policyRulesSelector});
+    const [hasLoadedMembers = false] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${getNonEmptyStringOnyxID(route.params.policyID)}`, {
+        selector: hasLoadedPolicyMembersSelector,
+    });
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
     const [initialApprovalWorkflow, setInitialApprovalWorkflow] = useState<ApprovalWorkflow | undefined>();
@@ -92,6 +97,7 @@ function WorkspaceWorkflowsApprovalsEditPage({policy, isLoadingReportData = true
             localeCompare,
             currentUserLogin,
             rules: getApprovalWorkflowRulesForPolicy(rulesCollection, route.params.policyID),
+            hasLoadedMembers,
         };
         const result = shouldUseApprovalWorkflowRules ? convertApprovalWorkflowRulesToWorkflows(conversionParams) : convertPolicyEmployeesToApprovalWorkflows(conversionParams);
 
