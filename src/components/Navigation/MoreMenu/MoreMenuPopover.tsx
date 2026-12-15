@@ -218,7 +218,7 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName, t
                 <NativeDrivenAnimated.View
                     style={[
                         styles.moreMenuCard(hasVerticalBar ? bottomInset : 0, tabBarHorizontalInset, cardLeftInset, cardRightInset, areaSideInsets.left, areaSideInsets.right),
-                        styles.moreMenuCardTransformOrigin,
+                        styles.moreMenuCardTransformOrigin(verticalBarEdge === 'leading'),
                         isFloatingButtonGlassAvailable && styles.moreMenuCardGlass,
                         styles.p2,
                         cardStyle,
