@@ -42,6 +42,9 @@ const onyxKeysToRemove = new Set<ValueOf<typeof ONYXKEYS> | ValueOf<typeof ONYXK
     ONYXKEYS.AVATAR_CROP_RESULT,
     ONYXKEYS.AGENT_NEW_AVATAR_DRAFT,
     ...Object.values(ONYXKEYS.DERIVED),
+    // Report attributes the app no longer stores, kept only until the migration deletes them
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- every key must sit in an export bucket, including this leftover
+    ONYXKEYS.LEGACY_REPORT_ATTRIBUTES,
 ]);
 
 // Collection keys (matched by prefix) whose every entry is removed from the export. Used for RAM-only
@@ -52,6 +55,11 @@ const collectionKeysToRemove = new Set<string>([ONYXKEYS.COLLECTION.RAM_ONLY_COM
 // 2. KEYS WITH EXPORT RULES - keep some fields, mask the rest
 // ============================================================
 const ONYX_KEY_EXPORT_RULES: Record<string, ExportRule> = {
+    // Software names are free text and can contain private information.
+    [ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT]: {
+        allowList: ['integration'],
+        maskList: ['name'],
+    },
     [ONYXKEYS.SESSION]: {
         allowList: ['email', 'accountID', 'loading', 'creationDate', 'errors'],
         maskList: [],
@@ -240,8 +248,10 @@ const safeOnyxKeys = new Set<string>([
     ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_RECEIPT_PARTNERS,
     ONYXKEYS.COLLECTION.RAM_ONLY_PERSONAL_DETAILS_LOADING_STATE,
     ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_CATEGORIES_LOADING_STATE,
+    ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_CONNECTIONS_LOADING_STATE,
     ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS,
     ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE,
+    ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_VENDORS_LOADING_STATE,
     ONYXKEYS.COLLECTION.RAM_ONLY_RECEIPT_TRANSLATION_STATE,
     ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE,
     ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_ROW_FOCUS,
@@ -379,6 +389,7 @@ const safeOnyxKeys = new Set<string>([
     ONYXKEYS.ONBOARDING_CUSTOM_CHOICES,
     ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY,
     ONYXKEYS.ONBOARDING_INTERESTED_FEATURES_MAP,
+    ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY,
     ONYXKEYS.ONBOARDING_POLICY_ID,
     ONYXKEYS.ONBOARDING_PURPOSE_SELECTED,
     ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION,
@@ -398,6 +409,7 @@ const safeOnyxKeys = new Set<string>([
     ONYXKEYS.RAM_ONLY_IS_CHECKING_PUBLIC_ROOM,
     ONYXKEYS.RAM_ONLY_IS_LOADING_DEPOSIT_ACCOUNT_SETUP,
     ONYXKEYS.RAM_ONLY_IS_LOADING_SEARCH_FILTERS_CARD_DATA,
+    ONYXKEYS.RAM_ONLY_IS_REPORT_ATTRIBUTES_COMPUTE_DEFERRED,
     ONYXKEYS.RAM_ONLY_IS_SEARCHING_FOR_REPORTS,
     ONYXKEYS.RAM_ONLY_IS_SEARCHING_FOR_USERS,
     ONYXKEYS.RAM_ONLY_IS_SIDEBAR_LOADED,

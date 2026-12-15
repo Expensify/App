@@ -198,6 +198,8 @@ function ReceiptPreviews({submit, isMultiScanEnabled, isCapturingPhoto = false, 
                     <Button
                         size={CONST.BUTTON_SIZE.LARGE}
                         isDisabled={!optimisticTransactionsReceipts.length || isCapturingPhoto}
+                        // Each photo blocks the arrow only while it is saved, so keep its look instead of dimming it on every shot
+                        stayNormalOnDisable={!!optimisticTransactionsReceipts.length}
                         innerStyles={[styles.singleAvatarXLarge, styles.bgGreenSuccess]}
                         onPress={submit}
                         accessibilityLabel={translate('common.next')}

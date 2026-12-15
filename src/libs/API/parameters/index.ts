@@ -391,6 +391,7 @@ export type {default as SubmitReportParams} from './SubmitReportParams';
 export type {default as DetachReceiptParams} from './DetachReceiptParams';
 export type {default as PayMoneyRequestParams} from './PayMoneyRequestParams';
 export type {default as PayViaABAParams} from './PayViaABAParams';
+export type {default as PayViaABAOnSearchParams} from './PayViaABAOnSearchParams';
 export type {default as HoldMoneyRequestParams} from './HoldMoneyRequestParams';
 export type {default as UnHoldMoneyRequestParams} from './UnHoldMoneyRequestParams';
 export type {default as CancelPaymentParams} from './CancelPaymentParams';
@@ -799,6 +800,7 @@ export type {default as SetReportDetailsColumnsParams} from './SetReportDetailsC
 export type {default as DeleteVacationDelegateParams} from './DeleteVacationDelegateParams';
 export type {default as SetTwoFactorAuthExemptEmailForDomainParams} from './SetTwoFactorAuthExemptEmailForDomainParams';
 export type {default as ResetDomainMemberTwoFactorAuthParams} from './ResetDomainMemberTwoFactorAuthParams';
+export type {default as RevokeDomainMemberSessionsParams} from './RevokeDomainMemberSessionsParams';
 export type {default as AuthorizeTransactionParams} from './AuthorizeTransactionParams';
 export type {default as RevealCardPINParams} from './RevealCardPINParams';
 export type {default as DenyTransactionParams} from './DenyTransactionParams';
