@@ -158,6 +158,17 @@ describe('NavigationPaths', () => {
         expect(navigationPathsManifest).toEqual({appOnly});
     });
 
+    it('has no global or sticky patterns', () => {
+        // Given every pattern in the three lists of navigation paths
+        const patterns = [...APP_ONLY_NAVIGATION_PATHS, ...SHARED_NAVIGATION_PATHS, ...SIGN_OUT_NAVIGATION_PATHS];
+
+        // When the patterns with the global or sticky flag are collected
+        const statefulPatterns = patterns.filter((pattern) => pattern.global || pattern.sticky);
+
+        // Then there are none, because such a pattern starts each test where its last match ended and would miss paths it should match
+        expect(statefulPatterns).toEqual([]);
+    });
+
     it.each([
         '/',
         '/?utm_source=x',
