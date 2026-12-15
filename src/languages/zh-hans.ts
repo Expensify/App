@@ -616,7 +616,8 @@ const translations: TranslationDeepObject<typeof en> = {
     },
     supportalNoAccess: {
         title: '先别急',
-        descriptionWithCommand: (command?: string) => `当以支持身份登录时，你无权执行此操作（命令：${command ?? ''}）。如果你认为 Success 应该能够执行此操作，请在 Slack 中发起一次会话。`,
+        description: '当前支持令牌无法执行此操作。如果你打算以自己的身份操作，请退出 Supportal 以恢复正常登录。',
+        descriptionWithRefresh: '当前支持令牌无法执行此操作。如果你打算以自己的身份操作，请退出 Supportal 以恢复正常登录。应用正在刷新以重置未保存的更改。',
     },
     lockedAccount: {
         title: '账户已锁定',

@@ -629,8 +629,9 @@ const translations: TranslationDeepObject<typeof en> = {
     },
     supportalNoAccess: {
         title: 'Nie tak szybko',
-        descriptionWithCommand: (command?: string) =>
-            `Nie masz uprawnień do wykonania tej akcji, gdy wsparcie jest zalogowane (polecenie: ${command ?? ''}). Jeśli uważasz, że Success powinien móc wykonać tę akcję, rozpocznij proszę rozmowę na Slacku.`,
+        description: 'Ta akcja jest niedostępna przy użyciu bieżącego tokenu wsparcia. Wyloguj się z Supportal, aby przywrócić normalne logowanie, jeśli chcesz działać jako Ty.',
+        descriptionWithRefresh:
+            'Ta akcja jest niedostępna przy użyciu bieżącego tokenu wsparcia. Wyloguj się z Supportal, aby przywrócić normalne logowanie, jeśli chcesz działać jako Ty. Aplikacja odświeża się, aby zresetować niezapisane zmiany.',
     },
     lockedAccount: {
         title: 'Zablokowane konto',
