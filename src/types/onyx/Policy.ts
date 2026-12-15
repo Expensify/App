@@ -3869,6 +3869,8 @@ type CountAccount = {
 
     name: string;
 
+    isActive?: boolean;
+
     /** Whether the account is a real bank, cash or card account, as opposed to a ledger-only account */
     isPhysicalAccount?: boolean;
 };

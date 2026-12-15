@@ -41,10 +41,10 @@ function CountCompanyCardAccountPage({policy}: WithPolicyConnectionsProps) {
     const creditCardAccountID = countConfig?.export?.creditCardAccountID;
     const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_COUNT_EXPORT.getRoute(policyID) : undefined;
 
-    // Card expenses land in a real bank or credit card account, so ledger-only accounts like Accounts Payable aren't offered
+    // Card expenses land in an active bank or credit card account, so ledger-only accounts like Accounts Payable aren't offered
     const data: AccountListItem[] =
         policy?.connections?.count?.data?.accounts
-            ?.filter((accountItem) => accountItem.isPhysicalAccount)
+            ?.filter((accountItem) => accountItem.isActive && accountItem.isPhysicalAccount)
             .map((accountItem) => ({
                 value: accountItem.id,
                 text: accountItem.name,

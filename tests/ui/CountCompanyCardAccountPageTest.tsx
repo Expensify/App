@@ -35,9 +35,10 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     goBack: jest.fn(),
 }));
 
-const CASH_ON_HAND: CountAccount = {id: 'cash', name: 'Cash on Hand', isPhysicalAccount: true};
-const COMPANY_VISA: CountAccount = {id: 'visa', name: 'Company Visa', isPhysicalAccount: true};
-const ACCOUNTS_PAYABLE: CountAccount = {id: 'payable', name: 'Accounts Payable', isPhysicalAccount: false};
+const CASH_ON_HAND: CountAccount = {id: 'cash', name: 'Cash on Hand', isActive: true, isPhysicalAccount: true};
+const COMPANY_VISA: CountAccount = {id: 'visa', name: 'Company Visa', isActive: true, isPhysicalAccount: true};
+const CLOSED_CARD: CountAccount = {id: 'closed', name: 'Closed Card', isActive: false, isPhysicalAccount: true};
+const ACCOUNTS_PAYABLE: CountAccount = {id: 'payable', name: 'Accounts Payable', isActive: true, isPhysicalAccount: false};
 
 function renderPage(accounts: CountAccount[], creditCardAccountID?: string) {
     mockPolicy = createMock<Policy>({id: '1', connections: {count: {config: {export: {creditCardAccountID}}, data: {accounts}}}});
@@ -52,14 +53,14 @@ describe('CountCompanyCardAccountPage', () => {
         jest.mocked(updateCountCreditCardAccount).mockClear();
     });
 
-    it('lists only the bank and card accounts, with the saved one selected', () => {
-        // Given a COUNT chart of accounts with two real accounts and a ledger-only one, and a saved company card account
-        renderPage([CASH_ON_HAND, ACCOUNTS_PAYABLE, COMPANY_VISA], COMPANY_VISA.id);
+    it('lists only the active bank and card accounts, with the saved one selected', () => {
+        // Given a COUNT chart of accounts with two active real accounts, an inactive one and a ledger-only one, and a saved company card account
+        renderPage([CASH_ON_HAND, ACCOUNTS_PAYABLE, CLOSED_CARD, COMPANY_VISA], COMPANY_VISA.id);
 
         // When the page renders
         const props = mockedSelectionScreen.mock.lastCall?.[0];
 
-        // Then the ledger-only account stays out, because card expenses land in a real bank or card account
+        // Then the ledger-only and inactive accounts stay out, like the other integrations' company card account pickers
         expect(props?.data?.map((item) => item.text)).toEqual([CASH_ON_HAND.name, COMPANY_VISA.name]);
         expect(props?.data?.filter((item) => item.isSelected).map((item) => item.text)).toEqual([COMPANY_VISA.name]);
     });
