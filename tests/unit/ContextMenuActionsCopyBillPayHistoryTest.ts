@@ -17,13 +17,15 @@ jest.mock('@components/Reactions/MiniQuickEmojiReactions', () => 'MiniQuickEmoji
 jest.mock('@components/Reactions/QuickEmojiReactions', () => 'QuickEmojiReactions');
 
 const mockSetString = jest.fn<ReturnType<typeof Clipboard.setString>, Parameters<typeof Clipboard.setString>>();
+const mockSetHtml = jest.fn<ReturnType<typeof Clipboard.setHtml>, Parameters<typeof Clipboard.setHtml>>();
+const mockCanSetHtml = jest.fn(() => false);
 
 jest.mock('@libs/Clipboard', () => ({
     __esModule: true,
     default: {
-        canSetHtml: () => false,
+        canSetHtml: () => mockCanSetHtml(),
         setString: mockSetString,
-        setHtml: jest.fn(),
+        setHtml: mockSetHtml,
     },
 }));
 
@@ -72,7 +74,9 @@ const personalDetails = {
 };
 
 const createPayload = (
-    overrides: Partial<Pick<CopyMessagePayload, 'selection' | 'report' | 'originalReport' | 'reportActions' | 'isInvoiceLinkedToBill' | 'personalDetails' | 'reportAction'>>,
+    overrides: Partial<
+        Pick<CopyMessagePayload, 'selection' | 'report' | 'originalReport' | 'reportActions' | 'originalReportActions' | 'isInvoiceLinkedToBill' | 'personalDetails' | 'reportAction'>
+    >,
 ): CopyMessagePayload =>
     createMock<CopyMessagePayload>({
         selection: '',
@@ -100,6 +104,7 @@ const copy = (payload: CopyMessagePayload) => {
 describe('ContextMenuActions copy message for Bill Pay history', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        mockCanSetHtml.mockReturnValue(false);
     });
 
     it.each([
@@ -147,6 +152,53 @@ describe('ContextMenuActions copy message for Bill Pay history', () => {
 
         // Then the selection wins over the Bill Pay message
         expect(mockSetString).toHaveBeenCalledWith('this bill');
+    });
+
+    it('copies a name with angle brackets as plain text when the clipboard supports HTML', () => {
+        // Given the vendor's display name looks like an HTML tag, and the platform's clipboard can take HTML
+        mockCanSetHtml.mockReturnValue(true);
+        const bracketPersonalDetails = {...personalDetails, [VENDOR_ACCOUNT_ID]: {accountID: VENDOR_ACCOUNT_ID, displayName: '<Team>', login: VENDOR_LOGIN}};
+
+        // When the creation message is copied
+        copy(createPayload({personalDetails: bracketPersonalDetails, reportAction: createdAction}));
+
+        // Then the name is copied as plain text, the way the row shows it, instead of being parsed (and dropped) as HTML
+        expect(mockSetString).toHaveBeenCalledWith('billPay.billCreated: <Team>');
+        expect(mockSetHtml).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['bill', billReport, false, 'billPay.billSubmitted: Main Applause QA'],
+        ['linked invoice', invoiceReport, true, 'billPay.invoiceSubmitted: Main Applause QA'],
+    ])('names the %s receiver from the report when the submission has no receiver account', (_, report, isInvoiceLinkedToBill, expected) => {
+        // Given a submission that carries only the receiver's email, so the row falls back to the report's receiver
+        const submittedWithoutAccount = createMock<ReportAction>({
+            ...submittedAction,
+            // eslint-disable-next-line @typescript-eslint/no-deprecated -- Auth sends the receiver on originalMessage, which getOriginalMessage reads.
+            originalMessage: {to: RECEIVER_LOGIN},
+        });
+        const actions: ReportActions = {[createdAction.reportActionID]: createdAction, [submittedWithoutAccount.reportActionID]: submittedWithoutAccount};
+
+        // When its message is copied
+        copy(createPayload({report, originalReport: report, isInvoiceLinkedToBill, reportActions: actions, originalReportActions: actions, reportAction: submittedWithoutAccount}));
+
+        // Then the receiver comes from the report (the bill's owner or the invoice's manager), like the row
+        expect(mockSetString).toHaveBeenCalledWith(expected);
+    });
+
+    it('copies a regular comment on a bill as is', () => {
+        // Given an ordinary comment on the bill, which is not a Bill Pay history action
+        const comment = createMock<ReportAction>({
+            reportActionID: '4',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'Paid by Friday', text: 'Paid by Friday'}],
+        });
+
+        // When it is copied
+        copy(createPayload({reportAction: comment}));
+
+        // Then its own text is copied, untouched by the Bill Pay branch
+        expect(mockSetString).toHaveBeenCalledWith('Paid by Friday');
     });
 
     it.each([
