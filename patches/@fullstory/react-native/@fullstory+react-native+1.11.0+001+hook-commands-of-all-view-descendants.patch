@@ -1,0 +1,38 @@
+diff --git a/node_modules/@fullstory/react-native/ios/FullStory.mm b/node_modules/@fullstory/react-native/ios/FullStory.mm
+index f4291cf..9819dd7 100644
+--- a/node_modules/@fullstory/react-native/ios/FullStory.mm
++++ b/node_modules/@fullstory/react-native/ios/FullStory.mm
+@@ -492,6 +492,10 @@ + (void) load {
+             return;
+         }
+         
++        // RCTViewComponentView defines handleCommand:args: itself, and most views (View, Text,
++        // Image, ...) inherit it. Swizzle it explicitly.
++        swizzle_handleCommand_for_class(viewComponentView);
++
+         // Check if RCTViewComponentView has its own +initialize method
+         Method initializeMethod = class_getClassMethod(viewComponentView, @selector(initialize));
+         Method parentInitializeMethod = class_getClassMethod(class_getSuperclass(viewComponentView), @selector(initialize));
+@@ -506,15 +510,18 @@ + (void) load {
+                 ((void(*)(Class, SEL))originalInitializeIMP)(cls, @selector(initialize));
+             }
+             
+-            // Only swizzle direct subclasses of RCTViewComponentView that have handleCommand:args:
+-            if (class_getSuperclass(cls) == viewComponentView && cls != viewComponentView) {
++            // Swizzle any descendant of RCTViewComponentView that defines handleCommand:args:
++            // itself. Skipping inherited implementations avoids re-wrapping a method that its
++            // superclass's own +initialize already swizzled.
++            if (cls != viewComponentView && [cls isSubclassOfClass:viewComponentView]) {
+ #pragma clang diagnostic push
+ #pragma clang diagnostic ignored "-Wundeclared-selector"
+                 SEL handleCommandSel = @selector(handleCommand:args:);
+ #pragma clang diagnostic pop
+                 Method handleMethod = class_getInstanceMethod(cls, handleCommandSel);
+-                
+-                if (handleMethod) {
++                Method superHandleMethod = class_getInstanceMethod(class_getSuperclass(cls), handleCommandSel);
++
++                if (handleMethod && handleMethod != superHandleMethod) {
+                     swizzle_handleCommand_for_class(cls);
+                 }
+             }

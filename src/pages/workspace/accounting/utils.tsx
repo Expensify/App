@@ -1,6 +1,7 @@
 import ConnectToBusinessCentralFlow from '@components/ConnectToBusinessCentralFlow';
 import ConnectToCampfireFlow from '@components/ConnectToCampfireFlow';
 import ConnectToCertiniaFlow from '@components/ConnectToCertiniaFlow';
+import ConnectToCountFlow from '@components/ConnectToCountFlow';
 import ConnectToDigitsFlow from '@components/ConnectToDigitsFlow';
 import ConnectToDualEntryFlow from '@components/ConnectToDualEntry';
 import ConnectToNetSuiteFlow from '@components/ConnectToNetSuiteFlow';
@@ -83,7 +84,8 @@ type AccountingIntegrationIcons = Record<
     | 'DigitsSquare'
     | 'BusinessCentralSquare'
     | 'ZohoBooksSquare'
-    | 'OdooSquare',
+    | 'OdooSquare'
+    | 'CountSquare',
     IconAsset
 >;
 
@@ -684,6 +686,7 @@ function getAccountingIntegrationData(
                 onAdvancedPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_CAMPFIRE_ADVANCED.getRoute(policyID)),
                 subscribedAdvancedSettings: [
                     CONST.CAMPFIRE_CONFIG.ACCOUNTING_METHOD,
+                    CONST.CAMPFIRE_CONFIG.AUTO_CREATE_VENDOR,
                     CONST.CAMPFIRE_CONFIG.AUTO_SYNC,
                     CONST.CAMPFIRE_CONFIG.SYNC_REIMBURSED_REPORTS,
                     CONST.CAMPFIRE_CONFIG.BILL_PAYMENT_ACCOUNT_ID,
@@ -887,13 +890,43 @@ function getAccountingIntegrationData(
                     CONST.ODOO_CONFIG.SYNC_TAX_RATES,
                     ...(policy?.connections?.odoo?.data?.analyticPlans?.map((analyticPlan) => `${CONST.ODOO_CONFIG.FIELD_MAPPING_PREFIX}${analyticPlan.id}`) ?? []),
                 ],
+                onExportPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_ODOO_EXPORT.getRoute(policyID)),
+                subscribedExportSettings: [
+                    CONST.ODOO_CONFIG.EXPORTER,
+                    CONST.ODOO_CONFIG.EXPORT_DATE,
+                    CONST.ODOO_CONFIG.REIMBURSABLE,
+                    CONST.ODOO_CONFIG.NON_REIMBURSABLE,
+                    CONST.ODOO_CONFIG.DEFAULT_VENDOR_ID,
+                    CONST.ODOO_CONFIG.CREDIT_CARD_ACCOUNT_ID,
+                ],
+                // The Advanced page is added in a later release.
+                onAdvancedPagePress: () => null,
+                subscribedAdvancedSettings: [],
+                pendingFields: policy?.connections?.odoo?.config?.pendingFields,
+                errorFields: policy?.connections?.odoo?.config?.errorFields,
+            };
+        case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+            return {
+                title: translate('workspace.accounting.count'),
+                icon: expensifyIcons?.CountSquare,
+                setupConnectionFlow: (
+                    <ConnectToCountFlow
+                        policyID={policyID}
+                        key={key}
+                    />
+                ),
+                onImportPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_COUNT_IMPORT.getRoute(policyID)),
+                subscribedImportSettings: [
+                    CONST.COUNT_CONFIG.ENABLE_NEW_CATEGORIES,
+                    ...(policy?.connections?.count?.data?.tagGroups?.map((tagGroup) => `${CONST.COUNT_CONFIG.FIELD_MAPPING_PREFIX}${tagGroup.id}`) ?? []),
+                ],
                 // The Export and Advanced pages are added in later releases.
                 onExportPagePress: () => null,
                 subscribedExportSettings: [],
                 onAdvancedPagePress: () => null,
                 subscribedAdvancedSettings: [],
-                pendingFields: policy?.connections?.odoo?.config?.pendingFields,
-                errorFields: policy?.connections?.odoo?.config?.errorFields,
+                pendingFields: policy?.connections?.count?.config?.pendingFields,
+                errorFields: policy?.connections?.count?.config?.errorFields,
             };
         default:
             return undefined;
