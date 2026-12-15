@@ -14,10 +14,10 @@ describe('getReportTransactionsFromDerivedValue', () => {
 
     it('returns the transactions of the given report and skips empty entries', () => {
         // Given a derived value that holds two reports, one with an empty transaction entry
-        const derivedValue = {
+        const derivedValue: ReportTransactionsAndViolationsDerivedValue = {
             [reportID]: {transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}1`]: transaction, [`${ONYXKEYS.COLLECTION.TRANSACTION}2`]: undefined}, violations: {}},
             [otherReportID]: {transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}3`]: otherTransaction}, violations: {}},
-        } as unknown as ReportTransactionsAndViolationsDerivedValue;
+        };
 
         // When the transactions of one report are picked
         const result = getReportTransactionsFromDerivedValue(derivedValue, reportID);
@@ -28,9 +28,9 @@ describe('getReportTransactionsFromDerivedValue', () => {
 
     it('returns an empty list when the report ID is missing or the derived value has no entry for it', () => {
         // Given a derived value that only holds another report
-        const derivedValue = {
+        const derivedValue: ReportTransactionsAndViolationsDerivedValue = {
             [otherReportID]: {transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}3`]: otherTransaction}, violations: {}},
-        } as unknown as ReportTransactionsAndViolationsDerivedValue;
+        };
 
         // When the lookup uses an undefined report ID, an unknown report ID, or an undefined derived value
         // Then each returns an empty list, so callers never have to guard the result
