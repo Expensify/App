@@ -289,6 +289,33 @@ describe('TransactionReceiptModalContent', () => {
             expect(revokeObjectURLSpy.mock.calls).toEqual([[blobUrl1], [blobUrl2]]);
         });
 
+        it.each(['before', 'after'])('retries a failed download when the token changes %s the failure', async (timing) => {
+            // Given a receipt downloading with the original token
+            const download = Promise.withResolvers<string>();
+            jest.mocked(fetchImage).mockReturnValueOnce(download.promise).mockResolvedValueOnce(blobUrl1);
+            const {unmount} = render(receiptViewer(remoteSourceA));
+            await waitFor(() => expect(fetchImage).toHaveBeenCalledWith(remoteSourceA, 'token-1'));
+
+            // When the download fails and the session refreshes, in either order
+            const refresh = () => Onyx.merge(ONYXKEYS.SESSION, {encryptedAuthToken: 'token-2', creationDate: Date.now()});
+            const fail = () => download.reject(new Error('Offline'));
+            const [first, second] = timing === 'before' ? [refresh, fail] : [fail, refresh];
+            await first();
+            await waitForBatchedUpdatesWithAct();
+            expect(fetchImage).toHaveBeenCalledTimes(1);
+
+            await second();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then Crop can use the single retry and closing releases its URL
+            expect(fetchImage).toHaveBeenCalledTimes(2);
+            expect(fetchImage).toHaveBeenLastCalledWith(remoteSourceA, 'token-2');
+            fireEvent.press(screen.getByText('receipt.crop'));
+            expect(screen.UNSAFE_getByType(ReceiptCropView).props.imageUri).toBe(blobUrl1);
+            unmount();
+            expect(revokeObjectURLSpy.mock.calls).toEqual([[blobUrl1]]);
+        });
+
         it('discards a late download without replacing or revoking a local receipt', async () => {
             // Given the viewer is still waiting for the original image
             const download = Promise.withResolvers<string>();

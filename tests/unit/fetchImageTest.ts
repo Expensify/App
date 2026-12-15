@@ -3,9 +3,10 @@ import fetchImage from '@libs/fetchImage';
 import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 
+import createMock from '../utils/createMock';
 import {getGlobalFetchMock} from '../utils/TestHelper';
 
-const mockBlobUtilFetch = jest.fn<Promise<{path: () => string}>, [string, string, Record<string, string>]>(() => Promise.resolve({path: () => '/cache/temp_image.jpg'}));
+const mockBlobUtilFetch = jest.fn(() => Promise.resolve({path: () => '/cache/temp_image.jpg', info: () => ({status: 200}), flush: () => Promise.resolve()}));
 
 jest.mock('react-native-blob-util', () => ({
     __esModule: true,
@@ -38,6 +39,18 @@ describe('fetchImage', () => {
     describe('native', () => {
         beforeEach(() => {
             mockBlobUtilFetch.mockClear();
+        });
+
+        it('discards the cached error response instead of returning it as a receipt', async () => {
+            // Given an error body cached by the native downloader
+            const flush = jest.fn(() => Promise.resolve());
+            mockBlobUtilFetch.mockResolvedValueOnce({path: () => '/cache/error.jpg', info: () => ({status: CONST.HTTP_STATUS.UNAUTHORIZED}), flush});
+
+            // When the token is rejected, the caller can retry with a new one
+            await expect(fetchImage(RECEIPT_URL, ENCRYPTED_TOKEN)).rejects.toThrow('401');
+
+            // Then the error file is discarded
+            expect(flush).toHaveBeenCalledTimes(1);
         });
 
         it('sends the token header to an Expensify server', async () => {
@@ -77,6 +90,19 @@ describe('fetchImage', () => {
 
         beforeEach(() => {
             mockFetch.mockClear();
+        });
+
+        it('rejects an unauthorized response before creating a receipt blob', async () => {
+            // Given a failed HTTP response that still has a body
+            const webFetchImage = loadWebFetchImage();
+            const blob = jest.fn(() => Promise.resolve(new Blob()));
+            mockFetch.mockResolvedValueOnce(createMock<Response>({ok: false, status: CONST.HTTP_STATUS.UNAUTHORIZED, blob}));
+
+            // When the token is rejected, the caller can retry with a new one
+            await expect(webFetchImage(RECEIPT_URL, ENCRYPTED_TOKEN)).rejects.toThrow('401');
+
+            // Then the error body never becomes an editable image
+            expect(blob).not.toHaveBeenCalled();
         });
 
         it('sends the token header to an Expensify server', async () => {

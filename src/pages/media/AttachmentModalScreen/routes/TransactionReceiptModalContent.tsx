@@ -73,7 +73,7 @@ import type {RotationDegrees} from 'react-fast-pdf';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {getParentReportActionSelector, transactionThreadReportIDSelector} from '@selectors/ReportAction';
 import {Str} from 'expensify-common';
-import React, {useEffect, useEffectEvent, useState} from 'react';
+import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import useDownloadAttachment from './hooks/useDownloadAttachment';
@@ -307,39 +307,56 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     const hasUsableToken = !!session?.encryptedAuthToken && (isDelegateSession(session) || (!!session.creationDate && !isExpiredSession(session.creationDate)));
     const sourceToFetch = needsDownload && isImage && hasUsableToken ? source : undefined;
     const getAuthToken = useEffectEvent(() => session?.encryptedAuthToken);
+    const retryFailedDownload = useRef<(() => Promise<void>) | null>(null);
     const currentImage = fetchedImage?.source === sourceToFetch ? fetchedImage : undefined;
     const sourceUri = needsDownload ? currentImage?.uri : source;
 
     useEffect(() => {
-        const token = getAuthToken();
-        if (!sourceToFetch || !token) {
+        if (!sourceToFetch) {
             return;
         }
 
         let cancelled = false;
         let image: ReturnType<typeof createFetchedImage> | undefined;
-        fetchImage(sourceToFetch, token)
-            .then((uri) => {
-                image = createFetchedImage(sourceToFetch, uri);
+
+        async function download(uri: string, failedToken?: string) {
+            const token = getAuthToken();
+            if (!token || token === failedToken) {
+                return;
+            }
+
+            retryFailedDownload.current = null;
+            try {
+                const localUri = await fetchImage(uri, token);
+                image = createFetchedImage(uri, localUri);
                 if (cancelled) {
                     image.release();
                     return;
                 }
                 setFetchedImage(image);
-            })
-            .catch(() => {
+            } catch {
                 if (cancelled) {
                     return;
                 }
-                setFetchedImage(undefined);
-            });
+                // The token may have changed while this request was in flight.
+                retryFailedDownload.current = () => download(uri, token);
+                await retryFailedDownload.current();
+            }
+        }
+
+        download(sourceToFetch);
 
         return () => {
             cancelled = true;
+            retryFailedDownload.current = null;
             image?.release();
             setFetchedImage(undefined);
         };
     }, [sourceToFetch]);
+
+    useEffect(() => {
+        retryFailedDownload.current?.();
+    }, [session?.encryptedAuthToken]);
 
     const receiptPath = transaction?.receipt?.source;
 
