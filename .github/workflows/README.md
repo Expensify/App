@@ -82,9 +82,7 @@ If you add a file every test loads without importing it, add it to `.github/full
 1. Do **not** use `pull_request_target` trigger unless an external fork needs access to secrets, or a _write_ `GITHUB_TOKEN`.
 1. Do **not ever** write a `pull_request_target` trigger with an explicit PR checkout, e.g. using `useblacksmith/checkout@c9796daa2a4bdebdab5bd16be2c09a70cd4e1121`. This is [discussed further here](https://securitylab.github.com/research/github-actions-preventing-pwn-requests)
 1. **Do use** the `pull_request` trigger as it does not send internal secrets and only grants a _read_ `GITHUB_TOKEN`.
-1. If an untrusted (i.e: not maintained by GitHub) external action needs access to any secret (`GITHUB_TOKEN` or internal secret), use the commit hash of the workflow to prevent a modification of underlying source code at that version. For example:
-    1. **Bad:** `hmarr/auto-approve-action@v2.0.0` Relies on the tag
-    1. **Good:** `hmarr/auto-approve-action@7782c7e2bdf62b4d79bdcded8332808fd2f179cd` Explicit Git hash
+1. `.github/workflows/actions.lock` pins every action our workflows use to a commit, including the actions inside composite actions, so a `uses:` line can name a tag like `actions/github-script@v8.0.0` and the code behind it still can't change. When you add or change a `uses:` line, run `gh actions-lock` and commit the updated lockfile. You can install it with `gh extension install github/gh-actions-lock`.
 1. When creating secrets, use tightly scoped secrets that only allow access to that specific action's requirement
 1. Review all modifications to our workflows with extra scrutiny, it is important to get it correct the first time.
 1. Test workflow changes in your own public fork, for example: https://github.com/Andrew-Test-Org/Public-Test-Repo
@@ -164,13 +162,12 @@ The compiled `index.js` files are real [ECMAScript modules](https://nodejs.org/a
 
 ### Important tips about creating GitHub Actions
 
-- When calling your GitHub Action from one of our workflows, you must:
-    - First call `useblacksmith/checkout@c9796daa2a4bdebdab5bd16be2c09a70cd4e1121` (`# v1`).
-    - Use the relative path of the action in GitHub from the root of this repo, like so:
-      ```yaml
-      - name: Generate Version
-        uses: ./.github/actions/javascript/bumpVersion
-      ```
+- When calling your GitHub Action from one of our workflows, use `$/` followed by the action's path from the root of this repo, like so:
+  ```yaml
+  - name: Generate Version
+    uses: $/.github/actions/javascript/bumpVersion
+  ```
+  A `$/` action always runs from the workflow's own commit, so you don't need to check out the repo first, and `actions.lock` covers the actions it uses.
 
 - You can't use any dynamic values or environment variables in a `uses` statement
 - In general, it is a best practice to minimize any side-effects of each action. Using atomic ("dumb") actions that have a clear and simple purpose will promote reuse and make it easier to understand the workflows that use them.
