@@ -796,6 +796,7 @@ function createExpenseByType({
     policyTags,
     rules,
     accountIDToName,
+    policyDraft,
     optimisticTransactionDraft,
 }: {
     transactionType: string;
@@ -815,8 +816,11 @@ function createExpenseByType({
     policyTags: OnyxTypes.PolicyTagLists;
     rules: OnyxCollection<OnyxTypes.Rule>;
     accountIDToName?: Record<string, string>;
-    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, passed to the distance request plan. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108339 */
-    optimisticTransactionDraft?: OnyxEntry<OnyxTypes.Transaction>;
+
+    /** Draft of the target workspace, used when a distance expense creates an expense report for a workspace that isn't saved yet. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108337 */
+    policyDraft?: OnyxEntry<OnyxTypes.Policy>;
+    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, passed to the distance request plan */
+    optimisticTransactionDraft: OnyxEntry<OnyxTypes.Transaction>;
 }) {
     switch (transactionType) {
         case CONST.SEARCH.TRANSACTION_TYPE.DISTANCE: {
@@ -857,6 +861,7 @@ function createExpenseByType({
                 formatPhoneNumber,
                 participantsPolicyTags,
                 rules,
+                policyDraft,
                 existingTransactionDraft: optimisticTransactionDraft,
             };
             const distanceRequestPlan = planDistanceRequest(distanceParams);
@@ -928,6 +933,9 @@ type DuplicateExpenseTransactionParams = {
     isVendorMatchingBetaEnabled: boolean | undefined;
     personalDetailsByLogins: PersonalDetailsByLogin;
     accountIDToName?: Record<string, string>;
+
+    /** Draft of the target workspace, used when the duplicate creates an expense report for a workspace that isn't saved yet. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108337 */
+    policyDraft?: OnyxEntry<OnyxTypes.Policy>;
 };
 
 function duplicateExpenseTransaction({
@@ -966,6 +974,7 @@ function duplicateExpenseTransaction({
     isVendorMatchingBetaEnabled,
     personalDetailsByLogins,
     accountIDToName,
+    policyDraft,
 }: DuplicateExpenseTransactionParams) {
     if (!transaction) {
         return;
@@ -1101,6 +1110,7 @@ function duplicateExpenseTransaction({
         policyTags: targetPolicyTags ?? {},
         rules,
         accountIDToName,
+        policyDraft,
         optimisticTransactionDraft,
     });
 }
@@ -1135,6 +1145,8 @@ type DuplicateReportParams = {
     isVendorMatchingBetaEnabled: boolean | undefined;
     personalDetailsByLogins: PersonalDetailsByLogin;
     accountIDToName?: Record<string, string>;
+    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, passed to the distance request plan of each distance copy */
+    optimisticTransactionDraft: OnyxEntry<OnyxTypes.Transaction>;
 };
 
 /**
@@ -1237,6 +1249,7 @@ function duplicateReport({
     isVendorMatchingBetaEnabled,
     personalDetailsByLogins,
     accountIDToName,
+    optimisticTransactionDraft,
 }: DuplicateReportParams) {
     if (!targetPolicy || !parentChatReport) {
         return;
@@ -1390,6 +1403,7 @@ function duplicateReport({
             policyTags: targetPolicyTags ?? {},
             rules,
             accountIDToName,
+            optimisticTransactionDraft,
         });
 
         if (result?.iouReport) {
@@ -1636,6 +1650,9 @@ type BulkDuplicateReportsParams = {
     rules: OnyxCollection<OnyxTypes.Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
     personalDetailsByLogins: PersonalDetailsByLogin;
+
+    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, passed to the distance request plan of each distance copy */
+    optimisticTransactionDraft: OnyxEntry<OnyxTypes.Transaction>;
 };
 
 async function bulkDuplicateReports({
@@ -1668,6 +1685,7 @@ async function bulkDuplicateReports({
     rules,
     isVendorMatchingBetaEnabled,
     personalDetailsByLogins,
+    optimisticTransactionDraft,
 }: BulkDuplicateReportsParams) {
     const transactionsByReportID = new Map<string, OnyxTypes.Transaction[]>();
 
@@ -1770,6 +1788,7 @@ async function bulkDuplicateReports({
             conciergeChat,
             rules,
             accountIDToName,
+            optimisticTransactionDraft,
         });
 
         hasDuplicatedReport = true;
