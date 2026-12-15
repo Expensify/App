@@ -413,6 +413,7 @@ function useYourSpendData(): UseYourSpendDataReturn {
 
     const [applicability] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: getYourSpendApplicability});
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
+    const [cardSettingsByFund] = useOnyx(ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS);
     const [spendDataSignature] = useOnyx(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE);
 
     const {isApprovalApplicable, isPaymentApplicable, paidGroupPolicyIDs} = applicability ?? EMPTY_APPLICABILITY;
@@ -498,7 +499,8 @@ function useYourSpendData(): UseYourSpendDataReturn {
             currency: totals.currency,
             spentFraction,
             remainingLimit,
-            limitCurrency: getCardOrFeedCurrency(card),
+            // A UK/EU card may carry no currency of its own, so its program settings decide the limit's currency, as on the card's Wallet page.
+            limitCurrency: getCardOrFeedCurrency(card, cardSettingsByFund?.[`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${card.fundID}`]),
             kind,
             bank: card.bank,
             fundID: card.fundID,

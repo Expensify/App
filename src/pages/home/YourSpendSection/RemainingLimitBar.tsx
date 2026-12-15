@@ -38,7 +38,10 @@ function RemainingLimitBar({spentFraction, tooltipText, ref}: RemainingLimitBarP
                 testID="remaining-limit-bar"
                 style={styles.homeSpendLimitBarTrack}
             >
-                <View style={[styles.h100, StyleUtils.getWidthStyle(`${clamped * 100}%`), StyleUtils.getBackgroundColorStyle(fillColor)]} />
+                <View
+                    testID="remaining-limit-bar-fill"
+                    style={[styles.h100, StyleUtils.getWidthStyle(`${clamped * 100}%`), StyleUtils.getBackgroundColorStyle(fillColor)]}
+                />
             </View>
         </Tooltip>
     );
