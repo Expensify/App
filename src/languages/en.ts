@@ -1273,6 +1273,7 @@ const translations = {
             },
             verifyWiseBankAccount: {
                 title: 'Verify bank account',
+                directDebitTitle: 'Authorize direct debit',
                 subtitle: ({bankAccountLastFour}: {bankAccountLastFour: string}) => `Bank account ending ${bankAccountLastFour}`,
             },
             upgradeNetSuiteConnection: {
@@ -3353,6 +3354,7 @@ const translations = {
     walletPage: {
         balance: 'Balance',
         wiseMoreInfoNeeded: 'More information needed to enable global reimbursements',
+        wiseDirectDebitRequired: 'Authorize direct debit to enable global reimbursements',
         paymentMethodsTitle: 'Payment methods',
         setDefaultConfirmation: 'Make default payment method',
         setDefaultSuccess: 'Default payment method set!',
@@ -3640,6 +3642,12 @@ const translations = {
                 headerTitle: 'More info needed',
                 title: 'Verify additional info',
                 subtitle: 'Our payments partner needs more info directly. This should only take a couple of minutes.',
+            },
+            directDebitRequired: {
+                headerTitle: 'Authorize direct debit',
+                title: 'Authorize direct debit',
+                subtitle: 'Our payments partner needs your permission to debit this bank account when you pay global reimbursements. This should only take a minute.',
+                authorizationFailed: "We couldn't confirm that authorization for this bank account. Please try again.",
             },
             inReview: {
                 title: 'In review',
@@ -4551,6 +4559,11 @@ const translations = {
         accounting: {
             title: 'Do you use any accounting software?',
             otherAccountingSoftware: 'Name of software',
+            soon: 'Soon',
+            waitlistNotice: 'Continuing joins the waitlist. Concierge will message you when this integration is ready.',
+            unsupportedTitle: (software: string) => `We don’t support “${software}” yet`,
+            unsupportedSubtitle: 'Use the button below and we’ll look into supporting it in the future',
+            confirmSoftware: (software: string) => `Yes, “${software}” is what I use`,
         },
         interestedFeatures: {
             title: 'Select the features you want',
@@ -5825,8 +5838,14 @@ const translations = {
             deadline: {
                 softApproval: (time: string) => `Auto-approves in ${time}. Free cancellation until then.`,
                 hardApproval: (time: string) => `Auto-cancels in ${time} if not approved.`,
+                passed: 'The approval deadline has passed.',
             },
             genericError: "Couldn't update this booking. Please try again.",
+            noLongerNeedsApproval: 'This booking no longer needs your approval.',
+            approveAll: 'Approve all',
+            rejectBookingTitle: 'Reject booking',
+            rejectBookingDescription: "Let them know why this booking won't fly.",
+            rejectReasonOptional: 'Rejection reason (optional)',
         },
         termsAndConditions: {
             header: 'Before we continue...',
@@ -5905,6 +5924,11 @@ const translations = {
             other: `${count} bookings`,
         }),
         tripSummary: 'Trip summary',
+        flightBooking: {
+            roundTrip: 'Round trip',
+            oneWay: 'One way',
+            multiCity: 'Multi-city',
+        },
         departs: 'Departs',
         errorMessage: 'Something went wrong. Please try again later.',
         phoneError: (phoneErrorMethodsRoute: string) => `<rbr>Please <a href="${phoneErrorMethodsRoute}">add a work email as your primary login</a> to book travel.</rbr>`,
@@ -12241,6 +12265,7 @@ const translations = {
             unsupportedGrouping: "This search doesn't support grouping or chart views. Remove the grouping and use table view.",
             invalidReportID: 'Enter a valid report ID. To find unreported expenses, use status:unreported.',
             unsupportedFilter: `The "is:" filter isn't supported for this search. To find unreported expenses, use status:unreported.`,
+            unsupportedFilterForType: "One or more filters aren't supported for this search.",
             emptyResults: {
                 title: 'Nothing to show',
                 subtitle: `Try adjusting your search criteria or creating something with the + button.`,
@@ -12331,6 +12356,11 @@ const translations = {
         deleteSavedSearchConfirm: 'Are you sure you want to delete this search?',
         searchName: 'Search name',
         savedSearchesMenuItemTitle: 'Saved',
+        savedSearchesEmptyState: {
+            title: 'No saved views',
+            subtitle: 'Filter your expenses or reports, then save the view to find it here.',
+            goToExpenses: 'Go to expenses',
+        },
         mySavedSearch: 'My expenses',
         urlCopied: 'URL copied',
         spendOverTime: 'Spend over time',

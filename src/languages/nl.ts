@@ -1132,7 +1132,11 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             emailDeliveryFailure: {title: 'We kunnen je geen e-mailmeldingen sturen', subtitle: 'Account'},
             upgradeNetSuiteConnection: {title: 'Upgrade je NetSuite-verbinding'},
-            verifyWiseBankAccount: {title: 'Bankrekening verifiëren', subtitle: ({bankAccountLastFour}: {bankAccountLastFour: string}) => `Bankrekening eindigend op ${bankAccountLastFour}`},
+            verifyWiseBankAccount: {
+                title: 'Bankrekening verifiëren',
+                subtitle: ({bankAccountLastFour}: {bankAccountLastFour: string}) => `Bankrekening eindigend op ${bankAccountLastFour}`,
+                directDebitTitle: 'Automatische incasso autoriseren',
+            },
         },
         forYouSection: {
             submit: ({count}: {count: number}) => ({
@@ -3569,6 +3573,12 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'Account goedgekeurd', heading: 'Goedgekeurd om wereldwijd te betalen', description: 'Betaal leden, waar ze ook zijn.'},
             rejected: {title: 'Bankrekening afgewezen', heading: 'Onze partner heeft je bankrekening afgewezen', description: 'Chat met Concierge voor meer informatie.'},
+            directDebitRequired: {
+                headerTitle: 'Automatische incasso autoriseren',
+                title: 'Automatische incasso autoriseren',
+                subtitle: 'Onze betalingspartner heeft je toestemming nodig om deze bankrekening te debiteren wanneer je wereldwijde terugbetalingen doet. Dit kost maar een minuut.',
+                authorizationFailed: 'We konden de machtiging voor deze bankrekening niet bevestigen. Probeer het opnieuw.',
+            },
         },
         wiseSetupRow: {
             inProgress: {message: 'Instellen van wereldwijde terugbetalingen bezig.'},
@@ -3589,6 +3599,7 @@ const translations: TranslationDeepObject<typeof en> = {
         wiseGlobalReimbursementsBanner: {title: 'Betaal mensen wereldwijd', subtitle: 'Schakel wereldwijde terugbetalingen in op je USD-rekening.'},
         wiseMoreInfoNeeded: 'Meer informatie nodig om wereldwijde terugbetalingen in te schakelen',
         globalReimbursementsEnabled: 'Wereldwijde terugbetalingen ingeschakeld',
+        wiseDirectDebitRequired: 'Automatische incasso autoriseren om wereldwijde terugbetalingen in te schakelen',
     },
     addCardToDigitalWallet: {
         title: ({walletName}: {walletName: string}) => `Kaart toevoegen aan ${walletName}`,
@@ -4319,6 +4330,11 @@ ${amount} voor ${merchant} - ${date}`,
         accounting: {
             title: 'Gebruikt u een boekhoudprogramma?',
             otherAccountingSoftware: 'Naam van de software',
+            soon: 'Binnenkort',
+            waitlistNotice: 'Als je doorgaat, kom je op de wachtlijst. Concierge stuurt je een bericht zodra deze integratie klaar is.',
+            unsupportedTitle: (software: string) => `We ondersteunen „${software}” nog niet`,
+            unsupportedSubtitle: 'Gebruik de knop hieronder en we bekijken of we het in de toekomst kunnen ondersteunen',
+            confirmSoftware: (software: string) => `Ja, ik gebruik „${software}”`,
         },
         interestedFeatures: {
             title: 'Selecteer de functies die je wilt',
@@ -5720,13 +5736,24 @@ ${amount} voor ${merchant} - ${date}`,
             deadline: {
                 softApproval: (time: string) => `Wordt automatisch goedgekeurd over ${time}. Gratis annuleren tot die tijd.`,
                 hardApproval: (time: string) => `Wordt automatisch geannuleerd over ${time} als deze niet is goedgekeurd.`,
+                passed: 'De goedkeuringsdeadline is verstreken.',
             },
             genericError: 'Deze boeking kon niet worden bijgewerkt. Probeer het opnieuw.',
+            noLongerNeedsApproval: 'Deze boeking heeft jouw goedkeuring niet meer nodig.',
+            approveAll: 'Alles goedkeuren',
+            rejectBookingTitle: 'Boeking afwijzen',
+            rejectBookingDescription: 'Laat weten waarom deze boeking niet gaat vliegen.',
+            rejectReasonOptional: 'Reden van afwijzing (optioneel)',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: '1 boeking',
             other: `${count} boekingen`,
         }),
+        flightBooking: {
+            roundTrip: 'Retourvlucht',
+            oneWay: 'Enkele reis',
+            multiCity: 'Multi-stad',
+        },
     },
     workspace: {
         common: {
@@ -11729,6 +11756,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             unsupportedGrouping: 'Deze zoekopdracht ondersteunt geen groepering of grafiekweergave. Verwijder de groepering en gebruik de tabelweergave.',
             invalidReportID: 'Voer een geldige rapport-ID in. Gebruik status:unreported om niet-gerapporteerde uitgaven te zoeken.',
             unsupportedFilter: 'Het filter "is:" wordt niet ondersteund voor deze zoekopdracht. Gebruik status:unreported om niet-gerapporteerde uitgaven te zoeken.',
+            unsupportedFilterForType: 'Een of meer filters worden niet ondersteund voor deze zoekopdracht.',
             emptyResults: {
                 title: 'Niets om weer te geven',
                 subtitle: `Probeer je zoekcriteria aan te passen of iets te maken met de knop +.`,
@@ -11802,6 +11830,11 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         deleteSavedSearchConfirm: 'Weet je zeker dat je deze zoekopdracht wilt verwijderen?',
         searchName: 'Zoeknaam',
         savedSearchesMenuItemTitle: 'Opgeslagen',
+        savedSearchesEmptyState: {
+            title: 'Geen opgeslagen weergaven',
+            subtitle: 'Filter je uitgaven of rapporten en sla daarna de weergave op om die hier terug te vinden.',
+            goToExpenses: 'Ga naar uitgaven',
+        },
         mySavedSearch: 'Mijn uitgaven',
         urlCopied: 'URL gekopieerd',
         groupedExpenses: 'gegroepeerde uitgaven',
