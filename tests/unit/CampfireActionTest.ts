@@ -36,10 +36,10 @@ beforeEach(() => {
 });
 
 describe('Campfire settlement stream updates', () => {
-    const streamKey = CONST.CAMPFIRE_SETTLEMENT_STREAM.GBP;
+    const streamKey = CONST.ACCOUNTING_SETTLEMENT_STREAM.GBP;
 
     function expectStreamUpdates(settingName: string, newValue: unknown, oldValue: unknown) {
-        const feedbackKey = `${CONST.CAMPFIRE_CONFIG.SETTLEMENT_STREAM_PREFIX}${streamKey}_${settingName}`;
+        const feedbackKey = `${CONST.ACCOUNTING_SETTLEMENT_STREAM_PREFIX}${streamKey}_${settingName}`;
         const {optimisticData, successData, failureData} = getOnyxData();
 
         expect(optimisticData).toEqual([
@@ -88,7 +88,7 @@ describe('Campfire settlement stream updates', () => {
         // Then the request names the stream, and only that stream's switch is updated, marked pending, and restored on failure,
         // because the backend rejects the change when the stream's accounts aren't valid
         expect(mockWrite).toHaveBeenCalledWith(WRITE_COMMANDS.UPDATE_CAMPFIRE_SETTLEMENT_STREAM_ENABLED, {policyID, settlementStream: streamKey, enabled: true}, expect.any(Object));
-        expectStreamUpdates(CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.ENABLED, true, false);
+        expectStreamUpdates(CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.ENABLED, true, false);
     });
 
     it('sets the bank account of a stream without touching the US settlement account', () => {
@@ -104,7 +104,7 @@ describe('Campfire settlement stream updates', () => {
             {policyID, settlementStream: streamKey, settlementsBankAccountID: 'newBank'},
             expect.any(Object),
         );
-        expectStreamUpdates(CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID, 'newBank', 'oldBank');
+        expectStreamUpdates(CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID, 'newBank', 'oldBank');
     });
 
     it('sets the card account of a stream and clears it again on failure when there was none', () => {
@@ -119,6 +119,6 @@ describe('Campfire settlement stream updates', () => {
             {policyID, settlementStream: streamKey, settlementsCardAccountID: 'newCard'},
             expect.any(Object),
         );
-        expectStreamUpdates(CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, 'newCard', null);
+        expectStreamUpdates(CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, 'newCard', null);
     });
 });

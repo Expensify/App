@@ -25,26 +25,18 @@ import type {
     UpdateCampfireTravelBillingSettlementsAccountParams,
 } from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
-import {getCampfireSettlementStreamFeedbackKey} from '@libs/CampfireUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {
-    CampfireAccount,
-    CampfireAutoSync,
-    CampfireCoding,
-    CampfireConnectionsConfig,
-    CampfireExport,
-    CampfireSettlementStream,
-    CampfireSettlementStreamKey,
-    CampfireSync,
-} from '@src/types/onyx/Policy';
+import type {CampfireAccount, CampfireAutoSync, CampfireCoding, CampfireConnectionsConfig, CampfireExport, CampfireSync, SettlementStreamKey} from '@src/types/onyx/Policy';
 
 import type {OnyxUpdate} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import Onyx from 'react-native-onyx';
+
+import prepareSettlementStreamOnyxData from './prepareSettlementStreamOnyxData';
 
 function connectToCampfire(policyID: string, apiKey: string) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS>> = [
@@ -606,92 +598,6 @@ function prepareCampfireCardProgramAccountOnyxData(
     return {optimisticData, successData, failureData};
 }
 
-function prepareCampfireSettlementStreamOnyxData<TSettingName extends keyof CampfireSettlementStream>(
-    policyID: string,
-    streamKey: CampfireSettlementStreamKey,
-    settingName: TSettingName,
-    settingValue: CampfireSettlementStream[TSettingName],
-    oldSettingValue?: CampfireSettlementStream[TSettingName] | null,
-) {
-    const feedbackKey = getCampfireSettlementStreamFeedbackKey(streamKey, settingName);
-
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
-            value: {
-                connections: {
-                    campfire: {
-                        config: {
-                            sync: {
-                                settlementStreams: {
-                                    [streamKey]: {
-                                        [settingName]: settingValue,
-                                    },
-                                },
-                            },
-                            pendingFields: {
-                                [feedbackKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                            },
-                            errorFields: {
-                                [feedbackKey]: null,
-                            },
-                        },
-                    },
-                },
-            },
-        },
-    ];
-
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
-            value: {
-                connections: {
-                    campfire: {
-                        config: {
-                            pendingFields: {
-                                [feedbackKey]: null,
-                            },
-                        },
-                    },
-                },
-            },
-        },
-    ];
-
-    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
-            value: {
-                connections: {
-                    campfire: {
-                        config: {
-                            sync: {
-                                settlementStreams: {
-                                    [streamKey]: {
-                                        [settingName]: oldSettingValue ?? null,
-                                    },
-                                },
-                            },
-                            pendingFields: {
-                                [feedbackKey]: null,
-                            },
-                            errorFields: {
-                                [feedbackKey]: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
-                            },
-                        },
-                    },
-                },
-            },
-        },
-    ];
-
-    return {optimisticData, successData, failureData};
-}
-
 function updateCampfireSubsidiary(policyID: string, subsidiaryID: CampfireConnectionsConfig['subsidiaryID'], oldSubsidiaryID?: CampfireConnectionsConfig['subsidiaryID']) {
     const onyxData = prepareCampfireOnyxData(policyID, CONST.CAMPFIRE_CONFIG.SUBSIDIARY_ID, subsidiaryID, oldSubsidiaryID ?? null);
     const params: UpdateCampfireSubsidiaryParams = {
@@ -828,8 +734,15 @@ function updateCampfireSettlementsAccount(
     write(WRITE_COMMANDS.UPDATE_CAMPFIRE_SETTLEMENTS_ACCOUNT, parameters, onyxData);
 }
 
-function updateCampfireSettlementStreamEnabled(policyID: string, streamKey: CampfireSettlementStreamKey, enabled: boolean, oldEnabled?: boolean) {
-    const onyxData = prepareCampfireSettlementStreamOnyxData(policyID, streamKey, CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.ENABLED, enabled, oldEnabled ?? false);
+function updateCampfireSettlementStreamEnabled(policyID: string, streamKey: SettlementStreamKey, enabled: boolean, oldEnabled?: boolean) {
+    const onyxData = prepareSettlementStreamOnyxData(
+        CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE,
+        policyID,
+        streamKey,
+        CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.ENABLED,
+        enabled,
+        oldEnabled ?? false,
+    );
     const parameters: UpdateCampfireSettlementStreamEnabledParams = {
         policyID,
         settlementStream: streamKey,
@@ -838,8 +751,15 @@ function updateCampfireSettlementStreamEnabled(policyID: string, streamKey: Camp
     write(WRITE_COMMANDS.UPDATE_CAMPFIRE_SETTLEMENT_STREAM_ENABLED, parameters, onyxData);
 }
 
-function updateCampfireSettlementStreamBankAccount(policyID: string, streamKey: CampfireSettlementStreamKey, bankAccountID: CampfireAccount['id'], oldBankAccountID?: CampfireAccount['id']) {
-    const onyxData = prepareCampfireSettlementStreamOnyxData(policyID, streamKey, CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID, bankAccountID, oldBankAccountID ?? null);
+function updateCampfireSettlementStreamBankAccount(policyID: string, streamKey: SettlementStreamKey, bankAccountID: CampfireAccount['id'], oldBankAccountID?: CampfireAccount['id']) {
+    const onyxData = prepareSettlementStreamOnyxData(
+        CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE,
+        policyID,
+        streamKey,
+        CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID,
+        bankAccountID,
+        oldBankAccountID ?? null,
+    );
     const parameters: UpdateCampfireSettlementStreamBankAccountParams = {
         policyID,
         settlementStream: streamKey,
@@ -848,8 +768,15 @@ function updateCampfireSettlementStreamBankAccount(policyID: string, streamKey: 
     write(WRITE_COMMANDS.UPDATE_CAMPFIRE_SETTLEMENT_STREAM_BANK_ACCOUNT, parameters, onyxData);
 }
 
-function updateCampfireSettlementStreamCardAccount(policyID: string, streamKey: CampfireSettlementStreamKey, cardAccountID: CampfireAccount['id'], oldCardAccountID?: CampfireAccount['id']) {
-    const onyxData = prepareCampfireSettlementStreamOnyxData(policyID, streamKey, CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, cardAccountID, oldCardAccountID ?? null);
+function updateCampfireSettlementStreamCardAccount(policyID: string, streamKey: SettlementStreamKey, cardAccountID: CampfireAccount['id'], oldCardAccountID?: CampfireAccount['id']) {
+    const onyxData = prepareSettlementStreamOnyxData(
+        CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE,
+        policyID,
+        streamKey,
+        CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID,
+        cardAccountID,
+        oldCardAccountID ?? null,
+    );
     const parameters: UpdateCampfireSettlementStreamCardAccountParams = {
         policyID,
         settlementStream: streamKey,

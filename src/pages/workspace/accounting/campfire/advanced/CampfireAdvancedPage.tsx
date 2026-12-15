@@ -25,6 +25,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import {areSettingsInErrorFields, settingsPendingAction} from '@libs/PolicyUtils';
 import {getIsTravelBillingEnabled, getTravelBillingCardSettingsKey} from '@libs/TravelBillingUtils';
 
+import SettlementStreamSection from '@pages/workspace/accounting/common/SettlementStreamSection';
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOptionRow';
@@ -39,8 +40,6 @@ import {authTokenTypeSelector} from '@selectors/Session';
 import {CONST as COMMON_CONST} from 'expensify-common';
 import React from 'react';
 import {View} from 'react-native';
-
-import CampfireSettlementStreamSection from './CampfireSettlementStreamSection';
 
 function CampfireAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const {translate} = useLocalize();
@@ -193,11 +192,13 @@ function CampfireAdvancedPage({policy}: WithPolicyConnectionsProps) {
             )}
             {!!policyID && (
                 <>
-                    <CampfireSettlementStreamSection
+                    <SettlementStreamSection
+                        connectionName={CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE}
                         policyID={policyID}
                         currency={CONST.CURRENCY.GBP}
                     />
-                    <CampfireSettlementStreamSection
+                    <SettlementStreamSection
+                        connectionName={CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE}
                         policyID={policyID}
                         currency={CONST.CURRENCY.EUR}
                     />

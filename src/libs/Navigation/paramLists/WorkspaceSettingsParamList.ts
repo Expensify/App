@@ -7,11 +7,9 @@ import type SCREENS from '@src/SCREENS';
 import type {CardFeedWithDomainID, CompanyCardFeedWithDomainID} from '@src/types/onyx';
 import type {
     BusinessCentralBankAccountSettingName,
-    CampfireSettlementStreamAccountSetting,
-    CampfireSettlementStreamCurrency,
     ConnectionName,
-    DualEntrySettlementStreamAccountSetting,
-    DualEntrySettlementStreamCurrency,
+    SettlementStreamAccountSetting,
+    SettlementStreamCurrency,
     PolicyReportFieldType,
     SageIntacctMappingName,
 } from '@src/types/onyx/Policy';
@@ -1254,8 +1252,8 @@ type WorkspaceSettingsParamList = {
     };
     [SCREENS.WORKSPACE.ACCOUNTING.DUALENTRY_SETTLEMENT_STREAM_ACCOUNT]: {
         policyID: string;
-        currency: DualEntrySettlementStreamCurrency;
-        setting: DualEntrySettlementStreamAccountSetting;
+        currency: SettlementStreamCurrency;
+        setting: SettlementStreamAccountSetting;
     };
     [SCREENS.WORKSPACE.ACCOUNTING.DUALENTRY_TRAVEL_BILLING_SETTLEMENT_ACCOUNT]: {
         policyID: string;
@@ -1324,8 +1322,8 @@ type WorkspaceSettingsParamList = {
     };
     [SCREENS.WORKSPACE.ACCOUNTING.CAMPFIRE_SETTLEMENT_STREAM_ACCOUNT]: {
         policyID: string;
-        currency: CampfireSettlementStreamCurrency;
-        setting: CampfireSettlementStreamAccountSetting;
+        currency: SettlementStreamCurrency;
+        setting: SettlementStreamAccountSetting;
     };
     [SCREENS.WORKSPACE.ACCOUNTING.CAMPFIRE_TRAVEL_BILLING_SETTLEMENT_ACCOUNT]: {
         policyID: string;

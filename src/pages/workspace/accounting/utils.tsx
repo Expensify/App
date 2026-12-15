@@ -16,9 +16,9 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import Text from '@components/Text';
 import TextLink from '@components/TextLink';
 
+import {getSettlementStreamFeedbackKey, getSettlementStreamKey} from '@libs/AccountingSettlementStreamUtils';
 import {getAccountingIntegrationDisplayName, getQuickbooksOnlineIntegrationName, isIntuitEnterpriseSuiteConnection} from '@libs/AccountingUtils';
 import {isAuthenticationError} from '@libs/actions/connections';
-import {getCampfireSettlementStreamFeedbackKey, getCampfireSettlementStreamKey} from '@libs/CampfireUtils';
 import {getCardsCustomExportPendingAction, areCardsCustomExportInErrorFields} from '@libs/CardFeedUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import {canUseTaxNetSuite} from '@libs/NetSuiteUtils';
@@ -692,12 +692,12 @@ function getAccountingIntegrationData(
                     CONST.CAMPFIRE_CONFIG.BILL_PAYMENT_ACCOUNT_ID,
                     CONST.CAMPFIRE_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS,
                     CONST.CAMPFIRE_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID,
-                    getCampfireSettlementStreamFeedbackKey(getCampfireSettlementStreamKey(CONST.CURRENCY.GBP), CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.ENABLED),
-                    getCampfireSettlementStreamFeedbackKey(getCampfireSettlementStreamKey(CONST.CURRENCY.GBP), CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID),
-                    getCampfireSettlementStreamFeedbackKey(getCampfireSettlementStreamKey(CONST.CURRENCY.GBP), CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID),
-                    getCampfireSettlementStreamFeedbackKey(getCampfireSettlementStreamKey(CONST.CURRENCY.EUR), CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.ENABLED),
-                    getCampfireSettlementStreamFeedbackKey(getCampfireSettlementStreamKey(CONST.CURRENCY.EUR), CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID),
-                    getCampfireSettlementStreamFeedbackKey(getCampfireSettlementStreamKey(CONST.CURRENCY.EUR), CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID),
+                    getSettlementStreamFeedbackKey(getSettlementStreamKey(CONST.CURRENCY.GBP), CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.ENABLED),
+                    getSettlementStreamFeedbackKey(getSettlementStreamKey(CONST.CURRENCY.GBP), CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID),
+                    getSettlementStreamFeedbackKey(getSettlementStreamKey(CONST.CURRENCY.GBP), CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID),
+                    getSettlementStreamFeedbackKey(getSettlementStreamKey(CONST.CURRENCY.EUR), CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.ENABLED),
+                    getSettlementStreamFeedbackKey(getSettlementStreamKey(CONST.CURRENCY.EUR), CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID),
+                    getSettlementStreamFeedbackKey(getSettlementStreamKey(CONST.CURRENCY.EUR), CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID),
                     CONST.CAMPFIRE_CONFIG.SYNC_TRAVEL_BILLING_SETTLEMENTS,
                     CONST.CAMPFIRE_CONFIG.TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID,
                     CONST.CAMPFIRE_CONFIG.TRAVEL_BILLING_PAYABLE_ACCOUNT_ID,

@@ -19,11 +19,9 @@ import type {ExpenseRuleFormFieldID} from './types/form/ExpenseRuleForm';
 import type {CardFeedWithDomainID, CompanyCardFeedWithDomainID} from './types/onyx';
 import type {
     BusinessCentralBankAccountSettingName,
-    CampfireSettlementStreamAccountSetting,
-    CampfireSettlementStreamCurrency,
     ConnectionName,
-    DualEntrySettlementStreamAccountSetting,
-    DualEntrySettlementStreamCurrency,
+    SettlementStreamAccountSetting,
+    SettlementStreamCurrency,
     PolicyReportFieldType,
     SageIntacctMappingName,
 } from './types/onyx/Policy';
@@ -5759,7 +5757,7 @@ const ROUTES = {
     },
     POLICY_ACCOUNTING_DUALENTRY_SETTLEMENT_STREAM_ACCOUNT: {
         route: 'workspaces/:policyID/accounting/dualentry/advanced/settlement-stream/:currency/:setting',
-        getRoute: (policyID: string, currency: DualEntrySettlementStreamCurrency, setting: DualEntrySettlementStreamAccountSetting) =>
+        getRoute: (policyID: string, currency: SettlementStreamCurrency, setting: SettlementStreamAccountSetting) =>
             `workspaces/${policyID}/accounting/dualentry/advanced/settlement-stream/${currency}/${setting}` as const,
     },
     POLICY_ACCOUNTING_DUALENTRY_TRAVEL_BILLING_SETTLEMENT_ACCOUNT: {
@@ -5840,7 +5838,7 @@ const ROUTES = {
     },
     POLICY_ACCOUNTING_CAMPFIRE_SETTLEMENT_STREAM_ACCOUNT: {
         route: 'workspaces/:policyID/accounting/campfire/advanced/settlement-stream/:currency/:setting',
-        getRoute: (policyID: string, currency: CampfireSettlementStreamCurrency, setting: CampfireSettlementStreamAccountSetting) =>
+        getRoute: (policyID: string, currency: SettlementStreamCurrency, setting: SettlementStreamAccountSetting) =>
             `workspaces/${policyID}/accounting/campfire/advanced/settlement-stream/${currency}/${setting}` as const,
     },
     POLICY_ACCOUNTING_CAMPFIRE_TRAVEL_BILLING_SETTLEMENT_ACCOUNT: {

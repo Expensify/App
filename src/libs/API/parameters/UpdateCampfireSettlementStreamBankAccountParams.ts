@@ -1,8 +1,8 @@
-import type {CampfireAccount, CampfireSettlementStreamKey} from '@src/types/onyx/Policy';
+import type {CampfireAccount, SettlementStreamKey} from '@src/types/onyx/Policy';
 
 type UpdateCampfireSettlementStreamBankAccountParams = {
     policyID: string;
-    settlementStream: CampfireSettlementStreamKey;
+    settlementStream: SettlementStreamKey;
     settlementsBankAccountID: CampfireAccount['id'];
 };
 

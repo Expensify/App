@@ -1,10 +1,10 @@
 import {
-    getDualEntrySettlementStreamAccountOptions,
-    hasDualEntryUSExpensifyCardProgram,
-    isDualEntrySettlementStreamAccountSetting,
-    isDualEntrySettlementStreamAvailable,
-    isDualEntrySettlementStreamCurrency,
-} from '@libs/DualEntryUtils';
+    getSettlementStreamAccountOptions,
+    hasUSExpensifyCardProgram,
+    isSettlementStreamAccountSetting,
+    isUKEUExpensifyCardSettlementStreamAvailable,
+    isSettlementStreamCurrency,
+} from '@libs/AccountingSettlementStreamUtils';
 
 import CONST from '@src/CONST';
 import type {ExpensifyCardSettings} from '@src/types/onyx';
@@ -43,22 +43,22 @@ function buildConfig(stream: {bankAccountID?: string; cardAccountID?: string} = 
             settlementsBankAccountID: '',
             syncTravelInvoicingSettlements: false,
             travelInvoicingSettlementsBankAccountID: '',
-            settlementStreams: {[CONST.DUALENTRY_SETTLEMENT_STREAM.GBP]: stream},
+            settlementStreams: {[CONST.ACCOUNTING_SETTLEMENT_STREAM.GBP]: stream},
         },
     };
 }
 
-function getOptionIDs(...args: Parameters<typeof getDualEntrySettlementStreamAccountOptions>) {
-    return getDualEntrySettlementStreamAccountOptions(...args).map((account) => account.id);
+function getOptionIDs(...args: Parameters<typeof getSettlementStreamAccountOptions>) {
+    return getSettlementStreamAccountOptions(...args).map((account) => account.id);
 }
 
 describe('DualEntryUtils', () => {
-    describe('getDualEntrySettlementStreamAccountOptions', () => {
+    describe('getSettlementStreamAccountOptions', () => {
         it('offers only active bank accounts in the stream currency as the settlement account', () => {
             // Given a USD company with bank accounts in several currencies, and accounts of other types
 
             // When the options for the GBP settlement bank account are built
-            const optionIDs = getOptionIDs(CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID, CONST.CURRENCY.GBP, buildConfig(), buildData(CONST.CURRENCY.USD));
+            const optionIDs = getOptionIDs(CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID, CONST.CURRENCY.GBP, buildConfig(), buildData(CONST.CURRENCY.USD));
 
             // Then only the active GBP bank accounts are offered, because the backend rejects any other account
             // and a settlement posted to it would be booked in the wrong currency
@@ -69,8 +69,8 @@ describe('DualEntryUtils', () => {
             // Given DualEntry reports no currency on credit card accounts, which are kept in the company currency
 
             // When the card account options are built for a GBP company and for a USD company
-            const gbpCompanyOptionIDs = getOptionIDs(CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, CONST.CURRENCY.GBP, buildConfig(), buildData(CONST.CURRENCY.GBP));
-            const usdCompanyOptionIDs = getOptionIDs(CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, CONST.CURRENCY.GBP, buildConfig(), buildData(CONST.CURRENCY.USD));
+            const gbpCompanyOptionIDs = getOptionIDs(CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, CONST.CURRENCY.GBP, buildConfig(), buildData(CONST.CURRENCY.GBP));
+            const usdCompanyOptionIDs = getOptionIDs(CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, CONST.CURRENCY.GBP, buildConfig(), buildData(CONST.CURRENCY.USD));
 
             // Then the credit card account is only offered in the GBP company, where it holds GBP.
             // A bank account that reports no currency is never offered, because its currency is unknown.
@@ -83,28 +83,28 @@ describe('DualEntryUtils', () => {
             const config = buildConfig({bankAccountID: 'gbpBank'});
 
             // When the card account options are built
-            const optionIDs = getOptionIDs(CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, CONST.CURRENCY.GBP, config, buildData(CONST.CURRENCY.USD));
+            const optionIDs = getOptionIDs(CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, CONST.CURRENCY.GBP, config, buildData(CONST.CURRENCY.USD));
 
             // Then gbpBank is not offered, because a settlement is a transfer between two different accounts
             expect(optionIDs).toEqual(['gbpBank2']);
         });
     });
 
-    describe('getDualEntrySettlementStreamAccountOptions with accounts in another letter case', () => {
+    describe('getSettlementStreamAccountOptions with accounts in another letter case', () => {
         it('matches account types and currencies the way the backend does', () => {
             // Given DualEntry returns an account type and a currency in a different letter case
             const data = buildData(CONST.CURRENCY.USD);
             data.accounts = [buildAccount('mixedCaseBank', 'Bank', 'gbp')];
 
             // When the options for the GBP settlement bank account are built
-            const optionIDs = getOptionIDs(CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID, CONST.CURRENCY.GBP, buildConfig(), data);
+            const optionIDs = getOptionIDs(CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID, CONST.CURRENCY.GBP, buildConfig(), data);
 
             // Then the account is offered, because the backend accepts it and hiding it would leave the admin unable to pick a valid account
             expect(optionIDs).toEqual(['mixedCaseBank']);
         });
     });
 
-    describe('hasDualEntryUSExpensifyCardProgram', () => {
+    describe('hasUSExpensifyCardProgram', () => {
         function buildCardSettings(settings: Partial<ExpensifyCardSettings>) {
             return {feed: createMock<ExpensifyCardSettings>(settings)};
         }
@@ -116,8 +116,8 @@ describe('DualEntryUtils', () => {
 
             // When checking whether a US Expensify Card program is set up
             // Then neither triggers the US settlement section, so UK/EU-only workspaces only see their own GBP/EUR section
-            expect(hasDualEntryUSExpensifyCardProgram(true, gbOnlyCardSettings)).toBe(false);
-            expect(hasDualEntryUSExpensifyCardProgram(true, travelOnlyCardSettings)).toBe(false);
+            expect(hasUSExpensifyCardProgram(true, gbOnlyCardSettings)).toBe(false);
+            expect(hasUSExpensifyCardProgram(true, travelOnlyCardSettings)).toBe(false);
         });
 
         it('returns true for US, CURRENT, and legacy root card programs when Expensify Cards are enabled', () => {
@@ -131,14 +131,14 @@ describe('DualEntryUtils', () => {
 
             // When checking US program availability while cards are enabled versus disabled
             // Then all three US layouts return true only while Expensify Cards are enabled
-            expect(hasDualEntryUSExpensifyCardProgram(true, usAndGbCardSettings)).toBe(true);
-            expect(hasDualEntryUSExpensifyCardProgram(true, currentCardSettings)).toBe(true);
-            expect(hasDualEntryUSExpensifyCardProgram(true, legacyRootCardSettings)).toBe(true);
-            expect(hasDualEntryUSExpensifyCardProgram(false, usAndGbCardSettings)).toBe(false);
+            expect(hasUSExpensifyCardProgram(true, usAndGbCardSettings)).toBe(true);
+            expect(hasUSExpensifyCardProgram(true, currentCardSettings)).toBe(true);
+            expect(hasUSExpensifyCardProgram(true, legacyRootCardSettings)).toBe(true);
+            expect(hasUSExpensifyCardProgram(false, usAndGbCardSettings)).toBe(false);
         });
     });
 
-    describe('isDualEntrySettlementStreamAvailable', () => {
+    describe('isUKEUExpensifyCardSettlementStreamAvailable', () => {
         function buildCardSettings(settings: Partial<ExpensifyCardSettings>) {
             return {feed: createMock<ExpensifyCardSettings>(settings)};
         }
@@ -149,8 +149,8 @@ describe('DualEntryUtils', () => {
 
             // When each stream is checked
             // Then only GBP is available, because the program never produces EUR settlements
-            expect(isDualEntrySettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.GBP)).toBe(true);
-            expect(isDualEntrySettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.EUR)).toBe(false);
+            expect(isUKEUExpensifyCardSettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.GBP)).toBe(true);
+            expect(isUKEUExpensifyCardSettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.EUR)).toBe(false);
         });
 
         it('offers both streams when an older UK/EU feed has no currency saved', () => {
@@ -159,8 +159,8 @@ describe('DualEntryUtils', () => {
 
             // When each stream is checked
             // Then both are available, otherwise these workspaces could never set up settlement sync
-            expect(isDualEntrySettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.GBP)).toBe(true);
-            expect(isDualEntrySettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.EUR)).toBe(true);
+            expect(isUKEUExpensifyCardSettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.GBP)).toBe(true);
+            expect(isUKEUExpensifyCardSettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.EUR)).toBe(true);
         });
 
         it('ignores a settlement account that belongs to the US program', () => {
@@ -169,7 +169,7 @@ describe('DualEntryUtils', () => {
 
             // When the GBP stream is checked
             // Then it is not available, because the UK/EU program has no settlement account and produces no settlements
-            expect(isDualEntrySettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.GBP)).toBe(false);
+            expect(isUKEUExpensifyCardSettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.GBP)).toBe(false);
         });
 
         it('offers a configured UK/EU stream even when an incomplete US program block is also present', () => {
@@ -181,7 +181,7 @@ describe('DualEntryUtils', () => {
 
             // When the GBP stream is checked
             // Then it is available, because the UK/EU block is checked independently of the US block
-            expect(isDualEntrySettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.GBP)).toBe(true);
+            expect(isUKEUExpensifyCardSettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.GBP)).toBe(true);
         });
 
         it('keeps a stream that is on available even when Expensify Cards are disabled or missing a UK/EU program', () => {
@@ -190,9 +190,9 @@ describe('DualEntryUtils', () => {
 
             // When the GBP stream is checked while on versus off
             // Then it stays available while on so the admin can turn it off, and is hidden while off
-            expect(isDualEntrySettlementStreamAvailable(false, {}, {enabled: true}, CONST.CURRENCY.GBP)).toBe(true);
-            expect(isDualEntrySettlementStreamAvailable(false, cardSettings, {enabled: false}, CONST.CURRENCY.GBP)).toBe(false);
-            expect(isDualEntrySettlementStreamAvailable(true, {}, {enabled: false}, CONST.CURRENCY.GBP)).toBe(false);
+            expect(isUKEUExpensifyCardSettlementStreamAvailable(false, {}, true, CONST.CURRENCY.GBP)).toBe(true);
+            expect(isUKEUExpensifyCardSettlementStreamAvailable(false, cardSettings, false, CONST.CURRENCY.GBP)).toBe(false);
+            expect(isUKEUExpensifyCardSettlementStreamAvailable(true, {}, false, CONST.CURRENCY.GBP)).toBe(false);
         });
     });
 
@@ -202,17 +202,17 @@ describe('DualEntryUtils', () => {
 
             // When they are checked
             // Then only GBP and EUR, and only the two account settings, are accepted, so an edited link shows the not found page
-            expect(isDualEntrySettlementStreamCurrency(CONST.CURRENCY.GBP)).toBe(true);
-            expect(isDualEntrySettlementStreamCurrency(CONST.CURRENCY.EUR)).toBe(true);
-            expect(isDualEntrySettlementStreamCurrency(CONST.CURRENCY.USD)).toBe(false);
-            expect(isDualEntrySettlementStreamCurrency(undefined)).toBe(false);
+            expect(isSettlementStreamCurrency(CONST.CURRENCY.GBP)).toBe(true);
+            expect(isSettlementStreamCurrency(CONST.CURRENCY.EUR)).toBe(true);
+            expect(isSettlementStreamCurrency(CONST.CURRENCY.USD)).toBe(false);
+            expect(isSettlementStreamCurrency(undefined)).toBe(false);
 
             // Names every object inherits must not pass as a currency
-            expect(isDualEntrySettlementStreamCurrency('toString')).toBe(false);
-            expect(isDualEntrySettlementStreamCurrency('constructor')).toBe(false);
-            expect(isDualEntrySettlementStreamAccountSetting(CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID)).toBe(true);
-            expect(isDualEntrySettlementStreamAccountSetting(CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID)).toBe(true);
-            expect(isDualEntrySettlementStreamAccountSetting(CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.ENABLED)).toBe(false);
+            expect(isSettlementStreamCurrency('toString')).toBe(false);
+            expect(isSettlementStreamCurrency('constructor')).toBe(false);
+            expect(isSettlementStreamAccountSetting(CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID)).toBe(true);
+            expect(isSettlementStreamAccountSetting(CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID)).toBe(true);
+            expect(isSettlementStreamAccountSetting(CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.ENABLED)).toBe(false);
         });
     });
 });

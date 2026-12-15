@@ -1,8 +1,8 @@
-import type {CampfireSettlementStreamKey} from '@src/types/onyx/Policy';
+import type {SettlementStreamKey} from '@src/types/onyx/Policy';
 
 type UpdateCampfireSettlementStreamEnabledParams = {
     policyID: string;
-    settlementStream: CampfireSettlementStreamKey;
+    settlementStream: SettlementStreamKey;
     enabled: boolean;
 };
 

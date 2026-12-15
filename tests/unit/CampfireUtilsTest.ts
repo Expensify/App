@@ -1,4 +1,4 @@
-import {getCampfireSettlementStreamAccountOptions, isCampfireSettlementStreamAccountSetting, isCampfireSettlementStreamCurrency} from '@libs/CampfireUtils';
+import {getSettlementStreamAccountOptions} from '@libs/AccountingSettlementStreamUtils';
 
 import CONST from '@src/CONST';
 import type {CampfireAccount, CampfireConnectionData, CampfireConnectionsConfig} from '@src/types/onyx/Policy';
@@ -34,22 +34,22 @@ function buildConfig(stream: {bankAccountID?: string; cardAccountID?: string} = 
             settlementsBankAccountID: '',
             syncTravelInvoicingSettlements: false,
             travelInvoicingSettlementsBankAccountID: '',
-            settlementStreams: {[CONST.CAMPFIRE_SETTLEMENT_STREAM.GBP]: stream},
+            settlementStreams: {[CONST.ACCOUNTING_SETTLEMENT_STREAM.GBP]: stream},
         },
     };
 }
 
-function getOptionIDs(...args: Parameters<typeof getCampfireSettlementStreamAccountOptions>) {
-    return getCampfireSettlementStreamAccountOptions(...args).map((account) => account.id);
+function getOptionIDs(...args: Parameters<typeof getSettlementStreamAccountOptions>) {
+    return getSettlementStreamAccountOptions(...args).map((account) => account.id);
 }
 
 describe('CampfireUtils', () => {
-    describe('getCampfireSettlementStreamAccountOptions', () => {
+    describe('getSettlementStreamAccountOptions', () => {
         it('offers only active bank accounts in the stream currency as the settlement account', () => {
             // Given a USD subsidiary with bank accounts in several currencies, and accounts of other subtypes
 
             // When the options for the GBP settlement bank account are built
-            const optionIDs = getOptionIDs(CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID, CONST.CURRENCY.GBP, buildConfig(), buildData(CONST.CURRENCY.USD));
+            const optionIDs = getOptionIDs(CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID, CONST.CURRENCY.GBP, buildConfig(), buildData(CONST.CURRENCY.USD));
 
             // Then only the active GBP bank accounts are offered, because the backend rejects any other account
             // and a settlement posted to it would be booked in the wrong currency
@@ -60,8 +60,8 @@ describe('CampfireUtils', () => {
             // Given Campfire credit card accounts without an explicit currency inherit the subsidiary's currency
 
             // When the card account options are built for a GBP subsidiary and for a USD subsidiary
-            const gbpSubsidiaryOptionIDs = getOptionIDs(CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, CONST.CURRENCY.GBP, buildConfig(), buildData(CONST.CURRENCY.GBP));
-            const usdSubsidiaryOptionIDs = getOptionIDs(CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, CONST.CURRENCY.GBP, buildConfig(), buildData(CONST.CURRENCY.USD));
+            const gbpSubsidiaryOptionIDs = getOptionIDs(CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, CONST.CURRENCY.GBP, buildConfig(), buildData(CONST.CURRENCY.GBP));
+            const usdSubsidiaryOptionIDs = getOptionIDs(CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, CONST.CURRENCY.GBP, buildConfig(), buildData(CONST.CURRENCY.USD));
 
             // Then the credit card account is only offered in the GBP subsidiary, where it holds GBP.
             // A bank account that reports no currency is never offered, because its currency is unknown.
@@ -74,14 +74,14 @@ describe('CampfireUtils', () => {
             const config = buildConfig({bankAccountID: 'gbpBank'});
 
             // When the card account options are built
-            const optionIDs = getOptionIDs(CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, CONST.CURRENCY.GBP, config, buildData(CONST.CURRENCY.USD));
+            const optionIDs = getOptionIDs(CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, CONST.CURRENCY.GBP, config, buildData(CONST.CURRENCY.USD));
 
             // Then gbpBank is not offered, because a settlement journal entry must post between two different accounts
             expect(optionIDs).toEqual(['gbpBank2']);
         });
     });
 
-    describe('getCampfireSettlementStreamAccountOptions with accounts in another letter case', () => {
+    describe('getSettlementStreamAccountOptions with accounts in another letter case', () => {
         it('matches account subtypes and currencies the way the backend does', () => {
             // Given Campfire returns an account subtype and a currency in a different letter case
             const data = buildData(CONST.CURRENCY.USD);
@@ -89,30 +89,10 @@ describe('CampfireUtils', () => {
             data.accounts = [buildAccount('mixedCaseBank', 'Bank' as CampfireAccount['accountSubtype'], 'gbp')];
 
             // When the options for the GBP settlement bank account are built
-            const optionIDs = getOptionIDs(CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID, CONST.CURRENCY.GBP, buildConfig(), data);
+            const optionIDs = getOptionIDs(CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID, CONST.CURRENCY.GBP, buildConfig(), data);
 
             // Then the account is offered, because the backend accepts it and hiding it would leave the admin unable to pick a valid account
             expect(optionIDs).toEqual(['mixedCaseBank']);
-        });
-    });
-
-    describe('route parameter guards', () => {
-        it('accepts only the UK/EU stream currencies and the two account settings', () => {
-            // Given the currency and the setting come from the URL of the account picker
-
-            // When they are checked
-            // Then only GBP and EUR, and only the two account settings, are accepted, so an edited link shows the not found page
-            expect(isCampfireSettlementStreamCurrency(CONST.CURRENCY.GBP)).toBe(true);
-            expect(isCampfireSettlementStreamCurrency(CONST.CURRENCY.EUR)).toBe(true);
-            expect(isCampfireSettlementStreamCurrency(CONST.CURRENCY.USD)).toBe(false);
-            expect(isCampfireSettlementStreamCurrency(undefined)).toBe(false);
-
-            // Names every object inherits must not pass as a currency
-            expect(isCampfireSettlementStreamCurrency('toString')).toBe(false);
-            expect(isCampfireSettlementStreamCurrency('constructor')).toBe(false);
-            expect(isCampfireSettlementStreamAccountSetting(CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID)).toBe(true);
-            expect(isCampfireSettlementStreamAccountSetting(CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID)).toBe(true);
-            expect(isCampfireSettlementStreamAccountSetting(CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.ENABLED)).toBe(false);
         });
     });
 });

@@ -7,8 +7,9 @@ import Navigation from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
+import SCREENS from '@src/SCREENS';
 import type {ExpensifyCardSettings, Policy} from '@src/types/onyx';
-import type {CampfireSettlementStream} from '@src/types/onyx/Policy';
+import type {SettlementStream} from '@src/types/onyx/Policy';
 
 import type {ComponentType} from 'react';
 
@@ -16,11 +17,11 @@ import React from 'react';
 
 import createMock from '../../../../../utils/createMock';
 
-type PageProps = {policy: Policy; route: {params: {policyID: string; currency: string; setting: string}}};
+type PageProps = {policy: Policy; route: {name: string; params: {policyID: string; currency: string; setting: string}}};
 
 jest.mock('@pages/workspace/withPolicyConnections', () => (Component: ComponentType) => Component);
 
-const CampfireSettlementStreamAccountPage = require<{default: ComponentType<PageProps>}>('@pages/workspace/accounting/campfire/advanced/CampfireSettlementStreamAccountPage').default;
+const SettlementStreamAccountPage = require<{default: ComponentType<PageProps>}>('@pages/workspace/accounting/common/SettlementStreamAccountPage').default;
 
 const POLICY_ID = '1';
 const GBP_BANK_ACCOUNT = {
@@ -92,24 +93,24 @@ jest.mock('@expensify/react-native-hybrid-app', () => ({
     default: {isHybridApp: jest.fn(() => false)},
 }));
 
-function buildPolicy(stream: CampfireSettlementStream = {}): Policy {
+function buildPolicy(stream: SettlementStream = {}): Policy {
     return createMock<Policy>({
         id: POLICY_ID,
         areExpensifyCardsEnabled: true,
         connections: {
             campfire: {
-                config: {sync: {settlementStreams: {[CONST.CAMPFIRE_SETTLEMENT_STREAM.GBP]: stream}}},
+                config: {sync: {settlementStreams: {[CONST.ACCOUNTING_SETTLEMENT_STREAM.GBP]: stream}}},
                 data: {accounts: [GBP_BANK_ACCOUNT, GBP_CARD_ACCOUNT, USD_BANK_ACCOUNT]},
             },
         },
     });
 }
 
-function renderPicker(currency: string, setting: string, stream?: CampfireSettlementStream) {
+function renderPicker(currency: string, setting: string, stream?: SettlementStream) {
     render(
-        <CampfireSettlementStreamAccountPage
+        <SettlementStreamAccountPage
             policy={buildPolicy(stream)}
-            route={{params: {policyID: POLICY_ID, currency, setting}}}
+            route={{name: SCREENS.WORKSPACE.ACCOUNTING.CAMPFIRE_SETTLEMENT_STREAM_ACCOUNT, params: {policyID: POLICY_ID, currency, setting}}}
         />,
     );
     const selectionScreenProps = jest.mocked(SelectionScreen).mock.calls.at(-1)?.[0];
@@ -135,7 +136,7 @@ describe('CampfireSettlementStreamAccountPage', () => {
 
     it('saves the picked account as the bank account of the stream in the URL', () => {
         // Given the GBP bank account picker of a stream that already uses the GBP card account
-        const selectionScreenProps = renderPicker(CONST.CURRENCY.GBP, CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID, {cardAccountID: GBP_CARD_ACCOUNT.id});
+        const selectionScreenProps = renderPicker(CONST.CURRENCY.GBP, CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID, {cardAccountID: GBP_CARD_ACCOUNT.id});
 
         // Then only the other GBP account is listed, because the two sides of a stream need different accounts in its currency
         expect(selectionScreenProps.shouldBeBlocked).toBe(false);
@@ -145,38 +146,38 @@ describe('CampfireSettlementStreamAccountPage', () => {
         selectionScreenProps.onSelectRow(getOption(selectionScreenProps, GBP_BANK_ACCOUNT.id));
 
         // Then it is saved as the GBP stream's bank account, not its card account, and the admin returns to the advanced page
-        expect(updateCampfireSettlementStreamBankAccount).toHaveBeenCalledWith(POLICY_ID, CONST.CAMPFIRE_SETTLEMENT_STREAM.GBP, GBP_BANK_ACCOUNT.id, undefined);
+        expect(updateCampfireSettlementStreamBankAccount).toHaveBeenCalledWith(POLICY_ID, CONST.ACCOUNTING_SETTLEMENT_STREAM.GBP, GBP_BANK_ACCOUNT.id, undefined);
         expect(updateCampfireSettlementStreamCardAccount).not.toHaveBeenCalled();
         expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.POLICY_ACCOUNTING_CAMPFIRE_ADVANCED.getRoute(POLICY_ID));
     });
 
     it('saves the picked account as the card account when the URL names the card account', () => {
         // Given the GBP card account picker of a stream that already has a card account
-        const selectionScreenProps = renderPicker(CONST.CURRENCY.GBP, CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, {cardAccountID: GBP_CARD_ACCOUNT.id});
+        const selectionScreenProps = renderPicker(CONST.CURRENCY.GBP, CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, {cardAccountID: GBP_CARD_ACCOUNT.id});
 
         // When the admin picks a different account
         selectionScreenProps.onSelectRow(getOption(selectionScreenProps, GBP_BANK_ACCOUNT.id));
 
         // Then it replaces the card account, with the old one passed along for rollback
-        expect(updateCampfireSettlementStreamCardAccount).toHaveBeenCalledWith(POLICY_ID, CONST.CAMPFIRE_SETTLEMENT_STREAM.GBP, GBP_BANK_ACCOUNT.id, GBP_CARD_ACCOUNT.id);
+        expect(updateCampfireSettlementStreamCardAccount).toHaveBeenCalledWith(POLICY_ID, CONST.ACCOUNTING_SETTLEMENT_STREAM.GBP, GBP_BANK_ACCOUNT.id, GBP_CARD_ACCOUNT.id);
         expect(updateCampfireSettlementStreamBankAccount).not.toHaveBeenCalled();
     });
 
     it('lets admins correct reversed accounts only while syncing is off', () => {
         // Given the only two eligible GBP accounts are assigned to the wrong sides of a disabled stream
         const stream = {bankAccountID: GBP_CARD_ACCOUNT.id, cardAccountID: GBP_BANK_ACCOUNT.id, enabled: false};
-        const bankPicker = renderPicker(CONST.CURRENCY.GBP, CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID, stream);
+        const bankPicker = renderPicker(CONST.CURRENCY.GBP, CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID, stream);
 
         // When the admin clears the settlement bank account
         bankPicker.onSelectRow(getOption(bankPicker, ''));
 
         // Then the picker saves an empty ID and the released account is available for the card
-        expect(updateCampfireSettlementStreamBankAccount).toHaveBeenCalledWith(POLICY_ID, CONST.CAMPFIRE_SETTLEMENT_STREAM.GBP, '', GBP_CARD_ACCOUNT.id);
-        const cardPicker = renderPicker(CONST.CURRENCY.GBP, CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, {...stream, bankAccountID: ''});
+        expect(updateCampfireSettlementStreamBankAccount).toHaveBeenCalledWith(POLICY_ID, CONST.ACCOUNTING_SETTLEMENT_STREAM.GBP, '', GBP_CARD_ACCOUNT.id);
+        const cardPicker = renderPicker(CONST.CURRENCY.GBP, CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, {...stream, bankAccountID: ''});
         expect(cardPicker.data.some((item) => item.keyForList === GBP_CARD_ACCOUNT.id)).toBe(true);
 
         // When the admin opens the picker while syncing is on
-        const enabledPicker = renderPicker(CONST.CURRENCY.GBP, CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID, {...stream, enabled: true});
+        const enabledPicker = renderPicker(CONST.CURRENCY.GBP, CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID, {...stream, enabled: true});
 
         // Then clearing is unavailable because a live stream needs both accounts
         expect(enabledPicker.data.some((item) => item.keyForList === '')).toBe(false);
@@ -186,8 +187,8 @@ describe('CampfireSettlementStreamAccountPage', () => {
         // Given the currency and the setting come from the URL
 
         // When the page opens with a currency that has no stream, and with a setting that is not an account
-        const unknownCurrencyProps = renderPicker(CONST.CURRENCY.USD, CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID);
-        const unknownSettingProps = renderPicker(CONST.CURRENCY.GBP, CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.ENABLED);
+        const unknownCurrencyProps = renderPicker(CONST.CURRENCY.USD, CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID);
+        const unknownSettingProps = renderPicker(CONST.CURRENCY.GBP, CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.ENABLED);
 
         // Then both show the not found page with nothing to pick, so an edited link can't write an unexpected setting
         expect(unknownCurrencyProps).toEqual(expect.objectContaining({shouldBeBlocked: true, data: []}));
@@ -198,7 +199,7 @@ describe('CampfireSettlementStreamAccountPage', () => {
         // Given a workspace whose UK/EU cards settle in GBP, so the advanced page shows no EUR section
 
         // When a link opens the EUR bank account picker
-        const selectionScreenProps = renderPicker(CONST.CURRENCY.EUR, CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID);
+        const selectionScreenProps = renderPicker(CONST.CURRENCY.EUR, CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID);
 
         // Then it is blocked, the same way the advanced page hides the EUR section
         expect(selectionScreenProps.shouldBeBlocked).toBe(true);
