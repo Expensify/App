@@ -8,7 +8,7 @@ import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 const SECURE_ORIGIN = new URL(CONFIG.EXPENSIFY.SECURE_EXPENSIFY_URL).origin;
@@ -26,14 +26,17 @@ function CardAuthenticationView({onAuthenticationComplete, onClose}: CardAuthent
     const {translate} = useLocalize();
     const [authenticationLink] = useOnyx(ONYXKEYS.VERIFY_3DS_SUBSCRIPTION);
     const [isLoading, setIsLoading] = useState(true);
+    const hasHandledCompletionRef = useRef(false);
 
     const handleSCAAuthentication = (event: MessageEvent<string>) => {
         if (event.origin !== SECURE_ORIGIN) {
             return;
         }
-        if (event.data !== CONST.SCA_AUTHENTICATION_COMPLETE) {
+        // The Stripe callback page posts this message again after it redirects to itself, so only the first one is handled
+        if (event.data !== CONST.SCA_AUTHENTICATION_COMPLETE || hasHandledCompletionRef.current) {
             return;
         }
+        hasHandledCompletionRef.current = true;
         onAuthenticationComplete();
         onClose();
     };

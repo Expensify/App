@@ -3802,16 +3802,11 @@ describe('getViolationsOnyxData', () => {
             expect(result.value).not.toContainEqual(inactiveVendorViolation);
         });
 
-        it('removes an existing violation when the vendor feature is disabled (QBO export type changed)', () => {
+        it('removes an existing violation when the vendor feature is disabled (no accounting connection)', () => {
             policy = createMock<Policy>({
                 requiresTag: false,
                 requiresCategory: false,
-                connections: {
-                    [CONST.POLICY.CONNECTIONS.NAME.QBO]: {
-                        config: {nonReimbursableExpensesExportDestination: CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.VENDOR_BILL},
-                        data: {vendors: [{id: 'vActive', name: 'Acme Co', currency: 'USD'}]},
-                    },
-                },
+                connections: {},
             });
             transaction.comment = {...transaction.comment, vendor: {externalID: 'vActive', wasManuallySet: true}};
             const result = ViolationsUtils.getViolationsOnyxData({
@@ -3978,7 +3973,7 @@ describe('getViolationsOnyxData', () => {
                 expect(result.value).not.toContainEqual(inactiveVendorViolation);
             });
 
-            it('removes an existing violation when the Intacct export switches to Vendor Bill with the beta disabled', () => {
+            it('keeps an existing violation when the Intacct export switches to Vendor Bill with the beta disabled', () => {
                 isBetaEnabledSpy.mockImplementation(() => false);
                 policy = policyWithIntacctVendorFeature(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.VENDOR_BILL);
                 transaction.comment = {...transaction.comment, vendor: {externalID: 'iv-missing', wasManuallySet: true}};
@@ -3993,7 +3988,7 @@ describe('getViolationsOnyxData', () => {
                     hasDependentTags: false,
                     isInvoiceTransaction: false,
                 });
-                expect(result.value).not.toContainEqual(inactiveVendorViolation);
+                expect(result.value).toContainEqual(inactiveVendorViolation);
             });
         });
 
@@ -4260,8 +4255,8 @@ describe('getViolationsOnyxData', () => {
             expect(result.value).toEqual(expect.arrayContaining([inactiveVendorViolation]));
         });
 
-        it('skips the violation when the beta is on for the account but pinned off locally', async () => {
-            // Given an account with the beta that pinned it off locally
+        it('applies the violation for Business Central even when the beta is pinned off locally', async () => {
+            // Given an account with the beta pinned off locally
             await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.VENDOR_MATCHING]);
             await Onyx.set(ONYXKEYS.BETA_OVERRIDES, {[CONST.BETAS.VENDOR_MATCHING]: false});
             await waitForBatchedUpdates();
@@ -4269,22 +4264,18 @@ describe('getViolationsOnyxData', () => {
             // When violations are recomputed for a transaction whose vendor is missing
             const result = getViolationsForMissingVendor(resolveVendorMatchingBeta([CONST.BETAS.VENDOR_MATCHING], {[CONST.BETAS.VENDOR_MATCHING]: false}));
 
-            // Then the override wins and the violation is left out
-            expect(result.value).not.toEqual(expect.arrayContaining([expect.objectContaining({name: CONST.VIOLATIONS.INACTIVE_VENDOR})]));
+            // Then the violation is still applied because workspace Vendors is available across accounting connections
+            expect(result.value).toEqual(expect.arrayContaining([inactiveVendorViolation]));
         });
 
-        it('leaves an existing violation alone while the account betas have not loaded yet, and clears it once they load with the beta off', () => {
+        it('keeps an existing violation for Business Central while betas load and after they load with the beta off', () => {
             // Given a transaction that already carries a server-fired violation
-            // When violations are recomputed before the betas are known
+            // When violations are recomputed before and after betas load
             const beforeBetasLoad = getViolationsForExistingInactiveVendor(undefined);
-
-            // Then the violation survives, because treating an unknown beta as off would strip it
             expect(beforeBetasLoad.value).toEqual(expect.arrayContaining([inactiveVendorViolation]));
 
-            // And once the betas have loaded and the beta really is off, the same call clears it.
-            // Matching on the name alone, so that changing the violation's flags cannot pass for removing it
             const afterBetasLoad = getViolationsForExistingInactiveVendor(false);
-            expect(afterBetasLoad.value).not.toEqual(expect.arrayContaining([expect.objectContaining({name: CONST.VIOLATIONS.INACTIVE_VENDOR})]));
+            expect(afterBetasLoad.value).toEqual(expect.arrayContaining([inactiveVendorViolation]));
         });
     });
 

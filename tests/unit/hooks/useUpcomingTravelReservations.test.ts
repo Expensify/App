@@ -876,4 +876,52 @@ describe('useUpcomingTravelReservations', () => {
             expect(result.current).toEqual([]);
         });
     });
+
+    it('does not re-render when the name-value pairs of a report that is not a trip room change', async () => {
+        // Given a trip room with an upcoming flight
+        const tripRoom = makeTripRoomReport('1006');
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}1006`, tripRoom);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}1006`, makeTripRoomReportNameValuePairs('1006', [makeAirPnr('PNR_1006', daysFromNow(2), daysFromNow(2, 15))]));
+        await waitForBatchedUpdates();
+        let renderCount = 0;
+        const {result} = renderHook(() => {
+            renderCount++;
+            return useUpcomingTravelReservations();
+        });
+        await waitFor(() => {
+            expect(result.current).toHaveLength(1);
+        });
+        const renderCountAfterLoad = renderCount;
+
+        // When the user opens another chat, which writes that chat's name-value pairs
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}2000`, {private_isArchived: ''});
+        await waitForBatchedUpdates();
+
+        // Then Home's travel section does not re-render, because it reads only the trip data of trip rooms
+        expect(renderCount).toBe(renderCountAfterLoad);
+        expect(result.current).toHaveLength(1);
+    });
+
+    it('shows a reservation added to a trip room after Home loaded', async () => {
+        // Given a trip room with one upcoming flight
+        const tripRoom = makeTripRoomReport('1007');
+        const firstFlight = makeAirPnr('PNR_1007_A', daysFromNow(2), daysFromNow(2, 15));
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}1007`, tripRoom);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}1007`, makeTripRoomReportNameValuePairs('1007', [firstFlight]));
+        await waitForBatchedUpdates();
+        const {result} = renderHook(() => useUpcomingTravelReservations());
+        await waitFor(() => {
+            expect(result.current).toHaveLength(1);
+        });
+
+        // When a second flight is booked on the same trip
+        const secondFlight = makeAirPnr('PNR_1007_B', daysFromNow(4), daysFromNow(4, 15));
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}1007`, makeTripRoomReportNameValuePairs('1007', [firstFlight, secondFlight]));
+        await waitForBatchedUpdates();
+
+        // Then both flights show, because a change to a trip room's trip data still reaches Home
+        await waitFor(() => {
+            expect(result.current.map((reservation) => reservation.reservation.reservationID)).toEqual(['PNR_1007_A', 'PNR_1007_B']);
+        });
+    });
 });
