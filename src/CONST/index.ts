@@ -2303,7 +2303,7 @@ const CONST = {
             SUBMIT: 'submit',
             SUBMIT_VIA_PDF: 'submitViaPDF',
         },
-        // Why Submit is blocked before any API call, so every Submit entry point shows the same modal.
+        // Reasons Submit is blocked. The check runs before any API call so every Submit entry point shows the same modal.
         SUBMIT_BLOCK_REASON: {
             PENDING_CARD: 'pendingCard',
             ALL_HELD: 'allHeld',
