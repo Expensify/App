@@ -51,7 +51,8 @@ function CountVendorBillDatePage({policy}: WithPolicyConnectionsProps) {
 
     const selectExportDate = (item: ExportDateListItem) => {
         if (item.value !== exportDate && policyID) {
-            updateCountExportDate(policyID, item.value, exportDate);
+            // Roll back to the saved value, not the default shown, so a failed first change doesn't keep a value the server never saved
+            updateCountExportDate(policyID, item.value, countConfig?.export?.exportDate);
         }
         Navigation.goBack(backPath);
     };

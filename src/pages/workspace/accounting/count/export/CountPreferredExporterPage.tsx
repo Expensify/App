@@ -38,6 +38,8 @@ function CountPreferredExporterPage({policy}: WithPolicyConnectionsProps) {
     const exporters = getAdminEmployees(policy);
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
     const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_COUNT_EXPORT.getRoute(policyID) : undefined;
+    // Guides are only listed for a guide owner, a guide or an Expensify employee
+    const canSeeExpensifyTeam = isExpensifyTeam(policyOwner) || isExpensifyTeam(currentUserLogin);
 
     const data: ExporterListItem[] =
         policyOwner && isEmpty(exporters)
@@ -54,8 +56,7 @@ function CountPreferredExporterPage({policy}: WithPolicyConnectionsProps) {
                       return options;
                   }
 
-                  // Don't show guides if the current user is not a guide themselves or an Expensify employee
-                  if (isExpensifyTeam(exporterItem.email) && !isExpensifyTeam(policyOwner) && !isExpensifyTeam(currentUserLogin)) {
+                  if (isExpensifyTeam(exporterItem.email) && !canSeeExpensifyTeam) {
                       return options;
                   }
 
@@ -77,7 +78,8 @@ function CountPreferredExporterPage({policy}: WithPolicyConnectionsProps) {
 
     const selectExporter = (item: ExporterListItem) => {
         if (item.value !== exporter && policyID) {
-            updateCountExporter(policyID, item.value, exporter);
+            // Roll back to the saved value, not the owner shown by default, so a failed first change doesn't keep a value the server never saved
+            updateCountExporter(policyID, item.value, countConfig?.export?.exporter);
         }
         Navigation.goBack(backPath);
     };

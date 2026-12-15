@@ -85,7 +85,9 @@ describe('CountCompanyCardAccountPage', () => {
 
         // Then the empty list shows the message that tells the admin to add accounts in COUNT and sync again
         const props = mockedSelectionScreen.mock.lastCall?.[0];
+        const emptyContent = props?.listEmptyContent;
         expect(props?.data).toHaveLength(0);
         expect(props?.shouldShowListEmptyContent).toBe(true);
+        expect(React.isValidElement<{subtitle: string}>(emptyContent) ? emptyContent.props.subtitle : undefined).toBe('workspace.count.noAccountsFoundDescription');
     });
 });

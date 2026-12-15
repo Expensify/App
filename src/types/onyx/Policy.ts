@@ -3929,9 +3929,10 @@ type CountExportDate = ValueOf<typeof CONST.COUNT_EXPORT_DATE>;
  * Export configuration for COUNT.
  */
 type CountExport = {
-    /** Email of the workspace admin who exports reports */
+    /** Email of the workspace admin who exports reports. Unset means the workspace owner */
     exporter: string;
 
+    /** Defaults to LAST_EXPENSE when unset */
     exportDate: CountExportDate;
 
     /** The COUNT vendor that company card expenses fall back to when vendor matching finds none */
