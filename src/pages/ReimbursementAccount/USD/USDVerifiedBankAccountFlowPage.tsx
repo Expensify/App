@@ -149,6 +149,11 @@ function USDVerifiedBankAccountFlowPage({route}: USDVerifiedBankAccountFlowPageP
     };
 
     const onBackButtonPress = () => {
+        if (currentEntry?.pageName === PAGE_NAMES.VALIDATION && reimbursementAccount?.maxAttemptsReached) {
+            Navigation.goBack(ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({policyID, backTo}));
+            return;
+        }
+
         // When the bank account is pending validation it has already been submitted, so stepping back through the
         // setup pages doesn't make sense. Leave the flow entirely rather than popping to ReimbursementAccountPage:
         // that page redirects a pending account straight back here, so returning to it would trap the user in a loop.
