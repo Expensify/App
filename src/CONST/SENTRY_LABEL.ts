@@ -200,6 +200,9 @@ const SENTRY_LABEL = {
     WISE_KYC_REVIEW_ERROR: {
         TRY_AGAIN: 'WiseKYCReviewError-TryAgain',
     },
+    WISE_DIRECT_DEBIT_REQUIRED: {
+        CONTINUE: 'WiseDirectDebitRequired-Continue',
+    },
     WISE_ONBOARDING_IN_REVIEW: {
         CHAT_WITH_CONCIERGE: 'WiseOnboardingInReview-ChatWithConcierge',
         DONE: 'WiseOnboardingInReview-Done',
@@ -515,6 +518,7 @@ const SENTRY_LABEL = {
         DETAILS_BUTTON: 'HeaderView-DetailsButton',
         EXPAND_BUTTON: 'HeaderView-ExpandButton',
         JOIN_BUTTON: 'HeaderView-JoinButton',
+        TRAVEL_APPROVE_ALL_BUTTON: 'HeaderView-TravelApproveAllButton',
         NEW_CONCIERGE_CHAT_BUTTON: 'HeaderView-NewConciergeChatButton',
         CHRONOS_TIMER_MENU_START_TIMER: 'HeaderView-ChronosTimerMenuStartTimer',
         CHRONOS_TIMER_MENU_STOP_TIMER: 'HeaderView-ChronosTimerMenuStopTimer',
@@ -1462,6 +1466,8 @@ const SENTRY_LABEL = {
     },
     TRIP_DETAILS: {
         RESERVATION: 'TripDetails-Reservation',
+        APPROVE_BOOKING: 'TripDetails-ApproveBooking',
+        REJECT_BOOKING: 'TripDetails-RejectBooking',
     },
     TRANSACTION_ITEM_ROW: {
         ARROW_RIGHT: 'TransactionItemRow-ArrowRight',
@@ -3268,6 +3274,7 @@ const SENTRY_LABEL = {
             HR: 'Onboarding-InterestedFeaturesCheckbox-HR',
         },
         ACCOUNTING_SELECT_INTEGRATION: 'OnboardingAccounting-SelectIntegration',
+        ACCOUNTING_CONFIRM_SOFTWARE: 'OnboardingAccounting-ConfirmSoftware',
         PURPOSE_ITEM: {
             JOIN_WORKSPACE: 'Onboarding-PurposeItem-JoinWorkspace',
             MANAGE_TEAM: 'Onboarding-PurposeItem-ManageTeam',

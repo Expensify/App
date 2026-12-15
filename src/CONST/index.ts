@@ -113,7 +113,7 @@ const chatTypes = {
     SYSTEM: 'system',
 } as const;
 
-// Options on the onboarding accounting step, in display order. BaseOnboardingAccounting needs an icon and label for each key.
+// Canonical onboarding answer values. Additional catalog products report interest using Other and a software name.
 const ONBOARDING_ACCOUNTING_MAPPING = {
     quickbooksOnline: 'QuickBooks Online',
     intuitEnterpriseSuite: 'Intuit Enterprise Suite',
@@ -130,25 +130,6 @@ const ONBOARDING_ACCOUNTING_MAPPING = {
 };
 
 type OnboardingAccountingOption = keyof typeof ONBOARDING_ACCOUNTING_MAPPING;
-
-/** Accounting connections not offered on the onboarding accounting step. Remove one from this union to offer it. */
-type UnofferedOnboardingAccountingConnection =
-    | typeof CONST.POLICY.CONNECTIONS.NAME.DUALENTRY
-    | typeof CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE
-    // Covered by the Microsoft Dynamics option, and still behind the BUSINESS_CENTRAL beta.
-    | typeof CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL
-    | typeof CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS
-    | typeof CONST.POLICY.CONNECTIONS.NAME.DIGITS
-    // Still behind the ODOO beta.
-    | typeof CONST.POLICY.CONNECTIONS.NAME.ODOO
-    // Still behind the COUNT beta.
-    | typeof CONST.POLICY.CONNECTIONS.NAME.COUNT;
-
-type UnhandledAccountingConnection = Exclude<TupleToUnion<typeof CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES>, OnboardingAccountingOption | UnofferedOnboardingAccountingConnection>;
-
-// Fails typecheck if an accounting connection is neither offered on the onboarding step nor listed above.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-type AssertEveryAccountingConnectionIsHandled<T extends never = UnhandledAccountingConnection> = T;
 
 // Explicit type annotation is required
 const cardActiveStates: number[] = [2, 3, 4, 7];
@@ -1129,6 +1110,15 @@ const CONST = {
         /** The value of that param when the form failed on Wise's side, so the user needs a new session of the form */
         KYC_REVIEW_REDIRECT_STATUS_ERROR: 'error',
 
+        /**
+         * The query param Wise adds to the redirect URL when the admin authorizes direct debit on its hosted page, holding the ID of the payment instrument it created.
+         * Routes can't import this constant, so the status route's query params and its param list spell it out too.
+         */
+        PAYMENT_INSTRUMENT_REDIRECT_ID_PARAM: 'paymentInstrumentId',
+
+        /** The bank account's field for the authorization being recorded, which marks it pending until the server answers and holds its error when the authorization fails */
+        PAYMENT_INSTRUMENT_FIELD: 'wisePaymentInstrument',
+
         /** Countries missing from Wise's supported list, so the bank account picker leaves them out */
         EXCLUDED_BANK_ACCOUNT_COUNTRIES: [
             'AC',
@@ -1184,6 +1174,8 @@ const CONST = {
             ACTION_REQUIRED: 'ACTION_REQUIRED',
             APPROVED: 'APPROVED',
             NOT_APPROVED: 'NOT_APPROVED',
+            /** Wise's review passed or is processing without needing the admin's answers, and Wise waits for the admin to authorize it to debit the bank account on its hosted page */
+            DIRECT_DEBIT_REQUIRED: 'DIRECT_DEBIT_REQUIRED',
         },
         /** How long the terms page waits after Submit for Wise to decide whether it needs more info */
         ONBOARDING_STATUS_WAIT_AFTER_SUBMIT_MS: 8000,
@@ -11136,6 +11128,7 @@ const CONST = {
                 PASSIVE: 'PASSIVE_APPROVAL',
                 PRE: 'PRE_APPROVAL',
             },
+            DEADLINE_REFRESH_INTERVAL_MS: 60 * 1000,
         },
         /**
          * The Travel Billing feed type constant.

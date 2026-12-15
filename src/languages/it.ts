@@ -1136,6 +1136,7 @@ const translations: TranslationDeepObject<typeof en> = {
             verifyWiseBankAccount: {
                 title: 'Verifica il conto bancario',
                 subtitle: ({bankAccountLastFour}: {bankAccountLastFour: string}) => `Conto bancario che termina con ${bankAccountLastFour}`,
+                directDebitTitle: 'Autorizza addebito diretto',
             },
         },
         forYouSection: {
@@ -1675,6 +1676,7 @@ const translations: TranslationDeepObject<typeof en> = {
             generic: 'Non siamo riusciti a tradurre questa ricevuta. Riprova.',
         },
         translationCurrency: ({currency}: {currency: string}) => `Valuta: ${currency}`,
+        translationTotalWithExpenseAmount: ({total, expenseAmount}: {total: string; expenseAmount: string}) => `${total} (${expenseAmount})`,
     },
     quickAction: {
         scanReceipt: 'Scansiona ricevuta',
@@ -3566,6 +3568,13 @@ const translations: TranslationDeepObject<typeof en> = {
             approved: {title: 'Account approvato', heading: 'Approvato per pagare in tutto il mondo', description: 'Paga i membri ovunque si trovino.'},
             rejected: {title: 'Conto bancario rifiutato', heading: 'Il nostro partner ha rifiutato il tuo conto bancario', description: 'Chatta con Concierge per maggiori informazioni.'},
             kycReviewError: {title: 'Problema di verifica', description: 'Qualcosa è andato storto da parte del nostro partner di pagamento. Riprova.'},
+            directDebitRequired: {
+                headerTitle: 'Autorizza addebito diretto',
+                title: 'Autorizza addebito diretto',
+                subtitle:
+                    'Il nostro partner per i pagamenti ha bisogno della tua autorizzazione per addebitare questo conto bancario quando rimborsi a livello globale. Ci vorrà solo un minuto.',
+                authorizationFailed: "Non siamo riusciti a confermare l'autorizzazione per questo conto bancario. Riprova.",
+            },
         },
         wiseSetupRow: {
             inProgress: {message: 'Configurazione dei rimborsi globali in corso.'},
@@ -3586,6 +3595,7 @@ const translations: TranslationDeepObject<typeof en> = {
         wiseGlobalReimbursementsBanner: {title: 'Paga persone in tutto il mondo', subtitle: 'Abilita i rimborsi globali sul tuo conto in USD.'},
         wiseMoreInfoNeeded: 'Servono più informazioni per abilitare i rimborsi globali',
         globalReimbursementsEnabled: 'Rimborsi globali abilitati',
+        wiseDirectDebitRequired: "Autorizza l'addebito diretto per abilitare i rimborsi globali",
     },
     addCardToDigitalWallet: {
         title: ({walletName}: {walletName: string}) => `Aggiungi carta a ${walletName}`,
@@ -4314,6 +4324,11 @@ ${amount} per ${merchant} - ${date}`,
         accounting: {
             title: 'Usi un software di contabilità?',
             otherAccountingSoftware: 'Nome del software',
+            soon: 'Presto',
+            waitlistNotice: 'Continuando, ti iscrivi alla lista di attesa. Concierge ti invierà un messaggio quando questa integrazione sarà pronta.',
+            unsupportedTitle: (software: string) => `Non supportiamo ancora «${software}»`,
+            unsupportedSubtitle: 'Usa il pulsante qui sotto e valuteremo di supportarlo in futuro',
+            confirmSoftware: (software: string) => `Sì, uso «${software}»`,
         },
         interestedFeatures: {
             title: 'Seleziona le funzionalità che desideri',
@@ -5717,13 +5732,24 @@ ${amount} per ${merchant} - ${date}`,
             deadline: {
                 softApproval: (time: string) => `Approvazione automatica tra ${time}. Cancellazione gratuita fino ad allora.`,
                 hardApproval: (time: string) => `Annullamento automatico tra ${time} se non approvata.`,
+                passed: "La scadenza per l'approvazione è passata.",
             },
             genericError: 'Impossibile aggiornare questa prenotazione. Riprova.',
+            noLongerNeedsApproval: 'Questa prenotazione non richiede più la tua approvazione.',
+            approveAll: 'Approva tutto',
+            rejectBookingTitle: 'Rifiuta prenotazione',
+            rejectBookingDescription: 'Spiega loro perché questa prenotazione non può andare.',
+            rejectReasonOptional: 'Motivo del rifiuto (facoltativo)',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: '1 prenotazione',
             other: `${count} prenotazioni`,
         }),
+        flightBooking: {
+            roundTrip: 'Andata e ritorno',
+            oneWay: 'Solo andata',
+            multiCity: 'Multi-città',
+        },
     },
     workspace: {
         common: {
@@ -10888,6 +10914,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             enableNewCategoriesDescription: 'I nuovi account Dynamics 365 Business Central saranno disponibili come categorie.',
         },
         count: {
+            workspace: 'Spazio di lavoro',
             importDescription: 'Scegli quali configurazioni di codifica importare da COUNT.',
             accountTypesDescription: 'I tuoi conti spese COUNT attivi verranno importati come categorie.',
             enableNewAccountsTitle: 'Attiva i conti appena importati',

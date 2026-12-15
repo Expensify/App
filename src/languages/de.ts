@@ -1134,7 +1134,11 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             emailDeliveryFailure: {title: 'Wir können Ihnen keine E-Mail-Benachrichtigungen senden', subtitle: 'Konto'},
             upgradeNetSuiteConnection: {title: 'Aktualisieren Sie Ihre NetSuite-Verbindung'},
-            verifyWiseBankAccount: {title: 'Bankkonto verifizieren', subtitle: ({bankAccountLastFour}: {bankAccountLastFour: string}) => `Bankkonto endet auf ${bankAccountLastFour}`},
+            verifyWiseBankAccount: {
+                title: 'Bankkonto verifizieren',
+                subtitle: ({bankAccountLastFour}: {bankAccountLastFour: string}) => `Bankkonto endet auf ${bankAccountLastFour}`,
+                directDebitTitle: 'Lastschrift einrichten',
+            },
         },
         forYouSection: {
             submit: ({count}: {count: number}) => ({
@@ -1679,6 +1683,7 @@ const translations: TranslationDeepObject<typeof en> = {
             generic: 'Wir konnten diese Quittung nicht übersetzen. Bitte versuchen Sie es erneut.',
         },
         translationCurrency: ({currency}: {currency: string}) => `Währung: ${currency}`,
+        translationTotalWithExpenseAmount: ({total, expenseAmount}: {total: string; expenseAmount: string}) => `${total} (${expenseAmount})`,
     },
     quickAction: {
         scanReceipt: 'Beleg scannen',
@@ -3586,6 +3591,12 @@ const translations: TranslationDeepObject<typeof en> = {
             approved: {title: 'Konto genehmigt', heading: 'Zur weltweiten Zahlung freigegeben', description: 'Bezahlen Sie Mitglieder, wo immer sie sind.'},
             rejected: {title: 'Bankkonto abgelehnt', heading: 'Unser Partner hat Ihr Bankkonto abgelehnt', description: 'Chatten Sie mit Concierge, um weitere Informationen zu erhalten.'},
             kycReviewError: {title: 'Verifizierungsproblem', description: 'Bei unserem Zahlungspartner ist ein Fehler aufgetreten. Bitte versuchen Sie es erneut.'},
+            directDebitRequired: {
+                headerTitle: 'Lastschrift einrichten',
+                title: 'Lastschrift einrichten',
+                subtitle: 'Unser Zahlungsanbieter benötigt Ihre Zustimmung, dieses Bankkonto zu belasten, wenn Sie globale Rückerstattungen bezahlen. Das sollte nur eine Minute dauern.',
+                authorizationFailed: 'Wir konnten die Autorisierung für dieses Bankkonto nicht bestätigen. Bitte versuchen Sie es erneut.',
+            },
         },
         wiseSetupRow: {
             inProgress: {message: 'Einrichtung der globalen Rückerstattungen läuft.'},
@@ -3606,6 +3617,7 @@ const translations: TranslationDeepObject<typeof en> = {
         wiseGlobalReimbursementsBanner: {title: 'Weltweit bezahlen', subtitle: 'Aktivieren Sie globale Erstattungen auf Ihrem USD-Konto.'},
         wiseMoreInfoNeeded: 'Weitere Informationen erforderlich, um globale Rückerstattungen zu aktivieren',
         globalReimbursementsEnabled: 'Globale Rückerstattungen aktiviert',
+        wiseDirectDebitRequired: 'Lastschrift einrichten, um globale Rückerstattungen zu aktivieren',
     },
     addCardToDigitalWallet: {
         title: ({walletName}: {walletName: string}) => `Karte zu ${walletName} hinzufügen`,
@@ -4340,6 +4352,11 @@ ${amount} für ${merchant} – ${date}`,
         accounting: {
             title: 'Verwendest du eine Buchhaltungssoftware?',
             otherAccountingSoftware: 'Name der Software',
+            soon: 'Bald',
+            waitlistNotice: 'Wenn du fortfährst, trittst du der Warteliste bei. Concierge sendet dir eine Nachricht, sobald diese Integration bereit ist.',
+            unsupportedTitle: (software: string) => `„${software}“ wird noch nicht unterstützt`,
+            unsupportedSubtitle: 'Verwende die Schaltfläche unten, und wir prüfen, ob wir es künftig unterstützen können',
+            confirmSoftware: (software: string) => `Ja, ich verwende „${software}“`,
         },
         interestedFeatures: {
             title: 'Wähle die gewünschten Funktionen aus',
@@ -5760,13 +5777,24 @@ ${amount} für ${merchant} – ${date}`,
             deadline: {
                 softApproval: (time: string) => `Wird in ${time} automatisch genehmigt. Kostenlose Stornierung bis dahin.`,
                 hardApproval: (time: string) => `Wird automatisch in ${time} storniert, wenn nicht genehmigt.`,
+                passed: 'Die Genehmigungsfrist ist abgelaufen.',
             },
             genericError: 'Diese Buchung konnte nicht aktualisiert werden. Bitte versuchen Sie es erneut.',
+            noLongerNeedsApproval: 'Diese Buchung benötigt Ihre Genehmigung nicht mehr.',
+            approveAll: 'Alle genehmigen',
+            rejectBookingTitle: 'Buchung ablehnen',
+            rejectBookingDescription: 'Lassen Sie sie wissen, warum diese Buchung nicht möglich ist.',
+            rejectReasonOptional: 'Ablehnungsgrund (optional)',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: '1 Buchung',
             other: `${count} Buchungen`,
         }),
+        flightBooking: {
+            roundTrip: 'Hin- und Rückfahrt',
+            oneWay: 'Einfache Fahrt',
+            multiCity: 'Mehrere Städte',
+        },
     },
     workspace: {
         common: {
@@ -10960,6 +10988,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             enableNewCategoriesDescription: 'Neue Dynamics 365 Business Central-Konten werden als Kategorien verfügbar sein.',
         },
         count: {
+            workspace: 'Workspace',
             importDescription: 'Wählen Sie aus, welche Codierungskonfigurationen Sie aus COUNT importieren möchten.',
             accountTypesDescription: 'Ihre aktiven COUNT-Spesenkonten werden als Kategorien importiert.',
             enableNewAccountsTitle: 'Neu importierte Konten aktivieren',
