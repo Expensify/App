@@ -345,6 +345,7 @@ function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRev
                             canWritePayments={canWritePayments}
                             withApprovalsReadOnlyFallback={withApprovalsReadOnlyFallback}
                             withPaymentsReadOnlyFallback={withPaymentsReadOnlyFallback}
+                            onPaymentsLinkPress={() => handleTabPress(WORKFLOWS_TAB.PAYMENTS)}
                         />
                     )}
                 </View>

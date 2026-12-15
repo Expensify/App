@@ -25,7 +25,8 @@ import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 jest.mock('@libs/actions/IOU/TrackExpense', () => ({
     planRequestMoney: jest.fn(() => ({iouReport: {reportID: 'planned-iou-report-id'}, transactionID: 'planned-request-transaction-id'})),
     commitRequestMoney: jest.fn(),
-    trackExpense: jest.fn(),
+    planTrackExpense: jest.fn(),
+    commitTrackExpense: jest.fn(),
 }));
 
 jest.mock('@libs/actions/IOU/Split', () => ({

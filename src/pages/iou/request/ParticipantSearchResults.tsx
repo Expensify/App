@@ -400,7 +400,7 @@ function ParticipantSearchResults({
                               rules,
                               reportAttributesDerived,
                           )
-                        : getParticipantsOption(participant, personalDetails, translate);
+                        : getParticipantsOption(participant, personalDetails, translate, formatPhoneNumber);
                 }),
                 sectionIndex: 5,
             });
