@@ -19,22 +19,22 @@ import WORKSPACES_LIST_TO_RHP from './WORKSPACES_LIST_TO_RHP';
  * For detailed information about setting the correct screen underneath RHP,
  * see the NAVIGATION.md documentation.
  */
-function createInverseRelation<T extends string, K extends string>(relations: Partial<Record<T, K | K[]>>): Record<K, T> {
-    const reversedEntries: Array<[K, T]> = [];
+function createInverseRelation<T extends string, K extends string>(relations: Partial<Record<T, K[]>>): Partial<Record<K, T>> {
+    const reversedRelations: Partial<Record<K, T>> = {};
 
     for (const key of ObjectUtils.typedKeys(relations)) {
-        const values: K | K[] = relations[key] ?? [];
-        for (const value of Array.isArray(values) ? values : [values]) {
-            reversedEntries.push([value, key]);
+        for (const value of relations[key] ?? []) {
+            reversedRelations[value] = key;
         }
     }
-    return ObjectUtils.typedFromEntries(reversedEntries);
+    return reversedRelations;
 }
 
 const RHP_TO_SETTINGS = createInverseRelation(SETTINGS_TO_RHP);
 const RHP_TO_WORKSPACE = createInverseRelation(WORKSPACE_TO_RHP);
 const RHP_TO_SIDEBAR = createInverseRelation(SIDEBAR_TO_RHP);
-const SPLIT_TO_SIDEBAR = createInverseRelation(SIDEBAR_TO_SPLIT);
+// Each split navigator appears once in SIDEBAR_TO_SPLIT, so the inverse has an entry for every split navigator.
+const SPLIT_TO_SIDEBAR = ObjectUtils.typedFromEntries(ObjectUtils.typedEntries(SIDEBAR_TO_SPLIT).map(([sidebar, split]) => [split, sidebar] as const));
 const RHP_TO_WORKSPACES_LIST = createInverseRelation(WORKSPACES_LIST_TO_RHP);
 const RHP_TO_SEARCH = createInverseRelation(SEARCH_TO_RHP);
 // Deeplink-only variant of RHP_TO_SEARCH. Consulted only when building state from a path

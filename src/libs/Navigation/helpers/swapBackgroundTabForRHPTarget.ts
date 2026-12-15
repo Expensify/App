@@ -1,6 +1,6 @@
 import Log from '@libs/Log';
 import navigationRef from '@libs/Navigation/navigationRef';
-import type {StackNavigationAction} from '@libs/Navigation/types';
+import type {NavigationPartialRoute, StackNavigationAction} from '@libs/Navigation/types';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -10,15 +10,13 @@ import type {NavigationState} from '@react-navigation/native';
 
 import {findFocusedRoute} from '@react-navigation/native';
 
-import type {FullScreenRoute} from './linkTo';
-
 import getMatchingFullScreenRoute from './getMatchingFullScreenRoute';
 import getStateFromPath from './getStateFromPath';
 import {getMatchingFullScreenRouteParams, shouldChangeToMatchingFullScreen} from './linkTo';
 import {getTabState} from './tabNavigatorUtils';
 
 type CrossTabContext = {
-    matchingFullScreenRoute: FullScreenRoute;
+    matchingFullScreenRoute: NavigationPartialRoute;
     tabState: ReturnType<typeof getTabState>;
     tabNavigatorStateKey: string | undefined;
 };
@@ -41,12 +39,12 @@ function getCrossTabContext(currentState: NavigationState | undefined, route: Ro
 
         const matchingTabNavigatorRoute = getMatchingFullScreenRoute(targetFocusedRoute);
         const matchingTabState = matchingTabNavigatorRoute ? getTabState(matchingTabNavigatorRoute) : undefined;
-        const matchingFullScreenRoute: FullScreenRoute | undefined = matchingTabState?.routes?.at(matchingTabState.index ?? 0);
+        const matchingFullScreenRoute = matchingTabState?.routes?.at(matchingTabState.index ?? 0);
 
         const tabRoute = currentState.routes.findLast((r) => r.name === NAVIGATORS.TAB_NAVIGATOR);
         const tabState = tabRoute ? getTabState(tabRoute) : undefined;
         const tabNavigatorStateKey = tabRoute?.state?.key;
-        const currentFullScreenRoute: FullScreenRoute | undefined = tabState?.routes?.at(tabState.index ?? 0);
+        const currentFullScreenRoute = tabState?.routes?.at(tabState.index ?? 0);
 
         if (!matchingFullScreenRoute || !currentFullScreenRoute) {
             return undefined;
