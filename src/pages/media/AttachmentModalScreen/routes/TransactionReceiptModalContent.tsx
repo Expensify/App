@@ -328,9 +328,10 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                 setFetchedImage(image);
             })
             .catch(() => {
-                if (!cancelled) {
-                    setFetchedImage(undefined);
+                if (cancelled) {
+                    return;
                 }
+                setFetchedImage(undefined);
             });
 
         return () => {
