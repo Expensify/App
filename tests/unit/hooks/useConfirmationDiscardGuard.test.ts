@@ -9,18 +9,26 @@ import CONST from '@src/CONST';
 
 let mockGetHasUnsavedChanges: () => boolean = () => false;
 let mockOnVisibilityChange: UseDiscardChangesConfirmationOptions['onVisibilityChange'];
+let mockOnCancel: UseDiscardChangesConfirmationOptions['onCancel'];
 const mockSuppressDiscardPrompt = jest.fn();
 
 jest.mock('@hooks/useDiscardChangesConfirmation', () => ({
     __esModule: true,
-    default: ({getHasUnsavedChanges, onVisibilityChange}: UseDiscardChangesConfirmationOptions) => {
+    default: ({getHasUnsavedChanges, onVisibilityChange, onCancel}: UseDiscardChangesConfirmationOptions) => {
         mockGetHasUnsavedChanges = getHasUnsavedChanges;
         mockOnVisibilityChange = onVisibilityChange;
+        mockOnCancel = onCancel;
         return {suppressDiscardPrompt: mockSuppressDiscardPrompt};
     },
 }));
 
-const untouchedFlowStart: UseConfirmationDiscardGuardParams = {shouldConfirmDiscardingChanges: true, requestType: CONST.IOU.REQUEST_TYPE.MANUAL, isAmountSet: false, isSubmitting: false};
+const untouchedFlowStart: UseConfirmationDiscardGuardParams = {
+    shouldConfirmDiscardingChanges: true,
+    requestType: CONST.IOU.REQUEST_TYPE.MANUAL,
+    isAmountSet: false,
+    isSubmitting: false,
+    onCancel: () => {},
+};
 
 describe('useConfirmationDiscardGuard', () => {
     it('does not ask before leaving an untouched form', () => {
@@ -96,6 +104,18 @@ describe('useConfirmationDiscardGuard', () => {
 
         // Then the inputs can take focus again
         expect(result.current.isDiscardModalVisible).toBe(false);
+    });
+
+    it('hands Cancel on the prompt to the page', () => {
+        // Given the form that opens the flow, where the user typed an amount, and a page that puts the cursor back on Cancel
+        const refocusActiveField = jest.fn();
+        renderHook(() => useConfirmationDiscardGuard({...untouchedFlowStart, isAmountSet: true, onCancel: refocusActiveField}));
+
+        // When the user swipes back and picks Cancel on the prompt
+        act(() => mockOnCancel?.());
+
+        // Then the page gets to put the cursor back in the field the user was typing in
+        expect(refocusActiveField).toHaveBeenCalledTimes(1);
     });
 
     it('does not ask on a form that a later step shows', () => {

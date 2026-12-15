@@ -809,6 +809,10 @@ const translations: TranslationDeepObject<typeof en> = {
             giveItAnotherTry: 'もう一度お試しください',
             thankYouForConfirming: 'ご自身の取引であることをご確認いただきありがとうございます。加盟店でもう一度お試しください。',
             ifYouCloseWeWillFreezeCard: 'この画面を閉じると、カードを一時停止する必要があります。再び使用するには、一時停止を解除する必要があります。',
+            frozenCard: '一時停止中のカード',
+            yourCardHasBeenFrozen: 'カードが一時停止されました',
+            weFrozeYourCard:
+                'これ以上の請求を防ぐため、カードを一時停止しました。カード情報が不正に取得されたおそれがある場合は、<concierge-link>Concierge</concierge-link>にお問い合わせください。',
         },
         unsupportedDevice: {
             unsupportedDevice: '未対応のデバイス',
@@ -1005,6 +1009,10 @@ const translations: TranslationDeepObject<typeof en> = {
             isReportDeleted
                 ? `削除されたレポート #${reportID} に保留されていた経費のためにこのレポートを作成しました`
                 : `<a href="${reportUrl}">${reportName}</a> の保留中経費すべてに対してこのレポートを作成しました`,
+        createdReportForPartialApproval: (reportUrl: string, reportName: string, reportID: string, isReportDeleted: boolean) =>
+            isReportDeleted
+                ? `削除されたレポート #${reportID} の未審査の経費のためにこのレポートを作成しました`
+                : `<a href="${reportUrl}">${reportName}</a> の未審査の経費のためにこのレポートを作成しました`,
     },
     mentionSuggestions: {
         hereAlternateText: 'この会話の全員に通知',
@@ -1651,6 +1659,7 @@ const translations: TranslationDeepObject<typeof en> = {
             generic: 'この領収書を翻訳できませんでした。もう一度お試しください。',
         },
         translationCurrency: ({currency}: {currency: string}) => `通貨：${currency}`,
+        translationTotalWithExpenseAmount: ({total, expenseAmount}: {total: string; expenseAmount: string}) => `${total}（${expenseAmount}）`,
     },
     quickAction: {
         scanReceipt: 'レシートをスキャン',
@@ -2772,6 +2781,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 staging: {label: 'ステージング', description: '本番のミラー。最終確認に使用します'},
                 qa: {label: 'QA', description: 'テストに使用する実験的な環境'},
             },
+            confirmServerChangeDescription: 'このサーバーに切り替えるとサインアウトされ、オフライン中の変更内容が失われます。',
             serverPinnedDescription: 'このビルドは常に単一のサーバーに接続するため、ここでは変更できません。',
             forceOffline: '強制的にオフラインにする',
             simulatePoorConnection: '不安定なインターネット接続をシミュレート',
@@ -4012,7 +4022,7 @@ ${date} の ${merchant} への ${amount}`,
         editAvatar: 'アバターを切り替え',
         defaultAgentName: (displayName: string) => `${displayName} さんの代理人`,
         defaultPrompt:
-            'コーヒーショップでのすべての経費を「食事」に分類します。\n\nすべてのライドシェアの移動について、説明を「顧客訪問」に設定します。\n\n家電量販店での購入はすべて「備品」としてタグ付けします。\n\n領収書がない経費にはフラグを付けて、提出前に追加できるようにします。',
+            'すべてのホテル宿泊について、説明を訪問した都市に設定します。\n\nすべてのライドシェアの移動について、説明を「顧客訪問」に設定します。\n\n100ドルを超えるすべての食事に、誰が参加したかを尋ねるコメントを付けます。\n\n提出前に追加できるよう、領収書がない経費にはフラグを付けます。',
         copilotNote: 'このエージェントは、アカウントへのフルアクセス権を持つCopilotとして追加され、あなたの代わりに操作できるようになります。',
     },
     editAgentPage: {
@@ -8288,6 +8298,7 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 willBeReadyToUse: 'このカードはすぐに利用できるようになります。',
                 willBeReadyToShip: 'このカードはすぐに発送できる状態になります。',
                 cardholder: 'カード名義人',
+                cardholderName: 'カード名義人の氏名',
                 cardholderContact: 'カード名義人の連絡先',
                 cardType: 'カードの種類',
                 limit: '上限',
@@ -10714,6 +10725,7 @@ ${reportName}`,
             enableNewCategoriesDescription: '新しい Dynamics 365 Business Central アカウントは、カテゴリとして利用できるようになります。',
         },
         count: {
+            workspace: 'ワークスペース',
             importDescription: 'COUNT からインポートするコーディング設定を選択してください。',
             accountTypesDescription: '有効な COUNT 経費勘定は、カテゴリとしてインポートされます。',
             enableNewAccountsTitle: '新しくインポートされた口座を有効にする',
@@ -11612,6 +11624,7 @@ ${reportName}`,
                 subtitle: '経費はゼロ。リラックス度マックス。お見事です！',
             },
             staleResults: {title: '再読み込みが必要です', subtitle: 'このページは古くなっています。最新の情報を見るには再読み込みしてください。', buttonText: '更新'},
+            emptyMissingReceiptResults: {title: '不足しているレシートはありません', subtitle: 'すべての下書きおよび未清算のカード経費には領収書があります。'},
         },
         columns: '列',
         editColumns: '列の編集',
@@ -11954,6 +11967,8 @@ ${reportName}`,
             trips: '出張',
             invoices: '請求書',
             monthEndClose: '月次決算締め',
+            exceptions: '例外',
+            missingReceipt: '領収書の欠如',
         },
         mergeReports: {
             title: 'レポートをマージする',
@@ -13682,6 +13697,9 @@ ${reportName}`,
             cannotSetVacationDelegateForMember: (email: string) => `${email} に休暇代理人を設定できません。現在、このユーザーは次のメンバーの代理人になっています。`,
             reportSuspiciousActivityPrompt: (email: string) =>
                 `本当によろしいですか？これにより、<strong>${email}</strong> さんのアカウントがロックされます。<br /><br />その後、当社のチームがアカウントを確認し、不正アクセスを削除します。アクセスを回復するには、Concierge と連携して対応してもらう必要があります。`,
+            signOutAllDevicesConfirmation: 'このメンバーはすべてのデバイスからログアウトされます。Expensifyを使用するには、再度ログインする必要があります。',
+            signOutAllDevicesError: 'このメンバーをログアウトできませんでした。もう一度お試しください。',
+            signOutAllDevicesSuccess: 'このメンバーはすべてのデバイスからログアウトされました。',
             reportSuspiciousActivityConfirmationPrompt: 'アカウントが安全にロック解除できることを確認するために審査し、質問がある場合はConciergeを通じてご連絡します。',
             emptyMembers: {title: 'このグループにはメンバーがいません', subtitle: 'メンバーを追加するか、上のフィルターを変更してみてください。'},
             moveToGroup: 'グループへ移動',
