@@ -3217,8 +3217,7 @@ function handleBulkPayItemSelected(params: {
         triggerKYCFlow({
             event: undefined,
             iouPaymentType: paymentType,
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The bulk pay menu keys also hold IOU payment types and workspace policy IDs, which ContinueActionParams.paymentMethod omits. Correcting it changes ContinueActionParams.paymentMethod and onSelectPaymentMethod in KYCWall/types.ts, and selectPaymentMethod and its 2 calls in BaseKYCWall.tsx, so it is left for a follow-up.
-            paymentMethod: item.key as PaymentMethod,
+            paymentMethod: item.key,
             policy: policyFromPaymentMethod ?? policyFromContext,
             personalBankAccountOnSuccessFallbackRoute: paymentType === CONST.IOU.PAYMENT_TYPE.EXPENSIFY || paymentType === CONST.IOU.PAYMENT_TYPE.VBBA ? ROUTES.ENABLE_PAYMENTS : undefined,
         });
