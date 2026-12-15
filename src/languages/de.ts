@@ -11918,6 +11918,11 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         deleteSavedSearchConfirm: 'Möchtest du diese Suche wirklich löschen?',
         searchName: 'Namen suchen',
         savedSearchesMenuItemTitle: 'Gespeichert',
+        savedSearchesEmptyState: {
+            title: 'Keine gespeicherten Ansichten',
+            subtitle: 'Filtere deine Ausgaben oder Berichte und speichere dann die Ansicht, um sie hier zu finden.',
+            goToExpenses: 'Zu den Ausgaben',
+        },
         mySavedSearch: 'Meine Ausgaben',
         urlCopied: 'URL kopiert',
         groupedExpenses: 'gruppierte Ausgaben',

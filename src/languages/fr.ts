@@ -11942,6 +11942,11 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         deleteSavedSearchConfirm: 'Voulez-vous vraiment supprimer cette recherche ?',
         searchName: 'Rechercher un nom',
         savedSearchesMenuItemTitle: 'Enregistré',
+        savedSearchesEmptyState: {
+            title: 'Aucune vue enregistrée',
+            subtitle: 'Filtrez vos dépenses ou vos notes de frais, puis enregistrez la vue pour la retrouver ici.',
+            goToExpenses: 'Aller aux dépenses',
+        },
         mySavedSearch: 'Mes dépenses',
         urlCopied: 'URL copiée',
         groupedExpenses: 'dépenses groupées',

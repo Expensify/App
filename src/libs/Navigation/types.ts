@@ -1579,6 +1579,7 @@ type SearchFullscreenNavigatorParamList = {
         groupBy?: string;
         searchKey?: SearchKey;
     };
+    [SCREENS.SEARCH.SAVED_EMPTY]: undefined;
 };
 
 type MergeATSFiltersNavigatorParamList = {
