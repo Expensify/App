@@ -117,7 +117,7 @@ describe('Members approval workflow', () => {
         await Onyx.set(pendingKey, pendingRule);
         const failedRules = (await getOnyxValue(ONYXKEYS.COLLECTION.RULE)) ?? {};
         const failedAddKeys = Object.keys(failedRules).filter((key) => {
-            const rule = failedRules[key as keyof typeof failedRules];
+            const rule = failedRules[key];
             return rule?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD && !!rule.errors && key !== unrelatedKey && key !== otherPolicyKey;
         });
         if (!joinExisting) {
@@ -132,13 +132,13 @@ describe('Members approval workflow', () => {
         // Then failed additions are removed, saved routing returns, and unrelated/pending rules survive
         const restoredRules = (await getOnyxValue(ONYXKEYS.COLLECTION.RULE)) ?? {};
         for (const key of failedAddKeys) {
-            expect(restoredRules[key as keyof typeof restoredRules]).toBeFalsy();
+            expect(restoredRules[key]).toBeFalsy();
         }
         expect(restoredRules[unrelatedKey]).toEqual(unrelatedRule);
         expect(restoredRules[otherPolicyKey]).toEqual(otherPolicyRule);
         expect(restoredRules[pendingKey]).toEqual(pendingRule);
         for (const [key, rule] of Object.entries(rules)) {
-            expect(restoredRules[key as keyof typeof restoredRules]).toEqual(expect.objectContaining(rule));
+            expect(restoredRules[key]).toEqual(expect.objectContaining(rule));
         }
         const restoredPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
         expect(restoredPolicy?.employeeList?.[member.email]?.errorFields?.submitsTo).toBeFalsy();
