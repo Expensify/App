@@ -577,16 +577,16 @@ function uncheckRowInGroupEntries(
  */
 function recheckRowInGroupEntries(selectedTransactions: SelectedTransactions, rowKey: string): SelectedTransactions {
     const row = selectedTransactions[rowKey];
-    const nextSelectedTransactions = {...selectedTransactions};
+    // Copied only once the row is found in a group, since a range calls this for every row it checks
+    let nextSelectedTransactions: SelectedTransactions | undefined;
     const otherGroupChecks: Record<string, OtherGroupCheck> = {
         ...row?.otherGroupChecks,
     };
-    let hasRecheckedRow = false;
     for (const [groupKey, groupEntry] of Object.entries(selectedTransactions)) {
         if (!isGroupEntry(groupKey) || !groupEntry.uncheckedRows?.[rowKey]) {
             continue;
         }
-        hasRecheckedRow = true;
+        nextSelectedTransactions ??= {...selectedTransactions};
         const uncheckedRows = Object.fromEntries(Object.entries(groupEntry.uncheckedRows).filter(([uncheckedRowKey]) => uncheckedRowKey !== rowKey));
         const {uncheckedRows: previousUncheckedRows, ...groupEntryWithoutUncheckedRows} = groupEntry;
         nextSelectedTransactions[groupKey] = isEmptyObject(uncheckedRows) ? groupEntryWithoutUncheckedRows : {...groupEntryWithoutUncheckedRows, uncheckedRows};
@@ -594,7 +594,7 @@ function recheckRowInGroupEntries(selectedTransactions: SelectedTransactions, ro
             otherGroupChecks[groupKey] = getClaimedGroupCountField(groupEntry.claimedGroupCount);
         }
     }
-    if (!hasRecheckedRow) {
+    if (!nextSelectedTransactions) {
         return selectedTransactions;
     }
     if (row) {
@@ -659,9 +659,7 @@ function getLowerCount(firstCount: number | undefined, secondCount: number | und
 }
 
 /** A group's count as a field of a selected row. The key is left out when there is no count, because the selection's equality checks read an undefined key as a change. */
-function getClaimedGroupCountField(claimedGroupCount: number | undefined): {
-    claimedGroupCount?: number;
-} {
+function getClaimedGroupCountField(claimedGroupCount: number | undefined): {claimedGroupCount?: number} {
     return claimedGroupCount === undefined ? {} : {claimedGroupCount};
 }
 
@@ -1036,23 +1034,12 @@ function getGroupCheckboxState({groupKey, children, selectedTransactions, exclud
         }
     }
     // The group's own key answers for the rows it has not loaded, which is every row while none are.
-    const areUnloadedRowsChecked =
-        !!groupKey &&
-        isRowChecked({
-            rowKey: groupKey,
-            parentGroupKey: undefined,
-            selectedTransactions,
-            excludedTransactions,
-            areAllMatchingItemsSelected,
-        });
+    const areUnloadedRowsChecked = !!groupKey && isRowChecked({rowKey: groupKey, parentGroupKey: undefined, selectedTransactions, excludedTransactions, areAllMatchingItemsSelected});
     // A group checked while collapsed that had some of its expenses unchecked since is only partly checked, wherever those expenses are.
     const hasGroupUncheckedRows = !!groupKey && areUnloadedRowsChecked && hasUncheckedRows(selectedTransactions[groupKey]);
     // A group carrying no rows answers from its own key. One whose rows are all being deleted has rows, so it does not.
     if (children.length === 0) {
-        return {
-            isSelectAllChecked: areUnloadedRowsChecked && !hasGroupUncheckedRows,
-            isIndeterminate: hasGroupUncheckedRows,
-        };
+        return {isSelectAllChecked: areUnloadedRowsChecked && !hasGroupUncheckedRows, isIndeterminate: hasGroupUncheckedRows};
     }
     const hasUnloadedRows = groupCount !== undefined && groupCount > children.length;
     const hasCheckedUnloadedRows = hasUnloadedRows && areUnloadedRowsChecked;
@@ -1076,10 +1063,7 @@ function getGroupCheckboxState({groupKey, children, selectedTransactions, exclud
     const hasCheckedRowLeftOut = () => Object.entries(selectedTransactions).some(([key, entry]) => !!entry.isSelected && isRowLeftOut(key, entry));
     const areUnloadedRowsCovered = () => !hasUnloadedRows || ((areUnloadedRowsChecked || isGroupCoveredByLoadedRows()) && !hasExcludedRowLeftOut());
     const isSelectAllChecked = selectableCount > 0 && checkedCount === selectableCount && areUnloadedRowsCovered() && !hasGroupUncheckedRows;
-    return {
-        isSelectAllChecked,
-        isIndeterminate: !isSelectAllChecked && (checkedCount > 0 || hasCheckedUnloadedRows || hasGroupUncheckedRows || (hasUnloadedRows && hasCheckedRowLeftOut())),
-    };
+    return {isSelectAllChecked, isIndeterminate: !isSelectAllChecked && (checkedCount > 0 || hasCheckedUnloadedRows || hasGroupUncheckedRows || (hasUnloadedRows && hasCheckedRowLeftOut()))};
 }
 
 type RowCheckedParams = {
@@ -1220,6 +1204,8 @@ function applyShiftRangeBatchToSelection(
     lookups: GroupLookups,
 ): SelectedTransactions {
     let updated: SelectedTransactions = {...selection};
+    // Read once, so the range looks up only the rows unchecked out of a group rather than the whole selection for every row it checks
+    const uncheckedRowKeys = lookups.getSharedGroupKeys ? new Set(Object.keys(getUncheckedRowsOfGroupEntries(selection))) : undefined;
     // Returning the given map unchanged is what lets the commit bail on identity rather than re-render every row.
     let hasWritten = false;
     // Whole wins over partial, since that is the gesture a header click makes.
@@ -1282,7 +1268,7 @@ function applyShiftRangeBatchToSelection(
         updated[key] = entry;
         hasWritten = true;
         // An expense the range checks again goes back into the groups checked while collapsed that it was unchecked out of, as a click on it does
-        if (lookups.getSharedGroupKeys) {
+        if (uncheckedRowKeys?.has(key)) {
             updated = recheckRowInGroupEntries(updated, key);
         }
     };

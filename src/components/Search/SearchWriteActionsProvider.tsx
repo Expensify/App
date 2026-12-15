@@ -542,7 +542,7 @@ function useReconcileSelectionWithData({
                 }
             }
 
-            for (const [key, entry] of Object.entries(newTransactionList)) {
+            for (const [key, entry] of refreshedUncheckedRows.size > 0 ? Object.entries(newTransactionList) : []) {
                 if (!isGroupEntry(key) || !entry.uncheckedRows || !Object.keys(entry.uncheckedRows).some((rowKey) => refreshedUncheckedRows.has(rowKey))) {
                     continue;
                 }
