@@ -1,6 +1,6 @@
 import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButtonsInSeparateLine';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import BillingBanner from '@pages/settings/Subscription/CardSection/BillingBanner/BillingBanner';
@@ -28,11 +28,10 @@ type WiseGlobalReimbursementsBannerProps = {
 function WiseGlobalReimbursementsBanner({onGetStartedPress, onDismissPress, sentryLabels}: WiseGlobalReimbursementsBannerProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const {shouldUseNarrowLayout, isInLandscapeMode} = useResponsiveLayout();
     const illustrations = useMemoizedLazyIllustrations(['EarthWithCoins']);
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Close']);
 
-    const shouldDisplayButtonInSeparateLine = shouldUseNarrowLayout && !isInLandscapeMode;
+    const shouldDisplayButtonInSeparateLine = useShouldDisplayButtonsInSeparateLine();
 
     return (
         <BillingBanner

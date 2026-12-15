@@ -150,8 +150,11 @@ function useTrialPaymentReminder() {
     const [lastDayFreeTrial] = useOnyx(ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL);
     const [billingFundID] = useOnyx(ONYXKEYS.NVP_BILLING_FUND_ID);
     const [dismissedTimestamp] = useOnyx(ONYXKEYS.NVP_DISMISSED_TRIAL_PAYMENT_REMINDER);
-    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [currentUserAccountID] = useOnyx(ONYXKEYS.SESSION, {selector: (session) => session?.accountID});
+    // This hook is always mounted, so it reads only whether the user owns a paid workspace instead of re-rendering on every workspace update.
+    const [hasActiveOwnedPaidPolicy] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
+        selector: (policies) => getOwnedPaidPolicies(policies, currentUserAccountID).some((policy) => !isPendingDeletePolicy(policy)),
+    });
     const [hasLoadedApp] = useOnyx(ONYXKEYS.HAS_LOADED_APP);
     const isFirstSession = useIsTrialReminderFirstSession(currentUserAccountID);
 
@@ -217,7 +220,7 @@ function useTrialPaymentReminder() {
         isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial) &&
         !doesUserHavePaymentCardAdded(billingFundID) &&
         readinessState === READINESS_STATE.READY &&
-        getOwnedPaidPolicies(policies, currentUserAccountID).some((policy) => !isPendingDeletePolicy(policy)) &&
+        !!hasActiveOwnedPaidPolicy &&
         !!currentVariation;
 
     if (isEligibleToShow && dismissedTimestamp && currentVariation) {

@@ -13,6 +13,7 @@ import type {SubPageProps} from '@hooks/useSubPage/types';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {hasOwnKey} from '@libs/ObjectUtils';
 import {getFieldRequiredErrors, isValidRegistrationNumber} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
@@ -21,6 +22,8 @@ import type {OnyxFormValuesMapping} from '@src/ONYXKEYS';
 
 import React from 'react';
 import {View} from 'react-native';
+
+import getStringFormValue from './getStringFormValue';
 
 type RegistrationNumberStepProps<TFormID extends keyof OnyxFormValuesMapping> = SubPageProps & {
     formID: TFormID;
@@ -50,12 +53,12 @@ function RegistrationNumberStepImpl({formID, onSubmit, inputID, defaultValue, is
     const icons = useMemoizedLazyExpensifyIcons(['QuestionMark']);
     const {inputCallbackRef} = useAutoFocusInput();
 
-    const helpLink = CONST.REGISTRATION_NUMBER_HELP_URL[country as keyof typeof CONST.REGISTRATION_NUMBER_HELP_URL] ?? CONST.REGISTRATION_NUMBER_HELP_URL.EU;
+    const helpLink = hasOwnKey(CONST.REGISTRATION_NUMBER_HELP_URL, country) ? CONST.REGISTRATION_NUMBER_HELP_URL[country] : CONST.REGISTRATION_NUMBER_HELP_URL.EU;
 
     const validate = (values: FormOnyxValues<keyof OnyxFormValuesMapping>): FormInputErrors<keyof OnyxFormValuesMapping> => {
         const errors = getFieldRequiredErrors(values, [inputID], translate);
 
-        const registrationNumber = (values as Record<string, unknown>)[inputID as string] as string;
+        const registrationNumber = getStringFormValue(values, inputID);
         if (registrationNumber && !isValidRegistrationNumber(registrationNumber, country)) {
             (errors as Record<string, string>)[inputID as string] = translate('businessInfoStep.error.registrationNumber');
         }
