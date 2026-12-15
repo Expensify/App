@@ -2,7 +2,6 @@ import ConnectionStatusBadge from '@components/ConnectionStatusBadge';
 import ConnectionStatusMessage from '@components/ConnectionStatusMessage';
 import Hoverable from '@components/Hoverable';
 import getBankIcon from '@components/Icon/BankIcons';
-import type {BankName} from '@components/Icon/BankIconsUtils';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
@@ -57,8 +56,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import type {TupleToUnion} from 'type-fest';
-
 import {primaryLoginSelector} from '@selectors/Account';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {authTokenTypeSelector} from '@selectors/Session';
@@ -67,8 +64,6 @@ import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import WorkflowsSectionCard from './WorkflowsSectionCard';
-
-type CurrencyType = TupleToUnion<typeof CONST.DIRECT_REIMBURSEMENT_CURRENCIES>;
 
 type WorkflowsPaymentsTabProps = {
     policyID: string;
@@ -153,7 +148,7 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
     const isBankAccountPendingDelete = bankAccountPendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
 
     const bankIcon = getBankIcon({
-        bankName: bankName as BankName,
+        bankName,
         isCard: false,
         styles,
     });
@@ -193,7 +188,7 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
             showLockedAccountModal();
             return;
         }
-        if (!isCurrencySupportedForGlobalReimbursement((policy?.outputCurrency ?? '') as CurrencyType)) {
+        if (!isCurrencySupportedForGlobalReimbursement(policy?.outputCurrency)) {
             if (!isPolicyAdmin(policy, currentUserLogin)) {
                 showAddBankAccountPermissionModal();
                 return;

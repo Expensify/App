@@ -24,6 +24,7 @@ function Checkbox({
     caretSize,
     accessibilityLabel,
     accessibilityHint,
+    accessibilityDescribedBy,
     shouldStopMouseDownPropagation,
     shouldSelectOnPressEnter,
     wrapperStyle,
@@ -49,6 +50,7 @@ function Checkbox({
             caretSize={caretSize}
             accessibilityLabel={accessibilityLabel}
             accessibilityHint={accessibilityHint}
+            accessibilityDescribedBy={accessibilityDescribedBy}
             shouldStopMouseDownPropagation={shouldStopMouseDownPropagation}
             shouldSelectOnPressEnter={shouldSelectOnPressEnter}
             wrapperStyle={wrapperStyle}
