@@ -6991,6 +6991,7 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
                 sync: (currency: string) => `Sincronizar liquidações do Cartão Expensify em ${currency}`,
                 description: (currency: string) => `Vamos criar cada liquidação em ${currency} como uma transação bancária na conta abaixo.`,
                 selectAccountFirst: 'Selecione uma conta bancária para ativar isso.',
+                selectActiveAccount: (currency: string) => `Selecione uma conta bancária ativa em ${currency} para ativar a sincronização.`,
                 bankAccount: {
                     label: (currency: string) => `Conta de liquidação em ${currency}`,
                     description: (currency: string) => `Escolha a conta bancária em ${currency} da qual são pagos os acertos do seu Cartão Expensify.`,

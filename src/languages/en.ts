@@ -7325,6 +7325,7 @@ const translations = {
                 sync: (currency: string) => `Sync ${currency} Expensify Card settlements`,
                 description: (currency: string) => `We'll create each ${currency} settlement as a bank transaction in the account below.`,
                 selectAccountFirst: 'Select a bank account to turn this on.',
+                selectActiveAccount: (currency: string) => `Select an active ${currency} bank account to turn this on.`,
                 bankAccount: {
                     label: (currency: string) => `${currency} settlement account`,
                     description: (currency: string) => `Choose the ${currency} bank account your Expensify Card settlements are paid from.`,

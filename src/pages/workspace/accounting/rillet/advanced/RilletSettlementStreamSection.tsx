@@ -60,7 +60,14 @@ function RilletSettlementStreamSection({policyID, currency}: RilletSettlementStr
     // The backend refuses to turn a stream on unless its bank account is active and matches this currency
     const isLocked = !isEnabled && (!stream?.bankAccountID || !getRilletSettlementStreamBankAccountOptions(currency, rilletData).some((account) => account.id === stream.bankAccountID));
     const title = translate('workspace.rillet.settlementStream.sync', currency);
-    const subtitle = isLocked ? translate('workspace.rillet.settlementStream.selectAccountFirst') : translate('workspace.rillet.settlementStream.description', currency);
+    let subtitle: string;
+    if (!isLocked) {
+        subtitle = translate('workspace.rillet.settlementStream.description', currency);
+    } else if (stream?.bankAccountID) {
+        subtitle = translate('workspace.rillet.settlementStream.selectActiveAccount', currency);
+    } else {
+        subtitle = translate('workspace.rillet.settlementStream.selectAccountFirst');
+    }
 
     return (
         <>

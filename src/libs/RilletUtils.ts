@@ -64,7 +64,7 @@ function formatRilletBankAccountLabel(bankAccount: RilletBankAccount): string {
  * because a settlement is booked at face value in its own currency without conversion.
  */
 function getRilletSettlementStreamBankAccountOptions(currency: RilletSettlementStreamCurrency, data: RilletConnectionData | undefined): RilletBankAccount[] {
-    return (data?.bankAccounts ?? []).filter((bankAccount) => bankAccount.status.toUpperCase() === CONST.RILLET_ACCOUNT_STATUS.ACTIVE && bankAccount.currency?.toUpperCase() === currency);
+    return (data?.bankAccounts ?? []).filter((bankAccount) => bankAccount.status.toUpperCase() === CONST.RILLET_ACCOUNT_STATUS.ACTIVE && bankAccount.currency.toUpperCase() === currency);
 }
 
 export {

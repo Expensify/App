@@ -6906,6 +6906,7 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
                 sync: (currency: string) => `${currency}の Expensify カードの決済を同期します`,
                 description: (currency: string) => `各${currency}の清算は、下記の口座の銀行取引として作成します。`,
                 selectAccountFirst: '有効にする銀行口座を選択してください。',
+                selectActiveAccount: (currency: string) => `同期をオンにするには、有効な${currency}建ての銀行口座を選択してください。`,
                 bankAccount: {
                     label: (currency: string) => `${currency}の決済口座`,
                     description: (currency: string) => `Expensify カードの精算額が引き落とされる${currency}建ての銀行口座を選択してください。`,

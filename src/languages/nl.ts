@@ -6982,6 +6982,7 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
                 sync: (currency: string) => `Synchroniseer ${currency} Expensify Kaart-afwikkelingen`,
                 description: (currency: string) => `We maken elke ${currency}-afrekening aan als een banktransactie op de onderstaande rekening.`,
                 selectAccountFirst: 'Selecteer een bankrekening om dit in te schakelen.',
+                selectActiveAccount: (currency: string) => `Selecteer een actieve bankrekening in ${currency} om dit in te schakelen.`,
                 bankAccount: {
                     label: (currency: string) => `${currency}-afwikkelingsrekening`,
                     description: (currency: string) => `Kies de ${currency} bankrekening waarvan de afrekeningen van je Expensify Kaart worden betaald.`,

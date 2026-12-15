@@ -172,6 +172,7 @@ describe('RilletSettlementStreamSection', () => {
 
         // Then the switch is off and locked, because the backend refuses to enable a stream without a bank account
         expect(getSwitchProps()).toEqual(expect.objectContaining({isOn: false, disabled: true, showLockIcon: true}));
+        expect(getSwitchProps().accessibilityLabel).toContain('workspace.rillet.settlementStream.selectAccountFirst');
         expect(MenuItemField).toHaveBeenCalledTimes(1);
     });
 
@@ -257,6 +258,7 @@ describe('RilletSettlementStreamSection', () => {
 
         // Then the switch stays locked so the admin must pick an eligible active GBP account, while still displaying the saved account
         expect(getSwitchProps()).toEqual(expect.objectContaining({isOn: false, disabled: true, showLockIcon: true}));
+        expect(getSwitchProps().accessibilityLabel).toContain('workspace.rillet.settlementStream.selectActiveAccount');
         expect(jest.mocked(MenuItemField).mock.calls.at(-1)?.[0].value).toBe('1011 GBP Closed');
 
         // Given a disabled GBP stream whose saved bank account is denominated in EUR

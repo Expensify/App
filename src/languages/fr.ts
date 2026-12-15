@@ -7045,6 +7045,7 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
                 sync: (currency: string) => `Synchroniser les règlements de Carte Expensify en ${currency}`,
                 description: (currency: string) => `Nous créerons chaque règlement en ${currency} comme une transaction bancaire sur le compte ci-dessous.`,
                 selectAccountFirst: 'Sélectionnez un compte bancaire pour activer cette option.',
+                selectActiveAccount: (currency: string) => `Sélectionnez un compte bancaire actif en ${currency} pour activer cette option.`,
                 bankAccount: {
                     label: (currency: string) => `Compte de règlement en ${currency}`,
                     description: (currency: string) => `Choisissez le compte bancaire en ${currency} à partir duquel les règlements de votre Carte Expensify sont effectués.`,

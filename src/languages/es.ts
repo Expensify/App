@@ -6976,6 +6976,7 @@ ${amount} para ${merchant} - ${date}`,
                 sync: (currency: string) => `Sincroniza las liquidaciones de la Tarjeta Expensify en ${currency}`,
                 description: (currency: string) => `Crearemos cada liquidación en ${currency} como una transacción bancaria en la cuenta de abajo.`,
                 selectAccountFirst: 'Selecciona una cuenta bancaria para activar esto.',
+                selectActiveAccount: (currency: string) => `Selecciona una cuenta bancaria activa en ${currency} para activar la sincronización.`,
                 bankAccount: {
                     label: (currency: string) => `Cuenta de liquidación en ${currency}`,
                     description: (currency: string) => `Elige la cuenta bancaria en ${currency} desde la que se pagan las liquidaciones de tu Tarjeta Expensify.`,
