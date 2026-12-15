@@ -205,6 +205,8 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
     const [duplicateTargetPolicyDraft] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${getNonEmptyStringOnyxID(duplicateTargetPolicy?.id)}`);
     // The copy also needs the report's chat as its parent, so without it the copy falls back to the default workspace
     const canDuplicateReportIntoSourcePolicy = !!chatReport && canCreateReportOnPolicy(policy, currentUserLogin);
+    const targetPolicyForDuplicate = canDuplicateReportIntoSourcePolicy ? policy : defaultExpensePolicy;
+    const [targetPolicyDraftForDuplicate] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${getNonEmptyStringOnyxID(targetPolicyForDuplicate?.id)}`);
     const duplicateTargetReport = canDuplicateIntoSourceReport ? moneyRequestReport : activePolicyExpenseChat;
 
     // Duplicate detection
@@ -481,8 +483,6 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                     return;
                 }
 
-                const targetPolicyForDuplicate = canDuplicateReportIntoSourcePolicy ? policy : defaultExpensePolicy;
-
                 if (targetPolicyForDuplicate && shouldRestrictUserBillableActions(targetPolicyForDuplicate, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
                     onDuplicateReset?.();
                     Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(targetPolicyForDuplicate.id));
@@ -529,6 +529,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                     conciergeChat,
                     rules,
                     accountIDToName,
+                    policyDraft: targetPolicyDraftForDuplicate,
                 });
             },
         },
