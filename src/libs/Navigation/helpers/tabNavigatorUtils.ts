@@ -1,5 +1,4 @@
 import type {NavigationPartialRoute, TabNavigatorParamList} from '@libs/Navigation/types';
-
 import {hasOwnKey} from '@libs/ObjectUtils';
 
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -94,13 +93,7 @@ function getReportsTabPreloadTarget(rootState: RootNavigationState): string | un
  * Returns undefined if the route is not TAB_NAVIGATOR, or its screen param is not a TAB_NAVIGATOR screen name.
  */
 function getTabScreenParam(route: NavigationPartialRoute | {name: string; params?: Record<string, unknown>} | undefined): keyof TabNavigatorParamList | undefined {
-    if (
-        route?.name === NAVIGATORS.TAB_NAVIGATOR &&
-        route.params &&
-        'screen' in route.params &&
-        typeof route.params.screen === 'string' &&
-        hasOwnKey(TAB_SCREEN_NAMES, route.params.screen)
-    ) {
+    if (route?.name === NAVIGATORS.TAB_NAVIGATOR && route.params && 'screen' in route.params && typeof route.params.screen === 'string' && hasOwnKey(TAB_SCREEN_NAMES, route.params.screen)) {
         return route.params.screen;
     }
     return undefined;
