@@ -16,6 +16,19 @@ type CodeRendererProps = CustomRendererProps<TText | TPhrasing> & {
 
 function CodeRenderer({TDefaultRenderer, key, style, ...defaultRendererProps}: CodeRendererProps) {
     const StyleUtils = useStyleUtils();
+
+    // Standard Markdown converters write a code block as <pre><code>. The <pre> already draws the block and sets its
+    // font, so the <code> inside it renders as plain text instead of adding an inline code box around every wrapped line.
+    if (HTMLEngineUtils.isChildOfPre(defaultRendererProps.tnode)) {
+        return (
+            <TDefaultRenderer
+                {...defaultRendererProps}
+                style={{}}
+                key={key}
+            />
+        );
+    }
+
     // We split wrapper and inner styles
     // "boxModelStyle" corresponds to border, margin, padding and backgroundColor
     const {boxModelStyle, otherStyle: textStyle} = splitBoxModelStyle(style ?? {});
