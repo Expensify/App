@@ -36,10 +36,16 @@ type CountrySelectionListProps = {
     /** Whether the user is editing an existing account */
     isEditing?: boolean;
 
+    /** Whether to show a loading spinner on the confirm button */
+    isLoading?: boolean;
+
+    /** Defaults to true; also prevents confirming a selection offline. */
+    shouldBlockWhenOffline?: boolean;
+
     footerContent?: React.ReactNode;
 };
 
-function CountrySelectionList({isEditing, selectedCountry, countries, onCountrySelected, onConfirm, footerContent}: CountrySelectionListProps) {
+function CountrySelectionList({isEditing, selectedCountry, countries, onCountrySelected, onConfirm, isLoading, shouldBlockWhenOffline = true, footerContent}: CountrySelectionListProps) {
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const styles = useThemeStyles();
@@ -78,12 +84,13 @@ function CountrySelectionList({isEditing, selectedCountry, countries, onCountryS
         showButton: true,
         text: isEditing ? translate('common.confirm') : translate('common.next'),
         // Nothing selected would submit an account with no country, so the step cannot be confirmed yet.
-        isDisabled: isOffline || !selectedCountry,
+        isDisabled: !selectedCountry || (shouldBlockWhenOffline && isOffline),
+        isLoading,
         onConfirm,
     };
 
-    return (
-        <FullPageOfflineBlockingView>
+    const content = (
+        <>
             <CollapsibleHeaderOnKeyboardGroupMember>
                 <View style={styles.ph5}>
                     <Text style={[styles.textHeadlineLineHeightXXL, styles.mb6]}>{translate('addPersonalBankAccount.countrySelectionStepHeader')}</Text>
@@ -107,8 +114,10 @@ function CountrySelectionList({isEditing, selectedCountry, countries, onCountryS
                 shouldFooterBeInsideList={shouldFooterBeInsideList}
                 shouldStopPropagation
             />
-        </FullPageOfflineBlockingView>
+        </>
     );
+
+    return shouldBlockWhenOffline ? <FullPageOfflineBlockingView>{content}</FullPageOfflineBlockingView> : content;
 }
 
 CountrySelectionList.displayName = 'CountrySelectionList';

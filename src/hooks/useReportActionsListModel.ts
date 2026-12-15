@@ -7,6 +7,7 @@ import {useConciergeChatHistoryActions} from '@pages/inbox/ConciergeChatHistoryC
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
+import {getStableReportSelector} from '@src/selectors/Report';
 import {reportActionsListLoadingStateSelector} from '@src/selectors/ReportMetaData';
 
 import {useRoute} from '@react-navigation/native';
@@ -35,6 +36,8 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     const reportActionIDFromRoute = route?.params?.reportActionID;
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+    // The list leaves out the read and last message fields, which change on every send and read. Hooks that need them read the report themselves.
+    const [stableReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: getStableReportSelector});
 
     const {
         reportActions,
@@ -94,10 +97,11 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         newestFetchedReportActionID: reportPaginationState?.newestFetchedReportActionID,
     });
 
-    const {sortedReportActions, sortedVisibleReportActions, handleShowPreviousMessages} = useReportActionsVisibility({
+    const {sortedReportActions, sortedVisibleReportActions, visibleActionsWithHiddenSurveys, hasVisibleReportActionsData, handleShowPreviousMessages} = useReportActionsVisibility({
         reportID,
         reportActions,
         allReportActions,
+        sortedAllReportActions,
         canPerformWriteAction,
         loadOlderChats,
         setConciergeShowFullHistory,
@@ -129,6 +133,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         oldestUnreadReportAction,
         isSingleExpenseReport,
         isMissingReportActions,
+        hasVisibleReportActionsData,
         derivedIsEmptyReport,
         hasUnreadConciergeMessageFromOthers,
     };
@@ -137,7 +142,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     // Ambient state (network, route, archived, concierge chat history) is read locally in the content instead
     // of carried here.
     const state = {
-        report,
+        report: stableReport,
         hasOnceLoadedReportActions,
         // Pagination reports no older actions until a load stores pages, so a pending report load may still bring some.
         isWaitingForOlderActions: hasOlderActions || isReportLoadPending,
@@ -151,6 +156,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         parentReportAction,
         sortedReportActions,
         sortedVisibleReportActions,
+        visibleActionsWithHiddenSurveys,
         persistedReportActionIDs,
         shouldShowConciergeWelcome,
         isConciergeHistoryExpanded,

@@ -48,7 +48,7 @@ import useThemeIllustrations from '@hooks/useThemeIllustrations';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setPolicyPreventSelfApproval} from '@libs/actions/Policy/Policy';
-import {clearApprovalWorkflow, removeApprovalWorkflow as removeApprovalWorkflowAction, setApprovalWorkflow, updateApprovalWorkflow} from '@libs/actions/Workflow';
+import {clearApprovalWorkflow, saveApprovalWorkflowsOnApproversRemoval, setApprovalWorkflow} from '@libs/actions/Workflow';
 import {isRuleBotEnforcingRules} from '@libs/AgentRulesUtils';
 import {getAllCardsForWorkspace, getCardFeedIcon, getCardFeedWithDomainID, getPlaidInstitutionIconUrl, lastFourNumbersFromCardName, maskCardNumber} from '@libs/CardUtils';
 import {getEnabledCategoriesCount, getMemberVisibleCategoryNames} from '@libs/CategoryUtils';
@@ -63,6 +63,8 @@ import {
     arePaymentsEnabled,
     canMemberAssignRole,
     canMemberManageMemberWithRole,
+    canChangeMemberTravelAccess,
+    canMemberUseTravel,
     canMemberWrite,
     canReimburserChangeRole,
     canLeaveWorkspace,
@@ -72,6 +74,7 @@ import {
     isPolicyAdmin,
     isPolicyApprover,
     isPolicyOwner,
+    isWorkspaceProvisionedForTravel,
     shouldHideDynamicExternalWorkflowPeople,
     tryNavigateToSubmitWorkspaceUpgrade,
 } from '@libs/PolicyUtils';
@@ -79,9 +82,10 @@ import {getChatHistoryTranslationKey, navigateToChatHistory, shouldShowLocalTime
 import {getChatByParticipants, isApproverOfOutstandingPolicyReports} from '@libs/ReportUtils';
 import shouldRenderTransferOwnerButton from '@libs/shouldRenderTransferOwnerButton';
 import {startSpan} from '@libs/telemetry/activeSpans';
+import {getTravelMemberAccessName} from '@libs/TravelMemberOptionUtils';
 import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
 import {getEffectiveWorkArrangement, getMemberLoginByAccountID, getWorkArrangementLabel, isAccountIDGeneratedFromLogin} from '@libs/WorkArrangementUtils';
-import {getFirstApproverLabel, hasApprovalWorkflowForks, INITIAL_APPROVAL_WORKFLOW, isApprovalWorkflowLockedByIntegration, updateWorkflowDataOnApproverRemoval} from '@libs/WorkflowUtils';
+import {getFirstApproverLabel, hasApprovalWorkflowForks, INITIAL_APPROVAL_WORKFLOW, isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
 
 import Navigation from '@navigation/Navigation';
 import type {SettingsNavigatorParamList} from '@navigation/types';
@@ -242,6 +246,19 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const canWriteMembers = canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.MEMBERS);
     const {canWrite: canWriteCategories} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.CATEGORIES);
     const canChangeOfficeLocation = shouldShowOfficeLocation && canWriteMembers;
+    const shouldShowTravelSettings = isWorkspaceProvisionedForTravel(policy?.travelSettings) && isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS);
+
+    // The server doesn't know an accountID the app generated from the member's login, so travel access can't be changed
+    // under it and both profile requests below wait until the real accountID arrives, which runs them again. That ID is in use while an invite is in flight,
+    // while the cached personal details are a placeholder under it (not every flow flags those as optimistic), or when
+    // the route holds it and no personal details are cached, which also covers one generated from a secondary login.
+    // A route accountID that matches no member's email may be a real one whose personal details aren't cached yet, so
+    // it's still requested, and the public profile loads them.
+    const isGeneratedAccountID =
+        member?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD ||
+        (!!memberLogin && isAccountIDGeneratedFromLogin(accountID, memberLogin)) ||
+        (!memberPersonalDetails && !!memberLogin);
+    const canChangeTravelSettings = canChangeMemberTravelAccess(policy, member, isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS)) && !isGeneratedAccountID;
     const canManageSelectedMemberRole = canMemberAssignRole(policy, currentUserLogin, member?.role);
     const canRemoveSelectedMember = canWriteMembers && !isSelectedMemberOwner && !isSelectedMemberCurrentUser && canMemberManageMemberWithRole(policy, currentUserLogin, member?.role);
     const shouldShowLeave = isSelectedMemberCurrentUser && !isPolicyOwner(policy, currentUserAccountID);
@@ -293,7 +310,8 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         isSupportalSession,
     });
 
-    const {approvalWorkflows, enforcedApprovalWorkflows, availableMembers, usedApproverEmails, approverPendingActionByMemberEmail} = useApprovalWorkflows(policy);
+    const {approvalWorkflows, enforcedApprovalWorkflows, availableMembers, usedApproverEmails, approverPendingActionByMemberEmail, shouldUseApprovalWorkflowRules, rulesCollection} =
+        useApprovalWorkflows(policy);
 
     // The label follows this member's own workflow depth, not the workspace's.
     const memberApprovalWorkflow = enforcedApprovalWorkflows.find((workflow) => workflow.members.some((workflowMember) => workflowMember.email === memberLogin));
@@ -352,16 +370,6 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         Navigation.navigate(backTo);
     };
 
-    // The server doesn't know an accountID the app generated from the member's login, so both profile requests below
-    // wait until the real accountID arrives, which runs them again. That ID is in use while an invite is in flight,
-    // while the cached personal details are a placeholder under it (not every flow flags those as optimistic), or when
-    // the route holds it and no personal details are cached, which also covers one generated from a secondary login.
-    // A route accountID that matches no member's email may be a real one whose personal details aren't cached yet, so
-    // it's still requested, and the public profile loads them.
-    const isGeneratedAccountID =
-        member?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD ||
-        (!!memberLogin && isAccountIDGeneratedFromLogin(accountID, memberLogin)) ||
-        (!memberPersonalDetails && !!memberLogin);
     useEffect(() => {
         if (isGeneratedAccountID) {
             return;
@@ -448,31 +456,19 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         // Fall back to the policy owner, so submitters are still reassigned when personal details aren't loaded.
         const ownerEmail = ownerDetails?.login ?? policy?.owner;
 
-        // If the user is not an approver, proceed with member removal
-        if (!memberLogin || !isPolicyApprover(policy, memberLogin) || !ownerEmail) {
-            removeMemberAndCloseModal();
-            return;
+        if (memberLogin && ownerEmail) {
+            saveApprovalWorkflowsOnApproversRemoval({
+                policy,
+                approvalWorkflows,
+                removedMemberEmails: [memberLogin],
+                ownerEmail,
+                ownerDetails,
+                rules: rulesCollection,
+                shouldUseApprovalWorkflowRules,
+                currentUserLogin,
+            });
         }
 
-        // Update approval workflows after approver removal
-        const updatedWorkflows = updateWorkflowDataOnApproverRemoval({
-            approvalWorkflows,
-            removedApproverEmail: memberLogin,
-            ownerEmail,
-            ownerDetails,
-        });
-
-        for (const workflow of updatedWorkflows) {
-            if (workflow?.removeApprovalWorkflow) {
-                const {removeApprovalWorkflow, ...updatedWorkflow} = workflow;
-
-                removeApprovalWorkflowAction(updatedWorkflow, policy);
-            } else {
-                updateApprovalWorkflow(workflow, [], [], policy);
-            }
-        }
-
-        // Remove the member and close the modal
         removeMemberAndCloseModal();
     };
 
@@ -752,6 +748,17 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                         {canWriteMembers && <MenuItem.Chevron />}
                                     </MenuItemField.Row>
                                 </MenuItem.Root>
+                            )}
+                            {shouldShowTravelSettings && (
+                                <OfflineWithFeedback pendingAction={member?.pendingFields?.canUseTravel}>
+                                    <MenuItemField
+                                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_TRAVEL_ACCESS}
+                                        name={translate('workspace.moreFeatures.travel.members.travelAccess')}
+                                        onPress={canChangeTravelSettings ? () => Navigation.navigate(ROUTES.WORKSPACE_MEMBER_TRAVEL_ACCESS.getRoute(policyID, accountID)) : undefined}
+                                        testID="member-travel-access-menu-item"
+                                        value={getTravelMemberAccessName(translate, canMemberUseTravel(policy, memberLogin))}
+                                    />
+                                </OfflineWithFeedback>
                             )}
                             {isControlPolicy(policy) && (
                                 <>

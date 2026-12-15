@@ -282,6 +282,7 @@ function useRequestMoneySubmission({
                             ? roundToTwoDecimalPlaces(item.comment.customUnit.quantity)
                             : undefined,
                     attendees: item.comment?.attendees,
+                    vendor: item.comment?.vendor,
                     currency: itemCurrency,
                     created: item.created,
                     merchant: merchantToUse,
@@ -327,6 +328,7 @@ function useRequestMoneySubmission({
                 formatPhoneNumber,
                 rules,
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
+                currentUserPersonalDetails,
             });
             if (requestMoneyPlan) {
                 commitRequestMoney(requestMoneyPlan, writeBarrier);

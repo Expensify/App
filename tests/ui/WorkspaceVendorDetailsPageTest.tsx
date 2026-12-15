@@ -283,7 +283,7 @@ describe('WorkspaceVendorsPage and WorkspaceVendorDetailsPage', () => {
 
             fireEvent.press(exportSettingsLink, {preventDefault: jest.fn()});
             await waitForBatchedUpdatesWithAct();
-            expect(navigateSpy).toHaveBeenCalledWith(`workspaces/${POLICY_ID}/connections/accounting/quickbooks-online/export`);
+            expect(navigateSpy).toHaveBeenCalledWith(`workspaces/${POLICY_ID}/vendors/quickbooks-online/export`, {skipMatchingFullScreenRoute: true});
         });
     });
 
@@ -384,9 +384,9 @@ describe('WorkspaceVendorsPage and WorkspaceVendorDetailsPage', () => {
         });
 
         it.each<[string, (defaultVendorID: string) => Policy, PolicyConnectionName, string]>([
-            ['QBO', buildQBOPolicy, CONST.POLICY.CONNECTIONS.NAME.QBO, `workspaces/${POLICY_ID}/connections/accounting/quickbooks-online/export`],
-            ['Sage Intacct', buildIntacctPolicy, CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT, `workspaces/${POLICY_ID}/connections/accounting/sage-intacct/export`],
-            ['Xero', buildXeroPolicy, CONST.POLICY.CONNECTIONS.NAME.XERO, `workspaces/${POLICY_ID}/connections/accounting/xero/export`],
+            ['QBO', buildQBOPolicy, CONST.POLICY.CONNECTIONS.NAME.QBO, `workspaces/${POLICY_ID}/vendors/${DEFAULT_VENDOR_ID}/quickbooks-online/export`],
+            ['Sage Intacct', buildIntacctPolicy, CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT, `workspaces/${POLICY_ID}/vendors/${DEFAULT_VENDOR_ID}/sage-intacct/export`],
+            ['Xero', buildXeroPolicy, CONST.POLICY.CONNECTIONS.NAME.XERO, `workspaces/${POLICY_ID}/vendors/${DEFAULT_VENDOR_ID}/xero/export`],
         ])('locks the default vendor toggle and links to accounting export settings on %s', async (_label, buildPolicy, origin, expectedExportRoute) => {
             // Given the workspace's default vendor for this accounting integration
             const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
@@ -424,7 +424,7 @@ describe('WorkspaceVendorsPage and WorkspaceVendorDetailsPage', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then navigation routes to that connection's accounting export settings
-            expect(navigateSpy).toHaveBeenCalledWith(expectedExportRoute);
+            expect(navigateSpy).toHaveBeenCalledWith(expectedExportRoute, {skipMatchingFullScreenRoute: true});
         });
 
         it('unlocks the vendor once the workspace default vendor changes to another vendor', async () => {

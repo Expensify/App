@@ -4,7 +4,6 @@ import Header from '@components/Header';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import {buildViewOnSpendQuery} from '@components/Search/chartDrillDown';
-import Text from '@components/Text';
 
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -25,13 +24,13 @@ import type SCREENS from '@src/SCREENS';
 
 import {getYear, parseISO} from 'date-fns';
 import React from 'react';
-import {View} from 'react-native';
 
 import InsightsBiggestChanges from './InsightsBiggestChanges';
+import InsightsComplianceSummary from './InsightsComplianceSummary';
 import InsightsDetailsSectionError from './InsightsDetailsSectionError';
 import {getInsightsDetailsSectionStates} from './insightsDetailsSectionState';
 import InsightsRecentHistory from './InsightsRecentHistory';
-import InsightsSummary from './InsightsSummary';
+import InsightsSpendSummary from './InsightsSpendSummary';
 import InsightsTopExpenses from './InsightsTopExpenses';
 import useBiggestChangesGroupBy from './useBiggestChangesGroupBy';
 import useInsightsDetailsItem from './useInsightsDetailsItem';
@@ -50,7 +49,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     // The clicked item and the chart it was clicked on, from the URL
     const {graphKey, item: itemKey, start: periodStart, end: periodEnd, asOf} = route.params;
     const periodGroupBy = INSIGHTS_GROUP_BY_OPTIONS.find((option) => option === route.params.period);
-    const {dashboardID, chartSpec, chartTitle, filters, item, itemColor} = useInsightsDetailsItem(route.params);
+    const {dashboardID, chartSpec, chartTitle, filters, item, itemColor, violationStage} = useInsightsDetailsItem(route.params);
     const isCompliance = dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE;
     const isTopSpenders = graphKey === CONST.INSIGHTS.GRAPH.TOP_SPENDERS;
 
@@ -73,10 +72,11 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
         periodGroupBy,
         asOf,
         biggestChangesGroupBy: requestedBiggestChangesGroupBy,
+        violationStage,
     });
 
     // Fetches the panel's sections and reads which of them have loaded
-    const {requestDetails, requestBiggestChanges} = useRequestInsightsDetails(
+    const {requestDetails, requestTopExpenses, requestBiggestChanges} = useRequestInsightsDetails(
         detailsQuery,
         // Top spenders gets its Top expenses only from the Details response, which covers just the workspaces the user can see spenders in
         isTopSpenders ? undefined : topExpensesQueryJSON,
@@ -98,7 +98,8 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
         shouldShowTopExpenses ? CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES : undefined,
     ].filter((section) => section !== undefined);
     const sectionStates = getInsightsDetailsSectionStates({details, isOffline, biggestChangesGroupBy, topExpensesState: topExpenses.state, shownSections});
-    const hasDetailsFailed = !!detailsQuery && !isOffline && sectionStates.hasErrors;
+    // When Search loads the Top expenses, they stay on screen and the other sections show the error
+    const hasDetailsFailed = !!detailsQuery?.loadsTopExpenses && !isOffline && sectionStates.hasErrors;
 
     // View all opens the section's expenses in Spend. On Top spenders, they're kept to the workspaces the response covered
     const topExpensesViewAllQueryJSON = isTopSpenders ? scopeInsightsDrillDownQuery(topExpensesQueryJSON, details?.eligiblePolicyIDs) : topExpensesQueryJSON;
@@ -120,22 +121,16 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
         >
             <Header>
                 <Header.BackButton />
-                <Header.Title title={translate('common.details')} />
+                <Header.Title
+                    title={item.title}
+                    subtitle={chartTitle}
+                />
             </Header>
             {!!item && !!drillDownQuery && (
                 <ScrollView
                     contentContainerStyle={[styles.flexGrow1, styles.ph5, styles.pb5, styles.gap5]}
                     addBottomSafeAreaPadding
                 >
-                    <View style={styles.gap1}>
-                        <Text
-                            variant="label"
-                            style={styles.textSupporting}
-                        >
-                            {chartTitle}
-                        </Text>
-                        <Text variant="h1">{item.title}</Text>
-                    </View>
                     {sectionStates.isEverySectionOffline && <FullPageOfflineBlockingView addBottomSafeAreaPadding={false}>{null}</FullPageOfflineBlockingView>}
                     {hasDetailsFailed && (
                         <InsightsDetailsSectionError
@@ -145,13 +140,21 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                     )}
                     {!sectionStates.isEverySectionOffline && !hasDetailsFailed && (
                         <>
-                            {shouldShowSummary && (
-                                <InsightsSummary
+                            {shouldShowSummary && isCompliance && (
+                                <InsightsComplianceSummary
                                     query={detailsQuery}
-                                    graphKey={chartSpec.graphKey}
+                                    summary={details?.summary}
+                                    state={sectionStates.summary}
+                                    onRetry={requestDetails}
+                                />
+                            )}
+                            {shouldShowSummary && !isCompliance && (
+                                <InsightsSpendSummary
+                                    query={detailsQuery}
                                     currency={filters.groupCurrency}
                                     summary={details?.summary}
                                     state={sectionStates.summary}
+                                    onRetry={requestDetails}
                                 />
                             )}
                             {shouldShowRecentHistory && (
@@ -189,7 +192,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                     title={translate(isCompliance ? 'insightsPage.flaggedExpenses' : 'insightsPage.topExpenses')}
                                     emptyText={isCompliance ? translate('insightsPage.noFlaggedExpensesInRange') : undefined}
                                     viewAllQuery={!item.shouldHideViewAll && topExpensesViewAllQueryJSON ? buildViewOnSpendQuery(topExpensesViewAllQueryJSON) : undefined}
-                                    onRetry={requestDetails}
+                                    onRetry={requestTopExpenses}
                                 />
                             )}
                         </>

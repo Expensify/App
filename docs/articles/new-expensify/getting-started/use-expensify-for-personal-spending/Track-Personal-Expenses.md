@@ -34,8 +34,8 @@ To rename it:
 **Note:** If you already own a paid workspace, or your domain restricts who can create workspaces, no new workspace is created and you'll keep using the one you have.
 
 ---
+
 ## What's already set up in your workspace
-# What's already set up in your workspace
 
 When Expensify creates your workspace, it's set up for tracking your own spend:
 
@@ -52,30 +52,32 @@ To change any of these, select **Workspaces > [workspace name] > More features**
 
 You can add expenses using SmartScan or by creating them manually.
 
-## How to SmartScan a Receipt
+## How to scan a receipt
 
-SmartScan reads receipt details like merchant, date, total, and currency automatically.
+Scanning a receipt reads receipt details like merchant, date, total, and currency to create an expense automatically.
 
-**On mobile:**
+On mobile: 
+
 1. Tap the green camera button and take a photo of the receipt or upload from gallery.
 2. Enter the workspace or recipient’s email/phone number.
 3. Add details like description, category, tags, and tax.
 4. Tap **Create expense**.
 
-**On desktop:**
+On web: 
+
 1. Click the green receipt button and drag and drop the receipt or click **Choose files** to upload.
 2. Enter the workspace or recipient’s email/phone number.
 3. Add details like description, category, tags, and tax.
 4. Click **Create expense**.
 
-💡 **Note:** 
 Other ways to SmartScan receipts include:
 - Forward your digital receipts to `receipts@expensify.com`.
 - Text a photo of your receipts to 47777 (US numbers only). Just make sure you [add your phone number to Expensify](https://new.expensify.com/settings/profile/contact-methods).
 
 ## How to Manually Enter an Expense
 
-**On mobile:**
+On mobile: 
+
 1. Tap the green camera button.
 2. Select **Manual**.
 3. Confirm or change the workspace or individual the expense is going to.
@@ -83,7 +85,8 @@ Other ways to SmartScan receipts include:
 5. Add the merchant, date, and optional fields like category, tags, or description.
 6. Tap **Create expense**.
 
-**On desktop:**
+On web: 
+
 1. Click the green add receipt button.
 2. Select **Manual**.
 3. Confirm or change the workspace or individual the expense is going to.
@@ -99,8 +102,8 @@ View expenses in your Expense chat or the **Spend** page. [Export to CSV](https:
 
 ---
 
-# How to mark a report as done
-## How to mark a report as done
+## How to mark a report as Done
+
 When you track your own expenses, no one else needs to review them. Instead of submitting a report for approval, you close it out yourself.
 
 1. Open a draft report that includes at least one expense.
@@ -130,11 +133,11 @@ Your workspace starts with **Workflows** disabled, so enable it first.
 4. Enable **Payments**.
 5. Select **Add bank account**.
 
-🏦 For more details on connecting a bank account, check out this guide: [Connect a Business Bank Account](https://help.expensify.com/articles/new-expensify/wallet-and-payments/Connect-a-Business-Bank-Account).
+For more details on connecting a bank account, check out this guide: [Connect a Business Bank Account](https://help.expensify.com/articles/new-expensify/wallet-and-payments/Connect-a-Business-Bank-Account).
 
 ## Connect a Credit Card
 
-💳 For more information on connecting credit cards, check out this article: [Manage Personal Cards](https://help.expensify.com/articles/new-expensify/connect-credit-cards/connect-and-manage-personal-cards/Manage-Personal-Cards).
+For more information on connecting credit cards, check out this article: [Manage Personal Cards](https://help.expensify.com/articles/new-expensify/connect-credit-cards/connect-and-manage-personal-cards/Manage-Personal-Cards).
 
 ---
 

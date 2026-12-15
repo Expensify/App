@@ -33,12 +33,8 @@ type UseCreateReportParams = {
     shouldSkipEmptyReportConfirmation?: boolean;
 };
 
-type UseCreateReportResult = {
-    /** The callback to trigger when the user clicks "Create report" */
-    createReport: () => Promise<void>;
-    /** Whether the menu item/button should be visible */
-    isVisible: boolean;
-};
+/** The callback to trigger when the user clicks "Create report" */
+type UseCreateReportResult = () => Promise<void>;
 
 /**
  * Hook that encapsulates the shared "create report" branching logic used across
@@ -143,5 +139,5 @@ export default function useCreateReport({
         }, session);
     };
 
-    return {createReport, isVisible: true};
+    return createReport;
 }
