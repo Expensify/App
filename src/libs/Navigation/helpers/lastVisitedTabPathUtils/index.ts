@@ -7,15 +7,19 @@ import type {ValueOf} from 'type-fest';
 
 type LastVisitedTabPathKey = ValueOf<typeof CONST.SESSION_STORAGE_KEYS.LAST_VISITED_PATH>;
 
+// The openings limit a sign-in loop, which can pass through a sign out, and the cleanup of a sign out can run after the destination is stored
+const KEYS_KEPT_ON_CLEAR = [CONST.SESSION_STORAGE_KEYS.CLASSIC_SIGN_IN_OPENED_AT, CONST.SESSION_STORAGE_KEYS.CLASSIC_SIGN_IN_DESTINATION];
+
 /**
- * Clears all session storage data except the Expensify Classic sign-in openings of this tab.
+ * Clears all session storage data except the Expensify Classic sign-in openings and destination of this tab.
  */
 function clearSessionStorage() {
-    // The openings limit a sign-in loop, which can pass through a sign out
-    const classicSignInOpenings = sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.CLASSIC_SIGN_IN_OPENED_AT);
+    const keptValues = KEYS_KEPT_ON_CLEAR.map((key) => [key, sessionStorage.getItem(key)] as const);
     sessionStorage.clear();
-    if (classicSignInOpenings !== null) {
-        sessionStorage.setItem(CONST.SESSION_STORAGE_KEYS.CLASSIC_SIGN_IN_OPENED_AT, classicSignInOpenings);
+    for (const [key, value] of keptValues) {
+        if (value !== null) {
+            sessionStorage.setItem(key, value);
+        }
     }
 }
 

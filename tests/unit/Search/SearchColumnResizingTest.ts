@@ -3,6 +3,8 @@ import {getAvailableColumnsWidth} from '@components/Table/columnResize/getResiza
 import {getSearchColumnResizingID, savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 import {getSearchTableRowChromeWidths, getSearchTableRowInsetWidth} from '@libs/SearchUIUtils';
 
+import variables from '@styles/variables';
+
 import CONST from '@src/CONST';
 
 describe('getSearchColumnResizingID', () => {
@@ -57,5 +59,21 @@ describe('getSearchTableRowChromeWidths', () => {
 
         // Then it subtracts the same inset the rest of the Search table does, floored to whole px like the tracks
         expect(availableColumnsWidth).toBe(Math.floor(tableWidth - getSearchTableRowInsetWidth(columnCount)));
+    });
+
+    it("spends the pinned group's trailing gap like one more gap between columns", () => {
+        // Given a table of seven columns, 1200px wide, whose pinned group keeps a gap after its last column
+        const columnCount = 7;
+        const tableWidth = 1200;
+        const pinnedGroupTrailingInset = variables.searchTableColumnGap;
+
+        // When the resize layout works out the room its columns share, with and without the pins
+        const withoutPins = getAvailableColumnsWidth(tableWidth, getSearchTableRowChromeWidths(columnCount));
+        const withPins = getAvailableColumnsWidth(tableWidth, getSearchTableRowChromeWidths(columnCount, pinnedGroupTrailingInset));
+
+        // Then the columns get that gap less room, so pinning doesn't push the last column out of the row,
+        // and the scroller subtracts the same, so the two still agree on whether the table fits
+        expect(withoutPins - withPins).toBe(pinnedGroupTrailingInset);
+        expect(withPins).toBe(Math.floor(tableWidth - getSearchTableRowInsetWidth(columnCount, pinnedGroupTrailingInset)));
     });
 });
