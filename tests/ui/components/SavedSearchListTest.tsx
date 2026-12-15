@@ -13,6 +13,7 @@ import {getSuggestedSearches} from '@libs/SearchUIUtils';
 import useResolvedSavedSearchTitles from '@pages/Search/hooks/useResolvedSavedSearchTitles';
 import SavedSearchList from '@pages/Search/SavedSearchList';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {SaveSearch} from '@src/types/onyx';
 
@@ -212,7 +213,7 @@ describe('SavedSearchList', () => {
 
         // When that report arrives in Onyx
         await act(async () => {
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}12345`, {reportID: '12345', reportName: 'Team lunch'});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}12345`, {reportID: '12345', reportName: 'Team lunch', type: CONST.REPORT.TYPE.CHAT, chatType: CONST.REPORT.CHAT_TYPE.POLICY_ROOM});
         });
         await waitForBatchedUpdatesWithAct();
 
