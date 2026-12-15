@@ -230,6 +230,7 @@ describe('search snapshot terminal state', () => {
         ['type:expense status:drafts reportID:0', 'search.searchResults.invalidReportID'],
         ['type:expense is:unreported', 'search.searchResults.unsupportedFilter'],
         ['type:chat sortBy:date sortOrder:desc status:all category:abcd', 'search.searchResults.unsupportedFilterForType'],
+        ['type:constructor category:food', 'search.searchResults.unsupportedFilterForType'],
         ['type:expense-report status:approved exported:never date<2026-08-01 expense-type:cash', 'search.searchResults.unsupportedFilterForType'],
         ['type:expense-report merchant*:MVV', 'search.searchResults.unsupportedFilterForType'],
         ['type:expense-report reimbursable:yes', 'search.searchResults.unsupportedFilterForType'],
@@ -237,7 +238,7 @@ describe('search snapshot terminal state', () => {
         ['type:expense workflowStage:created-submitted', 'search.searchResults.unsupportedFilterForType'],
         [`type:expense-report ${Array.from({length: 77}, (_, index) => `R00${String(index).padStart(9, '0')}`).join(' ')}`, 'search.searchResults.tooManyKeywords'],
     ] as const)('rejects invalid query %s before sending it', async (inputQuery, translationKey) => {
-        // Given a raw query with one of the validation failures seen in production
+        // Given a raw query that fails local validation
         const queryJSON = buildSearchQueryJSON(inputQuery);
         if (!queryJSON) {
             throw new Error('Query JSON should be defined for test setup');

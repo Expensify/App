@@ -153,10 +153,11 @@ const SUPPORTED_TRIP_ROOM_SYNTAX_FILTERS: ReadonlySet<string> = new Set([
  */
 function isSyntaxFilterSupported(filterKey: string, type: string, shouldReturnTripRooms = false): boolean {
     const normalizedType = type.toLowerCase();
-    const supportedFilters = shouldReturnTripRooms && normalizedType === CONST.SEARCH.DATA_TYPES.TRIP ? SUPPORTED_TRIP_ROOM_SYNTAX_FILTERS : SUPPORTED_SYNTAX_FILTERS_BY_TYPE[normalizedType];
-    if (!supportedFilters) {
+    if (!Object.hasOwn(SUPPORTED_SYNTAX_FILTERS_BY_TYPE, normalizedType)) {
         return false;
     }
+
+    const supportedFilters = shouldReturnTripRooms && normalizedType === CONST.SEARCH.DATA_TYPES.TRIP ? SUPPORTED_TRIP_ROOM_SYNTAX_FILTERS : SUPPORTED_SYNTAX_FILTERS_BY_TYPE[normalizedType];
     if (supportedFilters.has(filterKey)) {
         return true;
     }
