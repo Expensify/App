@@ -65,7 +65,7 @@ function WorkspaceSettleBalancePage({route}: WorkspaceSettleBalancePageProps) {
     const [settlementType, setSettlementType] = useState<SettlementType>(CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.FULL);
     const isPartial = settlementType === CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL;
 
-    // The form is saved to disk, so each visit starts clean. Leaving drops a preview still waiting for the backend, whose answer would otherwise open the modal over another screen.
+    // The form is saved to disk, so each visit starts clean
     useEffect(() => {
         clearErrorFields(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM);
         setIsLoading(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM, false);
@@ -117,7 +117,7 @@ function WorkspaceSettleBalancePage({route}: WorkspaceSettleBalancePageProps) {
 
     const submit = async (values: FormOnyxValues<typeof ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM>) => {
         if (values[INPUT_IDS.SETTLEMENT_TYPE] !== CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL) {
-            // Both settlements are queued once the pane has closed, since a queued settlement blocks this page, which would otherwise slide out showing the not-found view
+            // Queued after the pane closes, since a queued settlement blocks this page
             Navigation.dismissModal({afterTransition: () => queueExpensifyCardForBilling(defaultFundID, programKey)});
             return;
         }

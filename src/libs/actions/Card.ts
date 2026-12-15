@@ -1885,12 +1885,11 @@ function queueExpensifyCardPartialSettlement(
     API.write(WRITE_COMMANDS.QUEUE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT, parameters, buildQueuedSettlementOnyxData(domainAccountID, queuedValue));
 }
 
-/** Drops any preview still waiting for the backend, so its answer cannot open the confirmation once the admin has left */
 function cancelExpensifyCardPartialSettlementPreview() {
     activePartialSettlementPreviewID += 1;
 }
 
-/** Asks the backend what the entered amount rounds up to. Resolves undefined when the admin left the page or started a newer preview. */
+/** Resolves undefined if a newer preview or a cancel replaced this one */
 async function previewExpensifyCardPartialSettlement(domainAccountID: number, feedCountry: CardProgramKey | undefined, amount: number) {
     activePartialSettlementPreviewID += 1;
     const previewID = activePartialSettlementPreviewID;
