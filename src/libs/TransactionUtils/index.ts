@@ -21,7 +21,7 @@ import {
     isTimeTrackingEnabled,
 } from '@libs/PolicyUtils';
 import {getOriginalMessage, getReportAction, isMoneyRequestAction} from '@libs/ReportActionsUtils';
-import {getReportOrDraftReport, getReportTransactions, getTransactionDetails, isIOUReport, isThread} from '@libs/ReportUtils';
+import {getReportOrDraftReport, getTransactionDetails, isIOUReport, isThread} from '@libs/ReportUtils';
 import StringUtils from '@libs/StringUtils';
 
 import type {IOURequestType, IOUType} from '@src/CONST';
@@ -60,6 +60,7 @@ import {
     getDescription,
     getMerchant,
     isManagedCardTransaction,
+    isFromCreditCardImport,
     isExpensifyCardTransaction,
     isCardTransactionReimbursableEditable,
     isScanRequest,
@@ -892,40 +893,6 @@ function isUnreportedTransactionOwnedByCurrentUser(transaction: OnyxEntry<Pick<T
     return !isManagedCardTransaction(transaction) || isCardHeldByCurrentUser;
 }
 
-/**
- * Determine whether a transaction is imported from a credit card.
- * This includes managed cards (Expensify/Company cards) and personal cards imported via bank connection.
- */
-function isFromCreditCardImport(transaction: OnyxEntry<Transaction>): boolean {
-    // CSV-imported card transactions (bank === 'upload') must be checked before transactionType to avoid search snapshot inconsistency
-    if (transaction?.bank === CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD) {
-        return false;
-    }
-
-    // This can be set in transactions found in the search snapshot
-    if (transaction?.transactionType === CONST.SEARCH.TRANSACTION_TYPE.CARD) {
-        return true;
-    }
-
-    if (transaction?.cardName === CONST.EXPENSE.TYPE.CASH_CARD_NAME) {
-        return false;
-    }
-
-    if (isManagedCardTransaction(transaction)) {
-        return true;
-    }
-
-    if (transaction?.cardNumber) {
-        return true;
-    }
-
-    if (transaction?.bank) {
-        return true;
-    }
-
-    return false;
-}
-
 function getCardName(transaction: OnyxEntry<Transaction>): string {
     return transaction?.cardName ?? '';
 }
@@ -1235,23 +1202,6 @@ function getTransactionID(report?: OnyxEntry<Report>): string | undefined {
     const IOUTransactionID = isMoneyRequestAction(parentReportAction) ? getOriginalMessage(parentReportAction)?.IOUTransactionID : undefined;
 
     return IOUTransactionID;
-}
-
-/**
- * Return the sorted list transactions of an iou report
- */
-function getAllSortedTransactions(iouReportID?: string): Array<OnyxEntry<Transaction>> {
-    return getReportTransactions(iouReportID).sort((transA, transB) => {
-        if (transA.created < transB.created) {
-            return -1;
-        }
-
-        if (transA.created > transB.created) {
-            return 1;
-        }
-
-        return (transA.inserted ?? '') < (transB.inserted ?? '') ? -1 : 1;
-    });
 }
 
 function isExpenseSplit(transaction: OnyxEntry<Transaction>, originalTransaction?: OnyxEntry<Transaction>): boolean {
@@ -1769,7 +1719,6 @@ export {
     canOverlayReceiptPDF,
     hasOdometerImageSource,
     shouldShowAttendees,
-    getAllSortedTransactions,
     getFormattedPostedDate,
     getPostedDate,
     getCategoryTaxCode,

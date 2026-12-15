@@ -1,6 +1,8 @@
 import {isAttendeeTrackingEnabled} from '@libs/PolicyUtils';
 import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
 import {isInvoiceReport, isIOUReport, shouldEnableNegative} from '@libs/ReportUtils';
+import {isReportEntry} from '@libs/SearchKeyUtils';
+import {isReportActionEntry, isTransactionEntry} from '@libs/SearchUIUtils';
 import {getUpdatedTransactionTag} from '@libs/TagsOptionsListUtils';
 import {getTagArrayFromName, isDistanceRequest, isPerDiemRequest} from '@libs/TransactionUtils';
 
@@ -9,6 +11,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, PolicyTagLists, Report, ReportActions, SearchResults, Transaction} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 /**
  * Returns the longest common dependent tag prefix for the provided transactions.
@@ -64,6 +67,40 @@ function getTransactionEditContext(
     const reportAction = getIOUActionForTransactionID(Object.values(reportActions), transactionID);
     const transactionPolicy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`];
     return {transaction, report, reportAction, reportActions, transactionPolicy};
+}
+
+type TransactionEditContext = NonNullable<ReturnType<typeof getTransactionEditContext>> & {
+    /** Whether the expense is still being created, so no report can lock its fields yet */
+    isDraft?: boolean;
+};
+
+/** Stands in for the report an expense will be created on, which doesn't exist until the expense does */
+const DRAFT_DESTINATION_REPORT_ID = 'bulkEditDraftDestinationReport';
+
+/**
+ * An expense that is still being created gets a report shaped like the one it will be created on, so the field rules
+ * are the ones for an expense on that kind of report and workspace. Without one, as for a tracked expense, it counts
+ * as unreported.
+ */
+function getDraftTransactionEditContext(transaction: Transaction, policy: OnyxEntry<Policy>, reportType: ValueOf<typeof CONST.REPORT.TYPE> | undefined): TransactionEditContext {
+    if (!reportType) {
+        return {
+            transaction: {...transaction, reportID: CONST.REPORT.UNREPORTED_REPORT_ID},
+            report: undefined,
+            reportAction: undefined,
+            reportActions: {},
+            transactionPolicy: undefined,
+            isDraft: true,
+        };
+    }
+    return {
+        transaction: {...transaction, reportID: DRAFT_DESTINATION_REPORT_ID},
+        report: {reportID: DRAFT_DESTINATION_REPORT_ID, type: reportType, policyID: policy?.id},
+        reportAction: undefined,
+        reportActions: {},
+        transactionPolicy: policy,
+        isDraft: true,
+    };
 }
 
 /**
@@ -138,12 +175,11 @@ function withSnapshotTransactions(onyxTransactions: OnyxCollection<Transaction> 
     }
     const merged = {...onyxTransactions};
     for (const key of Object.keys(snapshotData)) {
-        if (!key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION)) {
+        if (!isTransactionEntry(key)) {
             continue;
         }
-        const typedKey = key as `${typeof ONYXKEYS.COLLECTION.TRANSACTION}${string}`;
-        if (!merged[typedKey]) {
-            merged[typedKey] = snapshotData[typedKey] ?? null;
+        if (!merged[key]) {
+            merged[key] = snapshotData[key] ?? null;
         }
     }
     return merged;
@@ -155,11 +191,10 @@ function withSnapshotReportActions(onyxReportActions: OnyxCollection<ReportActio
     }
     const merged = {...onyxReportActions};
     for (const key of Object.keys(snapshotData)) {
-        if (!key.startsWith(ONYXKEYS.COLLECTION.REPORT_ACTIONS)) {
+        if (!isReportActionEntry(key)) {
             continue;
         }
-        const typedKey = key as `${typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS}${string}`;
-        merged[typedKey] = {...(snapshotData[typedKey] ?? {}), ...(merged[typedKey] ?? {})};
+        merged[key] = {...(snapshotData[key] ?? {}), ...(merged[key] ?? {})};
     }
     return merged;
 }
@@ -170,12 +205,11 @@ function withSnapshotReports(onyxReports: OnyxCollection<Report> | undefined, sn
     }
     const merged = {...onyxReports};
     for (const key of Object.keys(snapshotData)) {
-        if (!key.startsWith(ONYXKEYS.COLLECTION.REPORT) || key.startsWith(ONYXKEYS.COLLECTION.REPORT_ACTIONS)) {
+        if (!isReportEntry(key)) {
             continue;
         }
-        const typedKey = key as `${typeof ONYXKEYS.COLLECTION.REPORT}${string}`;
-        if (!merged[typedKey]) {
-            merged[typedKey] = snapshotData[typedKey] ?? null;
+        if (!merged[key]) {
+            merged[key] = snapshotData[key] ?? null;
         }
     }
     return merged;
@@ -292,6 +326,7 @@ function getBulkEditTagChange({selectedTagName, currentTag, tagListIndex, transa
 export {
     getCommonDependentTag,
     getTransactionEditContext,
+    getDraftTransactionEditContext,
     hasCustomUnitMerchantInSelection,
     areAllTransactionsExpenseCompatible,
     isBulkEditTaxTrackingEnabled,
@@ -305,3 +340,4 @@ export {
     withSnapshotReportActions,
     withSnapshotReports,
 };
+export type {TransactionEditContext};
