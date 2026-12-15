@@ -14791,31 +14791,6 @@ describe('SearchUIUtils', () => {
             expect(strictColumns).not.toContain(CONST.SEARCH.TABLE_COLUMNS.TO);
         });
 
-        test('Should not show Violations when Search returns no violations', () => {
-            // Given an expense Search matched no violations for
-            const baseTransaction = searchResults.data[`transactions_${transactionID}`];
-            const tx = {
-                ...baseTransaction,
-                transactionID: 'no-submitted-violations',
-                merchant: 'Test Merchant',
-                modifiedMerchant: '',
-                reportID,
-            };
-
-            // @ts-expect-error minimal dataset for getColumnsToShow
-            const data: OnyxTypes.SearchResults['data'] = {
-                [`report_${reportID}`]: searchResults.data[`report_${reportID}`],
-                [`transactions_${tx.transactionID}`]: tx,
-                personalDetailsList: searchResults.data.personalDetailsList,
-            };
-
-            // When the columns are picked for a query filtered to violations
-            const columns = SearchUIUtils.getColumnsToShow({currentAccountID: submitterAccountID, data, visibleColumns: [], shouldShowViolationsColumn: true});
-
-            // Then the Violations column stays hidden
-            expect(columns).not.toContain(CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS);
-        });
-
         test('Should not show Violations when approved violations are present without a violation has-filter', () => {
             // Given an expense Search returned approved violations for
             const baseTransaction = searchResults.data[`transactions_${transactionID}`];
@@ -14842,10 +14817,7 @@ describe('SearchUIUtils', () => {
             expect(columns).not.toContain(CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS);
         });
 
-        test.each([
-            {field: 'submittedViolations', transactionFields: {submittedViolations: [CONST.VIOLATIONS.MISSING_CATEGORY]}},
-            {field: 'approvedViolations', transactionFields: {approvedViolations: [CONST.VIOLATIONS.MISSING_CATEGORY]}},
-        ])('Should show Violations when Search returns $field for an expense without report actions', ({transactionFields}) => {
+        test('Should show Violations for a query filtered to violations, even when the expense has no report actions', () => {
             // Given an expense Search matched a violation for, with none of its report actions loaded, like an expense moved to another report
             const baseTransaction = searchResults.data[`transactions_${transactionID}`];
             const tx = {
@@ -14854,7 +14826,7 @@ describe('SearchUIUtils', () => {
                 merchant: 'Test Merchant',
                 modifiedMerchant: '',
                 reportID,
-                ...transactionFields,
+                submittedViolations: [CONST.VIOLATIONS.MISSING_CATEGORY],
             };
 
             // @ts-expect-error minimal dataset for getColumnsToShow

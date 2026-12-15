@@ -8110,7 +8110,7 @@ function getColumnsToShow({
     }
 
     const {moneyRequestReportActionsByTransactionID} = Array.isArray(data) ? {} : createReportActionsLookupMaps(data);
-    const updateColumns = (transaction: SearchTransaction) => {
+    const updateColumns = (transaction: OnyxTypes.Transaction) => {
         const transactionWithSearchFields = transaction as OnyxTypes.Transaction & {policy?: OnyxTypes.Policy; report?: OnyxTypes.Report};
         const transactionReport = transactionWithSearchFields.report ?? (Array.isArray(data) ? undefined : data[`${ONYXKEYS.COLLECTION.REPORT}${transaction.reportID}`]);
         const explicitTransactionPolicyID = [transactionReport?.policyID, transactionWithSearchFields.policy?.id].find(Boolean);
@@ -8147,7 +8147,7 @@ function getColumnsToShow({
         }
 
         // Only show violations column when the query explicitly filters for those violations.
-        if (shouldShowViolationsColumn && !isExpenseReportView && !Array.isArray(data) && (!!transaction.submittedViolations?.length || !!transaction.approvedViolations?.length)) {
+        if (shouldShowViolationsColumn && !isExpenseReportView && !Array.isArray(data)) {
             columns[CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS] = true;
         }
 
