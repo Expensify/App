@@ -73,16 +73,12 @@ jest.mock('@pages/inbox/report/useReportUnreadMessageScrollTracking', () => ({
 }));
 
 // --- useReportActionsNewActionLiveTail ---
-const mockSetIsScrollToBottomEnabled = jest.fn();
-const mockCompleteLiveTailPrune = jest.fn();
+const mockFlushPendingScrollToBottom = jest.fn();
 const mockOpenReportAtLiveTail = jest.fn();
-let mockIsScrollToBottomEnabled = false;
 jest.mock('@pages/inbox/report/useReportActionsNewActionLiveTail', () => ({
     __esModule: true,
     default: () => ({
-        isScrollToBottomEnabled: mockIsScrollToBottomEnabled,
-        setIsScrollToBottomEnabled: mockSetIsScrollToBottomEnabled,
-        completeLiveTailPruneAfterScrollToBottom: mockCompleteLiveTailPrune,
+        flushPendingScrollToBottom: mockFlushPendingScrollToBottom,
         openReportAtLiveTail: mockOpenReportAtLiveTail,
     }),
 }));
@@ -252,7 +248,6 @@ describe('useReportActionsScrollBehavior', () => {
         mockIsActionBadgeAboveViewport = false;
         mockIsActionBadgeBelowViewport = false;
         mockShouldDisablePillTracking = undefined;
-        mockIsScrollToBottomEnabled = false;
         mockIsTransactionThread = false;
         mockIsSentMoneyReportAction = false;
         mockIsReportPreviewAction = false;
@@ -518,54 +513,6 @@ describe('useReportActionsScrollBehavior', () => {
 
             // Then scroll-based pill tracking is disabled so scrolling the hidden list cannot bring the Latest messages pill back
             expect(mockShouldDisablePillTracking).toBe(true);
-        });
-    });
-
-    describe('flushPendingScrollToBottom', () => {
-        it('does nothing when scroll-to-bottom is not enabled', async () => {
-            mockIsScrollToBottomEnabled = false;
-
-            const {result} = await renderScroll();
-            act(() => {
-                result.current.flushPendingScrollToBottom();
-            });
-
-            expect(mockScrollToBottom).not.toHaveBeenCalled();
-            expect(mockSetIsScrollToBottomEnabled).not.toHaveBeenCalled();
-            expect(mockCompleteLiveTailPrune).not.toHaveBeenCalled();
-        });
-
-        it('scrolls, disables itself and prunes when scroll-to-bottom is enabled', async () => {
-            mockIsScrollToBottomEnabled = true;
-
-            const {result} = await renderScroll();
-            act(() => {
-                result.current.flushPendingScrollToBottom();
-            });
-
-            expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
-            expect(mockSetIsScrollToBottomEnabled).toHaveBeenCalledWith(false);
-            expect(mockCompleteLiveTailPrune).toHaveBeenCalledTimes(1);
-        });
-
-        it('clears the stale linked-message offset and hides the pill when flushing', async () => {
-            // Given a live-tail jump with the offset and pill left over from a linked message
-            mockIsScrollToBottomEnabled = true;
-            mockScrollOffsetRef.current = CONST.REPORT.ACTIONS.ACTION_VISIBLE_THRESHOLD + 1;
-            mockIsFloatingMessageCounterVisible = true;
-            const {result} = await renderScroll();
-
-            // When the list flushes the jump without emitting another scroll event
-            act(() => {
-                result.current.flushPendingScrollToBottom();
-            });
-
-            // Then later content size changes cannot restore the pill from the historical offset
-            expect(mockScrollOffsetRef.current).toBe(0);
-            expect(mockSetIsFloatingMessageCounterVisible).toHaveBeenCalledWith(false);
-            expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
-            expect(mockSetIsScrollToBottomEnabled).toHaveBeenCalledWith(false);
-            expect(mockCompleteLiveTailPrune).toHaveBeenCalledTimes(1);
         });
     });
 

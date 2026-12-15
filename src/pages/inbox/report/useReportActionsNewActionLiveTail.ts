@@ -38,6 +38,7 @@ type ReportScrollManager = ReturnType<typeof useReportScrollManager>;
 type UseReportActionsNewActionLiveTailParams = {
     reportID: string;
     reportScrollManager: ReportScrollManager;
+    resetScrollOffset: () => void;
     setIsFloatingMessageCounterVisible: (visible: boolean) => void;
     unreadMarkerReportActionID: string | null;
     hasNewerActions: boolean;
@@ -53,13 +54,12 @@ type LiveTailJumpStage = 'idle' | 'open_report' | 'await_scroll' | 'await_prune'
 
 /**
  * Owns subscribe-to-new-action scrolling, live-tail jump (openReport → scroll → prune), and the
- * deferred scroll + pagination prune after layout. Uses useEffectEvent for the Pusher subscription handler so it
- * always sees the latest props without mirror refs. The layout-time prune step uses useCallback so callers can invoke
- * it from list `onLayout` outside this hook.
+ * deferred scroll and pagination prune after layout. The list calls flushPendingScrollToBottom after layout or a content size change.
  */
 function useReportActionsNewActionLiveTail({
     reportID,
     reportScrollManager,
+    resetScrollOffset,
     setIsFloatingMessageCounterVisible,
     unreadMarkerReportActionID,
     hasNewerActions,
@@ -155,7 +155,17 @@ function useReportActionsNewActionLiveTail({
         });
     });
 
-    const completeLiveTailPruneAfterScrollToBottom = () => {
+    const flushPendingScrollToBottom = () => {
+        if (!isScrollToBottomEnabled) {
+            return;
+        }
+        reportScrollManager.scrollToBottom();
+        // A list remounted at the live tail may not emit a scroll event, leaving the offset from the linked message.
+        // Reset it so the next content size change doesn't restore the Latest messages pill.
+        resetScrollOffset();
+        setIsFloatingMessageCounterVisible(false);
+        setIsScrollToBottomEnabled(false);
+
         if (liveTailJumpRef.current.stage !== 'await_prune') {
             return;
         }
@@ -238,9 +248,7 @@ function useReportActionsNewActionLiveTail({
     }, [reportID]);
 
     return {
-        isScrollToBottomEnabled,
-        setIsScrollToBottomEnabled,
-        completeLiveTailPruneAfterScrollToBottom,
+        flushPendingScrollToBottom,
         openReportAtLiveTail,
     };
 }

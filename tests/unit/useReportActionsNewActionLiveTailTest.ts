@@ -18,6 +18,7 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 const mockNavigationSetParams = jest.fn();
 const mockGlobalSetParams = jest.fn();
 const mockOpenReport = jest.fn();
+const mockPruneReportActionPages = jest.fn();
 const mockLogAlert = jest.fn();
 let newActionHandler: ((isFromCurrentUser: boolean, action?: ReportAction) => void) | undefined;
 
@@ -76,7 +77,9 @@ jest.mock('@libs/actions/Report', () => ({
     openReport: (...args: unknown[]) => {
         mockOpenReport(...args);
     },
-    pruneReportActionPagesToNewestWindow: jest.fn(),
+    pruneReportActionPagesToNewestWindow: (...args: unknown[]) => {
+        mockPruneReportActionPages(...args);
+    },
 }));
 
 jest.mock('@libs/actions/Report/reportActionSubscribers', () => ({
@@ -99,6 +102,7 @@ function buildParams(overrides: Partial<HookParams> = {}): HookParams {
     return {
         reportID: '1',
         reportScrollManager,
+        resetScrollOffset: jest.fn(),
         setIsFloatingMessageCounterVisible: jest.fn(),
         unreadMarkerReportActionID: null,
         hasNewerActions: true,
@@ -141,8 +145,33 @@ describe('useReportActionsNewActionLiveTail', () => {
         // Then reveal the cached live tail, but keep the old pages until layout
         expect(params.setTreatAsNoPaginationAnchor).toHaveBeenLastCalledWith(true);
         expect(mockNavigationSetParams.mock.calls).toEqual([[{reportActionID: ''}]]);
-        act(() => result.current.completeLiveTailPruneAfterScrollToBottom());
+        expect(mockPruneReportActionPages).not.toHaveBeenCalled();
+        reportScrollManager.scrollToBottom.mockClear();
+        jest.mocked(params.setIsFloatingMessageCounterVisible).mockClear();
+
+        // When layout flushes the deferred scroll
+        act(() => result.current.flushPendingScrollToBottom());
+
+        // Then scroll, clear the stale offset and pill, and release the anchor override after pruning
+        expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
+        expect(params.resetScrollOffset).toHaveBeenCalledTimes(1);
+        expect(params.setIsFloatingMessageCounterVisible).toHaveBeenCalledWith(false);
+        expect(mockPruneReportActionPages).toHaveBeenCalledWith(params.reportID, params.sortedAllReportActionsForPagination, reportActionPages);
         expect(params.setTreatAsNoPaginationAnchor).toHaveBeenLastCalledWith(false);
+    });
+
+    it('does nothing on layout when no scroll is pending', () => {
+        // Given a list that has not requested a deferred scroll
+        const params = buildParams();
+        const {result} = renderHook(() => useReportActionsNewActionLiveTail(params));
+
+        // When the list lays out
+        act(() => result.current.flushPendingScrollToBottom());
+
+        // Then neither its position nor its pagination changes
+        expect(reportScrollManager.scrollToBottom).not.toHaveBeenCalled();
+        expect(params.resetScrollOffset).not.toHaveBeenCalled();
+        expect(mockPruneReportActionPages).not.toHaveBeenCalled();
     });
 
     it('reads the openReport inputs from Onyx for the catch-up openReport call', async () => {
@@ -259,7 +288,14 @@ describe('useReportActionsNewActionLiveTail', () => {
         expect(mockOpenReport).not.toHaveBeenCalled();
         expect(setIsFloatingMessageCounterVisible).toHaveBeenCalledWith(false);
         expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
-        expect(result.current.isScrollToBottomEnabled).toBe(true);
+
+        // When layout and then a content size change both try to flush the pending scroll
+        act(() => result.current.flushPendingScrollToBottom());
+        act(() => result.current.flushPendingScrollToBottom());
+
+        // Then only the first flush scrolls, and neither prunes the already-current window
+        expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(2);
+        expect(mockPruneReportActionPages).not.toHaveBeenCalled();
     });
 
     it('still loads the live tail when an unread marker is set and the newest actions are not loaded', async () => {

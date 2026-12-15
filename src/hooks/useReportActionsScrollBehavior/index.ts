@@ -138,9 +138,12 @@ function useReportActionsScrollBehavior({
         syncPillAfterComposerCollapse();
     }, [isComposerFullSize]);
 
-    const {isScrollToBottomEnabled, setIsScrollToBottomEnabled, completeLiveTailPruneAfterScrollToBottom, openReportAtLiveTail} = useReportActionsNewActionLiveTail({
+    const {flushPendingScrollToBottom, openReportAtLiveTail} = useReportActionsNewActionLiveTail({
         reportID,
         reportScrollManager,
+        resetScrollOffset: () => {
+            scrollOffsetRef.current = 0;
+        },
         setIsFloatingMessageCounterVisible,
         unreadMarkerReportActionID,
         hasNewerActions,
@@ -181,19 +184,6 @@ function useReportActionsScrollBehavior({
         setIsActionBadgeAboveViewport,
         setIsActionBadgeBelowViewport,
     });
-
-    const flushPendingScrollToBottom = () => {
-        if (!isScrollToBottomEnabled) {
-            return;
-        }
-        reportScrollManager.scrollToBottom();
-        // A list remounted for the live tail already sits at the bottom, so no scroll event corrects the offset left
-        // by the linked message. Sync it here, or the next content size change shows the Latest messages pill again.
-        scrollOffsetRef.current = 0;
-        setIsFloatingMessageCounterVisible(false);
-        setIsScrollToBottomEnabled(false);
-        completeLiveTailPruneAfterScrollToBottom();
-    };
 
     // Data is ready at the moment FlashList finishes its first render.
     const onLoad = () => {
