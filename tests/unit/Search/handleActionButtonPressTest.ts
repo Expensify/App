@@ -508,6 +508,54 @@ describe('handleActionButtonPress', () => {
 
         approveMoneyRequestMock.mockRestore();
     });
+
+    test('Should submit when the Search snapshot still shows a hold that was removed', () => {
+        // Given a report whose only expense is held in the Search snapshot, but the hold was removed in Onyx before Search refreshed
+        const heldTransaction = mockReportItemWithHold.transactions.at(0);
+        if (!heldTransaction) {
+            throw new Error('Expected the mock report to have a held transaction');
+        }
+        const submitItem = {...mockReportItemWithHold, action: CONST.SEARCH.ACTION_TYPES.SUBMIT, transactions: [heldTransaction]};
+        const onSubmitBlock = jest.fn();
+        const confirmSubmitReportViolations = jest.fn();
+
+        // When Submit is pressed with the report's current transactions
+        handleActionButtonPress({
+            isWiseReimbursementsBetaEnabled: false,
+            isASAPSubmitBetaEnabled: false,
+            hash: searchHash,
+            item: submitItem,
+            goToItem: jest.fn(),
+            policyID: snapshotReport.policyID,
+            snapshotReport,
+            snapshotPolicy,
+            submitterLogin: undefined,
+            lastPaymentMethod: mockLastPaymentMethod,
+            personalPolicyID: undefined,
+            ownerBillingGracePeriodEnd: undefined,
+            amountOwed: undefined,
+            userBillingGracePeriodEnds: undefined,
+            policy: snapshotPolicy,
+            chatReportActions: undefined,
+            currentUserAccountID: 1206,
+            delegateAccountID: undefined,
+            isTrackIntentUser: false,
+            allViolations: undefined,
+            rules: undefined,
+            personalDetailsByLogins: {},
+            conciergeChat: undefined,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
+            bankAccountList: undefined,
+            onSubmitBlock,
+            submitBlockTransactions: [{...heldTransaction, comment: {comment: ''}}],
+            confirmSubmitReportViolations,
+            confirmApproveReportViolations: jest.fn(),
+        });
+
+        // Then the submit goes ahead, since the block check reads the current hold status instead of the stale snapshot
+        expect(onSubmitBlock).not.toHaveBeenCalled();
+        expect(confirmSubmitReportViolations).toHaveBeenCalledTimes(1);
+    });
 });
 
 describe('handleBulkPayItemSelected', () => {
