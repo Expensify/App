@@ -344,6 +344,7 @@ import {
 } from './TransactionUtils';
 import hasCreateFailed from './TransactionUtils/hasCreateFailed';
 import translatePronounsKey from './translatePronounsKey';
+import {canApproveAnyBooking} from './TravelApprovalUtils';
 import {getPathFromURL, isURLOnOrigin} from './Url';
 import addTrailingForwardSlash from './UrlUtils';
 import {getDefaultAvatarURL} from './UserAvatarUtils';
@@ -3824,6 +3825,8 @@ function getIOUReportActionWithBadge({
     allReports,
     allReportActionsParam,
     reportsTransactions,
+    allReportNameValuePairs,
+    isTravelApprovalEnabled = false,
 }: {
     chatReport: OnyxEntry<Report>;
     policy: OnyxEntry<Policy>;
@@ -3837,6 +3840,8 @@ function getIOUReportActionWithBadge({
     allReports?: OnyxCollection<Report>;
     allReportActionsParam?: OnyxCollection<ReportActions>;
     reportsTransactions?: Record<string, Transaction[]>;
+    allReportNameValuePairs?: OnyxCollection<ReportNameValuePairs>;
+    isTravelApprovalEnabled?: boolean;
 }): {
     reportAction: OnyxEntry<ReportAction>;
     actionBadge?: ValueOf<typeof CONST.REPORT.ACTION_BADGE>;
@@ -3848,7 +3853,19 @@ function getIOUReportActionWithBadge({
     let hasHeldReport = false;
     let hasUnresolvedOutstandingReport = false;
 
+    // Opening a trip room loads its trip preview for people outside the chat too, and they get the badge on the trip room
+    const canSeeTripPreviews = isTravelApprovalEnabled && !isHiddenForCurrentUser(getReportNotificationPreference(chatReport, currentUserAccountID));
+
     for (const action of Object.values(chatReportActions ?? {})) {
+        // A trip preview asks the approver to Approve while a booking in its trip room waits on them
+        if (canSeeTripPreviews && isTripPreview(action)) {
+            const tripData = allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getOriginalMessage(action)?.linkedReportID}`]?.tripData;
+            if (canApproveAnyBooking(tripData, currentUserAccountID) && (!earliestAction || isOlderReportAction(action, earliestAction))) {
+                earliestAction = action;
+                actionBadge = CONST.REPORT.ACTION_BADGE.APPROVE;
+            }
+            continue;
+        }
         if (action?.actionName !== CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW || isDeletedAction(action)) {
             continue;
         }
@@ -5511,6 +5528,11 @@ type GetReasonAndReportActionThatRequiresAttentionParams = {
 
     /** Transactions grouped by reportID. Falls back to the module-level transactions cache when omitted. */
     reportsTransactions?: Record<string, Transaction[]>;
+
+    /** Read for the trip rooms' tripData, so trips waiting on the user get an Approve badge */
+    allReportNameValuePairs?: OnyxCollection<ReportNameValuePairs>;
+
+    isTravelApprovalEnabled?: boolean;
 };
 
 function getReasonAndReportActionThatRequiresAttention({
@@ -5526,6 +5548,8 @@ function getReasonAndReportActionThatRequiresAttention({
     reportMetadata,
     cardList,
     reportsTransactions,
+    allReportNameValuePairs,
+    isTravelApprovalEnabled = false,
 }: GetReasonAndReportActionThatRequiresAttentionParams): ReasonAndReportActionThatRequiresAttention | null {
     if (!optionOrReport) {
         return null;
@@ -5550,6 +5574,22 @@ function getReasonAndReportActionThatRequiresAttention({
 
     if (isReportArchived) {
         return null;
+    }
+
+    // An approver outside the traveler's workspace chat only has the trip room, so the room gets the Approve badge itself
+    if (isTravelApprovalEnabled && isTripRoom(optionOrReport)) {
+        const workspaceChat = reports
+            ? reports[`${ONYXKEYS.COLLECTION.REPORT}${optionOrReport.parentReportID}`]
+            : getReportOrDraftReport({reportID: optionOrReport.parentReportID, reportDraft: {}});
+        const tripData = allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${optionOrReport.reportID}`]?.tripData;
+        // Opening the trip room loads its workspace chat too, so only a participant counts as being in it
+        const isInWorkspaceChat = !isHiddenForCurrentUser(getReportNotificationPreference(workspaceChat, currentUserAccountID));
+        if (!isInWorkspaceChat && canApproveAnyBooking(tripData, currentUserAccountID)) {
+            return {
+                reason: CONST.REQUIRES_ATTENTION_REASONS.IS_WAITING_FOR_ASSIGNEE_TO_COMPLETE_ACTION,
+                actionBadge: CONST.REPORT.ACTION_BADGE.APPROVE,
+            };
+        }
     }
 
     // CARD_LIST only holds the current user's cards, so a card match also limits the green dot to the cardholder.
@@ -5615,6 +5655,8 @@ function getReasonAndReportActionThatRequiresAttention({
         allReports: reports,
         allReportActionsParam: allReportActionsParam ?? allReportActions,
         reportsTransactions,
+        allReportNameValuePairs,
+        isTravelApprovalEnabled,
     });
     // Add only labels a green dot the chat would show anyway, so it must not change whether the dot shows. Run the checks
     // below as if no candidate was found, exactly like before Add existed.
@@ -5622,7 +5664,10 @@ function getReasonAndReportActionThatRequiresAttention({
 
     // A bill's own expenses decide whether its approver must act on it.
     // Fall back to the chat's outstanding child so the pending-only check still runs when no badge action was found.
-    const iouReportID = isBillReport(optionOrReport) ? optionOrReport.reportID : (getIOUReportIDFromReportActionPreview(dotCandidateAction) ?? optionOrReport.iouReportID);
+    const iouReportID = isBillReport(optionOrReport)
+        ? optionOrReport.reportID
+        : (getIOUReportIDFromReportActionPreview(dotCandidateAction) ??
+          (isTripPreview(dotCandidateAction) ? getOriginalMessage(dotCandidateAction)?.linkedReportID : optionOrReport.iouReportID));
     const transactions = getReportTransactions(iouReportID, reportsTransactions);
 
     // The bill's approver gets the green dot on the bill itself.
@@ -15958,6 +16003,8 @@ function generateReportAttributes({
     currentUserAccountID,
     isOffline,
     reportsTransactions,
+    allReportNameValuePairs,
+    isTravelApprovalEnabled,
 }: {
     report: OnyxEntry<Report>;
     chatReport: OnyxEntry<Report>;
@@ -15975,6 +16022,8 @@ function generateReportAttributes({
     reportMetadata?: OnyxEntry<ReportMetadata>;
     cardList?: OnyxEntry<CardList>;
     reportsTransactions?: Record<string, Transaction[]>;
+    allReportNameValuePairs?: OnyxCollection<ReportNameValuePairs>;
+    isTravelApprovalEnabled?: boolean;
 }) {
     const reportActionsList = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report?.reportID}`];
     const parentReportActionsList = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report?.parentReportID}`];
@@ -16006,6 +16055,8 @@ function generateReportAttributes({
             reportMetadata,
             cardList,
             reportsTransactions,
+            allReportNameValuePairs,
+            isTravelApprovalEnabled,
         }) ?? {};
 
     return {
