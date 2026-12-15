@@ -20,7 +20,7 @@ type VictoryChartBarGroupProps = {
 
 function VictoryChartBarGroup({tnode, isHorizontal}: VictoryChartBarGroupProps) {
     const {points, chartBounds, pixelScale} = useVictoryChartRenderArgs();
-    const barChildren = tnode.children.filter((child) => child.tagName === 'victorybar');
+    const barChildren = tnode.children.filter((child) => child.tagName === 'victorybar').reverse();
     const firstBarChild = barChildren.at(0);
 
     if (!firstBarChild) {
