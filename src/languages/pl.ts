@@ -3659,6 +3659,7 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'Konto zatwierdzone', heading: 'Zatwierdzone do płatności na całym świecie', description: 'Wypłacaj członkom wynagrodzenie, gdziekolwiek są.'},
             rejected: {title: 'Odrzucono konto bankowe', heading: 'Nasz partner odrzucił twoje konto bankowe', description: 'Porozmawiaj z Concierge, żeby dowiedzieć się więcej.'},
+            kycReviewError: {title: 'Problem z weryfikacją', description: 'Coś poszło nie tak po stronie naszego partnera płatniczego. Spróbuj ponownie.'},
         },
         wiseSetupRow: {
             inProgress: {message: 'Konfiguracja globalnych zwrotów kosztów w toku.'},
