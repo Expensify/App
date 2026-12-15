@@ -1,12 +1,10 @@
 import type {DevelopmentOrigins} from './csp';
 
+import getCacheControl from './cacheControl';
 import {getCSP, NONCE_PLACEHOLDER} from './csp';
 import {isAPIRequest} from './developmentAPIProxy';
 import getDevelopmentConfig from './developmentConfig';
 import fetchDevelopmentResponse from './fetchDevelopmentResponse';
-
-/** Content-hashed build output (`main-<16 hex>.bundle.js`, `main.<10 hex>.css`, ...), emitted at the root of `dist/`. */
-const HASHED_ASSET_PATH = /^\/[^/]+(?:-[0-9a-f]{16}\.bundle\.js|\.[0-9a-f]{10}\.[a-z0-9]+)$/;
 
 /** Paths that can only be files. A miss on one of these is a 404 rather than the SPA shell. */
 const STATIC_FILE_PATH = /\.(?:js|mjs|css|map|json|wasm|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|mp3|wav|ogg|lottie|pdf|txt|bcmap|br)$/i;
@@ -244,8 +242,11 @@ export default {
             headers.set('Cache-Control', 'no-store');
             headers.delete('ETag');
             headers.delete('Last-Modified');
-        } else if (HASHED_ASSET_PATH.test(url.pathname)) {
-            headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+        } else {
+            const cacheControl = getCacheControl(url.pathname, file.status);
+            if (cacheControl) {
+                headers.set('Cache-Control', cacheControl);
+            }
         }
 
         if (!isHTMLResponse(file)) {
