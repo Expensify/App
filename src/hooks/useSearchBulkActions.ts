@@ -720,7 +720,10 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             const invoiceReceiverPolicyID = chatReport?.invoiceReceiver && 'policyID' in chatReport.invoiceReceiver ? chatReport.invoiceReceiver.policyID : undefined;
             const invoiceReceiverPolicy = invoiceReceiverPolicyID ? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.POLICY}${invoiceReceiverPolicyID}`] : undefined;
             const isChatReportArchived = isArchivedReport(chatReportID ? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${chatReportID}`] : undefined);
-            const reportTransactions = transactionsByReportID.get(reportID) ?? [];
+            // The snapshot can hold a row whose expenses never reached it. canIOUBePaid needs the report's expenses for more than pay-at-end (zero reimbursable spend,
+            // non-reimbursable-only payout blocking), and an empty list reads as "no expenses" there, so prefer the snapshot and fall back to Onyx
+            const reportTransactions =
+                transactionsByReportID.get(reportID) ?? Object.values(allTransactions ?? {}).filter((transaction): transaction is Transaction => transaction?.reportID === reportID);
             return (
                 report &&
                 !canIOUBePaid(
@@ -760,6 +763,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         currentUserPersonalDetails.login,
         currentUserPersonalDetails.accountID,
         policies,
+        allTransactions,
     ]);
 
     const selectedBulkPayReportID = payScopedReportIDs.at(0) ?? selectedTransactionReportIDs.at(0);
