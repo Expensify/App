@@ -151,7 +151,6 @@ function useReportActionsScrollBehavior({
 
     const {isScrollToBottomEnabled, setIsScrollToBottomEnabled, completeLiveTailPruneAfterScrollToBottom, openReportAtLiveTail} = useReportActionsNewActionLiveTail({
         reportID,
-        policyID: report?.policyID,
         isOffline,
         reportScrollManager,
         setIsFloatingMessageCounterVisible,

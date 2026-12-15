@@ -96,7 +96,6 @@ const reportScrollManager = {
 function buildParams(overrides: Partial<HookParams> = {}): HookParams {
     return {
         reportID: '1',
-        policyID: undefined,
         isOffline: false,
         reportScrollManager,
         setIsFloatingMessageCounterVisible: jest.fn(),
@@ -138,16 +137,17 @@ describe('useReportActionsNewActionLiveTail', () => {
     });
 
     it('reads the openReport inputs from Onyx for the catch-up openReport call', async () => {
-        // Given the Concierge chat, onboarding, intro, session and full policy snapshot in Onyx. The hook subscribes to none
-        // of them, so it must read them when the jump happens for the guided setup data openReport builds.
+        // Given a report with a policy and the catch-up request inputs in Onyx
+        const params = buildParams();
         const conciergeChat = createMockReport({reportID: 'concierge-live-tail-1'});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${params.reportID}`, createMockReport({reportID: params.reportID, policyID: 'policy-1'}));
         await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, conciergeChat.reportID);
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${conciergeChat.reportID}`, conciergeChat);
         await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {selfTourViewed: true, hasCompletedGuidedSetupFlow: false});
         await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.EMPLOYER});
         await Onyx.set(ONYXKEYS.SESSION, {accountID: 42});
         await Onyx.set(`${ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT}policy-1`, {lastModified: 123});
-        renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: buildParams({policyID: 'policy-1'})});
+        renderHook(() => useReportActionsNewActionLiveTail(params));
 
         // When the current user sends a comment while the newest actions are not loaded
         act(() => {

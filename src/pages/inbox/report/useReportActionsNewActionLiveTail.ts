@@ -1,4 +1,5 @@
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
+import useOnyx from '@hooks/useOnyx';
 import type useReportScrollManager from '@hooks/useReportScrollManager';
 
 import {openReport, pruneReportActionPagesToNewestWindow} from '@libs/actions/Report';
@@ -21,6 +22,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {useNavigation} from '@react-navigation/native';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
+import {getReportPolicyID} from '@selectors/Report';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -38,7 +40,6 @@ type RAMOnlyReportLoadingState = OnyxEntry<{
 
 type UseReportActionsNewActionLiveTailParams = {
     reportID: string;
-    policyID: string | undefined;
     isOffline: boolean;
     reportScrollManager: ReportScrollManager;
     setIsFloatingMessageCounterVisible: (visible: boolean) => void;
@@ -65,7 +66,6 @@ type LiveTailJumpStage = 'idle' | 'open_report' | 'await_scroll' | 'await_prune'
  */
 function useReportActionsNewActionLiveTail({
     reportID,
-    policyID,
     isOffline,
     reportScrollManager,
     setIsFloatingMessageCounterVisible,
@@ -83,6 +83,7 @@ function useReportActionsNewActionLiveTail({
 }: UseReportActionsNewActionLiveTailParams) {
     const navigation = useNavigation<PlatformStackNavigationProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const isInSidePanel = useIsInSidePanel();
+    const [policyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: getReportPolicyID});
     const liveTailJumpRef = useRef<{stage: LiveTailJumpStage}>({stage: 'idle'});
     const [isScrollToBottomEnabled, setIsScrollToBottomEnabled] = useState(false);
 
