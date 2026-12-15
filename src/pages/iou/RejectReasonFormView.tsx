@@ -30,22 +30,22 @@ type RejectReasonFormViewProps = {
     /** Whether the form can be submitted while offline (defaults to true) */
     enabledWhenOffline?: boolean;
 
-    /** The page title and submit button text, when rejecting something other than an expense */
+    /** Shown in the header and on the submit button, defaults to the copy for rejecting an expense */
     title?: string;
 
-    /** The text above the reason, when rejecting something other than an expense */
+    /** Defaults to the copy for rejecting an expense */
     description?: string;
 
-    /** The reason field label, when rejecting something other than an expense */
+    /** The reason field label, defaults to the copy for rejecting an expense */
     label?: string;
 };
 
 function RejectReasonFormView({backTo, validate, onSubmit, enabledWhenOffline = true, title, description, label}: RejectReasonFormViewProps) {
     const {translate} = useLocalize();
-    const pageTitle = title ?? translate('iou.reject.reasonPageTitle');
-    const reasonLabel = label ?? translate('iou.reject.rejectReason');
     const styles = useThemeStyles();
     const {inputCallbackRef} = useAutoFocusInput();
+    const pageTitle = title ?? translate('iou.reject.reasonPageTitle');
+    const reasonLabel = label ?? translate('iou.reject.rejectReason');
 
     return (
         <ScreenWrapper
