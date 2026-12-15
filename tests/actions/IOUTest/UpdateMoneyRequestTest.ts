@@ -2653,6 +2653,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, fakePolicy);
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${otherTransactionID}`, [smartscanFailedViolation]);
             await waitForBatchedUpdates();
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             // When the merchant is edited and the caller passes both expenses of the report
             updateMoneyRequestMerchant({
@@ -2680,11 +2681,22 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
             });
-            await waitForBatchedUpdates();
 
-            // Then the next step asks to fix the issues, because the other expense in the passed list blocks submission and the Onyx fallback would not see it
-            const reportAfter = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`);
-            expect(reportAfter?.nextStep?.messageKey).toBe(CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_FIX_ISSUES);
+            // Then the optimistic report update asks to fix the issues, because the other expense in the passed list blocks submission and the Onyx fallback would not see it
+            expect(writeSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.UPDATE_MONEY_REQUEST_MERCHANT,
+                expect.anything(),
+                expect.objectContaining({
+                    optimisticData: expect.arrayContaining([
+                        expect.objectContaining({
+                            key: `${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`,
+                            value: expect.objectContaining({nextStep: expect.objectContaining({messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_FIX_ISSUES})}),
+                        }),
+                    ]),
+                }),
+            );
+
+            writeSpy.mockRestore();
         });
     });
 

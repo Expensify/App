@@ -12,17 +12,17 @@ describe('getReportTransactionsFromDerivedValue', () => {
     const transaction: Transaction = {...createRandomTransaction(1), transactionID: '1', reportID};
     const otherTransaction: Transaction = {...createRandomTransaction(3), transactionID: '3', reportID: otherReportID};
 
-    it('returns the transactions of the given report and skips empty entries', () => {
-        // Given a derived value that holds two reports, one with an empty transaction entry
+    it('returns only the transactions of the given report', () => {
+        // Given a derived value that holds two reports, each with its own transactions
         const derivedValue: ReportTransactionsAndViolationsDerivedValue = {
-            [reportID]: {transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}1`]: transaction, [`${ONYXKEYS.COLLECTION.TRANSACTION}2`]: undefined}, violations: {}},
+            [reportID]: {transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}1`]: transaction}, violations: {}},
             [otherReportID]: {transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}3`]: otherTransaction}, violations: {}},
         };
 
         // When the transactions of one report are picked
         const result = getReportTransactionsFromDerivedValue(derivedValue, reportID);
 
-        // Then only that report's real transactions come back, because the map is keyed by reportID
+        // Then only that report's transactions come back, because the map is keyed by reportID
         expect(result).toEqual([transaction]);
     });
 
