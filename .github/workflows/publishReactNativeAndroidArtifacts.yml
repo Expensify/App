@@ -89,7 +89,6 @@ jobs:
           distribution: oracle
           java-version: ${{ steps.get-java-version.outputs.version }}
 
-      # v6.1.0
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6.1.0
 
