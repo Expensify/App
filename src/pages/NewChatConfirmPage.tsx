@@ -34,7 +34,6 @@ import ROUTES from '@src/ROUTES';
 import {guidedSetupAndTourStatusSelector} from '@src/selectors/Onboarding';
 import type {Participant} from '@src/types/onyx/IOU';
 import type {PersonalDetailsList} from '@src/types/onyx/PersonalDetails';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {RefObject} from 'react';
 
@@ -57,7 +56,7 @@ type AvatarAndGroupNameSectionProps = {
 function AvatarAndGroupNameSection({setAvatarFile, optimisticReportID}: AvatarAndGroupNameSectionProps) {
     const {translate, formatPhoneNumber} = useLocalize();
     const styles = useThemeStyles();
-    const [newGroupDraft, newGroupDraftMetaData] = useOnyx(ONYXKEYS.NEW_GROUP_CHAT_DRAFT);
+    const [newGroupDraft] = useOnyx(ONYXKEYS.NEW_GROUP_CHAT_DRAFT);
 
     const icons = useMemoizedLazyExpensifyIcons(['Camera']);
     const groupName = newGroupDraft?.reportName ? newGroupDraft?.reportName : getGroupChatName(formatPhoneNumber, translate, newGroupDraft?.participants);
@@ -65,7 +64,7 @@ function AvatarAndGroupNameSection({setAvatarFile, optimisticReportID}: AvatarAn
     const stashedLocalAvatarImage = newGroupDraft?.avatarUri;
 
     useEffect(() => {
-        if (!stashedLocalAvatarImage || isLoadingOnyxValue(newGroupDraftMetaData)) {
+        if (!stashedLocalAvatarImage) {
             return;
         }
 
@@ -82,9 +81,9 @@ function AvatarAndGroupNameSection({setAvatarFile, optimisticReportID}: AvatarAn
         // To handle this, we re-read the avatar image file from disk whenever the component re-mounts.
         readFileAsync(stashedLocalAvatarImage, newGroupDraft?.avatarFileName ?? '', onSuccess, onFailure, newGroupDraft?.avatarFileType ?? '');
 
-        // we only need to run this when the component re-mounted and when the onyx is loaded completely
+        // The file is read once, on mount. Later avatar changes come from the image picker below, which sets the file itself.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [newGroupDraftMetaData]);
+    }, []);
 
     const groupAvatarSource = stashedLocalAvatarImage ?? getDefaultGroupAvatar(optimisticReportID.current);
     const groupAvatar = groupAvatarSource ? (
@@ -136,7 +135,7 @@ function NewChatConfirmPage() {
     const isInLandscapeMode = useIsInLandscapeMode();
     const optimisticReportID = useRef<string>(generateReportID());
     const [avatarFile, setAvatarFile] = useState<File | CustomRNImageManipulatorResult | undefined>();
-    const {translate, localeCompare} = useLocalize();
+    const {translate, localeCompare, formatPhoneNumber} = useLocalize();
     const styles = useThemeStyles();
     const personalData = useCurrentUserPersonalDetails();
     const [allPersonalDetails] = useAllPersonalDetails();
@@ -150,7 +149,7 @@ function NewChatConfirmPage() {
     const participants = newGroupDraft?.participants ?? [];
 
     const selectedOptions: Participant[] = participants.map((participant) =>
-        getParticipantsOption({accountID: participant.accountID, login: participant?.login, reportID: ''}, allPersonalDetails, translate),
+        getParticipantsOption({accountID: participant.accountID, login: participant?.login, reportID: ''}, allPersonalDetails, translate, formatPhoneNumber),
     );
 
     const selectedParticipants: ListItem[] = selectedOptions

@@ -22,6 +22,7 @@ function Footer<TItem extends ListItem>({footerContent, confirmButtonOptions, ad
         onConfirm,
         style: confirmButtonStyle,
         isDisabled: isConfirmButtonDisabled,
+        isLoading: isConfirmButtonLoading,
         confirmButtonSize = 'large',
     } = confirmButtonOptions ?? {};
     if (footerContent) {
@@ -48,6 +49,7 @@ function Footer<TItem extends ListItem>({footerContent, confirmButtonOptions, ad
                     style={[styles.w100, confirmButtonStyle]}
                     onPress={onConfirm}
                     isDisabled={isConfirmButtonDisabled}
+                    isLoading={isConfirmButtonLoading}
                 >
                     <Button.KeyboardShortcut enterKeyEventListenerPriority={1} />
                     {!!confirmButtonText && <Button.Text>{confirmButtonText}</Button.Text>}

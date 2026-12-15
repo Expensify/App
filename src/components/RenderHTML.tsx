@@ -4,10 +4,10 @@ import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import Parser from '@libs/Parser';
 
-import type {RenderersProps} from 'react-native-render-html';
+import type {RenderersProps} from '@native-html/render';
 
+import {RenderHTMLConfigProvider, RenderHTMLSource, useSharedProps} from '@native-html/render';
 import React from 'react';
-import {RenderHTMLConfigProvider, RenderHTMLSource, useSharedProps} from 'react-native-render-html';
 
 import BulletItemRenderer from './HTMLEngineProvider/HTMLRenderers/BulletItemRenderer';
 import ConciergeLinkRenderer from './HTMLEngineProvider/HTMLRenderers/ConciergeLinkRenderer';
@@ -84,7 +84,7 @@ function RenderHTML({html: htmlParam, onLinkPress, onConciergeLinkPress, isSelec
         a: {
             onPress: onLinkPress,
         },
-        // Custom HTML renderer keys must use hyphenated tag names per react-native-render-html API
+        // Custom HTML renderer keys must use hyphenated tag names per @native-html/render API
         /* eslint-disable @typescript-eslint/naming-convention */
         'concierge-link': {
             onPress: onConciergeLinkPress,

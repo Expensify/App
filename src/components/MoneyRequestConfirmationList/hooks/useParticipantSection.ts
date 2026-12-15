@@ -21,10 +21,11 @@ function useParticipantSection({
     isScanRequest,
     isTypeSplit,
     isTypeInvoice,
-    isPerDiemRequest,
     isTimeRequest,
     shouldHideToSection,
     shouldShowReadOnlySplits,
+    isDiscardModalVisible,
+    onActiveFieldChange,
     selectedParticipantsProp,
     payeePersonalDetailsProp,
     formError,
@@ -59,6 +60,8 @@ function useParticipantSection({
     const {splitParticipants, getSplitSectionHeader} = useSplitParticipants({
         isTypeSplit,
         shouldShowReadOnlySplits,
+        isDiscardModalVisible,
+        onActiveFieldChange,
         payeePersonalDetails,
         selectedParticipants,
         transaction,
@@ -67,7 +70,9 @@ function useParticipantSection({
         currentUserAccountID: currentUserPersonalDetails.accountID,
     });
 
-    const isFromGlobalCreateAndCanEditParticipant = !!transaction?.isFromGlobalCreate && !isPerDiemRequest && !isTimeRequest;
+    // A per diem expense can move to another workspace with per diem: the picker only lists those, and the selection resets
+    // the form to the new workspace's rates.
+    const isFromGlobalCreateAndCanEditParticipant = !!transaction?.isFromGlobalCreate && !isTimeRequest;
     const canEditParticipant = isFromGlobalCreateAndCanEditParticipant && !isTestReceipt && (!isRestrictedToPreferredPolicy || isTypeInvoice);
     const isManualRequest = transaction?.iouRequestType === CONST.IOU.REQUEST_TYPE.MANUAL;
     const shouldForceTopEmptySections = iouType === CONST.IOU.TYPE.CREATE || isManualRequest || isScanRequest;

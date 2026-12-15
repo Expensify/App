@@ -106,6 +106,8 @@ function AccountingContextProvider({children, policy}: AccountingContextProvider
         'DigitsSquare',
         'ZohoBooksSquare',
         'BusinessCentralSquare',
+        'OdooSquare',
+        'CountSquare',
     ]);
     const hasReusablePoliciesConnectedToSageIntacct = useHasReusablePoliciesConnectedTo(CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT, policyID);
     const hasReusablePoliciesConnectedToQBD = useHasReusablePoliciesConnectedTo(CONST.POLICY.CONNECTIONS.NAME.QBD, policyID);
@@ -145,6 +147,7 @@ function AccountingContextProvider({children, policy}: AccountingContextProvider
                 cardFeeds,
                 cardList: cardLists,
                 isIntuitEnterpriseSuiteOverride: newActiveIntegration.isIntuitEnterpriseSuite,
+                isSandbox: newActiveIntegration.isSandbox,
             },
         );
 
@@ -254,6 +257,7 @@ function AccountingContextProvider({children, policy}: AccountingContextProvider
                 cardFeeds,
                 cardList: cardLists,
                 isIntuitEnterpriseSuiteOverride: activeIntegration.isIntuitEnterpriseSuite,
+                isSandbox: activeIntegration.isSandbox,
             },
         )?.setupConnectionFlow;
     };

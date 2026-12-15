@@ -1,10 +1,16 @@
+import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
+import useIsOwnWorkspaceChatRef from '@hooks/useIsOwnWorkspaceChatRef';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 
+import Log from '@libs/Log';
+import shouldOpenOnAdminRoom from '@libs/Navigation/helpers/shouldOpenOnAdminRoom';
 import {getTabNavigatorStateKey, isReportsTabPreloaded} from '@libs/Navigation/helpers/tabNavigatorUtils';
 import Navigation, {startOpenReportSpan} from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
 import {isDeletedAction} from '@libs/ReportActionsUtils';
+import {findLastAccessedReport} from '@libs/ReportUtils';
 import {getSpan} from '@libs/telemetry/activeSpans';
 import {startNavigateToInboxTabSpan} from '@libs/telemetry/startTabNavigationSpans';
 
@@ -12,6 +18,7 @@ import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import type {Route} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Report, ReportActions} from '@src/types/onyx';
 
@@ -19,6 +26,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {TabActions} from '@react-navigation/native';
 import {useEffect, useRef} from 'react';
+import Onyx from 'react-native-onyx';
 
 import getLastRoute from './getLastRoute';
 import getReusableReportsTabStateKey from './getReusableReportsTabStateKey';
@@ -28,8 +36,26 @@ function markNavigateToInboxTabWaitedOnOpenReport() {
     getSpan(CONST.TELEMETRY.SPAN_NAVIGATE_TO_INBOX_TAB)?.setAttribute(CONST.TELEMETRY.ATTRIBUTE_WAITED_ON_OPEN_REPORT, true);
 }
 
-function doesLastReportExistSelector(report: OnyxEntry<Report>) {
-    return !!report?.reportID;
+function jumpToReportInTab(
+    tabNavigatorStateKey: string,
+    reportRoute: Route,
+    params: {reportID: string; reportActionID?: string; referrer?: string; backTo?: string},
+    shouldDeferInitialReportActions = false,
+) {
+    markNavigateToInboxTabWaitedOnOpenReport();
+    startOpenReportSpan(reportRoute);
+    navigationRef.dispatch({
+        ...TabActions.jumpTo(NAVIGATORS.REPORTS_SPLIT_NAVIGATOR, {
+            screen: SCREENS.REPORT,
+            ...(shouldDeferInitialReportActions ? {shouldDeferInitialReportActions: true} : {}),
+            params,
+        }),
+        target: tabNavigatorStateKey,
+    });
+}
+
+function lastReportSelector(report: OnyxEntry<Report>): Pick<Report, 'reportID' | 'isOwnPolicyExpenseChat'> | undefined {
+    return report?.reportID ? {reportID: report.reportID, isOwnPolicyExpenseChat: report.isOwnPolicyExpenseChat} : undefined;
 }
 
 function makeDoesLastReportActionExistSelector(actionID: string | undefined) {
@@ -69,11 +95,42 @@ function useWideInboxNavigation(isInboxSelected: boolean) {
         return getStringParam(route?.params, 'reportActionID');
     });
 
-    const [doesLastReportExist] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${lastReportRouteReportID}`, {selector: doesLastReportExistSelector});
+    const [lastReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${lastReportRouteReportID}`, {selector: lastReportSelector});
+    const doesLastReportExist = !!lastReport;
+    const isLastReportOwnWorkspaceChatRef = useIsOwnWorkspaceChatRef(lastReport, lastReportRouteReportID);
 
     const [doesLastReportActionExist] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${lastReportRouteReportID}`, {
         selector: makeDoesLastReportActionExistSelector(lastReportRouteReportActionID),
     });
+
+    const {isBetaEnabled} = usePermissions();
+    const isAnonymousUser = useIsAnonymousUser();
+
+    // Revealing a stale preloaded report sends its OpenReport and then redirects. A read at the tap avoids useFindLastAccessedReport scanning on every report write.
+    const openLastAccessedReportInPreloadedTab = async (staleReportID: string, tabNavigatorStateKey: string) => {
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the tab bar never renders inside a Search scope, so no snapshot redirect applies here
+        const [reportNameValuePairs, guideAccountIDs, reports] = await Onyx.multiGet([
+            ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS,
+            ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS,
+            ONYXKEYS.COLLECTION.REPORT,
+        ]);
+        const lastAccessedReportID = findLastAccessedReport(
+            !isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS),
+            guideAccountIDs,
+            isAnonymousUser,
+            shouldOpenOnAdminRoom(),
+            staleReportID,
+            reportNameValuePairs,
+            reports,
+        )?.reportID;
+
+        if (!lastAccessedReportID) {
+            Navigation.navigate(ROUTES.INBOX);
+            return;
+        }
+
+        jumpToReportInTab(tabNavigatorStateKey, ROUTES.REPORT_WITH_ID.getRoute(lastAccessedReportID), {reportID: lastAccessedReportID});
+    };
 
     const navigateToInbox = () => {
         if (isInboxSelected) {
@@ -115,21 +172,17 @@ function useWideInboxNavigation(isInboxSelected: boolean) {
                     return;
                 }
                 if (tabNavigatorStateKey && reportID) {
-                    markNavigateToInboxTabWaitedOnOpenReport();
-                    startOpenReportSpan(reportRoute);
-                    navigationRef.dispatch({
-                        ...TabActions.jumpTo(NAVIGATORS.REPORTS_SPLIT_NAVIGATOR, {
-                            screen: SCREENS.REPORT,
-                            ...(shouldDeferReportActions ? {shouldDeferInitialReportActions: true} : {}),
-                            params: {
-                                reportID,
-                                reportActionID: doesLastReportActionExist ? reportActionID : undefined,
-                                referrer,
-                                backTo,
-                            },
-                        }),
-                        target: tabNavigatorStateKey,
-                    });
+                    jumpToReportInTab(
+                        tabNavigatorStateKey,
+                        reportRoute,
+                        {
+                            reportID,
+                            reportActionID: doesLastReportActionExist ? reportActionID : undefined,
+                            referrer,
+                            backTo,
+                        },
+                        shouldDeferReportActions,
+                    );
                     return;
                 }
                 markNavigateToInboxTabWaitedOnOpenReport();
@@ -139,6 +192,16 @@ function useWideInboxNavigation(isInboxSelected: boolean) {
         }
 
         if (lastReportRouteReportID) {
+            const rootState = navigationRef.getRootState();
+            const tabNavigatorStateKey = getTabNavigatorStateKey(rootState);
+            // A delegate split wipes the own workspace chat only until it is fetched again (#84248), so it keeps the old reveal.
+            if (isReportsTabPreloaded(rootState) && tabNavigatorStateKey && !isLastReportOwnWorkspaceChatRef.current) {
+                openLastAccessedReportInPreloadedTab(lastReportRouteReportID, tabNavigatorStateKey).catch((error: unknown) => {
+                    Log.warn('[useWideInboxNavigation] Failed to open the last accessed report in the preloaded tab', {error});
+                    Navigation.navigate(ROUTES.INBOX);
+                });
+                return;
+            }
             Navigation.navigate(ROUTES.INBOX);
             return;
         }

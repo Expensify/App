@@ -1,6 +1,7 @@
 import {useSearchQueryContext} from '@components/Search/SearchContext';
 
-import {hasFiltersChangedFromDefault, isSearchQuerySavable} from '@libs/SearchQueryUtils';
+import {isSearchQuerySavable} from '@libs/SearchDisplayUtils';
+import {hasFiltersChangedFromDefault} from '@libs/SearchQueryUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import {hasVisibleFilterChipsSelector} from '@src/selectors/AdvancedSearchFiltersForm';

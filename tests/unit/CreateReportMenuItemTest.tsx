@@ -11,7 +11,7 @@ import type {Policy} from '@src/types/onyx';
 
 import React from 'react';
 
-jest.mock('@hooks/useCreateReport', () => jest.fn(() => ({createReport: jest.fn(), isVisible: false})));
+jest.mock('@hooks/useCreateReport', () => jest.fn(() => jest.fn()));
 const mockUseCreateReport = jest.mocked(useCreateReport);
 
 jest.mock('@hooks/useCurrencyList', () => ({

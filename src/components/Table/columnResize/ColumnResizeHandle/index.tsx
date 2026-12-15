@@ -1,4 +1,5 @@
 import Hoverable from '@components/Hoverable';
+import ResizeHandleBase from '@components/ResizeHandle/ResizeHandleBase';
 import {useColumnResizeController} from '@components/Table/columnResize/ColumnResizeContext';
 import {
     RESIZE_GRIP_HOVER_VARIABLE,
@@ -30,9 +31,11 @@ const GRIP_STYLE: React.CSSProperties = {
     top: `${((1 - CONST.TABLES.COLUMN_RESIZE.GRIP_HEIGHT_RATIO) / 2) * 100}%`,
     height: `${CONST.TABLES.COLUMN_RESIZE.GRIP_HEIGHT_RATIO * 100}%`,
     borderRadius: CONST.RESIZE_HANDLE.INDICATOR_WIDTH / 2,
-    // Hidden while the line shows, since the line grew out of it.
-    opacity: `calc(var(${RESIZE_GRIP_HOVER_VARIABLE}, 0) * (1 - var(${RESIZE_INDICATOR_OPACITY_VARIABLE}, 0)))`,
-    transition: `opacity ${CONST.TABLES.COLUMN_RESIZE.INDICATOR_MORPH_DURATION}ms`,
+    opacity: `var(${RESIZE_GRIP_HOVER_VARIABLE}, 0)`,
+    transitionProperty: 'opacity',
+    transitionDuration: `${CONST.TABLES.COLUMN_RESIZE.INDICATOR_MORPH_DURATION}ms`,
+    // A transition takes the delay of the state it heads to, so only fading in waits, and a pointer sweeping across the headings doesn't flash every grip.
+    transitionDelay: `calc(var(${RESIZE_GRIP_HOVER_VARIABLE}, 0) * ${CONST.RESIZE_HANDLE.HOVER_REVEAL_DELAY}ms)`,
 };
 
 const INDICATOR_STYLE: React.CSSProperties = {
@@ -55,27 +58,28 @@ const HIT_AREA_STYLE: React.CSSProperties = {
     width: CONST.TABLES.COLUMN_RESIZE.HIT_AREA_WIDTH,
 };
 
-/**
- * Drag the strip over a column's right edge. Carries the grip and the indicator line, so they move with the column through drags and scrolls.
- * A plain `div` because it relies on DOM pointer capture.
- */
+/** Drag the strip over a column's right edge. Carries the grip and the indicator line, so they move with the column through drags and scrolls. */
 function ColumnResizeHandle({columnKey, columnLabel}: ColumnResizeHandleProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const columnResize = useColumnResizeController();
-    const handleProps = columnResize?.getHandleProps(columnKey);
+    const handleParts = columnResize?.getHandleParts(columnKey);
 
-    if (!handleProps) {
+    if (!handleParts) {
         return null;
     }
+
+    const {handleProps, inputProps} = handleParts;
 
     return (
         <Hoverable>
             {(isHovered) => (
-                <div
+                <ResizeHandleBase
                     {...handleProps}
-                    aria-label={translate('common.resizeColumn', {columnName: columnLabel})}
+                    sentryLabel={CONST.SENTRY_LABEL.TABLE.COLUMN_RESIZE_HANDLE}
+                    label={translate('common.resizeColumn', {columnName: columnLabel})}
+                    inputProps={inputProps}
                 >
                     <div
                         aria-hidden
@@ -91,7 +95,7 @@ function ColumnResizeHandle({columnKey, columnLabel}: ColumnResizeHandleProps) {
                         {...{[RESIZE_INDICATOR_DATA_ATTRIBUTE]: true}}
                         style={{...INDICATOR_STYLE, ...styles.resizeIndicator}}
                     />
-                </div>
+                </ResizeHandleBase>
             )}
         </Hoverable>
     );

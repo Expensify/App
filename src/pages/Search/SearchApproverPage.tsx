@@ -50,7 +50,7 @@ function SearchApproverPage({isReassignment = false}: SearchApproverPageProps) {
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const {selectedReports} = useSearchSelectionContext();
     const {isLoading, startWithLoading} = usePressLoading();
-    const {areStrictPolicyRulesEnabled, isLoadingSecurityGroup} = useStrictPolicyRules();
+    const {areStrictPolicyRulesEnabled} = useStrictPolicyRules();
 
     const currentUserDetails = useCurrentUserPersonalDetails();
     const isLoadingReportData = selectedReports.some(
@@ -146,14 +146,13 @@ function SearchApproverPage({isReassignment = false}: SearchApproverPageProps) {
         const canReassignCurrentReport = canReassignAsApprover({
             report,
             currentUserAccountID: currentUserDetails.accountID,
-            isLoadingSecurityGroup,
             areStrictPolicyRulesEnabled,
         });
         return !!policy && (isPolicyAdmin(policy) || canReassignCurrentReport) && !isPendingDeletePolicy(policy);
     });
 
+    const employeeAccountID = allApprovers.find((approver) => approver.login === selectedApproverEmail)?.value;
     const addApprover = () => {
-        const employeeAccountID = allApprovers.find((approver) => approver.login === selectedApproverEmail)?.value;
         if (hasSelectedDEWEnabledPolicy || (isReassignment && !canReassignAllReports) || !selectedApproverEmail || !employeeAccountID) {
             return;
         }
@@ -192,7 +191,7 @@ function SearchApproverPage({isReassignment = false}: SearchApproverPageProps) {
     const button = (
         <FormAlertWithSubmitButton
             sentryLabel={CONST.SENTRY_LABEL.SEARCH.APPROVER_SAVE_BUTTON}
-            isDisabled={!selectedApproverEmail}
+            isDisabled={!employeeAccountID}
             buttonText={translate('common.save')}
             onSubmit={addApprover}
             isLoading={isLoading}

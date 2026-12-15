@@ -9,7 +9,7 @@ import CONST from '@src/CONST';
 import type {OnboardingAccounting} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {Policy, PolicyCategories} from '@src/types/onyx';
+import type {Policy, PolicyCategories, PolicyCategory} from '@src/types/onyx';
 import type {PolicyEmployeeList} from '@src/types/onyx/PolicyEmployee';
 
 import Onyx from 'react-native-onyx';
@@ -37,7 +37,7 @@ const useResponsiveLayoutMock = jest.requireMock<jest.Mock>('@hooks/useResponsiv
 jest.mock('@userActions/Policy/Category', () => ({enablePolicyCategories: jest.fn()}));
 jest.mock('@userActions/Policy/Policy', () => ({enableCompanyCards: jest.fn(), enableExpensifyCard: jest.fn(), enablePolicyConnections: jest.fn(), enablePolicyRules: jest.fn()}));
 jest.mock('@libs/actions/IOU/MoneyRequest', () => ({startMoneyRequest: jest.fn()}));
-jest.mock('@libs/actions/Policy/Rules', () => ({getRules: jest.fn(), resetRulesFetchState: jest.fn()}));
+jest.mock('@libs/actions/Policy/Rules', () => ({getPolicyRules: jest.fn()}));
 
 const {startMoneyRequest} = jest.requireMock<{startMoneyRequest: jest.Mock}>('@libs/actions/IOU/MoneyRequest');
 
@@ -66,6 +66,15 @@ function buildPolicy(overrides: Partial<Policy> = {}): Policy {
         customRules: undefined,
         ...overrides,
     };
+}
+
+function buildDefaultCategories(overrides: Record<string, Partial<PolicyCategory>> = {}): PolicyCategories {
+    return Object.fromEntries(
+        Object.values(CONST.POLICY.DEFAULT_CATEGORIES).map((name) => [
+            name,
+            {name, enabled: true, unencodedName: name, areCommentsRequired: false, 'GL Code': '', externalID: '', origin: '', previousCategoryName: undefined, ...overrides[name]},
+        ]),
+    );
 }
 
 async function addOwnExpense() {
@@ -389,14 +398,86 @@ describe('useGettingStartedItems', () => {
             expect(connectItem?.label).toContain(name);
         });
 
-        it('should navigate to workspace accounting route', async () => {
+        it('should navigate to the Connect page of the integration picked in onboarding', async () => {
+            // Given a user who picked QuickBooks Online in onboarding and hasn't connected it yet
             await setupManageTeamScenario({accounting: CONST.POLICY.CONNECTIONS.NAME.QBO, policy: {areConnectionsEnabled: true}});
 
+            // When the getting started items are built
             const {result} = renderHook(() => useGettingStartedItems());
             await waitForBatchedUpdates();
 
+            // Then the step opens the Connections page and then the QuickBooks Online Connect page over it, so Back passes through Connections to Home
+            const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+            const microtaskQueueSpy = jest.spyOn(Navigation, 'setNavigationActionToMicrotaskQueue').mockImplementation((callback: () => void) => callback());
+            const connectItem = result.current.items.find((item) => item.key === 'connectAccounting');
+            connectItem?.onPress?.();
+            expect(navigateSpy).toHaveBeenNthCalledWith(1, ROUTES.POLICY_ACCOUNTING.getRoute(POLICY_ID));
+            expect(navigateSpy).toHaveBeenNthCalledWith(2, ROUTES.POLICY_ACCOUNTING_CONNECT.getRoute(POLICY_ID, CONST.POLICY.CONNECTIONS.NAME.QBO));
+            navigateSpy.mockRestore();
+            microtaskQueueSpy.mockRestore();
+        });
+
+        it('should navigate to the Intuit Enterprise Suite Connect page when the user picked it in onboarding', async () => {
+            // Given a user who picked Intuit Enterprise Suite, which onboarding reports by its own name while it connects through QBO
+            await setupManageTeamScenario({accounting: CONST.POLICY.CONNECTIONS.ACCOUNTING_INTEGRATION_ALIASES.INTUIT_ENTERPRISE_SUITE, policy: {areConnectionsEnabled: true}});
+
+            // When the getting started items are built
+            const {result} = renderHook(() => useGettingStartedItems());
+            await waitForBatchedUpdates();
+
+            // Then the step opens the QBO Connect page in its Intuit Enterprise Suite variant
+            const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+            const microtaskQueueSpy = jest.spyOn(Navigation, 'setNavigationActionToMicrotaskQueue').mockImplementation((callback: () => void) => callback());
+            const connectItem = result.current.items.find((item) => item.key === 'connectAccounting');
+            connectItem?.onPress?.();
+            expect(navigateSpy).toHaveBeenLastCalledWith(ROUTES.POLICY_ACCOUNTING_CONNECT.getRoute(POLICY_ID, CONST.POLICY.CONNECTIONS.NAME.QBO, true));
+            navigateSpy.mockRestore();
+            microtaskQueueSpy.mockRestore();
+        });
+
+        it('should navigate to workspace accounting route when the integration has no Connect page', async () => {
+            // Given a user who picked NetSuite, which starts its own setup pages instead of the Connect page
+            await setupManageTeamScenario({accounting: CONST.POLICY.CONNECTIONS.NAME.NETSUITE, policy: {areConnectionsEnabled: true}});
+
+            // When the getting started items are built
+            const {result} = renderHook(() => useGettingStartedItems());
+            await waitForBatchedUpdates();
+
+            // Then the step still opens the accounting tab of the Connections page
             const connectItem = result.current.items.find((item) => item.key === 'connectAccounting');
             expect(connectItem?.route).toBe(ROUTES.WORKSPACE_CONNECTIONS.getRoute(POLICY_ID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.ACCOUNTING));
+        });
+
+        it('should show "Connect to Intuit Enterprise Suite" from the server copy when the local onboarding key was cleared', async () => {
+            // Given a user who picked Intuit Enterprise Suite in onboarding, after "Clear cache and restart" wiped the local
+            // onboarding key and only the server's nvp_introSelected still holds the choice
+            await setupManageTeamScenario({policy: {areConnectionsEnabled: true}});
+            await Onyx.merge(ONYXKEYS.NVP_INTRO_SELECTED, {userReportedIntegration: CONST.POLICY.CONNECTIONS.ACCOUNTING_INTEGRATION_ALIASES.INTUIT_ENTERPRISE_SUITE});
+            await waitForBatchedUpdates();
+
+            // When the checklist is built
+            const {result} = renderHook(() => useGettingStartedItems());
+            await waitForBatchedUpdates();
+
+            // Then it still offers to connect the chosen software instead of falling back to customizing categories
+            const connectItem = result.current.items.find((item) => item.key === 'connectAccounting');
+            expect(connectItem?.label).toContain('Intuit Enterprise Suite');
+            expect(result.current.items.find((item) => item.key === 'customizeCategories')).toBeUndefined();
+        });
+
+        it('should prefer the server copy over the local onboarding key', async () => {
+            // Given a stale local onboarding key that disagrees with the server's nvp_introSelected
+            await setupManageTeamScenario({accounting: CONST.POLICY.CONNECTIONS.NAME.XERO, policy: {areConnectionsEnabled: true}});
+            await Onyx.merge(ONYXKEYS.NVP_INTRO_SELECTED, {userReportedIntegration: CONST.POLICY.CONNECTIONS.NAME.QBO});
+            await waitForBatchedUpdates();
+
+            // When the checklist is built
+            const {result} = renderHook(() => useGettingStartedItems());
+            await waitForBatchedUpdates();
+
+            // Then the server value wins, because it is the one that survives sign out and other devices
+            const connectItem = result.current.items.find((item) => item.key === 'connectAccounting');
+            expect(connectItem?.label).toContain('QuickBooks Online');
         });
 
         it('should be not completed when workspace has no accounting connection', async () => {
@@ -666,6 +747,55 @@ describe('useGettingStartedItems', () => {
                 const categoriesItem = result.current.items.find((item) => item.key === 'customizeCategories');
                 expect(categoriesItem?.isComplete).toBe(true);
             });
+        });
+
+        it('should be completed when a default category is disabled', async () => {
+            // Given a workspace whose only change from the seeded defaults is one disabled category
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}`, buildDefaultCategories({[CONST.POLICY.DEFAULT_CATEGORIES.ADVERTISING]: {enabled: false}}));
+
+            // Keep an incomplete card row so the section stays visible, because it hides once every item is complete.
+            await setupManageTeamScenario({accounting: 'none', policy: {areCategoriesEnabled: true, areCompanyCardsEnabled: true}});
+
+            // When the Getting started items are built
+            const {result} = renderHook(() => useGettingStartedItems());
+            await waitForBatchedUpdates();
+
+            // Then the categories row is complete, because turning off unneeded categories is a way of setting them up
+            await waitFor(() => {
+                const categoriesItem = result.current.items.find((item) => item.key === 'customizeCategories');
+                expect(categoriesItem?.isComplete).toBe(true);
+            });
+        });
+
+        it('should be not completed when every default category is still enabled', async () => {
+            // Given a workspace that still has the untouched seeded categories
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}`, buildDefaultCategories());
+            await setupManageTeamScenario({accounting: 'none', policy: {areCategoriesEnabled: true}});
+
+            // When the Getting started items are built
+            const {result} = renderHook(() => useGettingStartedItems());
+            await waitForBatchedUpdates();
+
+            // Then the categories row stays incomplete, because the to-do must only complete from something the user did
+            const categoriesItem = result.current.items.find((item) => item.key === 'customizeCategories');
+            expect(categoriesItem?.isComplete).toBe(false);
+        });
+
+        it('should be not completed when the only disabled category is pending deletion', async () => {
+            // Given a workspace whose only disabled category is being deleted
+            await Onyx.merge(
+                `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}`,
+                buildDefaultCategories({[CONST.POLICY.DEFAULT_CATEGORIES.ADVERTISING]: {enabled: false, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}}),
+            );
+            await setupManageTeamScenario({accounting: 'none', policy: {areCategoriesEnabled: true}});
+
+            // When the Getting started items are built
+            const {result} = renderHook(() => useGettingStartedItems());
+            await waitForBatchedUpdates();
+
+            // Then the categories row stays incomplete, because a category that is going away is not part of the setup
+            const categoriesItem = result.current.items.find((item) => item.key === 'customizeCategories');
+            expect(categoriesItem?.isComplete).toBe(false);
         });
     });
 
@@ -1577,6 +1707,21 @@ describe('useGettingStartedItems', () => {
                 expect(categoriesItem?.isComplete).toBe(true);
             });
 
+            it('should mark customizeCategories complete when a default category is disabled', async () => {
+                // Given a workspace whose only change from the seeded defaults is one disabled category
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}`, buildDefaultCategories({[CONST.POLICY.DEFAULT_CATEGORIES.ADVERTISING]: {enabled: false}}));
+                await setupTrackWorkspaceScenario();
+
+                // When the Getting started items are built
+                const {result} = renderHook(() => useGettingStartedItems());
+                await waitForBatchedUpdates();
+
+                // Then the categories row is complete, because disabling categories counts as setting them up for the track workspace intent too
+                await waitFor(() => {
+                    expect(result.current.items.find((item) => item.key === 'customizeCategories')?.isComplete).toBe(true);
+                });
+            });
+
             it('should still render customizeCategories (not connectAccounting) when the policy has an accounting integration connected', async () => {
                 await setupTrackWorkspaceScenario({
                     policy: {
@@ -1891,6 +2036,21 @@ describe('useGettingStartedItems', () => {
                 expect(categoriesItem?.isFeatureEnabled).toBe(true);
             });
 
+            it('should mark customizeSpendCategories complete when a default category is disabled', async () => {
+                // Given a workspace whose only change from the seeded defaults is one disabled category
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}`, buildDefaultCategories({[CONST.POLICY.DEFAULT_CATEGORIES.ADVERTISING]: {enabled: false}}));
+                await setupTrackPersonalScenario({policy: {areCategoriesEnabled: true}});
+
+                // When the Getting started items are built
+                const {result} = renderHook(() => useGettingStartedItems());
+                await waitForBatchedUpdates();
+
+                // Then the categories row is complete, because disabling categories counts as setting them up for the track personal intent too
+                await waitFor(() => {
+                    expect(result.current.items.find((item) => item.key === 'customizeSpendCategories')?.isComplete).toBe(true);
+                });
+            });
+
             it('should mark customizeSpendCategories incomplete with only default categories and complete with a custom one', async () => {
                 await setupTrackPersonalScenario({policy: {areCategoriesEnabled: true}});
 
@@ -2168,6 +2328,21 @@ describe('useGettingStartedItems', () => {
                 // Then the step is marked complete
                 const {result: withExpense} = renderHook(() => useGettingStartedItems());
                 expect(withExpense.current.items.find((item) => item.key === 'addFirstReceipt')?.isComplete).toBe(true);
+            });
+
+            it('should mark customizeExpenseCategories complete when a default category is disabled', async () => {
+                // Given a workspace whose only change from the seeded defaults is one disabled category
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}`, buildDefaultCategories({[CONST.POLICY.DEFAULT_CATEGORIES.ADVERTISING]: {enabled: false}}));
+                await setupSubmitScenario();
+
+                // When the Getting started items are built
+                const {result} = renderHook(() => useGettingStartedItems());
+                await waitForBatchedUpdates();
+
+                // Then the categories row is complete, because disabling categories counts as setting them up for the Submit intent too
+                await waitFor(() => {
+                    expect(result.current.items.find((item) => item.key === 'customizeExpenseCategories')?.isComplete).toBe(true);
+                });
             });
 
             it('should resolve customizeExpenseCategories to the categories route', async () => {

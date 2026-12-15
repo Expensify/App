@@ -9,14 +9,18 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import transformPastedHTML from '@libs/Clipboard/transformPastedHTML';
 import getDeviceOrientationAwareImageSize from '@libs/cropOrRotateImage/getDeviceOrientationAwareImageSize';
 import {containsOnlyEmojisInDraft} from '@libs/EmojiUtils';
 import {getExtensionFromMimeType, splitExtensionFromFileName} from '@libs/fileDownload/FileUtils';
 import getLandscapeTextInputRefProxy from '@libs/getLandscapeTextInputRefProxy';
+import {buildReportIDToNameMapFromReportNames, getMentionedReportIDs} from '@libs/ReportIDToNameMapUtils';
+import {recordTyping} from '@libs/telemetry/frameDrops/frameDropTimeline';
 
 import getFileSize from '@pages/Share/getFileSize';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {FileObject} from '@src/types/utils/Attachment';
 
 import type {MarkdownStyle} from '@expensify/react-native-live-markdown';
@@ -26,6 +30,7 @@ import type {NativeSyntheticEvent, TextInput, TextInputChangeEvent} from 'react-
 import React, {useEffect, useRef} from 'react';
 import {StyleSheet} from 'react-native';
 import ImageSize from 'react-native-image-size';
+import Onyx from 'react-native-onyx';
 
 type TextInputPasteEvent = NativeSyntheticEvent<{
     items: Array<{
@@ -66,6 +71,7 @@ function Composer({
     selection,
     value,
     isGroupPolicyReport = false,
+    onChangeText: onChangeTextProp,
     ref,
     ...props
 }: ComposerProps) {
@@ -140,6 +146,11 @@ function Composer({
             .finally(() => onPasteFile(file));
     };
 
+    const onChangeText = (text: string) => {
+        recordTyping();
+        onChangeTextProp?.(text);
+    };
+
     const maxHeightStyle = StyleUtils.getComposerMaxHeightStyle(isInLandscapeMode ? CONST.COMPOSER.MAX_LINES_LANDSCAPE_MODE : maxLines, isComposerFullSize);
     const composerStyle = StyleSheet.flatten([style, textContainsOnlyEmojis ? styles.onlyEmojisTextLineHeight : {}]);
 
@@ -159,7 +170,17 @@ function Composer({
             {...props}
             autoFocus={isInLandscapeMode ? false : props.autoFocus}
             readOnly={isDisabled}
+            onChangeText={onChangeText}
             onPaste={pasteFile}
+            transformPastedHTML={async (html, plainText) => {
+                const reportIDs = getMentionedReportIDs(html);
+                if (reportIDs.length === 0) {
+                    return transformPastedHTML(html, plainText);
+                }
+                // Room names come from the derived report attributes. COLLECTION.REPORT is a Search snapshot key, and the inline editor can render under Search.
+                const reportAttributes = await Onyx.get(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES);
+                return transformPastedHTML(html, plainText, buildReportIDToNameMapFromReportNames(reportAttributes?.reports, reportIDs));
+            }}
             onClear={onClear}
             disableFullscreenUI
         />

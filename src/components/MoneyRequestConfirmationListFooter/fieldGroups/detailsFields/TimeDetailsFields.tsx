@@ -45,6 +45,7 @@ function TimeDetailsFields({policy, amountDisplay, isDescriptionRequired, descri
             )}
 
             <DescriptionField
+                fieldError={errorState.fieldErrors.description}
                 isDescriptionRequired={isDescriptionRequired}
                 descriptionHint={descriptionHint}
                 policy={policy}

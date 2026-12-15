@@ -1,5 +1,4 @@
 import type BaseModalProps from '@components/Modal/types';
-import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import PopoverMenu from '@components/PopoverMenu';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import {useSearchQueryContext} from '@components/Search/SearchContext';
@@ -9,13 +8,11 @@ import TabSelectorContextProvider from '@components/TabSelector/TabSelectorConte
 import type {TabSelectorBaseItem} from '@components/TabSelector/types';
 
 import useDeleteSavedSearch from '@hooks/useDeleteSavedSearch';
-import useFeedKeysWithAssignedCards from '@hooks/useFeedKeysWithAssignedCards';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
-import useReportAttributes from '@hooks/useReportAttributes';
 import {useSearchTypeMenuSectionsForNavigation} from '@hooks/useSearchTypeMenuSections';
 import useShareSavedSearch, {MENU_CLOSE_DELAY_MS} from '@hooks/useShareSavedSearch';
 import useStableReference from '@hooks/useStableReference';
@@ -23,8 +20,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import useTodoCounts from '@hooks/useTodoCounts';
 
 import {setSearchContext} from '@libs/actions/Search';
-import {mergeCardListWithWorkspaceFeeds} from '@libs/CardUtils';
-import {getAllTaxRates} from '@libs/PolicyUtils';
+import useActiveAccountingSubtabDefinition from '@libs/Navigation/FlatNav/useActiveAccountingSubtabDefinition';
 import {savedSearchIDToSearchKey, searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {getValidLastQuery, normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
@@ -40,7 +36,7 @@ import {
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import {accountIDSelector} from '@src/selectors/Session';
+import {isUnnamedSavedSearch} from '@src/selectors/SavedSearches';
 import type {SaveSearchItem} from '@src/types/onyx/SaveSearch';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
 
@@ -54,8 +50,8 @@ import {deepEqual} from 'fast-equals';
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
+import useResolvedSavedSearchTitles from './hooks/useResolvedSavedSearchTitles';
 import useSavedSearchIcons from './hooks/useSavedSearchIcons';
-import useSavedSearchTitles from './hooks/useSavedSearchTitles';
 
 type SearchTypeMenuNarrowProps = {
     queryJSON?: SearchQueryJSON;
@@ -103,45 +99,19 @@ function isHiddenSavedSearch(savedSearch: SaveSearchItem, isOffline: boolean) {
 function SearchTypeMenuNarrow({queryJSON, onTabPress}: SearchTypeMenuNarrowProps) {
     const {isOffline} = useNetwork();
     const navigation = useNavigation();
-    const {translate, localeCompare, formatPhoneNumber} = useLocalize();
+    const {translate, localeCompare} = useLocalize();
     const styles = useThemeStyles();
     const isFocused = useIsFocused();
     const typeMenuSections = useSearchTypeMenuSectionsForNavigation(isFocused);
-    const personalDetails = usePersonalDetails();
-    const feedKeysWithCards = useFeedKeysWithAssignedCards();
     const [restoreFocusType, setRestoreFocusType] = useState<BaseModalProps['restoreFocusType']>();
 
-    const [reports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
-    const [allFeeds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER);
-    const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
-    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
-    const [workspaceCardList] = useOnyx(ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST);
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
     const [searchFilters] = useOnyx(ONYXKEYS.SEARCH_FILTERS);
     const {counts: reportCounts} = useTodoCounts(isFocused);
-    const [currentUserAccountID = -1] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
-    const reportAttributes = useReportAttributes();
     const {currentSearchKey} = useSearchQueryContext();
+    const accountingSubtabDefinition = useActiveAccountingSubtabDefinition();
 
-    const taxRates = getAllTaxRates(allPolicies);
-    const cardsForSavedSearchDisplay = mergeCardListWithWorkspaceFeeds(workspaceCardList ?? CONST.EMPTY_OBJECT, cardList);
-    const savedSearchTitles = useSavedSearchTitles({
-        savedSearches,
-        PersonalDetails: personalDetails,
-        reports,
-        taxRates,
-        cardList: cardsForSavedSearchDisplay,
-        cardFeeds: allFeeds,
-        policies: allPolicies,
-        currentUserAccountID,
-        translate,
-        formatPhoneNumber,
-        feedKeysWithCards,
-        reportAttributes,
-        bankAccountList,
-        enabled: !!queryJSON,
-    });
+    const savedSearchTitles = useResolvedSavedSearchTitles(savedSearches, !!queryJSON);
 
     const [savedSearchToModifyKey, setSavedSearchToModifyKey] = useState<SearchKey | null>(null);
     const menuAnchorRef = useRef<ComponentRef<typeof View>>(null);
@@ -164,7 +134,7 @@ function SearchTypeMenuNarrow({queryJSON, onTabPress}: SearchTypeMenuNarrowProps
                       return null;
                   }
 
-                  const title = item.name === item.query ? (savedSearchTitles.get(item.query) ?? item.name) : item.name;
+                  const title = isUnnamedSavedSearch(item) ? (savedSearchTitles.get(item.query) ?? item.name) : item.name;
 
                   const savedSearchKey = savedSearchIDToSearchKey(key);
                   queryMap.set(savedSearchKey, {query: item.query ?? '', name: item.name});
@@ -184,11 +154,21 @@ function SearchTypeMenuNarrow({queryJSON, onTabPress}: SearchTypeMenuNarrowProps
               .sort((a, b) => localeCompare(a?.title ?? '', b?.title ?? ''))
         : [];
 
+    // A subtab page lists only its own searches, the way the wide layout shows them as its tabs. A link can open a search
+    // the user cannot see, and then the full list stays, since no pill could be selected.
+    const isOnVisibleSearch = typeMenuSections.some((section) => section.menuItems.some((item) => item.key === currentSearchKey));
+    const scopedSubtabDefinition = isOnVisibleSearch ? accountingSubtabDefinition : undefined;
+
     for (const section of typeMenuSections) {
         if (section.translationPath === 'search.savedSearchesMenuItemTitle') {
-            tabItems.push(...savedSearchesTabItems);
+            if (!scopedSubtabDefinition) {
+                tabItems.push(...savedSearchesTabItems);
+            }
         } else {
             for (const item of section.menuItems) {
+                if (scopedSubtabDefinition && !scopedSubtabDefinition.searchKeys.some((searchKey) => searchKey === item.key)) {
+                    continue;
+                }
                 const badgeText = getItemBadgeText(item.key, reportCounts);
                 const title = translate(item.translationPath);
 

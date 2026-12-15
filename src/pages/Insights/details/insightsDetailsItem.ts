@@ -10,7 +10,7 @@ import {adjustTimeRangeToDateFilters, getTagGroupLabel} from '@libs/SearchUIUtil
 import {isInvalidMerchantValue, isValidDate} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
-import type {PersonalDetails} from '@src/types/onyx';
+import type {InsightsDetailsBiggestChange, PersonalDetails} from '@src/types/onyx';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
 import type {OnyxEntry} from 'react-native-onyx';
@@ -23,6 +23,9 @@ type InsightsDetailsItem = {
 
     /** Search filter narrowing the chart's query to the item */
     filterQuery: string;
+
+    /** Whether to leave out View all, since Spend can't filter to the item's expenses */
+    shouldHideViewAll?: boolean;
 };
 
 type InsightsDetailsItemParams = {
@@ -74,6 +77,14 @@ function getRankingItemKey(groupBy: SearchGroupBy, group: RankingGroup): string 
         default:
             return undefined;
     }
+}
+
+/** Returns the key the Details panel's URL names a Biggest changes item by */
+function getBiggestChangeItemKey(change: InsightsDetailsBiggestChange): string {
+    if ('accountID' in change) {
+        return String(change.accountID);
+    }
+    return 'merchant' in change ? change.merchant : change.category;
 }
 
 /** Returns the URL params the Details panel names a clicked group by. A period is trimmed to the chart's date range, as the chart labels it. */
@@ -150,7 +161,7 @@ function resolveInsightsDetailsItem({
             return {title: getViolationDisplayName(itemKey, translate), filterQuery: `${CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION}:${itemKey}`};
         case CONST.SEARCH.GROUP_BY.MERCHANT: {
             const isEmptyMerchant = !itemKey || itemKey === CONST.SEARCH.MERCHANT_EMPTY_VALUE || itemKey === CONST.TRANSACTION.UNKNOWN_MERCHANT || isInvalidMerchantValue(itemKey);
-            return {title: isEmptyMerchant ? translate('search.noMerchant') : itemKey, filterQuery: buildMerchantFilterQuery(itemKey)};
+            return {title: isEmptyMerchant ? translate('search.noMerchant') : itemKey, filterQuery: buildMerchantFilterQuery(itemKey), shouldHideViewAll: !itemKey};
         }
         case CONST.SEARCH.GROUP_BY.CATEGORY:
             return {
@@ -174,5 +185,5 @@ function resolveInsightsDetailsItem({
     }
 }
 
-export {getInsightsDetailsItemParams, getPeriodTitle, getRankingItemKey, resolveInsightsDetailsItem};
-export type {RankingGroup};
+export {getBiggestChangeItemKey, getInsightsDetailsItemParams, getPeriodTitle, getRankingItemKey, resolveInsightsDetailsItem};
+export type {InsightsDetailsItem, RankingGroup};

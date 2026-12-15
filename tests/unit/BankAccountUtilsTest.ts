@@ -2,6 +2,8 @@ import {
     isWiseOnboardingPendingSubmit,
     shouldConfirmWiseQuoteBeforePaying,
     shouldGetWiseQuote,
+    normalizeBSB,
+    getABABankDetailsErrors,
     getBankAccountConnectionStatus,
     getBankAccountState,
     getCompletedStepsForBankAccount,
@@ -38,6 +40,7 @@ import type {BankAccountAdditionalData} from '@src/types/onyx/BankAccount';
 import type {ValueOf} from 'type-fest';
 
 import createMock from '../utils/createMock';
+import {translateLocal} from '../utils/TestHelper';
 
 describe('BankAccountUtils', () => {
     describe('isPersonalBankAccountMissingInfo', () => {
@@ -621,6 +624,49 @@ describe('BankAccountUtils', () => {
             {input: '1234', expected: '1234', description: 'exactly 4 characters'},
         ])('returns $expected for $description', ({input, expected}) => {
             expect(getLastFourDigits(input)).toBe(expected);
+        });
+    });
+
+    describe('normalizeBSB', () => {
+        // Given a BSB typed in either form the form accepts, then the back end gets the dashed form it requires
+        it.each([
+            {input: '123-456', description: 'a BSB with the dash'},
+            {input: '123456', description: 'a BSB without the dash'},
+        ])('returns 123-456 for $description', ({input}) => {
+            expect(normalizeBSB(input)).toBe('123-456');
+        });
+    });
+
+    describe('getABABankDetailsErrors', () => {
+        it('accepts a BSB with or without the dash and a 5 to 9 digit account number', () => {
+            // Given bank details in the forms an AU bank account form takes, since the BSB is normalized before it is sent
+            // When the form validates them
+            const errors = getABABankDetailsErrors('123456', '12345', translateLocal);
+
+            // Then there are no errors
+            expect(errors).toEqual({});
+            expect(getABABankDetailsErrors('123-456', '123456789', translateLocal)).toEqual({});
+        });
+
+        it('rejects a malformed BSB and account number', () => {
+            // Given a BSB that is too short and an account number with letters
+            // When the form validates them
+            const errors = getABABankDetailsErrors('12345', '1234abc', translateLocal);
+
+            // Then each field gets its own error, so the user sees what to fix in both
+            expect(errors).toEqual({
+                bsbNumber: translateLocal('bankAccount.error.bsbNumber'),
+                accountNumber: translateLocal('bankAccount.error.accountNumber'),
+            });
+        });
+
+        it('leaves empty fields to the required field check', () => {
+            // Given a form submitted with both fields empty
+            // When the form validates them
+            const errors = getABABankDetailsErrors('', '', translateLocal);
+
+            // Then there are no format errors, so the form shows its required field errors instead
+            expect(errors).toEqual({});
         });
     });
 

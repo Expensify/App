@@ -29,7 +29,6 @@ const readReport: OnyxTypes.Report = {
 function createReadinessSignals(overrides: Partial<ReportActionsReadinessSignals> = {}): ReportActionsReadinessSignals {
     return {
         report,
-        reportResult: {status: 'loaded'},
         isOffline: false,
         reportActionIDFromRoute: undefined,
         transactionThreadReport: undefined,
@@ -49,8 +48,7 @@ function createReadinessSignals(overrides: Partial<ReportActionsReadinessSignals
         oldestUnreadReportAction: undefined,
         isSingleExpenseReport: false,
         isMissingReportActions: true,
-        isConciergeHiddenHistory: false,
-        showConciergeSidePanelWelcome: false,
+        hasVisibleReportActionsData: false,
         derivedIsEmptyReport: undefined,
         hasUnreadConciergeMessageFromOthers: false,
         ...overrides,
@@ -266,5 +264,36 @@ describe('computeReportActionsSkeletonState', () => {
         );
 
         expect(state.shouldShowLoadingSkeleton).toBe(true);
+    });
+
+    it('shows the list for a window whose only cached action is hidden once its report load settles', () => {
+        // Given a cached window holding only an obsolete survey that the list hides, with no older or newer pages.
+        const hiddenOnlySignals = {
+            report: readReport,
+            hasOnceLoadedReportActions: true,
+            reportActionsLength: 1,
+            isMissingReportActions: true,
+            hasVisibleReportActionsData: true,
+        };
+
+        // When OpenReport is still pending, and when it has settled (for example after a failed refresh).
+        const pendingState = computeReportActionsSkeletonState(createReadinessSignals({...hiddenOnlySignals, isReportLoadPending: true}));
+        const settledState = computeReportActionsSkeletonState(createReadinessSignals(hiddenOnlySignals));
+
+        // Then the skeleton waits only while the load is pending, so it can't stay on screen once nothing more will arrive.
+        expect(pendingState.shouldShowLoadingSkeleton).toBe(true);
+        expect(settledState.shouldShowLoadingSkeleton).toBe(false);
+        expect(settledState.shouldShowDerivedTimingSkeleton).toBe(false);
+    });
+
+    it('waits for derived visibility when cached actions have no visible rows yet', () => {
+        // Given cached actions whose visibility `VISIBLE_REPORT_ACTIONS` hasn't computed, so no row is visible yet.
+        const signals = createReadinessSignals({report: readReport, hasOnceLoadedReportActions: true, reportActionsLength: 1});
+
+        // When the skeleton state is computed.
+        const state = computeReportActionsSkeletonState(signals);
+
+        // Then the derived-timing skeleton stays up instead of flashing an empty list.
+        expect(state.shouldShowDerivedTimingSkeleton).toBe(true);
     });
 });

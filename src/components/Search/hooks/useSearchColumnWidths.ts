@@ -1,6 +1,5 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
-import type {SearchListItem} from '@components/Search/SearchList/ListItem/types';
-import type {SearchColumnType} from '@components/Search/types';
+import type {SearchColumnType, SearchTableColumn} from '@components/Search/types';
 import type {DynamicColumnConstraints} from '@components/Table/calculateDynamicColumnWidths';
 import calculateDynamicColumnWidths from '@components/Table/calculateDynamicColumnWidths';
 import type {PersistedColumnLayout} from '@components/Table/columnResize/getPersistedColumnLayout';
@@ -13,8 +12,8 @@ import useLocalize from '@hooks/useLocalize';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import type {SearchColumnMeasurementContext} from '@libs/getSearchColumnContentToMeasure';
-import getSearchColumnContentToMeasure, {
+import type {SearchColumnContent} from '@libs/getSearchColumnContentToMeasure';
+import {
     DYNAMICALLY_SIZED_SEARCH_COLUMNS,
     getSearchColumnEditButtonReserve,
     getSearchColumnExtraWidth,
@@ -24,7 +23,7 @@ import getSearchColumnContentToMeasure, {
 } from '@libs/getSearchColumnContentToMeasure';
 import {canMeasureText} from '@libs/measureTextWidth';
 import createWidestTextMeasurer from '@libs/measureTextWidth/widestTextMeasurer';
-import {getSearchTableRowChromeWidths, getSearchTableRowInsetWidth} from '@libs/SearchUIUtils';
+import {getSearchTableDataColumns, getSearchTableRowChromeWidths, getSearchTableRowInsetWidth, isSearchTableRowSlot, SEARCH_TABLE_ROW_SLOT_WIDTHS} from '@libs/SearchUIUtils';
 
 import type {GetReportTableColumnStylesParams} from '@styles/utils';
 
@@ -64,13 +63,16 @@ function measureHeaderLabelWidth(column: SearchColumnType, translate: LocalizedT
     return width === null ? null : Math.ceil(width);
 }
 
-type UseSearchColumnWidthsParams = {
-    /** Every column the table renders, in order. */
-    columns: SearchColumnType[];
+type UseSearchColumnWidthsParams<TRow> = {
+    /** Every child of the table's rows, in order: the data columns, plus the checkbox and the arrow when the rows render them. */
+    columns: SearchTableColumn[];
 
     /** The table's rows, all of them, so widths don't shift as rows scroll in. A row of a kind the table can't read
      * text from measures as empty and leaves its columns on their existing widths. */
-    data: SearchListItem[];
+    data: TRow[];
+
+    /** The text a row renders in a column, so the column can be sized from its widest value. */
+    getColumnContent: (column: SearchColumnType, row: TRow, translate: LocalizedTranslate) => SearchColumnContent[];
 
     /** Measured width of the area the table renders into, including the rows' own margin and padding. */
     tableWidth: number;
@@ -80,9 +82,6 @@ type UseSearchColumnWidthsParams = {
 
     /** Which columns render in their wider variant, so the fixed columns are subtracted at the width they really take. */
     columnSizeOptions?: GetReportTableColumnStylesParams;
-
-    /** Data some columns need to resolve their text, read once at the list level rather than per row. */
-    measurementContext?: SearchColumnMeasurementContext;
 
     /** When on, free-text columns read their px width from a CSS custom property. Fixed and hugged columns keep their declared widths. */
     isColumnResizingEnabled: boolean;
@@ -114,16 +113,16 @@ type SearchColumnWidthsResult = {
  *
  * With resizing on, it also lays the columns out like a resizable `Table`, replaying the saved widths after the first drag.
  */
-function useSearchColumnWidths({
+function useSearchColumnWidths<TRow>({
     columns,
     data,
+    getColumnContent,
     tableWidth,
     isEnabled,
     columnSizeOptions,
-    measurementContext,
     isColumnResizingEnabled,
     storedTableColumnWidths,
-}: UseSearchColumnWidthsParams): SearchColumnWidthsResult {
+}: UseSearchColumnWidthsParams<TRow>): SearchColumnWidthsResult {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
@@ -135,21 +134,21 @@ function useSearchColumnWidths({
         return noColumnSizing;
     }
 
-    const dynamicColumns = columns.filter((column) => DYNAMICALLY_SIZED_SEARCH_COLUMNS.has(column));
+    const dynamicColumns = getSearchTableDataColumns(columns).filter((column) => DYNAMICALLY_SIZED_SEARCH_COLUMNS.has(column));
 
     if (dynamicColumns.length === 0) {
         return noColumnSizing;
     }
 
     let fixedColumnsWidth = 0;
-    const declaredColumnWidths = new Map<SearchColumnType, number>();
+    const declaredColumnWidths = new Map<SearchTableColumn, number>();
 
     for (const column of columns) {
-        if (DYNAMICALLY_SIZED_SEARCH_COLUMNS.has(column)) {
+        if (!isSearchTableRowSlot(column) && DYNAMICALLY_SIZED_SEARCH_COLUMNS.has(column)) {
             continue;
         }
 
-        const declaredWidth = StyleUtils.getReportTableColumnStyles(column, columnSizeOptions ?? {}).width;
+        const declaredWidth = isSearchTableRowSlot(column) ? SEARCH_TABLE_ROW_SLOT_WIDTHS[column] : StyleUtils.getReportTableColumnStyles(column, columnSizeOptions ?? {}).width;
 
         // A column styled with flex alone declares no width, so it can't be subtracted from the budget and the whole
         // table keeps its existing layout rather than being sized from a budget that is wrong.
@@ -182,7 +181,7 @@ function useSearchColumnWidths({
 
     for (const item of data) {
         for (const [column, measurer] of measurersByColumn) {
-            for (const content of getSearchColumnContentToMeasure(column, item, translate, measurementContext)) {
+            for (const content of getColumnContent(column, item, translate)) {
                 measurer.add(content.text, content.font);
             }
         }
@@ -264,6 +263,10 @@ function useSearchColumnWidths({
     // Fixed and hugged columns are held at one width and passed headless, since the leftover room goes to the last headed column
     // and it should land on a free-text one rather than a date or a badge. Their real headers still render.
     const resizableColumns: ResizableColumn[] = columns.map((column) => {
+        if (isSearchTableRowSlot(column)) {
+            return getFixedColumn(column, SEARCH_TABLE_ROW_SLOT_WIDTHS[column]);
+        }
+
         const sizing = columnSizing[column];
 
         if (!sizing || sizing.shouldHug) {
@@ -287,7 +290,7 @@ function useSearchColumnWidths({
 
     // Floored to whole px, the leftover fraction going to the last free-text column. Free-text columns get no resolved
     // width when they share the row equally, so the fresh widths split it equally too, as their flex growth does.
-    const freeTextWidths = columns.flatMap((column) => {
+    const freeTextWidths = getSearchTableDataColumns(columns).flatMap((column) => {
         const sizing = columnSizing[column];
 
         return !sizing || sizing.shouldHug || sizing.width === undefined ? [] : [Math.floor(sizing.width)];
@@ -307,4 +310,4 @@ function useSearchColumnWidths({
 }
 
 export default useSearchColumnWidths;
-export type {SearchColumnSizing};
+export type {SearchColumnSizing, UseSearchColumnWidthsParams};

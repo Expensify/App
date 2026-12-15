@@ -1,6 +1,5 @@
 import {renderHook} from '@testing-library/react-native';
 
-import useOnyx from '@hooks/useOnyx';
 import useRestoreWorkspacesTabOnNavigate from '@hooks/useRestoreWorkspacesTabOnNavigate';
 
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
@@ -19,9 +18,11 @@ import type {NavigationState} from '@react-navigation/native';
 import type {PartialDeep} from 'type-fest';
 
 import {StackActions, TabActions} from '@react-navigation/native';
+import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../../utils/collections/policies';
 import createMock from '../../utils/createMock';
+import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/Navigation/AppNavigator/createSplitNavigator/usePreserveNavigatorState', () => ({
     getPreservedNavigatorState: jest.fn(() => undefined),
@@ -31,12 +32,6 @@ const mockResponsiveLayout = jest.fn(() => ({shouldUseNarrowLayout: false}));
 jest.mock('@hooks/useResponsiveLayout', () => () => mockResponsiveLayout());
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({login: 'test@example.com'}));
-
-jest.mock('@hooks/useOnyx', () => ({
-    __esModule: true,
-    default: jest.fn(),
-}));
-const mockUseOnyx = jest.mocked(useOnyx);
 
 jest.mock('@libs/interceptAnonymousUser', () => jest.fn((cb: () => void) => cb()));
 
@@ -91,22 +86,12 @@ const mockedDispatch = jest.mocked(navigationRef.dispatch);
 const mockedShouldShowPolicy = jest.mocked(shouldShowPolicy);
 const mockedIsPendingDeletePolicy = jest.mocked(isPendingDeletePolicy);
 
-function setupOnyxForPolicy() {
-    mockUseOnyx.mockImplementation((key) => {
-        if (key === ONYXKEYS.COLLECTION.POLICY) {
-            return [{[`${ONYXKEYS.COLLECTION.POLICY}${fakePolicyID}`]: mockPolicy}, {status: 'loaded'}];
-        }
-        return [undefined, {status: 'loaded'}];
-    });
+async function setupOnyxForPolicy() {
+    await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicyID}`, mockPolicy);
 }
 
-function setupOnyxForDomain() {
-    mockUseOnyx.mockImplementation((key) => {
-        if (key === ONYXKEYS.COLLECTION.DOMAIN) {
-            return [{[`${ONYXKEYS.COLLECTION.DOMAIN}${fakeDomainAccountID}`]: mockDomain}, {status: 'loaded'}];
-        }
-        return [undefined, {status: 'loaded'}];
-    });
+async function setupOnyxForDomain() {
+    await Onyx.set(`${ONYXKEYS.COLLECTION.DOMAIN}${fakeDomainAccountID}`, mockDomain);
 }
 
 type NavigationRouteInput = PartialDeep<NavigationState['routes'][number]>;
@@ -133,17 +118,23 @@ function buildStateWithUserOnDifferentTab(workspaceRoutes: NavigationRouteInput[
 }
 
 describe('useRestoreWorkspacesTabOnNavigate', () => {
-    beforeEach(() => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        await Onyx.clear();
+        await waitForBatchedUpdates();
         jest.clearAllMocks();
-        mockUseOnyx.mockReturnValue([undefined, {status: 'loaded'}]);
         mockResponsiveLayout.mockReturnValue({shouldUseNarrowLayout: false});
         mockedShouldShowPolicy.mockReturnValue(true);
         mockedIsPendingDeletePolicy.mockReturnValue(false);
         mockedGetRootState.mockReturnValue(createMock<NavigationState>({routes: []}));
     });
 
-    it('restores to the last visited workspace when re-entering the Workspaces tab', () => {
-        setupOnyxForPolicy();
+    it('restores to the last visited workspace when re-entering the Workspaces tab', async () => {
+        // Given the user last viewed a workspace that is still shown
+        await setupOnyxForPolicy();
         mockedGetRootState.mockReturnValue(
             buildStateWithUserOnDifferentTab([
                 {
@@ -153,9 +144,11 @@ describe('useRestoreWorkspacesTabOnNavigate', () => {
             ]),
         );
 
+        // When the user navigates to the Workspaces tab
         const {result} = renderHook(() => useRestoreWorkspacesTabOnNavigate());
-        result.current();
+        await result.current();
 
+        // Then the existing Workspaces tab is focused again, without a new navigation
         expect(mockedDispatch).toHaveBeenCalledWith({
             ...TabActions.jumpTo(NAVIGATORS.WORKSPACE_NAVIGATOR),
             target: TAB_NAV_STATE_KEY,
@@ -163,7 +156,8 @@ describe('useRestoreWorkspacesTabOnNavigate', () => {
         expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 
-    it('falls back to the workspaces list when no workspace was previously visited', () => {
+    it('falls back to the workspaces list when no workspace was previously visited', async () => {
+        // Given the user never opened anything in the Workspaces tab
         mockedGetRootState.mockReturnValue(
             createMock<NavigationState>({
                 routes: [
@@ -175,16 +169,19 @@ describe('useRestoreWorkspacesTabOnNavigate', () => {
             }),
         );
 
+        // When the user navigates to the Workspaces tab
         const {result} = renderHook(() => useRestoreWorkspacesTabOnNavigate());
-        result.current();
+        await result.current();
 
+        // Then the workspaces list opens
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACES_LIST.route);
     });
 
-    it('falls back to the workspaces list when the last visited policy was deleted', () => {
+    it('falls back to the workspaces list when the last visited policy was deleted', async () => {
+        // Given the last viewed workspace is being deleted
         mockedIsPendingDeletePolicy.mockReturnValue(true);
 
-        setupOnyxForPolicy();
+        await setupOnyxForPolicy();
         mockedGetRootState.mockReturnValue(
             buildStateWithUserOnDifferentTab([
                 {
@@ -194,17 +191,20 @@ describe('useRestoreWorkspacesTabOnNavigate', () => {
             ]),
         );
 
+        // When the user navigates to the Workspaces tab
         const {result} = renderHook(() => useRestoreWorkspacesTabOnNavigate());
-        result.current();
+        await result.current();
 
+        // Then the workspaces list opens, because that workspace can't be restored
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACES_LIST.route);
     });
 
     // Regression: clicking the Workspaces tab from any other tab should restore the user's last
     // workspace sub-page via an in-place TabActions.jumpTo against the topmost TAB_NAVIGATOR,
     // not by pushing a fresh TAB_NAVIGATOR through Navigation.navigate.
-    it('jumps to the existing WORKSPACE_NAVIGATOR tab when restoring on a wide layout', () => {
-        setupOnyxForPolicy();
+    it('jumps to the existing WORKSPACE_NAVIGATOR tab when restoring on a wide layout', async () => {
+        // Given the user left a workspace sub-page on a wide layout
+        await setupOnyxForPolicy();
         mockedGetRootState.mockReturnValue(
             buildStateWithUserOnDifferentTab([
                 {
@@ -220,9 +220,11 @@ describe('useRestoreWorkspacesTabOnNavigate', () => {
             ]),
         );
 
+        // When the user navigates to the Workspaces tab
         const {result} = renderHook(() => useRestoreWorkspacesTabOnNavigate());
-        result.current();
+        await result.current();
 
+        // Then the existing tab is focused in place, which keeps its sub-page, without a new navigation
         expect(mockedDispatch).toHaveBeenCalledWith({
             ...TabActions.jumpTo(NAVIGATORS.WORKSPACE_NAVIGATOR),
             target: TAB_NAV_STATE_KEY,
@@ -236,8 +238,9 @@ describe('useRestoreWorkspacesTabOnNavigate', () => {
     // regression to flat-walking all tabs. With an empty topmost workspace slot the hook still jumps
     // to the topmost tab (rather than pushing a new TAB_NAVIGATOR via Navigation.navigate); cold-start
     // hydration is then handled by WorkspaceRouter.getInitialState from sessionStorage.
-    it('jumps to the topmost TabNavigator even when its workspace slot is empty', () => {
-        setupOnyxForPolicy();
+    it('jumps to the topmost TabNavigator even when its workspace slot is empty', async () => {
+        // Given only an older TabNavigator holds workspace state, and the topmost one has an empty Workspaces slot
+        await setupOnyxForPolicy();
         mockedGetRootState.mockReturnValue(
             createMock<NavigationState>({
                 routes: [
@@ -281,9 +284,11 @@ describe('useRestoreWorkspacesTabOnNavigate', () => {
             }),
         );
 
+        // When the user navigates to the Workspaces tab
         const {result} = renderHook(() => useRestoreWorkspacesTabOnNavigate());
-        result.current();
+        await result.current();
 
+        // Then the topmost tab is focused and the older state is ignored
         expect(mockedDispatch).toHaveBeenCalledWith({
             ...TabActions.jumpTo(NAVIGATORS.WORKSPACE_NAVIGATOR),
             target: TAB_NAV_STATE_KEY,
@@ -294,9 +299,10 @@ describe('useRestoreWorkspacesTabOnNavigate', () => {
     // On narrow layouts (mobile), the consumer pops the workspace split to its initial page
     // *before* jumping to the tab to prevent a sub-page from flashing in. We assert both dispatches
     // fire in order. TransitionTracker is mocked to invoke its callback synchronously.
-    it('pops the workspace split to its initial page, then jumps to the tab, on narrow layouts', () => {
+    it('pops the workspace split to its initial page, then jumps to the tab, on narrow layouts', async () => {
+        // Given the user left a workspace sub-page on a narrow layout
         mockResponsiveLayout.mockReturnValue({shouldUseNarrowLayout: true});
-        setupOnyxForPolicy();
+        await setupOnyxForPolicy();
         const WORKSPACE_SPLIT_STATE_KEY = 'workspace-split-1';
         mockedGetRootState.mockReturnValue(
             buildStateWithUserOnDifferentTab([
@@ -314,9 +320,11 @@ describe('useRestoreWorkspacesTabOnNavigate', () => {
             ]),
         );
 
+        // When the user navigates to the Workspaces tab
         const {result} = renderHook(() => useRestoreWorkspacesTabOnNavigate());
-        result.current();
+        await result.current();
 
+        // Then the split pops to its initial page before the tab jump, and the jump waits for that transition, so no sub-page flashes
         expect(mockedDispatch).toHaveBeenNthCalledWith(1, {...StackActions.popToTop(), target: WORKSPACE_SPLIT_STATE_KEY});
         expect(mockedDispatch).toHaveBeenNthCalledWith(2, {...TabActions.jumpTo(NAVIGATORS.WORKSPACE_NAVIGATOR), target: TAB_NAV_STATE_KEY});
         expect(TransitionTracker.runAfterTransitions).toHaveBeenCalledWith(expect.objectContaining({waitForUpcomingTransition: true}));
@@ -326,8 +334,9 @@ describe('useRestoreWorkspacesTabOnNavigate', () => {
     // Domain restore: when the last workspace-tab route is a DOMAIN_SPLIT_NAVIGATOR with an
     // accessible accountID, jump to the existing WORKSPACE_NAVIGATOR tab so the preserved
     // DOMAIN_SPLIT_NAVIGATOR state is shown without pushing a new TAB_NAVIGATOR.
-    it('jumps to the existing WORKSPACE_NAVIGATOR tab when restoring a domain', () => {
-        setupOnyxForDomain();
+    it('jumps to the existing WORKSPACE_NAVIGATOR tab when restoring a domain', async () => {
+        // Given the last viewed domain still exists in Onyx
+        await setupOnyxForDomain();
         mockedGetRootState.mockReturnValue(
             buildStateWithUserOnDifferentTab([
                 {
@@ -337,9 +346,11 @@ describe('useRestoreWorkspacesTabOnNavigate', () => {
             ]),
         );
 
+        // When the user navigates to the Workspaces tab
         const {result} = renderHook(() => useRestoreWorkspacesTabOnNavigate());
-        result.current();
+        await result.current();
 
+        // Then the existing tab is focused in place, which keeps the domain page, without a new navigation
         expect(mockedDispatch).toHaveBeenCalledWith({
             ...TabActions.jumpTo(NAVIGATORS.WORKSPACE_NAVIGATOR),
             target: TAB_NAV_STATE_KEY,
@@ -349,14 +360,8 @@ describe('useRestoreWorkspacesTabOnNavigate', () => {
 
     // If the last route was a domain but it's no longer present in the Onyx domain collection
     // (e.g. user lost access), the lookup yields undefined and we fall back to the workspaces list.
-    it('falls back to the workspaces list when the last visited domain is missing from Onyx', () => {
-        // Onyx returns no matching domain for the params.domainAccountID
-        mockUseOnyx.mockImplementation((key) => {
-            if (key === ONYXKEYS.COLLECTION.DOMAIN) {
-                return [{}, {status: 'loaded'}];
-            }
-            return [undefined, {status: 'loaded'}];
-        });
+    it('falls back to the workspaces list when the last visited domain is missing from Onyx', async () => {
+        // Given Onyx holds no domain for the last visited domainAccountID
         mockedGetRootState.mockReturnValue(
             buildStateWithUserOnDifferentTab([
                 {
@@ -366,28 +371,68 @@ describe('useRestoreWorkspacesTabOnNavigate', () => {
             ]),
         );
 
+        // When the user navigates to the Workspaces tab
         const {result} = renderHook(() => useRestoreWorkspacesTabOnNavigate());
-        result.current();
+        await result.current();
 
+        // Then the list opens, because the domain is no longer accessible
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACES_LIST.route);
     });
 
-    it('passes the session from Onyx to the Workspaces navigation', () => {
+    it('passes the session from Onyx to the Workspaces navigation', async () => {
         // Given an anonymous session in Onyx, which decides whether the user is redirected to sign in
-        const session = {authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS};
-        mockUseOnyx.mockImplementation((key) => {
-            if (key === ONYXKEYS.SESSION) {
-                return [session, {status: 'loaded'}];
-            }
-            return [undefined, {status: 'loaded'}];
-        });
+        await Onyx.set(ONYXKEYS.SESSION, {authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS, email: 'anonymous@example.com'});
         mockedGetRootState.mockReturnValue(buildStateWithUserOnDifferentTab([]));
 
         // When the user navigates to the Workspaces tab
         const {result} = renderHook(() => useRestoreWorkspacesTabOnNavigate());
-        result.current();
+        await result.current();
 
-        // Then the session is forwarded to interceptAnonymousUser
-        expect(interceptAnonymousUser).toHaveBeenCalledWith(expect.any(Function), session);
+        // Then only the token type of the session is forwarded to interceptAnonymousUser
+        expect(interceptAnonymousUser).toHaveBeenCalledWith(expect.any(Function), {authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS});
+    });
+
+    it('does not re-render when a workspace is updated', async () => {
+        // Given the hook is mounted, as it is in the always visible tab bar
+        await setupOnyxForPolicy();
+        let renderCount = 0;
+        renderHook(() => {
+            renderCount++;
+            return useRestoreWorkspacesTabOnNavigate();
+        });
+        await waitForBatchedUpdates();
+        const renderCountAfterMount = renderCount;
+
+        // When a workspace is updated
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicyID}`, {name: 'Renamed workspace'});
+        await waitForBatchedUpdates();
+
+        // Then the hook does not re-render, because it reads the policy only when the tab is pressed
+        expect(renderCount).toBe(renderCountAfterMount);
+    });
+
+    it('uses a workspace added after the hook mounted when the tab is pressed', async () => {
+        // Given the hook mounted before the last visited workspace was in Onyx
+        mockedGetRootState.mockReturnValue(
+            buildStateWithUserOnDifferentTab([
+                {
+                    name: NAVIGATORS.WORKSPACE_SPLIT_NAVIGATOR,
+                    state: {routes: [{name: SCREENS.WORKSPACE.INITIAL, params: {policyID: fakePolicyID}}]},
+                },
+            ]),
+        );
+        const {result} = renderHook(() => useRestoreWorkspacesTabOnNavigate());
+
+        // When the workspace arrives in Onyx and the user then presses the Workspaces tab
+        await setupOnyxForPolicy();
+        await result.current();
+
+        // Then the workspace is restored, because the press reads the current policy rather than the one from the last render
+        expect(mockedShouldShowPolicy).toHaveBeenCalledWith(expect.objectContaining({id: fakePolicyID}), false, 'test@example.com');
+        expect(mockedDispatch).toHaveBeenCalledWith({
+            ...TabActions.jumpTo(NAVIGATORS.WORKSPACE_NAVIGATOR),
+            target: TAB_NAV_STATE_KEY,
+        });
+        expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 });

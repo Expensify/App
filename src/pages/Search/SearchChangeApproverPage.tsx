@@ -1,7 +1,7 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
 import {useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
@@ -115,14 +115,12 @@ function canReassignAllReports({
     allPolicies,
     currentUserAccountID,
     areStrictPolicyRulesEnabled,
-    isLoadingSecurityGroup,
 }: {
     selectedReports: SelectedReportRef[];
     onyxReports: Record<string, Report> | undefined;
     allPolicies: OnyxCollection<Policy>;
     currentUserAccountID: number;
     areStrictPolicyRulesEnabled: boolean;
-    isLoadingSecurityGroup: boolean;
 }): boolean {
     return (
         selectedReports.length > 0 &&
@@ -137,7 +135,6 @@ function canReassignAllReports({
             const canReassignReportAsApprover = canReassignAsApprover({
                 report,
                 currentUserAccountID,
-                isLoadingSecurityGroup,
                 areStrictPolicyRulesEnabled,
             });
 
@@ -181,7 +178,7 @@ function SearchChangeApproverPage() {
     const currentUserDetails = useCurrentUserPersonalDetails();
     const [selectedApproverType, setSelectedApproverType] = useState<ApproverType>(APPROVER_TYPE.ADD_APPROVER);
     const {isBetaEnabled} = usePermissions();
-    const {areStrictPolicyRulesEnabled, isLoadingSecurityGroup} = useStrictPolicyRules();
+    const {areStrictPolicyRulesEnabled} = useStrictPolicyRules();
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
@@ -282,7 +279,6 @@ function SearchChangeApproverPage() {
             allPolicies,
             currentUserAccountID: currentUserDetails.accountID,
             areStrictPolicyRulesEnabled,
-            isLoadingSecurityGroup,
         });
 
         const isAllowedToBypassApprovers =
@@ -387,10 +383,7 @@ function SearchChangeApproverPage() {
     useLayoutEffect(() => {
         // An empty menu can mean permissions or reports are still loading, so wait before closing the flow. The loading
         // flag can still be false from an earlier visit while this visit's reports are being fetched.
-        if (
-            selectedReports.length &&
-            (isLoadingBulkChangeApproverPage || !areSelectedPoliciesLoadedForSelection || !areSelectedReportsLoaded || (!hasAdminPermission && isLoadingSecurityGroup) || approverTypes.at(0))
-        ) {
+        if (selectedReports.length && (isLoadingBulkChangeApproverPage || !areSelectedPoliciesLoadedForSelection || !areSelectedReportsLoaded || approverTypes.at(0))) {
             return;
         }
 
@@ -403,7 +396,7 @@ function SearchChangeApproverPage() {
         Navigation.setNavigationActionToMicrotaskQueue(() => {
             Navigation.closeRHPFlow();
         });
-    }, [approverTypes, areSelectedPoliciesLoadedForSelection, areSelectedReportsLoaded, selectedReports.length, isLoadingBulkChangeApproverPage, hasAdminPermission, isLoadingSecurityGroup]);
+    }, [approverTypes, areSelectedPoliciesLoadedForSelection, areSelectedReportsLoaded, selectedReports.length, isLoadingBulkChangeApproverPage]);
 
     const shouldAutoApply = shouldAutoApplyApprover({
         isLoadingBulkChangeApproverPage,
@@ -453,10 +446,7 @@ function SearchChangeApproverPage() {
             // Show the non-blocking offline indicator if reports are available in Onyx, otherwise show the blocking offline view because this page requires the Onyx data
             shouldShowOfflineIndicator={!isLoadingBulkChangeApproverPage}
         >
-            <HeaderWithBackButton
-                title={translate('iou.changeApprover.title')}
-                onBackButtonPress={Navigation.goBack}
-            />
+            <HeaderWithBackButtonAndTitle title={translate('iou.changeApprover.title')} />
             {!!isOffline && (!!isLoadingBulkChangeApproverPage || !areSelectedPoliciesLoadedForSelection || !areSelectedReportsLoaded) ? (
                 <FullPageOfflineBlockingView>
                     <View />

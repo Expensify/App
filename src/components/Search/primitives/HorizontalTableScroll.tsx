@@ -1,9 +1,14 @@
 import ScrollView from '@components/ScrollView';
-import type {SearchColumnType, SearchQueryJSON} from '@components/Search/types';
+import usePinnedScrollVariables from '@components/Search/hooks/usePinnedScrollVariables';
+import useTableScrollOffset from '@components/Search/hooks/useTableScrollOffset';
+import type HorizontalScrollOffsetStore from '@components/Search/hooks/useTableScrollOffset/types';
+import {PINNED_TABLE_SCROLLER_DATA_SET} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
+import type {SearchQueryJSON, SearchTableColumn} from '@components/Search/types';
 import {TABLE_COLUMN_SCROLLER_DATA_SET} from '@components/Table/columnResize/columnWidthExpressions';
 
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
+import type {ScrollableNodeHolder} from '@hooks/useVerticalScrollbarWidth/types';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import {getTableMinWidth} from '@libs/SearchUIUtils';
@@ -15,16 +20,30 @@ import type {ComponentRef} from 'react';
 import type {NativeScrollEvent, NativeSyntheticEvent, ScrollView as RNScrollView} from 'react-native';
 
 import React, {useLayoutEffect, useRef} from 'react';
+import {View} from 'react-native';
+
+import {ListScrollAxesContext, ListScrollerContext} from './ListScrollAxesContext';
+import SUPPORTS_TWO_AXIS_LIST from './supportsTwoAxisList';
 
 // Keep a ref to the horizontal scroll offset so we can restore it if users change the search query
 let savedHorizontalScrollOffset = 0;
+
+const savedHorizontalScrollOffsetStore: HorizontalScrollOffsetStore = {
+    get: () => savedHorizontalScrollOffset,
+    set: (offset) => {
+        savedHorizontalScrollOffset = offset;
+    },
+};
+
+/** A resizable table's scroller is also the one a column drag holds still. */
+const RESIZABLE_LIST_SCROLLER_DATA_SET = {...PINNED_TABLE_SCROLLER_DATA_SET, ...TABLE_COLUMN_SCROLLER_DATA_SET};
 
 type HorizontalTableScrollProps = {
     /** The table/list content to wrap. */
     children: React.ReactNode;
 
     /** Columns to render, drives the minimum table width. */
-    columns: SearchColumnType[];
+    columns: SearchTableColumn[];
 
     /** Search data type, drives the action-column sizing in getTableMinWidth. */
     type: SearchQueryJSON['type'];
@@ -39,14 +58,14 @@ type HorizontalTableScrollProps = {
     dataKey: unknown;
 
     /** Known minimums for the columns that have one, replacing the estimates `getTableMinWidth` assumes for them. */
-    columnMinWidths?: Partial<Record<SearchColumnType, number>>;
+    columnMinWidths?: Partial<Record<SearchTableColumn, number>>;
 
     /**
      * What each column wants rather than the least it can take. Used to size the scrolled content, so that once the
      * table scrolls its columns are laid out from what they hold instead of staying squeezed to the widths that only a
      * table short of room would have needed.
      */
-    columnContentWidths?: Partial<Record<SearchColumnType, number>>;
+    columnContentWidths?: Partial<Record<SearchTableColumn, number>>;
 
     /**
      * Measured width of the area the table lays out into. The page is inset from the window, so the window is wider and
@@ -60,6 +79,12 @@ type HorizontalTableScrollProps = {
      * When set the scroller stays mounted, since mounting it mid-drag would remount the rows under the pointer.
      */
     resizableScrollWidth?: string;
+
+    /** Lets the list scroll sideways itself instead of inside this ScrollView. Only on web, and only while a table header is shown. */
+    shouldListScrollBothAxes?: boolean;
+
+    /** Measures the list's classic vertical scrollbar, so the table's width leaves room for it. */
+    measureScrollbarRef?: (instance: ScrollableNodeHolder | null) => void;
 };
 
 /**
@@ -78,6 +103,8 @@ function HorizontalTableScroll({
     columnContentWidths,
     availableWidth,
     resizableScrollWidth,
+    shouldListScrollBothAxes = false,
+    measureScrollbarRef,
 }: HorizontalTableScrollProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
@@ -92,24 +119,53 @@ function HorizontalTableScroll({
     // scrolled content is then laid out from what the columns want, since there is no longer any room to save by
     // squeezing them, and never narrower than the space already available.
     const shouldScrollHorizontally = !!resizableScrollWidth || (isHeaderVisible && minTableWidth > tableWidth);
+    // Even while the table fits, since pinned columns only hold in a list that scrolls both ways.
+    const isListScrollingBothAxes = SUPPORTS_TWO_AXIS_LIST && shouldListScrollBothAxes && isHeaderVisible;
     const contentTableWidth = Math.max(getTableMinWidth(columns, type, isActionColumnWide, columnContentWidths, isSizingColumns), minTableWidth, tableWidth);
 
     const horizontalScrollViewRef = useRef<ComponentRef<typeof RNScrollView>>(null);
+    const containerRef = useRef<ComponentRef<typeof View>>(null);
 
     const handleHorizontalScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
         savedHorizontalScrollOffset = event.nativeEvent.contentOffset.x;
     };
 
     // Restore horizontal scroll position synchronously before paint using useLayoutEffect to avoid a visible shift on the table
+    // A list that scrolls both ways restores its own scroller (see useTableScrollOffset).
     useLayoutEffect(() => {
-        if (!shouldScrollHorizontally || savedHorizontalScrollOffset <= 0) {
+        if (!shouldScrollHorizontally || isListScrollingBothAxes || savedHorizontalScrollOffset <= 0) {
             return;
         }
         horizontalScrollViewRef.current?.scrollTo({x: savedHorizontalScrollOffset, animated: false});
-    }, [dataKey, shouldScrollHorizontally]);
+    }, [dataKey, shouldScrollHorizontally, isListScrollingBothAxes]);
 
-    if (!shouldScrollHorizontally) {
+    // Runs after `useTableScrollOffset`, so the variables are written for the restored offset.
+    useTableScrollOffset(containerRef, isListScrollingBothAxes, savedHorizontalScrollOffsetStore, dataKey);
+    usePinnedScrollVariables(containerRef, isListScrollingBothAxes, dataKey);
+
+    if (!shouldScrollHorizontally && !isListScrollingBothAxes) {
         return children;
+    }
+
+    // A table that fits sets no width, so the list's content fills the list and never scrolls sideways.
+    const contentWidthStyle = shouldScrollHorizontally ? StyleUtils.getWidthStyle(resizableScrollWidth ?? contentTableWidth) : undefined;
+
+    if (isListScrollingBothAxes) {
+        return (
+            <ListScrollAxesContext.Provider value>
+                <ListScrollerContext.Provider
+                    value={{contentWidthStyle, scrollerDataSet: resizableScrollWidth ? RESIZABLE_LIST_SCROLLER_DATA_SET : PINNED_TABLE_SCROLLER_DATA_SET, measureScrollbarRef}}
+                >
+                    {/* Carries the table's variables to the rows. */}
+                    <View
+                        ref={containerRef}
+                        style={styles.flex1}
+                    >
+                        {children}
+                    </View>
+                </ListScrollerContext.Provider>
+            </ListScrollAxesContext.Provider>
+        );
     }
 
     return (
@@ -118,7 +174,7 @@ function HorizontalTableScroll({
             horizontal
             showsHorizontalScrollIndicator
             style={styles.flex1}
-            contentContainerStyle={resizableScrollWidth ? StyleUtils.getWidthStyle(resizableScrollWidth) : {width: contentTableWidth}}
+            contentContainerStyle={contentWidthStyle}
             contentOffset={{x: savedHorizontalScrollOffset, y: 0}}
             onScroll={handleHorizontalScroll}
             scrollEventThrottle={CONST.TIMING.MIN_SMOOTH_SCROLL_EVENT_THROTTLE}

@@ -21,6 +21,7 @@ import AddressSearch from './AddressSearch';
 import CountrySelector from './CountrySelector';
 import FormProvider from './Form/FormProvider';
 import InputWrapper from './Form/InputWrapper';
+import FSClassView from './FSClassView';
 import StateSelector from './StateSelector';
 import TextInput from './TextInput';
 
@@ -348,10 +349,10 @@ function AddressForm<TFormID extends AddressFormID>({
             submitButtonText={submitButtonText}
             enabledWhenOffline={enabledWhenOfflineProp}
             addBottomSafeAreaPadding={addBottomSafeAreaPadding}
-            forwardedFSClass={forwardedFSClass}
         >
             <AddressFieldsContext.Provider value={{city, country, state, street1, street2, zip, onAddressChanged, shouldSaveDraft, shouldHideCountrySelector}}>
-                {children ?? <AddressFormFields />}
+                {/* The class goes on the fields, not the form, so a masked address keeps the submit button readable in session recordings */}
+                <FSClassView forwardedFSClass={forwardedFSClass}>{children ?? <AddressFormFields />}</FSClassView>
             </AddressFieldsContext.Provider>
         </FormProvider>
     );

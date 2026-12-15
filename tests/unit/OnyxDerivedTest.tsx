@@ -195,6 +195,53 @@ describe('OnyxDerived', () => {
             expect(isReportActionVisible(markedReimbursedAction, reportID, true, {})).toBe(false);
             expect(isReportActionVisible({...markedReimbursedAction, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}, reportID, true, updatedVisibility)).toBe(false);
         });
+
+        it('hides a Wise REIMBURSED action once the update with the Wise details sets shouldShow true, even when it has no reportID of its own', async () => {
+            // Given a Wise payment as the paying admin sees it: PAY without the Wise details, and REIMBURSED hidden by shouldShow false.
+            // Neither action carries its own reportID, so only the collection key ties them to the report.
+            const reportID = 'reportWithWisePayment';
+            const reportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}` as const;
+            const reimbursedAction = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSED,
+                reportActionID: '1',
+                created: '2025-01-01 00:00:00',
+                shouldShow: false,
+                message: [{type: 'TEXT', style: 'normal', text: 'reimbursed this report'}],
+                originalMessage: {entryID: 30631842, method: 'ACH'},
+            } as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSED>;
+            const payAction = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                reportActionID: '2',
+                created: '2025-01-01 00:00:01',
+                message: [{type: 'TEXT', style: 'normal', text: 'paid'}],
+                originalMessage: {
+                    type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
+                    IOUReportID: reportID,
+                    amount: 100000,
+                    currency: CONST.CURRENCY.USD,
+                    paymentType: CONST.IOU.PAYMENT_TYPE.VBBA,
+                    entryID: 30631842,
+                },
+            } as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>;
+            await Onyx.set(reportActionsKey, {[reimbursedAction.reportActionID]: reimbursedAction, [payAction.reportActionID]: payAction});
+            await waitForBatchedUpdates();
+
+            // When the update with the Wise details arrives, adding them to PAY and setting shouldShow true on REIMBURSED
+            const wiseDetails = {creditedAmount: 90711, creditedCurrency: 'EUR', debitBankAccountLast4: '1111', creditBankAccountLast4: '3000'};
+            await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT_ACTIONS, {
+                [reportActionsKey]: {
+                    [reimbursedAction.reportActionID]: {shouldShow: true, originalMessage: wiseDetails},
+                    [payAction.reportActionID]: {originalMessage: wiseDetails},
+                },
+            });
+            await waitForBatchedUpdates();
+
+            // Then REIMBURSED stays hidden through the derived visibility the report view uses, because the PAY action already shows the same payment
+            const updatedVisibility = await OnyxUtils.get(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
+            const updatedReimbursedAction = {...reimbursedAction, shouldShow: true, originalMessage: {...reimbursedAction.originalMessage, ...wiseDetails}};
+            expect(isReportActionVisible(updatedReimbursedAction, reportID, true, updatedVisibility)).toBe(false);
+            expect(isReportActionVisible(payAction, reportID, true, updatedVisibility)).toBe(true);
+        });
     });
 
     describe('reportAttributes', () => {

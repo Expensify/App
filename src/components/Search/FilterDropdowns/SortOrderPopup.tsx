@@ -1,11 +1,12 @@
-import {useSearchSelectionActions} from '@components/Search/SearchContext';
+import {useSearchQueryContext, useSearchSelectionActions} from '@components/Search/SearchContext';
 import type {SearchQueryJSON, SortOrder} from '@components/Search/types';
 
 import useLocalize from '@hooks/useLocalize';
 
 import {close} from '@libs/actions/Modal';
 import Navigation from '@libs/Navigation/Navigation';
-import {buildSearchQueryString} from '@libs/SearchQueryUtils';
+import {getDisplayDefaultSort} from '@libs/SearchDisplayUtils';
+import {buildSearchQueryString, getDisplayDefaultQueryJSON} from '@libs/SearchQueryUtils';
 import {getSortOrderOptions} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -19,11 +20,13 @@ type SortOrderPopupProps = {
     onSort: () => void;
     onBackButtonPress: () => void;
     closeOverlay: () => void;
+    shouldShowResetButton: boolean;
 };
 
-function SortOrderPopup({queryJSON, onSort, onBackButtonPress, closeOverlay}: SortOrderPopupProps) {
+function SortOrderPopup({queryJSON, shouldShowResetButton, onSort, onBackButtonPress, closeOverlay}: SortOrderPopupProps) {
     const {translate} = useLocalize();
     const {clearSelectedTransactions} = useSearchSelectionActions();
+    const {currentDefaultSearchQueryJSON} = useSearchQueryContext();
 
     const onSortChange = (sortOrder: SortOrder) => {
         clearSelectedTransactions();
@@ -36,6 +39,8 @@ function SortOrderPopup({queryJSON, onSort, onBackButtonPress, closeOverlay}: So
     };
 
     const sortOrderOptions = getSortOrderOptions(translate);
+    const defaultQueryJSON = getDisplayDefaultQueryJSON(queryJSON, currentDefaultSearchQueryJSON);
+    const defaultSortOrder = defaultQueryJSON ? getDisplayDefaultSort(queryJSON, defaultQueryJSON).sortOrder : undefined;
     const sortOrder = {text: translate(`search.filters.sortOrder.${queryJSON.sortOrder}`), value: queryJSON.sortOrder};
 
     return (
@@ -45,7 +50,8 @@ function SortOrderPopup({queryJSON, onSort, onBackButtonPress, closeOverlay}: So
             label={translate('search.display.sortOrder')}
             onBackButtonPress={onBackButtonPress}
             closeOverlay={closeOverlay}
-            defaultValue={sortOrderOptions.at(0)?.value}
+            defaultValue={defaultSortOrder}
+            shouldShowResetButton={shouldShowResetButton}
             onChange={(item) => {
                 if (!item) {
                     return;

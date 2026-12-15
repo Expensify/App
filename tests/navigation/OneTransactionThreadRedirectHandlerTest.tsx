@@ -23,6 +23,21 @@ const TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS_KEY = 'transactionThreadNavi
 
 const mockNavigate = jest.fn();
 
+jest.mock('@hooks/useSingleExpenseReportView', () => ({
+    __esModule: true,
+    default: () => ({shouldUseSingleExpenseTableView: false, isLoading: false}),
+}));
+
+jest.mock('@hooks/usePaginatedReportActions', () => ({
+    __esModule: true,
+    default: () => ({reportActions: []}),
+}));
+
+jest.mock('@hooks/useReportTransactionsCollection', () => ({
+    __esModule: true,
+    default: () => ({}),
+}));
+
 jest.mock('@libs/Navigation/Navigation', () => ({
     __esModule: true,
     default: {

@@ -95,8 +95,13 @@ function buildReportIDToNameMap(reports: OnyxCollection<Report> | undefined, rep
  * LHN rows already read these names through a selector, while a subscription to COLLECTION.REPORT would re-render every row whenever any report changes.
  */
 function buildMentionedReportIDToNameMapFromReportNames(reportNames: ReportNamesDerivedValue | undefined, reportActions: Array<OnyxEntry<ReportAction>>): ReportIDToNameMap {
+    return buildReportIDToNameMapFromReportNames(reportNames, getMentionedReportIDsInReportActions(reportActions));
+}
+
+/** Builds a map of reportID to room name for the given rooms, from the raw report names in the REPORT_ATTRIBUTES derived value. */
+function buildReportIDToNameMapFromReportNames(reportNames: ReportNamesDerivedValue | undefined, reportIDs: string[]): ReportIDToNameMap {
     const map: ReportIDToNameMap = {};
-    for (const reportID of getMentionedReportIDsInReportActions(reportActions)) {
+    for (const reportID of reportIDs) {
         // REPORT_ATTRIBUTES is restored from disk on startup, and entries saved by an older version don't have rawReportName until they are recomputed.
         // Falling back to the display name keeps naming the room meanwhile, since a room missing from the map renders as #Hidden.
         const reportName = reportNames?.[reportID]?.rawReportName ?? reportNames?.[reportID]?.reportName;
@@ -111,6 +116,7 @@ export type {ReportIDToNameMap};
 export {
     buildMentionedReportIDToNameMapFromReportNames,
     buildMentionedRoomPlaceholderMap,
+    buildReportIDToNameMapFromReportNames,
     buildReportIDToNameMap,
     getMentionedReportIDs,
     getMentionedReportIDsInReportActions,

@@ -1,17 +1,20 @@
 import {setTransactionReport} from '@libs/actions/Transaction';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {isParticipantP2P} from '@libs/IOUUtils';
-import {getDistanceRateCustomUnit} from '@libs/PolicyUtils';
+import {getDistanceRateCustomUnit, getPerDiemCustomUnit} from '@libs/PolicyUtils';
 import {generateReportID, getReportOrDraftReport} from '@libs/ReportUtils';
+import {isPerDiemRequest} from '@libs/TransactionUtils';
 
 import {
     setCustomUnitRateID,
     setMoneyRequestCategory,
     setDraftHasUserEdits,
+    setMoneyRequestCurrency,
     setMoneyRequestParticipants,
     setMoneyRequestParticipantsFromReport,
     setMoneyRequestTag,
 } from '@userActions/IOU/MoneyRequest';
+import {resetPerDiemCustomUnit} from '@userActions/IOU/PerDiem';
 
 import CONST from '@src/CONST';
 import type {IOUType} from '@src/CONST';
@@ -179,11 +182,31 @@ function useConfirmationParticipantSelection({
                     // The previous workspace's category and tag don't apply in the new one, so reset them. No policy is
                     // passed, so the category's tax is cleared too.
                     if (firstParticipant.policyID && firstParticipant.policyID !== policyID) {
-                        const defaultCategory = isDistanceRequest ? (getDistanceRateCustomUnit(workspacePolicy)?.defaultCategory ?? '') : '';
+                        // Per diem rates belong to a workspace, so the form starts over on the new workspace's per diem unit.
+                        const perDiemUnit = isPerDiemRequest(transactionToUpdate) ? getPerDiemCustomUnit(workspacePolicy) : undefined;
+                        if (perDiemUnit) {
+                            resetPerDiemCustomUnit(transactionIDToUpdate, perDiemUnit.customUnitID, workspacePolicy?.id);
+                        }
+                        let defaultCategory = '';
+                        if (isDistanceRequest) {
+                            defaultCategory = getDistanceRateCustomUnit(workspacePolicy)?.defaultCategory ?? '';
+                        } else if (perDiemUnit) {
+                            defaultCategory = perDiemUnit.defaultCategory ?? '';
+                        }
                         setMoneyRequestCategory(transactionIDToUpdate, defaultCategory, undefined);
                         setMoneyRequestTag(transactionIDToUpdate, '');
                     }
                 }
+            }
+        }
+        if (selectedParticipant && iouType !== CONST.IOU.TYPE.SPLIT && iouType !== CONST.IOU.TYPE.INVOICE) {
+            const currency = !shouldKeepOnSelfDM && selectedParticipant.isPolicyExpenseChat ? selectedPolicy?.outputCurrency : (personalPolicy?.outputCurrency ?? CONST.CURRENCY.USD);
+            for (const transactionToUpdate of transactions) {
+                // An entered amount includes its currency, so only untouched Manual defaults follow the recipient.
+                if (transactionToUpdate.iouRequestType !== CONST.IOU.REQUEST_TYPE.MANUAL || transactionToUpdate.isAmountSet || transactionToUpdate.isCurrencySet || !currency) {
+                    continue;
+                }
+                setMoneyRequestCurrency(transactionToUpdate.transactionID, currency);
             }
         }
         return participantsList.length > 0;

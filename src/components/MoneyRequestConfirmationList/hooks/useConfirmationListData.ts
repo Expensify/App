@@ -74,7 +74,6 @@ function useConfirmationListDataWithPolicy({
     onSendMoney,
     onOpenParticipantPicker,
     onSwitchToTransaction,
-    showRemoveExpenseConfirmModal,
     isPerDiemRequest = false,
     isTimeRequest = false,
     isDistanceRequest = false,
@@ -82,6 +81,8 @@ function useConfirmationListDataWithPolicy({
     distanceState,
     onUnsavedAmountInputChange,
     onSubmitWillStart,
+    isDiscardModalVisible,
+    onActiveFieldChange,
 }: UseConfirmationListDataParams): ConfirmationListData {
     // Every distance branch below goes inert for the variants that pass no distance state.
     const {
@@ -219,10 +220,11 @@ function useConfirmationListDataWithPolicy({
         isScanRequest,
         isTypeSplit,
         isTypeInvoice,
-        isPerDiemRequest,
         isTimeRequest,
         shouldHideToSection,
         shouldShowReadOnlySplits,
+        isDiscardModalVisible,
+        onActiveFieldChange,
         selectedParticipantsProp,
         payeePersonalDetailsProp,
         formError,
@@ -336,7 +338,6 @@ function useConfirmationListDataWithPolicy({
                 receiptOptions,
                 errorMessage,
                 expensesNumber,
-                showRemoveExpenseConfirmModal,
                 transaction,
                 policy,
                 iouAmount,
@@ -358,6 +359,7 @@ function useConfirmationListDataWithPolicy({
                 didConfirm: !!didConfirm,
                 canEnterScanFieldsManually,
                 isPolicyExpenseChat,
+                isDiscardModalVisible,
                 isScanRequest,
                 isEditingSplitBill,
                 scrollFocusedInputIntoView,
@@ -365,6 +367,7 @@ function useConfirmationListDataWithPolicy({
                 onSubmitForm: confirm,
                 setEmptyTaxAmountTransactionID,
                 onUnsavedAmountInputChange,
+                onActiveFieldChange,
             },
         },
 
@@ -403,6 +406,7 @@ function useConfirmationListDataWithPolicy({
         splitBillControllerProps: {
             transaction,
             isTypeSplit,
+            isReadOnly,
             iouAmount,
             iouCurrencyCode,
             currentUserAccountID: currentUserPersonalDetails.accountID,

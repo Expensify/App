@@ -5,7 +5,7 @@ import useLastWorkspaceNumber from '@hooks/useLastWorkspaceNumber';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
-import {usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 
 import {generateDefaultWorkspaceName} from '@libs/actions/Policy/Policy';
 import type {WriteReadyBarrier} from '@libs/API';
@@ -25,7 +25,7 @@ import {
 import {getDistanceRequestType, getIsFromGlobalCreate, getRateID, getSelectedRouteDistance, getValidWaypoints} from '@libs/TransactionUtils';
 import hasManualMapDistanceOverride from '@libs/TransactionUtils/hasManualMapDistanceOverride';
 
-import {trackExpense as trackExpenseIOUActions} from '@userActions/IOU/TrackExpense';
+import {commitTrackExpense, planTrackExpense} from '@userActions/IOU/TrackExpense';
 import type {GPSPoint as GpsPoint} from '@userActions/IOU/types/TrackExpenseTransactionParams';
 
 import CONST from '@src/CONST';
@@ -74,14 +74,13 @@ type UseTrackExpenseSubmissionParams = TransactionTaxValues & {
     isOdometerDistanceRequest: boolean;
     isCategorizingTrackExpense: boolean;
     isSharingTrackExpense: boolean;
-    isSubmittingExpenseToDraftWorkspace: boolean;
     isSelfDMDestination: boolean;
     draftTransactionIDs: string[] | undefined;
     privateIsArchivedMap: Record<string, boolean | undefined>;
     onExpenseWriteWillStart?: () => void;
 };
 
-/** Hook implementing the track-expense submission path (TrackExpense / Categorize / Share / draft-workspace submit) for the expense confirmation screen. */
+/** Keeps tracking, categorizing and sharing separate from money requests on confirmation. */
 function useTrackExpenseSubmission({
     transaction,
     transactions,
@@ -103,7 +102,6 @@ function useTrackExpenseSubmission({
     isOdometerDistanceRequest,
     isCategorizingTrackExpense,
     isSharingTrackExpense,
-    isSubmittingExpenseToDraftWorkspace,
     isSelfDMDestination,
     draftTransactionIDs,
     privateIsArchivedMap,
@@ -118,7 +116,7 @@ function useTrackExpenseSubmission({
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
     const lastWorkspaceNumber = useLastWorkspaceNumber();
     const activePolicy = useActivePolicy();
-    const employeePersonalDetails = usePersonalDetailsByLogins(Object.keys(policy?.employeeList ?? {}));
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const {introSelected, isLookingAroundUser} = useSubmissionOnboardingIntent();
     const delegateAccountID = useDelegateAccountID();
     const {submitWithGpsPoint} = useGpsCapture();
@@ -153,8 +151,8 @@ function useTrackExpenseSubmission({
             return;
         }
 
-        // trackExpense bails per-item on malformed CATEGORIZE/SHARE/SUBMIT too late for UI cleanup — reject the batch upfront.
-        const requiresLinkedTracked = action === CONST.IOU.ACTION.CATEGORIZE || action === CONST.IOU.ACTION.SHARE || action === CONST.IOU.ACTION.SUBMIT;
+        // Reject missing tracked expense links before UI cleanup runs.
+        const requiresLinkedTracked = action === CONST.IOU.ACTION.CATEGORIZE || action === CONST.IOU.ACTION.SHARE;
         if (requiresLinkedTracked && !transactions.every((item) => item.linkedTrackedExpenseReportAction && item.linkedTrackedExpenseReportID)) {
             return;
         }
@@ -209,9 +207,8 @@ function useTrackExpenseSubmission({
 
             const email = currentUserPersonalDetails.email ?? '';
 
-            const result = trackExpenseIOUActions({
+            const trackExpensePlan = planTrackExpense({
                 getCurrencyDecimals,
-                writeBarrier,
                 report: trackReport,
                 existingIOUReport,
                 existingReportPreviewAction,
@@ -286,12 +283,15 @@ function useTrackExpenseSubmission({
                 currentUserLocalCurrency: currentUserPersonalDetails.localCurrencyCode ?? CONST.CURRENCY.USD,
                 delegateAccountID,
                 rules,
-                personalDetailsByLogins: employeePersonalDetails,
+                personalDetailsByLogins: getPersonalDetailsByLogin(),
                 reusableDistanceRoutes,
                 shouldDeferAutoSubmit,
             });
-            existingIOUReport = result?.iouReport;
-            existingReportPreviewAction = result?.reportPreviewAction;
+            if (trackExpensePlan) {
+                commitTrackExpense(trackExpensePlan, writeBarrier);
+            }
+            existingIOUReport = trackExpensePlan?.iouReport;
+            existingReportPreviewAction = trackExpensePlan?.reportPreviewAction;
         }
         performPostBatchCleanup({
             transactions,
@@ -317,17 +317,10 @@ function useTrackExpenseSubmission({
     }
 
     function createTransaction({locationPermissionGranted, shouldHandleNavigation, writeBarrier}: CreateTransactionParams) {
-        const hasAnyReceiptFile = Object.values(receiptFiles).filter((receipt) => !!receipt).length > 0;
+        const hasAnyReceiptFile = Object.values(receiptFiles).some((receipt) => !!receipt);
 
         // A zero amount means the expense came through the "Scan" flow, which needs GPS coordinates attached.
-        const shouldCaptureGpsPoint =
-            hasAnyReceiptFile &&
-            !!transaction &&
-            transaction.amount === 0 &&
-            !isSharingTrackExpense &&
-            !isCategorizingTrackExpense &&
-            !isSubmittingExpenseToDraftWorkspace &&
-            locationPermissionGranted;
+        const shouldCaptureGpsPoint = hasAnyReceiptFile && !!transaction && transaction.amount === 0 && !isSharingTrackExpense && !isCategorizingTrackExpense && locationPermissionGranted;
 
         return submitWithGpsPoint({shouldCaptureGpsPoint, shouldHandleNavigation, writeBarrier, write: trackExpense});
     }

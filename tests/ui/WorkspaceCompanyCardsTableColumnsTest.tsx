@@ -157,15 +157,9 @@ function buildCompanyCards(assignedCard?: Card): UseCompanyCardsResult {
         ],
         workspaceCardFeedsStatus: {[DOMAIN_OR_WORKSPACE_ACCOUNT_ID]: {isLoading: false}},
         selectedFeed: {feed: BANK_NAME, status: {}},
-        isInitiallyLoadingFeeds: false,
         isNoFeed: false,
         isFeedPending: false,
         isFeedAdded: true,
-        onyxMetadata: {
-            cardListMetadata: {status: 'loaded'},
-            allCardFeedsMetadata: {status: 'loaded'},
-            lastSelectedFeedMetadata: {status: 'loaded'},
-        },
     });
 }
 

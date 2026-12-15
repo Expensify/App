@@ -1,3 +1,4 @@
+import CARTESIAN_CANVAS_CONTEXTS from '@components/Charts/CARTESIAN_CANVAS_CONTEXTS';
 import ActivePointIndicator from '@components/Charts/components/ActivePointIndicator';
 import AreaGradient from '@components/Charts/components/AreaGradient';
 import ChartAverageLine from '@components/Charts/components/ChartAverageLine';
@@ -348,6 +349,7 @@ function LineChartCanvas({
                         chartBounds={args.chartBounds}
                         canvasHeight={args.canvasSize.height}
                         formatValue={formatCompactValue}
+                        formatLabel={averageSeries?.formatAverageLabel}
                         fontSize={variables.iconSizeExtraSmall}
                         fontManager={fontManager}
                     />
@@ -381,6 +383,7 @@ function LineChartCanvas({
                     onChartBoundsChange={handleChartBoundsChange}
                     onScaleChange={handleScaleChange}
                     renderOutside={renderOutside}
+                    contexts={CARTESIAN_CANVAS_CONTEXTS}
                     xAxis={{
                         tickCount: data.length,
                         lineWidth: VictoryTheme.axis.xLineWidth,

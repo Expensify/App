@@ -15,6 +15,7 @@ import {
     getFileNameWithFallback,
     getFileValidationErrorText,
     getImageDimensionsAfterResize,
+    getMimeType,
     isErrorResponseForFileDownload,
     isHighResolutionImage,
     isLabelledDng,
@@ -57,6 +58,37 @@ describe('FileUtils', () => {
             const file = splitExtensionFromFileName('image');
             expect(file.fileName).toEqual('image');
             expect(file.fileExtension).toEqual('');
+        });
+    });
+
+    describe('getMimeType', () => {
+        it.each([
+            ['mp4', 'video/mp4'],
+            ['MP4', 'video/mp4'],
+            ['mov', 'video/quicktime'],
+            ['webm', 'video/webm'],
+            ['mkv', 'video/x-matroska'],
+            ['avi', 'video/x-msvideo'],
+            ['3gp', 'video/3gpp'],
+            ['docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+            ['txt', 'text/plain'],
+            ['csv', 'text/csv'],
+            ['pdf', 'application/pdf'],
+            ['html', 'text/html'],
+            ['xml', 'application/xml'],
+            ['zip', 'application/zip'],
+        ])('should resolve the %s extension to %s', (fileExtension, expectedMimeType) => {
+            // Given an extension the Android "Open" action hands to the OS to pick a viewer
+            // When the MIME type is resolved
+            // Then it is a specific type, because application/octet-stream leaves the OS with no app that can open the file
+            expect(getMimeType(fileExtension)).toBe(expectedMimeType);
+        });
+
+        it('should fall back to application/octet-stream for an unrecognized extension', () => {
+            // Given an extension the helper does not know
+            // When the MIME type is resolved
+            // Then the generic binary type is returned
+            expect(getMimeType('nope')).toBe('application/octet-stream');
         });
     });
 
@@ -187,6 +219,28 @@ describe('FileUtils', () => {
     describe('isErrorResponseForFileDownload', () => {
         it('treats a JSON response to a CSV download as an API error', () => {
             expect(isErrorResponseForFileDownload('application/json', 'expensify_export.csv')).toBe(true);
+        });
+
+        it('treats a JSON response to a PDF download as an API error', () => {
+            // Given the API responded to a Wise receipt PDF download with JSON
+            const contentType = 'application/json';
+
+            // When checking whether the response is an error
+            const isError = isErrorResponseForFileDownload(contentType, 'Wise_Receipt_123.pdf');
+
+            // Then it is, since the command that returns the receipt only responds with JSON when it fails
+            expect(isError).toBe(true);
+        });
+
+        it('accepts a JSON response to a file that only mentions the extension in its name', () => {
+            // Given the API responded with JSON to a download whose file is JSON, although its name contains .pdf
+            const contentType = 'application/json';
+
+            // When checking whether the response is an error
+            const isError = isErrorResponseForFileDownload(contentType, 'file.pdf.json');
+
+            // Then it is the file, since only the extension at the end of the name says what file was asked for
+            expect(isError).toBe(false);
         });
 
         it('accepts the response when it is the CSV file', () => {
