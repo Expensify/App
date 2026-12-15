@@ -4585,7 +4585,9 @@ function openWorkspaceInvitePage(policyID: string, clientMemberEmails: string[])
         clientMemberEmails: JSON.stringify(clientMemberEmails),
     };
 
-    API.read(READ_COMMANDS.OPEN_WORKSPACE_INVITE_PAGE, params);
+    API.read(READ_COMMANDS.OPEN_WORKSPACE_INVITE_PAGE, params, {
+        successData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${policyID}`, value: {hasOnceLoaded: true}}],
+    });
 }
 
 function openDraftWorkspaceRequest(policyID: string) {

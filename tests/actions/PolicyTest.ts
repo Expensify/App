@@ -117,6 +117,7 @@ describe('actions/Policy', () => {
         [READ_COMMANDS.OPEN_POLICY_WORKFLOWS_PAGE, (policyID: string) => Policy.openPolicyWorkflowsPage(policyID)],
         [READ_COMMANDS.OPEN_WORKSPACE, (policyID: string) => Policy.openWorkspace(policyID, [])],
         [READ_COMMANDS.OPEN_WORKSPACE_MEMBERS_PAGE, (policyID: string) => openWorkspaceMembersPage(policyID, [])],
+        [READ_COMMANDS.OPEN_WORKSPACE_INVITE_PAGE, (policyID: string) => Policy.openWorkspaceInvitePage(policyID, [])],
     ] as const)('member hydration through %s', (command, openPage) => {
         it('certifies membership only after a successful response supplies the full list', async () => {
             // Given an inactive policy initially contains only the current user
@@ -167,6 +168,7 @@ describe('actions/Policy', () => {
         [READ_COMMANDS.OPEN_POLICY_INITIAL_PAGE, (policyID: string) => Policy.openPolicyInitialPage(policyID)],
         [READ_COMMANDS.OPEN_WORKSPACE, (policyID: string) => Policy.openWorkspace(policyID, [])],
         [READ_COMMANDS.OPEN_WORKSPACE_MEMBERS_PAGE, (policyID: string) => openWorkspaceMembersPage(policyID, [])],
+        [READ_COMMANDS.OPEN_WORKSPACE_INVITE_PAGE, (policyID: string) => Policy.openWorkspaceInvitePage(policyID, [])],
     ] as const)('member hydration through %s on a deleted policy', (command, openPage) => {
         it('does not recreate a policy the response deleted', async () => {
             // Given the server answers the read for a deleted policy by clearing it
