@@ -19,14 +19,7 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 import {canMemberWrite, goBackFromInvalidPolicy, isControlPolicy, isPendingDeletePolicy, shouldHideDynamicExternalWorkflowPeople} from '@libs/PolicyUtils';
 import {shouldFilterExpensifyTeam} from '@libs/PolicyUtils/expensifyTeam';
-import {
-    getWorkflowMemberEmails,
-    hasAlwaysApprovalStep,
-    hasApprovalWorkflowChanged,
-    includesEveryWorkspaceMember,
-    isApprovalWorkflowLockedByIntegration,
-    isEmptyApprovalStep,
-} from '@libs/WorkflowUtils';
+import {getWorkflowMemberEmails, hasAlwaysApprovalStep, hasApprovalWorkflowChanged, includesEveryWorkspaceMember, isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import withPolicyAndFullscreenLoading from '@pages/workspace/withPolicyAndFullscreenLoading';
@@ -87,6 +80,9 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
     useRedirectNonControlWorkspaceToApprovalsUpgrade(policy, shouldShowNotFoundView);
     useInitializeApprovalCreationDraft({policy, approvalWorkflow, availableMembers, usedApproverEmails, shouldShowNotFoundView});
 
+    // Simple drops the conditions on save, so it never needs a step that approves every report
+    const hasAlwaysStep = mode === CONST.APPROVAL_WORKFLOW.EDITOR_MODE.SIMPLE || hasAlwaysApprovalStep(approvalWorkflow?.approvers ?? []);
+
     const createApprovalWorkflow = async () => {
         if (!approvalWorkflow || !isControlWorkspace) {
             return;
@@ -94,6 +90,11 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
 
         // A workflow with everyone in it leaves every other workflow empty, so it becomes the default one
         const isDefault = includesEveryWorkspaceMember(getWorkflowMemberEmails(approvalWorkflow.members), policy?.employeeList, shouldFilterExpensifyTeam(policy?.owner, currentUserLogin));
+        // The reason shows above the button, so the press only stops here
+        if (!hasAlwaysStep) {
+            return;
+        }
+
         const approversToSave = await confirmApproversToSave(approvalWorkflow.approvers);
         if (!approversToSave) {
             return;
@@ -116,8 +117,6 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
     };
 
     // Every report needs someone to approve it, so a workflow whose steps all have a condition can't be saved
-    // Simple drops the conditions on save, so it never needs a step that approves every report
-    const hasAlwaysStep = mode === CONST.APPROVAL_WORKFLOW.EDITOR_MODE.SIMPLE || hasAlwaysApprovalStep(approvalWorkflow?.approvers ?? []);
 
     return (
         <AccessOrNotFoundWrapper
@@ -156,7 +155,6 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVALS_CREATE_SUBMIT}
                                     isAlertVisible={!isEmptyObject(approvalWorkflow?.errors) || !hasAlwaysStep}
                                     message={hasAlwaysStep ? undefined : translate('workflowsApprovalPanel.alwaysStepRequired')}
-                                    isDisabled={isEmptyApprovalStep(approvalWorkflow.approvers.at(0)) || !hasAlwaysStep}
                                     onSubmit={createApprovalWorkflow}
                                     onFixTheErrorsLinkPressed={() => {
                                         formRef.current?.scrollTo({y: 0, animated: true});

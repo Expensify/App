@@ -478,6 +478,20 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
             expect(updateApprovalWorkflow).not.toHaveBeenCalled();
         });
 
+        it('lets the admin press Save with an empty step, and points at the step instead of saving', async () => {
+            // Given Alice's workflow has a second step with no approver yet
+            await resumeEditWithApprovers([aliceApprover, {email: '', displayName: ''}]);
+
+            // When the admin presses Save
+            fireEvent.press(screen.getByText(translateLocal('workflowsApprovalPanel.saveWorkflow')));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the empty step is flagged and nothing is saved
+            expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.errors?.['approver-1']).toBe('common.error.fieldRequired');
+            expect(Navigation.goBack).not.toHaveBeenCalled();
+            expect(updateApprovalWorkflow).not.toHaveBeenCalled();
+        });
+
         it('saves the conditions without a warning from Advanced', async () => {
             // Given a Control workspace, which opens the editor in Advanced, and a changed workflow with a condition
             await resumeEditWithApprovers([aliceApprover, bobOverLimitApprover]);
