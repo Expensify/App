@@ -68,6 +68,12 @@ const ONYXKEYS = {
      */
     WISE_ONBOARDING_UNSAVED_PAGES: 'wiseOnboardingUnsavedPages',
 
+    /**
+     * The direct-debit authorizations the server has not recorded yet, by bank account ID. They are kept apart from the bank account list, since the Wallet replaces it
+     * each time it loads, which would drop the error. They are kept on disk, since Wise names the instrument only once.
+     */
+    WISE_UNSAVED_PAYMENT_INSTRUMENTS: 'wiseUnsavedPaymentInstruments',
+
     /** The ID of the bank account whose business details the Wise intro page has started reading. RAM-only, since a reload ends the read. */
     RAM_ONLY_WISE_INTRO_READ_BANK_ACCOUNT_ID: 'wiseIntroReadBankAccountID',
 
@@ -893,6 +899,9 @@ const ONYXKEYS = {
 
     /** A fresh link to Wise's embedded KYC page */
     RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK: 'wiseKYCReviewEmbeddedLink',
+
+    /** A fresh link to Wise's embedded page where the admin authorizes direct debit */
+    RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK: 'wisePaymentInstrumentEmbeddedLink',
 
     /** The user's session that will be preserved when using imported state */
     PRESERVED_USER_SESSION: 'preservedUserSession',
@@ -2133,6 +2142,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.RAM_ONLY_IS_LOADING_DEPOSIT_ACCOUNT_SETUP]: boolean;
     [ONYXKEYS.RAM_ONLY_WISE_ONBOARDING_PENDING_SAVES]: Record<string, boolean>;
     [ONYXKEYS.WISE_ONBOARDING_UNSAVED_PAGES]: OnyxTypes.WiseOnboardingUnsavedPages;
+    [ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS]: Record<string, OnyxTypes.WiseUnsavedPaymentInstrument>;
     [ONYXKEYS.RAM_ONLY_WISE_INTRO_READ_BANK_ACCOUNT_ID]: number;
     [ONYXKEYS.RAM_ONLY_SEARCH_RESULT_REPORT_IDS]: string[] | null;
     [ONYXKEYS.RAM_ONLY_HOME_TODO_REVIEW]: OnyxTypes.HomeTodoReview | null;
@@ -2211,7 +2221,8 @@ type OnyxValuesMapping = {
     [ONYXKEYS.VALIDATED_FILE_OBJECT]: OnyxTypes.FileObject | undefined;
     [ONYXKEYS.CORPAY_FIELDS]: OnyxTypes.CorpayFields;
     [ONYXKEYS.RAM_ONLY_WISE_BANK_ACCOUNT_FIELDS]: OnyxTypes.WiseBankAccountFields;
-    [ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK]: OnyxTypes.WiseKYCReviewEmbeddedLink;
+    [ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK]: OnyxTypes.WiseEmbeddedLink;
+    [ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK]: OnyxTypes.WiseEmbeddedLink;
     [ONYXKEYS.PRESERVED_USER_SESSION]: OnyxTypes.Session;
     [ONYXKEYS.PRESERVED_ACCOUNT]: OnyxTypes.Account;
     [ONYXKEYS.NVP_DISMISSED_PRODUCT_TRAINING]: OnyxTypes.DismissedProductTraining;

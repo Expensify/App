@@ -1142,6 +1142,7 @@ const translations: TranslationDeepObject<typeof en> = {
             verifyWiseBankAccount: {
                 title: 'Zweryfikuj konto bankowe',
                 subtitle: ({bankAccountLastFour}: {bankAccountLastFour: string}) => `Konto bankowe kończące się na ${bankAccountLastFour}`,
+                directDebitTitle: 'Autoryzuj polecenie zapłaty',
             },
         },
         forYouSection: {
@@ -3645,6 +3646,12 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'Konto zatwierdzone', heading: 'Zatwierdzone do płatności na całym świecie', description: 'Wypłacaj członkom wynagrodzenie, gdziekolwiek są.'},
             rejected: {title: 'Odrzucono konto bankowe', heading: 'Nasz partner odrzucił twoje konto bankowe', description: 'Porozmawiaj z Concierge, żeby dowiedzieć się więcej.'},
+            directDebitRequired: {
+                headerTitle: 'Autoryzuj polecenie zapłaty',
+                title: 'Autoryzuj polecenie zapłaty',
+                subtitle: 'Nasz partner płatniczy potrzebuje twojej zgody na obciążanie tego konta bankowego, gdy wypłacasz globalne zwroty. To powinno zająć tylko minutę.',
+                authorizationFailed: 'Nie udało się potwierdzić autoryzacji tego konta bankowego. Spróbuj ponownie.',
+            },
         },
         wiseSetupRow: {
             inProgress: {message: 'Konfiguracja globalnych zwrotów kosztów w toku.'},
@@ -3665,6 +3672,7 @@ const translations: TranslationDeepObject<typeof en> = {
         wiseGlobalReimbursementsBanner: {title: 'Płać ludziom na całym świecie', subtitle: 'Włącz globalne zwroty wydatków na swoim koncie w USD.'},
         wiseMoreInfoNeeded: 'Potrzeba więcej informacji, aby włączyć globalne zwroty kosztów',
         globalReimbursementsEnabled: 'Włączono globalne zwroty',
+        wiseDirectDebitRequired: 'Autoryzuj polecenie zapłaty, aby włączyć globalne zwroty kosztów',
     },
     addCardToDigitalWallet: {
         title: ({walletName}: {walletName: string}) => `Dodaj kartę do ${walletName}`,
