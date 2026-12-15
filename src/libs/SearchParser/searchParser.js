@@ -6568,6 +6568,7 @@ function peg$parse(input, options) {
     violation: "groupViolation",
     "paid-by": null,
     "workflow-stage": null,
+    "handled-by": null,
   };
 
   const GROUP_BY_DEFAULT_SORT_ORDER = {

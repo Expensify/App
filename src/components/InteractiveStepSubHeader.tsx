@@ -92,7 +92,8 @@ function InteractiveStepSubHeader({
                 return (
                     <View
                         style={[styles.interactiveStepHeaderStepContainer, hasUnion && styles.flex1]}
-                        key={stepName}
+                        // A step that gains or loses its line gets a new view, since native layout keeps its old width otherwise
+                        key={`${stepName}-${hasUnion}`}
                     >
                         <InteractiveStepButton
                             stepNumber={index + 1}
