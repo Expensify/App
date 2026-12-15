@@ -1,4 +1,5 @@
 import {
+    buildRequireFieldRuleOnyxData,
     getCategoryRequireFieldRules,
     getPolicyRequireFieldRules,
     getRequireFieldRuleAmountThreshold,
@@ -6,6 +7,7 @@ import {
     getRequireFieldRuleCategoryGroups,
     getRequireFieldRuleFields,
 } from '@libs/RequireFieldRuleUtils';
+import type {RequireFieldRuleChange} from '@libs/RequireFieldRuleUtils';
 import {isApprovalWorkflowRule, isExpenseDefaultRule, isRequireFieldRule, toIndexMap} from '@libs/RuleUtils';
 
 import CONST from '@src/CONST';
@@ -311,6 +313,189 @@ describe('RequireFieldRuleUtils', () => {
             // When this policy's rules are grouped
             // Then nothing comes back
             expect(getRequireFieldRuleCategoryGroups(collection, POLICY_ID)).toEqual([]);
+        });
+    });
+
+    describe('buildRequireFieldRuleOnyxData', () => {
+        const EXISTING_KEY = `${ONYXKEYS.COLLECTION.RULE}1`;
+        const NEW_KEY_PATTERN = new RegExp(`^${ONYXKEYS.COLLECTION.RULE}[0-9]+$`);
+        const CREATED = '2026-01-01T00:00:00.000Z';
+        const collectionWithComment = {[EXISTING_KEY]: asStoredRule(buildCategoryRule(FIELD.COMMENT))};
+
+        // A created rule carries the time it was written, which has to hold still for the whole rule to be compared.
+        beforeAll(() => {
+            jest.useFakeTimers().setSystemTime(new Date(CREATED));
+        });
+
+        afterAll(() => {
+            jest.useRealTimers();
+        });
+
+        /** Runs the builder against the Car category, which every fixture in this block matches on. */
+        function build(rulesCollection: Record<string, Rule> | undefined, changes: RequireFieldRuleChange[], policyID: string | undefined = POLICY_ID) {
+            return buildRequireFieldRuleOnyxData({rulesCollection, policyID, categoryName: 'Car', policyCurrency: CONST.CURRENCY.USD, changes});
+        }
+
+        /** The rule the builder is expected to write, spelled out the way the rules engine stores one. */
+        function expectedRule(field: RequireFieldRule['actions'][string]['field'], value: boolean, pendingAction: string, filters: RuleFilterNode = categoryFilter) {
+            return {
+                scope: CONST.RULES.SCOPE.POLICY,
+                scopeID: POLICY_ID,
+                created: CREATED,
+                triggers: toIndexMap([TRIGGER.CREATE_TRANSACTION, TRIGGER.UPDATE_TRANSACTION]),
+                actions: toIndexMap([{name: ACTION.REQUIRE_FIELD, field, value}]),
+                filters,
+                pendingAction,
+                errors: null,
+            };
+        }
+
+        it('writes an existing requirement back under its own ID', () => {
+            // Given a category that already requires a description
+            // When the requirement is saved again
+            const onyxData = build(collectionWithComment, [{field: FIELD.COMMENT, value: true}]);
+
+            // Then the rule the row is built from is replaced in place, so the row shows the new value while the request is in flight
+            expect(onyxData.optimisticData).toEqual([{onyxMethod: 'set', key: EXISTING_KEY, value: expectedRule(FIELD.COMMENT, true, CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE)}]);
+        });
+
+        it('replaces rather than merges, so a changed field cannot leave the old action behind', () => {
+            // Given a category that already requires a description
+            // When the requirement is saved
+            const onyxData = build(collectionWithComment, [{field: FIELD.COMMENT, value: true}]);
+
+            // Then the write is a set, because merging two actions would leave the category requiring both fields
+            expect(onyxData.optimisticData?.at(0)?.onyxMethod).toBe('set');
+        });
+
+        it('clears the pending state of an edited rule once the request goes through', () => {
+            // Given a category that already requires a description
+            // When the requirement is saved
+            const onyxData = build(collectionWithComment, [{field: FIELD.COMMENT, value: true}]);
+
+            // Then the rule stays under its own ID and only loses its pending state, since the server knows this ID
+            expect(onyxData.successData).toEqual([{onyxMethod: 'merge', key: EXISTING_KEY, value: {pendingAction: null, errors: null}}]);
+        });
+
+        it('puts the old rule back when the request fails', () => {
+            // Given a category that already requires a description
+            // When the save fails
+            const onyxData = build(collectionWithComment, [{field: FIELD.COMMENT, value: true}]);
+
+            // Then the rule returns to the body it had before the edit, rather than keeping the value that was refused
+            expect(onyxData.failureData).toEqual([
+                {
+                    onyxMethod: 'set',
+                    key: EXISTING_KEY,
+                    value: {...asStoredRule(buildCategoryRule(FIELD.COMMENT)), pendingAction: null, errors: expect.anything() as unknown},
+                },
+            ]);
+        });
+
+        it('creates a rule under an ID of its own when the category has none', () => {
+            // Given a category with no requirements at all
+            // When a description requirement is added
+            const onyxData = build({}, [{field: FIELD.COMMENT, value: true}]);
+
+            // Then a rule appears right away, marked as newly added, so the row shows up while offline
+            expect(onyxData.optimisticData?.at(0)?.key).toMatch(NEW_KEY_PATTERN);
+            expect(onyxData.optimisticData?.at(0)?.value).toEqual(expectedRule(FIELD.COMMENT, true, CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD));
+        });
+
+        it('drops the ID it made up once the server returns its own', () => {
+            // Given a category with no requirements at all
+            // When a description requirement is added
+            const onyxData = build({}, [{field: FIELD.COMMENT, value: true}]);
+
+            // Then our rule is removed rather than just settled, because the server's copy arrives under a different ID
+            const madeUpKey = onyxData.optimisticData?.at(0)?.key;
+            expect(onyxData.successData).toEqual([{onyxMethod: 'set', key: madeUpKey, value: null}]);
+            expect(onyxData.failureData).toEqual([{onyxMethod: 'set', key: madeUpKey, value: null}]);
+        });
+
+        it('marks a cleared requirement for delete and removes it once the request goes through', () => {
+            // Given a category that requires a description
+            // When the requirement is cleared
+            const onyxData = build(collectionWithComment, [{field: FIELD.COMMENT}]);
+
+            // Then the rule is struck through while in flight and gone afterwards
+            expect(onyxData.optimisticData).toEqual([{onyxMethod: 'merge', key: EXISTING_KEY, value: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, errors: null}}]);
+            expect(onyxData.successData).toEqual([{onyxMethod: 'set', key: EXISTING_KEY, value: null}]);
+        });
+
+        it('writes nothing when clearing a requirement the category never had', () => {
+            // Given a category with no requirements
+            // When a requirement is cleared anyway, which the save path does for a field the admin never touched
+            const onyxData = build({}, [{field: FIELD.RECEIPT}]);
+
+            // Then nothing is written, rather than a rule appearing only to be deleted
+            expect(onyxData.optimisticData).toEqual([]);
+            expect(onyxData.successData).toEqual([]);
+            expect(onyxData.failureData).toEqual([]);
+        });
+
+        it('writes the amount the way the rules engine reads it back', () => {
+            // Given a category with no requirements
+            // When a receipt is required from $25 upwards, which the category settings hold as whole cents
+            const onyxData = build({}, [{field: FIELD.RECEIPT, value: true, amountThreshold: 2500}]);
+
+            // Then the rule matches on the category and the amount, written as major units with the workspace currency
+            const filters: RuleFilterNode = {left: categoryFilter, operator: AND, right: {left: AMOUNT, operator: GREATER_THAN_OR_EQUAL_TO, right: '25.00 USD'}};
+            expect(onyxData.optimisticData?.at(0)?.value).toEqual(expectedRule(FIELD.RECEIPT, true, CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, filters));
+        });
+
+        it('reads back the threshold it wrote', () => {
+            // Given a receipt requirement written from $25 upwards
+            const onyxData = build({}, [{field: FIELD.RECEIPT, value: true, amountThreshold: 2500}]);
+            const written = buildThresholdRule(FIELD.RECEIPT, '25.00 USD');
+
+            // When the rule is read the way the rows read it
+            // Then the same whole cents come back, so the row shows the amount the admin typed
+            expect(onyxData.optimisticData?.at(0)?.value).toEqual(expect.objectContaining({filters: written.filters}));
+            expect(getRequireFieldRuleAmountThreshold(written)).toBe(2500);
+        });
+
+        it('keeps a waive as a rule rather than deleting it', () => {
+            // Given a category with no requirements
+            // When a receipt is waived, which opts the category out of the workspace requirement
+            const onyxData = build({}, [{field: FIELD.RECEIPT, value: false}]);
+
+            // Then a rule is written carrying the waive, since removing it would read as inheriting the default instead
+            expect(onyxData.optimisticData?.at(0)?.value).toEqual(expectedRule(FIELD.RECEIPT, false, CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD));
+        });
+
+        it('handles the two receipt fields in one go', () => {
+            // Given a category that requires a description
+            // When both receipt fields change together, which is what the coupled command sends
+            const onyxData = build(collectionWithComment, [
+                {field: FIELD.RECEIPT, value: true, amountThreshold: 0},
+                {field: FIELD.ITEMIZED_RECEIPT, value: false},
+            ]);
+
+            // Then each field gets its own rule, because a rule carries one requirement
+            const zeroFilters: RuleFilterNode = {left: categoryFilter, operator: AND, right: {left: AMOUNT, operator: GREATER_THAN_OR_EQUAL_TO, right: '0.00 USD'}};
+            expect(onyxData.optimisticData?.map((update) => update.value)).toEqual([
+                expectedRule(FIELD.RECEIPT, true, CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, zeroFilters),
+                expectedRule(FIELD.ITEMIZED_RECEIPT, false, CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD),
+            ]);
+        });
+
+        it('leaves another field of the same category alone', () => {
+            // Given a category that requires a description
+            // When only the receipt changes
+            const onyxData = build(collectionWithComment, [{field: FIELD.RECEIPT, value: true, amountThreshold: 0}]);
+
+            // Then the description rule is untouched, so saving one setting cannot drop the others
+            expect(onyxData.optimisticData?.some((update) => update.key === EXISTING_KEY)).toBe(false);
+        });
+
+        it('writes nothing without a workspace', () => {
+            // Given a requirement to write
+            // When there is no workspace to scope the rule to
+            const onyxData = build(collectionWithComment, [{field: FIELD.COMMENT, value: true}], undefined);
+
+            // Then nothing is written, rather than a rule landing under an empty scope
+            expect(onyxData).toEqual({});
         });
     });
 });
