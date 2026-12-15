@@ -945,22 +945,26 @@ function getTravelDotLink(policyID: OnyxEntry<string>) {
 }
 
 /**
+ * Fetches a short-lived auth token for the current session. Resolves to undefined if the request fails.
+ */
+async function getShortLivedAuthToken(): Promise<string | undefined> {
+    try {
+        // eslint-disable-next-line rulesdir/no-api-side-effects-method -- The token comes back in the response, not in Onyx data
+        const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.OPEN_OLD_DOT_LINK, {}, {});
+        return response?.shortLivedAuthToken;
+    } catch (error) {
+        Log.warn('[Link] Failed to fetch short-lived auth token', {error});
+        return undefined;
+    }
+}
+
+/**
  * Fetches a short-lived auth token and appends it to the given setup link.
  * Falls back to returning the original link if the token request fails.
  */
-function getShortLivedAuthTokenURL(setupLink: string): Promise<string> {
-    // eslint-disable-next-line rulesdir/no-api-side-effects-method
-    return API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.OPEN_OLD_DOT_LINK, {}, {})
-        .then((response) => {
-            if (!response?.shortLivedAuthToken) {
-                return setupLink;
-            }
-            return Url.appendParam(setupLink, 'authToken', response.shortLivedAuthToken);
-        })
-        .catch((error) => {
-            Log.warn('[Link] Failed to fetch short-lived auth token', {error});
-            return setupLink;
-        });
+async function getShortLivedAuthTokenURL(setupLink: string): Promise<string> {
+    const shortLivedAuthToken = await getShortLivedAuthToken();
+    return shortLivedAuthToken ? Url.appendParam(setupLink, 'authToken', shortLivedAuthToken) : setupLink;
 }
 
 export {
@@ -973,5 +977,6 @@ export {
     buildTravelDotURL,
     getTravelDotLink,
     openReportFromDeepLink,
+    getShortLivedAuthToken,
     getShortLivedAuthTokenURL,
 };

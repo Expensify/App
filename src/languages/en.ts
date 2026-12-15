@@ -838,6 +838,10 @@ const translations = {
             giveItAnotherTry: 'Give it another try',
             thankYouForConfirming: 'Thank you for confirming the transaction was yours. Please try again at the merchant.',
             ifYouCloseWeWillFreezeCard: "If you close this screen, we'll have to freeze your card. You'll need to unfreeze it to use it again.",
+            frozenCard: 'Frozen card',
+            yourCardHasBeenFrozen: 'Your card has been frozen',
+            weFrozeYourCard:
+                "We've frozen your card to prevent further charges. Please reach out to <concierge-link>Concierge</concierge-link> if you're concerned your card has been compromised.",
         },
         unsupportedDevice: {
             unsupportedDevice: 'Unsupported device',
@@ -1811,6 +1815,7 @@ const translations = {
         viewOriginal: 'View original',
         translationDisclaimer: 'AI can make mistakes. Please double-check the original.',
         translationCurrency: ({currency}: {currency: string}) => `Currency: ${currency}`,
+        translationTotalWithExpenseAmount: ({total, expenseAmount}: {total: string; expenseAmount: string}) => `${total} (${expenseAmount})`,
         translationError: {
             unreadable: "We couldn't read this receipt clearly enough to translate it.",
             alreadyInLanguage: 'This receipt is already in your language.',
@@ -2968,6 +2973,7 @@ const translations = {
                 staging: {label: 'Staging', description: 'Mirror of production. Used for final validation'},
                 qa: {label: 'QA', description: 'Experimental environment used for testing'},
             },
+            confirmServerChangeDescription: "Switching to this server will sign you out, and you'll lose any offline changes.",
             serverPinnedDescription: 'This build always talks to one server, so it cannot be changed here.',
             qaAuth: 'QA auth (Cloudflare)',
             qaAuthRunProbe: 'Run probe',
@@ -7858,6 +7864,7 @@ const translations = {
             },
         },
         count: {
+            workspace: 'Workspace',
             importDescription: 'Choose which coding configurations to import from COUNT.',
             accountTypesDescription: 'Your active COUNT expense accounts will import as categories.',
             enableNewAccountsTitle: 'Enable newly imported accounts',
@@ -9281,6 +9288,7 @@ const translations = {
                 willBeReadyToUse: 'This card will be ready to use immediately.',
                 willBeReadyToShip: 'This card will be ready to ship immediately.',
                 cardholder: 'Cardholder',
+                cardholderName: 'Cardholder name',
                 cardholderContact: 'Cardholder contact',
                 cardType: 'Card type',
                 limit: 'Limit',
@@ -12206,6 +12214,8 @@ const translations = {
             held: 'Held',
             accounting: 'Accounting',
             monthEndClose: 'Month end close',
+            exceptions: 'Exceptions',
+            missingReceipt: 'Missing receipt',
             export: 'Awaiting export',
             unapprovedCash: 'Cash accruals',
             unapprovedCard: 'Card accruals',
@@ -12284,6 +12294,10 @@ const translations = {
             emptyUnapprovedResults: {
                 title: 'No expenses to approve',
                 subtitle: 'Zero expenses. Maximum chill. Well done!',
+            },
+            emptyMissingReceiptResults: {
+                title: 'No missing receipts',
+                subtitle: 'Every draft and outstanding card expense has a receipt.',
             },
             staleResults: {
                 title: 'Refresh needed',

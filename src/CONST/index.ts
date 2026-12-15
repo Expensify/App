@@ -8910,13 +8910,23 @@ const CONST = {
 
     EXPERIENCE_COOKIE,
 
+    SHARED_PRODUCT_HOST_REDIRECT: {
+        // A tab that left for the shared host, or failed to get a token for it, is not moved again within this time.
+        TAB_GUARD_DURATION_MS: 10 * 60 * 1000,
+
+        // Startup waits at most this long for the request queue and the short-lived token before staying on this host
+        TIMEOUT_MS: 10 * 1000,
+    },
+
     SESSION_STORAGE_KEYS: {
         INITIAL_URL: 'INITIAL_URL',
         RETRY_LAZY_REFRESHED: 'RETRY_LAZY_REFRESHED',
+        SHARED_PRODUCT_HOST_REDIRECT: 'SHARED_PRODUCT_HOST_REDIRECT',
         EXPERIENCE_COOKIE_REPAIR: 'EXPERIENCE_COOKIE_REPAIR',
         UPDATE_REQUIRED_RELOADED_VERSION: 'UPDATE_REQUIRED_RELOADED_VERSION',
         LAST_REFRESH_TIMESTAMP: 'LAST_REFRESH_TIMESTAMP',
         CLASSIC_SIGN_IN_OPENED_AT: 'CLASSIC_SIGN_IN_OPENED_AT',
+        CLASSIC_SIGN_IN_DESTINATION: 'CLASSIC_SIGN_IN_DESTINATION',
         HOME_TODO_REVIEW: 'HOME_TODO_REVIEW',
         HOME_REVIEW_FLAGGED_TRANSACTION_IDS: 'HOME_REVIEW_FLAGGED_TRANSACTION_IDS',
         LAST_VISITED_PATH: {
@@ -10183,6 +10193,7 @@ const CONST = {
             UNAPPROVED_CASH: 'unapprovedCash',
             UNAPPROVED_CARD: 'unapprovedCard',
             RECONCILIATION: 'reconciliation',
+            MISSING_RECEIPT: 'missingReceipt',
             TOP_SPENDERS: 'topSpenders',
             TOP_CATEGORIES: 'topCategories',
             TOP_TAGS: 'topTags',
@@ -11540,6 +11551,8 @@ const CONST = {
         BIGGEST_CHANGES_LIMIT: 5,
         /** Changes from an average this large or larger are too big to read as a percentage, matching the AI insight cards */
         MAX_SHOWN_CHANGE_PERCENT: 1000,
+        /** Minimum share of the headline total that future-dated spend needs for the future expenses note to show */
+        FUTURE_EXPENSES_NOTE_MIN_SHARE: 0.05,
     },
 
     SECTION_LIST_ITEM_TYPE: {
