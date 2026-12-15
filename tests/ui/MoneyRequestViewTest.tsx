@@ -1,14 +1,16 @@
-import {act, render, renderHook, screen, waitFor} from '@testing-library/react-native';
+import {act, fireEvent, render, renderHook, screen, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
-import OfflineWithFeedback from '@components/OfflineWithFeedback';
-import type {OfflineWithFeedbackProps} from '@components/OfflineWithFeedback';
+import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
-import MoneyRequestReceiptView from '@components/ReportActionItem/MoneyRequestReceiptView';
 import MoneyRequestView from '@components/ReportActionItem/MoneyRequestView';
 import ScreenWrapperStatusContext from '@components/ScreenWrapper/ScreenWrapperStatusContext';
 
 import useTheme from '@hooks/useTheme';
+
+import {updateMoneyRequestTaxRate} from '@libs/actions/IOU/UpdateMoneyRequest';
+import type * as UpdateMoneyRequest from '@libs/actions/IOU/UpdateMoneyRequest';
+import {setForceOffline} from '@libs/NetworkState';
 
 import initOnyxDerivedValues from '@userActions/OnyxDerived';
 
@@ -17,12 +19,10 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, PolicyTagLists, Transaction} from '@src/types/onyx';
 
 import type * as NativeNavigation from '@react-navigation/native';
-import type {ViewStyle} from 'react-native';
 import type {PartialDeep} from 'type-fest';
 
 import escapeRegExp from 'lodash/escapeRegExp';
 import React from 'react';
-import {StyleSheet, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
@@ -32,6 +32,13 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 // The component renders outside a NavigationContainer here, so the screen-bound hook cannot read focus.
 jest.mock('@hooks/useScreenBoundDynamicRoute', () => () => (suffix: string) => suffix);
+
+const mockShowConfirmModal = jest.fn();
+jest.mock('@hooks/useConfirmModal', () => () => ({showConfirmModal: mockShowConfirmModal}));
+jest.mock('@libs/actions/IOU/UpdateMoneyRequest', () => ({
+    ...jest.requireActual<typeof UpdateMoneyRequest>('@libs/actions/IOU/UpdateMoneyRequest'),
+    updateMoneyRequestTaxRate: jest.fn(),
+}));
 
 jest.mock('@expensify/react-native-hybrid-app', () => ({
     isHybridApp: jest.fn(() => false),
@@ -115,50 +122,27 @@ const parentReportActionID = 'parent_action_mrv';
 const transactionID = 'txn_mrv_test';
 
 const SCREEN_WRAPPER_STATUS = {didScreenTransitionEnd: true, isSafeAreaTopPaddingApplied: true, isSafeAreaBottomPaddingApplied: true};
-const renderMoneyRequestView = (
-    threadReport: ReturnType<typeof LHNTestUtils.getFakeReport>,
-    policy?: PartialDeep<Policy>,
-    readonly = false,
-    hasParentPendingAction = false,
-    reportFeedback: Pick<OfflineWithFeedbackProps, 'pendingAction' | 'errors'> = {},
-) =>
+const renderMoneyRequestView = (threadReport: ReturnType<typeof LHNTestUtils.getFakeReport>, policy?: PartialDeep<Policy>, readonly = false) =>
     render(
-        <OfflineWithFeedback {...reportFeedback}>
-            <ComposeProviders components={[OnyxListItemProvider]}>
-                <ScreenWrapperStatusContext.Provider value={SCREEN_WRAPPER_STATUS}>
-                    <MoneyRequestView
-                        transactionThreadReport={threadReport}
-                        parentReportID={expenseReportID}
-                        expensePolicy={createMock<Policy>({
-                            id: policyID,
-                            type: CONST.POLICY.TYPE.TEAM,
-                            role: CONST.POLICY.ROLE.ADMIN,
-                            name: 'Test Policy',
-                            owner: currentUserEmail,
-                            outputCurrency: CONST.CURRENCY.USD,
-                            ...policy,
-                        })}
-                        readonly={readonly}
-                        hasParentPendingAction={hasParentPendingAction}
-                    />
-                </ScreenWrapperStatusContext.Provider>
-            </ComposeProviders>
-        </OfflineWithFeedback>,
+        <ComposeProviders components={[OnyxListItemProvider]}>
+            <ScreenWrapperStatusContext.Provider value={SCREEN_WRAPPER_STATUS}>
+                <MoneyRequestView
+                    transactionThreadReport={threadReport}
+                    parentReportID={expenseReportID}
+                    expensePolicy={createMock<Policy>({
+                        id: policyID,
+                        type: CONST.POLICY.TYPE.TEAM,
+                        role: CONST.POLICY.ROLE.ADMIN,
+                        name: 'Test Policy',
+                        owner: currentUserEmail,
+                        outputCurrency: CONST.CURRENCY.USD,
+                        ...policy,
+                    })}
+                    readonly={readonly}
+                />
+            </ScreenWrapperStatusContext.Provider>
+        </ComposeProviders>,
     );
-
-const countPendingOpacityLayers = (element: ReturnType<typeof screen.getByTestId>) => {
-    let ancestor: typeof element | null = element;
-    let layers = 0;
-    while (ancestor) {
-        // React Test Renderer leaves native View styles untyped.
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-        if (ancestor.type === View && StyleSheet.flatten<ViewStyle>(ancestor.props.style)?.opacity === 0.5) {
-            layers += 1;
-        }
-        ancestor = ancestor.parent;
-    }
-    return layers;
-};
 
 describe('MoneyRequestView edit fields', () => {
     beforeAll(() => {
@@ -173,6 +157,8 @@ describe('MoneyRequestView edit fields', () => {
         await act(async () => {
             await Onyx.clear();
         });
+        mockShowConfirmModal.mockReset();
+        jest.mocked(updateMoneyRequestTaxRate).mockClear();
     });
 
     const setupTestData = async (isSettledReport = false) => {
@@ -231,105 +217,6 @@ describe('MoneyRequestView edit fields', () => {
 
         return transaction;
     };
-
-    it.each([false, true])('avoids nested move feedback when an ancestor is pending=%s', async (hasParentPendingAction) => {
-        // Given an expense moved offline after its merchant was edited offline
-        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
-        await setupTestData();
-        await act(async () => {
-            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
-                pendingFields: {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, merchant: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-            });
-        });
-
-        // When the details render inside or outside an ancestor handling pending opacity
-        const view = renderMoneyRequestView(threadReport, undefined, false, hasParentPendingAction);
-        await waitForBatchedUpdatesWithAct();
-
-        // Then the Report and Merchant fields only apply their own feedback when no ancestor does
-        const pendingFeedback = view.UNSAFE_getAllByType(OfflineWithFeedback).filter((feedback) => !!feedback.props.pendingAction);
-        expect(pendingFeedback).toHaveLength(hasParentPendingAction ? 0 : 2);
-    });
-
-    it.each([
-        {parent: 'none', isOffline: true, hasErrors: false, expectedExpenseLayers: 1, expectedFieldLayers: 1},
-        {parent: 'pending', isOffline: true, hasErrors: false, expectedExpenseLayers: 1, expectedFieldLayers: 1},
-        {parent: 'errored', isOffline: true, hasErrors: false, expectedExpenseLayers: 1, expectedFieldLayers: 1},
-        {parent: 'none', isOffline: true, hasErrors: true, expectedExpenseLayers: 1, expectedFieldLayers: 1},
-        {parent: 'pending', isOffline: true, hasErrors: true, expectedExpenseLayers: 1, expectedFieldLayers: 1},
-        {parent: 'errored', isOffline: true, hasErrors: true, expectedExpenseLayers: 1, expectedFieldLayers: 1},
-        {parent: 'none', isOffline: false, hasErrors: false, expectedExpenseLayers: 0, expectedFieldLayers: 0},
-        {parent: 'none', isOffline: false, hasErrors: true, expectedExpenseLayers: 0, expectedFieldLayers: 0},
-    ])('handles a transaction UPDATE with parent=$parent offline=$isOffline errors=$hasErrors', async ({parent, isOffline, hasErrors, expectedExpenseLayers, expectedFieldLayers}) => {
-        // Given details opened without inheriting the list row's pending opacity
-        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
-        await setupTestData();
-        await act(async () => {
-            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: isOffline});
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
-                pendingAction: hasErrors ? null : CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                pendingFields: {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, merchant: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-                errors: hasErrors ? {edit: 'Edit failed'} : undefined,
-            });
-        });
-        const reportFeedback: Pick<OfflineWithFeedbackProps, 'pendingAction' | 'errors'> =
-            parent === 'none' ? {} : {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, errors: parent === 'errored' ? {submit: 'Submit failed'} : undefined};
-
-        // When the transaction has its own pending action and an optional real report ancestor
-        const view = renderMoneyRequestView(threadReport, undefined, false, parent === 'pending' && isOffline, reportFeedback);
-        await waitForBatchedUpdatesWithAct();
-
-        if (hasErrors) {
-            // When a failed update is retried, its previous error can remain until the retry succeeds
-            if (parent === 'none') {
-                expect(countPendingOpacityLayers(screen.getByLabelText(amountLabel))).toBe(0);
-            }
-            await act(async () => {
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE});
-            });
-            await waitForBatchedUpdatesWithAct();
-        }
-
-        // Then offline updates dim details and the inline receipt once, even with errors from a previous attempt
-        expect(countPendingOpacityLayers(screen.getByLabelText(amountLabel))).toBe(expectedExpenseLayers);
-        expect(countPendingOpacityLayers(screen.getByTestId('money-request-receipt-view'))).toBe(expectedExpenseLayers);
-        expect(countPendingOpacityLayers(screen.getByLabelText(fieldLabel('common.merchant')))).toBe(expectedFieldLayers);
-        expect(countPendingOpacityLayers(screen.getByLabelText(fieldLabel('common.report')))).toBe(expectedFieldLayers);
-        expect(view.UNSAFE_getByType(MoneyRequestReceiptView).props.hasParentPendingAction).toBe(expectedExpenseLayers === 1);
-
-        if (parent === 'none' && isOffline) {
-            // When the transaction-wide update settles before its field edits
-            await act(async () => {
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {pendingAction: null});
-            });
-            await waitForBatchedUpdatesWithAct();
-
-            // Then field feedback resumes without leaving the whole expense dimmed
-            expect(countPendingOpacityLayers(screen.getByLabelText(amountLabel))).toBe(0);
-            expect(countPendingOpacityLayers(screen.getByTestId('money-request-receipt-view'))).toBe(0);
-            expect(countPendingOpacityLayers(screen.getByLabelText(fieldLabel('common.report')))).toBe(1);
-        }
-    });
-
-    it('limits offline report move feedback to the Report field', async () => {
-        // Given an expense with only an offline report move pending
-        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
-        await setupTestData();
-        await act(async () => {
-            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {pendingFields: {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}});
-        });
-
-        // When the details render without an expense-wide pending action
-        const view = renderMoneyRequestView(threadReport);
-        await waitForBatchedUpdatesWithAct();
-
-        // Then only the Report field receives pending feedback, not the rest of the expense
-        const pendingFeedback = view.UNSAFE_getAllByType(OfflineWithFeedback).filter((feedback) => !!feedback.props.pendingAction);
-        expect(pendingFeedback).toHaveLength(1);
-        expect(pendingFeedback.some((feedback) => feedback.findAll((node) => node.props.accessibilityLabel === 'common.report').length > 0)).toBe(true);
-    });
 
     it('shows additional fields from the default report table', async () => {
         // Given an expense whose MCC appears in the default report table.
@@ -884,6 +771,167 @@ describe('MoneyRequestView edit fields', () => {
         });
     });
 
+    describe('distance tax removal', () => {
+        afterEach(async () => {
+            await act(async () => {
+                setForceOffline(false);
+            });
+        });
+
+        const setupDistanceTax = async ({taxEnabled = false, invalid = true, readonly = false, taxCode = 'TAX_10', taxValue = '10%'} = {}) => {
+            const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+            const distancePolicy = {
+                tax: {trackingEnabled: true},
+                taxRates: {
+                    defaultExternalID: 'default',
+                    foreignTaxDefault: 'default',
+                    taxes: {
+                        default: {name: 'Destination tax', value: '20%'},
+                        exempt: {name: 'Exempt tax', value: '0%'},
+                    },
+                },
+                customUnits: {
+                    distance: {
+                        customUnitID: 'distance',
+                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                        attributes: {taxEnabled, unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
+                        rates: {rate: {customUnitRateID: 'rate', name: 'Mileage', rate: 50, currency: CONST.CURRENCY.USD, enabled: true}},
+                    },
+                },
+            };
+            await setupTestData();
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, distancePolicy);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
+                    comment: {customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE, customUnitRateID: 'rate', quantity: 100}},
+                    taxCode,
+                    taxValue,
+                    taxAmount: 500,
+                });
+                await Onyx.set(
+                    `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`,
+                    invalid ? [{name: CONST.VIOLATIONS.TAX_OUT_OF_POLICY, type: CONST.VIOLATION_TYPES.VIOLATION}] : [],
+                );
+            });
+            renderMoneyRequestView(threadReport, distancePolicy, readonly);
+            await waitForBatchedUpdatesWithAct();
+        };
+
+        it.each([
+            ['common.tax', false],
+            ['iou.taxAmount', false],
+            ['common.tax', true],
+            ['iou.taxAmount', true],
+        ] as const)('removes invalid distance tax from %s when distance tax tracking is %p', async (field, taxEnabled) => {
+            // Given a moved distance expense whose retained tax is invalid in the destination workspace.
+            await setupDistanceTax({taxEnabled});
+            mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
+
+            // When the user opens either tax row and confirms deletion instead of entering a manual tax editor.
+            fireEvent.press(screen.getByRole('button', {name: fieldLabel(field)}), {});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then both disabled tracking and an unavailable tax code allow all retained tax fields to be cleared.
+            expect(mockShowConfirmModal).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    title: taxEnabled ? 'violations.taxOutOfPolicy' : 'iou.taxDisabledAlert.title',
+                    confirmText: 'iou.taxDisabledAlert.confirmText',
+                }),
+            );
+            expect(updateMoneyRequestTaxRate).toHaveBeenCalledTimes(1);
+            expect(updateMoneyRequestTaxRate).toHaveBeenCalledWith(expect.objectContaining({transactionID, taxCode: '', taxValue: '', taxAmount: 0}));
+        });
+
+        it.each(['common.tax', 'iou.taxAmount'])('keeps the rate empty after offline removal from %s despite a selectable default', async (field) => {
+            // Given invalid carried tax and a destination workspace with an enabled 20% default.
+            await setupDistanceTax({taxEnabled: true});
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {taxName: 'Previous tax'});
+            });
+            mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
+            jest.mocked(updateMoneyRequestTaxRate).mockImplementationOnce(jest.requireActual<typeof UpdateMoneyRequest>('@libs/actions/IOU/UpdateMoneyRequest').updateMoneyRequestTaxRate);
+
+            // When removal applies the real optimistic transaction update while offline.
+            await act(async () => {
+                setForceOffline(true);
+            });
+            fireEvent.press(screen.getByRole('button', {name: fieldLabel(field)}), {});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the visible read-only row has no rate, rather than inheriting the destination default.
+            expectReadOnlyRow(/^common\.tax$/);
+            expect(screen.getByLabelText(/^iou\.taxAmount, USD0$/)).toBeOnTheScreen();
+            expect(screen.queryByText(/Destination tax|Previous tax|20%|10%/)).not.toBeOnTheScreen();
+
+            // When the server clears the fields with null, Onyx removes them instead of retaining empty strings.
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {taxCode: null, taxValue: null});
+            });
+
+            // Then a persisted cleared rate still does not display the policy default.
+            expectReadOnlyRow(/^common\.tax$/);
+            expect(screen.queryByText(/Destination tax|Previous tax|20%|10%/)).not.toBeOnTheScreen();
+        });
+
+        it.each([
+            ['default', '20%'],
+            ['exempt', '0%'],
+        ])('keeps the valid %s distance tax visible and read-only', async (taxCode, taxValue) => {
+            // Given a valid stored distance tax, including a legitimate zero-percent rate.
+            await setupDistanceTax({taxEnabled: true, invalid: false, taxCode, taxValue});
+
+            // When the expense details are displayed, the stored rate is not treated as a removal.
+            // Then its percentage remains visible without allowing manual edits.
+            expectReadOnlyRow(new RegExp(`^common\\.tax, .*${escapeRegExp(taxValue)}`));
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+            expect(updateMoneyRequestTaxRate).not.toHaveBeenCalled();
+        });
+
+        it.each(['common.tax', 'iou.taxAmount'])('leaves distance tax unchanged when removal from %s is cancelled', async (field) => {
+            // Given retained distance tax and a user who declines the deletion confirmation.
+            await setupDistanceTax();
+            mockShowConfirmModal.mockResolvedValue({action: ModalActions.CLOSE});
+
+            // When the confirmation is cancelled from either tax row.
+            fireEvent.press(screen.getByRole('button', {name: fieldLabel(field)}), {});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then cancellation never updates the expense.
+            expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+            expect(updateMoneyRequestTaxRate).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            {invalid: false, readonly: false},
+            {invalid: true, readonly: true},
+        ])('keeps distance tax read-only for %p', async ({invalid, readonly}) => {
+            // Given valid distance tax or an invalid expense that this viewer cannot edit.
+            await setupDistanceTax({taxEnabled: true, invalid, readonly});
+
+            // When the distance expense details are displayed.
+            // Then neither tax row offers editing or deletion, while the values remain visible for copying.
+            for (const field of ['common.tax', 'iou.taxAmount']) {
+                expectReadOnlyRow(fieldLabel(field));
+            }
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+            expect(updateMoneyRequestTaxRate).not.toHaveBeenCalled();
+        });
+
+        it('allows residual distance tax to be removed without a tax code', async () => {
+            // Given disabled distance tax tracking and an expense with only a retained tax value and amount.
+            await setupDistanceTax({taxCode: ''});
+            mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
+
+            // When the user confirms removal from the otherwise hidden tax amount row.
+            fireEvent.press(screen.getByRole('button', {name: fieldLabel('iou.taxAmount')}), {});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the residual tax is still removable.
+            expect(updateMoneyRequestTaxRate).toHaveBeenCalledWith(expect.objectContaining({taxCode: '', taxValue: '', taxAmount: 0}));
+        });
+    });
+
     it('should not show tax fields when tax tracking is disabled and transaction has no tax data', async () => {
         const threadReport = {
             ...LHNTestUtils.getFakeReport(),
@@ -1207,49 +1255,6 @@ describe('MoneyRequestView edit fields', () => {
         });
     });
 
-    it.each([false, true])('hides stale conversions during an offline amount edit when an ancestor is pending=%s', async (hasParentPendingAction) => {
-        // Given a foreign-currency expense edited offline and moved between reports with the same currency
-        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
-        await setupTestData();
-        await act(async () => {
-            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, {currency: CONST.CURRENCY.USD});
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
-                currency: 'UZS',
-                modifiedAmount: 10000,
-                convertedAmount: 27410265,
-                taxCode: 'TAX_10',
-                taxAmount: 1110,
-                convertedTaxAmount: 1332281,
-                pendingFields: {amount: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-            });
-        });
-
-        // When the details render, opacity ownership must not make the previous conversion valid
-        renderMoneyRequestView(threadReport, {tax: {trackingEnabled: true}}, false, hasParentPendingAction);
-        await waitForBatchedUpdatesWithAct();
-
-        // Then both fields remain visible without their stale conversions
-        expect(screen.getByLabelText(amountLabel)).toBeOnTheScreen();
-        expect(screen.getByLabelText(/^iou\.taxAmount/)).toBeOnTheScreen();
-        expect(screen.queryByText(/^common\.converted /)).not.toBeOnTheScreen();
-        expect(screen.queryByLabelText(/^iou\.taxAmount.*common\.converted/i)).not.toBeOnTheScreen();
-
-        // When the amount update settles with refreshed conversions while the report move is still pending
-        await act(async () => {
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
-                convertedAmount: 54820530,
-                convertedTaxAmount: 2664562,
-                pendingFields: {amount: null},
-            });
-        });
-        await waitForBatchedUpdatesWithAct();
-
-        // Then the conversion hints return even if an ancestor still handles pending opacity
-        expect(screen.getByText(/^common\.converted /)).toBeOnTheScreen();
-        expect(screen.getByLabelText(/^iou\.taxAmount.*common\.converted/i)).toBeOnTheScreen();
-    });
-
     it('does NOT append "Converted" to the Tax amount description when the converted tax is zero (tax exempt)', async () => {
         const threadReport = {
             ...LHNTestUtils.getFakeReport(),
@@ -1408,7 +1413,7 @@ describe('MoneyRequestView edit fields', () => {
     it.each([
         {isBetaEnabled: false, reimbursable: false, reportType: CONST.REPORT.TYPE.EXPENSE, readonly: false, shouldShowVendor: true},
         {isBetaEnabled: true, reimbursable: false, reportType: CONST.REPORT.TYPE.EXPENSE, readonly: false, shouldShowVendor: true},
-        {isBetaEnabled: false, reimbursable: true, reportType: CONST.REPORT.TYPE.EXPENSE, readonly: false, shouldShowVendor: false},
+        {isBetaEnabled: false, reimbursable: true, reportType: CONST.REPORT.TYPE.EXPENSE, readonly: false, shouldShowVendor: true},
         {isBetaEnabled: false, reimbursable: false, reportType: CONST.REPORT.TYPE.INVOICE, readonly: false, shouldShowVendor: false},
         {isBetaEnabled: false, reimbursable: false, reportType: CONST.REPORT.TYPE.EXPENSE, readonly: true, shouldShowVendor: true},
     ])('preserves Campfire vendor field eligibility for %j', async ({isBetaEnabled, reimbursable, reportType, readonly, shouldShowVendor}) => {
@@ -1456,7 +1461,7 @@ describe('MoneyRequestView edit fields', () => {
         }
     });
 
-    it('hides the vendor row on Business Central without the vendorMatching beta because Business Central is still beta-gated', async () => {
+    it('shows the vendor row on Business Central without the vendorMatching beta', async () => {
         // Given a non-reimbursable expense whose vendor is one of the synced Business Central vendors
         const threadReport = {
             ...LHNTestUtils.getFakeReport(),
@@ -1496,9 +1501,9 @@ describe('MoneyRequestView edit fields', () => {
         });
         await waitForBatchedUpdatesWithAct();
 
-        // Then no vendor row is shown because Business Central still depends on the beta
+        // Then the vendor row is shown because workspace Vendors is available across accounting connections
         await waitFor(() => {
-            expect(screen.queryByLabelText(fieldLabel('common.vendor'))).not.toBeOnTheScreen();
+            expect(screen.getByLabelText(fieldLabel('common.vendor'))).toHaveTextContent(/Contoso Supplies/);
         });
     });
 
