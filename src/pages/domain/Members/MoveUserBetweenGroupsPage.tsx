@@ -4,7 +4,6 @@ import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
-import type {ListItem} from '@components/SelectionList/ListItem/types';
 import Text from '@components/Text';
 
 import useLocalize from '@hooks/useLocalize';
@@ -29,11 +28,10 @@ import {domainNameSelector, groupsSelector, selectSecurityGroupForAccount} from 
 import {loginSelector} from '@selectors/PersonalDetails';
 import React, {useState} from 'react';
 
-import useDomainGroupMoveValidation from './useDomainGroupMoveValidation';
+import type {SecurityGroupItem} from './useDomainGroupOptions';
 
-type SecurityGroupItem = ListItem & {
-    value: string;
-};
+import useDomainGroupMoveValidation from './useDomainGroupMoveValidation';
+import useDomainGroupOptions from './useDomainGroupOptions';
 
 type MoveUserBetweenGroupsPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.DOMAIN.MEMBER_MOVE_TO_GROUP>;
 
@@ -51,12 +49,7 @@ function MoveUserBetweenGroupsPage({route}: MoveUserBetweenGroupsPageProps) {
 
     const currentGroupId = userSecurityGroup?.key.replace(CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX, '');
 
-    const data: SecurityGroupItem[] = (securityGroups ?? []).map(({id, details}) => ({
-        text: details.name ?? '',
-        keyForList: id,
-        value: id,
-        isSelected: id === (selectedGroupId ?? currentGroupId),
-    }));
+    const {data, textInputOptions} = useDomainGroupOptions(securityGroups, selectedGroupId ?? currentGroupId);
 
     const handleSelectRow = (item: SecurityGroupItem) => {
         setSelectedGroupId(item.value);
@@ -104,6 +97,8 @@ function MoveUserBetweenGroupsPage({route}: MoveUserBetweenGroupsPageProps) {
                     onSelectRow={handleSelectRow}
                     ListItem={SingleSelectListItem}
                     initiallyFocusedItemKey={currentGroupId}
+                    shouldUpdateFocusedIndex
+                    textInputOptions={textInputOptions}
                 />
                 <FixedFooter>
                     <Button

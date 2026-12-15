@@ -4,7 +4,6 @@ import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
-import type {ListItem} from '@components/SelectionList/ListItem/types';
 import Text from '@components/Text';
 
 import useLocalize from '@hooks/useLocalize';
@@ -29,11 +28,10 @@ import type SCREENS from '@src/SCREENS';
 import {domainNameSelector, groupsSelector} from '@selectors/Domain';
 import React, {useEffect, useState} from 'react';
 
-import useDomainGroupMoveValidation from './useDomainGroupMoveValidation';
+import type {SecurityGroupItem} from './useDomainGroupOptions';
 
-type SecurityGroupItem = ListItem & {
-    value: string;
-};
+import useDomainGroupMoveValidation from './useDomainGroupMoveValidation';
+import useDomainGroupOptions from './useDomainGroupOptions';
 
 type MoveUsersBetweenGroupsPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.DOMAIN.MEMBERS_MOVE_TO_GROUP>;
 
@@ -61,12 +59,7 @@ function MoveUsersBetweenGroupsPage({route}: MoveUsersBetweenGroupsPageProps) {
         Navigation.navigate(ROUTES.DOMAIN_MEMBERS.getRoute(domainAccountID));
     }, [memberCount, domainAccountID]);
 
-    const data: SecurityGroupItem[] = (securityGroups ?? []).map(({id, details}) => ({
-        text: details.name ?? '',
-        keyForList: id,
-        value: id,
-        isSelected: id === selectedGroupId,
-    }));
+    const {data, textInputOptions} = useDomainGroupOptions(securityGroups, selectedGroupId);
 
     const handleSelectRow = (item: SecurityGroupItem) => {
         setSelectedGroupId(item.value);
@@ -119,6 +112,8 @@ function MoveUsersBetweenGroupsPage({route}: MoveUsersBetweenGroupsPageProps) {
                     onSelectRow={handleSelectRow}
                     ListItem={SingleSelectListItem}
                     initiallyFocusedItemKey={selectedGroupId}
+                    shouldUpdateFocusedIndex
+                    textInputOptions={textInputOptions}
                 />
                 <FixedFooter>
                     <Button
