@@ -577,7 +577,7 @@ function getSuggestedSearches(
                     violationName: [...OUT_OF_POLICY_VIOLATIONS],
                     has: [CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION],
                     status: [CONST.SEARCH.STATUS.EXPENSE.APPROVED, CONST.SEARCH.STATUS.EXPENSE.PAID],
-                    approvedOn: CONST.SEARCH.DATE_PRESETS.LAST_30_DAYS,
+                    anyApprovalOn: CONST.SEARCH.DATE_PRESETS.LAST_30_DAYS,
                     columns: [
                         CONST.SEARCH.TABLE_COLUMNS.RECEIPT,
                         CONST.SEARCH.TABLE_COLUMNS.DATE,
