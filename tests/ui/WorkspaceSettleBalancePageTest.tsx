@@ -151,6 +151,8 @@ describe('WorkspaceSettleBalancePage', () => {
     afterEach(async () => {
         jest.clearAllMocks();
         await act(async () => {
+            // Clearing Onyx does not bring the connection back for the next test
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: false});
             await Onyx.clear();
             await waitForBatchedUpdatesWithAct();
         });
@@ -194,6 +196,27 @@ describe('WorkspaceSettleBalancePage', () => {
         TestHelper.expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.QUEUE_EXPENSIFY_CARD_FOR_BILLING, 0, {feedCountry: programKey, domainAccountID: WORKSPACE_ACCOUNT_ID});
         TestHelper.expectAPICommandToHaveBeenCalled(SIDE_EFFECT_REQUEST_COMMANDS.CALCULATE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT, 0);
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
+        expect(Navigation.dismissModal).toHaveBeenCalled();
+    });
+
+    it('still queues the full balance offline, since nothing about it depends on the backend', async () => {
+        // Given an admin who is offline on a workspace on monthly settlement
+        await act(async () => {
+            await Onyx.merge(cardSettingsKey, monthlyCardSettings);
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // When Settle balance is pressed with the current balance picked
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+        const settleButton = screen.getByRole('button', {name: 'Settle balance'});
+        expect(settleButton).toBeEnabled();
+        fireEvent.press(settleButton);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the full settlement is queued optimistically, like any other write made offline
+        await expect(getOnyxValue(manualBillingKey)).resolves.toBe('true');
         expect(Navigation.dismissModal).toHaveBeenCalled();
     });
 
@@ -255,6 +278,11 @@ describe('WorkspaceSettleBalancePage', () => {
         TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.QUEUE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT, 0);
         expect(Navigation.dismissModal).not.toHaveBeenCalled();
 
+        // Then the prompt explains the rounding of what was entered and states the amount that will be settled
+        renderConfirmPrompt();
+        expect(screen.getByText('Your entered amount of $3.50 was rounded up to match a whole number of settled transactions.')).toBeTruthy();
+        expect(screen.getByText('Your partial settlement amount will be $4.00.')).toBeTruthy();
+
         // When the settlement is confirmed
         await act(async () => {
             resolveShowConfirmModal({action: MockModalActions.CONFIRM});
@@ -270,11 +298,6 @@ describe('WorkspaceSettleBalancePage', () => {
         });
         await expect(getOnyxValue(manualBillingKey)).resolves.toEqual({type: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL, amount: 400});
         expect(Navigation.dismissModal).toHaveBeenCalled();
-
-        // Then the prompt explains the rounding of what was entered and states the amount that will be settled
-        renderConfirmPrompt();
-        expect(screen.getByText('Your entered amount of $3.50 was rounded up to match a whole number of settled transactions.')).toBeTruthy();
-        expect(screen.getByText('Your partial settlement amount will be $4.00.')).toBeTruthy();
     });
 
     it('does not mention rounding when the entered amount already matches whole transactions', async () => {
@@ -448,28 +471,6 @@ describe('WorkspaceSettleBalancePage', () => {
         const form = await getOnyxValue(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM);
         expect(form?.isLoading).toBe(false);
         expect(screen.getByRole('button', {name: 'Settle balance'})).toBeEnabled();
-    });
-
-    // The offline tests come last, since forcing the connection off outlives Onyx.clear and turning it back on starts a reachability check that uses the mocked fetch
-    it('still queues the full balance offline, since nothing about it depends on the backend', async () => {
-        // Given an admin who is offline on a workspace on monthly settlement
-        await act(async () => {
-            await Onyx.merge(cardSettingsKey, monthlyCardSettings);
-            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
-            await waitForBatchedUpdatesWithAct();
-        });
-
-        // When Settle balance is pressed with the current balance picked
-        renderPage();
-        await waitForBatchedUpdatesWithAct();
-        const settleButton = screen.getByRole('button', {name: 'Settle balance'});
-        expect(settleButton).toBeEnabled();
-        fireEvent.press(settleButton);
-        await waitForBatchedUpdatesWithAct();
-
-        // Then the full settlement is queued optimistically, like any other write made offline
-        await expect(getOnyxValue(manualBillingKey)).resolves.toBe('true');
-        expect(Navigation.dismissModal).toHaveBeenCalled();
     });
 
     it('does not let a partial settlement be previewed offline, since the rounded amount comes from the backend', async () => {

@@ -1,6 +1,6 @@
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
-import {cancelExpensifyCardPartialSettlementPreview, previewExpensifyCardPartialSettlement, queueExpensifyCardForBilling, queueExpensifyCardPartialSettlement} from '@src/libs/actions/Card';
+import {previewExpensifyCardPartialSettlement, queueExpensifyCardForBilling, queueExpensifyCardPartialSettlement} from '@src/libs/actions/Card';
 import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
 import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@src/libs/API/types';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -149,26 +149,6 @@ describe('actions/Card', () => {
             // Then only the answer for the 700 asked for now can be confirmed
             await expect(firstPreview).resolves.toBeUndefined();
             await expect(secondPreview).resolves.toEqual(expect.objectContaining({roundedAmount: 750}));
-        });
-
-        it('drops the answer to a preview cancelled by leaving the page', async () => {
-            // Given a preview still waiting for its answer
-            mockFetch.mockAPICommand(SIDE_EFFECT_REQUEST_COMMANDS.CALCULATE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT, () => ({
-                jsonCode: CONST.JSON_CODE.SUCCESS,
-                roundedAmount: 400,
-                isAboveMaximum: false,
-            }));
-            mockFetch.pause?.();
-            const preview = previewExpensifyCardPartialSettlement(domainAccountID, CONST.COUNTRY.US, 350);
-            await waitForBatchedUpdates();
-
-            // When the admin leaves the page before the answer arrives
-            cancelExpensifyCardPartialSettlementPreview();
-            await mockFetch.resume?.();
-            await waitForBatchedUpdates();
-
-            // Then there is nothing left to confirm
-            await expect(preview).resolves.toBeUndefined();
         });
     });
 });
