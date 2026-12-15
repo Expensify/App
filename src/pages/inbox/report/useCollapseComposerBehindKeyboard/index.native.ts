@@ -8,7 +8,6 @@ import {isComposerTag, isSyncedComposerTag, syncComposerTags} from '@pages/inbox
 
 import type {LayoutChangeEvent} from 'react-native';
 
-import {useIsFocused} from '@react-navigation/native';
 import {useEffect, useRef, useState} from 'react';
 import {PixelRatio} from 'react-native';
 import {KeyboardEvents, useKeyboardHandler} from 'react-native-keyboard-controller';
@@ -28,17 +27,9 @@ const useCollapseComposerBehindKeyboard: UseCollapseComposerBehindKeyboard = () 
     const isKeyboardMovingBetweenInputs = useSharedValue(false);
     const [isCollapsed, setIsCollapsed] = useState(false);
 
-    // Coming back to a report gives the focus manager that report's composer without rendering this footer. Reading the
-    // screen's focus renders it, so the effect below picks that composer up.
-    useIsFocused();
-
-    // The composer can mount or change on any render, and the keyboard handler has to know it before the keyboard opens
-    useEffect(() => {
-        syncComposerTags();
-    });
-
-    // The tags above can still be stale, like when the composer mounted after the footer last rendered. The keyboard event
-    // reaches JS a frame or two after the handler below decided, so it corrects a wrong decision before it shows much.
+    // The handler below decides with the tags the composers shared when they were set, which reach the UI thread a little
+    // later, so they can be missing when an input takes focus as it mounts. The keyboard event reaches JS a frame or two
+    // after the handler decided, so it corrects a wrong decision before it shows much.
     useEffect(() => {
         const subscription = KeyboardEvents.addListener('keyboardWillShow', (event) => {
             syncComposerTags();

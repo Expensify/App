@@ -1,0 +1,167 @@
+import {renderHook} from '@testing-library/react-native';
+
+import useRevealFocusedInputInList from '@pages/inbox/report/ReportActionsList/useRevealFocusedInputInList/index.android';
+
+import CONST from '@src/CONST';
+
+import type {HostInstance} from 'react-native';
+
+import {TextInput} from 'react-native';
+
+import createMock from '../../utils/createMock';
+
+type Rect = {top: number; height: number};
+
+/** The list's visible area once the keyboard is up, from 100 to 500 on screen */
+const VISIBLE_AREA = createMock<DOMRect>({top: 100, height: 400});
+const SCROLL_OFFSET = 200;
+
+const mockKeyboardListeners: Record<string, Array<() => void>> = {};
+
+jest.mock('react-native-keyboard-controller', () => ({
+    KeyboardEvents: {
+        addListener: jest.fn((event: string, handler: () => void) => {
+            (mockKeyboardListeners[event] ??= []).push(handler);
+            return {remove: jest.fn()};
+        }),
+    },
+}));
+
+const mockScrollTo = jest.fn();
+const mockContains = jest.fn<boolean, [unknown]>();
+const mockScroller = {
+    contains: mockContains,
+    getBoundingClientRect: () => VISIBLE_AREA,
+    scrollTo: mockScrollTo,
+};
+let mockScrollOffset = SCROLL_OFFSET;
+
+jest.mock('@pages/inbox/ActionListContext', () => ({
+    useActionListContext: () => ({
+        getListRef: () => ({
+            current: {
+                getNativeScrollRef: () => mockScroller,
+                getAbsoluteLastScrollOffset: () => mockScrollOffset,
+            },
+        }),
+    }),
+}));
+
+/** Focuses a fake input at the given place on screen. Its parent is the scroller unless a view around it is given. */
+function focusInput(inputRect: Rect, parentRect?: Rect) {
+    const parentElement = parentRect ? {getBoundingClientRect: () => createMock<DOMRect>(parentRect), parentElement: mockScroller} : mockScroller;
+    const input = createMock<HostInstance>({getBoundingClientRect: () => createMock<DOMRect>(inputRect), parentElement});
+    jest.spyOn(TextInput.State, 'currentlyFocusedInput').mockReturnValue(input);
+}
+
+function emitKeyboardDidShow() {
+    for (const handler of mockKeyboardListeners.keyboardDidShow ?? []) {
+        handler();
+    }
+}
+
+function openKeyboardAndWaitForReveal() {
+    emitKeyboardDidShow();
+    jest.advanceTimersByTime(CONST.ANIMATION_IN_TIMING);
+}
+
+describe('useRevealFocusedInputInList (Android)', () => {
+    beforeEach(() => {
+        jest.useFakeTimers();
+        for (const key of Object.keys(mockKeyboardListeners)) {
+            delete mockKeyboardListeners[key];
+        }
+        mockScrollTo.mockClear();
+        mockContains.mockReset().mockReturnValue(true);
+        mockScrollOffset = SCROLL_OFFSET;
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+        jest.restoreAllMocks();
+    });
+
+    it('leaves the list alone when the focused input is outside of it', () => {
+        // Given the keyboard opening for the composer, which sits below the list rather than inside it
+        mockContains.mockReturnValue(false);
+        focusInput({top: 520, height: 40});
+        renderHook(() => useRevealFocusedInputInList());
+
+        // When the keyboard has opened
+        openKeyboardAndWaitForReveal();
+
+        // Then the list doesn't scroll, because the composer isn't its to reveal
+        expect(mockScrollTo).not.toHaveBeenCalled();
+    });
+
+    it('leaves the list alone when the focused input is already in sight', () => {
+        // Given an input in the middle of the list's visible area, with the view around it cut off at the bottom
+        focusInput({top: 300, height: 40}, {top: 280, height: 300});
+        renderHook(() => useRevealFocusedInputInList());
+
+        // When the keyboard has opened
+        openKeyboardAndWaitForReveal();
+
+        // Then the list doesn't scroll, because moving an input the user can already see would only be a jump
+        expect(mockScrollTo).not.toHaveBeenCalled();
+    });
+
+    it('scrolls the list to an input the keyboard left below the visible area', () => {
+        // Given an input that ends 60 below the visible area's bottom edge
+        focusInput({top: 520, height: 40});
+        renderHook(() => useRevealFocusedInputInList());
+
+        // When the keyboard has opened
+        openKeyboardAndWaitForReveal();
+
+        // Then the list moves its content up by those 60 plus the padding of 16, which in an inverted list is a smaller offset
+        expect(mockScrollTo).toHaveBeenCalledTimes(1);
+        expect(mockScrollTo).toHaveBeenCalledWith({y: SCROLL_OFFSET - 76, animated: true});
+    });
+
+    it('reveals the view around the input, so its label and border are in sight too', () => {
+        // Given an input below the visible area, inside a field that starts above it and ends below it
+        focusInput({top: 520, height: 40}, {top: 500, height: 80});
+        renderHook(() => useRevealFocusedInputInList());
+
+        // When the keyboard has opened
+        openKeyboardAndWaitForReveal();
+
+        // Then the list scrolls by what the whole field needs (80 below the edge plus the padding), not just the input
+        expect(mockScrollTo).toHaveBeenCalledWith({y: SCROLL_OFFSET - 96, animated: true});
+    });
+
+    it('does not scroll past the newest end of the list', () => {
+        // Given a list that is closer to its newest end than the input is to the visible area
+        mockScrollOffset = 50;
+        focusInput({top: 520, height: 40});
+        renderHook(() => useRevealFocusedInputInList());
+
+        // When the keyboard has opened
+        openKeyboardAndWaitForReveal();
+
+        // Then the list stops at its end, because a negative offset isn't a position it can hold
+        expect(mockScrollTo).toHaveBeenCalledWith({y: 0, animated: true});
+    });
+
+    it('waits again when the keyboard moves before the list was scrolled', () => {
+        // Given an input below the visible area and a keyboard that has just opened
+        focusInput({top: 520, height: 40});
+        renderHook(() => useRevealFocusedInputInList());
+        emitKeyboardDidShow();
+        jest.advanceTimersByTime(CONST.ANIMATION_IN_TIMING - 1);
+
+        // When the keyboard settles a second time before the wait is over, like when it moves to another input
+        emitKeyboardDidShow();
+        jest.advanceTimersByTime(CONST.ANIMATION_IN_TIMING - 1);
+
+        // Then the first wait is dropped, because the layout it waited for is still changing
+        expect(mockScrollTo).not.toHaveBeenCalled();
+
+        // When the second wait is over
+        jest.advanceTimersByTime(1);
+
+        // Then the list scrolls once, for where the input ended up
+        expect(mockScrollTo).toHaveBeenCalledTimes(1);
+    });
+});

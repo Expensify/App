@@ -40,6 +40,7 @@ import {isValidReportIDFromPath, shouldAutoFocusOnKeyPress} from '@libs/ReportUt
 import updateMultilineInputRange from '@libs/updateMultilineInputRange';
 import willBlurTextInputOnTapOutsideFunc from '@libs/willBlurTextInputOnTapOutside';
 
+import {syncComposerTags} from '@pages/inbox/report/composerTags';
 import {useReportActionActiveEditActions} from '@pages/inbox/report/ReportActionEditMessageContext';
 import useDebouncedSaveDraft from '@pages/inbox/report/useDebouncedSaveDraft';
 import useDebouncedSaveReportActionDraft from '@pages/inbox/report/useDebouncedSaveReportActionDraft';
@@ -394,6 +395,7 @@ function ComposerWithSuggestions({
     const setComposerRef = (el: ComposerRef) => {
         if (isFocused) {
             ReportActionComposeFocusManager.composerRef.current = el;
+            syncComposerTags();
         }
         composerRef.current = el;
         if (typeof animatedRef === 'function') {
@@ -735,6 +737,7 @@ function ComposerWithSuggestions({
         } else {
             ReportActionComposeFocusManager.sidePanelComposerRef.current = composerRef.current;
         }
+        syncComposerTags();
     };
 
     // handleSidePanelFocus only releases the claim when another composer receives focus, so a Side Panel that closes while holding it
@@ -819,6 +822,7 @@ function ComposerWithSuggestions({
             addKeyDownPressListener(focusComposerOnKeyPress);
             // The report isn't unmounted and can be focused again after going back from another report so we should update the composerRef again
             ReportActionComposeFocusManager.composerRef.current = composerRef.current;
+            syncComposerTags();
             setUpComposeFocusManager();
         });
         addKeyDownPressListener(focusComposerOnKeyPress);

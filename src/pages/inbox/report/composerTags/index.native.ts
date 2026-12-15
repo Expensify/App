@@ -19,6 +19,10 @@ import {makeMutable} from 'react-native-reanimated';
 /** The tags last shared with the UI thread, which can't reach the composers' refs */
 const syncedComposerTags = makeMutable<number[]>([]);
 
+// What the UI thread was last sent. A shared value set here only arrives there later, so reading it back could miss a
+// change, and sending the tags again when nothing changed would cost the UI thread a write on every call.
+let lastSyncedComposerTags: number[] = [];
+
 function getComposerTag(composer: ComposerRef | ComponentRef<typeof TextInput> | null): number | null {
     return findNodeHandle(composer && 'measure' in composer ? composer : null);
 }
@@ -29,9 +33,17 @@ function getComposerTags(): number[] {
     );
 }
 
-/** Shares the composers' tags with the UI thread. A composer can mount or change at any time, so this is called whenever that may have happened. */
+/**
+ * Shares the composers' tags with the UI thread. The focus manager's refs don't tell when they change, so whatever hands
+ * one a composer calls this. A ref that is only cleared keeps its tag here until the next call, which is harmless: the
+ * keyboard can't open for that composer before it is handed over again.
+ */
 function syncComposerTags() {
-    syncedComposerTags.set(getComposerTags());
+    const composerTags = getComposerTags();
+    if (composerTags.length !== lastSyncedComposerTags.length || composerTags.some((tag, index) => tag !== lastSyncedComposerTags.at(index))) {
+        lastSyncedComposerTags = composerTags;
+        syncedComposerTags.set(composerTags);
+    }
 }
 
 /** Tells whether the tag is a report composer's. It reads the composers as they are now, which only the JS thread can do. */
