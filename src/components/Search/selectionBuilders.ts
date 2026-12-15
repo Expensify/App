@@ -1181,6 +1181,12 @@ function spellOutGroupSelection(selection: SelectedTransactions, childKey: strin
         return selection;
     }
     const {groupKey} = block;
+    // A group checked while collapsed that had expenses unchecked out of it keeps its entry while it has rows still to load, since its loaded rows can't
+    // stand for those. The click takes the row out of the entry instead.
+    const groupCount = lookups.getGroupCount(groupKey);
+    if (!!lookups.getSharedGroupKeys && hasUncheckedRows(selection[groupKey]) && groupCount !== undefined && groupCount > block.loaded.length) {
+        return selection;
+    }
     const uncheckedRows = selection[groupKey]?.uncheckedRows;
     const spelledOut: SelectedTransactions = {...selection};
     delete spelledOut[groupKey];

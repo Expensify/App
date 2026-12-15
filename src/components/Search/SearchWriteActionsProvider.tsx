@@ -538,7 +538,15 @@ function useReconcileSelectionWithData({
 
                 // A group selected under its own key keeps that entry while none of its loaded rows can take the selection and some of its rows have not loaded.
                 if (reportKey && wasReportSelected && !isExpenseReportType && (isKeepingUncheckedGroupEntry || (loadedSelectableCount === 0 && hasUnloadedRows))) {
-                    newTransactionList[reportKey] = selectedTransactions[reportKey];
+                    const previousGroupEntry = selectedTransactions[reportKey];
+                    // Its figures are read again from the group, since an edit to one of its expenses changes them, while its check and the expenses
+                    // unchecked out of it stay as they were
+                    newTransactionList[reportKey] = {
+                        ...previousGroupEntry,
+                        ...mapEmptyReportToSelectedEntry(transactionGroup)[1],
+                        isSelected: previousGroupEntry?.isSelected,
+                        claimedGroupCount: getLowerCount(previousGroupEntry?.claimedGroupCount, groupByCount),
+                    };
                 }
             }
 
