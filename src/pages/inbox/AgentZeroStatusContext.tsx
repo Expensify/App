@@ -20,6 +20,8 @@ import {agentZeroProcessingAgentIDsSelector} from '@selectors/ReportNameValuePai
 import {accountIDSelector} from '@selectors/Session';
 import React, {createContext, useContext, useEffect} from 'react';
 
+import {ConciergeDraftProvider} from './ConciergeDraftContext';
+
 type AgentZeroStatusState = {
     /**
      * Agent accountIDs to render thinking bubbles for: every agent the server is actively
@@ -231,7 +233,18 @@ function AgentZeroStatusGate({
 
     return (
         <AgentZeroStatusActionsContext.Provider value={actionsValue}>
-            <AgentZeroStatusStateContext.Provider value={stateValue}>{children}</AgentZeroStatusStateContext.Provider>
+            <AgentZeroStatusStateContext.Provider value={stateValue}>
+                {reportID ? (
+                    <ConciergeDraftProvider
+                        reportID={reportID}
+                        isActive={isActive}
+                    >
+                        {children}
+                    </ConciergeDraftProvider>
+                ) : (
+                    children
+                )}
+            </AgentZeroStatusStateContext.Provider>
         </AgentZeroStatusActionsContext.Provider>
     );
 }

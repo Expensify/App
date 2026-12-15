@@ -907,7 +907,7 @@ function resumeCachedPusherDraftPace(runtime: PusherDraftPacingRuntime) {
     tickPacing(runtime);
 }
 
-function usePusherDraftPacing(reportID: string, isGroupPolicyReport: boolean) {
+function usePusherDraftPacing(reportID: string, isGroupPolicyReport: boolean, isActive: boolean) {
     // Lazy-init from the module-level cache so a remount (ReportScreen
     // unmount/remount on chat-switch) restores the in-progress draft on the
     // first paint instead of flashing the synthetic bubble away.
@@ -929,7 +929,9 @@ function usePusherDraftPacing(reportID: string, isGroupPolicyReport: boolean) {
     const finalRenderedHTMLRevealTokensRef = useRef<RevealStages>(EMPTY_REVEAL_STAGES);
     const finalRenderedHTMLRevealStartedAtRef = useRef(0);
     const finalRenderedHTMLRevealLastStageRef = useRef(0);
-    const [personalDetailsList] = useAllPersonalDetails();
+    // The processing indicator can clear before the saved reply arrives. Keep pacing until the list reconciles the draft.
+    const shouldSubscribe = isActive || !!draft;
+    const [personalDetailsList] = useAllPersonalDetails((details) => (shouldSubscribe ? details : undefined));
     const personalDetailsListRef = useRef(personalDetailsList);
     useEffect(() => {
         personalDetailsListRef.current = personalDetailsList;
@@ -1052,6 +1054,10 @@ function usePusherDraftPacing(reportID: string, isGroupPolicyReport: boolean) {
     };
 
     useEffect(() => {
+        if (!shouldSubscribe) {
+            return;
+        }
+
         const runtime = {
             personalDetailsListRef,
             completedReportActionIDsRef,
@@ -1137,7 +1143,7 @@ function usePusherDraftPacing(reportID: string, isGroupPolicyReport: boolean) {
                 subscription.unsubscribe();
             }
         };
-    }, [reportID, isGroupPolicyReport]);
+    }, [reportID, isGroupPolicyReport, shouldSubscribe]);
 
     return {clearDraft, dispatchLocalDraftEvent, draft, revealDraftFromReportAction};
 }
