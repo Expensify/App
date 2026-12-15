@@ -30,6 +30,12 @@ type MerchantRuleSuggestion = {
      */
     editedTagLevels?: Record<string, Record<string, boolean>>;
 
+    /**
+     * The workspace whose tag list the last tag edit picked from, keyed by expense. A tracked expense picks from the
+     * active workspace, which can change before the edit is answered.
+     */
+    tagPolicyIDs?: Record<string, string>;
+
     /** Expenses dismissed this session. Kept alongside the current offer, so a dismissal survives later edits. */
     dismissedTransactionIDs?: string[];
 

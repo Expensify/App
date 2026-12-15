@@ -8,7 +8,7 @@ import {WRITE_COMMANDS} from '@libs/API/types';
 import {isCategoryVisibleToMember} from '@libs/CategoryUtils';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
-import {getChangedTagLevels} from '@libs/MerchantRuleSuggestionUtils';
+import {getChangedTagLevels, getRuleTagLevels} from '@libs/MerchantRuleSuggestionUtils';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
 import {rand64} from '@libs/NumberUtils';
 import {hasDependentTags, isGroupPolicy, isTaxTrackingEnabled, isWorkflowApprover} from '@libs/PolicyUtils';
@@ -1017,6 +1017,9 @@ function updateMoneyRequestTag({
         editedTagLevels = [tagListIndex];
     } else if (transaction) {
         editedTagLevels = getChangedTagLevels(getTag(transaction), tag);
+    }
+    if (editedTagLevels) {
+        editedTagLevels = getRuleTagLevels(editedTagLevels, hasDependentTags(policy, policyTagList));
     }
     API.write(WRITE_COMMANDS.UPDATE_MONEY_REQUEST_TAG, params, onyxData);
     trackMerchantRuleSuggestion({

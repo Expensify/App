@@ -102,6 +102,17 @@ function getChangedTagLevels(previousTag: string, nextTag: string): number[] {
     return changed;
 }
 
+/**
+ * The tag levels a rule should carry for these edited ones. A dependent tag is only valid under its parents, so the
+ * levels above the deepest edited one come along.
+ */
+function getRuleTagLevels(editedTagLevels: number[], isDependentTags: boolean): number[] {
+    if (!isDependentTags || editedTagLevels.length === 0) {
+        return editedTagLevels;
+    }
+    return Array.from({length: Math.max(...editedTagLevels) + 1}, (_, level) => level);
+}
+
 /** The expense's tax rate code as the workspace holds it now, since the rate may have been renamed since. */
 function getCurrentTransactionTaxCode(transaction: OnyxEntry<Transaction>, policy: OnyxEntry<Policy>): string | undefined {
     const storedTaxCode = getTaxCode(transaction);
@@ -221,5 +232,6 @@ export {
     getMerchantRuleDraftFromTransaction,
     getOfferableMerchantRuleSuggestionFields,
     getRuleSuggestionTarget,
+    getRuleTagLevels,
     isMerchantRuleSuggestionLive,
 };

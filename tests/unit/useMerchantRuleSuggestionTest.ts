@@ -50,7 +50,13 @@ function buildPolicyWithTax(): Policy {
     };
 }
 
-async function setUpConfirmedEdits(policy: Policy, edits: Partial<Record<MerchantRuleSuggestionField, boolean>>, activePolicyID?: string, transactionOverrides: Partial<Transaction> = {}) {
+async function setUpConfirmedEdits(
+    policy: Policy,
+    edits: Partial<Record<MerchantRuleSuggestionField, boolean>>,
+    activePolicyID?: string,
+    transactionOverrides: Partial<Transaction> = {},
+    tagPolicyID = POLICY_ID,
+) {
     await Onyx.multiSet({
         [ONYXKEYS.SESSION]: {email: CURRENT_USER_EMAIL, accountID: CURRENT_USER_ACCOUNT_ID},
         [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[CURRENT_USER_ACCOUNT_ID]: {accountID: CURRENT_USER_ACCOUNT_ID, login: CURRENT_USER_EMAIL}},
@@ -58,6 +64,7 @@ async function setUpConfirmedEdits(policy: Policy, edits: Partial<Record<Merchan
             transactionID: TRANSACTION_ID,
             reportIDs: {[TRANSACTION_ID]: REPORT_ID},
             editedFields: {[TRANSACTION_ID]: edits},
+            ...(edits.tag ? {tagPolicyIDs: {[TRANSACTION_ID]: tagPolicyID}} : {}),
         },
     });
     await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
@@ -228,5 +235,30 @@ describe('useMerchantRuleSuggestion', () => {
         // Then the tag seeds the personal rule, since the rule page lists that same workspace's tags
         expect(result.current.isPersonalRule).toBe(true);
         expect(result.current.fields).toEqual([CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAG]);
+    });
+
+    it("leaves a tracked expense's tag out once the active workspace changed after the edit", async () => {
+        // Given category and tag edits on a tracked expense, the tag picked from a workspace that is no longer active
+        await setUpConfirmedEdits(buildPolicy(CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.USER), {category: true, tag: true}, OTHER_POLICY_ID, TRACKED_EXPENSE, POLICY_ID);
+
+        // When the callout is resolved on the tracked expense's thread
+        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, undefined), {wrapper: OnyxListItemProvider});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the category seeds the rule, since the rule page would list the tag under another workspace's list
+        expect(result.current.isPersonalRule).toBe(true);
+        expect(result.current.fields).toEqual([CONST.MERCHANT_RULE_SUGGESTION_FIELDS.CATEGORY]);
+    });
+
+    it('offers nothing to a member when the merchant is `.`, which a personal rule reads as any merchant', async () => {
+        // Given a member's confirmed category edit on an expense whose merchant is `.`
+        await setUpConfirmedEdits(buildPolicy(CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.USER), {category: true}, undefined, {merchant: '.'});
+
+        // When the callout is resolved on that expense
+        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, POLICY_ID), {wrapper: OnyxListItemProvider});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then no callout shows, since the rule it would make applies to every expense
+        expect(result.current.suggestion).toBeUndefined();
     });
 });

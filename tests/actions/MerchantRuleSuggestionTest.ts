@@ -156,4 +156,25 @@ describe('trackMerchantRuleSuggestion', () => {
         // Then nothing is recorded, so no rule is offered on a workspace the expense is not on
         expect(suggestion).toBeUndefined();
     });
+
+    it('records which workspace a tracked expense took its tag from', async () => {
+        // Given a tag edit on a tracked expense, made with the tag list of the active workspace
+        trackMerchantRuleSuggestion({
+            transactionID: TRANSACTION_ID,
+            field: CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAG,
+            reportID: THREAD_REPORT_ID,
+            policy: buildPolicy(CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.USER, OTHER_POLICY_ID),
+            policyCategories: undefined,
+            transaction,
+            parentReport: buildSelfDM(),
+            currentUserLogin: CURRENT_USER_EMAIL,
+        });
+        await waitForBatchedUpdates();
+
+        // When the stored offer is read back
+        const suggestion = await getRecordedSuggestion();
+
+        // Then that workspace is recorded, so switching the active workspace before the verdict leaves the tag out
+        expect(suggestion?.tagPolicyIDs?.[TRANSACTION_ID]).toBe(OTHER_POLICY_ID);
+    });
 });

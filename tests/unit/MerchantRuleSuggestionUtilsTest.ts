@@ -5,6 +5,7 @@ import {
     getMerchantRuleDraftFromTransaction,
     getOfferableMerchantRuleSuggestionFields,
     getRuleSuggestionTarget,
+    getRuleTagLevels,
     isMerchantRuleSuggestionLive,
 } from '@libs/MerchantRuleSuggestionUtils';
 
@@ -244,6 +245,30 @@ describe('canSeedPersonalRuleTax', () => {
 
         // Then it may not, since there is no rate to carry
         expect(canSeed).toBe(false);
+    });
+});
+
+describe('getRuleTagLevels', () => {
+    it('keeps only the edited levels of independent tags', () => {
+        // Given an edit to the second level of an independent multi-level tag
+        // When the levels for the rule are worked out
+        // Then the first level stays out, so the rule leaves it for the matched expense
+        expect(getRuleTagLevels([1], false)).toEqual([1]);
+    });
+
+    it('adds the parent levels of a dependent tag', () => {
+        // Given an edit to the second level of a dependent tag, which is only valid under its parent
+        // When the levels for the rule are worked out
+        // Then the parent level comes along, so the rule picker can select the child
+        expect(getRuleTagLevels([1], true)).toEqual([0, 1]);
+        expect(getRuleTagLevels([0, 2], true)).toEqual([0, 1, 2]);
+    });
+
+    it('keeps an empty list empty', () => {
+        // Given a tag edit that changed no level
+        // When the levels for the rule are worked out on a dependent tag
+        // Then nothing is added, since there is no edited level to anchor the parents to
+        expect(getRuleTagLevels([], true)).toEqual([]);
     });
 });
 
