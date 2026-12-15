@@ -4335,7 +4335,7 @@ const translations = {
     },
     preferencesPage: {
         appSection: {
-            title: 'App preferences',
+            title: 'Your app preferences',
         },
         distanceSection: {
             title: 'Distance preferences',
