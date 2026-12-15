@@ -927,13 +927,10 @@ function setWorkspaceAutoHarvesting(policy: Policy, enabled: boolean, reviewWork
 function setWorkspaceAutoReportingFrequency(
     policyID: string,
     frequency: ValueOf<typeof CONST.POLICY.AUTO_REPORTING_FREQUENCIES>,
-    currentAutoReportingFrequency: Policy['autoReportingFrequency'],
-    currentHarvesting: Policy['harvesting'],
+    policy: OnyxEntry<Policy>,
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
 ) {
-    const wasPolicyOnManualReporting =
-        PolicyUtils.getCorrectedAutoReportingFrequency({autoReportingFrequency: currentAutoReportingFrequency, harvesting: currentHarvesting} as Policy) ===
-        CONST.POLICY.AUTO_REPORTING_FREQUENCIES.MANUAL;
+    const wasPolicyOnManualReporting = PolicyUtils.getCorrectedAutoReportingFrequency(policy) === CONST.POLICY.AUTO_REPORTING_FREQUENCIES.MANUAL;
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
         {
@@ -968,8 +965,8 @@ function setWorkspaceAutoReportingFrequency(
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             value: {
-                autoReportingFrequency: currentAutoReportingFrequency ?? null,
-                harvesting: currentHarvesting ?? null,
+                autoReportingFrequency: policy?.autoReportingFrequency ?? null,
+                harvesting: policy?.harvesting ?? null,
                 pendingFields: {autoReportingFrequency: null},
                 errorFields: {autoReportingFrequency: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workflowsDelayedSubmissionPage.autoReportingFrequencyErrorMessage')},
             },
@@ -1944,7 +1941,7 @@ function addBillingCardAndRequestPolicyOwnerChange(
         cardCVV: string;
         addressName: string;
         addressZip: string;
-        currency: string;
+        currency: ValueOf<typeof CONST.PAYMENT_CARD_CURRENCY>;
     },
     source?: string,
 ) {
@@ -2003,7 +2000,7 @@ function addBillingCardAndRequestPolicyOwnerChange(
             cardCVV,
             addressName,
             addressZip,
-            currency: currency as ValueOf<typeof CONST.PAYMENT_CARD_CURRENCY>,
+            currency,
             isP2PDebitCard: false,
         };
         PaymentMethods.addPaymentCardSCA(params, source);
@@ -2016,7 +2013,7 @@ function addBillingCardAndRequestPolicyOwnerChange(
             cardCVV,
             addressName,
             addressZip,
-            currency: currency as ValueOf<typeof CONST.PAYMENT_CARD_CURRENCY>,
+            currency,
         };
 
         API.write(WRITE_COMMANDS.ADD_BILLING_CARD_AND_REQUEST_WORKSPACE_OWNER_CHANGE, params, {optimisticData, successData, failureData});
