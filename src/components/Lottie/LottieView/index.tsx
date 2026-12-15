@@ -18,7 +18,6 @@ const USE_FRAME_INTERPOLATION = false;
 // Rendering at the screen's full pixel density multiplies the canvas size (4x on a 2x display) and its raster cost.
 // 1.5 keeps the animations sharp on high density screens while drawing about half the pixels of a 2x canvas.
 const MAX_DEVICE_PIXEL_RATIO = 1.5;
-const RENDER_CONFIG = {devicePixelRatio: Math.min(window.devicePixelRatio, MAX_DEVICE_PIXEL_RATIO)};
 
 // Local assets resolve to a URL string on web (or an asset id the bundler registered), remote ones come as {uri},
 // and anything else is the animation JSON itself.
@@ -37,6 +36,9 @@ function getDotLottieSource(source: LottieViewProps['source']): {src?: string; d
 
 function LottieView({ref, source, speed, loop, webStyle, autoPlay, onAnimationLoaded, onAnimationFailure}: LottieViewProps) {
     const [dotLottie, setDotLottie] = useState<DotLottie | null>(null);
+    // The pixel ratio changes with browser zoom or when the window moves to another display, so it's read on mount
+    // rather than once per page load. <Lottie> unmounts the animation when the user leaves the page, so the next visit picks up the new ratio.
+    const [renderConfig] = useState(() => ({devicePixelRatio: Math.min(window.devicePixelRatio, MAX_DEVICE_PIXEL_RATIO)}));
 
     useEffect(() => {
         if (!dotLottie) {
@@ -81,7 +83,7 @@ function LottieView({ref, source, speed, loop, webStyle, autoPlay, onAnimationLo
             speed={speed}
             loop={loop}
             useFrameInterpolation={USE_FRAME_INTERPOLATION}
-            renderConfig={RENDER_CONFIG}
+            renderConfig={renderConfig}
         />
     );
 }
