@@ -1638,6 +1638,9 @@ type InsightsDetailsParamList = {
 
         /** Ranking chart whose excluded items the panel edits */
         graphKey: string;
+
+        /** Whether the chart counts the submitters' or the approvers' violations, absent for charts without a violation stage control */
+        stage?: string;
     };
 };
 

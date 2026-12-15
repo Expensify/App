@@ -21,6 +21,14 @@ describe('excluded violations in Search queries', () => {
         expect(fromForm).toMatchObject({excludedViolations: [TAX_RATE_CHANGED, MISSING_CATEGORY], hash: several?.hash});
     });
 
+    it.each(['ExcludedViolations', 'excluded-violations'])('reads the %s spelling of the key too', (key) => {
+        // Given a typed query that spells the key in another case or in kebab case
+        const queryJSON = buildSearchQueryJSON(`type:expense ${key}:${TAX_RATE_CHANGED}`);
+
+        // Then the excluded violation isn't dropped
+        expect(queryJSON?.excludedViolations).toEqual([TAX_RATE_CHANGED]);
+    });
+
     it('keys a separate snapshot for each set of excluded violations, whatever order they were picked in', () => {
         // Given the same search without exclusions, with one, and with two in either order
         const none = buildSearchQueryJSON('type:expense groupBy:violation');

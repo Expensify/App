@@ -1860,15 +1860,15 @@ function peg$parse(input, options) {
   function peg$parseexcludedViolations() {
     var s0, s1;
 
-    s0 = input.substr(peg$currPos, 18);
-    if (s0.toLowerCase() === peg$c22) {
+    s0 = peg$currPos;
+    s1 = input.substr(peg$currPos, 18);
+    if (s1.toLowerCase() === peg$c22) {
       peg$currPos += 18;
     } else {
-      s0 = peg$FAILED;
+      s1 = peg$FAILED;
       if (peg$silentFails === 0) { peg$fail(peg$e25); }
     }
-    if (s0 === peg$FAILED) {
-      s0 = peg$currPos;
+    if (s1 === peg$FAILED) {
       s1 = input.substr(peg$currPos, 19);
       if (s1.toLowerCase() === peg$c23) {
         peg$currPos += 19;
@@ -1876,12 +1876,12 @@ function peg$parse(input, options) {
         s1 = peg$FAILED;
         if (peg$silentFails === 0) { peg$fail(peg$e26); }
       }
-      if (s1 !== peg$FAILED) {
-        peg$savedPos = s0;
-        s1 = peg$f21();
-      }
-      s0 = s1;
     }
+    if (s1 !== peg$FAILED) {
+      peg$savedPos = s0;
+      s1 = peg$f21();
+    }
+    s0 = s1;
 
     return s0;
   }

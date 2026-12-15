@@ -15,7 +15,8 @@ import {INSIGHTS_CHART_STATE} from '@libs/resolveInsightsChartData';
 import {buildSearchQueryJSON, getFilterFromQuery} from '@libs/SearchQueryUtils';
 
 import InsightsChartWidget from '@pages/Insights/charts/InsightsChartWidget';
-import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
+import INSIGHTS_DASHBOARD_SPECS, {getChartSpec} from '@pages/Insights/dashboardSpecs';
+import type {InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
 import {getExclusionsSearchKey} from '@pages/Insights/insightsExclusions';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
 import useInsightsChartData from '@pages/Insights/useInsightsChartData';
@@ -77,6 +78,7 @@ function renderWidget({
     isAwaitingData,
     eligiblePolicyIDs,
     controls,
+    violationStage,
     children,
 }: React.PropsWithChildren<{
     dashboardID?: InsightsDashboardID;
@@ -88,6 +90,7 @@ function renderWidget({
     isAwaitingData?: boolean;
     eligiblePolicyIDs?: string[];
     controls?: React.ReactNode;
+    violationStage?: InsightsViolationStage;
 }> = {}) {
     return render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrencyListContextProvider]}>
@@ -108,6 +111,7 @@ function renderWidget({
                 onRetry={jest.fn()}
                 asOfDate={asOfDate}
                 isWorkspaceControlShown={isWorkspaceControlShown}
+                violationStage={violationStage}
             >
                 {!!controls && <InsightsChartWidget.Controls>{controls}</InsightsChartWidget.Controls>}
                 {children}
@@ -425,6 +429,46 @@ describe('Insights chart exclusions', () => {
         // Then Exclude follows View on Spend and Download CSV, and opens the panel for this chart
         expect(menuItems?.map((item) => item.text)).toEqual(['View on Spend', 'Download CSV', 'Exclude']);
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.INSIGHTS_EXCLUDE.getRoute({dashboardID: CONST.INSIGHTS.DASHBOARD.SPEND, graphKey: CONST.INSIGHTS.GRAPH.TOP_SPENDERS}));
+    });
+
+    it('opens the Exclude panel of Top violations on the stage the table shows', async () => {
+        // Given Top violations switched to the approvers' violations
+        const topViolations = getChartSpec(CONST.INSIGHTS.DASHBOARD.COMPLIANCE, CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS, CONST.INSIGHTS.VIOLATION_STAGE.APPROVED);
+        jest.mocked(useInsightsChartData).mockReturnValue({
+            data: [
+                {
+                    groupedBy: CONST.SEARCH.GROUP_BY.VIOLATION,
+                    violation: CONST.VIOLATIONS.MISSING_CATEGORY,
+                    keyForList: CONST.VIOLATIONS.MISSING_CATEGORY,
+                    count: 1,
+                    total: 5000,
+                    currency: CONST.CURRENCY.USD,
+                    transactions: [],
+                    formattedViolation: 'Missing category',
+                },
+            ],
+            state: INSIGHTS_CHART_STATE.READY,
+            comparison: undefined,
+        });
+        renderWidget({
+            dashboardID: CONST.INSIGHTS.DASHBOARD.COMPLIANCE,
+            chart: topViolations,
+            queryJSON: buildSearchQueryJSON('type:expense groupBy:violation date>=2026-01-01 date<=2026-03-31 groupCurrency:USD'),
+            violationStage: CONST.INSIGHTS.VIOLATION_STAGE.APPROVED,
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user opens Exclude
+        jest.mocked(WidgetHeaderMenu).mock.lastCall?.[0].menuItems.at(-1)?.onSelected?.();
+
+        // Then the panel gets the stage, so it lists the approvers' violation types and counts rather than the submitters'
+        expect(Navigation.navigate).toHaveBeenCalledWith(
+            ROUTES.INSIGHTS_EXCLUDE.getRoute({
+                dashboardID: CONST.INSIGHTS.DASHBOARD.COMPLIANCE,
+                graphKey: CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS,
+                violationStage: CONST.INSIGHTS.VIOLATION_STAGE.APPROVED,
+            }),
+        );
     });
 
     it('leaves Exclude off charts that show a whole', async () => {

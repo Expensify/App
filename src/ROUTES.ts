@@ -2564,8 +2564,15 @@ const ROUTES = {
 
     INSIGHTS_EXCLUDE: {
         route: 'insights/:dashboardID/exclude/:graphKey',
-        getRoute: ({dashboardID, graphKey}: {dashboardID: ValueOf<typeof CONST.INSIGHTS.DASHBOARD>; graphKey: ValueOf<typeof CONST.INSIGHTS.GRAPH>}) =>
-            `insights/${dashboardID}/exclude/${graphKey}` as const,
+        getRoute: ({
+            dashboardID,
+            graphKey,
+            violationStage,
+        }: {
+            dashboardID: ValueOf<typeof CONST.INSIGHTS.DASHBOARD>;
+            graphKey: ValueOf<typeof CONST.INSIGHTS.GRAPH>;
+            violationStage?: ValueOf<typeof CONST.INSIGHTS.VIOLATION_STAGE>;
+        }) => `insights/${dashboardID}/exclude/${graphKey}${violationStage ? `?stage=${violationStage}` : ''}` as const,
     },
 
     EXPENSE_REPORT_RHP: {
