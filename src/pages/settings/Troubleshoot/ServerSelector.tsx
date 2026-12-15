@@ -61,41 +61,40 @@ function ServerSelector({shouldAddBottomSafeAreaPadding = false, backToRoute}: S
 
     const isSavingRef = useRef(false);
 
-    const saveAndGoBack = async () => {
+    const confirmAndSwitch = async () => {
+        const [session, credentials] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.CREDENTIALS]);
+
+        // Signing out drops changes still queued offline
+        if (!!session?.authToken && !doServersShareDatabase(activeServer, selectedServer)) {
+            const result = await showConfirmModal({
+                settleOnSessionChange: true,
+                title: translate('common.areYouSure'),
+                prompt: translate('initialSettingsPage.troubleshoot.confirmServerChangeDescription'),
+                confirmText: translate('initialSettingsPage.signOut'),
+                cancelText: translate('common.cancel'),
+                shouldShowCancelButton: true,
+                buttonVariant: CONST.BUTTON_VARIANT.DANGER,
+            });
+            if (result.action !== ModalActions.CONFIRM) {
+                setPickedServer(undefined);
+                return;
+            }
+        }
+
+        setActiveServer(selectedServer, activeServer, session, credentials);
+        goBack();
+    };
+
+    const saveAndGoBack = () => {
         // Ctrl+Enter still reaches the list while the warning is open
         if (isSavingRef.current) {
             return;
         }
         isSavingRef.current = true;
 
-        try {
-            const [session, credentials] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.CREDENTIALS]);
-
-            // Signing out drops changes still queued offline
-            if (!!session?.authToken && !doServersShareDatabase(activeServer, selectedServer)) {
-                const result = await showConfirmModal({
-                    settleOnSessionChange: true,
-                    title: translate('common.areYouSure'),
-                    prompt: translate('initialSettingsPage.troubleshoot.confirmServerChangeDescription'),
-                    confirmText: translate('initialSettingsPage.signOut'),
-                    cancelText: translate('common.cancel'),
-                    shouldShowCancelButton: true,
-                    buttonVariant: CONST.BUTTON_VARIANT.DANGER,
-                });
-                if (result.action !== ModalActions.CONFIRM) {
-                    isSavingRef.current = false;
-                    setPickedServer(undefined);
-                    return;
-                }
-            }
-
-            setActiveServer(selectedServer, activeServer, session, credentials);
-            goBack();
-        } catch (error) {
+        return confirmAndSwitch().finally(() => {
             isSavingRef.current = false;
-            throw error;
-        }
-        isSavingRef.current = false;
+        });
     };
 
     const confirmButtonOptions = {
