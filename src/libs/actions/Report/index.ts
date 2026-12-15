@@ -1846,7 +1846,6 @@ function getGuidedSetupDataForOpenReport(
     // TODO: undefined will be removed once all openReport callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
     currentUserAccountID: number | undefined,
     conciergeChat: OnyxEntry<Report>,
-    // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
     isSelfTourViewed: boolean | undefined,
     hasCompletedGuidedSetupFlow: boolean | undefined,
     // TODO: This will be made required once all callers thread the value. Refactor issue: https://github.com/Expensify/App/issues/66425
@@ -2820,9 +2819,8 @@ type CreateTransactionThreadReportParams = {
     // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
     isSelfTourViewed?: boolean;
 
-    /** Whether the user has completed the guided setup flow */
-    // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
-    hasCompletedGuidedSetupFlow?: boolean;
+    /** Whether the user has completed the guided setup flow. Pass the stored NVP value; undefined means not completed */
+    hasCompletedGuidedSetupFlow: boolean | undefined;
 
     conciergeChat: OnyxEntry<Report>;
 

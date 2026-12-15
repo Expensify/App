@@ -229,6 +229,8 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
                 iouReport: report,
                 iouReportAction: iouAction,
                 personalDetails,
+                isSelfTourViewed: guidedSetupAndTourStatus?.isSelfTourViewed,
+                hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
                 fullPolicySnapshotLastModified,
             });
             return;
