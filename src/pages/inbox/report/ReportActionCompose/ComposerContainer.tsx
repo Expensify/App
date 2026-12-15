@@ -16,9 +16,8 @@ import {useComposerState} from './ComposerContext';
 function ComposerContainer({children}: PropsWithChildren) {
     const {reportID} = useComposerState();
     const styles = useThemeStyles();
-    const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+    const [pendingAction] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: (report) => getReportOfflinePendingActionAndErrors(report).reportPendingAction});
     const [isComposerFullSize = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_IS_COMPOSER_FULL_SIZE}${reportID}`);
-    const {reportPendingAction: pendingAction} = getReportOfflinePendingActionAndErrors(report);
 
     return (
         <OfflineWithFeedback
