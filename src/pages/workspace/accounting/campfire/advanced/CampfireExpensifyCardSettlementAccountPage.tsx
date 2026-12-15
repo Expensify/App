@@ -9,8 +9,8 @@ import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {hasUSExpensifyCardProgram} from '@libs/AccountingSettlementStreamUtils';
 import {clearCampfireErrorField, updateCampfireSettlementsAccount} from '@libs/actions/connections/Campfire';
-import {hasCampfireUSExpensifyCardProgram} from '@libs/CampfireUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {settingsPendingAction} from '@libs/PolicyUtils';
@@ -42,9 +42,9 @@ function CampfireExpensifyCardSettlementAccountPage({policy}: WithPolicyConnecti
     const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_CAMPFIRE_ADVANCED.getRoute(policyID) : undefined;
 
     const allCardSettings = useExpensifyCardFeeds(policyID);
-    const hasUSExpensifyCardProgram = hasCampfireUSExpensifyCardProgram(policy?.areExpensifyCardsEnabled, allCardSettings);
+    const hasUSCardProgram = hasUSExpensifyCardProgram(policy?.areExpensifyCardsEnabled, allCardSettings);
     const syncExpensifyCardSettlements = campfireConfig?.sync?.syncExpensifyCardSettlements ?? true;
-    const shouldBeBlocked = !hasUSExpensifyCardProgram || !syncExpensifyCardSettlements;
+    const shouldBeBlocked = !hasUSCardProgram || !syncExpensifyCardSettlements;
 
     const data: AccountListItem[] =
         campfireData?.accounts

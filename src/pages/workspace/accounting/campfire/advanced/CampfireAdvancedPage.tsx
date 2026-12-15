@@ -11,6 +11,7 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTravelBillingFundID from '@hooks/useTravelBillingFundID';
 
+import {hasUSExpensifyCardProgram} from '@libs/AccountingSettlementStreamUtils';
 import {
     clearCampfireErrorField,
     updateCampfireAutoSync,
@@ -18,7 +19,6 @@ import {
     updateCampfireSyncReimbursedReports,
     updateCampfireSyncTravelBillingSettlements,
 } from '@libs/actions/connections/Campfire';
-import {hasCampfireUSExpensifyCardProgram} from '@libs/CampfireUtils';
 import {getCardSettings} from '@libs/CardUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -59,10 +59,10 @@ function CampfireAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const travelBillingSettlementsBankAccount = campfireData?.accounts?.find((account) => account.id === campfireConfig?.sync?.travelInvoicingSettlementsBankAccountID);
     const travelBillingPayableAccount = campfireData?.accounts?.find((account) => account.id === campfireConfig?.export?.travelInvoicingPayableAccountID);
     const allCardSettings = useExpensifyCardFeeds(policyID);
-    const hasUSExpensifyCardProgram = hasCampfireUSExpensifyCardProgram(policy?.areExpensifyCardsEnabled, allCardSettings);
+    const hasUSCardProgram = hasUSExpensifyCardProgram(policy?.areExpensifyCardsEnabled, allCardSettings);
 
     // Admins can turn off a saved US sync even without a US program. The default switch value only applies to US programs.
-    const shouldShowUSSettlementToggle = hasUSExpensifyCardProgram || campfireConfig?.sync?.syncExpensifyCardSettlements === true;
+    const shouldShowUSSettlementToggle = hasUSCardProgram || campfireConfig?.sync?.syncExpensifyCardSettlements === true;
     const travelBillingFundID = useTravelBillingFundID(policyID);
     const [cardSettings] = useOnyx(getTravelBillingCardSettingsKey(travelBillingFundID));
     const travelSettings = getCardSettings(cardSettings, CONST.TRAVEL.PROGRAM_TRAVEL_US);
@@ -172,7 +172,7 @@ function CampfireAdvancedPage({policy}: WithPolicyConnectionsProps) {
                     />
                 </>
             )}
-            {hasUSExpensifyCardProgram && (
+            {hasUSCardProgram && (
                 <Accordion
                     isExpanded={isSyncExpensifyCardSettlementsAccordionExpanded}
                     isToggleTriggered={shouldAnimateSyncExpensifyCardSettlementsAccordionSection}

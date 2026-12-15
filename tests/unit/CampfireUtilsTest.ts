@@ -1,16 +1,7 @@
-import {
-    getCampfireSettlementStreamAccountOptions,
-    hasCampfireUSExpensifyCardProgram,
-    isCampfireSettlementStreamAccountSetting,
-    isCampfireSettlementStreamAvailable,
-    isCampfireSettlementStreamCurrency,
-} from '@libs/CampfireUtils';
+import {getCampfireSettlementStreamAccountOptions, isCampfireSettlementStreamAccountSetting, isCampfireSettlementStreamCurrency} from '@libs/CampfireUtils';
 
 import CONST from '@src/CONST';
-import type {ExpensifyCardSettings} from '@src/types/onyx';
 import type {CampfireAccount, CampfireConnectionData, CampfireConnectionsConfig} from '@src/types/onyx/Policy';
-
-import createMock from '../utils/createMock';
 
 function buildAccount(id: string, accountSubtype: CampfireAccount['accountSubtype'], currency?: string, isActive = true): CampfireAccount {
     return {id, number: id, name: id, accountType: CONST.CAMPFIRE_ACCOUNT_TYPE.ASSET, accountSubtype, currency, isActive};
@@ -102,98 +93,6 @@ describe('CampfireUtils', () => {
 
             // Then the account is offered, because the backend accepts it and hiding it would leave the admin unable to pick a valid account
             expect(optionIDs).toEqual(['mixedCaseBank']);
-        });
-    });
-
-    describe('hasCampfireUSExpensifyCardProgram', () => {
-        function buildCardSettings(settings: Partial<ExpensifyCardSettings>) {
-            return {feed: createMock<ExpensifyCardSettings>(settings)};
-        }
-
-        it('returns false when only a UK/EU or Travel program is configured', () => {
-            // Given feeds with only a UK/EU program or only a Travel program
-            const gbOnlyCardSettings = buildCardSettings({[CONST.COUNTRY.GB]: {paymentBankAccountID: 123, currency: CONST.CURRENCY.GBP}});
-            const travelOnlyCardSettings = buildCardSettings({[CONST.TRAVEL.PROGRAM_TRAVEL_US]: {paymentBankAccountID: 456}});
-
-            // When checking whether a US Expensify Card program is set up
-            // Then neither triggers the US settlement section, so UK/EU-only workspaces only see their own GBP/EUR section
-            expect(hasCampfireUSExpensifyCardProgram(true, gbOnlyCardSettings)).toBe(false);
-            expect(hasCampfireUSExpensifyCardProgram(true, travelOnlyCardSettings)).toBe(false);
-        });
-
-        it('returns true for US, CURRENT, and legacy root card programs when Expensify Cards are enabled', () => {
-            // Given feeds configured under US, CURRENT, or legacy flat root settings, including alongside a GB program
-            const usAndGbCardSettings = buildCardSettings({
-                [CONST.COUNTRY.US]: {paymentBankAccountID: 111},
-                [CONST.COUNTRY.GB]: {paymentBankAccountID: 123, currency: CONST.CURRENCY.GBP},
-            });
-            const currentCardSettings = buildCardSettings({[CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT]: {paymentBankAccountID: 222}});
-            const legacyRootCardSettings = buildCardSettings({paymentBankAccountID: 333});
-
-            // When checking US program availability while cards are enabled versus disabled
-            // Then all three US layouts return true only while Expensify Cards are enabled
-            expect(hasCampfireUSExpensifyCardProgram(true, usAndGbCardSettings)).toBe(true);
-            expect(hasCampfireUSExpensifyCardProgram(true, currentCardSettings)).toBe(true);
-            expect(hasCampfireUSExpensifyCardProgram(true, legacyRootCardSettings)).toBe(true);
-            expect(hasCampfireUSExpensifyCardProgram(false, usAndGbCardSettings)).toBe(false);
-        });
-    });
-
-    describe('isCampfireSettlementStreamAvailable', () => {
-        function buildCardSettings(settings: Partial<ExpensifyCardSettings>) {
-            return {feed: createMock<ExpensifyCardSettings>(settings)};
-        }
-
-        it('offers only the stream of the currency the UK/EU card program settles in', () => {
-            // Given a UK/EU card program that settles in GBP
-            const cardSettings = buildCardSettings({[CONST.COUNTRY.GB]: {paymentBankAccountID: 123, currency: CONST.CURRENCY.GBP}});
-
-            // When each stream is checked
-            // Then only GBP is available, because the program never produces EUR settlements
-            expect(isCampfireSettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.GBP)).toBe(true);
-            expect(isCampfireSettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.EUR)).toBe(false);
-        });
-
-        it('offers both streams when an older UK/EU feed has no currency saved', () => {
-            // Given a UK/EU card program set up before the currency was saved on the feed
-            const cardSettings = buildCardSettings({[CONST.COUNTRY.GB]: {paymentBankAccountID: 123}});
-
-            // When each stream is checked
-            // Then both are available, otherwise these workspaces could never set up settlement sync
-            expect(isCampfireSettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.GBP)).toBe(true);
-            expect(isCampfireSettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.EUR)).toBe(true);
-        });
-
-        it('ignores a settlement account that belongs to the US program', () => {
-            // Given a feed whose settlement account sits at the root, where the US program keeps it, and a UK/EU block without one
-            const cardSettings = buildCardSettings({paymentBankAccountID: 111, [CONST.COUNTRY.GB]: {currency: CONST.CURRENCY.GBP}});
-
-            // When the GBP stream is checked
-            // Then it is not available, because the UK/EU program has no settlement account and produces no settlements
-            expect(isCampfireSettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.GBP)).toBe(false);
-        });
-
-        it('offers a configured UK/EU stream even when an incomplete US program block is also present', () => {
-            // Given a feed with an incomplete US block alongside a configured UK/EU block
-            const cardSettings = buildCardSettings({
-                [CONST.COUNTRY.US]: {},
-                [CONST.COUNTRY.GB]: {paymentBankAccountID: 123, currency: CONST.CURRENCY.GBP},
-            });
-
-            // When the GBP stream is checked
-            // Then it is available, because the UK/EU block is checked independently of the US block
-            expect(isCampfireSettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.GBP)).toBe(true);
-        });
-
-        it('keeps a stream that is on available even when Expensify Cards are disabled or missing a UK/EU program', () => {
-            // Given a workspace with Expensify Cards disabled and stale UK/EU settings
-            const cardSettings = buildCardSettings({[CONST.COUNTRY.GB]: {paymentBankAccountID: 123, currency: CONST.CURRENCY.GBP}});
-
-            // When the GBP stream is checked while on versus off
-            // Then it stays available while on so the admin can turn it off, and is hidden while off
-            expect(isCampfireSettlementStreamAvailable(false, {}, {enabled: true}, CONST.CURRENCY.GBP)).toBe(true);
-            expect(isCampfireSettlementStreamAvailable(false, cardSettings, {enabled: false}, CONST.CURRENCY.GBP)).toBe(false);
-            expect(isCampfireSettlementStreamAvailable(true, {}, {enabled: false}, CONST.CURRENCY.GBP)).toBe(false);
         });
     });
 

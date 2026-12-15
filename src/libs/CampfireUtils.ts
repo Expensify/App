@@ -2,7 +2,6 @@
  * Helpers for the UK/EU Expensify Card settlement streams of the Campfire connection.
  */
 import CONST from '@src/CONST';
-import type {ExpensifyCardSettings} from '@src/types/onyx';
 import type {
     CampfireAccount,
     CampfireConnectionData,
@@ -13,10 +12,6 @@ import type {
     CampfireSettlementStreamKey,
     CampfireSettlementStreamOfflineFeedbackKey,
 } from '@src/types/onyx/Policy';
-
-import type {OnyxCollection} from 'react-native-onyx';
-
-import {hasUSExpensifyCardProgram, isUKEUExpensifyCardSettlementStreamAvailable} from './AccountingSettlementStreamUtils';
 
 function isCampfireSettlementStreamCurrency(currency: string | undefined): currency is CampfireSettlementStreamCurrency {
     return currency === CONST.CURRENCY.GBP || currency === CONST.CURRENCY.EUR;
@@ -35,25 +30,6 @@ function getCampfireSettlementStreamKey(currency: CampfireSettlementStreamCurren
  */
 function getCampfireSettlementStreamFeedbackKey(streamKey: CampfireSettlementStreamKey, settingName: keyof CampfireSettlementStream): CampfireSettlementStreamOfflineFeedbackKey {
     return `${CONST.CAMPFIRE_CONFIG.SETTLEMENT_STREAM_PREFIX}${streamKey}_${settingName}`;
-}
-
-/**
- * Returns whether the workspace has a US Expensify Card program set up for USD settlement syncing.
- */
-function hasCampfireUSExpensifyCardProgram(areExpensifyCardsEnabled: boolean | undefined, allCardSettings: OnyxCollection<ExpensifyCardSettings>): boolean {
-    return hasUSExpensifyCardProgram(areExpensifyCardsEnabled, allCardSettings);
-}
-
-/**
- * Returns whether a workspace can set up the settlement stream of a currency.
- */
-function isCampfireSettlementStreamAvailable(
-    areExpensifyCardsEnabled: boolean | undefined,
-    allCardSettings: OnyxCollection<ExpensifyCardSettings>,
-    stream: CampfireSettlementStream | undefined,
-    currency: CampfireSettlementStreamCurrency,
-): boolean {
-    return isUKEUExpensifyCardSettlementStreamAvailable(areExpensifyCardsEnabled, allCardSettings, stream?.enabled, currency);
 }
 
 /**
@@ -97,8 +73,6 @@ export {
     getCampfireSettlementStreamAccountOptions,
     getCampfireSettlementStreamFeedbackKey,
     getCampfireSettlementStreamKey,
-    hasCampfireUSExpensifyCardProgram,
     isCampfireSettlementStreamAccountSetting,
-    isCampfireSettlementStreamAvailable,
     isCampfireSettlementStreamCurrency,
 };

@@ -13,13 +13,13 @@ import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {isUKEUExpensifyCardSettlementStreamAvailable} from '@libs/AccountingSettlementStreamUtils';
 import {clearCampfireErrorField, updateCampfireSettlementStreamBankAccount, updateCampfireSettlementStreamCardAccount} from '@libs/actions/connections/Campfire';
 import {
     getCampfireSettlementStreamAccountOptions,
     getCampfireSettlementStreamFeedbackKey,
     getCampfireSettlementStreamKey,
     isCampfireSettlementStreamAccountSetting,
-    isCampfireSettlementStreamAvailable,
     isCampfireSettlementStreamCurrency,
 } from '@libs/CampfireUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
@@ -73,7 +73,7 @@ function CampfireSettlementStreamAccountPage({
 
     // A link to a stream the workspace can't set up is blocked the same way the advanced page hides its section
     const allCardSettings = useExpensifyCardFeeds(policyID);
-    const isStreamAvailable = !!streamCurrency && isCampfireSettlementStreamAvailable(policy?.areExpensifyCardsEnabled, allCardSettings, stream, streamCurrency);
+    const isStreamAvailable = !!streamCurrency && isUKEUExpensifyCardSettlementStreamAvailable(policy?.areExpensifyCardsEnabled, allCardSettings, stream?.enabled, streamCurrency);
     const feedbackKey = streamKey && accountSetting ? getCampfireSettlementStreamFeedbackKey(streamKey, accountSetting) : undefined;
 
     const accountOptions: AccountListItem[] =

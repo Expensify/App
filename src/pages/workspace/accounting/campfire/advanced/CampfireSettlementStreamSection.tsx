@@ -11,8 +11,9 @@ import useLocalize from '@hooks/useLocalize';
 import usePolicy from '@hooks/usePolicy';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {isUKEUExpensifyCardSettlementStreamAvailable} from '@libs/AccountingSettlementStreamUtils';
 import {clearCampfireErrorField, updateCampfireSettlementStreamEnabled} from '@libs/actions/connections/Campfire';
-import {getCampfireSettlementStreamAccountOptions, getCampfireSettlementStreamFeedbackKey, getCampfireSettlementStreamKey, isCampfireSettlementStreamAvailable} from '@libs/CampfireUtils';
+import {getCampfireSettlementStreamAccountOptions, getCampfireSettlementStreamFeedbackKey, getCampfireSettlementStreamKey} from '@libs/CampfireUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {areSettingsInErrorFields, settingsPendingAction} from '@libs/PolicyUtils';
@@ -41,7 +42,7 @@ function CampfireSettlementStreamSection({policyID, currency}: CampfireSettlemen
     const campfireConfig = policy?.connections?.campfire?.config;
     const streamKey = getCampfireSettlementStreamKey(currency);
     const stream = campfireConfig?.sync?.settlementStreams?.[streamKey];
-    if (!isCampfireSettlementStreamAvailable(policy?.areExpensifyCardsEnabled, allCardSettings, stream, currency)) {
+    if (!isUKEUExpensifyCardSettlementStreamAvailable(policy?.areExpensifyCardsEnabled, allCardSettings, stream?.enabled, currency)) {
         return null;
     }
 
