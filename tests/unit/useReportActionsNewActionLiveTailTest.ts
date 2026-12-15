@@ -108,10 +108,12 @@ function buildParams(overrides: Partial<HookParams> = {}): HookParams {
         sortedAllReportActionsForPagination: [],
         setTreatAsNoPaginationAnchor: jest.fn(),
         treatAsNoPaginationAnchor: false,
-        prevIsLoadingInitialReportActions: false,
-        reportLoadingState: {isLoadingInitialReportActions: true},
         ...overrides,
     };
+}
+
+function setInitialReportActionsLoading(reportID: string, isLoadingInitialReportActions: boolean) {
+    return Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {isLoadingInitialReportActions});
 }
 
 describe('useReportActionsNewActionLiveTail', () => {
@@ -190,7 +192,9 @@ describe('useReportActionsNewActionLiveTail', () => {
     });
 
     it('clears the report screen param after loading the live tail without changing the focused route', async () => {
-        const {rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: buildParams()});
+        const params = buildParams();
+        await setInitialReportActionsLoading(params.reportID, true);
+        renderHook(() => useReportActionsNewActionLiveTail(params));
 
         act(() => {
             newActionHandler?.(true, getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT}));
@@ -199,60 +203,43 @@ describe('useReportActionsNewActionLiveTail', () => {
 
         expect(mockOpenReport).toHaveBeenCalledTimes(1);
 
-        rerender(
-            buildParams({
-                prevIsLoadingInitialReportActions: true,
-                reportLoadingState: {isLoadingInitialReportActions: false},
-            }),
-        );
+        await act(() => setInitialReportActionsLoading(params.reportID, false));
 
         expect(mockNavigationSetParams).toHaveBeenCalledWith({reportActionID: ''});
         expect(mockGlobalSetParams).not.toHaveBeenCalled();
     });
 
-    it('does not throw and still advances the live-tail jump when navigation is the withNavigationFallback stub', () => {
+    it('does not throw and still advances the live-tail jump when navigation is the withNavigationFallback stub', async () => {
         // No NavigationContext in the side panel tree, so `useNavigation` resolves to the fallback stub.
         mockNavigation = {...FALLBACK_NAVIGATION_CONTEXT_VALUE};
-        const setTreatAsNoPaginationAnchor = jest.fn();
-        const {rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: buildParams({setTreatAsNoPaginationAnchor})});
+        const params = buildParams();
+        await setInitialReportActionsLoading(params.reportID, true);
+        renderHook(() => useReportActionsNewActionLiveTail(params));
 
         act(() => {
             newActionHandler?.(true, getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT}));
         });
 
-        expect(() =>
-            rerender(
-                buildParams({
-                    setTreatAsNoPaginationAnchor,
-                    prevIsLoadingInitialReportActions: true,
-                    reportLoadingState: {isLoadingInitialReportActions: false},
-                }),
-            ),
-        ).not.toThrow();
+        await act(() => setInitialReportActionsLoading(params.reportID, false));
 
-        expect(setTreatAsNoPaginationAnchor).toHaveBeenCalledWith(true);
+        expect(params.setTreatAsNoPaginationAnchor).toHaveBeenCalledWith(true);
     });
 
-    it('skips the setParams dispatch in the side panel but still advances the live-tail jump', () => {
+    it('skips the setParams dispatch in the side panel but still advances the live-tail jump', async () => {
         mockIsInSidePanel = true;
-        const setTreatAsNoPaginationAnchor = jest.fn();
-        const {rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: buildParams({setTreatAsNoPaginationAnchor})});
+        const params = buildParams();
+        await setInitialReportActionsLoading(params.reportID, true);
+        renderHook(() => useReportActionsNewActionLiveTail(params));
 
         act(() => {
             newActionHandler?.(true, getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT}));
         });
 
-        rerender(
-            buildParams({
-                setTreatAsNoPaginationAnchor,
-                prevIsLoadingInitialReportActions: true,
-                reportLoadingState: {isLoadingInitialReportActions: false},
-            }),
-        );
+        await act(() => setInitialReportActionsLoading(params.reportID, false));
 
         expect(mockGlobalSetParams).not.toHaveBeenCalled();
         expect(mockNavigationSetParams).not.toHaveBeenCalled();
-        expect(setTreatAsNoPaginationAnchor).toHaveBeenCalledWith(true);
+        expect(params.setTreatAsNoPaginationAnchor).toHaveBeenCalledWith(true);
     });
 
     it('scrolls straight to the bottom when an unread marker is set but the newest actions are already loaded', async () => {

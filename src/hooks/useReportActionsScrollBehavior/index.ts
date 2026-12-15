@@ -57,11 +57,9 @@ function useReportActionsScrollBehavior({
     const route = useRoute<PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const linkedReportActionID = route?.params?.reportActionID;
     const backTo = route?.params?.backTo;
-    const [reportLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`);
     const [isComposerFullSize = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_IS_COMPOSER_FULL_SIZE}${reportID}`);
     // The list holds the stable report, which leaves out the last action time
     const [reportLastVisibleAction] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: reportLastVisibleActionCreatedSelector});
-    const prevIsLoadingInitialReportActions = usePrevious(reportLoadingState?.isLoadingInitialReportActions);
 
     const newestAction = sortedVisibleReportActions.at(0);
     const lastVisibleActionCreated = getReportLastVisibleActionCreated(reportLastVisibleAction, transactionThreadReport);
@@ -81,7 +79,6 @@ function useReportActionsScrollBehavior({
             shouldScrollToLatest: route?.params?.[REPORT_LINK_ROUTE_PARAMS.SHOULD_SCROLL_TO_LATEST],
             linkedReportActionID,
             sortedVisibleReportActionsObjects,
-            hasOnceLoadedReportActions: reportLoadingState?.hasOnceLoadedReportActions,
         },
     );
 
@@ -153,8 +150,6 @@ function useReportActionsScrollBehavior({
         sortedAllReportActionsForPagination,
         setTreatAsNoPaginationAnchor,
         treatAsNoPaginationAnchor,
-        prevIsLoadingInitialReportActions,
-        reportLoadingState,
     });
 
     useReportActionsAutoScroll({

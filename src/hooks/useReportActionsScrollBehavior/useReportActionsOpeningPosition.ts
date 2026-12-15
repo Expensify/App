@@ -4,6 +4,7 @@
  */
 import useIsFinancialReportOrExpenseThread from '@hooks/useIsFinancialReportOrExpenseThread';
 import useIsMobileWebLandscape from '@hooks/useIsMobileWebLandscape';
+import useOnyx from '@hooks/useOnyx';
 import usePrevious from '@hooks/usePrevious';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
@@ -14,7 +15,9 @@ import {getIsOffline} from '@libs/NetworkState';
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
+import {hasOnceLoadedReportActionsSelector} from '@src/selectors/ReportMetaData';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import {useEffect, useState} from 'react';
@@ -36,8 +39,6 @@ type UseReportActionsOpeningPositionParams = Pick<
 
         /** Visible actions keyed by reportActionID */
         sortedVisibleReportActionsObjects: OnyxTypes.ReportActions;
-
-        hasOnceLoadedReportActions: boolean | undefined;
     };
 
 type UseReportActionsOpeningPositionResult = Pick<
@@ -59,11 +60,11 @@ function useReportActionsOpeningPosition({
     shouldScrollToLatest,
     linkedReportActionID,
     sortedVisibleReportActionsObjects,
-    hasOnceLoadedReportActions,
 }: UseReportActionsOpeningPositionParams): UseReportActionsOpeningPositionResult {
     const {windowHeight} = useWindowDimensions();
     const isMobileWebLandscape = useIsMobileWebLandscape();
     const shouldOpenAtOldestUnread = !useIsFinancialReportOrExpenseThread(reportID);
+    const [hasOnceLoadedReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {selector: hasOnceLoadedReportActionsSelector});
 
     // A report opened from the "X Replies" link should land on the latest message, which is the opposite of the
     // align-to-top mount that money-request and invoice reports normally get. Multi-expense reports get this from
