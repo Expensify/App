@@ -2762,6 +2762,47 @@ describe('Session', () => {
     });
 
     describe('signInWithValidateCode', () => {
+        test.each([
+            ['succeeds', CONST.JSON_CODE.SUCCESS, CONST.AUTO_AUTH_STATE.JUST_SIGNED_IN],
+            ['fails', CONST.JSON_CODE.INCORRECT_VALIDATE_CODE, CONST.AUTO_AUTH_STATE.FAILED],
+        ])('shows loading without sending the code again while a sign-in with the same code is on its way, then settles when it %s', async (_case, jsonCode, expectedAutoAuthState) => {
+            // Given a sign-in with the magic link code held on the wire, like the one the queue replays after a reload,
+            // with the xhr mock cleared so the send count below only sees this test's requests
+            jest.mocked(HttpUtils.xhr).mockClear();
+            let releaseSignIn: (value: {jsonCode: number}) => void = () => {};
+            jest.mocked(HttpUtils.xhr).mockImplementationOnce(
+                () =>
+                    new Promise((resolve) => {
+                        releaseSignIn = resolve;
+                    }),
+            );
+            SessionUtil.signInWithValidateCode(123, '112233', undefined, undefined);
+            await waitForBatchedUpdates();
+
+            // And the reloaded page's state, where the app start reset the loading flag and the page reset the sign-in state
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {isLoading: false});
+            await Onyx.merge(ONYXKEYS.SESSION, {autoAuthState: CONST.AUTO_AUTH_STATE.NOT_STARTED});
+
+            // When the magic link page sends its own sign-in with the same code
+            SessionUtil.signInWithValidateCode(123, '112233', undefined, undefined);
+            await waitForBatchedUpdates();
+
+            // Then the page shows loading while the first request is on its way
+            expect((await getOnyxValue(ONYXKEYS.SESSION))?.autoAuthState).toBe(CONST.AUTO_AUTH_STATE.SIGNING_IN);
+            expect((await getOnyxValue(ONYXKEYS.ACCOUNT))?.isLoading).toBe(true);
+
+            // When the first request answers
+            releaseSignIn({jsonCode});
+            await waitForBatchedUpdates();
+
+            // Then the code was sent once, since the queue would send a queued duplicate right after the first answer
+            expect(jest.mocked(HttpUtils.xhr).mock.calls.filter(([command]) => command === WRITE_COMMANDS.SIGN_IN_USER_WITH_LINK)).toHaveLength(1);
+
+            // And the page leaves loading through the first request's success or failure data, since the dropped duplicate has none of its own
+            expect((await getOnyxValue(ONYXKEYS.ACCOUNT))?.isLoading).toBe(false);
+            expect((await getOnyxValue(ONYXKEYS.SESSION))?.autoAuthState).toBe(expectedAutoAuthState);
+        });
+
         test('sends the entered code as the validate code when it is not a 2FA step', async () => {
             const writeSpy = jest.spyOn(API, 'write').mockResolvedValue(undefined);
 

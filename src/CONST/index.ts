@@ -722,6 +722,12 @@ const CONST = {
             CSV: 'csv',
             PDF: 'pdf',
             RECEIPTS: 'receipts',
+            ABA: 'aba',
+        },
+        FAILURE_REASON: {
+            REPORTS_ON_DIFFERENT_WORKSPACES: 'reportsOnDifferentWorkspaces',
+            MISSING_DEPOSIT_ACCOUNT: 'missingDepositAccount',
+            NOTHING_TO_PAY: 'nothingToPay',
         },
     },
     BULK_ACTION: {
@@ -744,6 +750,7 @@ const CONST = {
     SECURE_DOWNLOAD_TYPE: {
         CSV_EXPORT: 'csvexport',
         PDF_REPORT: 'pdfreport',
+        ABA_FILE: 'abaFile',
     },
 
     EXPORT_LABELS: {
@@ -2994,6 +3001,8 @@ const CONST = {
         /** How long the cursor has to rest on an advanced filter row before its content may derive the contact list */
         SEARCH_FILTER_HOVER_INTENT_DELAY: 30,
         RESIZE_DEBOUNCE_TIME: 100,
+        /** Native rotation animations can finish laying out safe-area insets and lists after the initial resize debounce */
+        ORIENTATION_SETTLE_DELAY_MS: 400,
         UNREAD_UPDATE_DEBOUNCE_TIME: 300,
         USE_DEBOUNCED_STATE_DELAY: 300,
         LIST_SCROLLING_DEBOUNCE_TIME: 200,
@@ -4730,6 +4739,62 @@ const CONST = {
         VENDOR_BILL: 'bill',
     },
 
+    /** The rules file QuickBooks Online exports. Its codes are undocumented, so a code missing here is treated as unsupported */
+    QUICKBOOKS_ONLINE_RULES_IMPORT: {
+        /** Lower-cased headers of the columns the importer reads */
+        COLUMN_HEADER: {
+            CONDITIONS: 'rule conditions',
+            OUTPUTS: 'rule outputs',
+        },
+
+        /** The `ruleType` of a condition in the `ruleConditions` list */
+        RULE_TYPE: {
+            AMOUNT_EQUALS: 2,
+            AMOUNT_GREATER_THAN: 3,
+            AMOUNT_LESS_THAN: 4,
+            CONTAINS: 6,
+            DOES_NOT_CONTAIN: 8,
+            MONEY_DIRECTION: 10,
+            IS_EXACTLY: 13,
+        },
+
+        /** The value of a `MONEY_DIRECTION` condition on a rule for withdrawals. Deposits are `1` */
+        MONEY_OUT: '-1',
+
+        /** The `actionType` of an output in the `ruleActions` list */
+        ACTION_TYPE: {
+            CATEGORY: 0,
+            MEMO: 1,
+            CLASS: 2,
+            LOCATION: 3,
+            PAYEE: 5,
+            SPLIT: 6,
+            TRANSACTION_TYPE: 7,
+            AUTO_ADD: 8,
+            MEMO_APPEND: 9,
+            EXCLUDE: 12,
+            CUSTOMER: 14,
+            PRODUCT_SERVICE: 16,
+        },
+
+        /** The value of a `TRANSACTION_TYPE` output on a rule that records a check. A rule that records an expense, the default, has no such output */
+        CHECK_TRANSACTION_TYPE: '3',
+
+        /** The QuickBooks Online dimensions an output can set, which the connection imports as tags or report fields */
+        DIMENSION: {
+            CLASS: 'class',
+            CUSTOMER: 'customer',
+            LOCATION: 'location',
+        },
+
+        /** The names the QuickBooks Online sync gives the tag list of each dimension. Older companies call customers jobs */
+        DIMENSION_TAG_LIST_NAMES: {
+            class: ['Classes'],
+            customer: ['Customers/Projects', 'Customers/Jobs'],
+            location: ['Locations'],
+        },
+    },
+
     // The vendor-name portion for card expenses that don't match an existing vendor. It is untranslated on purpose
     // so the rendered helper text names the vendor record the admin sees in QuickBooks Online or Sage Intacct.
     // Translations own the sentence punctuation because the name can appear mid-sentence.
@@ -5857,6 +5922,7 @@ const CONST = {
         ID_FAKE: '_FAKE_',
         SECONDARY_ACTIONS: {
             IMPORT_SPREADSHEET: 'importSpreadsheet',
+            IMPORT_QUICKBOOKS_ONLINE_RULES: 'importQuickbooksOnlineRules',
             APPEND_CUSTOM_TAG_LIST: 'appendCustomTagList',
             DOWNLOAD_CSV: 'downloadCSV',
             SETTINGS: 'settings',
@@ -6426,6 +6492,9 @@ const CONST = {
             NOK: 'NO',
             SEK: 'SE',
             ZAR: 'ZA',
+            CHF: 'CH',
+            DKK: 'DK',
+            PLN: 'PL',
         },
         // The country that publishes fuel-band rates, which replace its standard rate on workspaces tracking distance tax
         GOVERNMENT_RATE_FUEL_BAND_COUNTRY: 'GB',
@@ -6441,7 +6510,7 @@ const CONST = {
         // Countries without a government rate whose reason is explained on the Add rate page
         DISTANCE_RATE_COUNTRIES_WITH_NO_GOVERNMENT_RATE_NOTE: ['FR', 'IT', 'GR', 'BG', 'SK', 'CZ', 'HU', 'RO', 'SG', 'HK'] as const,
         // Countries whose government rate summary on the Add rate page has a fixed note
-        DISTANCE_RATE_COUNTRIES_WITH_GOVERNMENT_RATE_NOTE: ['AU', 'AT', 'NL', 'NO'] as const,
+        DISTANCE_RATE_COUNTRIES_WITH_GOVERNMENT_RATE_NOTE: ['AU', 'AT', 'NL', 'NO', 'DK', 'PL'] as const,
         KILOMETERS_PER_SWEDISH_MIL: 10,
         DISTANCE_RATE_KIND: {
             GOVERNMENT: 'government',
@@ -6463,6 +6532,9 @@ const CONST = {
             NO: 'km',
             SE: 'km',
             ZA: 'km',
+            CH: 'km',
+            DK: 'km',
+            PL: 'km',
         },
         FAKE_P2P_ID: '_FAKE_P2P_ID_',
         UNSET_DISTANCE_RATE_ID: '-1',
@@ -8765,6 +8837,7 @@ const CONST = {
     // We need to store this server side error in order to not show the blocking screen when the error is for invalid code
     MERGE_ACCOUNT_INVALID_CODE_ERROR: '401 Not authorized - Invalid validateCode',
     MERGE_ACCOUNT_2FA_ERROR: 'is a login for an Expensify account with Two-Factor Authentication (2FA) enabled',
+    WORK_DOMAIN_REQUIRES_2FA_ERROR: '401 work domain requires 2FA',
     MERGE_ACCOUNT_SINGLE_SIGN_ON_ERROR: 'is a login for an Expensify account with Single Sign-On (SSO/SAML) enabled',
 
     // Returned when a user tries to add a work email tied to a closed work account, so we can show a specific error message instead of the generic blocking screen subtitle
