@@ -463,11 +463,7 @@ describe('Insights chart exclusions', () => {
 
         // Then the panel gets the stage, so it lists the approvers' violation types and counts rather than the submitters'
         expect(Navigation.navigate).toHaveBeenCalledWith(
-            ROUTES.INSIGHTS_EXCLUDE.getRoute({
-                dashboardID: CONST.INSIGHTS.DASHBOARD.COMPLIANCE,
-                graphKey: CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS,
-                violationStage: CONST.INSIGHTS.VIOLATION_STAGE.APPROVED,
-            }),
+            `insights/${CONST.INSIGHTS.DASHBOARD.COMPLIANCE}/exclude/${CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS}?stage=${CONST.INSIGHTS.VIOLATION_STAGE.APPROVED}`,
         );
     });
 

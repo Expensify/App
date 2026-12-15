@@ -23,7 +23,10 @@ describe('excluded violations in Search queries', () => {
 
     it.each(['ExcludedViolations', 'excluded-violations'])('reads the %s spelling of the key too', (key) => {
         // Given a typed query that spells the key in another case or in kebab case
-        const queryJSON = buildSearchQueryJSON(`type:expense ${key}:${TAX_RATE_CHANGED}`);
+        const query = `type:expense ${key}:${TAX_RATE_CHANGED}`;
+
+        // When the query is parsed
+        const queryJSON = buildSearchQueryJSON(query);
 
         // Then the excluded violation isn't dropped
         expect(queryJSON?.excludedViolations).toEqual([TAX_RATE_CHANGED]);
