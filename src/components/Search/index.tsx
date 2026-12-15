@@ -51,10 +51,11 @@ import {flushPendingSearchWrite, hasPendingSearchWrite} from '@libs/pendingSearc
 import {isCreatedTaskReportAction} from '@libs/ReportActionsUtils';
 import {isOneTransactionReport} from '@libs/ReportUtils';
 import {searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
-import {getPinnedColumnOrder, getQueryWithPinnedColumns, NO_PINNED_COLUMNS} from '@libs/SearchPinnedColumnsUtils';
+import {getPinnedColumnOrder, getQueryWithPinnedColumns, getShownPinnedColumns, NO_PINNED_COLUMNS} from '@libs/SearchPinnedColumnsUtils';
 import {buildCannedSearchQuery, buildSearchQueryString, getFilterFromQuery, canEditShownSearchTable, getValidGroupBy} from '@libs/SearchQueryUtils';
 import {
     canEditSearchColumns,
+    canGroupsShareExpenses,
     createAndOpenSearchTransactionThread,
     doesSearchItemMatchSort,
     getWideAmountIndicators,
@@ -116,7 +117,7 @@ import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 import Animated, {useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 
-import type {ReportActionListItemType, SearchListItem, TransactionGroupListItemType, TransactionListItemType} from './SearchList/ListItem/types';
+import type {SearchListItem, TransactionListItemType} from './SearchList/ListItem/types';
 import type {CommonSearchViewProps} from './searchViewProps';
 import type {SearchColumnType, SearchParams, SearchQueryJSON, SearchSortBy, SortOrder} from './types';
 
@@ -663,7 +664,11 @@ function Search({
             return filteredData.length;
         }
 
-        return (filteredData as TransactionGroupListItemType[]).reduce((count, item) => {
+        return filteredData.reduce((count, item) => {
+            // Grouped results hold only groups; any other row is one selectable item, as in the ungrouped list
+            if (!isTransactionGroupListItemType(item)) {
+                return count + 1;
+            }
             // For empty groups, count the group itself as a selectable item
             if (item.transactions.length === 0 && item.keyForList) {
                 if (item.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
@@ -756,6 +761,7 @@ function Search({
                 if (openInternalRouteInNewTab(tripRoute, event)) {
                     return;
                 }
+                markReportRHPWidth(item.reportID, 'wide');
                 requestAnimationFrame(() => Navigation.navigate(tripRoute));
                 return;
             }
@@ -810,16 +816,13 @@ function Search({
                 return;
             }
 
-            const transactionItem = item as TransactionListItemType;
-            const reportActionItem = item as ReportActionListItemType;
-
-            let reportID = transactionItem.reportID ?? reportActionItem.reportID;
-            if (isTransactionItem && transactionItem?.reportAction?.childReportID) {
-                const isFromSelfDM = transactionItem.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
-                const isFromOneTransactionReport = isOneTransactionReport(transactionItem.report);
+            let reportID = item.reportID;
+            if (isTransactionItem && item.reportAction?.childReportID) {
+                const isFromSelfDM = item.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
+                const isFromOneTransactionReport = isOneTransactionReport(item.report);
 
                 if (isFromSelfDM || !isFromOneTransactionReport) {
-                    reportID = transactionItem?.reportAction?.childReportID;
+                    reportID = item.reportAction.childReportID;
                 }
             }
 
@@ -889,11 +892,10 @@ function Search({
 
             if (isReportActionListItemType(item)) {
                 // Keep deep-linking for persisted actions, but avoid anchoring to optimistic created-task actions that may not be resolvable offline.
-                const isOptimisticCreatedTaskAction = reportActionItem.isOptimisticAction ?? false;
-                const shouldSkipReportActionID =
-                    isCreatedTaskReportAction(reportActionItem) && (isOptimisticCreatedTaskAction || reportActionItem.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
+                const isOptimisticCreatedTaskAction = item.isOptimisticAction ?? false;
+                const shouldSkipReportActionID = isCreatedTaskReportAction(item) && (isOptimisticCreatedTaskAction || item.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
 
-                const reportActionID = shouldSkipReportActionID ? undefined : reportActionItem.reportActionID;
+                const reportActionID = shouldSkipReportActionID ? undefined : item.reportActionID;
                 const route = ROUTES.SEARCH_REPORT.getRoute({
                     reportID,
                     reportActionID,
@@ -916,13 +918,13 @@ function Search({
             }
 
             if (isTransactionItem && shouldSetOptimisticPreviewData) {
-                saveOptimisticPreviewData(transactionItem);
+                saveOptimisticPreviewData(item);
             }
 
             const route = ROUTES.SEARCH_REPORT.getRoute({
                 reportID,
                 backTo,
-                anchorTransactionID: isTransactionItem ? transactionItem.transactionID : undefined,
+                anchorTransactionID: isTransactionItem ? item.transactionID : undefined,
             });
             if (openInternalRouteInNewTab(route, event)) {
                 return;
@@ -1051,6 +1053,7 @@ function Search({
     const shouldPinColumns = shouldShowColumnMenu && canEditColumns && pinSearchColumn.canPinColumns;
     // Pinning only moves columns the table already shows, so it reorders them at once instead of fading them like a column change.
     const orderedColumns = useStableArrayReference(getPinnedColumnOrder(columnsToShow, shouldPinColumns ? pinSearchColumn.pinnedColumns : NO_PINNED_COLUMNS));
+    const leftPinnedColumns = useStableArrayReference(shouldPinColumns ? getShownPinnedColumns(columnsToShow, pinSearchColumn.pinnedColumns).left : NO_PINNED_COLUMNS.left);
 
     // If columns have changed, trigger an animation before settings columnsToShow to prevent
     // new columns appearing before the fade out animation happens
@@ -1665,10 +1668,11 @@ function Search({
         searchTablePaddingRightStyle = isTransactionListView && validGroupBy ? styles.pr9 : styles.pr8;
     }
     const searchTableHeader = !shouldShowTableHeader ? undefined : (
-        // Match the rows' trailing arrow spacing so the header columns line up with them.
-        <View style={[searchTablePaddingRightStyle, styles.flex1, styles.alignSelfStretch]}>
+        <View style={[styles.flex1, styles.alignSelfStretch]}>
             <SearchTableHeader
                 canSelectMultiple={canSelectMultiple}
+                // Match the rows' trailing arrow spacing so the header columns line up with them.
+                trailingArrowInsetStyle={searchTablePaddingRightStyle}
                 columns={orderedColumns}
                 type={type}
                 onSortPress={onSortPress}
@@ -1749,6 +1753,7 @@ function Search({
                 nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
                 policyCategories={policyCategories}
                 policyTags={policyTags}
+                leftPinnedColumns={leftPinnedColumns}
             />
         );
     } else if (isTransactionListView) {
@@ -1783,6 +1788,7 @@ function Search({
                 type={type}
                 areItemsGrouped={areItemsGrouped}
                 isExpenseReportType={isExpenseReportType}
+                doGroupsShareExpenses={canGroupsShareExpenses(validGroupBy)}
                 isSearchResultsEmpty={isSearchResultsEmpty}
             >
                 <Animated.View style={[styles.flex1, animatedStyle]}>{searchListContent}</Animated.View>
@@ -1793,7 +1799,7 @@ function Search({
 
 Search.displayName = 'Search';
 
-const WrappedSearch = Sentry.withProfiler(Search) as typeof Search;
+const WrappedSearch = Sentry.withProfiler(Search);
 WrappedSearch.displayName = 'Search';
 
 export default WrappedSearch;

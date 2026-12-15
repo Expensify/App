@@ -234,6 +234,9 @@ type ConfirmButtonOptions<TItem extends ListItem> = {
     /** Whether the button is disabled */
     isDisabled?: boolean;
 
+    /** Whether the button shows a loading spinner */
+    isLoading?: boolean;
+
     /**
      * Visual size of the footer confirm button (SelectionList Footer only).
      * Defaults to large for backwards compatibility.

@@ -1,6 +1,6 @@
 # `@react-native/jest-preset` patches
 
-### [@react-native+jest-preset+0.88.0+001+skip-window-redefine-under-jsdom.patch](@react-native+jest-preset+0.88.0+001+skip-window-redefine-under-jsdom.patch)
+### [@react-native+jest-preset+0.88.1+001+skip-window-redefine-under-jsdom.patch](@react-native+jest-preset+0.88.1+001+skip-window-redefine-under-jsdom.patch)
 
 - Reason:
 

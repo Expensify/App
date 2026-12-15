@@ -21,12 +21,14 @@ import IOURequestStepCurrencyModal from '@pages/iou/request/step/IOURequestStepC
 import CONST from '@src/CONST';
 import type * as OnyxTypes from '@src/types/onyx';
 
+import type {ComponentRef} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
+import useCenterFocusedField from './useCenterFocusedField';
 import useSavedAmountInput from './useSavedAmountInput';
 
 type AmountInputFieldProps = {
@@ -47,6 +49,9 @@ type AmountInputFieldProps = {
 
     /** Saved amount as the expense displays it, signed and in the smallest currency unit */
     amount: number;
+
+    /** Whether `amount` is a placeholder the user has yet to enter, as while the receipt is scanned or after the scan failed */
+    isAmountPlaceholder?: boolean;
 
     /** Saved currency of the expense */
     currency: string;
@@ -79,6 +84,7 @@ function AmountInputField({
     policy,
     policyCategories,
     amount,
+    isAmountPlaceholder = false,
     currency,
     label,
     iouType,
@@ -92,23 +98,29 @@ function AmountInputField({
     const {translate, preferredLocale} = useLocalize();
     const {getCurrencyDecimals} = useCurrencyListActions();
     const {updateAmount} = useUpdateTransactionAmount({transaction, updateParams, duplicates, policy, policyCategories});
-    const currencyButtonRef = useRef<View>(null);
+    const currencyButtonRef = useRef<ComponentRef<typeof View>>(null);
+    const {fieldRef, centerField} = useCenterFocusedField();
 
-    const decimals = getCurrencyDecimals(currency);
     const [isCurrencyPickerVisible, setIsCurrencyPickerVisible] = useState(false);
+    // A currency is saved along with the amount, and a placeholder has none to save it with, so a currency picked for
+    // one is held here until an amount is typed.
+    const [pickedCurrency, setPickedCurrency] = useState<string>();
+    const shownCurrency = isAmountPlaceholder ? (pickedCurrency ?? currency) : currency;
+    const decimals = getCurrencyDecimals(shownCurrency);
 
     const getAmountError = (newAmount: number) => (isValidMoneyRequestAmount(newAmount, iouType, allowNegative, isP2P) ? '' : translate('iou.error.invalidAmount'));
     const {inputValue, inputError, inputKey, startEditing, applyTypedAmount, saveTypedAmount, inputRef, blurInput} = useSavedAmountInput({
         amount,
-        currency,
+        isAmountPlaceholder,
+        currency: shownCurrency,
         decimals,
         getAmountError,
-        onSave: (newAmount) => updateAmount(newAmount, currency),
+        onSave: (newAmount) => updateAmount(newAmount, shownCurrency),
     });
 
     const updateCurrency = (newCurrency: string) => {
         setIsCurrencyPickerVisible(false);
-        if (newCurrency === currency) {
+        if (newCurrency === shownCurrency) {
             return;
         }
         // The typed amount goes along with the currency, cut to the decimals the new currency has, the way the amount
@@ -116,7 +128,12 @@ function AmountInputField({
         const newDecimals = getCurrencyDecimals(newCurrency);
         const typedAmountForCurrency = validateAmount(inputValue, newDecimals, undefined, allowNegative) ? inputValue : stripDecimalsFromAmount(inputValue);
         const typedAmount = inputError ? null : getBackendAmountFromInput(typedAmountForCurrency);
-        updateAmount(typedAmount !== null && !getAmountError(typedAmount) ? typedAmount : amount, newCurrency);
+        const hasValidTypedAmount = typedAmount !== null && !getAmountError(typedAmount);
+        if (isAmountPlaceholder && !hasValidTypedAmount) {
+            setPickedCurrency(newCurrency);
+            return;
+        }
+        updateAmount(hasValidTypedAmount ? typedAmount : amount, newCurrency);
     };
 
     return (
@@ -125,11 +142,14 @@ function AmountInputField({
                 isPickerVisible={isCurrencyPickerVisible}
                 hidePickerModal={() => setIsCurrencyPickerVisible(false)}
                 headerText={translate('common.selectCurrency')}
-                value={currency}
+                value={shownCurrency}
                 onInputChange={updateCurrency}
                 launcherRef={currencyButtonRef}
             />
-            <View style={[styles.mh4, styles.mv2]}>
+            <View
+                ref={fieldRef}
+                style={[styles.mh4, styles.mv2]}
+            >
                 <AmountFormField
                     key={inputKey}
                     value={inputValue}
@@ -141,8 +161,11 @@ function AmountInputField({
                     <AmountFormField.Input
                         ref={inputRef}
                         label={label}
-                        prefixCharacter={getLocalizedCurrencySymbol(preferredLocale, currency) ?? ''}
-                        onFocus={startEditing}
+                        prefixCharacter={getLocalizedCurrencySymbol(preferredLocale, shownCurrency) ?? ''}
+                        onFocus={() => {
+                            startEditing();
+                            centerField();
+                        }}
                         onBlur={saveTypedAmount}
                         onSubmitEditing={blurInput}
                         sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.AMOUNT_FIELD}
@@ -151,7 +174,7 @@ function AmountInputField({
                         {isCurrencyEditable && (
                             <AmountFormField.CurrencyPickerButton
                                 ref={currencyButtonRef}
-                                currency={currency}
+                                currency={shownCurrency}
                                 onPress={() => setIsCurrencyPickerVisible(true)}
                                 shouldUseBorderlessStyle
                             />

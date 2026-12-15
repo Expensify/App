@@ -978,7 +978,7 @@ describe('actions/IOU', () => {
             if (!snapshotTransaction) {
                 return;
             }
-            const monthGroup = createMock<TransactionMonthGroupListItemType>({groupedBy: CONST.SEARCH.GROUP_BY.MONTH, year: 2026, month: 9});
+            const monthGroup = createMock<TransactionMonthGroupListItemType>({groupedBy: CONST.SEARCH.GROUP_BY.MONTH, year: 2026, month: 9, transactions: []});
             expect(isTransactionMatchWithGroupItem(snapshotTransaction, monthGroup, CONST.SEARCH.GROUP_BY.MONTH)).toBe(true);
         });
 
@@ -988,6 +988,35 @@ describe('actions/IOU', () => {
             const {update, transactionKey} = getSnapshotUpdateForModifiedMerchant('Edited Merchant');
             expect(update).toBeDefined();
             expect(update?.value).toHaveProperty(['data', transactionKey, 'modifiedMerchant'], 'Edited Merchant');
+        });
+
+        it('writes the given current user details as the sender in the snapshot', () => {
+            // Given an expense search and current user details whose display name and avatar differ from the stored personal details
+            jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(buildSearchQueryJSON('type:expense'));
+            const transaction = createRandomTransaction(1);
+            const currentUserPersonalDetails = {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL, displayName: 'Rory Given', avatar: 'https://example.com/rory.png'};
+
+            // When the search update is built for an expense from Rory to another user
+            const result = getSearchOnyxUpdate({
+                transaction,
+                participant: {accountID: RORY_ACCOUNT_ID + 1, login: 'other@expensifail.com'},
+                iouReport: undefined,
+                iouAction: undefined,
+                policy: undefined,
+                transactionThreadReportID: undefined,
+                isFromOneTransactionReport: false,
+                isInvoice: false,
+                currentUserPersonalDetails,
+            });
+
+            // Then the snapshot lists Rory with the given display name, avatar and login
+            const snapshotUpdate = result?.optimisticData?.find((update) => String(update.key).startsWith(ONYXKEYS.COLLECTION.SNAPSHOT));
+            expect(snapshotUpdate?.value).toHaveProperty(['data', ONYXKEYS.PERSONAL_DETAILS_LIST, String(RORY_ACCOUNT_ID)], {
+                accountID: RORY_ACCOUNT_ID,
+                avatar: 'https://example.com/rory.png',
+                displayName: 'Rory Given',
+                login: RORY_EMAIL,
+            });
         });
 
         it('writes the money-request action under the self-DM chat when there is no iouReport', () => {

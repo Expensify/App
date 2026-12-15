@@ -67,6 +67,7 @@ const restrictedImportPaths = [
     {name: 'lodash/isEqual', message: "Please use 'deepEqual' from 'fast-equals' instead."},
     {name: 'lodash', importNames: ['isEqual'], message: "Please use 'deepEqual' from 'fast-equals' instead."},
     {name: 'react-native-onyx', importNames: ['useOnyx'], message: "Please use '@hooks/useOnyx' instead."},
+    {name: 'react-native-onyx', importNames: ['useOnyxState'], message: "Please use '@hooks/useOnyxState' instead."},
     {name: '@src/utils/findNodeHandle', message: "Do not use 'findNodeHandle' as it is no longer supported on web."},
 ];
 
@@ -172,6 +173,7 @@ export default await buildOxlintConfig({
     // react/require-render-return. Nursery rules can change in an oxlint upgrade. Without this option they run from ESLint's
     // code instead. import/export and import/named use oxlint's version either way.
     withNursery: true,
+    nativeRules: ['react-hooks/exhaustive-deps'],
     presets: ['browser', 'react', 'expensify', 'typescript', 'scripts', 'jest', 'prettier'],
     plugins: {
         hosted: './config/oxlint/plugins/hosted-rules.mjs',
@@ -238,6 +240,7 @@ export default await buildOxlintConfig({
                 'rulesdir/no-onyx-loading-status': 'error',
                 'rulesdir/no-opaque-namespace-usage': 'error',
                 'rulesdir/no-raw-typography': 'error',
+                'rulesdir/no-role-as-accessibility-label': 'error',
                 'rulesdir/no-unsafe-onyx-read': 'error',
                 'rulesdir/prefer-type-fest': 'error',
                 'rulesdir/require-a11y-disable-justification': 'error',
@@ -544,9 +547,9 @@ export default await buildOxlintConfig({
         {files: ['src/styles/**'], excludeFiles: ['src/styles/typography.ts', 'src/styles/variables.ts'], rules: {'rulesdir/no-raw-typography': ['error', {allowVariablesReferences: true}]}},
         {files: ['**/en.ts', '**/es.ts'], rules: {'rulesdir/use-periods-for-error-messages': 'error'}},
         {files: ['src/libs/ReportNameUtils.ts'], rules: {'report-name-utils/no-function-call-in-get-report-name': 'error'}},
-        // reportAttributes.ts computes report names, so the TypeScript-only bans do not apply.
+        // computeReportAttributes.ts computes report names, so the TypeScript-only bans do not apply.
         {
-            files: ['src/libs/actions/OnyxDerived/configs/reportAttributes.ts'],
+            files: ['src/libs/computeReportAttributes.ts'],
             rules: {'no-restricted-imports': ['error', {paths: restrictedImportPaths, patterns: restrictedImportPatterns}]},
         },
         {

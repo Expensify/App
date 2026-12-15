@@ -8,6 +8,7 @@ import Log from '@libs/Log';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, Transaction} from '@src/types/onyx';
+import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
@@ -29,7 +30,7 @@ type UseBulkDuplicateReportActionParams = {
     selectedReports: SelectedReports[];
     allReports: OnyxCollection<Report> | undefined;
     allTransactions: OnyxCollection<Transaction>;
-    searchData: Record<string, unknown> | undefined;
+    searchData: SearchResultDataType | undefined;
 };
 
 function useBulkDuplicateReportAction({selectedReports, allReports, allTransactions, searchData}: UseBulkDuplicateReportActionParams) {
@@ -56,17 +57,19 @@ function useBulkDuplicateReportAction({selectedReports, allReports, allTransacti
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
 
     const duplicateSelectedReports = async () => {
-        const [quickAction, policyRecentlyUsedCurrencies, onboarding, recentWaypoints, allPolicyCategories, allPolicyTags, introSelected, conciergeChat, rules] = await Onyx.multiGet([
-            ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
-            ONYXKEYS.RECENTLY_USED_CURRENCIES,
-            ONYXKEYS.NVP_ONBOARDING,
-            ONYXKEYS.NVP_RECENT_WAYPOINTS,
-            ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
-            ONYXKEYS.COLLECTION.POLICY_TAGS,
-            ONYXKEYS.NVP_INTRO_SELECTED,
-            `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
-            ONYXKEYS.COLLECTION.RULE,
-        ]);
+        const [quickAction, policyRecentlyUsedCurrencies, onboarding, recentWaypoints, allPolicyCategories, allPolicyTags, introSelected, conciergeChat, rules, optimisticTransactionDraft] =
+            await Onyx.multiGet([
+                ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
+                ONYXKEYS.RECENTLY_USED_CURRENCIES,
+                ONYXKEYS.NVP_ONBOARDING,
+                ONYXKEYS.NVP_RECENT_WAYPOINTS,
+                ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
+                ONYXKEYS.COLLECTION.POLICY_TAGS,
+                ONYXKEYS.NVP_INTRO_SELECTED,
+                `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
+                ONYXKEYS.COLLECTION.RULE,
+                `${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`,
+            ]);
 
         bulkDuplicateReports({
             isVendorMatchingBetaEnabled,
@@ -91,12 +94,14 @@ function useBulkDuplicateReportAction({selectedReports, allReports, allTransacti
             recentWaypoints,
             currentUserLogin: currentUserPersonalDetails.login ?? '',
             currentUserAccountID: currentUserPersonalDetails?.accountID,
+            getActiveSessionAccountID: () => Onyx.get(ONYXKEYS.SESSION).then((session) => session?.accountID),
             isTrackIntentUser: isTrackIntentUserSelector(introSelected),
             delegateAccountID,
             formatPhoneNumber,
             getCurrencyDecimals,
             conciergeChat,
             rules,
+            optimisticTransactionDraft,
         }).catch((error: unknown) => {
             Log.warn('[useBulkDuplicateReportAction] Failed to duplicate the selected reports', {error});
         });

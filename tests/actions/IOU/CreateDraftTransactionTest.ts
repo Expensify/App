@@ -377,6 +377,49 @@ describe('actions/IOU', () => {
             expect(draftTransaction?.linkedTrackedExpenseReportID).toBe(selfDMReport.reportID);
         });
 
+        it('should categorize into the only workspace that can take expenses when the active workspace cannot', async () => {
+            // Given a tracked expense in the selfDM, an active workspace where the user is approve-only, and one workspace they can submit to
+            const selfDMReport = createRandomReport(1, CONST.REPORT.CHAT_TYPE.SELF_DM);
+            const transaction: Transaction = {...createRandomTransaction(1), transactionID: 'tracked-transaction'};
+            const approveOnlyPolicy: Policy = {...createRandomPolicy(10, CONST.POLICY.TYPE.TEAM), id: 'approve-only', role: CONST.POLICY.ROLE.APPROVE_ONLY, pendingAction: null};
+            const eligiblePolicy: BillingRestrictionPolicy = {id: 'eligible', ownerAccountID: RORY_ACCOUNT_ID};
+            const eligiblePolicyExpenseChat: Report = {...createPolicyExpenseChat(2), policyID: eligiblePolicy.id, ownerAccountID: RORY_ACCOUNT_ID};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReport.reportID}`, selfDMReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${eligiblePolicyExpenseChat.reportID}`, eligiblePolicyExpenseChat);
+
+            // When the user categorizes the expense
+            createDraftTransactionAndNavigateToParticipantSelector({
+                reportID: selfDMReport.reportID,
+                reportActions: undefined,
+                actionName: CONST.IOU.ACTION.CATEGORIZE,
+                reportActionID: '1',
+                introSelected: {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM},
+                draftTransactionIDs: [],
+                activePolicy: approveOnlyPolicy,
+                userBillingGracePeriodEnds: undefined,
+                amountOwed: 0,
+                transaction,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                currentUserEmail: RORY_EMAIL,
+                currentUserLocalCurrency: '',
+                filteredPoliciesCount: 1,
+                firstPolicy: eligiblePolicy,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the expense goes to the workspace the user can submit to, not the approve-only active one
+            let drafts: OnyxCollection<Transaction>;
+            await getOnyxData({
+                key: ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
+                callback: (val) => {
+                    drafts = val;
+                },
+            });
+            const draft = drafts?.[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transaction.transactionID}`];
+            expect(draft?.participants?.at(0)?.policyID).toBe(eligiblePolicy.id);
+        });
+
         it('should not create draft transaction when transaction is undefined', async () => {
             // Given a selfDM report
             const selfDMReport = createRandomReport(1, CONST.REPORT.CHAT_TYPE.SELF_DM);
@@ -457,6 +500,14 @@ describe('actions/IOU', () => {
             const EXPIRED_GRACE_PERIOD_END = 1600000000;
             // The workspace as the callers' policy selectors hand it to the billing gate: only the fields the gate reads.
             const ACCESSIBLE_POLICY: BillingRestrictionPolicy = {id: POLICY_ID, ownerAccountID: RORY_ACCOUNT_ID};
+            const WORKSPACE_CREATION_PARAMS = {
+                conciergeChat: undefined,
+                isSelfTourViewed: false,
+                onboardingPurposeSelected: undefined,
+                hasActiveAdminPolicies: false,
+                delegateAccountID: undefined,
+                hasOwnedPaidPolicy: false,
+            };
 
             async function setUpSelfDMTrackedExpense() {
                 const selfDMReport = createSelfDM(1, RORY_ACCOUNT_ID);
@@ -656,7 +707,7 @@ describe('actions/IOU', () => {
                 );
             });
 
-            it('should send the user back to the report they are viewing when a draft workspace is created', async () => {
+            it('should send the user back to the report they are viewing when a workspace is created', async () => {
                 // Given a tracked self DM expense the user drilled into, so the expense thread is the visible report
                 const {selfDMReport, trackedExpense} = await setUpSelfDMTrackedExpense();
                 mockedIsReportTopmostSplitNavigator.mockReturnValue(true);
@@ -680,6 +731,7 @@ describe('actions/IOU', () => {
                     defaultWorkspaceName: "Rory's Workspace",
                     filteredPoliciesCount: 0,
                     firstPolicy: undefined,
+                    workspaceCreationParams: WORKSPACE_CREATION_PARAMS,
                 });
                 await waitForBatchedUpdates();
 
@@ -711,14 +763,82 @@ describe('actions/IOU', () => {
                     defaultWorkspaceName: "Rory's Workspace",
                     filteredPoliciesCount: 0,
                     firstPolicy: undefined,
+                    workspaceCreationParams: WORKSPACE_CREATION_PARAMS,
                 });
                 await waitForBatchedUpdates();
 
                 // Then back returns to the report the expense lives on
                 expect(getConfirmationRouteBackTo()).toBe(ROUTES.REPORT_WITH_ID.getRoute(selfDMReport.reportID));
+
+                const draft = await getDraftTransaction(trackedExpense.transactionID);
+                const participant = draft?.participants?.at(0);
+                await getOnyxData({
+                    key: `${ONYXKEYS.COLLECTION.POLICY}${participant?.policyID}`,
+                    callback: (policy) => {
+                        expect(policy?.type).toBe(CONST.POLICY.TYPE.SUBMIT);
+                        expect(policy?.name).toBe("Rory's Workspace");
+                    },
+                });
+                await getOnyxData({key: ONYXKEYS.COLLECTION.POLICY_DRAFTS, callback: (policies) => expect(policies).toEqual({})});
+                await getOnyxData({
+                    key: `${ONYXKEYS.COLLECTION.REPORT}${participant?.reportID}`,
+                    callback: (report) => expect(report).toMatchObject({policyID: participant?.policyID}),
+                });
+                expect(draft?.reportID).toBe(participant?.reportID);
+                expect(Navigation.navigate).toHaveBeenCalledWith(
+                    ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(
+                        CONST.IOU.ACTION.SUBMIT,
+                        CONST.IOU.TYPE.SUBMIT,
+                        trackedExpense.transactionID,
+                        participant?.reportID,
+                        undefined,
+                        true,
+                        ROUTES.REPORT_WITH_ID.getRoute(selfDMReport.reportID),
+                    ),
+                );
             });
 
-            it('should defer navigating to the confirmation page until the draft workspace is merged in as the recipient', async () => {
+            it('should create only one workspace when employer is pressed twice before confirmation opens', async () => {
+                // Given two presses from a render that has not seen the new workspace yet
+                const {selfDMReport, trackedExpense} = await setUpSelfDMTrackedExpense();
+                jest.mocked(Navigation.setNavigationActionToMicrotaskQueue).mockImplementationOnce(
+                    jest.requireActual<{default: typeof Navigation.setNavigationActionToMicrotaskQueue}>('@libs/Navigation/helpers/setNavigationActionToMicrotaskQueue').default,
+                );
+                const params: Parameters<typeof createDraftTransactionAndNavigateToParticipantSelector>[0] = {
+                    reportID: selfDMReport.reportID,
+                    reportActions: undefined,
+                    actionName: CONST.IOU.ACTION.SUBMIT,
+                    reportActionID: '1',
+                    introSelected: undefined,
+                    draftTransactionIDs: [],
+                    activePolicy: undefined,
+                    userBillingGracePeriodEnds: undefined,
+                    amountOwed: 0,
+                    transaction: trackedExpense,
+                    currentUserAccountID: RORY_ACCOUNT_ID,
+                    currentUserEmail: RORY_EMAIL,
+                    currentUserLocalCurrency: CONST.CURRENCY.USD,
+                    submitDestination: CONST.IOU.SUBMIT_DESTINATION.EMPLOYER,
+                    filteredPoliciesCount: 0,
+                    firstPolicy: undefined,
+                    workspaceCreationParams: WORKSPACE_CREATION_PARAMS,
+                };
+
+                // When the user presses twice before the queued navigation runs
+                createDraftTransactionAndNavigateToParticipantSelector(params);
+                createDraftTransactionAndNavigateToParticipantSelector(params);
+                await waitForBatchedUpdates();
+
+                // Then only one real workspace exists and the destination remains bound
+                await getOnyxData({
+                    key: ONYXKEYS.COLLECTION.POLICY,
+                    callback: (policies) => expect(Object.values(policies ?? {}).filter((policy) => policy?.type === CONST.POLICY.TYPE.SUBMIT)).toHaveLength(1),
+                });
+                expect((await getDraftTransaction(trackedExpense.transactionID))?.participants).toHaveLength(1);
+                expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+            });
+
+            it('should defer navigating to the confirmation page until the real workspace is merged in as the recipient', async () => {
                 // Given the real navigation deferral rather than the synchronous mock used by the other tests
                 const {selfDMReport, trackedExpense} = await setUpSelfDMTrackedExpense();
                 mockedIsReportTopmostSplitNavigator.mockReturnValue(false);
@@ -745,6 +865,7 @@ describe('actions/IOU', () => {
                     defaultWorkspaceName: "Rory's Workspace",
                     filteredPoliciesCount: 0,
                     firstPolicy: undefined,
+                    workspaceCreationParams: WORKSPACE_CREATION_PARAMS,
                 });
 
                 // Then navigation does not happen synchronously, because the participants merge has not landed yet and the

@@ -71,6 +71,18 @@ describe('getServerAnchoredDBTime', () => {
         expect(dbTimeToMs(getServerAnchoredDBTime(CLIENT_TS, previousSend))).toBe(CLIENT_TS - 2000 + 1);
     });
 
+    it('stays strictly after the last action when a fractional skew lands less than 1ms past it', async () => {
+        // Given a fractional skew (it includes half the request latency) that puts the anchored time 0.5ms past the previous action
+        await setSkew(-999.5);
+        const previousAction = toDBTime(CLIENT_TS - 1000);
+
+        // When the next action's time is anchored with the previous action as its lower bound, as a bulk edit does for its attendees action
+        const anchored = getServerAnchoredDBTime(CLIENT_TS, previousAction);
+
+        // Then the result is still a whole millisecond later, so the two actions never share a `created` time
+        expect(dbTimeToMs(anchored)).toBe(CLIENT_TS - 1000 + 1);
+    });
+
     it('leaves the anchored time untouched when it is already after the last action', async () => {
         await setSkew(-1000);
         // The previous send is far in the past, so no clamp is needed

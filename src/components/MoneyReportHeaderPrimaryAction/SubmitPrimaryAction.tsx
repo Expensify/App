@@ -27,6 +27,7 @@ import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViol
 
 import {search} from '@libs/actions/Search';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import {markHomeTodoReviewActionUndone, pauseHomeTodoReview, resumeHomeTodoReview} from '@libs/HomeTodoReviewPause';
 import {hasDynamicExternalWorkflow, isSubmitPolicy} from '@libs/PolicyUtils';
 import {isSubmitViaPDFAction} from '@libs/ReportPrimaryActionUtils';
 import {
@@ -203,10 +204,14 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
                     onSubmitted: () => {
                         startSubmittingAnimation();
                         if (shouldExportToPDF) {
+                            const submittedReportID = moneyRequestReport.reportID;
+                            // A Home to-do review would otherwise move on before the user can cancel the PDF.
+                            pauseHomeTodoReview(submittedReportID);
                             // If the user cancels while the PDF is still generating, discard the submission (retract it back
                             // to draft) so they can resubmit — matching the pre-submit-via-PDF behavior.
                             openPDFDownload().then((result) => {
                                 if (result?.action !== ModalActions.CLOSE) {
+                                    resumeHomeTodoReview(submittedReportID);
                                     return;
                                 }
 
@@ -225,6 +230,7 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
                                     isTrackIntentUser,
                                     rules,
                                 );
+                                markHomeTodoReviewActionUndone(submittedReportID);
                             });
                         }
                     },

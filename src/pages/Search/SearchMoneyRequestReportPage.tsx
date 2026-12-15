@@ -38,6 +38,7 @@ import {getIOUActionForTransactionID, getReportAction} from '@libs/ReportActions
 import {getReportName} from '@libs/ReportNameUtils';
 import {isMoneyRequestReportPendingDeletion, isValidReportIDFromPath} from '@libs/ReportUtils';
 import {isTransactionEntry} from '@libs/SearchUIUtils';
+import {logReceiptNotFound} from '@libs/telemetry/ReceiptObservability';
 import {cancelSendMessageSpansForReport} from '@libs/telemetry/sendMessageSpans';
 import {doesDeleteNavigateBackUrlIncludeDuplicatesReview, getParentReportActionDeletionStatus, hasLoadedReportActions, isThreadReportDeleted} from '@libs/TransactionNavigationUtils';
 
@@ -159,7 +160,7 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
     const hasLoadedReportActionsForAccessError = hasLoadedReportActions(reportLoadingState, isOffline);
     const isReportPendingDeletion = isMoneyRequestReportPendingDeletion(report);
     const isThreadReportDeletedForReview = isThreadReportDeleted(report, reportLoadingState, isOffline);
-    const {wasParentActionDeleted} = getParentReportActionDeletionStatus({
+    const {isParentActionDeleted, isParentActionMissingAfterLoad, wasParentActionDeleted} = getParentReportActionDeletionStatus({
         parentReportID: report?.parentReportID,
         parentReportActionID: report?.parentReportActionID,
         parentReportAction,
@@ -381,8 +382,24 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
             shouldUseSnapshotTransaction,
             isBillHidden,
         });
+        logReceiptNotFound({
+            screen: 'searchReport',
+            reportID: reportID ?? reportIDFromRoute,
+            isLoadingApp,
+            isOffline,
+            hasDeleteTransactionNavigateBackUrl: !!deleteTransactionNavigateBackUrl,
+            isInvalidReportPath: (!!reportIDFromRoute && !isValidReportIDFromPath(reportIDFromRoute)) || (!!reportID && !doesReportIDLookValid),
+            isBillHidden,
+            isParentActionDeleted,
+            isParentActionMissingAfterLoad,
+        });
     }, [
         shouldShowAccessErrorPage,
+        reportIDFromRoute,
+        isParentActionDeleted,
+        isParentActionMissingAfterLoad,
+        isLoadingApp,
+        isOffline,
         reportID,
         hasLoadedReportActionsForAccessError,
         doesReportIDLookValid,

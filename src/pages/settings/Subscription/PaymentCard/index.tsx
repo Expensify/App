@@ -1,7 +1,7 @@
 import SubscriptionPaymentCardForm from '@components/AddPaymentCard/SubscriptionPaymentCardForm';
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import DelegateNoAccessWrapper from '@components/DelegateNoAccessWrapper';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
@@ -55,7 +55,7 @@ function AddPaymentCard() {
                 onBackButtonPress={() => Navigation.goBack(backPath)}
             >
                 <DelegateNoAccessWrapper accessDeniedVariants={[CONST.DELEGATE.DENIED_ACCESS_VARIANTS.DELEGATE]}>
-                    <HeaderWithBackButton
+                    <HeaderWithBackButtonAndTitle
                         title={translate('subscription.paymentCard.addPaymentCard')}
                         onBackButtonPress={() => Navigation.goBack(backPath)}
                     />

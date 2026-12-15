@@ -62,6 +62,8 @@ function DynamicFormFlow({
     onRefreshRequirements,
     isSubmitting,
     submitError,
+    submitFieldError,
+    fieldHint,
     isSavingPages,
     isRefreshingRequirements,
     refreshError,
@@ -91,9 +93,17 @@ function DynamicFormFlow({
     // useSubPage needs at least one page, so a form without pages gets the confirmation page
     const hasConfirmationPage = pages.length === 0 || hasConfirmation;
     // Entry editors come after the confirmation page and are skipped by Next and Back, so only an entry's Add, Edit or row opens them. A readonly list has no editors.
-    const listItemPageNames = listFields
-        .filter((field) => !field.readonly)
-        .flatMap((field) => [getListItemPageName(field.key), ...getListItems(values[field.key]).map((item) => getListItemPageName(field.key, item.id))]);
+    const listItemPageNames: string[] = [];
+    for (const field of listFields) {
+        if (field.readonly) {
+            continue;
+        }
+
+        listItemPageNames.push(getListItemPageName(field.key));
+        for (const item of getListItems(values[field.key])) {
+            listItemPageNames.push(getListItemPageName(field.key, item.id));
+        }
+    }
     const subPages = [
         ...pages.map((page) => ({pageName: page.key, component: DynamicFormFieldsPage})),
         ...(hasConfirmationPage ? [{pageName: CONST.DYNAMIC_FORM.CONFIRMATION_PAGE_KEY, component: DynamicFormConfirmationPage}] : []),
@@ -410,6 +420,8 @@ function DynamicFormFlow({
                     confirmationSubtitle={confirmationSubtitle}
                     isSubmitting={isSubmitting}
                     submitError={submitError}
+                    submitFieldError={submitFieldError}
+                    fieldHint={fieldHint}
                     isSavingPages={isSavingPages}
                     isRefreshingRequirements={isRefreshingRequirements}
                     refreshError={refreshError}

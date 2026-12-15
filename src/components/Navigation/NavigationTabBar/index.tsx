@@ -4,7 +4,6 @@ import Hoverable from '@components/Hoverable';
 import ImageSVG from '@components/ImageSVG';
 import DebugTabView from '@components/Navigation/DebugTabView';
 import {PressableWithFeedback} from '@components/Pressable';
-import ScrollView from '@components/ScrollView';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -28,6 +27,7 @@ import {View} from 'react-native';
 
 import InboxTabButton from './InboxTabButton';
 import InsightsTabButton from './InsightsTabButton';
+import LeftNavigationTabBarScrollView from './LeftNavigationTabBarScrollView';
 import NAVIGATION_TABS from './NAVIGATION_TABS';
 import SearchTabButton from './SearchTabButton';
 import TabBarItem from './TabBarItem';
@@ -66,78 +66,73 @@ function NavigationTabBar({selectedTab, shouldShowFloatingButtons = true}: Navig
 
     if (!shouldUseNarrowLayout) {
         // Built outside the Hoverable callback so hovering the sidebar doesn't re-render every tab.
-        // Rows shrink and the logo hides on short windows (e.g. an unfolded foldable phone in landscape), so the floating buttons
-        // below don't cover the last tabs. It scrolls if even that doesn't fit.
+        // Rows shrink on short windows, then scroll between the fixed logo and floating buttons if they still don't fit.
         const sidebarTabs = (
-            <ScrollView
-                onLayout={updateTabListHeight}
+            <View
                 style={styles.flex1}
-                contentContainerStyle={styles.flexGrow1}
-                showsVerticalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
+                onLayout={updateTabListHeight}
             >
-                {/* The logo only duplicates the Home tab, so it can go when the rows don't fit */}
-                {!isCompact && (
-                    <PressableWithFeedback
-                        role={CONST.ROLE.LINK}
-                        accessibilityLabel={translate('common.home')}
-                        accessible
-                        testID="ExpensifyLogoButton"
-                        onPress={navigateToNewDotHome}
-                        linkRoute={ROUTES.HOME}
-                        wrapperStyle={styles.leftNavigationTabBarItem}
-                        sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.EXPENSIFY_LOGO}
-                    >
-                        <ImageSVG
-                            style={StyleUtils.getAvatarStyle(CONST.AVATAR_SIZE.DEFAULT)}
-                            src={expensifyIcons.ExpensifyAppIcon}
-                            aria-hidden
-                        />
-                    </PressableWithFeedback>
-                )}
                 <PressableWithFeedback
+                    role={CONST.ROLE.LINK}
+                    accessibilityLabel={translate('common.home')}
+                    accessible
+                    testID="ExpensifyLogoButton"
                     onPress={navigateToNewDotHome}
                     linkRoute={ROUTES.HOME}
-                    role={CONST.ROLE.TAB}
-                    accessibilityLabel={translate('common.home')}
-                    style={({hovered}) => [styles.leftNavigationTabBarItem, isCompact && styles.leftNavigationTabBarItemCompact, hovered && styles.navigationTabBarItemHovered]}
-                    sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.HOME}
+                    wrapperStyle={styles.leftNavigationTabBarItem}
+                    sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.EXPENSIFY_LOGO}
                 >
-                    {({hovered}) => (
-                        <TabBarItem
-                            icon={expensifyIcons.Home}
-                            label={translate('common.home')}
-                            isSelected={selectedTab === NAVIGATION_TABS.HOME}
-                            isHovered={hovered}
-                        />
-                    )}
+                    <ImageSVG
+                        style={StyleUtils.getAvatarStyle(CONST.AVATAR_SIZE.DEFAULT)}
+                        src={expensifyIcons.ExpensifyAppIcon}
+                        aria-hidden
+                    />
                 </PressableWithFeedback>
-                <InboxTabButton
-                    selectedTab={selectedTab}
-                    isWideLayout
-                    isCompact={isCompact}
-                />
-                <SearchTabButton
-                    selectedTab={selectedTab}
-                    isWideLayout
-                    isCompact={isCompact}
-                />
-                <InsightsTabButton
-                    selectedTab={selectedTab}
-                    isWideLayout
-                    isCompact={isCompact}
-                />
-                <WorkspacesTabButton
-                    selectedTab={selectedTab}
-                    isWideLayout
-                    isCompact={isCompact}
-                />
-                <NavigationTabBarAvatar
-                    style={[styles.leftNavigationTabBarItem, isCompact && styles.leftNavigationTabBarItemCompact]}
-                    isSelected={selectedTab === NAVIGATION_TABS.SETTINGS}
-                    onPress={navigateToSettings}
-                />
-            </ScrollView>
+                <LeftNavigationTabBarScrollView>
+                    <PressableWithFeedback
+                        onPress={navigateToNewDotHome}
+                        linkRoute={ROUTES.HOME}
+                        role={CONST.ROLE.TAB}
+                        accessibilityLabel={translate('common.home')}
+                        style={({hovered}) => [styles.leftNavigationTabBarItem, isCompact && styles.leftNavigationTabBarItemCompact, hovered && styles.navigationTabBarItemHovered]}
+                        sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.HOME}
+                    >
+                        {({hovered}) => (
+                            <TabBarItem
+                                icon={expensifyIcons.Home}
+                                label={translate('common.home')}
+                                isSelected={selectedTab === NAVIGATION_TABS.HOME}
+                                isHovered={hovered}
+                            />
+                        )}
+                    </PressableWithFeedback>
+                    <InboxTabButton
+                        selectedTab={selectedTab}
+                        isWideLayout
+                        isCompact={isCompact}
+                    />
+                    <SearchTabButton
+                        selectedTab={selectedTab}
+                        isWideLayout
+                        isCompact={isCompact}
+                    />
+                    <InsightsTabButton
+                        selectedTab={selectedTab}
+                        isWideLayout
+                        isCompact={isCompact}
+                    />
+                    <WorkspacesTabButton
+                        selectedTab={selectedTab}
+                        isWideLayout
+                        isCompact={isCompact}
+                    />
+                    <NavigationTabBarAvatar
+                        style={[styles.leftNavigationTabBarItem, isCompact && styles.leftNavigationTabBarItemCompact]}
+                        isSelected={selectedTab === NAVIGATION_TABS.SETTINGS}
+                        onPress={navigateToSettings}
+                    />
+                </LeftNavigationTabBarScrollView>
+            </View>
         );
         const floatingActionButton = <NavigationTabBarFloatingActionButton />;
 
@@ -151,7 +146,7 @@ function NavigationTabBar({selectedTab, shouldShowFloatingButtons = true}: Navig
                             testID="NavigationTabBar"
                         >
                             {sidebarTabs}
-                            <View style={styles.leftNavigationTabBarFAB}>
+                            <View style={[styles.leftNavigationTabBarFAB, styles.flexShrink0]}>
                                 <SupportalSwitcherButton isSidebarHovered={isSidebarHovered} />
                                 {floatingActionButton}
                             </View>
