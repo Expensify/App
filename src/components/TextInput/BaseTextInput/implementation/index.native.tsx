@@ -43,6 +43,15 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import {Easing, useSharedValue, withTiming} from 'react-native-reanimated';
 
+type InputSelection = TextInputSelectionChangeEvent['nativeEvent']['selection'];
+
+// On iOS, setting the current selection also scrolls it into view without moving the caret.
+function revealSelection(input: ComponentRef<typeof TextInput> | null, selection: InputSelection | null) {
+    if (selection && input?.isFocused()) {
+        input.setSelection(selection.start, selection.end);
+    }
+}
+
 function BaseTextInput({
     label = '',
     /**
@@ -199,6 +208,10 @@ function BaseTextInput({
         }
     };
 
+    const selectionRef = useRef<InputSelection | null>(null);
+    const layoutMaxAutoGrowHeightRef = useRef(maxAutoGrowHeight);
+    const wasBelowMaxHeightRef = useRef(false);
+
     const onLayout = useCallback(
         (event: LayoutChangeEvent) => {
             if (!autoGrowHeight && multiline) {
@@ -206,6 +219,16 @@ function BaseTextInput({
             }
 
             const layout = event.nativeEvent.layout;
+
+            // A paste can grow the wrapper to its limit while the inner input is already that tall. In that case
+            // iOS leaves the caret offscreen and the inner input gets no layout event. Allow for pixel rounding.
+            if (autoGrowHeight && !isMarkdownEnabled && maxAutoGrowHeight !== undefined && getPlatform() === CONST.PLATFORM.IOS) {
+                const isAtMaxHeight = Math.abs(layout.height - maxAutoGrowHeight) < 1;
+                if (wasBelowMaxHeightRef.current && isAtMaxHeight && layoutMaxAutoGrowHeightRef.current === maxAutoGrowHeight) {
+                    revealSelection(input.current, selectionRef.current);
+                }
+                wasBelowMaxHeightRef.current = !isAtMaxHeight;
+            }
 
             // We need to increase the height for single line inputs to escape cursor jumping on ios
             const heightToFitEmojis = 1;
@@ -215,7 +238,7 @@ function BaseTextInput({
             const labelPadding = hasLabel ? styles.textInputContainer.padding : 0;
             setHeight((prevHeight: number) => (!multiline ? layout.height + heightToFitEmojis - (labelPadding + borderWidth) : prevHeight));
         },
-        [autoGrowHeight, multiline, styles.textInputContainer, hasLabel],
+        [autoGrowHeight, multiline, styles.textInputContainer, hasLabel, isMarkdownEnabled, maxAutoGrowHeight],
     );
 
     // The ref is needed when the component is uncontrolled and we don't have a value prop
@@ -279,11 +302,6 @@ function BaseTextInput({
         setValue(newValue);
     };
 
-    // On iOS a text view does not keep the caret in view when it is resized, and the resize at the cap can even scroll it back to the top.
-    // When the cap of an auto-grow input changes, as when its form measures the space left for it after a paste, scroll the caret back into view.
-    const selectionRef = useRef<{start: number; end: number} | null>(null);
-    const layoutMaxAutoGrowHeightRef = useRef(maxAutoGrowHeight);
-
     const onSelectionChange = (event: TextInputSelectionChangeEvent) => {
         selectionRef.current = event.nativeEvent.selection;
         inputProps.onSelectionChange?.(event);
@@ -295,11 +313,7 @@ function BaseTextInput({
             return;
         }
         layoutMaxAutoGrowHeightRef.current = maxAutoGrowHeight;
-        const selection = selectionRef.current;
-        if (!selection || !input.current?.isFocused()) {
-            return;
-        }
-        input.current.setSelection(selection.start, selection.end);
+        revealSelection(input.current, selectionRef.current);
     };
 
     const togglePasswordVisibility = useCallback(() => {
