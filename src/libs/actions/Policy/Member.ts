@@ -681,8 +681,9 @@ function buildUpdateWorkspaceMembersRoleOnyxData(policy: OnyxEntry<Policy>, sele
         };
         successEmployeeList[email] = {role, pendingAction: null, pendingFields: {role: null}};
         const error = ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage');
+        // An earlier change that is still pending restores the role the server last accepted if it fails, so this one must not restore its unconfirmed role
         failureEmployeeList[email] = {
-            role: previousEmployeeList[email]?.role,
+            ...(!previousEmployeeList[email]?.pendingFields?.role && {role: previousEmployeeList[email]?.role}),
             pendingAction: canCreateExpenses ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : null,
             pendingFields: {role: null},
             ...(canCreateExpenses && {errors: error, errorFields: {role: error}}),

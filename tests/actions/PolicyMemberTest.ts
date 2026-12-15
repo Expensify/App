@@ -296,6 +296,29 @@ describe('actions/PolicyMember', () => {
             expect(failedMember?.errorFields?.role).toEqual(failedMember?.errors);
         });
 
+        it('restores the role the server last accepted when two changes of it both fail', async () => {
+            // Given a member
+            const memberEmail = 'member@example.com';
+            const policy: PolicyType = {
+                ...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE),
+                employeeList: {[memberEmail]: {email: memberEmail, role: CONST.POLICY.ROLE.USER}},
+            };
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
+            await Onyx.set(policyKey, policy);
+
+            // When the role is changed to admin and back before the first change is saved, and the server rejects both
+            const firstChange = Member.buildUpdateWorkspaceMembersRoleOnyxData(policy, [memberEmail], [1], CONST.POLICY.ROLE.ADMIN);
+            await Onyx.update(firstChange.optimisticData);
+            const secondChange = Member.buildUpdateWorkspaceMembersRoleOnyxData(await getOnyxValue(policyKey), [memberEmail], [1], CONST.POLICY.ROLE.USER);
+            await Onyx.update(secondChange.optimisticData);
+            await Onyx.update(firstChange.failureData);
+            await Onyx.update(secondChange.failureData);
+
+            // Then the member keeps their member role, not the admin role the server never accepted
+            const updatedMember = (await getOnyxValue(policyKey))?.employeeList?.[memberEmail];
+            expect(updatedMember?.role).toBe(CONST.POLICY.ROLE.USER);
+        });
+
         it('still includes members after an empty slot in the role update data', () => {
             // Given a selection with a gap between two members
             const firstEmail = 'first@example.com';

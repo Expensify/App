@@ -769,6 +769,8 @@ type WorkArrangementMemberUpdate = {
     previousHasOfficeWorkArrangement: boolean | undefined;
     /** The member may still be an optimistic invite, so changing the arrangement must not clear its pending action. */
     previousPendingAction: PolicyEmployee['pendingAction'];
+    /** An earlier change still pending restores the arrangement the server last accepted if it fails, so this one must not restore its unconfirmed value. */
+    hasPendingEdit: boolean;
 };
 
 /**
@@ -803,6 +805,7 @@ function setEmployeeWorkArrangement(policy: OnyxEntry<Policy>, employeeAccountID
             email: login,
             previousHasOfficeWorkArrangement,
             previousPendingAction: employee.pendingAction,
+            hasPendingEdit: !!employee.pendingFields?.hasOfficeWorkArrangement,
         });
     }
 
@@ -821,12 +824,13 @@ function setEmployeeWorkArrangement(policy: OnyxEntry<Policy>, employeeAccountID
             errorFields: {hasOfficeWorkArrangement: null},
         };
         employeeListSuccessUpdate[update.email] = {
+            hasOfficeWorkArrangement: isOffice,
             ...(!update.previousPendingAction && {pendingAction: null}),
             pendingFields: {hasOfficeWorkArrangement: null},
         };
         const error = ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage');
         employeeListFailureUpdate[update.email] = {
-            hasOfficeWorkArrangement: update.previousHasOfficeWorkArrangement ?? null,
+            ...(!update.hasPendingEdit && {hasOfficeWorkArrangement: update.previousHasOfficeWorkArrangement ?? null}),
             ...(!update.previousPendingAction && {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}),
             errors: error,
             pendingFields: {hasOfficeWorkArrangement: null},
@@ -873,6 +877,8 @@ type OfficeLocationMemberUpdate = {
     previousOfficeID: string | undefined;
     /** The member may still be an optimistic invite, so changing the office must not clear its pending action. */
     previousPendingAction: PolicyEmployee['pendingAction'];
+    /** An earlier change still pending restores the office the server last accepted if it fails, so this one must not restore its unconfirmed office. */
+    hasPendingEdit: boolean;
 };
 
 /**
@@ -902,6 +908,7 @@ function updateEmployeeOfficeLocation(policy: OnyxEntry<Policy>, employeeAccount
             email: login,
             previousOfficeID: employee.officeID,
             previousPendingAction: employee.pendingAction,
+            hasPendingEdit: !!employee.pendingFields?.officeID,
         });
     }
 
@@ -920,12 +927,13 @@ function updateEmployeeOfficeLocation(policy: OnyxEntry<Policy>, employeeAccount
             errorFields: {officeID: null},
         };
         employeeListSuccessUpdate[update.email] = {
+            officeID,
             ...(!update.previousPendingAction && {pendingAction: null}),
             pendingFields: {officeID: null},
         };
         const error = ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage');
         employeeListFailureUpdate[update.email] = {
-            officeID: update.previousOfficeID ?? null,
+            ...(!update.hasPendingEdit && {officeID: update.previousOfficeID ?? null}),
             ...(!update.previousPendingAction && {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}),
             errors: error,
             pendingFields: {officeID: null},
