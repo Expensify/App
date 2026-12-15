@@ -1,13 +1,18 @@
-import {render} from '@testing-library/react-native';
+import {act, render} from '@testing-library/react-native';
 
 import type PDFThumbnailProps from '@components/PDFThumbnail/types';
 import type {PDFViewProps} from '@components/PDFView/types';
 
 import {getRulesDocumentSourceURL} from '@libs/PolicyUtils';
 
+import ONYXKEYS from '@src/ONYXKEYS';
+
 import type {ComponentType} from 'react';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
+
+import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const MOCK_JWT_AUTH_TOKEN = 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIxIn0.c2Vzc2lvbg';
 const AUTHORIZATION_HEADER = {Authorization: `Bearer ${MOCK_JWT_AUTH_TOKEN}`};
@@ -15,10 +20,6 @@ const mockDocument = jest.fn<null, [{options?: {httpHeaders?: Record<string, str
 const mockPDFPreviewer = jest.fn<null, [{options?: {httpHeaders?: Record<string, string>}}]>(() => null);
 const mockNativePDF = jest.fn<null, [{source: {headers?: Record<string, string>}}]>(() => null);
 
-jest.mock('@libs/Network/NetworkStore', () => ({
-    ...jest.requireActual<Record<string, unknown>>('@libs/Network/NetworkStore'),
-    getAuthToken: () => MOCK_JWT_AUTH_TOKEN,
-}));
 jest.mock('pdfjs-dist/legacy/build/pdf.worker.min.mjs', () => '', {virtual: true});
 jest.mock('react-pdf', () => ({
     pdfjs: {GlobalWorkerOptions: {}},
@@ -35,8 +36,12 @@ global.URL.createObjectURL = jest.fn(() => 'blob:pdf-worker');
 const RULES_DOCUMENT_URL = getRulesDocumentSourceURL('https://s3.amazonaws.com/policy-documents/rules.pdf', '1', 'encryptedAuthToken');
 const ATTACHMENT_URL = 'https://example.com/receipt.pdf';
 
-beforeEach(() => {
+beforeAll(() => Onyx.init({keys: ONYXKEYS}));
+
+beforeEach(async () => {
     jest.clearAllMocks();
+    await Onyx.set(ONYXKEYS.SESSION, {authToken: MOCK_JWT_AUTH_TOKEN});
+    await waitForBatchedUpdates();
 });
 
 describe('PDFThumbnail authorization', () => {
@@ -104,5 +109,27 @@ describe('PDFView authorization on web', () => {
         // Then react-pdf gets the same options object, because a new one makes it reload the document
         expect(mockPDFPreviewer.mock.calls.length).toBeGreaterThan(1);
         expect(mockPDFPreviewer.mock.calls.at(-1)?.[0].options).toBe(initialOptions);
+    });
+
+    it('rebuilds the document options with the new token when the session token changes', async () => {
+        // Given the rules document open in the web viewer
+        render(
+            <PDFView
+                sourceURL={RULES_DOCUMENT_URL}
+                onLoadComplete={jest.fn()}
+            />,
+        );
+        const initialOptions = mockPDFPreviewer.mock.calls.at(-1)?.[0].options;
+
+        // When the session gets a new authToken
+        const refreshedAuthToken = `${MOCK_JWT_AUTH_TOKEN}.refreshed`;
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.SESSION, {authToken: refreshedAuthToken});
+        });
+
+        // Then react-pdf gets new options carrying the new token, so the PDF reloads with a valid JWT
+        const updatedOptions = mockPDFPreviewer.mock.calls.at(-1)?.[0].options;
+        expect(updatedOptions).not.toBe(initialOptions);
+        expect(updatedOptions?.httpHeaders).toEqual({Authorization: `Bearer ${refreshedAuthToken}`});
     });
 });

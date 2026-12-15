@@ -22,6 +22,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {StyleProp, ViewStyle} from 'react-native';
 import type {PdfProps} from 'react-native-pdf';
 
+import {authTokenSelector} from '@selectors/Session';
 import React, {useEffect, useState} from 'react';
 import {Keyboard, Linking, View} from 'react-native';
 import PDF from 'react-native-pdf';
@@ -78,6 +79,7 @@ function PDFView({
     const shouldAvoidKeyboardForPasswordForm = !!isUsedInAttachmentModal && !shouldEnableAttachmentModalKeyboardAvoidance();
 
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
+    const [authToken] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenSelector});
 
     useEffect(() => {
         onToggleKeyboard?.(isKeyboardShown);
@@ -197,7 +199,7 @@ function PDFView({
                         enableDoubleTapZoom
                         trustAllCerts={false}
                         renderActivityIndicator={() => <LoadingIndicator style={loadingIndicatorStyles} />}
-                        source={{uri: sourceURL, cache: true, expiration: 864000, headers: getAPIAuthorizationHeader(sourceURL)}}
+                        source={{uri: sourceURL, cache: true, expiration: 864000, headers: getAPIAuthorizationHeader(sourceURL, authToken)}}
                         style={pdfStyles}
                         onError={handleFailureToLoadPDF}
                         password={password}

@@ -1,11 +1,15 @@
 import LoadingIndicator from '@components/LoadingIndicator';
 
+import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getAPIAuthorizationHeader from '@libs/Network/getAPIAuthorizationHeader';
 
+import ONYXKEYS from '@src/ONYXKEYS';
+
 import type {PDFDocumentProxy} from 'pdfjs-dist';
 
+import {authTokenSelector} from '@selectors/Session';
 // eslint-disable-next-line import/extensions
 import pdfWorkerSource from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs';
 import React, {useState} from 'react';
@@ -28,7 +32,8 @@ const PDF_DOCUMENT_OPTIONS = {
 function PDFThumbnail({previewSourceURL, style, enabled = true, onPassword, onLoadError, onLoadSuccess}: PDFThumbnailProps) {
     const styles = useThemeStyles();
     const [failedToLoad, setFailedToLoad] = useState(false);
-    const httpHeaders = getAPIAuthorizationHeader(previewSourceURL);
+    const [authToken] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenSelector});
+    const httpHeaders = getAPIAuthorizationHeader(previewSourceURL, authToken);
 
     const thumbnail = (
         <Document

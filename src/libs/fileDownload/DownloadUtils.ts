@@ -1,5 +1,6 @@
 import * as ApiUtils from '@libs/ApiUtils';
 import getAPIAuthorizationHeader from '@libs/Network/getAPIAuthorizationHeader';
+import {getAuthToken} from '@libs/Network/NetworkStore';
 import openExternalLink from '@libs/openExternalLink';
 import tryResolveUrlFromApiRoot from '@libs/tryResolveUrlFromApiRoot';
 
@@ -48,7 +49,7 @@ const fetchFileDownload: FileDownload = (
         method: requestType,
         body: formData,
         credentials: 'same-origin',
-        headers: getAPIAuthorizationHeader(url),
+        headers: getAPIAuthorizationHeader(url, getAuthToken()),
     };
 
     return fetch(url, fetchOptions)

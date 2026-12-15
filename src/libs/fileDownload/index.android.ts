@@ -2,6 +2,7 @@ import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
 import fileURIToPath from '@libs/fileURIToPath';
 import getAPIAuthorizationHeader from '@libs/Network/getAPIAuthorizationHeader';
+import {getAuthToken} from '@libs/Network/NetworkStore';
 
 import CONST from '@src/CONST';
 
@@ -67,7 +68,7 @@ function handleDownload(
                         path: `${path}/Expensify/${attachmentName}`,
                     },
                 },
-            }).fetch('GET', url, getAPIAuthorizationHeader(url));
+            }).fetch('GET', url, getAPIAuthorizationHeader(url, getAuthToken()));
         }
 
         // Resolving the fetched attachment
@@ -106,7 +107,7 @@ const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?:
     const fetchOptions: RequestInit = {
         method: 'POST',
         body: formData,
-        headers: getAPIAuthorizationHeader(url),
+        headers: getAPIAuthorizationHeader(url, getAuthToken()),
     };
 
     return fetch(url, fetchOptions)

@@ -5,14 +5,13 @@
 import {getApiRoot} from '@libs/ApiUtils';
 
 import getJWTAuthorizationHeader from './getJWTAuthorizationHeader';
-import {getAuthToken} from './NetworkStore';
 
-function getAPIAuthorizationHeader(url: string): Record<string, string> | undefined {
+function getAPIAuthorizationHeader(url: string, authToken: string | null | undefined): Record<string, string> | undefined {
     if (!url.startsWith(`${getApiRoot()}api/`)) {
         return undefined;
     }
 
-    return getJWTAuthorizationHeader(url, getAuthToken());
+    return getJWTAuthorizationHeader(url, authToken);
 }
 
 export default getAPIAuthorizationHeader;
