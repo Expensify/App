@@ -3265,6 +3265,7 @@ const SENTRY_LABEL = {
             HR: 'Onboarding-InterestedFeaturesCheckbox-HR',
         },
         ACCOUNTING_SELECT_INTEGRATION: 'OnboardingAccounting-SelectIntegration',
+        ACCOUNTING_CONFIRM_SOFTWARE: 'OnboardingAccounting-ConfirmSoftware',
         PURPOSE_ITEM: {
             JOIN_WORKSPACE: 'Onboarding-PurposeItem-JoinWorkspace',
             MANAGE_TEAM: 'Onboarding-PurposeItem-ManageTeam',
