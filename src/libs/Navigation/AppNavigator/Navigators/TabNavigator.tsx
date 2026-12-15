@@ -1,18 +1,21 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import NavigatorTabBarVisibilityProvider from '@components/Navigation/TabBarBottomContent/NavigatorTabBarVisibilityProvider';
 
+import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {bottomTabScreenLayoutWrapper} from '@libs/Navigation/PlatformStackNavigation/ScreenLayout';
 import type {TabNavigatorParamList} from '@libs/Navigation/types';
+import {Scheduler} from '@libs/Scheduler';
 import {getSpan} from '@libs/telemetry/activeSpans';
 
 import FreezeWrapper from '@navigation/AppNavigator/FreezeWrapper';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
+import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 
 /**
@@ -28,12 +31,10 @@ import {View} from 'react-native';
 import SearchFullscreenNavigator from './SearchFullscreenNavigator';
 import TabNavigatorBar from './TabNavigatorBar';
 import TabRootGestureController from './TabRootGestureController';
+import withSuspenseAndPreload from './withSuspenseAndPreload';
 
 const LazyHomePage = lazy(() => import('@pages/home/HomePage'));
 const LazyReportsSplitNavigator = lazy(() => import('./ReportsSplitNavigator'));
-const LazySettingsSplitNavigator = lazy(() => import('./SettingsSplitNavigator'));
-const LazyWorkspaceNavigator = lazy(() => import('./WorkspaceNavigator'));
-const LazyInsightsPage = lazy(() => import('@pages/Insights/InsightsPage'));
 
 type LazyFallbackProps = {
     /** Sentry span to tag when this fallback renders. */
@@ -80,9 +81,36 @@ function HomePageScreen() {
     );
 }
 const ReportsSplitNavigatorScreen = withSuspense(LazyReportsSplitNavigator, CONST.TELEMETRY.SPAN_NAVIGATE_TO_INBOX_TAB);
-const SettingsSplitNavigatorScreen = withSuspense(LazySettingsSplitNavigator);
-const WorkspaceNavigatorScreen = withSuspense(LazyWorkspaceNavigator);
-const InsightsPageScreen = withSuspense(LazyInsightsPage, CONST.TELEMETRY.SPAN_NAVIGATE_TO_INSIGHTS_TAB);
+const {Screen: SettingsSplitNavigatorScreen, preload: preloadSettingsSplitNavigator} = withSuspenseAndPreload(() => import('./SettingsSplitNavigator'), <LazyFallback />);
+const {Screen: WorkspaceNavigatorScreen, preload: preloadWorkspaceNavigator} = withSuspenseAndPreload(() => import('./WorkspaceNavigator'), <LazyFallback />);
+const {Screen: InsightsPageScreen, preload: preloadInsightsPage} = withSuspenseAndPreload(
+    () => import('@pages/Insights/InsightsPage'),
+    <LazyFallback tabSpanName={CONST.TELEMETRY.SPAN_NAVIGATE_TO_INSIGHTS_TAB} />,
+);
+
+const TAB_SCREEN_PRELOADS = [preloadInsightsPage, preloadWorkspaceNavigator, preloadSettingsSplitNavigator];
+
+/** Loads the lazy tab chunks at idle priority once the app is loaded. Its own component, so the Onyx read re-renders only this. */
+function TabScreensPreload() {
+    const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
+
+    useEffect(() => {
+        if (isLoadingApp !== false) {
+            return;
+        }
+        const task = Scheduler.scheduleWhenIdle(
+            () => {
+                for (const preload of TAB_SCREEN_PRELOADS) {
+                    preload();
+                }
+            },
+            {shouldUseFallbackTimer: false},
+        );
+        return () => task.cancel();
+    }, [isLoadingApp]);
+
+    return null;
+}
 
 const renderTabBar = ({state}: BottomTabBarProps) => <TabNavigatorBar state={state} />;
 
@@ -108,6 +136,7 @@ function TabNavigator() {
     return (
         <NavigatorTabBarVisibilityProvider>
             <TabRootGestureController />
+            <TabScreensPreload />
             <Tab.Navigator
                 backBehavior="fullHistory"
                 tabBar={renderTabBar}
