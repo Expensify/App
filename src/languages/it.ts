@@ -1016,6 +1016,10 @@ const translations: TranslationDeepObject<typeof en> = {
             isReportDeleted
                 ? `ha creato questo rendiconto per tutte le spese in sospeso dal rendiconto eliminato n. ${reportID}`
                 : `ha creato questo report per tutte le spese in sospeso da <a href="${reportUrl}">${reportName}</a>`,
+        createdReportForPartialApproval: (reportUrl: string, reportName: string, reportID: string, isReportDeleted: boolean) =>
+            isReportDeleted
+                ? `ha creato questo report per le spese ancora da esaminare del report eliminato n. ${reportID}`
+                : `ha creato questo report per le spese ancora da esaminare di <a href="${reportUrl}">${reportName}</a>`,
     },
     mentionSuggestions: {
         hereAlternateText: 'Notifica tutti in questa conversazione',
@@ -4052,7 +4056,7 @@ ${amount} per ${merchant} - ${date}`,
         editAvatar: 'Cambia avatar',
         defaultAgentName: (displayName: string) => `Agente di ${displayName}`,
         defaultPrompt:
-            'Classifica tutte le spese al bar come Pasti.\n\nPer ogni corsa condivisa, imposta la descrizione su «Viaggio cliente».\n\nTagga qualsiasi cosa compro al negozio di elettronica come Attrezzatura.\n\nContrassegna qualsiasi spesa senza ricevuta così posso aggiungerne una prima di inviarla.',
+            'Per ogni soggiorno in hotel, imposta la descrizione sulla città che ho visitato.\n\nPer ogni corsa rideshare, imposta la descrizione su "Viaggio cliente".\n\nCommenta qualsiasi pasto superiore a 100 $ chiedendo chi ha partecipato.\n\nContrassegna qualsiasi spesa a cui manca una ricevuta così posso aggiungerla prima di inviarla.',
         copilotNote: 'Questo agente verrà aggiunto come Copilot con accesso completo al tuo account, così potrà agire per tuo conto.',
     },
     editAgentPage: {

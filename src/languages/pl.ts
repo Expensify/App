@@ -1028,6 +1028,10 @@ const translations: TranslationDeepObject<typeof en> = {
             isReportDeleted
                 ? `utworzono ten raport dla wszystkich wstrzymanych wydatków z usuniętego raportu nr ${reportID}`
                 : `utworzył(-a) ten raport dla wszystkich wstrzymanych wydatków z <a href="${reportUrl}">${reportName}</a>`,
+        createdReportForPartialApproval: (reportUrl: string, reportName: string, reportID: string, isReportDeleted: boolean) =>
+            isReportDeleted
+                ? `utworzono ten raport dla wydatków oczekujących na weryfikację z usuniętego raportu nr ${reportID}`
+                : `utworzono ten raport dla wydatków oczekujących na weryfikację z <a href="${reportUrl}">${reportName}</a>`,
     },
     mentionSuggestions: {
         hereAlternateText: 'Powiadom wszystkich w tej konwersacji',
@@ -4143,7 +4147,7 @@ ${amount} dla ${merchant} - ${date}`,
         editAvatar: 'Zmień awatar',
         defaultAgentName: (displayName: string) => `Agent ${displayName}`,
         defaultPrompt:
-            'Skategoryzuj wszystkie wydatki z kawiarni jako Posiłki.\n\nDla każdego przejazdu współdzielonego ustaw opis na „Podróż klienta”.\n\nOznacz wszystko, co kupuję w sklepie elektronicznym, jako Sprzęt.\n\nOznacz jako wymagające uwagi każdy wydatek bez paragonu, żebym mógł dodać go przed wysłaniem.',
+            'Dla każdego pobytu w hotelu ustaw opis na miasto, które odwiedziłem.\n\nDla każdego przejazdu rideshare ustaw opis na „Podróż klienta”.\n\nSkomentuj każdy posiłek powyżej 100 USD, pytając, kto uczestniczył.\n\nOznacz każdą transakcję bez paragonu, żebym mógł dodać jeden przed wysłaniem.',
         copilotNote: 'Ten agent zostanie dodany jako Copilot z pełnym dostępem do Twojego konta, aby mógł działać w Twoim imieniu.',
     },
     editAgentPage: {

@@ -995,6 +995,10 @@ const translations: TranslationDeepObject<typeof en> = {
             isReportDeleted
                 ? `creó este informe para cualquier gasto retenido del informe eliminado #${reportID}`
                 : `creó este informe para cualquier gasto retenido de <a href="${reportUrl}">${reportName}</a>`,
+        createdReportForPartialApproval: (reportUrl, reportName, reportID, isReportDeleted) =>
+            isReportDeleted
+                ? `creó este informe para los gastos pendientes de revisión del informe eliminado #${reportID}`
+                : `creó este informe para los gastos pendientes de revisión de <a href="${reportUrl}">${reportName}</a>`,
     },
     mentionSuggestions: {
         hereAlternateText: 'Notificar a todos en esta conversación',
@@ -4035,7 +4039,7 @@ ${amount} para ${merchant} - ${date}`,
         editAvatar: 'Cambiar avatar',
         defaultAgentName: (displayName: string) => `Agente de ${displayName}`,
         defaultPrompt:
-            'Clasifica todos los gastos de cafeterías como Comidas.\n\nEn cada viaje de transporte compartido, establece la descripción en «Viaje de cliente».\n\nEtiqueta todo lo que compre en la tienda de electrónica como Equipamiento.\n\nMarca cualquier gasto que no tenga recibo para que pueda añadir uno antes de enviarlo.',
+            'Para cada estancia en hotel, pon como descripción la ciudad que visité.\n\nPara cada viaje en VTC, pon la descripción "Viaje de cliente".\n\nComenta en cualquier comida de más de 100 $ preguntando quién asistió.\n\nMarca cualquier gasto que no tenga recibo para que pueda añadir uno antes de enviarlo.',
         copilotNote: 'Este agente se añadirá como copiloto con acceso completo a tu cuenta, para que pueda actuar en tu nombre.',
     },
     editAgentPage: {
