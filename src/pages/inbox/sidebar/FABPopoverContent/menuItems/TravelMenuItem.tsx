@@ -37,7 +37,7 @@ function TravelMenuItem() {
     const [sessionEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const hasTravelEnabledPolicySelector = createHasTravelEnabledPolicySelector(sessionEmail);
     const [hasTravelEnabledPolicy] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: hasTravelEnabledPolicySelector});
-    const blockIfDefaultWorkspaceLacksTravel = useDefaultWorkspaceTravelGuard({shouldRequireCompletedSetup: false});
+    const blockIfTravelUnavailable = useDefaultWorkspaceTravelGuard({shouldRequireCompletedSetup: false});
     const isBlockedFromSpotnanaTravel = isBetaEnabled(CONST.BETAS.PREVENT_SPOTNANA_TRAVEL);
     const primaryContactMethod = primaryLogin ?? sessionEmail ?? '';
     const isVisible = !!hasTravelEnabledPolicy;
@@ -50,7 +50,7 @@ function TravelMenuItem() {
         hasAcceptedTravelTerms(activePolicy, travelSettings);
 
     const openTravel = () => {
-        if (blockIfDefaultWorkspaceLacksTravel()) {
+        if (blockIfTravelUnavailable()) {
             return;
         }
 

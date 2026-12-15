@@ -1665,13 +1665,6 @@ const staticStyles = (theme: ThemeColors) =>
             justifyContent: 'center',
         },
 
-        permissionViewLandscape: {
-            paddingVertical: variables.permissionViewPaddingVerticalLandscape,
-            paddingHorizontal: variables.permissionViewPaddingHorizontal,
-            alignItems: 'center',
-            justifyContent: 'center',
-        },
-
         invisiblePDF: {
             position: 'absolute',
             opacity: 0,
@@ -2207,6 +2200,18 @@ const staticStyles = (theme: ThemeColors) =>
         floatingActionButtonGlass: {
             backgroundColor: 'transparent',
             boxShadow: 'none',
+        },
+
+        // The liquid glass behind the rows draws the card's surface and its own depth, with the rounder corners of the glass bar.
+        moreMenuCardGlass: {
+            backgroundColor: 'transparent',
+            boxShadow: 'none',
+            borderRadius: variables.componentBorderRadiusXLarge,
+        },
+
+        // The More menu card grows out of the More item, which ends the bar, and shrinks back into it.
+        moreMenuCardTransformOrigin: {
+            transformOrigin: 'bottom right',
         },
 
         floatingButtonGlass: {
@@ -6890,7 +6895,7 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: colors.pink700,
             overflow: 'hidden',
             paddingHorizontal: 0,
-            aspectRatio: 1.7,
+            aspectRatio: variables.multiScanIllustrationAspectRatio,
         },
 
         receiptPreview: toViewStyle({
@@ -6957,6 +6962,10 @@ const staticStyles = (theme: ThemeColors) =>
             zIndex: 10,
         },
         searchDisplayIndicator: {
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderWidth: 0,
+            backgroundColor: theme.sidebar,
             right: -5,
             top: -5,
         },
@@ -6965,6 +6974,18 @@ const staticStyles = (theme: ThemeColors) =>
             width: 10,
             right: -4,
             top: -4,
+        },
+        // Inset the green fill instead of covering it with a border to avoid an antialiased green fringe on iOS.
+        searchDisplayIndicatorDot: {
+            height: 8,
+            width: 8,
+            borderRadius: 4,
+            backgroundColor: theme.success,
+        },
+        searchDisplayIndicatorDotSmall: {
+            height: 6,
+            width: 6,
+            borderRadius: 3,
         },
         navigationTabBarStatusIndicator: {
             borderColor: theme.sidebar,
@@ -7455,6 +7476,36 @@ const dynamicStyles = (theme: ThemeColors) =>
                 fontSize: interpolate(scale.get(), [0, ACTIVE_LABEL_SCALE], [0, variables.fontSizeLabel]),
             } satisfies TextStyle;
         },
+
+        /** The part of the screen the More menu covers: everything above the bar, laid over the floating buttons. */
+        moreMenuArea: (bottom: number, left: number, right: number) =>
+            ({
+                ...StyleSheet.absoluteFill,
+                bottom,
+                left,
+                right,
+                zIndex: variables.moreMenuAreaZIndex,
+                justifyContent: 'flex-end',
+            }) satisfies ViewStyle,
+
+        // The card is as wide as the bar under it, short of the inset a floating bar keeps from the screen's sides where the bar
+        // spans the window. The area the card sits in can already keep out of a side inset, so the card's margins count from
+        // the area's edges.
+        moreMenuCard: (bottomOffset: number, tabBarInset: number, leftInset: number, rightInset: number, areaLeftInset: number, areaRightInset: number) =>
+            ({
+                marginLeft: Math.max(tabBarInset, leftInset, variables.floatingTabBarHorizontalInset) - areaLeftInset,
+                marginRight: Math.max(tabBarInset, rightInset, variables.floatingTabBarHorizontalInset) - areaRightInset,
+                marginBottom: bottomOffset + variables.moreMenuCardGap,
+                borderRadius: variables.componentBorderRadiusCard,
+                backgroundColor: theme.componentBG,
+                boxShadow: theme.shadow,
+            }) satisfies ViewStyle,
+
+        // A row's corners sit inside the card's at the card's padding, so they share the card's curve.
+        moreMenuRow: (isGlass: boolean) =>
+            ({
+                borderRadius: (isGlass ? variables.componentBorderRadiusXLarge : variables.componentBorderRadiusCard) - variables.moreMenuCardPadding,
+            }) satisfies ViewStyle,
 
         statusIndicatorColor: (backgroundColor: string = theme.danger) =>
             ({
