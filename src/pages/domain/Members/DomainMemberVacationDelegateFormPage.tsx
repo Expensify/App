@@ -95,6 +95,7 @@ function DomainMemberVacationDelegateFormPage({route}: DomainMemberVacationDeleg
                     <VacationDelegateForm
                         vacationDelegate={vacationDelegate}
                         timezone={personalDetails?.timezone?.selected}
+                        unsupportedTimezoneError={translate('statusPage.vacationDelegate.unsupportedMemberTimezone')}
                         onChangeDelegate={() => Navigation.navigate(ROUTES.DOMAIN_VACATION_DELEGATE_SELECT.getRoute(domainAccountID, accountID))}
                         onSubmit={onSubmit}
                         onRemove={onRemove}

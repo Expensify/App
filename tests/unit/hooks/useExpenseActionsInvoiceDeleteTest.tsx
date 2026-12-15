@@ -218,14 +218,27 @@ describe('useExpenseActions - invoice delete on the /e/:reportID (expense report
         });
     });
 
-    it('should pass the stored bank account list to deleteAppReport when the user deletes a report', async () => {
-        // Given an open expense report the user owns with no single own expense, so Delete removes the whole report, and a stored bank account list
+    it.each([
+        {isSingleExpenseTableView: false, isSplit: false},
+        {isSingleExpenseTableView: true, isSplit: false},
+        {isSingleExpenseTableView: true, isSplit: true},
+    ])('should preserve report deletion and split editing with $isSingleExpenseTableView table view and $isSplit split expense', async ({isSingleExpenseTableView, isSplit}) => {
+        // Given an owned report with either no expenses or one expense in table view, and stored bank account data
         jest.mocked(useMoneyReportTransactionThread).mockReturnValue({
-            iouTransactionID: undefined,
-            requestParentReportAction: null,
+            iouTransactionID: isSingleExpenseTableView ? transactionID : undefined,
+            requestParentReportAction: isSingleExpenseTableView
+                ? {
+                      ...createRandomReportAction(33),
+                      actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                      originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
+                      message: [],
+                      previousMessage: [],
+                      actorAccountID: 0,
+                  }
+                : null,
             transactionThreadReportID: undefined,
             transactionThreadReport: undefined,
-            isSingleExpenseTableView: false,
+            isSingleExpenseTableView,
             reportActions: [],
         });
         const report: Report = {
@@ -235,9 +248,18 @@ describe('useExpenseActions - invoice delete on the /e/:reportID (expense report
             stateNum: CONST.REPORT.STATE_NUM.OPEN,
             statusNum: CONST.REPORT.STATUS_NUM.OPEN,
         };
+        mockShouldOpenSplitExpenseEditFlowOnDelete.mockReturnValue(isSplit);
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, report);
             await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, STORED_BANK_ACCOUNT_LIST);
+            if (isSingleExpenseTableView) {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                    ...createRandomTransaction(Number(transactionID)),
+                    transactionID,
+                    reportID: expenseReportID,
+                    comment: {},
+                });
+            }
         });
         await waitForBatchedUpdatesWithAct();
 
@@ -255,10 +277,73 @@ describe('useExpenseActions - invoice delete on the /e/:reportID (expense report
             await result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.DELETE]?.onSelected?.();
         });
 
-        // Then the stored bank account list still reaches deleteAppReport
-        await waitFor(() => {
-            expect(mockDeleteAppReport).toHaveBeenCalledWith(expect.objectContaining({bankAccountList: STORED_BANK_ACCOUNT_LIST}));
+        // Then split expenses keep the edit-splits path, while other report deletions retain the bank account data
+        if (isSplit) {
+            expect(mockDeleteTransactions).toHaveBeenCalledWith([transactionID], expect.anything(), expect.anything(), expect.anything(), false);
+            expect(mockDeleteAppReport).not.toHaveBeenCalled();
+            expect(goBackSpy).not.toHaveBeenCalled();
+        } else {
+            await waitFor(() => {
+                expect(mockDeleteAppReport).toHaveBeenCalledWith(expect.objectContaining({bankAccountList: STORED_BANK_ACCOUNT_LIST}));
+            });
+            expect(mockDeleteTransactions).not.toHaveBeenCalled();
+        }
+
+        microtaskQueueSpy.mockRestore();
+        goBackSpy.mockRestore();
+    });
+
+    it('should keep deleting the expense of a single-expense IOU report in table view', async () => {
+        // Given a single-expense IOU report shown as a table, which can't be deleted as a whole
+        jest.mocked(useMoneyReportTransactionThread).mockReturnValue({
+            iouTransactionID: transactionID,
+            requestParentReportAction: {
+                ...createRandomReportAction(34),
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
+                message: [],
+                previousMessage: [],
+                actorAccountID: 0,
+            },
+            transactionThreadReportID: undefined,
+            transactionThreadReport: undefined,
+            isSingleExpenseTableView: true,
+            reportActions: [],
         });
+        const report: Report = {
+            ...createRandomReport(Number(expenseReportID), undefined),
+            type: CONST.REPORT.TYPE.IOU,
+            ownerAccountID: 0,
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+        };
+        mockShouldOpenSplitExpenseEditFlowOnDelete.mockReturnValue(false);
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, report);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                ...createRandomTransaction(Number(transactionID)),
+                transactionID,
+                reportID: expenseReportID,
+                comment: {},
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+        const microtaskQueueSpy = jest.spyOn(Navigation, 'setNavigationActionToMicrotaskQueue').mockImplementation((callback) => callback?.());
+        const goBackSpy = jest.spyOn(Navigation, 'goBack').mockImplementation((_route, options) => options?.afterTransition?.());
+
+        const {result} = renderHook(() => useExpenseActions({reportID: expenseReportID, isReportInSearch: false, backTo: undefined}), {wrapper});
+        await waitFor(() => {
+            expect(result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.DELETE]).toBeDefined();
+        });
+
+        // When the user confirms Delete on the report
+        await act(async () => {
+            await result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.DELETE]?.onSelected?.();
+        });
+
+        // Then the report isn't deleted, so its expense isn't moved out of the IOU
+        expect(mockDeleteAppReport).not.toHaveBeenCalled();
+        expect(goBackSpy).not.toHaveBeenCalled();
 
         microtaskQueueSpy.mockRestore();
         goBackSpy.mockRestore();

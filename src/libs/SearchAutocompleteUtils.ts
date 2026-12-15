@@ -195,7 +195,7 @@ function getAutocompleteRecentCategories(allRecentCategories: OnyxCollection<Rec
 function getAutocompleteTaxList(taxRates: Record<string, string[]>) {
     return Object.keys(taxRates).map((taxName) => ({
         taxRateName: taxName,
-        taxRateIds: taxRates[taxName].map((id) => taxRates[id] ?? id).flat(),
+        taxRateIds: taxRates[taxName].flatMap((id) => taxRates[id] ?? id),
     }));
 }
 

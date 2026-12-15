@@ -136,6 +136,38 @@ describe('useRulesPrefetch', () => {
         expect(mockGetRules).toHaveBeenLastCalledWith(POLICY_ID);
     });
 
+    it('reports its own failed fetch, and sends it again on a retry', () => {
+        // Given a screen whose fetch was sent on mount and then failed
+        const {result, rerender} = renderHook(() => useRulesPrefetch(POLICY_ID));
+        mockFetchStatuses[`${FETCH_STATUS_KEY}${POLICY_ID}`] = LOADING;
+        rerender({});
+        mockFetchStatuses[`${FETCH_STATUS_KEY}${POLICY_ID}`] = FAILED;
+        rerender({});
+
+        // Then the failure is reported, so the screen can offer a retry instead of waiting
+        expect(result.current.hasRulesFetchFailed).toBe(true);
+
+        // When the screen retries
+        act(() => result.current.retryRulesFetch());
+
+        // Then this screen retries only its workspace, without clearing shared status
+        expect(mockGetRules).toHaveBeenCalledTimes(2);
+        expect(mockGetRules).toHaveBeenLastCalledWith(POLICY_ID);
+        expect(mockFetchStatuses[`${FETCH_STATUS_KEY}${POLICY_ID}`]).toBe(FAILED);
+    });
+
+    it("doesn't send the fetch again on a retry once the collection has arrived", () => {
+        // Given a session whose fetch already succeeded
+        mockFetchStatuses[`${FETCH_STATUS_KEY}${POLICY_ID}`] = LOADED;
+        const {result} = renderHook(() => useRulesPrefetch(POLICY_ID));
+
+        // When a screen retries
+        act(() => result.current.retryRulesFetch());
+
+        // Then nothing is cleared or sent, since the collection is already complete
+        expect(mockGetRules).not.toHaveBeenCalled();
+    });
+
     it('does not ask once the collection has arrived', () => {
         // Given a session whose fetch already succeeded
         mockFetchStatuses[`${FETCH_STATUS_KEY}${POLICY_ID}`] = LOADED;
@@ -145,7 +177,7 @@ describe('useRulesPrefetch', () => {
 
         // Then nothing is sent or waited on because that workspace is ready
         expect(mockGetRules).not.toHaveBeenCalled();
-        expect(result.current).toEqual({areRulesLoading: false, haveRulesLoaded: true});
+        expect(result.current).toMatchObject({areRulesLoading: false, haveRulesLoaded: true, hasRulesFetchFailed: false});
     });
 
     it('fetches the next workspace even when the previous one is loaded', () => {
@@ -159,7 +191,7 @@ describe('useRulesPrefetch', () => {
 
         // Then rules from the previous workspace don't satisfy the new request
         expect(mockGetRules).toHaveBeenCalledWith(OTHER_POLICY_ID);
-        expect(result.current).toEqual({areRulesLoading: true, haveRulesLoaded: false});
+        expect(result.current).toMatchObject({areRulesLoading: true, haveRulesLoaded: false, hasRulesFetchFailed: false});
     });
 
     it('stays inert for a policy with no rules to fetch', () => {
@@ -171,5 +203,34 @@ describe('useRulesPrefetch', () => {
         // Then nothing is sent, so the shared guards cannot be bypassed by a caller
         expect(mockGetRules).not.toHaveBeenCalled();
         expect(result.current.areRulesLoading).toBe(false);
+    });
+
+    it("doesn't send the fetch again on a retry while one is on its way", () => {
+        // Given a workspace whose fetch is on its way
+        mockFetchStatuses[`${FETCH_STATUS_KEY}${POLICY_ID}`] = LOADING;
+        const {result} = renderHook(() => useRulesPrefetch(POLICY_ID));
+
+        // When a screen retries
+        act(() => result.current.retryRulesFetch());
+
+        // Then nothing is sent, since the fetch on its way settles as loaded or failed
+        expect(mockGetRules).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        {policyID: undefined, enabled: true, isOffline: false},
+        {policyID: POLICY_ID, enabled: false, isOffline: false},
+        {policyID: POLICY_ID, enabled: true, isOffline: true},
+    ])('does not retry without an enabled, online workspace: %o', ({policyID, enabled, isOffline}) => {
+        // Given a reader that cannot send a request
+        mockIsOffline = isOffline;
+        mockFetchStatuses[`${FETCH_STATUS_KEY}${POLICY_ID}`] = FAILED;
+        const {result} = renderHook(() => useRulesPrefetch(policyID, enabled));
+
+        // When the caller requests a retry
+        act(() => result.current.retryRulesFetch());
+
+        // Then neither an automatic nor an explicit request is sent
+        expect(mockGetRules).not.toHaveBeenCalled();
     });
 });

@@ -22,6 +22,7 @@ type NativeTabIconGlyphs = {
 };
 
 const MORE_TAB_ITEM_GLYPH_NAMES = {
+    [MORE_MENU.ITEM.INVOICES]: MORE_MENU.ITEM.INVOICES,
     [MORE_MENU.ITEM.ACCOUNTING]: MORE_MENU.ITEM.ACCOUNTING,
     [MORE_MENU.ITEM.SAVED]: MORE_MENU.ITEM.SAVED,
     [MORE_MENU.ITEM.INSIGHTS]: SCREENS.INSIGHTS,
@@ -48,3 +49,4 @@ function getNativeTabIconGlyphs(routeName: NativeTabRouteName, moreTabItemID: Mo
 }
 
 export default getNativeTabIconGlyphs;
+export {MORE_TAB_ITEM_GLYPH_NAMES};

@@ -190,6 +190,36 @@ describe('capture with a transform', () => {
         expect(source.dispose).toHaveBeenCalled();
     });
 
+    it('keeps the transformed image until the transform stops reading it', async () => {
+        // Given a snapshot whose transform returns the crop while a clean-up step that ran out of time still reads it
+        const source = createImage(1440, 1920);
+        const cropped = createImage(700, 1200);
+        let releaseImage: () => void = () => {};
+        const imageReleased = new Promise<void>((resolve) => {
+            releaseImage = resolve;
+        });
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The mock only implements takeSnapshot
+        const camera = {takeSnapshot: () => Promise.resolve(source)} as unknown as CameraRef;
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The mock only implements the members the save uses
+        const croppedImage = cropped as unknown as Image;
+
+        // When the crop is saved before the step lets go of it
+        await captureSnapshotToPath(camera, '/receipts/receipt.jpg', () => Promise.resolve({image: croppedImage, sourceReleased: Promise.resolve(), imageReleased}));
+        await Promise.resolve();
+
+        // Then the crop is saved but not freed yet, because freeing a bitmap native code is reading crashes on Android
+        expect(cropped.saveToFileAsync).toHaveBeenCalled();
+        expect(cropped.dispose).not.toHaveBeenCalled();
+
+        // When the step finally lets go of it
+        releaseImage();
+        await imageReleased;
+        await Promise.resolve();
+
+        // Then the crop is freed
+        expect(cropped.dispose).toHaveBeenCalled();
+    });
+
     it('saves the camera file as taken when the photo cannot be decoded for the transform', async () => {
         // Given a photo that fails to decode, as when the phone is short of memory
         const {photo, saveToFileAsync} = createPhoto();

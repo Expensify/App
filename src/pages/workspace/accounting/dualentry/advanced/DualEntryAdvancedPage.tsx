@@ -20,7 +20,8 @@ import {
     updateDualEntrySyncReimbursedReports,
     updateDualEntrySyncTravelBillingSettlements,
 } from '@libs/actions/connections/DualEntry';
-import {getCardSettings, isExpensifyCardFullySetUp} from '@libs/CardUtils';
+import {getCardSettings} from '@libs/CardUtils';
+import {hasDualEntryUSExpensifyCardProgram} from '@libs/DualEntryUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {areSettingsInErrorFields, settingsPendingAction} from '@libs/PolicyUtils';
@@ -40,6 +41,8 @@ import {authTokenTypeSelector} from '@selectors/Session';
 import {CONST as COMMON_CONST} from 'expensify-common';
 import React from 'react';
 import {View} from 'react-native';
+
+import DualEntrySettlementStreamSection from './DualEntrySettlementStreamSection';
 
 function DualEntryAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
@@ -61,7 +64,7 @@ function DualEntryAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const travelBillingSettlementsBankAccount = dualentryData?.accounts?.find((account) => account.id === dualentryConfig?.sync?.travelInvoicingSettlementsBankAccountID);
     const travelBillingPayableAccount = dualentryData?.accounts?.find((account) => account.id === dualentryConfig?.export?.travelInvoicingPayableAccountID);
     const allCardSettings = useExpensifyCardFeeds(policyID);
-    const isExpensifyCardsEnabled = Object.values(allCardSettings ?? {})?.some((cardSetting) => isExpensifyCardFullySetUp(policy, cardSetting));
+    const hasUSExpensifyCardProgram = hasDualEntryUSExpensifyCardProgram(policy?.areExpensifyCardsEnabled, allCardSettings);
     const travelBillingFundID = useTravelBillingFundID(policyID);
     const [cardSettings] = useOnyx(getTravelBillingCardSettingsKey(travelBillingFundID));
     const travelSettings = getCardSettings(cardSettings, CONST.TRAVEL.PROGRAM_TRAVEL_US);
@@ -182,7 +185,7 @@ function DualEntryAdvancedPage({policy}: WithPolicyConnectionsProps) {
                     </OfflineWithFeedback>
                 )}
             </Accordion>
-            {isExpensifyCardsEnabled && (
+            {hasUSExpensifyCardProgram && (
                 <>
                     <View style={[styles.mv3, styles.mh5, styles.borderTop]} />
                     <ToggleSettingOptionRow
@@ -214,6 +217,18 @@ function DualEntryAdvancedPage({policy}: WithPolicyConnectionsProps) {
                             </MenuItemField>
                         </OfflineWithFeedback>
                     </Accordion>
+                </>
+            )}
+            {!!policyID && (
+                <>
+                    <DualEntrySettlementStreamSection
+                        policyID={policyID}
+                        currency={CONST.CURRENCY.GBP}
+                    />
+                    <DualEntrySettlementStreamSection
+                        policyID={policyID}
+                        currency={CONST.CURRENCY.EUR}
+                    />
                 </>
             )}
             {isTravelBillingEnabled && (

@@ -210,4 +210,20 @@ describe('ApiUtils', () => {
             expect(ApiUtils.getApiRoot()).toBe('https://qa.exops.io/');
         });
     });
+
+    describe('doServersShareDatabase', () => {
+        it.each([
+            [CONST.SERVER.PRODUCTION, CONST.SERVER.STAGING, true],
+            [CONST.SERVER.PRODUCTION, CONST.SERVER.QA, false],
+            [CONST.SERVER.QA, CONST.SERVER.STAGING, false],
+            [CONST.SERVER.QA, CONST.SERVER.QA, true],
+        ])('%s and %s share a database: %s', (serverA, serverB, expected) => {
+            // Given two servers, where QA is the only one with its own database
+            // When checking whether a session carries over between them
+            const shareDatabase = ApiUtils.doServersShareDatabase(serverA, serverB);
+
+            // Then only production and staging, or the same server twice, share one
+            expect(shareDatabase).toBe(expected);
+        });
+    });
 });

@@ -1,10 +1,12 @@
 import type reportTransactionsAndViolationsConfig from '@libs/actions/OnyxDerived/configs/reportTransactionsAndViolations';
+import {MIN_DELTA_SIZE_FOR_VALUE_CHECK} from '@libs/actions/OnyxDerived/dropUnchangedCollectionMembers';
 
 import initOnyxDerivedValues from '@userActions/OnyxDerived';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {Transaction} from '@src/types/onyx';
 
 import type {OnyxMultiSetInput} from 'react-native-onyx';
 
@@ -29,6 +31,10 @@ jest.mock('@libs/getCollectionDelta', () => {
 
 // Lets one test push reportTransactionsAndViolations off the shared baseline by failing a single compute.
 let mockShouldThrowCompute = false;
+// Counts reportTransactionsAndViolations computes, so a test can check that a write with no real change skips them.
+let mockComputeCount = 0;
+// The dependencies the last reportTransactionsAndViolations compute was told had changed.
+let mockLastTriggeredKeys: string[] = [];
 jest.mock('@libs/actions/OnyxDerived/configs/reportTransactionsAndViolations', () => {
     const actual = jest.requireActual<{default: typeof reportTransactionsAndViolationsConfig}>('@libs/actions/OnyxDerived/configs/reportTransactionsAndViolations');
     const actualCompute = actual.default.compute;
@@ -37,6 +43,8 @@ jest.mock('@libs/actions/OnyxDerived/configs/reportTransactionsAndViolations', (
         default: {
             ...actual.default,
             compute: (dependencyValues: Parameters<typeof actualCompute>[0], context: Parameters<typeof actualCompute>[1]) => {
+                mockComputeCount++;
+                mockLastTriggeredKeys = [...(context.triggeredKeys ?? [])];
                 if (mockShouldThrowCompute) {
                     mockShouldThrowCompute = false;
                     throw new Error('compute boom');
@@ -56,6 +64,21 @@ function transactionKey(transactionID: string) {
 function transactionDiffCount(): number {
     return mockDiffedSnapshots.filter((snapshot) => !!snapshot && typeof snapshot === 'object' && Object.keys(snapshot).some((key) => key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION)))
         .length;
+}
+
+function createValueCheckedTransactions(): Transaction[] {
+    return Array.from({length: MIN_DELTA_SIZE_FOR_VALUE_CHECK}, (_, index) => {
+        const transactionID = String(1000 + index);
+        return {...createRandomTransaction(1000 + index), transactionID, reportID: REPORT_ID, amount: 1000 + index};
+    });
+}
+
+function toMultiSetInput(transactions: Transaction[]): OnyxMultiSetInput {
+    const input: OnyxMultiSetInput = {};
+    for (const transaction of transactions) {
+        input[transactionKey(transaction.transactionID)] = {...transaction};
+    }
+    return input;
 }
 
 async function getReportTransactionAmount(transactionID: string) {
@@ -122,5 +145,61 @@ describe('OnyxDerived shared collection delta', () => {
         // Then it diffs from its own older baseline instead of reusing the others' delta, which would skip the missed edit
         expect(await getReportTransactionAmount('3')).toBe(333);
         expect(await getReportTransactionAmount('4')).toBe(444);
+    });
+
+    it.each([
+        ['skips the compute when every expense is rewritten unchanged', undefined, 0, 1000],
+        ['recomputes once when only one of the rewritten expenses changed', 777, 1, 777],
+    ])('%s', async (_description, changedAmount, expectedComputeCount, expectedAmount) => {
+        // Given enough expenses that a write of all of them is compared by value
+        const transactions = createValueCheckedTransactions();
+        await Onyx.multiSet(toMultiSetInput(transactions));
+        await waitForBatchedUpdates();
+        mockComputeCount = 0;
+
+        // When a full-dataset write sets every one of them again as a new object, optionally with one amount changed
+        await Onyx.multiSet(
+            toMultiSetInput(transactions.map((transaction) => (changedAmount !== undefined && transaction.transactionID === '1000' ? {...transaction, amount: changedAmount} : transaction))),
+        );
+        await waitForBatchedUpdates();
+
+        // Then derived values recompute only when a value really changed, since a trigger without a delta would make them rebuild everything
+        expect(mockComputeCount).toBe(expectedComputeCount);
+        expect(await getReportTransactionAmount('1000')).toBe(expectedAmount);
+    });
+
+    it('leaves an unchanged collection out of the triggered keys when another dependency changed', async () => {
+        // Given enough expenses that a write of all of them is compared by value
+        const transactions = createValueCheckedTransactions();
+        await Onyx.multiSet(toMultiSetInput(transactions));
+        await waitForBatchedUpdates();
+        mockComputeCount = 0;
+
+        // When a full-dataset write sets every expense again unchanged, together with a new violation
+        await Onyx.multiSet({
+            ...toMultiSetInput(transactions),
+            [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}1000`]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION}],
+        });
+        await waitForBatchedUpdates();
+
+        // Then the compute sees only the violations as triggered, so configs don't rebuild every expense
+        expect(mockComputeCount).toBe(1);
+        expect(mockLastTriggeredKeys).toEqual([ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS]);
+    });
+
+    it('writes a derived key back when a clear that kept its dependencies is followed by an unchanged rewrite', async () => {
+        // Given a clear that keeps the dependencies but drops the derived key, so the derived value isn't notified
+        const transactions = createValueCheckedTransactions();
+        await Onyx.multiSet(toMultiSetInput(transactions));
+        await waitForBatchedUpdates();
+        await Onyx.clear([ONYXKEYS.COLLECTION.TRANSACTION, ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS]);
+        await waitForBatchedUpdates();
+
+        // When a full-dataset write sets every expense again unchanged
+        await Onyx.multiSet(toMultiSetInput(transactions));
+        await waitForBatchedUpdates();
+
+        // Then the derived key is written back
+        expect(await getReportTransactionAmount('1000')).toBe(1000);
     });
 });

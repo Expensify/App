@@ -10,10 +10,14 @@ type ReportKey = `${typeof ONYXKEYS.COLLECTION.REPORT}${string}`;
 
 const TODO_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([CONST.SEARCH.SEARCH_KEYS.SUBMIT, CONST.SEARCH.SEARCH_KEYS.APPROVE, CONST.SEARCH.SEARCH_KEYS.PAY, CONST.SEARCH.SEARCH_KEYS.EXPORT]);
 
+/** Searches that exist only for the flatNav beta. My Expenses replaces the seeded saved search of the same name. */
+const FLAT_NAV_ONLY_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES, CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, CONST.SEARCH.SEARCH_KEYS.INVOICES]);
+
 const DATA_TYPE_TO_SEARCH_KEY: Partial<Record<SearchDataTypes, SearchKey>> = {
     [CONST.SEARCH.DATA_TYPES.EXPENSE]: CONST.SEARCH.SEARCH_KEYS.EXPENSES,
     [CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT]: CONST.SEARCH.SEARCH_KEYS.REPORTS,
     [CONST.SEARCH.DATA_TYPES.TRIP]: CONST.SEARCH.SEARCH_KEYS.TRIPS,
+    [CONST.SEARCH.DATA_TYPES.INVOICE]: CONST.SEARCH.SEARCH_KEYS.INVOICES,
 };
 
 function savedSearchIDToSearchKey(id: string): SearchKey {
@@ -54,5 +58,14 @@ function isReportEntry(key: string): key is ReportKey {
     return key.startsWith(ONYXKEYS.COLLECTION.REPORT);
 }
 
-export {getSearchColumnResizingID, getSearchKeyForDataType, isExistingSearchKey, isReportEntry, savedSearchIDToSearchKey, searchKeyToSavedSearchID, TODO_SEARCH_KEYS};
+export {
+    FLAT_NAV_ONLY_SEARCH_KEYS,
+    getSearchColumnResizingID,
+    getSearchKeyForDataType,
+    isExistingSearchKey,
+    isReportEntry,
+    savedSearchIDToSearchKey,
+    searchKeyToSavedSearchID,
+    TODO_SEARCH_KEYS,
+};
 export type {ReportKey, SearchKey};

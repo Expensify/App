@@ -50,11 +50,14 @@ type Login = OnyxValueWithOfflineFeedback<
 
             /** Timestamp of when this device info was collected */
             timestamp: string;
+
+            /** Whether this login gets the account's time-sensitive alerts instead of the default contact method */
+            isAlertLogin?: boolean;
         };
 
-        errorFields?: ErrorFields<'revoke' | 'validateCodeSent' | 'addedLogin' | 'validateLogin' | 'defaultLogin' | 'deletedLogin'>;
+        errorFields?: ErrorFields<'revoke' | 'validateCodeSent' | 'addedLogin' | 'validateLogin' | 'defaultLogin' | 'alertLogin' | 'deletedLogin'>;
     },
-    'defaultLogin' | 'validateLogin' | 'addedLogin' | 'deletedLogin' | 'validateCodeSent'
+    'defaultLogin' | 'alertLogin' | 'validateLogin' | 'addedLogin' | 'deletedLogin' | 'validateCodeSent'
 >;
 
 /** Record of user login data, indexed by partnerID_partnerUserID */

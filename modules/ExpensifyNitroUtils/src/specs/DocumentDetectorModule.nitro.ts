@@ -48,15 +48,30 @@ interface DocumentDetectorModule extends HybridObject<{ios: 'swift'; android: 'k
     /**
      * Finds the receipt in an upright still, such as a captured snapshot or photo, with no frame-to-frame tracking.
      * Corners and outline are shares of the image's width and height. When several papers are in view it returns the
-     * largest.
+     * largest. With an outline, the live outline the user saw at the shutter in shares of the image, it looks only there,
+     * so the crop is the receipt the outline showed, and finding nothing there returns no receipt.
      */
-    detectInImage(image: Image): Promise<DetectedDocument | undefined>;
+    detectInImage(image: Image, outline: DocumentCorner[] | undefined): Promise<DetectedDocument | undefined>;
 
     /**
      * Maps the four-cornered area of an upright image onto a rectangle, which straightens a receipt seen at an angle.
      * The corners are in pixels, clockwise from the top left. The result's longer side is at most maxLongSide.
      */
     warpImage(image: Image, quad: DocumentCorner[], maxLongSide: number): Promise<Image>;
+
+    /**
+     * Evens the light on a straightened receipt: lifts the shadow a phone or hand casts, and takes the extra light of glare
+     * off paper and print. Blown-out pixels and paper close to the receipt's well-lit level are left as they are, so it
+     * adds no contrast, keeps the colors and makes nothing up. The image must be upright, such as the result of warpImage.
+     */
+    evenLighting(image: Image): Promise<Image>;
+
+    /**
+     * Gives an evened receipt the look of a photocopy: takes out the color cast, turns it grey, and drives the paper to
+     * white and the print towards black, without a hard threshold. Holds back the contrast when the faintest print would
+     * otherwise turn white. The image must be the result of evenLighting, since one mapping is used for the whole receipt.
+     */
+    enhanceTones(image: Image): Promise<Image>;
 }
 
 export type {DocumentCorner, DetectedDocument, YuvFrame, DocumentDetectorModule};

@@ -1,5 +1,6 @@
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 
+import useAccountIDToNameMap from '@hooks/useAccountIDToNameMap';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDebounce from '@hooks/useDebounce';
@@ -23,6 +24,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 
+import type {OnyxEntry} from 'react-native-onyx';
 import type {PermissionStatus} from 'react-native-permissions';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
@@ -154,6 +156,9 @@ type UseSearchSelectorReturn<TSelected extends Option = OptionData> = {
 
     /** Callback to handle list end reached */
     onListEndReached: () => void;
+
+    /** Reads a report from the reports this hook already subscribes to, so screens don't open a second reports subscription */
+    getReportByID: (reportID: string | undefined) => OnyxEntry<OnyxTypes.Report>;
 };
 
 const emptyOptionList: OptionList = {reports: [], personalDetails: []};
@@ -210,6 +215,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
     const {translate, dateFnsLocale, localeCompare, formatPhoneNumber} = useLocalize();
     const {convertToDisplayString, convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
     const {isBetaEnabled} = usePermissions();
+    const accountIDToName = useAccountIDToNameMap();
     const [reportAttributesDerived] = useOnyx(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES);
     const [searchTerm, debouncedSearchTerm, setSearchTerm] = useDebouncedState('');
     const [selectedOptions, setSelectedOptions] = useState<Array<SelectedOption<TSelected>>>(() => [...(initialSelected ?? [])]);
@@ -228,6 +234,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
     const currentUserEmail = currentUserPersonalDetails.email ?? '';
     const personalDetails = usePersonalDetails();
     const [allPolicyTags] = useOnyx(ONYXKEYS.COLLECTION.POLICY_TAGS);
+    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
@@ -347,6 +354,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
                     translate,
                     getReportByID,
                     rules,
+                    accountIDToName,
                 });
             case CONST.SEARCH_SELECTOR.SEARCH_CONTEXT_GENERAL:
                 return getValidOptions(
@@ -386,6 +394,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
                         formatPhoneNumber,
                         isTrackIntentUser,
                         getReportByID,
+                        accountIDToName,
                         ...appliedGetValidOptionsConfig,
                     },
                     {translate, formatPhoneNumber},
@@ -433,6 +442,8 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
                         formatPhoneNumber,
                         isTrackIntentUser,
                         getReportByID,
+                        accountIDToName,
+                        bankAccountList,
                         ...appliedGetValidOptionsConfig,
                     },
                     {translate, formatPhoneNumber},
@@ -476,6 +487,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
                         formatPhoneNumber,
                         isTrackIntentUser,
                         getReportByID,
+                        accountIDToName,
                         ...appliedGetValidOptionsConfig,
                     },
                     {translate, formatPhoneNumber},
@@ -637,6 +649,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
         onListEndReached,
         selectedOptionsForDisplay,
         selectedNonExistingOptions,
+        getReportByID,
     };
 }
 
