@@ -49,7 +49,6 @@ type UseReportActionsNewActionLiveTailParams = {
     hasNewestReportAction: boolean;
     sortedVisibleReportActions: OnyxTypes.ReportAction[];
     sortedAllReportActionsForPagination: OnyxTypes.ReportAction[];
-    reportActionPages: OnyxTypes.Pages | undefined;
     setTreatAsNoPaginationAnchor: (value: boolean) => void;
     treatAsNoPaginationAnchor: boolean;
     prevIsLoadingInitialReportActions: boolean | undefined;
@@ -75,7 +74,6 @@ function useReportActionsNewActionLiveTail({
     hasNewestReportAction,
     sortedVisibleReportActions,
     sortedAllReportActionsForPagination,
-    reportActionPages,
     setTreatAsNoPaginationAnchor,
     treatAsNoPaginationAnchor,
     prevIsLoadingInitialReportActions,
@@ -84,6 +82,7 @@ function useReportActionsNewActionLiveTail({
     const navigation = useNavigation<PlatformStackNavigationProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const isInSidePanel = useIsInSidePanel();
     const [policyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: getReportPolicyID});
+    const [reportActionPages] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${getNonEmptyStringOnyxID(reportID)}`);
     const liveTailJumpRef = useRef<{stage: LiveTailJumpStage}>({stage: 'idle'});
     const [isScrollToBottomEnabled, setIsScrollToBottomEnabled] = useState(false);
 

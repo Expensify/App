@@ -105,7 +105,6 @@ function buildParams(overrides: Partial<HookParams> = {}): HookParams {
         hasNewestReportAction: false,
         sortedVisibleReportActions: [],
         sortedAllReportActionsForPagination: [],
-        reportActionPages: undefined,
         setTreatAsNoPaginationAnchor: jest.fn(),
         treatAsNoPaginationAnchor: false,
         prevIsLoadingInitialReportActions: false,
