@@ -4,7 +4,6 @@ import Text from '@components/Text';
 
 import castToSentryLabel from '@libs/castToSentryLabel';
 
-import type {ReactNode} from 'react';
 import type {GestureResponderEvent, TextProps} from 'react-native';
 
 import React from 'react';
@@ -52,7 +51,7 @@ function PressableWithSecondaryInteraction({
                 onLongPress={onSecondaryInteraction ? executeSecondaryInteraction : undefined}
                 suppressHighlighting={suppressHighlighting}
             >
-                {children as ReactNode}
+                {typeof children === 'function' ? null : children}
             </Text>
         );
     }
