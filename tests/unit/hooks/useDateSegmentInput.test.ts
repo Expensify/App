@@ -367,6 +367,36 @@ describe('useDateSegmentInput', () => {
             expect(read()).toBe('2026-01-15');
         });
 
+        it('types a digit back in where one was taken out', () => {
+            // Given a year whose first digit was deleted, leaving the caret where that digit was
+            const {focusSegment, read, press, type, setCaret, caret} = setup({value: '2026-09-15'});
+            focusSegment('year');
+            setCaret('year', 1);
+            press('year', CONST.KEYBOARD_SHORTCUTS.BACKSPACE.shortcutKey);
+            expect(read()).toBe('026-09-15');
+
+            // When that digit is typed back
+            type('year', '2');
+
+            // Then it goes in at the caret rather than after the digits it was taken from in front of
+            expect(read()).toBe('2026-09-15');
+            expect(caret('year')).toBe(1);
+        });
+
+        it('leaves a digit typed after a segment to carry the number on', () => {
+            // Given a year part way through being typed, with the caret left to the input while it fills up
+            const {focusSegment, read, type, focusedSegment} = setup();
+            focusSegment('year');
+            type('year', '202');
+
+            // When another digit is typed
+            type('year', '6');
+
+            // Then it goes on the end and finishes the year, since nothing in the segment was being typed over
+            expect(read()).toBe('2026--');
+            expect(focusedSegment()).toBe('month');
+        });
+
         it('takes off the digit the caret is behind rather than the last one', () => {
             // Given a whole date with the caret partway through the year
             const {focusSegment, read, press, setCaret, caret} = setup({value: '2026-09-15'});

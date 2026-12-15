@@ -120,6 +120,22 @@ function getSegmentDisplay(segments: DateSegments, name: DateSegmentName): strin
     return isZeroPaddedSegment(name) ? digits.padStart(getSegmentLength(name), '0') : digits;
 }
 
+/**
+ * Where a typed digit goes in a segment that already holds digits, or undefined while it belongs at the end, where it
+ * carries on the number being typed. A caret resting between digits puts the digit in where it sits, the same as any
+ * text field, so a digit taken out of the middle of a year can be typed back where it came from.
+ *
+ * A segment with no room left is left to start over, which is what a digit typed into a finished one has always meant
+ * here, and an input reporting no caret keeps the field behaving the way it did before one could be read at all.
+ */
+function getTypedDigitPosition(name: DateSegmentName, shownValue: string, caret: number | undefined): number | undefined {
+    if (caret === undefined || caret >= shownValue.length || shownValue.length >= getSegmentLength(name)) {
+        return undefined;
+    }
+
+    return caret;
+}
+
 /** The segment that follows this one, or undefined for the last one, which has nowhere to hand a finished value on to */
 function getFollowingSegmentName(name: DateSegmentName): DateSegmentName | undefined {
     return DATE_SEGMENT_NAMES.at(DATE_SEGMENT_NAMES.indexOf(name) + 1);
@@ -491,6 +507,7 @@ export {
     getPastedText,
     getSegmentDisplay,
     getSegmentLength,
+    getTypedDigitPosition,
     getSegmentsFromISODate,
     getSegmentsFromText,
     getViewDateFromSegments,

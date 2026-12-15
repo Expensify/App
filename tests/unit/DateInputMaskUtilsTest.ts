@@ -8,6 +8,7 @@ import {
     getISODateFromSegments,
     getPastedText,
     getSegmentDisplay,
+    getTypedDigitPosition,
     getSegmentsFromISODate,
     getSegmentsFromText,
     getViewDateFromSegments,
@@ -561,6 +562,43 @@ describe('DateInputMaskUtils', () => {
             // When the field is left
             // Then it is left as it is, and the date it cannot make is reported instead
             expect(completeZeroSegments(segments('0000', '09', '15'))).toEqual(segments('0000', '09', '15'));
+        });
+    });
+
+    describe('getTypedDigitPosition', () => {
+        it('puts a digit back where one was taken out of a year', () => {
+            // Given a year left as 026 by deleting its first digit, with the caret where that digit was
+            // When the next digit is typed
+            // Then it goes in at the caret, since the year has room for it and is not being started over
+            expect(getTypedDigitPosition('year', '026', 0)).toBe(0);
+        });
+
+        it('leaves a digit typed after the others to the end of the segment', () => {
+            // Given a year part way through being typed, with the caret resting after its digits
+            // When the next digit is typed
+            // Then nothing is replaced, so the digit carries on the number and the segment can finish itself
+            expect(getTypedDigitPosition('year', '202', 3)).toBeUndefined();
+        });
+
+        it('leaves a full segment to start over', () => {
+            // Given a finished year with the caret between two of its digits
+            // When a digit is typed
+            // Then nothing is replaced, since a digit typed into a finished segment starts it over
+            expect(getTypedDigitPosition('year', '2026', 2)).toBeUndefined();
+        });
+
+        it('leaves a zero padded segment to start over', () => {
+            // Given a day showing as 02, which fills its two places even though only one digit was typed
+            // When a digit is typed with the caret before the padding
+            // Then nothing is replaced, so the day keeps filling from the right the way it always has
+            expect(getTypedDigitPosition('day', '02', 0)).toBeUndefined();
+        });
+
+        it('leaves an input reporting no caret alone', () => {
+            // Given an input that reports no caret, such as one on a platform without a text selection
+            // When a digit is typed
+            // Then nothing is replaced, which is how the field behaved before a caret could be read at all
+            expect(getTypedDigitPosition('year', '026', undefined)).toBeUndefined();
         });
     });
 });

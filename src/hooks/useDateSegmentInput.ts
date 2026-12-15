@@ -17,6 +17,7 @@ import {
     getPastedText,
     getSegmentDisplay,
     getSegmentLength,
+    getTypedDigitPosition,
     getSegmentsFromISODate,
     getSegmentsFromText,
     getViewDateFromSegments,
@@ -303,6 +304,23 @@ function useDateSegmentInput({value, isEnabled, minDate, maxDate, onCommit, onLe
         return typeof caret === 'number' ? caret : undefined;
     };
 
+    /** The digits a typed one goes in place of, or undefined while it belongs at the end of the segment */
+    const getTypedDigitRange = (name: DateSegmentName, isStartingSegmentOver: boolean) => {
+        const selection = getSegmentSelection(name);
+
+        if (selection) {
+            return selection;
+        }
+
+        if (isStartingSegmentOver) {
+            return undefined;
+        }
+
+        const position = getTypedDigitPosition(name, getSegmentDisplay(segments, name), getSegmentCaret(name));
+
+        return position === undefined ? undefined : {start: position, end: position};
+    };
+
     const enterSegment = (name: DateSegmentName, shouldRestCaretAtStart = false) => {
         setShouldOverwrite(true);
         focusSegment(name, shouldRestCaretAtStart);
@@ -369,8 +387,12 @@ function useDateSegmentInput({value, isEnabled, minDate, maxDate, onCommit, onLe
         setIsAllSelected(false);
         writeSegments(restored);
 
-        // The caret belongs where the user would be typing in the restored date, which is the digit it stops short at
-        focusSegment(getFirstUnfilledSegmentName(restored) ?? LAST_SEGMENT_NAME);
+        // The caret belongs where the user would be typing in the restored date, which is the digit it stops short at.
+        // Focusing rests it against the digits the segment is still showing, so where it belongs in the restored ones
+        // is set for the render that writes them.
+        const restoredName = getFirstUnfilledSegmentName(restored) ?? LAST_SEGMENT_NAME;
+        focusSegment(restoredName);
+        setSegmentCaret(restoredName, getSegmentDisplay(restored, restoredName).length);
         setShouldOverwrite(false);
     };
 
@@ -461,16 +483,16 @@ function useDateSegmentInput({value, isEnabled, minDate, maxDate, onCommit, onLe
 
         if (isNumeric(key)) {
             event.preventDefault();
-            const typedOverSelection = wasAllSelected ? undefined : getSegmentSelection(name);
+            const replacedRange = wasAllSelected ? undefined : getTypedDigitRange(name, shouldOverwrite);
 
             // Selected digits are what the digit replaces, the same as in any text field, so the rest of the segment
             // stays and the caret is left after what was typed rather than at the end of digits it did not touch.
-            if (typedOverSelection) {
+            if (replacedRange) {
                 const shownValue = getSegmentDisplay(segments, name);
-                const typedValue = `${shownValue.slice(0, typedOverSelection.start)}${key}${shownValue.slice(typedOverSelection.end)}`.slice(0, getSegmentLength(name));
+                const typedValue = `${shownValue.slice(0, replacedRange.start)}${key}${shownValue.slice(replacedRange.end)}`.slice(0, getSegmentLength(name));
                 applySegments({...segments, [name]: typedValue});
                 setShouldOverwrite(false);
-                setSegmentCaret(name, typedOverSelection.start + 1);
+                setSegmentCaret(name, replacedRange.start + 1);
                 return;
             }
 
@@ -633,6 +655,7 @@ function useDateSegmentInput({value, isEnabled, minDate, maxDate, onCommit, onLe
         // A paste that fills only part of the date leaves the user at the digits they still have to enter. Those are
         // the start of that segment, so the next digit has to extend them rather than replace them.
         focusSegment(unfilledName);
+        setSegmentCaret(unfilledName, getSegmentDisplay(pastedSegments, unfilledName).length);
         setShouldOverwrite(false);
     };
 
