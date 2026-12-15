@@ -30,6 +30,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {ReportAction} from '@src/types/onyx';
 
+import {Str} from 'expensify-common';
 import React, {useState} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
@@ -79,7 +80,7 @@ function ExportFailedContent({action, policyID, reportID}: ExportFailedContentPr
 
         return failedReportIDs.map((failedReportID) => {
             const value = String(failedReportID);
-            const reportName = getReportName(state[`${ONYXKEYS.COLLECTION.REPORT}${value}`] ?? undefined);
+            const reportName = Str.htmlDecode(getReportName(state[`${ONYXKEYS.COLLECTION.REPORT}${value}`] ?? undefined));
             const reportIDText = `${reportIDLabel} ${value}`;
             return {
                 value,

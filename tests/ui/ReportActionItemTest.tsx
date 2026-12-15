@@ -3493,7 +3493,12 @@ describe('ReportActionItem', () => {
                     connections: {[CONST.POLICY.CONNECTIONS.NAME.QBO]: {config: {realmId: 'test-realm', autoSync: {enabled: true}}, lastSync: {isConnected: true}}},
                 });
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}123`, {reportID: '123', reportName: '出張経費', parentReportID: '100', type: CONST.REPORT.TYPE.EXPENSE});
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}456`, {reportID: '456', reportName: 'Contractor invoice', parentReportID: '200', type: CONST.REPORT.TYPE.INVOICE});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}456`, {
+                    reportID: '456',
+                    reportName: 'Alice trip &amp; meals &lt;QBO&gt;',
+                    parentReportID: '200',
+                    type: CONST.REPORT.TYPE.INVOICE,
+                });
             });
             // When the assigned admin views the reports
             const {unmount} = renderItemWithAction(action, false, report);
@@ -3503,7 +3508,7 @@ describe('ReportActionItem', () => {
             // Then they can search reports from both chats by name or ID and open the result they choose
             expect(screen.queryByText(translateLocal('report.actions.type.reExportFailedReports'))).toBeNull();
             const expenseReportLabel = `出張経費 (${translateLocal('common.reportID')} 123)`;
-            const invoiceReportLabel = `Contractor invoice (${translateLocal('common.reportID')} 456)`;
+            const invoiceReportLabel = `Alice trip & meals <QBO> (${translateLocal('common.reportID')} 456)`;
             const uncachedReportLabel = `${translateLocal('common.reportID')} 789`;
             expect(await screen.findByText(expenseReportLabel)).toBeOnTheScreen();
             expect(screen.getByText(invoiceReportLabel)).toBeOnTheScreen();
@@ -3516,6 +3521,9 @@ describe('ReportActionItem', () => {
             expect(screen.getByText(expenseReportLabel)).toBeOnTheScreen();
             fireEvent.changeText(searchInput, '789');
             expect(await screen.findByText(uncachedReportLabel)).toBeOnTheScreen();
+            fireEvent.changeText(searchInput, 'trip & meals');
+            expect(await screen.findByText(invoiceReportLabel)).toBeOnTheScreen();
+            expect(screen.queryByText(uncachedReportLabel)).toBeNull();
             fireEvent.changeText(searchInput, '456');
             fireEvent.press(await screen.findByText(invoiceReportLabel));
             // The test renderer does not finish the modal's exit animation.
