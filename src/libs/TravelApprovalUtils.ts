@@ -104,12 +104,15 @@ function getEarliestOutstandingBooking(tripData: TripRoomData, now: Date = new D
 
 /** The approver Spend shows for a trip: who its next outstanding booking waits on, else who decided, else who was asked */
 function getTripApproverAccountID(tripData: TripRoomData, now: Date = new Date()): number | undefined {
-    const earliestOutstandingApproverAccountID = getEarliestOutstandingBooking(tripData, now)?.approverAccountIDs?.at(0);
-    if (earliestOutstandingApproverAccountID) {
-        return earliestOutstandingApproverAccountID;
+    const bookings = Object.values(tripData?.bookingApprovalState ?? {});
+
+    // A booking without a deadline still waits on its approver, so it comes before the ones already decided
+    const outstandingBooking = getEarliestOutstandingBooking(tripData, now) ?? bookings.find((booking) => isAwaitingDecision(booking, now));
+    const outstandingApproverAccountID = outstandingBooking?.approverAccountIDs?.at(0);
+    if (outstandingApproverAccountID) {
+        return outstandingApproverAccountID;
     }
 
-    const bookings = Object.values(tripData?.bookingApprovalState ?? {});
     return bookings.find((booking) => !!booking.decidedByAccountID)?.decidedByAccountID ?? bookings.find((booking) => !!booking.approverAccountIDs?.length)?.approverAccountIDs?.at(0);
 }
 

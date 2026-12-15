@@ -158,6 +158,19 @@ describe('TravelApprovalUtils', () => {
             );
             expect(getTripApproverAccountID(undefined, NOW)).toBeUndefined();
         });
+
+        it('shows who an outstanding booking waits on even when it has no deadline', () => {
+            // Given an approved hotel another account decided, and an outstanding flight with no deadline, which its approver can still act on
+            const tripData = buildTripData({
+                [HOTEL_PNR_ID]: buildBooking({status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED, decidedByAccountID: OTHER_ACCOUNT_ID}),
+                [FLIGHT_PNR_ID]: buildBooking({deadline: undefined}),
+            });
+
+            // When we pick the approver Spend shows for the trip
+            // Then it's the flight's approver, the same person the row offers Review to
+            expect(canApproveAnyBooking(tripData, APPROVER_ACCOUNT_ID, NOW)).toBe(true);
+            expect(getTripApproverAccountID(tripData, NOW)).toBe(APPROVER_ACCOUNT_ID);
+        });
     });
 
     describe('deadline', () => {
