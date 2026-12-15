@@ -577,8 +577,7 @@ function uncheckRowInGroupEntries(
  */
 function recheckRowInGroupEntries(selectedTransactions: SelectedTransactions, rowKey: string): SelectedTransactions {
     const row = selectedTransactions[rowKey];
-    // Copied only once the row is found in a group, since a range calls this for every row it checks
-    let nextSelectedTransactions: SelectedTransactions | undefined;
+    const nextSelectedTransactions = {...selectedTransactions};
     const otherGroupChecks: Record<string, OtherGroupCheck> = {
         ...row?.otherGroupChecks,
     };
@@ -586,16 +585,11 @@ function recheckRowInGroupEntries(selectedTransactions: SelectedTransactions, ro
         if (!isGroupEntry(groupKey) || !groupEntry.uncheckedRows?.[rowKey]) {
             continue;
         }
-        nextSelectedTransactions ??= {...selectedTransactions};
-        const uncheckedRows = Object.fromEntries(Object.entries(groupEntry.uncheckedRows).filter(([uncheckedRowKey]) => uncheckedRowKey !== rowKey));
-        const {uncheckedRows: previousUncheckedRows, ...groupEntryWithoutUncheckedRows} = groupEntry;
-        nextSelectedTransactions[groupKey] = isEmptyObject(uncheckedRows) ? groupEntryWithoutUncheckedRows : {...groupEntryWithoutUncheckedRows, uncheckedRows};
+        const {[rowKey]: recheckedRow, ...uncheckedRows} = groupEntry.uncheckedRows;
+        nextSelectedTransactions[groupKey] = {...groupEntry, uncheckedRows: isEmptyObject(uncheckedRows) ? undefined : uncheckedRows};
         if (row && row.groupKey !== groupKey) {
             otherGroupChecks[groupKey] = getClaimedGroupCountField(groupEntry.claimedGroupCount);
         }
-    }
-    if (!nextSelectedTransactions) {
-        return selectedTransactions;
     }
     if (row) {
         nextSelectedTransactions[rowKey] = {
@@ -1184,17 +1178,12 @@ function spellOutGroupSelection(selection: SelectedTransactions, childKey: strin
     // A group checked while collapsed that had expenses unchecked out of it keeps its entry while it has rows still to load, since its loaded rows can't
     // stand for those. The click takes the row out of the entry instead.
     const groupCount = lookups.getGroupCount(groupKey);
-    if (!!lookups.getSharedGroupKeys && hasUncheckedRows(selection[groupKey]) && groupCount !== undefined && groupCount > block.loaded.length) {
+    if (hasUncheckedRows(selection[groupKey]) && groupCount !== undefined && groupCount > block.loaded.length) {
         return selection;
     }
-    const uncheckedRows = selection[groupKey]?.uncheckedRows;
     const spelledOut: SelectedTransactions = {...selection};
     delete spelledOut[groupKey];
     for (const child of selectable) {
-        // The user unchecked this expense while the group was collapsed, so writing the group out must not check it again
-        if (uncheckedRows?.[child.keyForList]) {
-            continue;
-        }
         const [key, info] = lookups.buildSelectedEntry(child);
         // No `isSelectedViaGroup`: the caller is about to drop one of these, so the group stops being a whole-group selection.
         spelledOut[key] = {...info, groupKey};
@@ -1211,7 +1200,7 @@ function applyShiftRangeBatchToSelection(
 ): SelectedTransactions {
     let updated: SelectedTransactions = {...selection};
     // Read once, so the range looks up only the rows unchecked out of a group rather than the whole selection for every row it checks
-    const uncheckedRowKeys = lookups.getSharedGroupKeys ? new Set(Object.keys(getUncheckedRowsOfGroupEntries(selection))) : undefined;
+    const uncheckedRowKeys = new Set(Object.keys(getUncheckedRowsOfGroupEntries(selection)));
     // Returning the given map unchanged is what lets the commit bail on identity rather than re-render every row.
     let hasWritten = false;
     // Whole wins over partial, since that is the gesture a header click makes.
@@ -1274,7 +1263,7 @@ function applyShiftRangeBatchToSelection(
         updated[key] = entry;
         hasWritten = true;
         // An expense the range checks again goes back into the groups checked while collapsed that it was unchecked out of, as a click on it does
-        if (uncheckedRowKeys?.has(key)) {
+        if (uncheckedRowKeys.has(key)) {
             updated = recheckRowInGroupEntries(updated, key);
         }
     };
