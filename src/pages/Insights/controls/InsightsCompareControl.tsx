@@ -10,9 +10,7 @@ import CONST from '@src/CONST';
 
 import React from 'react';
 
-import type {InsightsControlProps} from './insightsControls';
-
-import INSIGHTS_CONTROL_ANCHOR_ALIGNMENT from './insightsControls';
+import type {InsightsControlPopoverProps, InsightsControlProps} from './insightsControls';
 
 /** Stands in for no comparison, which the API has no mode of its own for. */
 const COMPARE_NONE = 'none';
@@ -56,7 +54,7 @@ function InsightsComparePopup({value, defaultValue, onChange, closeOverlay, onBa
     );
 }
 
-function InsightsCompareControl({value, defaultValue, onChange, onClosePress}: InsightsCompareControlProps) {
+function InsightsCompareControl({value, defaultValue, onChange, onClosePress, popoverAnchorAlignment}: InsightsCompareControlProps & InsightsControlPopoverProps) {
     const {label, selectedItem} = useCompareItems(value);
 
     const comparePopover = ({closeOverlay}: PopoverComponentProps) => (
@@ -74,7 +72,7 @@ function InsightsCompareControl({value, defaultValue, onChange, onClosePress}: I
             // The pill reads as just "Compare" while nothing is compared, like the other filters with no selection
             value={value ? (selectedItem?.text ?? null) : null}
             sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CONTROL_COMPARE}
-            popoverAnchorAlignment={INSIGHTS_CONTROL_ANCHOR_ALIGNMENT}
+            popoverAnchorAlignment={popoverAnchorAlignment}
             PopoverComponent={comparePopover}
             onClosePress={onClosePress}
         />
