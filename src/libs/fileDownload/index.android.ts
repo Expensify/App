@@ -4,13 +4,12 @@ import fileURIToPath from '@libs/fileURIToPath';
 
 import CONST from '@src/CONST';
 
-import type {FetchBlobResponse} from 'react-native-blob-util';
-
 import RNFetchBlob from 'react-native-blob-util';
 import RNFS from 'react-native-fs';
 
 import type {FileDownload} from './types';
 
+import fetchFileToPath from './fetchFileToPath';
 import {
     appendTimeToFileName,
     getFileName,
@@ -29,7 +28,7 @@ import saveLocalFileToGallery from './saveLocalFileToGallery';
 /**
  * Handling the download
  */
-function handleDownload(
+async function handleDownload(
     translate: LocalizedTranslate,
     url: string,
     fileName?: string,
@@ -38,67 +37,42 @@ function handleDownload(
     appendTimestamp = true,
     shouldShowOpenButton = false,
 ): Promise<void> {
-    return new Promise((resolve) => {
-        const dirs = RNFetchBlob.fs.dirs;
+    // `fileName` can be an empty string, so fall back to `FileUtils.getFileName(url)`
+    const resolvedFileName = fileName || getFileName(url);
+    const attachmentName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;
 
-        // Android files will download to Download directory
-        const path = dirs.DownloadDir;
-        // `fileName` can be an empty string, so fall back to `FileUtils.getFileName(url)`
-        const resolvedFileName = fileName || getFileName(url);
-        const attachmentName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;
+    const mimeType = getMimeTypeFromUri(attachmentName) ?? getMimeType(splitExtensionFromFileName(attachmentName).fileExtension);
+    const isLocalFile = url.startsWith('file://');
 
-        const mimeType = getMimeTypeFromUri(attachmentName) ?? getMimeType(splitExtensionFromFileName(attachmentName).fileExtension);
-        const isLocalFile = url.startsWith('file://');
+    // copyToMediaStore and fs.unlink take a bare POSIX path, not a file:// URI.
+    const attachmentPath = isLocalFile ? fileURIToPath(url) : `${RNFetchBlob.fs.dirs.CacheDir}/${attachmentName}`;
 
-        // copyToMediaStore and fs.unlink take a bare POSIX path, not a file:// URI.
-        let attachmentPath = isLocalFile ? fileURIToPath(url) : undefined;
-        let fetchedAttachment: Promise<void | FetchBlobResponse> = Promise.resolve();
-
+    try {
         if (!isLocalFile) {
-            // Fetching the attachment
-            fetchedAttachment = RNFetchBlob.config({
-                fileCache: true,
-                path: `${path}/${attachmentName}`,
-                android: {
-                    downloadManager: {
-                        useDownloadManager: true,
-                        notification: false,
-                        path: `${path}/Expensify/${attachmentName}`,
-                    },
-                },
-            }).fetch('GET', url);
+            // Fetched without the system download manager, which retries failures for minutes and hides the status and headers
+            await fetchFileToPath(url, attachmentPath, attachmentName);
         }
 
-        // Resolving the fetched attachment
-        fetchedAttachment
-            .then((attachment) => {
-                if (!isLocalFile) {
-                    if (!attachment || !attachment.info()) {
-                        return Promise.reject();
-                    }
-                    attachmentPath = attachment.path() ?? undefined;
-                }
-
-                return saveLocalFileToGallery(isLocalFile ? url : (attachmentPath ?? ''), attachmentName, mimeType);
-            })
-            .then((savedFileURI) => {
-                if (attachmentPath && shouldUnlink) {
-                    RNFetchBlob.fs.unlink(attachmentPath);
-                }
-                // Nothing to do when no installed app can open this type: the file is saved either way.
-                const openSavedFile =
-                    shouldShowOpenButton && savedFileURI
-                        ? () => {
-                              RNFetchBlob.open.file(savedFileURI, {mime: mimeType}).catch(() => {});
-                          }
-                        : undefined;
-                showSuccessAlert(translate, successMessage, openSavedFile);
-            })
-            .catch(() => {
-                showGeneralErrorAlert(translate);
-            })
-            .finally(() => resolve());
-    });
+        const savedFileURI = await saveLocalFileToGallery(isLocalFile ? url : attachmentPath, attachmentName, mimeType);
+        if (isLocalFile && shouldUnlink) {
+            RNFetchBlob.fs.unlink(attachmentPath).catch(() => {});
+        }
+        // Nothing to do when no installed app can open this type: the file is saved either way.
+        const openSavedFile =
+            shouldShowOpenButton && savedFileURI
+                ? () => {
+                      RNFetchBlob.open.file(savedFileURI, {mime: mimeType}).catch(() => {});
+                  }
+                : undefined;
+        showSuccessAlert(translate, successMessage, openSavedFile);
+    } catch {
+        showGeneralErrorAlert(translate);
+    } finally {
+        // A fetched attachment is only a temporary copy, the saved file lives in the Media Store
+        if (!isLocalFile) {
+            RNFetchBlob.fs.unlink(attachmentPath).catch(() => {});
+        }
+    }
 }
 
 const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?: string, formData?: FormData, onDownloadFailed?: () => void, appendTimestamp = true): Promise<void> => {

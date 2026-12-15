@@ -177,6 +177,39 @@ function isErrorResponseForFileDownload(contentType: string | null, fileName?: s
     return contentType === 'application/json' && ['.csv', '.pdf'].some((extension) => fileName?.endsWith(extension));
 }
 
+/** HTML is an allowed receipt type, so an HTML response for these files is the file itself and not an error page */
+const HTML_FILE_EXTENSIONS = new Set(['html', 'htm']);
+
+type DownloadResponse = {
+    status: number;
+    contentType: string | null | undefined;
+    size: number;
+    fileName: string | undefined;
+};
+
+/**
+ * Whether a download response holds an error instead of the file, so it is not saved or shared as that file.
+ * Failed requests come back with an error status, an empty body, or an error page that a proxy can send with a 200.
+ */
+function isInvalidDownloadResponse({status, contentType, size, fileName}: DownloadResponse): boolean {
+    const isSuccessStatus = status >= 200 && status < 300;
+    if (!isSuccessStatus || size === 0) {
+        return true;
+    }
+    const mimeType = contentType?.split(';').at(0)?.trim().toLowerCase();
+    if (mimeType === CONST.RECEIPT_ALLOWED_FILE_TYPES.HTML) {
+        return !HTML_FILE_EXTENSIONS.has(splitExtensionFromFileName(fileName ?? '').fileExtension.toLowerCase());
+    }
+    return isErrorResponseForFileDownload(mimeType ?? null, fileName?.toLowerCase());
+}
+
+/** Reads the content type from native response headers, whose name casing depends on the server */
+function getContentTypeHeader(headers: Record<string, string> | undefined): string | undefined {
+    return Object.entries(headers ?? {})
+        .find(([name]) => name.toLowerCase() === 'content-type')
+        ?.at(1);
+}
+
 /**
  * Reads a downloaded file as base64, so native code can write it to disk byte for byte. Reading it as text would
  * corrupt binary files such as PDFs.
@@ -962,6 +995,8 @@ function cleanFileObjectName(fileObject: FileObject | null): FileObject | null {
 export {
     showGeneralErrorAlert,
     isErrorResponseForFileDownload,
+    isInvalidDownloadResponse,
+    getContentTypeHeader,
     readBlobAsBase64,
     showSuccessAlert,
     showPermissionErrorAlert,
