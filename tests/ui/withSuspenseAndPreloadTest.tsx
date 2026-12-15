@@ -19,7 +19,7 @@ describe('withSuspenseAndPreload', () => {
         // Given a screen whose chunk nobody asked for before it is rendered
         const {Screen} = withSuspenseAndPreload(() => Promise.resolve({default: TestScreen}), <View testID={FALLBACK_TEST_ID} />);
 
-        // When it renders for the first time
+        // When it renders for the first time, which is when a lazy component suspends
         render(<Screen />);
 
         // Then the fallback is on screen until the chunk resolves, because a lazy component always suspends on its first render
@@ -36,7 +36,7 @@ describe('withSuspenseAndPreload', () => {
         const {Screen, preload} = withSuspenseAndPreload(() => Promise.resolve({default: TestScreen}), <Fallback />);
         await preload();
 
-        // When it renders for the first time
+        // When it renders for the first time, the render a tab tap triggers
         render(<Screen />);
 
         // Then the screen is there in the same render and the fallback never mounts, so React has no fallback to keep on screen

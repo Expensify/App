@@ -24,7 +24,7 @@ import SCREENS from '@src/SCREENS';
 import type {BottomTabBarProps} from '@react-navigation/bottom-tabs';
 
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
-import React, {lazy, Suspense, useEffect} from 'react';
+import React, {useEffect} from 'react';
 import {View} from 'react-native';
 
 // Do not lazy load Search navigator for performance reasons
@@ -32,9 +32,6 @@ import SearchFullscreenNavigator from './SearchFullscreenNavigator';
 import TabNavigatorBar from './TabNavigatorBar';
 import TabRootGestureController from './TabRootGestureController';
 import withSuspenseAndPreload from './withSuspenseAndPreload';
-
-const LazyHomePage = lazy(() => import('@pages/home/HomePage'));
-const LazyReportsSplitNavigator = lazy(() => import('./ReportsSplitNavigator'));
 
 type LazyFallbackProps = {
     /** Sentry span to tag when this fallback renders. */
@@ -59,18 +56,7 @@ function LazyFallback({tabSpanName}: LazyFallbackProps) {
     );
 }
 
-function withSuspense<P extends Record<string, unknown>>(LazyComponent: React.LazyExoticComponent<React.ComponentType<P>>, tabSpanName?: string) {
-    function SuspenseWrapper(props: P) {
-        return (
-            <Suspense fallback={<LazyFallback tabSpanName={tabSpanName} />}>
-                <LazyComponent {...props} />
-            </Suspense>
-        );
-    }
-    return SuspenseWrapper;
-}
-
-const HomePageWithSuspense = withSuspense(LazyHomePage);
+const {Screen: HomePageWithSuspense, preload: preloadHomePage} = withSuspenseAndPreload(() => import('@pages/home/HomePage'), <LazyFallback />);
 
 // Outside the Suspense so the lazy chunk load still shows LazyFallback instead of suspending into Freeze.
 function HomePageScreen() {
@@ -80,7 +66,10 @@ function HomePageScreen() {
         </FreezeWrapper>
     );
 }
-const ReportsSplitNavigatorScreen = withSuspense(LazyReportsSplitNavigator, CONST.TELEMETRY.SPAN_NAVIGATE_TO_INBOX_TAB);
+const {Screen: ReportsSplitNavigatorScreen, preload: preloadReportsSplitNavigator} = withSuspenseAndPreload(
+    () => import('./ReportsSplitNavigator'),
+    <LazyFallback tabSpanName={CONST.TELEMETRY.SPAN_NAVIGATE_TO_INBOX_TAB} />,
+);
 const {Screen: SettingsSplitNavigatorScreen, preload: preloadSettingsSplitNavigator} = withSuspenseAndPreload(() => import('./SettingsSplitNavigator'), <LazyFallback />);
 const {Screen: WorkspaceNavigatorScreen, preload: preloadWorkspaceNavigator} = withSuspenseAndPreload(() => import('./WorkspaceNavigator'), <LazyFallback />);
 const {Screen: InsightsPageScreen, preload: preloadInsightsPage} = withSuspenseAndPreload(
@@ -88,7 +77,7 @@ const {Screen: InsightsPageScreen, preload: preloadInsightsPage} = withSuspenseA
     <LazyFallback tabSpanName={CONST.TELEMETRY.SPAN_NAVIGATE_TO_INSIGHTS_TAB} />,
 );
 
-const TAB_SCREEN_PRELOADS = [preloadInsightsPage, preloadWorkspaceNavigator, preloadSettingsSplitNavigator];
+const TAB_SCREEN_PRELOADS = [preloadHomePage, preloadReportsSplitNavigator, preloadInsightsPage, preloadWorkspaceNavigator, preloadSettingsSplitNavigator];
 
 /** Loads the lazy tab chunks at idle priority once the app is loaded. Its own component, so the Onyx read re-renders only this. */
 function TabScreensPreload() {
