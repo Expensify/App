@@ -7,7 +7,6 @@ import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayoutOnWideRHP from '@hooks/useResponsiveLayoutOnWideRHP';
 import useStyleUtils from '@hooks/useStyleUtils';
-import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getDecodedFullCategoryName} from '@libs/CategoryUtils';
@@ -69,7 +68,6 @@ function MoneyRequestReportGroupHeader({
 }: MoneyRequestReportGroupHeaderProps) {
     const {convertToDisplayString} = useCurrencyListActions();
     const styles = useThemeStyles();
-    const theme = useTheme();
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout: shouldUseNarrowLayoutHook} = useResponsiveLayoutOnWideRHP();
@@ -89,14 +87,7 @@ function MoneyRequestReportGroupHeader({
     const GroupCheckbox = shouldUseNarrowLayout ? Checkbox : TableCheckbox;
 
     const groupHeaderStyle = !shouldUseNarrowLayout
-        ? [
-              StyleUtils.getMinimumHeight(variables.tableGroupRowHeight),
-              styles.justifyContentCenter,
-              styles.highlightBG,
-              styles.ph3,
-              styles.borderBottom,
-              isSelected && StyleUtils.getBorderColorStyle(theme.buttonHoveredBG),
-          ]
+        ? [StyleUtils.getMinimumHeight(variables.tableGroupRowHeight), styles.justifyContentCenter, styles.highlightBG, styles.ph3, StyleUtils.getSelectedBorderBottomStyle(isSelected)]
         : [styles.ph4, styles.pv3, styles.borderBottom];
 
     return (
