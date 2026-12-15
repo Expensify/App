@@ -3,6 +3,7 @@ import Icon from '@components/Icon';
 import MenuItem from '@components/MenuItem';
 import Text from '@components/Text';
 
+import useIsDefaultWorkspaceCollectingDepositAccounts from '@hooks/useIsDefaultWorkspaceCollectingDepositAccounts';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -22,7 +23,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import {authTokenTypeSelector} from '@src/selectors/Session';
 
-import {isCollectingDepositAccountsSelector} from '@selectors/Policy';
 import React from 'react';
 import {View} from 'react-native';
 
@@ -35,7 +35,7 @@ function BankAccountPurpose({showCountrySelectionStep}: BankAccountPurposeProps)
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const illustrations = useMemoizedLazyIllustrations(['BankCoin', 'WalletAlt2']);
-    const [isCollectingDepositAccounts = false] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: isCollectingDepositAccountsSelector});
+    const isCollectingDepositAccounts = useIsDefaultWorkspaceCollectingDepositAccounts();
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
 
     // A workspace collecting deposit accounts needs the bank details its country requires, which the wallet setup does not ask for.
