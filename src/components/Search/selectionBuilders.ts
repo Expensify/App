@@ -1281,6 +1281,10 @@ function applyShiftRangeBatchToSelection(
         }
         updated[key] = entry;
         hasWritten = true;
+        // An expense the range checks again goes back into the groups checked while collapsed that it was unchecked out of, as a click on it does
+        if (lookups.getSharedGroupKeys) {
+            updated = recheckRowInGroupEntries(updated, key);
+        }
     };
 
     const removeRow = (row: SearchListItem) => {

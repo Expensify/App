@@ -56,6 +56,7 @@ import {
     getRemainingSearchGroupCount,
     getSelectableRows,
     getSelectedRowKeysByGroupKey,
+    getUncheckedRowsOfGroupEntries,
     isGroupSelected,
     isRowChecked,
     mapEmptyReportToSelectedEntry,
@@ -267,6 +268,23 @@ function useReconcileSelectionWithData({
             const groupClaimChangesByRowKey = new Map<string, GroupClaimChange>();
             // Groups whose header selection ended in this refresh. A shared row can still name one of them while it is off that group's page, so the claim is ended on every row.
             const endedGroupKeys = new Set<string>();
+            // The expenses unchecked out of groups checked while collapsed, rebuilt from the rows that loaded, since the groups' refreshed figures take in any edit to them
+            const uncheckedRowKeys = new Set(Object.keys(getUncheckedRowsOfGroupEntries(selectedTransactions)));
+            const refreshedUncheckedRows = new Map<string, SelectedTransactionInfo>();
+            const buildBaseEntry = (transactionItem: TransactionListItemType) => {
+                const {itemTransaction, originalItemTransaction, parentReport: itemParentReport} = resolveTransactionRefs(transactionItem, transactions, searchResultsData);
+                return mapTransactionItemToSelectedEntry({
+                    item: transactionItem,
+                    itemTransaction,
+                    originalItemTransaction,
+                    currentUserLogin,
+                    currentUserAccountID,
+                    selfDMReport,
+                    allowNegativeAmount: true,
+                    parentReport: itemParentReport,
+                    rules,
+                })[1];
+            };
             for (const transactionGroup of filteredData) {
                 if (!Object.hasOwn(transactionGroup, 'transactions') || !('transactions' in transactionGroup)) {
                     continue;
@@ -351,6 +369,10 @@ function useReconcileSelectionWithData({
                 // A group checked through its header stands for every row in it, loaded or not, so the rows it is written out into and the rows that load later keep that claim.
                 const isWritingOutGroupSelection =
                     !isExpenseReportType && !isKeepingUncheckedGroupEntry && (wasReportSelected || (!!groupClaim && !hasClaimCoveredGroup && !hasExpenseJoinedSinceClaim));
+                // Its header check ends there, so a row another group listed earlier, which still claims it, can't bring back the whole group with the unchecked expenses
+                if (!!uncheckedRowsOfGroup && isWritingOutGroupSelection && reportKey) {
+                    endedGroupKeys.add(reportKey);
+                }
                 const propagateSelectionToAllRows = isExpenseReportType && (wasReportSelected || hasIndividualSelectedInGroup);
                 const isParentGroupExcluded =
                     !!reportKey &&
@@ -379,10 +401,12 @@ function useReconcileSelectionWithData({
                     // Include transaction if: already individually selected, part of select-all, or group-level propagation (expense report / empty group expanded)
                     const shouldInclude = !isExcluded && (isSelected || areAllMatchingItemsSelected || isReachedByGroupSelection || !!holdingGroupKey);
                     if (!shouldInclude && !isDirectlyExcluded && !(isExpenseReportType && isParentGroupExcluded)) {
+                        if (uncheckedRowKeys.has(listKey)) {
+                            refreshedUncheckedRows.set(listKey, buildBaseEntry(transactionItem));
+                        }
                         continue;
                     }
 
-                    const {itemTransaction, originalItemTransaction, parentReport: itemParentReport} = resolveTransactionRefs(transactionItem, transactions, searchResultsData);
                     const previousSelection = selectedTransactions[listKey] ?? selectedTransactions[transactionItem.transactionID];
                     // Where groups share expenses, a row a second group lists has not left the group it is stored under while that group is still listed and lists
                     // the row, or has rows it has not loaded that could include it. So it stays there, and this group only adds or ends its own check.
@@ -393,17 +417,7 @@ function useReconcileSelectionWithData({
                         !!reportKey && !!storedGroup && (storedGroup.hasMoreTransactions !== false || storedGroup.transactions.some((transaction) => transaction.keyForList === listKey));
                     const hasMovedGroup = !isExpenseReportType && !isStoredUnderOtherGroup && !!reportKey && !!previousSelection?.groupKey && previousSelection.groupKey !== reportKey;
 
-                    const [, baseEntry] = mapTransactionItemToSelectedEntry({
-                        item: transactionItem,
-                        itemTransaction,
-                        originalItemTransaction,
-                        currentUserLogin,
-                        currentUserAccountID,
-                        selfDMReport,
-                        allowNegativeAmount: true,
-                        parentReport: itemParentReport,
-                        rules,
-                    });
+                    const baseEntry = buildBaseEntry(transactionItem);
 
                     const isEntrySelected = !isExcluded && (areAllMatchingItemsSelected || !!previousSelection?.isSelected || isReachedByGroupSelection || !!holdingGroupKey);
                     if (holdingGroupKey && shouldInclude) {
@@ -526,6 +540,14 @@ function useReconcileSelectionWithData({
                 if (reportKey && wasReportSelected && !isExpenseReportType && (isKeepingUncheckedGroupEntry || (loadedSelectableCount === 0 && hasUnloadedRows))) {
                     newTransactionList[reportKey] = selectedTransactions[reportKey];
                 }
+            }
+
+            for (const [key, entry] of Object.entries(newTransactionList)) {
+                if (!isGroupEntry(key) || !entry.uncheckedRows || !Object.keys(entry.uncheckedRows).some((rowKey) => refreshedUncheckedRows.has(rowKey))) {
+                    continue;
+                }
+                const uncheckedRows = Object.fromEntries(Object.entries(entry.uncheckedRows).map(([rowKey, row]) => [rowKey, {...row, ...refreshedUncheckedRows.get(rowKey)}]));
+                newTransactionList[key] = {...entry, uncheckedRows};
             }
 
             for (const [key, claimChange] of groupClaimChangesByRowKey) {
