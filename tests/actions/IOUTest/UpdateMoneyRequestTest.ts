@@ -2653,6 +2653,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, fakePolicy);
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${otherTransactionID}`, [smartscanFailedViolation]);
             await waitForBatchedUpdates();
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Installing a test spy blocks requests; it does not execute API commands.
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             // When the merchant is edited and the caller passes both expenses of the report
