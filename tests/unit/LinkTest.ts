@@ -525,9 +525,10 @@ describe('Link.openLink', () => {
         // When opening a link to one of those pages
         openLink(`${SHARED_PRODUCT_HOST_ORIGIN}/${path}`, environmentURL, false, TEST_SESSION);
 
-        // Then it opens in Expensify Classic with a token, as the host would serve it
+        // Then it opens on the Expensify Classic host with a token
         expect(Navigation.navigate).not.toHaveBeenCalled();
-        await expect(getOpenedClassicURL()).resolves.toBe(`${SHARED_PRODUCT_HOST_ORIGIN}/${path}${path.includes('?') ? '&' : '?'}authToken=short-lived-token&email=`);
+        const oldDotEnvironmentURL = await getOldDotEnvironmentURL();
+        await expect(getOpenedClassicURL()).resolves.toBe(`${oldDotEnvironmentURL}/${path}${path.includes('?') ? '&' : '?'}authToken=short-lived-token&email=`);
     });
 
     it.each([CONST.EXPERIENCE_COOKIE.VALUES.CLASSIC, undefined])('opens a deeper page on the shared product host in the app when the experience cookie is %s', (experience) => {
@@ -551,9 +552,10 @@ describe('Link.openLink', () => {
         // When opening a link to that path
         openLink(`${SHARED_PRODUCT_HOST_ORIGIN}/signin`, environmentURL, false, TEST_SESSION);
 
-        // Then it opens in Expensify Classic
+        // Then it opens on the Expensify Classic host
         expect(Navigation.navigate).not.toHaveBeenCalled();
-        await expect(getOpenedClassicURL()).resolves.toBe(`${SHARED_PRODUCT_HOST_ORIGIN}/signin?authToken=short-lived-token&email=`);
+        const oldDotEnvironmentURL = await getOldDotEnvironmentURL();
+        await expect(getOpenedClassicURL()).resolves.toBe(`${oldDotEnvironmentURL}/signin?authToken=short-lived-token&email=`);
     });
 
     it('ignores the experience cookie for New Expensify links on other hosts', () => {
@@ -571,16 +573,17 @@ describe('Link.openLink', () => {
     it.each([
         ['an Expensify Classic page on the shared product host', `${SHARED_PRODUCT_HOST_ORIGIN}/reports?param=%7B%7D`],
         ['an Expensify Classic link on its own host', 'https://www.expensify.com.dev/reports?param=%7B%7D'],
-    ])('opens %s in Expensify Classic on the shared product host', async (_description, href) => {
+    ])('opens %s on the Expensify Classic host from the shared product host', async (_description, href) => {
         // Given the page served from the shared product host
         arrangePageOrigin(SHARED_PRODUCT_HOST_ORIGIN, true);
 
         // When opening a link to a path that has no App route
         openLink(href, environmentURL, false, TEST_SESSION);
 
-        // Then it opens in Expensify Classic, signed in, on the shared product host
+        // Then it opens in Expensify Classic, signed in, on the Expensify Classic host
         expect(Navigation.navigate).not.toHaveBeenCalled();
-        await expect(getOpenedClassicURL()).resolves.toBe(`${SHARED_PRODUCT_HOST_ORIGIN}/reports?param=%7B%7D&authToken=short-lived-token&email=`);
+        const oldDotEnvironmentURL = await getOldDotEnvironmentURL();
+        await expect(getOpenedClassicURL()).resolves.toBe(`${oldDotEnvironmentURL}/reports?param=%7B%7D&authToken=short-lived-token&email=`);
     });
 
     it('navigates for a signed-in session passed in', () => {
@@ -621,9 +624,9 @@ describe('Link.openOldDotLink', () => {
         ['the token response is empty', () => mockedMakeRequestWithSideEffects.mockImplementationOnce(() => Promise.resolve())],
         ['the token response has no token', () => mockedMakeRequestWithSideEffects.mockImplementationOnce(() => Promise.resolve({}))],
         ['the token request fails', () => mockedMakeRequestWithSideEffects.mockImplementationOnce(() => Promise.reject(new Error('Network error')))],
-    ])('shows an error on the shared product host when %s', async (_description, arrangeFailure) => {
-        // Given the page served from the shared product host to a browser whose cookie makes the host serve New Expensify on the inbox without a token
-        arrangePageOrigin(SHARED_PRODUCT_HOST_ORIGIN, true);
+    ])('shows an error on a shared product host that is also the Expensify Classic host when %s', async (_description, arrangeFailure) => {
+        // Given the page served from a host that serves both products, to a browser whose cookie makes the host serve New Expensify on the inbox without a token
+        arrangePageOrigin(await getOldDotEnvironmentURL(), true);
         mockedReadExperienceCookie.mockReturnValue(CONST.EXPERIENCE_COOKIE.VALUES.NEW);
         arrangeFailure();
 
@@ -637,12 +640,13 @@ describe('Link.openOldDotLink', () => {
     });
 
     it.each([
-        ['the classic cookie', CONST.OLDDOT_URLS.INBOX, CONST.EXPERIENCE_COOKIE.VALUES.CLASSIC, `${SHARED_PRODUCT_HOST_ORIGIN}/inbox?email=`],
-        ['no cookie', CONST.OLDDOT_URLS.INBOX, undefined, `${SHARED_PRODUCT_HOST_ORIGIN}/inbox?email=`],
-        ['a Classic-only page', 'policy?param=%7B%7D', CONST.EXPERIENCE_COOKIE.VALUES.NEW, `${SHARED_PRODUCT_HOST_ORIGIN}/policy?param=%7B%7D&email=`],
-    ])('opens Expensify Classic without a token on the shared product host for %s', async (_description, url, experience, expectedURL) => {
-        // Given the page served from the shared product host, which serves Classic without a token for this cookie and page
-        arrangePageOrigin(SHARED_PRODUCT_HOST_ORIGIN, true);
+        ['the classic cookie', CONST.OLDDOT_URLS.INBOX, CONST.EXPERIENCE_COOKIE.VALUES.CLASSIC, 'inbox?email='],
+        ['no cookie', CONST.OLDDOT_URLS.INBOX, undefined, 'inbox?email='],
+        ['a Classic-only page', 'policy?param=%7B%7D', CONST.EXPERIENCE_COOKIE.VALUES.NEW, 'policy?param=%7B%7D&email='],
+    ])('opens Expensify Classic without a token on a shared product host that is also the Expensify Classic host for %s', async (_description, url, experience, expectedPath) => {
+        // Given the page served from a host that serves both products, which serves Classic without a token for this cookie and page
+        const oldDotEnvironmentURL = await getOldDotEnvironmentURL();
+        arrangePageOrigin(oldDotEnvironmentURL, true);
         mockedReadExperienceCookie.mockReturnValue(experience);
         mockedMakeRequestWithSideEffects.mockImplementationOnce(() => Promise.reject(new Error('Network error')));
 
@@ -651,7 +655,56 @@ describe('Link.openOldDotLink', () => {
         await waitForBatchedUpdates();
 
         // Then Classic still opens, without a token, so the user can sign in there
-        expect(openedURLs).toEqual([expectedURL]);
+        expect(openedURLs).toEqual([`${addTrailingForwardSlash(oldDotEnvironmentURL)}${expectedPath}`]);
+        expect(Growl.error).not.toHaveBeenCalled();
+    });
+
+    it('keeps Expensify Classic on a shared product host that is also the Expensify Classic host', async () => {
+        // Given the page served from a host that serves both products, to a browser whose cookie makes the host serve New Expensify on the inbox without a token
+        const oldDotEnvironmentURL = await getOldDotEnvironmentURL();
+        arrangePageOrigin(oldDotEnvironmentURL, true);
+        mockedReadExperienceCookie.mockReturnValue(CONST.EXPERIENCE_COOKIE.VALUES.NEW);
+
+        // When opening the Expensify Classic inbox
+        openOldDotLink(CONST.OLDDOT_URLS.INBOX, true);
+        await waitForBatchedUpdates();
+
+        // Then it opens on the page's own host with a token, which makes the host serve Classic
+        expect(openedURLs).toEqual([`${addTrailingForwardSlash(oldDotEnvironmentURL)}${CONST.OLDDOT_URLS.INBOX}?authToken=short-lived-token&email=`]);
+        expect(Growl.error).not.toHaveBeenCalled();
+    });
+
+    it('opens Expensify Classic on its own host from a shared product host that only serves New Expensify', async () => {
+        // Given the page served from a shared product host on another origin than Expensify Classic
+        arrangePageOrigin(SHARED_PRODUCT_HOST_ORIGIN, true);
+        mockedReadExperienceCookie.mockReturnValue(CONST.EXPERIENCE_COOKIE.VALUES.NEW);
+
+        // When opening the Expensify Classic inbox
+        openOldDotLink(CONST.OLDDOT_URLS.INBOX, true);
+        await waitForBatchedUpdates();
+
+        // Then it opens on the Expensify Classic host, not on the page's own origin
+        const oldDotEnvironmentURL = await getOldDotEnvironmentURL();
+        expect(openedURLs).toEqual([`${addTrailingForwardSlash(oldDotEnvironmentURL)}${CONST.OLDDOT_URLS.INBOX}?authToken=short-lived-token&email=`]);
+    });
+
+    it.each([
+        ['offline', () => (mockIsOffline = true)],
+        ['the token response is empty', () => mockedMakeRequestWithSideEffects.mockImplementationOnce(() => Promise.resolve())],
+        ['the token request fails', () => mockedMakeRequestWithSideEffects.mockImplementationOnce(() => Promise.reject(new Error('Network error')))],
+    ])('opens Expensify Classic without a token from a shared product host that only serves New Expensify when %s', async (_description, arrangeFailure) => {
+        // Given the page served from a shared product host on another origin than Expensify Classic, whose host always serves Classic
+        arrangePageOrigin(SHARED_PRODUCT_HOST_ORIGIN, true);
+        mockedReadExperienceCookie.mockReturnValue(CONST.EXPERIENCE_COOKIE.VALUES.NEW);
+        arrangeFailure();
+
+        // When opening the Expensify Classic inbox
+        openOldDotLink(CONST.OLDDOT_URLS.INBOX, true);
+        await waitForBatchedUpdates();
+
+        // Then Classic still opens, without a token, so the user can sign in there
+        const oldDotEnvironmentURL = await getOldDotEnvironmentURL();
+        expect(openedURLs).toEqual([`${addTrailingForwardSlash(oldDotEnvironmentURL)}${CONST.OLDDOT_URLS.INBOX}?email=`]);
         expect(Growl.error).not.toHaveBeenCalled();
     });
 
