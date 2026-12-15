@@ -606,6 +606,25 @@ function recheckRowInGroupEntries(selectedTransactions: SelectedTransactions, ro
     return nextSelectedTransactions;
 }
 
+/**
+ * Checks again the expenses unchecked out of groups checked while collapsed that a group's new header check selects: its loaded rows, and those it holds
+ * by their violations, which a collapsed group's check stands for without their rows. Left listed, they would be left out of counts, totals and exports.
+ */
+function recheckRowsOfCheckedGroup(
+    selectedTransactions: SelectedTransactions,
+    groupKey: string,
+    loadedRowKeys: ReadonlySet<string>,
+    getSharedGroupKeys: SharedGroupKeysLookup,
+): SelectedTransactions {
+    let nextSelectedTransactions = selectedTransactions;
+    for (const [rowKey, row] of Object.entries(getUncheckedRowsOfGroupEntries(selectedTransactions))) {
+        if (loadedRowKeys.has(rowKey) || getSharedGroupKeys(row.transaction).some((sharedGroupKey) => sharedGroupKey === groupKey)) {
+            nextSelectedTransactions = recheckRowInGroupEntries(nextSelectedTransactions, rowKey);
+        }
+    }
+    return nextSelectedTransactions;
+}
+
 /** The expenses unchecked out of the selected groups checked while collapsed, once each, which the groups' own figures still count. */
 function getUncheckedRowsOfGroupEntries(selectedTransactions: SelectedTransactions): Record<string, SelectedTransactionInfo> {
     const uncheckedRows: Record<string, SelectedTransactionInfo> = {};
@@ -794,6 +813,8 @@ function mergeRowsIntoPartlyLoadedGroups(
         // checked on its own that this entry counts in place of its own entry, whose amount the entry's total already holds.
         const heldRows = rowsCountedByGroupEntry.filter((transaction) => getClaimedGroupKeys(transaction).includes(groupKey));
         const exportedRows = [...rows, ...heldRows];
+        // A group checked while collapsed keeps leaving out the expenses unchecked out of it, which the group's figures below still count
+        const uncheckedRows = selectedTransactions[groupKey]?.uncheckedRows;
         merged[groupKey] = {
             ...buildGroupSelectedEntry({
                 amount: group.total,
@@ -806,6 +827,7 @@ function mergeRowsIntoPartlyLoadedGroups(
             isFromOneTransactionReport: exportedRows.every((row) => row.isFromOneTransactionReport),
             groupTotalsByBreakdown: getGroupTotalsByBreakdown(group),
             ...getOtherGroupChecksField(otherGroupChecks),
+            ...(uncheckedRows ? {uncheckedRows} : {}),
         };
     }
     return merged;
@@ -1632,6 +1654,7 @@ export {
     hasUncheckedRows,
     uncheckRowInGroupEntries,
     recheckRowInGroupEntries,
+    recheckRowsOfCheckedGroup,
     getUncheckedRowsOfGroupEntries,
     mergeRowsIntoPartlyLoadedGroups,
     stampGroupCoverageFlags,
