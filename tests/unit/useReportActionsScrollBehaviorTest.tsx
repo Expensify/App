@@ -91,12 +91,13 @@ jest.mock('@hooks/useScrollToEndOnNewMessageReceived', () => ({
 
 // --- TransitionTracker ---
 const mockTransitionCallbacks: Array<() => void> = [];
+const mockCancelTransition = jest.fn();
 jest.mock('@libs/Navigation/TransitionTracker', () => ({
     __esModule: true,
     default: {
         runAfterTransitions: jest.fn(({callback}: {callback: () => void}) => {
             mockTransitionCallbacks.push(callback);
-            return {cancel: jest.fn()};
+            return {cancel: mockCancelTransition};
         }),
     },
 }));
@@ -653,17 +654,22 @@ describe('useReportActionsScrollBehavior', () => {
         });
 
         it('scrolls to bottom on Safari when a new track-expense whisper action is added', async () => {
+            // Given the whisper is not yet in the list
             mockIsSafari = true;
-
-            // Whisper absent first, so the rerender adds it as new.
             const {rerender} = await renderScroll({sortedVisibleReportActions: [makeAction('2')]});
             mockTransitionCallbacks.length = 0;
             mockScrollToBottom.mockClear();
 
-            rerender(buildParams({sortedVisibleReportActions: [makeAction('1', {actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_TRACK_EXPENSE_WHISPER})]}));
+            // When the whisper arrives and older history loads before the scheduled scroll
+            const whisper = makeAction('1', {actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_TRACK_EXPENSE_WHISPER});
+            rerender(buildParams({sortedVisibleReportActions: [whisper]}));
+            rerender(buildParams({sortedVisibleReportActions: [whisper, makeAction('2')]}));
+
+            // Then the history update leaves the pending scroll intact
+            expect(mockCancelTransition).not.toHaveBeenCalled();
             flushTransitions();
 
-            expect(mockScrollToBottom).toHaveBeenCalled();
+            expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
         });
 
         it('does not scroll to bottom on Safari when the whisper action was already present', async () => {

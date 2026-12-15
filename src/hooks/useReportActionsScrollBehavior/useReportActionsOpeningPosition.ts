@@ -18,7 +18,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 import {hasOnceLoadedReportActionsSelector} from '@src/selectors/ReportMetaData';
-import type * as OnyxTypes from '@src/types/onyx';
 
 import {useEffect, useState} from 'react';
 
@@ -27,6 +26,7 @@ import type {UseReportActionsScrollBehaviorParams, UseReportActionsScrollBehavio
 type UseReportActionsOpeningPositionParams = Pick<
     UseReportActionsScrollBehaviorParams,
     | 'reportID'
+    | 'sortedVisibleReportActions'
     | 'renderedVisibleReportActions'
     | 'reportActionIDToDisplayIndex'
     | 'keyExtractor'
@@ -36,9 +36,6 @@ type UseReportActionsOpeningPositionParams = Pick<
 > &
     Pick<ReportsSplitNavigatorParamList[typeof SCREENS.REPORT], 'shouldScrollToLatest'> & {
         linkedReportActionID: string | undefined;
-
-        /** Visible actions keyed by reportActionID */
-        sortedVisibleReportActionsObjects: OnyxTypes.ReportActions;
     };
 
 type UseReportActionsOpeningPositionResult = Pick<
@@ -51,6 +48,7 @@ type UseReportActionsOpeningPositionResult = Pick<
 
 function useReportActionsOpeningPosition({
     reportID,
+    sortedVisibleReportActions,
     renderedVisibleReportActions,
     reportActionIDToDisplayIndex,
     keyExtractor,
@@ -59,7 +57,6 @@ function useReportActionsOpeningPosition({
     hasNewerActions,
     shouldScrollToLatest,
     linkedReportActionID,
-    sortedVisibleReportActionsObjects,
 }: UseReportActionsOpeningPositionParams): UseReportActionsOpeningPositionResult {
     const {windowHeight} = useWindowDimensions();
     const isMobileWebLandscape = useIsMobileWebLandscape();
@@ -80,7 +77,11 @@ function useReportActionsOpeningPosition({
     }
 
     // Use the usual start-of-report positioning for a link to the CREATED row.
-    if (!shouldOpenAtOldestUnread && initialScrollKey && sortedVisibleReportActionsObjects[initialScrollKey]?.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED) {
+    if (
+        !shouldOpenAtOldestUnread &&
+        initialScrollKey &&
+        sortedVisibleReportActions.findLast((action) => action.reportActionID === initialScrollKey)?.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED
+    ) {
         initialScrollKey = undefined;
     }
 

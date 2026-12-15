@@ -20,7 +20,6 @@ import useReportUnreadMessageScrollTracking from '@pages/inbox/report/useReportU
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 import {reportLastVisibleActionCreatedSelector} from '@src/selectors/Report';
-import type * as OnyxTypes from '@src/types/onyx';
 
 import type {NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
 
@@ -65,11 +64,10 @@ function useReportActionsScrollBehavior({
     const lastVisibleActionCreated = getReportLastVisibleActionCreated(reportLastVisibleAction, transactionThreadReport);
     const hasNewestReportAction = newestAction?.created === lastVisibleActionCreated || isReportPreviewAction(newestAction);
 
-    const sortedVisibleReportActionsObjects: OnyxTypes.ReportActions = Object.fromEntries(sortedVisibleReportActions.map((action) => [action.reportActionID, action]));
-
     const {shouldFocusToTopOnMount, initialScrollKey, maintainVisibleContentPosition, initialScrollIndex, initialScrollIndexParams, releaseAutoscrollToTop} = useReportActionsOpeningPosition(
         {
             reportID,
+            sortedVisibleReportActions,
             renderedVisibleReportActions,
             reportActionIDToDisplayIndex,
             keyExtractor,
@@ -78,7 +76,6 @@ function useReportActionsScrollBehavior({
             hasNewerActions,
             shouldScrollToLatest: route?.params?.[REPORT_LINK_ROUTE_PARAMS.SHOULD_SCROLL_TO_LATEST],
             linkedReportActionID,
-            sortedVisibleReportActionsObjects,
         },
     );
 
@@ -166,7 +163,6 @@ function useReportActionsScrollBehavior({
         scrollOffsetRef,
         newestAction,
         hasNewestReportAction,
-        sortedVisibleReportActionsObjects,
         setIsFloatingMessageCounterVisible,
     });
 
