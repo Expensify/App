@@ -536,6 +536,32 @@ describe('useFilesValidation', () => {
             });
         }
 
+        it('keeps one validator mounted while advancing through PDFs in a mixed batch', async () => {
+            // Given photos and PDFs selected together, validation must preserve their original order.
+            const first = createFile({uri: 'first', name: 'first.pdf'});
+            const photo = createFile({uri: 'photo'});
+            const last = createFile({uri: 'last', name: 'last.pdf'});
+            const files = [first, photo, last];
+            mockValidateAttachmentFile.mockImplementation(async (file) => ({isValid: true, file}));
+            const {result, onFilesValidated} = setup();
+
+            // When the first PDF loads, the next one should use the same validator so the web worker survives.
+            triggerValidation(result, files);
+            await waitFor(() => expect(getPDFValidationProps(result.current.PDFValidationComponent)?.previewSourceURL).toBe(first.uri));
+            const validator = result.current.PDFValidationComponent;
+            act(() => getPDFValidationProps(validator)?.onLoadSuccess?.());
+            expect(onFilesValidated).not.toHaveBeenCalled();
+            expect(result.current.PDFValidationComponent?.type).toBe(validator?.type);
+            expect(result.current.PDFValidationComponent?.key).toBe(validator?.key);
+            expect(getPDFValidationProps(result.current.PDFValidationComponent)?.previewSourceURL).toBe(last.uri);
+
+            // Then the last PDF completes the batch and releases the validator.
+            act(() => getPDFValidationProps(result.current.PDFValidationComponent)?.onLoadSuccess?.());
+            expect(onFilesValidated).toHaveBeenCalledTimes(1);
+            expect(onFilesValidated).toHaveBeenCalledWith(files, []);
+            expect(result.current.PDFValidationComponent).toBeUndefined();
+        });
+
         it('validates a PDF thumbnail and proceeds once it loads successfully', async () => {
             const pdfFile = createFile({uri: 'file-pdf', name: 'document.pdf'});
             const {result, onFilesValidated} = setup();

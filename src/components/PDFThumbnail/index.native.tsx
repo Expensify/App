@@ -52,4 +52,14 @@ function PDFThumbnail({previewSourceURL, style, enabled = true, fitPolicy = 0, o
 
 PDFThumbnail.displayName = 'PDFThumbnail';
 
+function PDFBatchValidation(props: PDFThumbnailProps) {
+    return (
+        <PDFThumbnail
+            key={props.previewSourceURL}
+            {...props}
+        />
+    );
+}
+
+export {PDFBatchValidation};
 export default PDFThumbnail;
