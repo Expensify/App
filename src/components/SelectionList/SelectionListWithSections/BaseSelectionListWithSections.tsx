@@ -14,6 +14,7 @@ import {ListItemOptionRoleContext} from '@components/SelectionList/ListItemConte
 import {getListboxRole} from '@components/SelectionList/utils/getListboxRole';
 import Text from '@components/Text';
 
+import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
 import useKeyboardState from '@hooks/useKeyboardState';
 import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 import useScrollEnabled from '@hooks/useScrollEnabled';
@@ -115,7 +116,13 @@ function BaseSelectionListWithSectionsImpl({
     const {isKeyboardShown} = useKeyboardState();
     const {safeAreaPaddingBottomStyle} = useSafeAreaPaddings();
     const triggerScrollEvent = useScrollEventEmitter();
-    const paddingBottomStyle = !isKeyboardShown && !footerContent && !confirmButtonOptions?.showButton && safeAreaPaddingBottomStyle;
+    const hasFooter = !!footerContent || !!confirmButtonOptions?.showButton;
+
+    // Without a footer, the list itself has to stay clear of the bottom safe area and of the sticky offline indicator.
+    const paddingBottomStyle = useBottomSafeSafeAreaPaddingStyle({
+        addOfflineIndicatorBottomSafeAreaPadding: !!addBottomSafeAreaPadding && !hasFooter,
+        style: isKeyboardShown || hasFooter ? undefined : safeAreaPaddingBottomStyle,
+    });
 
     const {flattenedData, disabledIndexes, itemsCount, selectedItems, initialFocusedIndex, firstFocusableIndex} = useFlattenedSections(sections, initiallyFocusedItemKey);
 

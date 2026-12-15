@@ -1,3 +1,4 @@
+import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
 import useKeyboardState from '@hooks/useKeyboardState';
 import useRecordScrollForFrameDrops from '@hooks/useRecordScrollForFrameDrops';
 import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
@@ -123,9 +124,13 @@ function BaseSelectionListImpl({
 
     const isItemSelected = (item: ListItem) => item.isSelected ?? ((isSelected?.(item) ?? selectedItems.includes(item.keyForList)) && canSelectMultiple);
 
-    const paddingBottomStyle = !isKeyboardShown && safeAreaPaddingBottomStyle;
-
     const hasFooter = !!footerContent || confirmButtonOptions?.showButton;
+
+    // Without a footer, the list itself has to stay clear of the bottom safe area and of the sticky offline indicator.
+    const paddingBottomStyle = useBottomSafeSafeAreaPaddingStyle({
+        addOfflineIndicatorBottomSafeAreaPadding: !!addBottomSafeAreaPadding && !hasFooter,
+        style: isKeyboardShown ? undefined : safeAreaPaddingBottomStyle,
+    });
 
     const {disabledIndexes, disabledArrowKeyIndexes, selectedOptions, disabledSelectedIndexes} = data.reduce(
         (
