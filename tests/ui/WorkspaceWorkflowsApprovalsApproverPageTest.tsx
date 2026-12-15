@@ -241,14 +241,19 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         expect(getRows().length).toBeGreaterThan(0);
     });
 
-    it.each([true, false])('filters self-approval using the member being moved only in the Members first-approver flow (memberFlow=%s)', async (isMemberFlow) => {
-        // Given a non-default shared destination that includes Bob and Dave, with self-approval prevented
+    it.each([
+        [true, false],
+        [false, false],
+        [true, true],
+        [false, true],
+    ])('filters self-approval using the moved member in the Members first-approver flow (memberFlow=%s, default=%s)', async (isMemberFlow, isDefault) => {
+        // Given a shared destination that includes Bob and Dave, with self-approval prevented
         await startMemberPreview();
         await act(async () => {
             const workflow = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
             await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, {
                 ...workflow,
-                isDefault: false,
+                isDefault,
                 members: [
                     {email: BOB_EMAIL, displayName: 'bob'},
                     {email: DAVE_EMAIL, displayName: 'dave'},
@@ -260,9 +265,9 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         // When the first-approver picker opens for Dave or for the ordinary shared workflow
         await renderPage(0, SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER);
 
-        // Then Dave cannot approve himself, while Bob is selectable only when changing Dave's destination
-        expect(getRows().some((row) => row.login === DAVE_EMAIL)).toBe(false);
-        expect(getRows().some((row) => row.login === BOB_EMAIL)).toBe(isMemberFlow);
+        // Then Members always excludes Dave, while ordinary default editing retains its exemption
+        expect(getRows().some((row) => row.login === DAVE_EMAIL)).toBe(!isMemberFlow && isDefault);
+        expect(getRows().some((row) => row.login === BOB_EMAIL)).toBe(isMemberFlow || isDefault);
     });
 
     it.each([false, true])('requires a changed approver for Members Confirm, including after selecting the original again (rules=%s)', async (useRules) => {
@@ -464,10 +469,13 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         const {unmount} = await renderPage(0, SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER);
         await tapRow(ADMIN_EMAIL);
         await confirmMemberSelection();
+        expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.isDefault).toBe(true);
         expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.members.some((member) => member.email === BOB_EMAIL)).toBe(true);
         unmount();
         // When Bob is selected and confirmed as the new first approver
         await renderPage(0, SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER);
+        expect(getRows().some((row) => row.login === DAVE_EMAIL)).toBe(false);
+        expect(getRows().some((row) => row.login === BOB_EMAIL)).toBe(true);
         await tapRow(BOB_EMAIL);
         await confirmMemberSelection();
         // Then the old group is abandoned: Bob is not made his own approver

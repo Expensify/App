@@ -147,7 +147,7 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
                 if (shouldFilterOutExpensifyTeam && isExpensifyTeam(email) && visibleSelectedApproverEmail !== email) {
                     return null;
                 }
-                if (!isDefault && policy?.preventSelfApproval && memberEmails.has(email) && visibleSelectedApproverEmail !== email) {
+                if ((isMemberFirstApprover || !isDefault) && policy?.preventSelfApproval && memberEmails.has(email) && visibleSelectedApproverEmail !== email) {
                     return null;
                 }
 
