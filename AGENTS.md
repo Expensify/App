@@ -67,6 +67,10 @@ Use `useOnyx` for single-key reads. Use **`useOnyxState`** (`@hooks/useOnyxState
 
 Use the `/react-native-best-practices` skill when working on performance-sensitive code, native modules, or release preparation. This ensures code respects established best practices from the start, resulting in more consistent code, fewer review iterations, and better resilience against regressions.
 
+### Betas
+
+Many features are gated behind betas (`isBetaEnabled(CONST.BETAS.*)`, `Permissions.canUse*`). When a change reaches code behind a beta the PR isn't about, including callers of the changed code up to two levels, call it out: name the beta, where its code uses the changed code (`file:line`), and what changes for its users. See [BETA-1](.claude/skills/app-coding-standards/rules/beta-1-call-out-affected-betas.md).
+
 ### Memoization
 
 React Compiler auto-memoizes code in components and hooks (excluding `tests/`). `oxc-transform-react` runs it on web (see `config/rsbuild/`), on native (see `config/repack/`) and under Jest (see `config/babel/oxcJestTransformer.js`), all with the options in `config/babel/oxcReactCompilerConfig.js`. The compliance check and the lint pipeline use the same compiler via `config/reactCompiler/checkWithOxc.mjs`, and the lint pipeline only relaxes manual-memoization rules when it memoizes the file.
