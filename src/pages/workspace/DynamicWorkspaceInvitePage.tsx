@@ -66,12 +66,6 @@ function DynamicWorkspaceInvitePage({route}: WorkspaceInvitePageProps) {
     const openWorkspaceInvitePage = () => {
         const policyMemberEmailsToAccountIDs = getMemberAccountIDsForWorkspace(policy?.employeeList, employeePersonalDetails);
         policyOpenWorkspaceInvitePage(route.params.policyID, Object.keys(policyMemberEmailsToAccountIDs));
-
-        // The OpenWorkspaceInvitePage is only returning the policy members
-        // and on deep link the agent_ collection is empty resulting in `agentsWhitelist: []`
-        // making the user unable to invite their agents unless they visit the Agents page first
-        // Will be removed in https://github.com/Expensify/Expensify/issues/694677
-        openAgentsPage();
     };
 
     useEffect(() => {
