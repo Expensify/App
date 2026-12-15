@@ -1,5 +1,9 @@
 const menuItemHorizontalPadding = 20;
 
+// Rows in popovers and cards keep their hover background this far from the container edge, so it reads as a rounded pill instead of a full-width stripe
+const popoverMenuItemInset = 8;
+const cardMenuItemBackgroundInset = 12;
+
 type LayoutSpacingToken = {
     narrow: number;
     wide: number;
@@ -26,6 +30,8 @@ function resolveLayoutSpacing(shouldUseNarrowLayout: boolean) {
         cardPaddingLeft: {paddingLeft: cardPadding},
         cardEdgeToEdge: {marginHorizontal: -cardPadding},
         cardMenuItemInset: {paddingHorizontal: cardPadding - menuItemHorizontalPadding},
+        cardMenuItemBleed: {marginHorizontal: -(cardPadding - cardMenuItemBackgroundInset)},
+        cardMenuItemPadding: {paddingHorizontal: cardPadding - cardMenuItemBackgroundInset},
         cardGapBottom: {marginBottom: cardGap},
         pageGutter: {paddingHorizontal: pageGutter},
         pageGutterMargin: {marginHorizontal: pageGutter},
@@ -39,5 +45,5 @@ function resolveLayoutSpacing(shouldUseNarrowLayout: boolean) {
 type LayoutSpacing = ReturnType<typeof resolveLayoutSpacing>;
 
 export default layoutSpacing;
-export {menuItemHorizontalPadding, resolveLayoutSpacing};
+export {menuItemHorizontalPadding, popoverMenuItemInset, resolveLayoutSpacing};
 export type {LayoutSpacing};

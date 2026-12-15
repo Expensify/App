@@ -30,7 +30,7 @@ import {interpolate} from 'react-native-reanimated';
 
 import type {ThemeColors} from './theme/types';
 
-import layoutSpacing, {menuItemHorizontalPadding} from './layoutSpacing';
+import layoutSpacing, {menuItemHorizontalPadding, popoverMenuItemInset} from './layoutSpacing';
 import colors from './theme/colors';
 import {fontFamilyScale, fontScale, lineHeightScale, textVariants} from './typography';
 import addOutlineWidth from './utils/addOutlineWidth';
@@ -324,8 +324,13 @@ const webViewStyles = (theme: ThemeColors) =>
     }) satisfies WebViewStyle;
 
 const compactPopoverMenuItemBaseStyle = {
-    ...spacing.ph5,
+    // The row sits inset from the popover edge with its padding reduced by the same amount, so the content stays in place and only the hover background shrinks.
+    // The width is auto so the margin narrows the row instead of pushing a full-width row past the popover edge.
+    marginHorizontal: popoverMenuItemInset,
+    paddingHorizontal: menuItemHorizontalPadding - popoverMenuItemInset,
     ...spacing.pv1,
+    width: 'auto' as const,
+    borderRadius: variables.componentBorderRadiusNormal,
     minHeight: variables.componentSizeLarge,
     alignItems: 'center' as const,
 };

@@ -55,7 +55,7 @@ function SubBackButton({text, testID, onPress: consumerOnPress}: SubBackButtonPr
             iconFill={(isHovered) => (isHovered ? theme.iconHovered : theme.icon)}
             additionalIconStyles={[{width: variables.iconSizeNormal, height: variables.iconSizeNormal}, styles.opacitySemiTransparent, styles.mr1]}
             iconStyles={[{width: variables.iconSizeNormal, height: variables.iconSizeNormal}]}
-            wrapperStyle={[styles.ph5, styles.pv3]}
+            wrapperStyle={styles.pv3}
             innerContainerStyle={styles.alignItemsCenter}
             title={labelText}
             accessibilityLabel={`${translate('common.goBack')}, ${labelText}`}
