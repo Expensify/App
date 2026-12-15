@@ -45,5 +45,5 @@
     ```
 
 - Upstream PR/issue: https://github.com/IvanIhnatsiuk/react-native-advanced-input-mask/pull/160
-- E/App issue: https://github.com/Expensify/App/issues/96908
-- PR introducing patch: 🛑 TODO
+- E/App issue: https://github.com/Expensify/App/issues/110034
+- PR introducing patch: https://github.com/Expensify/App/pull/110033
