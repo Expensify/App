@@ -558,20 +558,49 @@ describe('useReportActionsScrollBehavior', () => {
             expect(result.current.maintainVisibleContentPosition?.autoscrollToBottomThreshold).toBe(0);
         });
 
-        it('disables autoscroll-to-top when report actions finish loading after the list has mounted', async () => {
+        it('releases autoscroll-to-top once when report actions finish loading after mount', async () => {
+            // Given a top-aligned list that mounts before its actions finish loading
             mockIsTransactionThread = true;
-
-            const {result} = await renderScroll();
+            const {result, rerender} = await renderScroll();
             expect(result.current.maintainVisibleContentPosition?.autoscrollToBottomThreshold).toBe(CONST.REPORT.ACTIONS.ACTION_VISIBLE_THRESHOLD);
 
-            // Load completes after mount → companion effect turns autoscroll off.
+            // When the load finishes, onLoad fires, and the list rerenders before the frame
+            const requestFrame = jest.mocked(requestAnimationFrame);
+            const frameID = 123;
+            const cancelFrame = jest.spyOn(global, 'cancelAnimationFrame').mockImplementation(() => {});
+            requestFrame.mockClear();
+            requestFrame.mockReturnValueOnce(frameID);
             await act(async () => {
                 await setReportLoadingState({isLoadingInitialReportActions: false, hasOnceLoadedReportActions: true});
                 await waitForBatchedUpdates();
             });
+            act(() => result.current.onLoad());
+            rerender(buildParams({hasScrolledOverThreshold: true}));
 
-            // The threshold must drop to 0 (not undefined) so FlashList keeps clearing its internal pending-autoscroll flag.
+            // Then both triggers share one frame, which still releases autoscroll after the rerender
+            expect(requestFrame).toHaveBeenCalledTimes(1);
+            expect(cancelFrame).not.toHaveBeenCalledWith(frameID);
+            act(() => requestFrame.mock.calls.at(0)?.[0](0));
             expect(result.current.maintainVisibleContentPosition?.autoscrollToBottomThreshold).toBe(0);
+            cancelFrame.mockRestore();
+        });
+
+        it('cancels a pending autoscroll-to-top release on unmount', async () => {
+            // Given a top-aligned list whose actions are already loaded
+            mockIsTransactionThread = true;
+            await setReportLoadingState({isLoadingInitialReportActions: false, hasOnceLoadedReportActions: true});
+            const {result, unmount} = await renderScroll();
+            const frameID = 123;
+            jest.mocked(requestAnimationFrame).mockReturnValueOnce(frameID);
+            const cancelFrame = jest.spyOn(global, 'cancelAnimationFrame').mockImplementation(() => {});
+
+            // When onLoad schedules the release and the list unmounts before the frame
+            act(() => result.current.onLoad());
+            unmount();
+
+            // Then no scheduled release is left for the unmounted list
+            expect(cancelFrame).toHaveBeenCalledWith(frameID);
+            cancelFrame.mockRestore();
         });
     });
 

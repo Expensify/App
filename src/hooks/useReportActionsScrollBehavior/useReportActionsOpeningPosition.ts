@@ -19,7 +19,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 import {hasOnceLoadedReportActionsSelector} from '@src/selectors/ReportMetaData';
 
-import {useEffect, useState} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 
 import type {UseReportActionsScrollBehaviorParams, UseReportActionsScrollBehaviorResult} from './types';
 
@@ -91,6 +91,7 @@ function useReportActionsOpeningPosition({
     const hadNewerActions = usePrevious(hasNewerActions);
     const shouldMaintainVisibleContentPosition = hasScrolledOverThreshold || shouldFocusToTopOnMount || hasNewerActions || hadNewerActions;
     const [shouldAutoscrollToBottom, setShouldAutoscrollToBottom] = useState(shouldFocusToTopOnMount);
+    const releaseFrameRef = useRef<number | undefined>(undefined);
 
     const maintainVisibleContentPosition = {
         disabled: !shouldMaintainVisibleContentPosition,
@@ -110,15 +111,38 @@ function useReportActionsOpeningPosition({
         Navigation.setParams({[REPORT_LINK_ROUTE_PARAMS.SHOULD_SCROLL_TO_LATEST]: undefined});
     }, [shouldScrollToLatestOnOpen]);
 
+    const scheduleAutoscrollRelease = () => {
+        if (releaseFrameRef.current !== undefined) {
+            return;
+        }
+        // Wait one frame so initial positioning can settle.
+        releaseFrameRef.current = requestAnimationFrame(() => {
+            releaseFrameRef.current = undefined;
+            setShouldAutoscrollToBottom(false);
+        });
+    };
+
+    // Both release triggers share the frame, which stays pending through unrelated rerenders.
+    useLayoutEffect(
+        () => () => {
+            const frame = releaseFrameRef.current;
+            if (frame === undefined) {
+                return;
+            }
+            cancelAnimationFrame(frame);
+            releaseFrameRef.current = undefined;
+        },
+        [reportID, shouldFocusToTopOnMount],
+    );
+
     const releaseAutoscrollToTop = () => {
-        if (!shouldFocusToTopOnMount) {
+        if (!shouldFocusToTopOnMount || !shouldAutoscrollToBottom) {
             return;
         }
         if (!hasOnceLoadedReportActions && !getIsOffline()) {
             return;
         }
-        // Wait one frame so the initial autoscroll-to-top can settle, then disable it.
-        requestAnimationFrame(() => setShouldAutoscrollToBottom(false));
+        scheduleAutoscrollRelease();
     };
     const prevHasOnceLoadedReportActions = usePrevious(hasOnceLoadedReportActions);
 
@@ -131,8 +155,8 @@ function useReportActionsOpeningPosition({
         if (prevHasOnceLoadedReportActions || !hasOnceLoadedReportActions) {
             return;
         }
-        requestAnimationFrame(() => setShouldAutoscrollToBottom(false));
-    }, [shouldFocusToTopOnMount, shouldAutoscrollToBottom, prevHasOnceLoadedReportActions, hasOnceLoadedReportActions]);
+        scheduleAutoscrollRelease();
+    }, [shouldFocusToTopOnMount, shouldAutoscrollToBottom, prevHasOnceLoadedReportActions, hasOnceLoadedReportActions, scheduleAutoscrollRelease]);
 
     // Decide where the list should be positioned on mount.
     // 1. If we're opening a linked message (initialScrollKey), find that action in the list and scroll it to the top
