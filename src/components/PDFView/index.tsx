@@ -264,8 +264,7 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
                 />
             );
 
-            // A failed worker download was reported through onLoadError, and like a PDF that fails to load, it
-            // shows no error component here.
+            // A failed download was already reported through onLoadError.
             if (pdfWorkerStatus !== 'ready') {
                 return pdfWorkerStatus === 'loading' ? loadingIndicator : null;
             }

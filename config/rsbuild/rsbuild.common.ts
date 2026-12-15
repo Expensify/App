@@ -37,9 +37,7 @@ import RspackPreloadPlugin from './RspackPreloadPlugin.ts';
 
 const require = createRequire(import.meta.url);
 
-// The PDF.js worker ships already minified. Marking it as minified keeps the JS minimizers (the one configured below
-// and the default one that '...' adds) from minifying it again, which made it larger and stripped Mozilla's Apache
-// license notice from the top of the file.
+// The PDF.js worker ships minified; minifying it again makes it bigger and drops its license notice.
 const markPDFWorkerMinifiedPlugin: RspackPluginInstance = {
     apply(compiler: Compiler) {
         compiler.hooks.thisCompilation.tap('MarkPDFWorkerMinified', (compilation) => {
@@ -324,14 +322,11 @@ const getSharedConfiguration = ({file = '.env', isDevServer = false}: Environmen
                 };
 
                 addRules([
-                    // Emit the PDF.js worker as its own content-hashed file rather than inlining its ~1.2 MB source as a
-                    // string in the importing chunk. Offline is covered by the deferred prefetch and the InjectManifest precache
-                    // below, which includes every emitted asset under its size cap. usePDFWorker downloads it before the first PDF renders.
+                    // The PDF.js worker is its own file (usePDFWorker loads it), not a ~1.2 MB string in vendors.
                     {
                         test: new RegExp('node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs'),
                         type: 'asset/resource' as const,
-                        // A `.js` extension gets the worker a Brotli twin (BrotliCompressionPlugin) that the Cloudflare
-                        // worker serves, and the content-hashed name gets it the immutable Cache-Control header.
+                        // `.js` gets it a Brotli twin; the hash gets it the immutable cache header.
                         generator: {filename: '[name].[contenthash:10].js'},
                     },
                     {
@@ -516,8 +511,6 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
                     cacheGroups: {
                         heicTo: {
                             test: /[\\/]node_modules[\\/](heic-to)[\\/]/,
-                            // Prefetched once the app has started (see the deferred RspackPreloadPlugin below), so HEIC conversion
-                            // works offline even before the service worker has finished installing.
                             name: 'heicTo',
                             chunks: 'all',
                             priority: 10,
@@ -606,15 +599,12 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
                         fileWhitelist: [/(.+)\.prefetch(.*)\.js$/],
                         htmlPlugin: HtmlPlugin,
                     }),
-                    // Files the app only needs after startup: the PDF.js worker, the heic-to chunk and the Lottie animations.
-                    // A prefetch link in the head starts downloading while the page loads and shares bandwidth with the
-                    // scripts the first render waits for, so these links are kept out of the head and prefetchDeferredAssets
-                    // downloads them once the splash screen hides. Fetching them before the service worker has finished
-                    // precaching lets PDFs, HEIC conversion and animations work offline on the first visit.
+                    // Not needed for the first screen, so fetched after startup (prefetchDeferredAssets) instead of competing
+                    // with the startup scripts, but still on the first visit so they work offline.
                     new RspackPreloadPlugin({
                         rel: 'prefetch',
                         as: 'script',
-                        // heicTo is `heicTo.bundle.js` in development and `heicTo-<hash>.bundle.js` in production.
+                        // `heicTo.bundle.js` in development, `heicTo-<hash>.bundle.js` in production.
                         fileWhitelist: [/^pdf\.worker\.min\.[0-9a-f]+\.js$/, /^heicTo(-[0-9a-f]+)?\.bundle\.js$/],
                         htmlPlugin: HtmlPlugin,
                         deferred: true,

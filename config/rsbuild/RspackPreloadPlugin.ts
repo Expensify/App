@@ -44,10 +44,7 @@ type Options = {
      */
     htmlPlugin: HtmlPluginClass;
 
-    /**
-     * Put the links inside an inert `<template data-deferred-prefetch>` instead of the document head, so the browser
-     * does not fetch them while the page loads. `prefetchDeferredAssets` downloads them once the app has started.
-     */
+    /** Write the links into an inert `<template data-deferred-prefetch>` for `prefetchDeferredAssets` instead of the head. */
     deferred?: boolean;
 };
 

@@ -1,42 +1,39 @@
-/**
- * Loads the PDF.js web worker that react-pdf and react-fast-pdf render with. The build emits the worker as its own file
- * (see the `pdf.worker.min.mjs` rule in rsbuild.common.ts), so it has to be downloaded before the first PDF can render.
- */
+/** Loads the PDF.js worker before react-pdf and react-fast-pdf render. */
 import Log from '@libs/Log';
 
-// eslint-disable-next-line import/extensions
+// eslint-disable-next-line import/extensions -- pdfjs-dist ships the worker only as .mjs
 import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs';
 import {useEffect, useEffectEvent, useState} from 'react';
 import {pdfjs} from 'react-pdf';
 
 type PDFWorkerStatus = 'loading' | 'ready' | 'failed';
 
+/** A stalled download must fail, or every PDF and attachment validation waits for it forever. */
+const WORKER_DOWNLOAD_TIMEOUT_MS = 30 * 1000;
+
 let isWorkerLoaded = false;
 let pendingLoad: Promise<void> | undefined;
 
+async function downloadPDFWorker(): Promise<void> {
+    const response = await fetch(pdfWorkerUrl, {signal: AbortSignal.timeout(WORKER_DOWNLOAD_TIMEOUT_MS)});
+    if (!response.ok) {
+        throw new Error(`Status ${response.status}`);
+    }
+    const blob = await response.blob();
+    // A module worker needs a JavaScript MIME type, whatever the response sent.
+    pdfjs.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([blob], {type: 'text/javascript'}));
+    isWorkerLoaded = true;
+}
+
 /**
- * Downloads the worker and gives PDF.js a blob URL of it. If PDF.js fails to start a worker once, it stops using
- * workers for the rest of the session and every later PDF fails as well, even after the device is back online. So
- * PDF.js only gets the worker once the whole file is in memory, and a failed download is not cached: the next PDF
- * downloads it again.
+ * PDF.js turns workers off for the session after one failed start, so it gets the worker only once the file is in
+ * memory. Failed downloads are not cached; the next PDF retries.
  */
 function loadPDFWorker(): Promise<void> {
     if (isWorkerLoaded) {
         return Promise.resolve();
     }
-    pendingLoad ??= fetch(pdfWorkerUrl)
-        .then((response) => {
-            if (!response.ok) {
-                throw new Error(`Status ${response.status}`);
-            }
-            return response.blob();
-        })
-        .then((blob) => {
-            // A module worker only starts from a JavaScript MIME type, so it is set here instead of relying on the
-            // Content-Type the response happened to carry.
-            pdfjs.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([blob], {type: 'text/javascript'}));
-            isWorkerLoaded = true;
-        })
+    pendingLoad ??= downloadPDFWorker()
         .catch((error: unknown) => {
             Log.warn('[usePDFWorker] Could not download the PDF.js worker', {message: error instanceof Error ? error.message : String(error)});
             throw error;
@@ -47,14 +44,7 @@ function loadPDFWorker(): Promise<void> {
     return pendingLoad;
 }
 
-/**
- * Returns whether PDF.js can render the PDF at `source` yet. Render react-pdf and react-fast-pdf components only once
- * it returns `ready`. When the worker can't be downloaded, for example because the device is offline, it returns
- * `failed` and calls `onLoadError`, so the component shows the same error as for a PDF that can't be loaded.
- *
- * A failure only applies to the source it happened for. Report list rows are reused for other actions, so when the
- * same component gets a new source, it downloads the worker again instead of staying failed.
- */
+/** Whether PDF.js can render `source` yet. A failure applies to that source only, so a recycled list row retries. */
 function usePDFWorker(source: string, onLoadError?: () => void): PDFWorkerStatus {
     const [isReady, setIsReady] = useState(isWorkerLoaded);
     const [failedSource, setFailedSource] = useState<string>();

@@ -80,7 +80,6 @@ PDFThumbnail.displayName = 'PDFThumbnail';
 
 export default PDFThumbnail;
 
-// Re-exported so other PDF-rendering components import react-pdf from one place instead of importing
-// pdfjs-dist/react-pdf directly. Render them only once usePDFWorker returns `ready`.
+// Render these only once usePDFWorker returns `ready`.
 export {Document, Thumbnail, PDF_DOCUMENT_OPTIONS};
 export type {PDFDocumentProxy};

@@ -1,4 +1,4 @@
-// Native apps ship these files inside the app bundle, so there is nothing to prefetch.
+// Native apps bundle these files.
 function prefetchDeferredAssets() {}
 
 export default prefetchDeferredAssets;

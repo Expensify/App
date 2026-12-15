@@ -35,8 +35,7 @@ jest.mock('@components/PDFThumbnail', () => {
     return {Document: MockDocument, Thumbnail: MockThumbnail};
 });
 
-// The worker download itself is covered by usePDFWorkerTest. Here the tests pick the status it returns, and a failed
-// download reports the error once, as the hook does.
+// usePDFWorkerTest covers the download; a failed status reports once, like the hook.
 const mockPDFWorker = {status: 'ready'};
 jest.mock('@hooks/usePDFWorker', () => {
     const {useEffect} = jest.requireActual<typeof React>('react');
@@ -105,27 +104,27 @@ describe('ReceiptPDFOverlay', () => {
     });
 
     it('shows only the thumbnail underneath while the PDF.js worker is downloading', () => {
-        // Given the PDF.js worker has not finished downloading
+        // Given the worker is still downloading
         mockPDFWorker.status = 'loading';
 
-        // When the overlay renders for a receipt, with and without a page requested
+        // When the overlay renders, with and without a page
         renderOverlay({});
         renderOverlay({page: 1});
 
-        // Then it renders nothing, because PDF.js would stop using workers for the session if it ran without one
+        // Then it renders nothing
         expect(mockPDFPreviewer).not.toHaveBeenCalled();
         expect(mockRenderedThumbnails).toHaveLength(0);
     });
 
     it('falls back to the thumbnail when the PDF.js worker cannot be downloaded', () => {
-        // Given the PDF.js worker download failed, for example because the device is offline
+        // Given the worker download failed
         mockPDFWorker.status = 'failed';
         const onLoadFailure = jest.fn();
 
-        // When the overlay renders for a receipt
+        // When the overlay renders
         renderOverlay({page: 1, onLoadFailure});
 
-        // Then it renders nothing and tells the caller, like for a PDF that can't be loaded
+        // Then it renders nothing and reports the failure
         expect(mockRenderedThumbnails).toHaveLength(0);
         expect(onLoadFailure).toHaveBeenCalledTimes(1);
     });

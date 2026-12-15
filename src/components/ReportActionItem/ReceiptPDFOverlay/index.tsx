@@ -142,7 +142,7 @@ function ReceiptPDFOverlay({sourceURL, isAuthTokenRequired = true, onLoadFailure
     };
     const pdfWorkerStatus = usePDFWorker(fileURL, handleLoadError);
 
-    // Until the PDF can be rendered, or if it can't, render nothing so the thumbnail underneath shows.
+    // The thumbnail underneath shows until the PDF can render.
     if (hasFailed || pdfWorkerStatus !== 'ready') {
         return null;
     }
