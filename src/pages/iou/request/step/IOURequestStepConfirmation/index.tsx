@@ -17,7 +17,6 @@ import useNetwork from '@hooks/useNetwork';
 import useOdometerReceiptStitcher from '@hooks/useOdometerReceiptStitcher';
 import useOnyx from '@hooks/useOnyx';
 import useParticipantsPolicies from '@hooks/useParticipantsPolicies';
-import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import usePolicyForTransaction from '@hooks/usePolicyForTransaction';
 import usePrivateIsArchivedMap from '@hooks/usePrivateIsArchivedMap';
 import useReportAttributes from '@hooks/useReportAttributes';
@@ -33,7 +32,6 @@ import {isMobileSafari} from '@libs/Browser';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {
-    canCreateReportForExpense,
     getSelectedWorkspacePolicyID,
     isMovingTransactionFromTrackExpense as isMovingTransactionFromTrackExpenseIOUUtils,
     isSelfDMSoleDestination,
@@ -67,6 +65,7 @@ import useSubmissionOnboardingIntent from '@pages/iou/request/step/confirmation/
 import useSubmitLock from '@pages/iou/request/step/confirmation/submission/useSubmitLock';
 import {resolveSubmissionPath, SUBMISSION_PATH} from '@pages/iou/request/step/confirmation/submission/utils/resolveSubmissionPath';
 import TelemetrySpanManager from '@pages/iou/request/step/confirmation/TelemetrySpanManager';
+import useReportPickerChoices from '@pages/iou/request/step/IOURequestStepReport/hooks/useReportPickerChoices';
 import withFullTransactionOrNotFound from '@pages/iou/request/step/withFullTransactionOrNotFound';
 import withWritableReportOrNotFound from '@pages/iou/request/step/withWritableReportOrNotFound';
 
@@ -373,10 +372,24 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         }
     }
 
-    const {policyForMovingExpensesID, shouldSelectPolicy} = usePolicyForMovingExpenses();
-    const canReportUnreportedExpense =
-        isCreatingTrackExpense && isUnreported && canCreateReportForExpense({policyForMovingExpensesID, shouldSelectPolicy, isPerDiemRequest, isUnreportedManagedCardTransaction: false});
-    const shouldShowReportField = isPolicyExpenseChat || canReportUnreportedExpense;
+    const isSelfDMDestination = isSelfDMSoleDestination(participants, iouType, currentUserPersonalDetails.accountID);
+
+    // An expense headed to the self DM is saved off any report: after Report > None, after picking yourself as the
+    // recipient, or when it was started in the self DM. The form is not a workspace one then, but the expense is not
+    // saved yet, so with a workspace to report it on the Report row stays, showing None, and the user can still pick a
+    // report. The recipient decides rather than the form's expense type, which changes a moment before the draft does
+    // when a report is picked and would take the row away mid-pick. Per diem and time expenses only exist on a
+    // workspace, and the hook the row and its list ask counts any per diem expense as reportable.
+    const {canCreateReport} = useReportPickerChoices({
+        action,
+        iouType,
+        isPerDiemRequest,
+        isTimeRequest,
+        isUnreportedManagedCardTransaction: false,
+        expensePolicyID: undefined,
+    });
+    const canReportExpenseOffAnyReport = action === CONST.IOU.ACTION.CREATE && (isUnreported || isSelfDMDestination) && !isPerDiemRequest && !isTimeRequest && canCreateReport;
+    const shouldShowReportField = isPolicyExpenseChat || canReportExpenseOffAnyReport;
     const bulkEditReportType = getBulkEditReportType(iouType, isPolicyExpenseChat);
 
     // While the next receipt loads the pager still shows the previous one, so filter by the one shown.
@@ -405,8 +418,6 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         iouType,
         backToReport,
     });
-
-    const isSelfDMDestination = isSelfDMSoleDestination(participants, iouType, currentUserPersonalDetails.accountID);
 
     const submitLock = useSubmitLock();
     const {isConfirmed, formHasBeenSubmitted} = submitLock;

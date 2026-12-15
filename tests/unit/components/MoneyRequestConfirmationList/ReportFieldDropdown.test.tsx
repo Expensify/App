@@ -91,11 +91,17 @@ const selfDMReport: Report = {reportID: SELF_DM_REPORT_ID, chatType: CONST.REPOR
 // The screen that owns the form's route switches its expense type, which a field inside a tab can't reach with `useRoute`.
 const mockIOUTypeChange = jest.fn();
 
-const getDropdown = (onClose: jest.Mock, isVisible = true, iouType: ProviderProps['iouType'] = CONST.IOU.TYPE.SUBMIT, action: IOUAction = CONST.IOU.ACTION.CREATE) => (
+const getDropdown = (
+    onClose: jest.Mock,
+    isVisible = true,
+    iouType: ProviderProps['iouType'] = CONST.IOU.TYPE.SUBMIT,
+    action: IOUAction = CONST.IOU.ACTION.CREATE,
+    reportID = CHAT_REPORT_ID,
+) => (
     <OnyxListItemProvider>
         <ConfirmationFieldsProvider
             transactionID={TRANSACTION_ID}
-            reportID={CHAT_REPORT_ID}
+            reportID={reportID}
             action={action}
             iouType={iouType}
             isPolicyExpenseChat
@@ -116,7 +122,7 @@ const getDropdown = (onClose: jest.Mock, isVisible = true, iouType: ProviderProp
     </OnyxListItemProvider>
 );
 
-const renderDropdown = (onClose: jest.Mock, isVisible = true, iouType?: ProviderProps['iouType']) => render(getDropdown(onClose, isVisible, iouType));
+const renderDropdown = (onClose: jest.Mock, isVisible = true, iouType?: ProviderProps['iouType'], reportID?: string) => render(getDropdown(onClose, isVisible, iouType, undefined, reportID));
 
 const setDraftExpense = async () => {
     await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {
@@ -252,6 +258,37 @@ describe('ReportFieldDropdown', () => {
         );
         expect(mockIOUTypeChange).toHaveBeenCalledWith(CONST.IOU.TYPE.CREATE);
         expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('treats an expense started in the self DM as off any report, and makes it a regular expense when a report is picked', async () => {
+        // Given a draft expense started in the self DM chat, which keeps that chat's ID instead of the unreported one
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: 'user@test.com'});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SELF_DM_REPORT_ID}`, selfDMReport);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {
+            transactionID: TRANSACTION_ID,
+            reportID: SELF_DM_REPORT_ID,
+            participants: [{reportID: SELF_DM_REPORT_ID, isSelfDM: true, selected: true}],
+        });
+        await waitForBatchedUpdates();
+        mockIOUTypeChange.mockClear();
+
+        // When the report row's dropdown opens from that chat
+        renderDropdown(jest.fn(), true, CONST.IOU.TYPE.TRACK, SELF_DM_REPORT_ID);
+        await waitForBatchedUpdates();
+
+        // Then the list marks None rather than the self DM, and lists every workspace's reports, because the self DM's
+        // placeholder workspace has none
+        expect(mockModalProps?.isUnreported).toBe(true);
+        expect(mockModalProps?.selectedReportID).toBeUndefined();
+        expect(mockModalProps?.selectedPolicyID).toBeUndefined();
+
+        // When the user picks a workspace report
+        await act(async () => {
+            mockModalProps?.selectReport({value: OTHER_REPORT_ID, keyForList: OTHER_REPORT_ID, policyID: POLICY_ID});
+        });
+
+        // Then the form stops being a tracked expense, which would otherwise be tracked on the workspace chat
+        expect(mockIOUTypeChange).toHaveBeenCalledWith(CONST.IOU.TYPE.CREATE);
     });
 
     it('makes a new report on the workspace of the chat the expense was started in after no report was picked', async () => {

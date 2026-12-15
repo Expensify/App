@@ -49,7 +49,7 @@ type ComputeFieldVisibilityParams = {
     shouldShowReimbursable: boolean;
     /** Whether the billable toggle should be displayed */
     shouldShowBillable: boolean;
-    /** Whether the Report row is mounted, which it is for an expense that started in a workspace chat */
+    /** Whether the Report row is mounted: for a workspace expense, and for one headed to the self DM when there is a workspace to report it on */
     shouldShowReportField: boolean;
 };
 

@@ -2487,7 +2487,7 @@ describe('IOURequestStepConfirmationPageTest', () => {
             expect(Split.planDistanceRequest).not.toHaveBeenCalled();
         });
 
-        const renderUnreportedManualExpense = async (hasWorkspace: boolean) => {
+        const renderUnreportedManualExpense = async (hasWorkspace: boolean, isStartedInSelfDM = false) => {
             const selfDMReportID = 'self-dm-report-row';
             const transactionID = 'tx-unreported-row';
             await act(async () => {
@@ -2504,7 +2504,8 @@ describe('IOURequestStepConfirmationPageTest', () => {
                 });
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {
                     transactionID,
-                    reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+                    // An expense started in the self DM chat keeps that chat's ID; None or picking yourself sets the unreported one
+                    reportID: isStartedInSelfDM ? selfDMReportID : CONST.REPORT.UNREPORTED_REPORT_ID,
                     amount: 5000,
                     currency: 'USD',
                     merchant: 'Merchant',
@@ -2552,12 +2553,25 @@ describe('IOURequestStepConfirmationPageTest', () => {
             expect(screen.getByText('None')).toBeOnTheScreen();
         });
 
+        it('shows the Report row, reading None, for an expense started in the self DM when there is a workspace to report it on', async () => {
+            // Given a member of a group workspace who started an expense in the self DM chat, so the draft carries that
+            // chat's ID rather than the unreported one
+            // When the confirmation page shows that draft
+            await renderUnreportedManualExpense(true, true);
+
+            // Then the Report row is there and reads None, because the choice to report an expense should not depend
+            // on how the draft got to the self DM
+            expect(await screen.findByText('Report')).toBeOnTheScreen();
+            expect(screen.getByText('None')).toBeOnTheScreen();
+        });
+
         it('hides the Report row for an expense left off any report when there is no workspace to report it on', async () => {
             // Given a user with no group workspace and a draft expense on the self DM
             // When the confirmation page shows that draft
             await renderUnreportedManualExpense(false);
 
-            // Then there is no Report row, because the row would have nothing to offer
+            // Then the form is shown with no Report row, because the row would have nothing to offer
+            expect(await screen.findByText(/^Create .*expense/i)).toBeOnTheScreen();
             expect(screen.queryByText('Report')).toBeNull();
             expect(screen.queryByText('None')).toBeNull();
         });

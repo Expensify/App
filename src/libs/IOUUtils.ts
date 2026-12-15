@@ -676,6 +676,16 @@ function isSelfDMSoleDestination(participants: Participant[], iouType: IOUType, 
 }
 
 /**
+ * Whether an expense that is still being created is headed to the self DM, where it is saved off any report. A draft
+ * says so with the unreported report ID once the user picks None or themselves as the recipient, but one started in
+ * the self DM chat keeps that chat's ID, so the recipient is what tells. The Report row and its list go by this, so
+ * they treat the expense the same however it got there.
+ */
+function isDraftExpenseOnSelfDM(action: IOUAction | undefined, iouType: IOUType, participants: Participant[] | undefined, currentUserAccountID: number | undefined): boolean {
+    return action === CONST.IOU.ACTION.CREATE && isSelfDMSoleDestination(participants ?? [], iouType, currentUserAccountID);
+}
+
+/**
  * Single source of truth for whether a LOOKING_AROUND user's self-DM create routes to Spend > Expenses (Search).
  * Suppressed offline because Search reads a server-populated snapshot that can't load offline (would render empty),
  * so offline these users fall back to the self-DM (Personal Space) landing. Every create path calls this so the
@@ -753,6 +763,7 @@ export {
     isParticipantP2P,
     isP2PRecipient,
     isSelfDMSoleDestination,
+    isDraftExpenseOnSelfDM,
     isLookingAroundSearchRoutingActive,
     resolveOptimisticChatReportID,
     resolveReportForMoneyRequest,

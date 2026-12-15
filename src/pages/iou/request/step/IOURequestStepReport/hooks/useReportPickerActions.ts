@@ -16,7 +16,7 @@ import useSelfDMReport from '@hooks/useSelfDMReport';
 import {moveMoneyRequestDraftToSelfDM, resetMoneyRequestCategoryAndTagForWorkspace, setMoneyRequestDistanceRateForWorkspace} from '@libs/actions/IOU/MoneyRequest';
 import {createNewReport} from '@libs/actions/Report';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import {isMovingTransactionFromTrackExpense} from '@libs/IOUUtils';
+import {isDraftExpenseOnSelfDM, isMovingTransactionFromTrackExpense} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {getOriginalMessage, isMoneyRequestAction} from '@libs/ReportActionsUtils';
@@ -27,6 +27,7 @@ import {
     getReportOrDraftReport,
     isPolicyExpenseChat,
     isReportOutstanding,
+    isSelfDM,
 } from '@libs/ReportUtils';
 import {
     isDistanceRequest as isDistanceRequestUtil,
@@ -148,7 +149,11 @@ function useReportPickerActions({
     shouldWriteAfterTransition = true,
     setFormIOUType,
 }: UseReportPickerActionsParams): UseReportPickerActionsResult {
-    const isUnreported = transaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
+    const session = useSession();
+    // An expense started in the self DM keeps that chat's ID on the draft, yet it is saved off any report like one that
+    // carries the unreported ID. Both are unreported here, so the list marks None for them and a pick puts either one
+    // back on a workspace the same way.
+    const isUnreported = transaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID || isDraftExpenseOnSelfDM(action, iouType, transaction?.participants, session?.accountID);
     const [transactionReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`);
     const [reportNameValuePair] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(transaction?.reportID)}`);
     const participantReportID = transaction?.participants?.at(0)?.reportID;
@@ -179,7 +184,9 @@ function useReportPickerActions({
     const outstandingReportID = isPolicyExpenseChat(participantReport)
         ? getDefaultMoneyRequestReport(candidateReport, participantReport, isScanRequest(transaction), isASAPSubmitBetaEnabled, rules, action)?.reportID
         : participantReportID;
-    const selectedReportID = shouldUseTransactionReport ? transactionReport?.reportID : outstandingReportID;
+    // An unreported expense has no report to mark, so the self DM a draft may still point at is left out.
+    const transactionReportID = isUnreported ? undefined : transactionReport?.reportID;
+    const selectedReportID = shouldUseTransactionReport ? transactionReportID : outstandingReportID;
     const [selectedReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${selectedReportID}`);
     const {allPolicies, perDiemOriginalPolicy} = usePerDiemPolicyData(transaction);
     const [personalPolicyID] = useOnyx(ONYXKEYS.PERSONAL_POLICY_ID);
@@ -192,9 +199,8 @@ function useReportPickerActions({
     const isEditing = action === CONST.IOU.ACTION.EDIT;
     const isCreateReport = action === CONST.IOU.ACTION.CREATE;
     const isFromGlobalCreate = !!transaction?.isFromGlobalCreate;
-    const session = useSession();
     const reportOwnerAccountID = isUnreported
-        ? iouActions?.find((iouAction) => getOriginalMessage(iouAction)?.IOUTransactionID === transaction.transactionID)?.actorAccountID
+        ? iouActions?.find((iouAction) => getOriginalMessage(iouAction)?.IOUTransactionID === transaction?.transactionID)?.actorAccountID
         : selectedReport?.ownerAccountID;
     // An expense that is still being created and has no report to go on yet belongs to the user creating it.
     const ownerAccountID = reportOwnerAccountID ?? (isEditing ? undefined : session?.accountID);
@@ -401,7 +407,10 @@ function useReportPickerActions({
     } else {
         // The route can hold a generated ID for a report that doesn't exist yet (the field shows "New report"), so fall back to the
         // workspace chat the expense is created in. Otherwise the list would offer reports from every workspace.
-        selectedPolicyID = !isEditing && !isFromGlobalCreate ? (reportOrDraftReport?.policyID ?? transactionPolicyID) : undefined;
+        // The self DM carries a placeholder workspace that has no reports, so an expense started there lists every
+        // workspace's reports instead.
+        const routeReportPolicyID = isSelfDM(reportOrDraftReport) ? undefined : reportOrDraftReport?.policyID;
+        selectedPolicyID = !isEditing && !isFromGlobalCreate ? (routeReportPolicyID ?? transactionPolicyID) : undefined;
     }
 
     return {

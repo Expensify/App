@@ -2,6 +2,7 @@ import DropdownField from '@components/DropdownField';
 import MenuItemFieldHTML from '@components/MenuItem/presets/MenuItemFieldHTML';
 import {SELECTION_LIST_POPOVER_HEADER_HEIGHT} from '@components/SelectionListPopoverHeader';
 
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useOutstandingReports from '@hooks/useOutstandingReports';
@@ -9,7 +10,7 @@ import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetail, usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
 
-import {isMovingTransactionFromTrackExpense} from '@libs/IOUUtils';
+import {isDraftExpenseOnSelfDM, isMovingTransactionFromTrackExpense} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import Parser from '@libs/Parser';
@@ -68,6 +69,7 @@ function ReportField({selectedParticipants, iouType, reportID, reportActionID, a
     const {shouldUseDropdownRows} = useExpenseFormLayout();
     const {translate, localeCompare} = useLocalize();
     const {isBetaEnabled} = usePermissions();
+    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const ownerAccountID = selectedParticipants?.at(0)?.ownerAccountID;
     const [ownerPersonalDetail] = usePersonalDetail(ownerAccountID);
 
@@ -96,7 +98,9 @@ function ReportField({selectedParticipants, iouType, reportID, reportActionID, a
         loginListSelector,
     );
 
-    const isUnreported = transactionReportID === CONST.REPORT.UNREPORTED_REPORT_ID;
+    // An expense started in the self DM keeps that chat's ID on the draft, yet it is saved off any report like one that
+    // carries the unreported ID, so the row reads None for both.
+    const isUnreported = transactionReportID === CONST.REPORT.UNREPORTED_REPORT_ID || isDraftExpenseOnSelfDM(action, iouType, selectedParticipants, currentUserAccountID);
     const isCreatingExpense = action === CONST.IOU.ACTION.CREATE;
     const isMovingTrackedExpense = isMovingTransactionFromTrackExpense(action);
 

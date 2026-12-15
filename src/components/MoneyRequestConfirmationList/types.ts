@@ -87,8 +87,8 @@ type MoneyRequestConfirmationListProps = {
     isPolicyExpenseChat?: boolean;
 
     /**
-     * Whether the Report row is shown. Defaults to `isPolicyExpenseChat`. A form that has no recipient row sets it from
-     * the chat it was opened for, so the row stays once None moves the expense to the self DM.
+     * Whether the Report row is shown. Defaults to `isPolicyExpenseChat`. The form sets it to keep the row for an expense
+     * headed to the self DM, which is saved off any report but can still be put on one before it is saved.
      */
     shouldShowReportField?: boolean;
 
