@@ -16,8 +16,11 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 import type Transaction from '@src/types/onyx/Transaction';
 
+import type {StyleProp, ViewStyle} from 'react-native';
+
 import {PortalProvider} from '@gorhom/portal';
 import React from 'react';
+import {StyleSheet} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createRandomTransaction from '../utils/collections/transaction';
@@ -41,6 +44,10 @@ const TRANSACTION_ID = '67890';
 const ERROR_TIMESTAMP = '1770000000000000';
 const RECEIPT_ERROR_TIMESTAMP = '1770000000000001';
 const LATER_ERROR_TIMESTAMP = '1770000000000002';
+const SCAN_ERROR_TIMESTAMP = '1770000000000003';
+
+// The message Web-Expensify returns against the moved expense when its follow-up SmartScan could not start.
+const SCAN_ERROR_MESSAGE = "Receipt wasn't scanned because the workspace has an overdue balance.";
 
 // The exact copy Web-Expensify returns for this case (Web-Expensify/lib/ReportAPI.php). It is English-only,
 // so it must never reach the screen.
@@ -86,6 +93,14 @@ function buildTransactionWithReceiptAndServerError(serverRejection: string, rece
     } as unknown as Transaction['errors'];
 
     return buildTransaction({errors: mixedErrors});
+}
+
+/** A moved expense whose receipt scan never started, landing under its own `scan` error field, with an optional later message error. */
+function buildTransactionWithScanError(laterError?: string): Transaction {
+    return buildTransaction({
+        errorFields: {scan: {[SCAN_ERROR_TIMESTAMP]: SCAN_ERROR_MESSAGE}},
+        ...(laterError !== undefined ? {errors: {[LATER_ERROR_TIMESTAMP]: laterError}} : {}),
+    });
 }
 
 describe('MoneyRequestReportTransactionItem - reject errors', () => {
@@ -264,6 +279,44 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
 
         // Then the row action remains available instead of treating the blank area as selectable text
         expect(handleLongPress).toHaveBeenCalledWith(TRANSACTION_ID);
+    });
+
+    it('should show the scan message once and keep the row at full opacity', async () => {
+        // Given: A moved expense whose follow-up scan never started, carrying only a scan error field
+        await renderTransactionItem(buildTransactionWithScanError());
+
+        // Then: The scan message shows once, with no duplicate in the row's own red line
+        expect(screen.getAllByText(SCAN_ERROR_MESSAGE)).toHaveLength(1);
+        expect(screen.queryByTestId('TransactionItemRowRBR')).not.toBeOnTheScreen();
+
+        // And: The expense moved fine, so a skipped scan must not dim the row the way a pending action does
+        const row = screen.getByTestId('transaction-item-row');
+        expect(StyleSheet.flatten(row.props.style as StyleProp<ViewStyle>).opacity).not.toBe(0.5);
+    });
+
+    it('should replace the scan message with a newer transaction error', async () => {
+        const laterError = 'Unable to find that request';
+
+        // Given: A moved expense with a skipped scan, then a later failure that added a plain message error
+        await renderTransactionItem(buildTransactionWithScanError(laterError));
+
+        // Then: The newer message error wins and the scan message no longer shows
+        expect(screen.getByText(laterError)).toBeOnTheScreen();
+        expect(screen.queryByText(SCAN_ERROR_MESSAGE)).not.toBeOnTheScreen();
+    });
+
+    it('should clear errorFields.scan when the scan message is dismissed', async () => {
+        // Given: A moved expense showing only a skipped-scan message
+        await renderTransactionItem(buildTransactionWithScanError());
+
+        // When: The user dismisses the message
+        fireEvent.press(screen.getByLabelText('Dismiss'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then: The scan field is cleared and the moved expense is preserved
+        const transaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`);
+        expect(transaction?.errorFields?.scan).toBeFalsy();
+        expect(transaction).toBeTruthy();
     });
 
     it('should clear the reject error when it is dismissed', async () => {

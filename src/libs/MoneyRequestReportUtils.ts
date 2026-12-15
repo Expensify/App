@@ -38,6 +38,22 @@ function getTransactionRejectErrorKey(transaction: OnyxEntry<Transaction>): stri
     return Object.keys(getLatestErrorField(transaction, 'reject')).at(0);
 }
 
+/**
+ * Whether a transaction's only error is a receipt scan that never started. The expense itself moved, so this message is
+ * informational: it must not dim the row or be tracked as an expense-creation failure the way a real error is.
+ */
+function isTransactionShowingScanErrorOnly(transaction: OnyxEntry<Transaction>): boolean {
+    if (isEmptyObject(transaction?.errorFields?.scan ?? {})) {
+        return false;
+    }
+    return (
+        isEmptyObject(transaction?.errors ?? {}) &&
+        isEmptyObject(transaction?.errorFields?.route ?? {}) &&
+        isEmptyObject(transaction?.errorFields?.waypoints ?? {}) &&
+        isEmptyObject(transaction?.errorFields?.reject ?? {})
+    );
+}
+
 /** Whether a row can be selected. A click, Select All and a shift+click range all use this, so they agree on which rows are selectable. */
 function isSelectableReportTransaction(transaction: OnyxEntry<Transaction>): boolean {
     return !isTransactionPendingDelete(transaction) && !getTransactionRejectErrorKey(transaction);
@@ -362,6 +378,7 @@ export {
     shouldWaitForTransactions,
     isBillableEnabledOnPolicy,
     getTransactionRejectErrorKey,
+    isTransactionShowingScanErrorOnly,
     isSelectableReportTransaction,
     isEveryReportTransactionSelected,
     getSelectedReportTransactionCountUpTo,

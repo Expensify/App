@@ -28,6 +28,7 @@ import {
     getTransactionRejectErrorKey,
     getVisibleReportRowViolations,
     isSelectableReportTransaction,
+    isTransactionShowingScanErrorOnly,
 } from '@libs/MoneyRequestReportUtils';
 import {hasFlexColumn} from '@libs/SearchUIUtils';
 import {COPYABLE_ROW_DATA_SET} from '@libs/SelectionScraper';
@@ -205,7 +206,7 @@ function MoneyRequestReportTransactionItemBody({
 
     // The expense finished moving even when its scan did not start, so a skipped scan must not dim the row the
     // way a pending action does.
-    const isShowingScanErrorOnly = !hasLatestMessageErrors && !rejectErrorKey && Object.keys(scanErrors).length > 0;
+    const isShowingScanErrorOnly = isTransactionShowingScanErrorOnly(transaction);
 
     const coveredErrorMessages = new Set(
         [...messageErrorEntries.map((entry) => entry[1]), ...Object.values(latestMessageErrors ?? {})]
