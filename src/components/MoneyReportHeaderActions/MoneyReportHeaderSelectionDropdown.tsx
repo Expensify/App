@@ -61,7 +61,7 @@ type MoneyReportHeaderSelectionDropdownProps = {
 function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportInSearch, wrapperStyle}: MoneyReportHeaderSelectionDropdownProps) {
     const {areStrictPolicyRulesEnabled} = useStrictPolicyRules();
     const route = useRoute();
-    const {startAnimation, startApprovedAnimation, startSubmittingAnimation} = usePaymentAnimationsContext();
+    const {startPaidAnimation, startApprovedAnimation, startSubmittedAnimation} = usePaymentAnimationsContext();
     const {openHoldMenu: openHoldMenuAsync, openRejectModal} = useMoneyReportHeaderModals();
     const openHoldMenu = (params: Parameters<typeof openHoldMenuAsync>[0]) => {
         openHoldMenuAsync(params);
@@ -133,8 +133,8 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
     } = useLifecycleActions({
         reportID,
         startApprovedAnimation,
-        startAnimation,
-        startSubmittingAnimation,
+        startPaidAnimation,
+        startSubmittedAnimation,
         onHoldMenuOpen: (requestType, onConfirm, paymentType) =>
             openHoldMenu({
                 requestType,
@@ -242,7 +242,7 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
             clearSelectedTransactions(true);
         },
         onPaid: () => {
-            startAnimation();
+            startPaidAnimation();
         },
         confirmApproval: () => confirmApproval(),
     });

@@ -57,8 +57,8 @@ type PayPrimaryActionProps = {
 function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPrimaryActionProps) {
     const {isBetaEnabled} = usePermissions();
     const {payWithWiseQuote} = usePayWithWiseQuote();
-    const {startAnimation: startPaymentAnimation} = usePaymentAnimationsContext();
-    const startAnimation = () => startPaymentAnimation(reportID);
+    const {startPaidAnimation} = usePaymentAnimationsContext();
+    const startPaidAnimationForReport = () => startPaidAnimation(reportID);
     const {isOffline} = useNetwork();
     const {translate} = useLocalize();
     const {accountID, email, displayName, login: currentUserLogin, localCurrencyCode} = useCurrentUserPersonalDetails();
@@ -158,7 +158,7 @@ function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPri
                 paymentType: type,
                 paymentMethod,
                 methodID,
-                onConfirm: () => startAnimation(),
+                onConfirm: () => startPaidAnimationForReport(),
             });
             return;
         }
@@ -177,7 +177,7 @@ function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPri
         const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
 
         if (isInvoiceReport) {
-            startAnimation();
+            startPaidAnimationForReport();
             payInvoice({
                 bankAccountList,
                 isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
@@ -209,7 +209,7 @@ function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPri
 
         if (paymentMethod === CONST.PAYMENT_METHODS.ABA) {
             if (moneyRequestReport?.reportID) {
-                payReportsViaABA([moneyRequestReport], policy, {onPaid: startAnimation});
+                payReportsViaABA([moneyRequestReport], policy, {onPaid: startPaidAnimationForReport});
             }
             return;
         }
@@ -234,7 +234,7 @@ function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPri
             ownerBillingGracePeriodEnd,
             methodID: type === CONST.IOU.PAYMENT_TYPE.VBBA ? methodID : undefined,
             isWiseReimbursementsBetaEnabled: isBetaEnabled(CONST.BETAS.WISE_REIMBURSEMENTS),
-            onPaid: startAnimation,
+            onPaid: startPaidAnimationForReport,
             onPaymentSent: refreshSearch,
             chatReportActions: getChatReportActions(false),
             delegateAccountID,

@@ -66,12 +66,12 @@ type SubmitPrimaryActionProps = {
 type SubmissionMethod = ValueOf<typeof CONST.REPORT.SUBMISSION_METHOD>;
 
 function SubmitPrimaryAction({reportID, isDisabled}: SubmitPrimaryActionProps) {
-    const {startSubmittingAnimation} = usePaymentAnimationsContext();
+    const {startSubmittedAnimation} = usePaymentAnimationsContext();
 
     return (
         <ReportSubmitToPopoverAnchor
             reportID={reportID}
-            onSubmitSuccess={startSubmittingAnimation}
+            onSubmitSuccess={startSubmittedAnimation}
             anchorAlignment={ANCHOR_ALIGNMENT}
         >
             <SubmitPrimaryActionContent
@@ -83,7 +83,7 @@ function SubmitPrimaryAction({reportID, isDisabled}: SubmitPrimaryActionProps) {
 }
 
 function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionProps) {
-    const {startSubmittingAnimation} = usePaymentAnimationsContext();
+    const {startSubmittedAnimation} = usePaymentAnimationsContext();
     const {translate} = useLocalize();
     const {getCurrencyDecimals} = useCurrencyListActions();
     const {isOffline} = useNetwork();
@@ -206,7 +206,7 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
                     // Open the PDF download modal only once submitReport commits to running (it fires onSubmitted after its
                     // billing-restriction guard), so a restricted account that bails out early doesn't leave the modal stuck.
                     onSubmitted: (attempt) => {
-                        const cancelAnimation = startSubmittingAnimation(attempt);
+                        const cancelAnimation = startSubmittedAnimation(attempt);
                         if (shouldExportToPDF) {
                             const submittedReportID = moneyRequestReport.reportID;
                             // A Home to-do review would otherwise move on before the user can cancel the PDF.

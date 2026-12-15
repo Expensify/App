@@ -100,7 +100,7 @@ describe('header-owned report feedback', () => {
     it('shows Payment complete and then the latest action', () => {
         // Given a payment's optimistic feedback
         const view = render(<TestHeader nextAction="Pay" />);
-        act(() => animations.startAnimation('1'));
+        act(() => animations.startPaidAnimation('1'));
         expect(screen.getByText('iou.paymentComplete')).toBeTruthy();
         // When eligibility changes while feedback is visible
         view.rerender(<TestHeader nextAction="View" />);
@@ -113,7 +113,7 @@ describe('header-owned report feedback', () => {
     it.each([false, true])('preserves submission loading and result wording (marked as done: %s)', (shouldShowMarkAsDoneCopy) => {
         // Given a standard submission, including the PDF button replacement
         render(<TestHeader nextAction="Submit via PDF" />);
-        act(() => animations.startSubmittingAnimation({...attempt, requiresServerValidation: false, shouldShowMarkAsDoneCopy}));
+        act(() => animations.startSubmittedAnimation({...attempt, requiresServerValidation: false, shouldShowMarkAsDoneCopy}));
         expect(screen.getByText('loading')).toBeTruthy();
         // When the optimistic loading phase finishes
         act(() => jest.advanceTimersByTime(CONST.ANIMATION_SUBMIT_LOADING_STATE_DURATION));
@@ -126,7 +126,7 @@ describe('header-owned report feedback', () => {
     it.each(['approved', 'submitted'] as const)('waits for an explicit successful %s outcome, not initially empty metadata', (type) => {
         // Given server validation starts before optimistic metadata is observed
         const view = render(<TestHeader />);
-        act(() => (type === 'approved' ? animations.startApprovedAnimation(attempt) : animations.startSubmittingAnimation(attempt)));
+        act(() => (type === 'approved' ? animations.startApprovedAnimation(attempt) : animations.startSubmittedAnimation(attempt)));
         act(() => jest.advanceTimersByTime(CONST.HOME_TODO_REVIEW_ANIMATION.RESULT_FALLBACK_DURATION));
         expect(screen.getByText('loading')).toBeTruthy();
         // When a fast response completes without a rendered pending state
@@ -141,7 +141,7 @@ describe('header-owned report feedback', () => {
     it.each(['approved', 'submitted'] as const)('clears API failure for %s without showing success', (type) => {
         // Given validation is pending
         const view = render(<TestHeader />);
-        act(() => (type === 'approved' ? animations.startApprovedAnimation(attempt) : animations.startSubmittingAnimation(attempt)));
+        act(() => (type === 'approved' ? animations.startApprovedAnimation(attempt) : animations.startSubmittedAnimation(attempt)));
         // When the request settles unsuccessfully, including failures which skip failureData
         mockMetadata = {actionFeedback: {attempt: {isSettled: true, isSuccessful: false}}};
         view.rerender(<TestHeader />);
@@ -157,7 +157,7 @@ describe('header-owned report feedback', () => {
         mockActions = {old: createMock<ReportActions[string]>({reportActionID: 'old', actionName, created: '2026-12-07 09:00:00.000'})};
         const view = render(<TestHeader />);
         const retry = {...attempt, previousFailureActionIDs: ['old']};
-        act(() => (type === 'approved' ? animations.startApprovedAnimation(retry) : animations.startSubmittingAnimation(retry)));
+        act(() => (type === 'approved' ? animations.startApprovedAnimation(retry) : animations.startSubmittedAnimation(retry)));
         mockMetadata = {actionFeedback: {attempt: {isSettled: true, isSuccessful: true}}};
         view.rerender(<TestHeader />);
         expect(screen.getByText(type === 'approved' ? 'iou.approved' : 'common.submitted')).toBeTruthy();
@@ -171,7 +171,7 @@ describe('header-owned report feedback', () => {
     it.each(['approved', 'submitted'] as const)('rejects a new %s failure stamped slightly before an overestimated start time', (type) => {
         // Given the measured clock skew overshot, so startedAt is a few seconds ahead of the server clock
         const view = render(<TestHeader />);
-        act(() => (type === 'approved' ? animations.startApprovedAnimation(attempt) : animations.startSubmittingAnimation(attempt)));
+        act(() => (type === 'approved' ? animations.startApprovedAnimation(attempt) : animations.startSubmittedAnimation(attempt)));
         // When the server rejects this attempt with a timestamp just before startedAt and the API call still succeeds
         const actionName = type === 'approved' ? CONST.REPORT.ACTIONS.TYPE.DEW_APPROVE_FAILED : CONST.REPORT.ACTIONS.TYPE.DEW_SUBMIT_FAILED;
         mockActions.new = createMock<ReportActions[string]>({reportActionID: 'new', actionName, created: '2026-12-07 09:59:58.000'});
@@ -185,7 +185,7 @@ describe('header-owned report feedback', () => {
     it('cleans submission failure metadata without flashing Submitted', () => {
         // Given a server-validated submission
         const view = render(<TestHeader />);
-        act(() => animations.startSubmittingAnimation(attempt));
+        act(() => animations.startSubmittedAnimation(attempt));
         // When the backend rejects submission
         mockMetadata = {pendingExpenseAction: CONST.EXPENSE_PENDING_ACTION.SUBMIT_FAILED};
         view.rerender(<TestHeader />);
@@ -198,7 +198,7 @@ describe('header-owned report feedback', () => {
     it.each(['approved', 'submitted'] as const)('ignores older %s failures which history loads after the attempt starts', (type) => {
         // Given a pending attempt whose initial action history is incomplete
         const view = render(<TestHeader />);
-        act(() => (type === 'approved' ? animations.startApprovedAnimation(attempt) : animations.startSubmittingAnimation(attempt)));
+        act(() => (type === 'approved' ? animations.startApprovedAnimation(attempt) : animations.startSubmittedAnimation(attempt)));
         // When a historical failure arrives from a concurrent history load
         const actionName = type === 'approved' ? CONST.REPORT.ACTIONS.TYPE.DEW_APPROVE_FAILED : CONST.REPORT.ACTIONS.TYPE.DEW_SUBMIT_FAILED;
         mockActions.old = createMock<ReportActions[string]>({reportActionID: 'old', actionName, created: '2026-12-07 09:00:00.000'});
@@ -215,9 +215,9 @@ describe('header-owned report feedback', () => {
         const view = render(<TestHeader />);
         let cancelPrevious = () => {};
         act(() => {
-            cancelPrevious = animations.startSubmittingAnimation(attempt);
+            cancelPrevious = animations.startSubmittedAnimation(attempt);
         });
-        act(() => animations.startSubmittingAnimation({...attempt, reportActionID: 'retry'}));
+        act(() => animations.startSubmittedAnimation({...attempt, reportActionID: 'retry'}));
         // When the old modal cancels and its response arrives late
         act(cancelPrevious);
         mockMetadata = {actionFeedback: {attempt: {isSettled: true, isSuccessful: true}}};
@@ -244,7 +244,7 @@ describe('header-owned report feedback', () => {
         // Given a Home review which hasn't moved on yet
         mockIsHome = true;
         render(<TestHeader />);
-        act(() => animations.startSubmittingAnimation({...attempt, requiresServerValidation: false, shouldShowMarkAsDoneCopy: true}));
+        act(() => animations.startSubmittedAnimation({...attempt, requiresServerValidation: false, shouldShowMarkAsDoneCopy: true}));
         expect(screen.getByText('common.markedAsDoneStatus')).toBeTruthy();
         // When normal report feedback would already have ended
         act(() => jest.advanceTimersByTime(CONST.HOME_TODO_REVIEW_ANIMATION.RESULT_FALLBACK_DURATION - 1));

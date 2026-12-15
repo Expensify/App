@@ -69,8 +69,8 @@ import useTransactionsAndViolationsForReport from './useTransactionsAndViolation
 type UseLifecycleActionsParams = {
     reportID: string | undefined;
     startApprovedAnimation: (attempt?: ReportActionAttempt) => void;
-    startAnimation: (reportID?: string) => void;
-    startSubmittingAnimation: (attempt?: ReportActionAttempt) => void;
+    startPaidAnimation: (reportID?: string) => void;
+    startSubmittedAnimation: (attempt?: ReportActionAttempt) => void;
     onHoldMenuOpen: (requestType: ActionHandledType, onConfirm?: () => void, paymentType?: PaymentMethodType) => void;
     onCleanup?: () => void;
 };
@@ -103,7 +103,14 @@ const approveAndSubmitOnyxKeys = [
  * Provides report lifecycle transition actions (submit, approve, unapprove, cancel payment, retract, reopen)
  * and their associated guards (delegate access, hold, pending RTER, strict policy rules).
  */
-function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, startSubmittingAnimation, onHoldMenuOpen, onCleanup}: UseLifecycleActionsParams): UseLifecycleActionsResult {
+function useLifecycleActions({
+    reportID,
+    startApprovedAnimation,
+    startPaidAnimation,
+    startSubmittedAnimation,
+    onHoldMenuOpen,
+    onCleanup,
+}: UseLifecycleActionsParams): UseLifecycleActionsResult {
     const openReportSubmitToPopover = useOpenReportSubmitToPopover();
     const [moneyRequestReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(moneyRequestReport?.policyID)}`);
@@ -332,7 +339,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                             clearSelectedTransactions(true);
                             return;
                         }
-                        startSubmittingAnimation(attempt);
+                        startSubmittedAnimation(attempt);
                     },
                 });
             });
@@ -357,7 +364,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                     if (skipAnimation) {
                         return;
                     }
-                    startSubmittingAnimation(attempt);
+                    startSubmittedAnimation(attempt);
                 },
                 ownerBillingGracePeriodEnd,
                 delegateEmail,
@@ -480,7 +487,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                     onHoldMenuOpen(
                         CONST.IOU.REPORT_ACTION_TYPE.PAY,
                         () => {
-                            startAnimation(reportID);
+                            startPaidAnimation(reportID);
                             markReportPaymentReceived({
                                 chatReport,
                                 iouReport: moneyRequestReport,
@@ -499,7 +506,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                     return;
                 }
 
-                startAnimation(reportID);
+                startPaidAnimation(reportID);
                 markReportPaymentReceived({
                     chatReport,
                     iouReport: moneyRequestReport,

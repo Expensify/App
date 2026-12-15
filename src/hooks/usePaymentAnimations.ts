@@ -31,11 +31,11 @@ function usePaymentAnimations() {
         return () => stopFeedback(animation);
     };
 
-    const startAnimation = (reportID?: string) => startFeedback({type: 'paid', reportID});
+    const startPaidAnimation = (reportID?: string) => startFeedback({type: 'paid', reportID});
 
     const startApprovedAnimation = (attempt?: ReportActionAttempt) => startFeedback({type: 'approved', attempt});
 
-    const startSubmittingAnimation = (attempt?: ReportActionAttempt) => startFeedback({type: 'submitted', attempt});
+    const startSubmittedAnimation = (attempt?: ReportActionAttempt) => startFeedback({type: 'submitted', attempt});
 
     return {
         isPaidAnimationRunning: feedback?.type === 'paid',
@@ -44,9 +44,9 @@ function usePaymentAnimations() {
         feedback,
         stopFeedback,
         stopAnimation,
-        startAnimation,
+        startPaidAnimation,
         startApprovedAnimation,
-        startSubmittingAnimation,
+        startSubmittedAnimation,
     };
 }
 

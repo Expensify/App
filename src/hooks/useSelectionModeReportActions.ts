@@ -154,8 +154,8 @@ function useSelectionModeReportActions({
     } = useLifecycleActions({
         reportID: report?.reportID,
         startApprovedAnimation: () => {},
-        startAnimation: () => {},
-        startSubmittingAnimation: () => {},
+        startPaidAnimation: () => {},
+        startSubmittedAnimation: () => {},
         onHoldMenuOpen: (requestType, onConfirm, paymentType) => openHoldMenu(requestType, paymentType, undefined, onConfirm),
         onCleanup: turnOffMobileSelectionMode,
     });

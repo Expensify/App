@@ -100,8 +100,8 @@ describe('useLifecycleActions', () => {
             useLifecycleActions({
                 reportID: REPORT_ID,
                 startApprovedAnimation,
-                startAnimation: jest.fn(),
-                startSubmittingAnimation: jest.fn(),
+                startPaidAnimation: jest.fn(),
+                startSubmittedAnimation: jest.fn(),
                 onHoldMenuOpen: jest.fn(),
             }),
         );
@@ -150,8 +150,8 @@ describe('useLifecycleActions', () => {
             useLifecycleActions({
                 reportID: REPORT_ID,
                 startApprovedAnimation: jest.fn(),
-                startAnimation: jest.fn(),
-                startSubmittingAnimation: jest.fn(),
+                startPaidAnimation: jest.fn(),
+                startSubmittedAnimation: jest.fn(),
                 onHoldMenuOpen: jest.fn(),
             }),
         );
@@ -202,8 +202,8 @@ describe('useLifecycleActions', () => {
             useLifecycleActions({
                 reportID: REPORT_ID,
                 startApprovedAnimation: jest.fn(),
-                startAnimation: jest.fn(),
-                startSubmittingAnimation: jest.fn(),
+                startPaidAnimation: jest.fn(),
+                startSubmittedAnimation: jest.fn(),
                 onHoldMenuOpen: jest.fn(),
             }),
         );
@@ -258,8 +258,8 @@ describe('useLifecycleActions', () => {
             useLifecycleActions({
                 reportID: REPORT_ID,
                 startApprovedAnimation: jest.fn(),
-                startAnimation: jest.fn(),
-                startSubmittingAnimation: jest.fn(),
+                startPaidAnimation: jest.fn(),
+                startSubmittedAnimation: jest.fn(),
                 onHoldMenuOpen: jest.fn(),
             }),
         );
@@ -291,8 +291,8 @@ describe('useLifecycleActions', () => {
             useLifecycleActions({
                 reportID: REPORT_ID,
                 startApprovedAnimation: jest.fn(),
-                startAnimation: jest.fn(),
-                startSubmittingAnimation: jest.fn(),
+                startPaidAnimation: jest.fn(),
+                startSubmittedAnimation: jest.fn(),
                 onHoldMenuOpen: jest.fn(),
             }),
         );
@@ -329,8 +329,8 @@ describe('useLifecycleActions', () => {
             useLifecycleActions({
                 reportID: REPORT_ID,
                 startApprovedAnimation: jest.fn(),
-                startAnimation: jest.fn(),
-                startSubmittingAnimation: jest.fn(),
+                startPaidAnimation: jest.fn(),
+                startSubmittedAnimation: jest.fn(),
                 onHoldMenuOpen: jest.fn(),
             }),
         );
