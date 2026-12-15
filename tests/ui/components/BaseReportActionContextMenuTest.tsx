@@ -6,6 +6,8 @@ import Navigation from '@libs/Navigation/Navigation';
 
 import BaseReportActionContextMenu from '@pages/inbox/report/ContextMenu/BaseReportActionContextMenu';
 
+import * as ReportActions from '@userActions/Report';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
@@ -679,5 +681,86 @@ describe('BaseReportActionContextMenu money request action resolution', () => {
         await renderMenuAndPressDelete();
 
         expectDeleteTargetedTheIOUAction();
+    });
+});
+
+describe('BaseReportActionContextMenu mark as unread action', () => {
+    const expenseReportID = '600';
+    const expenseChatReportID = '700';
+    const oneTransactionThreadReportID = '800';
+    const expenseActionID = 'expenseAction';
+
+    beforeEach(async () => {
+        jest.clearAllMocks();
+        mockContextMenuItemProps.length = 0;
+        mockPaginatedReportActions.reportActions = [];
+        await Onyx.clear();
+    });
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS, evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS]});
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    it('marks the expense report unread with the report and its one-transaction thread', async () => {
+        // Given an expense report with a single expense, whose thread report is stored
+        const markCommentAsUnreadSpy = jest.spyOn(ReportActions, 'markCommentAsUnread').mockImplementation(() => {});
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID, email: currentUserLogin});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseChatReportID}`, {reportID: expenseChatReportID, type: CONST.REPORT.TYPE.CHAT});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, {
+            reportID: expenseReportID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            chatReportID: expenseChatReportID,
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${oneTransactionThreadReportID}`, {
+            reportID: oneTransactionThreadReportID,
+            type: CONST.REPORT.TYPE.CHAT,
+            parentReportID: expenseReportID,
+            parentReportActionID: expenseActionID,
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReportID}`, {
+            [expenseActionID]: {
+                reportActionID: expenseActionID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                actorAccountID: 2,
+                childReportID: oneTransactionThreadReportID,
+                created: '2026-10-25 09:30:00.000',
+                message: [{type: 'COMMENT', html: '$10.00 expense', text: '$10.00 expense'}],
+                originalMessage: {
+                    IOUTransactionID: transactionID,
+                    type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                },
+            },
+        });
+        await waitForBatchedUpdates();
+
+        render(
+            <BaseReportActionContextMenu
+                reportID={expenseReportID}
+                originalReportID={expenseReportID}
+                reportActionID={expenseActionID}
+                isVisible
+            />,
+        );
+
+        // When Mark as unread is pressed on the expense
+        const onPress = await getContextMenuItemOnPress(CONST.SENTRY_LABEL.CONTEXT_MENU.MARK_AS_UNREAD);
+        await act(async () => {
+            onPress({});
+        });
+
+        // Then the expense report is marked unread together with its one-transaction thread, so both read cursors move
+        expect(markCommentAsUnreadSpy).toHaveBeenCalledTimes(1);
+        expect(markCommentAsUnreadSpy).toHaveBeenCalledWith(
+            expect.objectContaining({
+                reportID: expenseReportID,
+                report: expect.objectContaining({reportID: expenseReportID}),
+                oneTransactionThreadReport: expect.objectContaining({reportID: oneTransactionThreadReportID}),
+                currentUserAccountID,
+            }),
+        );
     });
 });

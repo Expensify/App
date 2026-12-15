@@ -384,6 +384,9 @@ type ContextMenuActionPayload = {
     currentUserAccountID: number;
     report: OnyxEntry<ReportType>;
 
+    /** The one-transaction thread of `report`, if it has one */
+    oneTransactionThreadReport: OnyxEntry<ReportType>;
+
     /** The action in the parent report that `report` is a thread of */
     reportParentAction: OnyxEntry<ReportAction>;
 
@@ -648,8 +651,8 @@ const ContextMenuActions: ContextMenuAction[] = [
             const isDynamicWorkflowRoutedAction = isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.DYNAMIC_EXTERNAL_WORKFLOW_ROUTED);
             return (type === CONST.CONTEXT_MENU_TYPES.REPORT_ACTION && !isDynamicWorkflowRoutedAction) || (type === CONST.CONTEXT_MENU_TYPES.REPORT && !isUnreadChat);
         },
-        onPress: (closePopover, {reportActions, reportAction, reportID, currentUserAccountID, isOffline}) => {
-            markCommentAsUnread(reportID, reportActions, reportAction, currentUserAccountID, isOffline);
+        onPress: (closePopover, {reportActions, reportAction, reportID, report, oneTransactionThreadReport, currentUserAccountID}) => {
+            markCommentAsUnread({reportID, report, oneTransactionThreadReport, reportActions, reportAction, currentUserAccountID});
             if (closePopover) {
                 hideContextMenu(true, ReportActionComposeFocusManager.focus);
             }
