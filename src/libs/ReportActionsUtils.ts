@@ -49,7 +49,7 @@ import type {OptimisticIOUReportAction, PartialReportAction} from './ReportUtils
 
 import {isBillPayHistoryAction} from './BillPayReportActionUtils';
 import {getBankName, getCustomOrFormattedFeedName, getEffectiveFeedReimbursable, isCardPendingActivate} from './CardUtils';
-import {getDecodedCategoryName} from './CategoryUtils';
+import {getDecodedCategoryName, normalizeCategoryAuditName} from './CategoryUtils';
 import {convertAmountToDisplayString, convertToBackendAmount, convertToShortDisplayString} from './CurrencyUtils';
 import DateUtils from './DateUtils';
 import {getFormattedDistanceInUnits} from './DistanceDisplayUtils';
@@ -4191,8 +4191,13 @@ function getCategoryVisibilityUpdateMessage(
         return undefined;
     }
 
+    const normalizedCategoryNames = categoryNames.map(normalizeCategoryAuditName);
+    if (!normalizedCategoryNames.every((name) => name !== undefined)) {
+        return undefined;
+    }
+
     const maxListedItems = CONST.POLICY.CATEGORY_VISIBILITY.MAX_LISTED_ITEMS;
-    const getQuotedCategoryNames = () => categoryNames.map((name) => translate('workspaceActions.quotedCategoryName', getDecodedCategoryName(name)));
+    const getQuotedCategoryNames = () => normalizedCategoryNames.map((name) => translate('workspaceActions.quotedCategoryName', getDecodedCategoryName(name)));
     const getMemberNames = () => {
         const hiddenTranslation = translate('common.hidden');
         return accountIDs.map((accountID) => getDisplayNameForParticipant({accountID, personalDetailsData: personalDetails, formatPhoneNumber, hiddenTranslation}));
@@ -4259,17 +4264,18 @@ function getWorkspaceCategoryUpdateMessage(
             : undefined;
     const {categoryName, oldValue, newName, oldName, updatedField, newValue, currency} = categoryOriginalMessage ?? {};
 
-    const decodedOptionName = getDecodedCategoryName(categoryName ?? '');
+    const normalizedCategoryName = normalizeCategoryAuditName(categoryName);
+    const decodedOptionName = normalizedCategoryName ? getDecodedCategoryName(normalizedCategoryName) : '';
 
-    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CATEGORY && categoryName) {
+    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CATEGORY && normalizedCategoryName) {
         return translate('workspaceActions.addCategory', decodedOptionName);
     }
 
-    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_CATEGORY && categoryName) {
+    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_CATEGORY && normalizedCategoryName) {
         return translate('workspaceActions.deleteCategory', decodedOptionName);
     }
 
-    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY && categoryName) {
+    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY && normalizedCategoryName) {
         if (updatedField === 'commentHint') {
             // Description hints are stored as HTML, so they have to be converted back to plain text to read correctly in a message
             const newHint = typeof newValue === 'string' && newValue ? Parser.htmlToText(newValue) : undefined;
@@ -4355,8 +4361,12 @@ function getWorkspaceCategoryUpdateMessage(
         }
     }
 
-    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME && oldName && newName) {
-        return translate('workspaceActions.setCategoryName', getDecodedCategoryName(oldName), getDecodedCategoryName(newName));
+    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME) {
+        const normalizedOldName = normalizeCategoryAuditName(oldName);
+        const normalizedNewName = normalizeCategoryAuditName(newName);
+        if (normalizedOldName && normalizedNewName) {
+            return translate('workspaceActions.setCategoryName', getDecodedCategoryName(normalizedOldName), getDecodedCategoryName(normalizedNewName));
+        }
     }
 
     if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_VISIBILITY)) {
@@ -4947,7 +4957,8 @@ function getCategoryTaxRateMessage(translate: LocalizedTranslate, action: Report
     const {categoryName, oldTaxName, oldTaxPercentage, newTaxName, newTaxPercentage} =
         (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY_TAX_RATE) ? getOriginalMessage(action) : undefined) ?? {};
 
-    if (!categoryName || !newTaxName || !oldTaxName) {
+    const normalizedCategoryName = normalizeCategoryAuditName(categoryName);
+    if (!normalizedCategoryName || !newTaxName || !oldTaxName) {
         return getReportActionText(action);
     }
 
@@ -4955,7 +4966,7 @@ function getCategoryTaxRateMessage(translate: LocalizedTranslate, action: Report
     const newTax = formatTax(newTaxName, newTaxPercentage);
 
     return translate('workspaceActions.updatedCategoryTaxRate', {
-        categoryName: getDecodedCategoryName(categoryName),
+        categoryName: getDecodedCategoryName(normalizedCategoryName),
         oldTax,
         newTax,
     });
