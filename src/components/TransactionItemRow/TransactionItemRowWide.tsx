@@ -393,6 +393,7 @@ function TransactionItemRowWide({
                     >
                         <DateCell
                             date={transactionItem.exportFailed ?? ''}
+                            suffixText={transactionItem.exportFailedReason}
                             showTooltip={shouldShowTooltip}
                             isLargeScreenWidth
                             shouldUseLocalTimeZone

@@ -1812,6 +1812,9 @@ type OriginalMessageIntegrationMessage = {
 
         /** Whether the message is informational (the export was reconciled as already recorded in the integration) rather than an error */
         reconciled?: boolean;
+
+        /** The text that the integration returned, such as the reason why the export failed */
+        messages?: string[];
     };
 };
 

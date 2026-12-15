@@ -98,6 +98,9 @@ type TransactionListItemType = ListItem &
         /** The date of the current failed export of the report, used for displaying and sorting the "Export failed" column */
         exportFailed?: string;
 
+        /** The text of the integration message that tells why the current export of the report failed */
+        exportFailedReason?: string;
+
         /** Names of the integrations/templates the report was exported to, used for sorting the "Exported to" column */
         exportedTo?: string;
 
@@ -292,6 +295,9 @@ type TransactionReportGroupListItemType = TransactionGroupListItemType & {groupe
 
         /** The date of the current failed export of the report, used for displaying and sorting the "Export failed" column */
         exportFailed?: string;
+
+        /** The text of the integration message that tells why the current export of the report failed */
+        exportFailedReason?: string;
 
         /** Names of the integrations/templates the report was exported to, used for sorting the "Exported to" column */
         exportedTo?: string;

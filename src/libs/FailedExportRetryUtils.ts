@@ -17,7 +17,7 @@ import {canExportToIntegration} from './ReportSecondaryActionUtils';
 import {canBeExported, hasExportError, isExportInProgress} from './ReportUtils';
 import {isReportEntry} from './SearchKeyUtils';
 import {buildQueryStringFromFilterFormValues, buildSearchQueryJSON} from './SearchQueryUtils';
-import {getExportFailedDate} from './SearchUIUtils';
+import {findActionByCreated, getExportFailedDate, getExportFailedReason} from './SearchUIUtils';
 
 type FailedExportReport = {
     reportID: string;
@@ -27,6 +27,9 @@ type FailedExportReport = {
 
     /** The UTC time of the latest failed export, in the database format */
     exportFailedDate: string;
+
+    /** The text of the integration message that tells why the latest export failed, or an empty string */
+    exportFailedReason: string;
 
     /** The report as the Search snapshot holds it */
     snapshotReport: Report;
@@ -83,7 +86,15 @@ function getFailedExportReports(data: SearchResults['data'] | undefined): Failed
         if (!reportID || !exportFailedTime) {
             continue;
         }
-        failedExportReports.push({reportID, exportFailedTime, exportFailedDate: getExportFailedDate(data, reportID), snapshotReport});
+        const reportActions = Object.values(data[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`] ?? {});
+        const lastIntegrationsMessage = findActionByCreated(reportActions, [CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE], 'latest');
+        failedExportReports.push({
+            reportID,
+            exportFailedTime,
+            exportFailedDate: getExportFailedDate(data, reportID),
+            exportFailedReason: getExportFailedReason(data, reportID, lastIntegrationsMessage),
+            snapshotReport,
+        });
     }
 
     return failedExportReports.sort((first, second) => {
