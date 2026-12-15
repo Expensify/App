@@ -1,4 +1,5 @@
 import {
+    canSeedPersonalRuleTax,
     getChangedTagLevels,
     getExpenseRuleDraftFromTransaction,
     getMerchantRuleDraftFromTransaction,
@@ -183,6 +184,7 @@ describe('getRuleSuggestionTarget', () => {
         ['a member who can write Rules on a Collect workspace', CONST.POLICY.TYPE.TEAM, CONST.POLICY.ROLE.USER, true, 'personal'],
         ['the owner of their personal workspace', CONST.POLICY.TYPE.PERSONAL, CONST.POLICY.ROLE.ADMIN, true, 'personal'],
         ['an admin of a Collect workspace', CONST.POLICY.TYPE.TEAM, CONST.POLICY.ROLE.ADMIN, true, undefined],
+        ['an editor of a Submit workspace', CONST.POLICY.TYPE.SUBMIT, CONST.POLICY.ROLE.EDITOR, true, undefined],
     ] as const)('offers %s: %s', (_, type, role, canWriteRules, expected) => {
         // Given a workspace of this plan and a user with this role and Rules access
         const policy = buildPolicy(type, role);
@@ -190,8 +192,8 @@ describe('getRuleSuggestionTarget', () => {
         // When the kind of rule their edit could become is resolved
         const target = getRuleSuggestionTarget({policy, policyCategories: undefined, canWriteRules});
 
-        // Then only those who can open the workspace rule page get one, admins elsewhere get nothing, and everyone
-        // else gets a personal rule
+        // Then only those who can open the workspace rule page get one, admins and editors elsewhere get nothing, and
+        // everyone else gets a personal rule
         expect(target).toBe(expected);
     });
 
@@ -204,6 +206,44 @@ describe('getRuleSuggestionTarget', () => {
 
         // Then nothing is offered, since the workspace rule page is unreachable and admins never get a personal rule
         expect(target).toBeUndefined();
+    });
+});
+
+describe('canSeedPersonalRuleTax', () => {
+    const taxCode = 'id_TAX_EXEMPT';
+    const transaction = buildTransaction({taxCode});
+
+    it('seeds a rate that every workspace holding its code holds at the same value', () => {
+        // Given the expense's workspace and the personal rule form agree on the rate for its code
+        const policy = buildPolicyWithTax(taxCode);
+
+        // When checking whether a personal rule may carry the expense's tax
+        const canSeed = canSeedPersonalRuleTax(transaction, policy, {[taxCode]: {name: 'Tax exempt', value: '0%'}});
+
+        // Then it may, since the rule would save the rate the expense has
+        expect(canSeed).toBe(true);
+    });
+
+    it('leaves out a rate whose code another workspace holds at a different value', () => {
+        // Given the personal rule form resolves the expense's code to another workspace's 20% rate
+        const policy = buildPolicyWithTax(taxCode);
+
+        // When checking whether a personal rule may carry the expense's tax
+        const canSeed = canSeedPersonalRuleTax(transaction, policy, {[taxCode]: {name: 'VAT', value: '20%'}});
+
+        // Then it may not, since the rule would save a rate the expense never had
+        expect(canSeed).toBe(false);
+    });
+
+    it('leaves out a rate the workspace no longer holds', () => {
+        // Given the expense's tax code is gone from its workspace
+        const policy = buildPolicyWithTax('id_OTHER');
+
+        // When checking whether a personal rule may carry the expense's tax
+        const canSeed = canSeedPersonalRuleTax(transaction, policy, {[taxCode]: {name: 'Tax exempt', value: '0%'}});
+
+        // Then it may not, since there is no rate to carry
+        expect(canSeed).toBe(false);
     });
 });
 

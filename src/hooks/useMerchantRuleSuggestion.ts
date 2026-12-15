@@ -1,6 +1,13 @@
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import {getMerchantRuleDraftFromTransaction, getOfferableMerchantRuleSuggestionFields, getRuleSuggestionTarget, isMerchantRuleSuggestionLive} from '@libs/MerchantRuleSuggestionUtils';
-import {isMerchantMissing} from '@libs/TransactionUtils';
+import {
+    canSeedPersonalRuleTax,
+    getMerchantRuleDraftFromTransaction,
+    getOfferableMerchantRuleSuggestionFields,
+    getRuleSuggestionTarget,
+    isMerchantRuleSuggestionLive,
+} from '@libs/MerchantRuleSuggestionUtils';
+import {getAllTaxRatesNamesAndValues} from '@libs/PolicyUtils';
+import {isExpenseUnreported, isMerchantMissing} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -10,6 +17,7 @@ import type {MerchantRuleSuggestionField} from '@src/types/onyx/MerchantRuleSugg
 
 import useOnyx from './useOnyx';
 import usePolicyFeatureWriteAccess from './usePolicyFeatureWriteAccess';
+import usePolicyForMovingExpenses from './usePolicyForMovingExpenses';
 import useReportTransactions from './useReportTransactions';
 
 type MerchantRuleSuggestionResult = {
@@ -28,7 +36,7 @@ type MerchantRuleSuggestionResult = {
     /** The edited expense, needed to pre-seed the rule */
     transaction: Transaction | undefined;
 
-    /** The workspace that would own the rule */
+    /** The workspace whose options the edit used, which the rule is pre-seeded from */
     policy: Policy | undefined;
 
     /** Whether the offer is a personal expense rule, for someone who can't create a workspace rule */
@@ -50,6 +58,7 @@ function useMerchantRuleSuggestion(reportID: string | undefined, policyID: strin
     const [confirmation] = useOnyx(`${ONYXKEYS.COLLECTION.SUGGEST_NEW_RULE_CREATION}${getNonEmptyStringOnyxID(offeringTransactionID)}`);
     const [transaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(offeringTransactionID)}`);
     const {canWrite: canWriteRules} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.RULES);
+    const {policyForMovingExpensesID, policyForMovingExpenses} = usePolicyForMovingExpenses();
 
     // The callout belongs on a screen showing the expense itself: its transaction thread, or a report holding only
     // that expense. A report listing several shows no expense detail. Asking the report what it holds beats trusting
@@ -63,14 +72,28 @@ function useMerchantRuleSuggestion(reportID: string | undefined, policyID: strin
     const isPersonalRule = ruleTarget === 'personal';
     const suggestion = isForThisExpenseView && !!ruleTarget ? storedSuggestion : undefined;
 
+    // A tracked expense is on no workspace, so its edits offered the options of the workspace it would move to, the
+    // same one its edit pages use.
+    const isTrackedExpense = isExpenseUnreported(transaction);
+    const draftPolicyID = isTrackedExpense ? policyForMovingExpensesID : policyID;
+    const draftPolicy = isTrackedExpense ? policyForMovingExpenses : policy;
+    const [isTaxRateSafeForPersonalRule = false] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
+        selector: (policies) => canSeedPersonalRuleTax(transaction, draftPolicy, getAllTaxRatesNamesAndValues(policies)),
+    });
+
     // The personal rule page lists tags from the active workspace only, so a tag from any other workspace would show
     // under the wrong list.
-    const canSeedTag = !isPersonalRule || policyID === activePolicyID;
-    const fields = suggestion ? getOfferableMerchantRuleSuggestionFields(suggestion, confirmation).filter((field) => canSeedTag || field !== CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAG) : [];
+    const canSeedTag = !isPersonalRule || draftPolicyID === activePolicyID;
+    const canSeedTax = !isPersonalRule || isTaxRateSafeForPersonalRule;
+    const fields = suggestion
+        ? getOfferableMerchantRuleSuggestionFields(suggestion, confirmation).filter(
+              (field) => (canSeedTag || field !== CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAG) && (canSeedTax || field !== CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAX),
+          )
+        : [];
     const editedTagLevels = suggestion && offeringTransactionID ? suggestion.editedTagLevels?.[offeringTransactionID] : undefined;
     // Built here rather than only on press, so an offer that would apply nothing never appears. Clearing a field is
     // still an edit worth recording, but the rule it would make sets that field to empty, which changes nothing.
-    const draft = suggestion && transaction ? getMerchantRuleDraftFromTransaction(transaction, fields, policy, editedTagLevels) : undefined;
+    const draft = suggestion && transaction ? getMerchantRuleDraftFromTransaction(transaction, fields, draftPolicy, editedTagLevels) : undefined;
     const hasUpdatesToApply = !!draft && Object.keys(draft).some((key) => key !== INPUT_IDS.MERCHANT_TO_MATCH);
 
     // A rule matches on merchant, so an expense without one (a receipt still scanning) can't seed one. Nor can an
@@ -79,7 +102,7 @@ function useMerchantRuleSuggestion(reportID: string | undefined, policyID: strin
         return {suggestion: undefined, transactionID: undefined, fields: [], editedTagLevels: undefined, transaction: undefined, policy: undefined, isPersonalRule: false};
     }
 
-    return {suggestion, transactionID: offeringTransactionID, fields, editedTagLevels, transaction, policy, isPersonalRule};
+    return {suggestion, transactionID: offeringTransactionID, fields, editedTagLevels, transaction, policy: draftPolicy, isPersonalRule};
 }
 
 export default useMerchantRuleSuggestion;

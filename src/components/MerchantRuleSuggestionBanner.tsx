@@ -133,7 +133,9 @@ function MerchantRuleSuggestionBannerContent({reportID, policyID, containerStyle
         }
         setDraftRule(draft);
         endOffer();
-        Navigation.navigate(ROUTES.SETTINGS_RULES_ADD.getRoute());
+        // The rule page belongs to Settings, and opening it would otherwise switch the tab under it there, so saving
+        // would return to Expense Rules rather than to this expense.
+        Navigation.navigate(ROUTES.SETTINGS_RULES_ADD.getRoute(), {skipMatchingFullScreenRoute: true});
     };
 
     const createWorkspaceRule = () => {

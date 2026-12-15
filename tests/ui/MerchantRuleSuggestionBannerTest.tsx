@@ -1,4 +1,4 @@
-import {render, screen} from '@testing-library/react-native';
+import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
@@ -8,7 +8,10 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import useMerchantRuleSuggestion from '@hooks/useMerchantRuleSuggestion';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
+import Navigation from '@libs/Navigation/Navigation';
+
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import type {MerchantRuleSuggestion, Transaction} from '@src/types/onyx';
 
 import type * as ReactNavigation from '@react-navigation/native';
@@ -21,6 +24,7 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 jest.mock('@hooks/useMerchantRuleSuggestion', () => jest.fn());
+jest.mock('@libs/Navigation/Navigation');
 
 jest.mock('@react-navigation/native', () => {
     const actualNav = jest.requireActual<typeof ReactNavigation>('@react-navigation/native');
@@ -103,5 +107,18 @@ describe('MerchantRuleSuggestionBanner', () => {
 
         // Then nothing shows, because the workspace rule page needs a workspace to open on
         expect(screen.queryByText('Create a rule', {exact: false})).not.toBeOnTheScreen();
+    });
+
+    it('opens the personal rule over the expense rather than over Expense Rules', async () => {
+        // Given a confirmed personal rule offer showing on an expense
+        mockOffer(true);
+        renderBanner();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user presses the link to create the rule
+        fireEvent.press(screen.getByText('Create a rule'), {nativeEvent: {}, preventDefault: jest.fn()});
+
+        // Then the rule page opens without switching the tab under it to Settings, so saving returns to the expense
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SETTINGS_RULES_ADD.getRoute(), {skipMatchingFullScreenRoute: true});
     });
 });

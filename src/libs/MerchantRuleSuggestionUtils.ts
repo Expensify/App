@@ -1,12 +1,12 @@
 import CONST from '@src/CONST';
 import type {ExpenseRuleForm, MerchantRuleForm} from '@src/types/form';
-import type {MerchantRuleSuggestion, MerchantRuleSuggestionConfirmation, Policy, PolicyCategories, Transaction} from '@src/types/onyx';
+import type {MerchantRuleSuggestion, MerchantRuleSuggestionConfirmation, Policy, PolicyCategories, TaxRate, Transaction} from '@src/types/onyx';
 import type {MerchantRuleSuggestionField} from '@src/types/onyx/MerchantRuleSuggestion';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
 import Parser from './Parser';
-import {arePolicyRulesEnabled, isControlPolicy, isPolicyAdmin, resolveCurrentTaxCode} from './PolicyUtils';
+import {arePolicyRulesEnabled, isControlPolicy, isPolicyAdmin, isPolicyEditor, resolveCurrentTaxCode} from './PolicyUtils';
 import {trimTag} from './TagUtils';
 import {getBillable, getCategory, getDescription, getMerchant, getReimbursable, getTag, getTagArrayFromName, getTaxCode, isMerchantMissing} from './TransactionUtils';
 
@@ -34,9 +34,10 @@ function getRuleSuggestionTarget({policy, policyCategories, canWriteRules}: GetR
         return 'workspace';
     }
 
-    // Admins are only ever offered a workspace rule, so on a workspace that can't hold one they see nothing. The
-    // personal workspace is the exception, because its owner is also its admin.
-    if (!isPolicyAdmin(policy) || policy?.type === CONST.POLICY.TYPE.PERSONAL) {
+    // Admins and editors are only ever offered a workspace rule, so on a workspace that can't hold one they see
+    // nothing. The server doesn't check them for a personal rule they already have. The personal workspace is the
+    // exception, because its owner is also its admin.
+    if ((!isPolicyAdmin(policy) && !isPolicyEditor(policy)) || policy?.type === CONST.POLICY.TYPE.PERSONAL) {
         return 'personal';
     }
 
@@ -101,6 +102,22 @@ function getChangedTagLevels(previousTag: string, nextTag: string): number[] {
     return changed;
 }
 
+/** The expense's tax rate code as the workspace holds it now, since the rate may have been renamed since. */
+function getCurrentTransactionTaxCode(transaction: OnyxEntry<Transaction>, policy: OnyxEntry<Policy>): string | undefined {
+    const storedTaxCode = getTaxCode(transaction);
+    const taxCode = storedTaxCode ? resolveCurrentTaxCode(policy, storedTaxCode) : undefined;
+    return taxCode && policy?.taxRates?.taxes?.[taxCode] ? taxCode : undefined;
+}
+
+/**
+ * Whether a personal rule would save the expense's own tax rate. The personal rule form looks a rate up by its code
+ * across every workspace, so a code another workspace holds at a different rate would be saved at that rate.
+ */
+function canSeedPersonalRuleTax(transaction: OnyxEntry<Transaction>, policy: OnyxEntry<Policy>, allTaxRates: Record<string, TaxRate> | undefined): boolean {
+    const taxCode = getCurrentTransactionTaxCode(transaction, policy);
+    return !!taxCode && allTaxRates?.[taxCode]?.value === policy?.taxRates?.taxes?.[taxCode]?.value;
+}
+
 /** The rule draft for one edited field, in the shape the rule form expects. */
 function getDraftForField(
     field: MerchantRuleSuggestionField,
@@ -129,10 +146,8 @@ function getDraftForField(
             return editedTag ? {tag: editedTag} : {};
         }
         case CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAX: {
-            // A transaction stores the same tax key the rule form uses, but it may have been renamed since.
-            const storedTaxCode = getTaxCode(transaction);
-            const taxCode = storedTaxCode ? resolveCurrentTaxCode(policy, storedTaxCode) : undefined;
-            return taxCode && policy?.taxRates?.taxes?.[taxCode] ? {tax: taxCode} : {};
+            const taxCode = getCurrentTransactionTaxCode(transaction, policy);
+            return taxCode ? {tax: taxCode} : {};
         }
         case CONST.MERCHANT_RULE_SUGGESTION_FIELDS.DESCRIPTION: {
             // An expense description is stored as HTML, while the rule form edits markdown
@@ -200,6 +215,7 @@ function getExpenseRuleDraftFromTransaction(
 }
 
 export {
+    canSeedPersonalRuleTax,
     getChangedTagLevels,
     getExpenseRuleDraftFromTransaction,
     getMerchantRuleDraftFromTransaction,

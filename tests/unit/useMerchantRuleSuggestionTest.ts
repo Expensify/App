@@ -1,5 +1,7 @@
 import {renderHook} from '@testing-library/react-native';
 
+import OnyxListItemProvider from '@components/OnyxListItemProvider';
+
 import useMerchantRuleSuggestion from '@hooks/useMerchantRuleSuggestion';
 
 import CONST from '@src/CONST';
@@ -20,6 +22,7 @@ const POLICY_ID = 'ABC123';
 const REPORT_ID = '555';
 const TRANSACTION_ID = '777';
 const OTHER_POLICY_ID = 'XYZ789';
+const TAX_CODE = 'id_TAX_RATE_1';
 
 function buildPolicy(type: ValueOf<typeof CONST.POLICY.TYPE>, role: ValueOf<typeof CONST.POLICY.ROLE>): Policy {
     return createMock<Policy>({
@@ -37,7 +40,17 @@ async function setUpConfirmedCategoryEdit(policy: Policy) {
     await setUpConfirmedEdits(policy, {category: true});
 }
 
-async function setUpConfirmedEdits(policy: Policy, edits: Partial<Record<MerchantRuleSuggestionField, boolean>>, activePolicyID?: string) {
+/** A tracked expense, which sits in no report until it is moved to a workspace. */
+const TRACKED_EXPENSE = {reportID: CONST.REPORT.UNREPORTED_REPORT_ID, taxCode: TAX_CODE};
+
+function buildPolicyWithTax(): Policy {
+    return {
+        ...buildPolicy(CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.USER),
+        taxRates: {name: 'Tax', defaultExternalID: TAX_CODE, defaultValue: '5%', foreignTaxDefault: TAX_CODE, taxes: {[TAX_CODE]: {name: 'VAT', value: '5%'}}},
+    };
+}
+
+async function setUpConfirmedEdits(policy: Policy, edits: Partial<Record<MerchantRuleSuggestionField, boolean>>, activePolicyID?: string, transactionOverrides: Partial<Transaction> = {}) {
     await Onyx.multiSet({
         [ONYXKEYS.SESSION]: {email: CURRENT_USER_EMAIL, accountID: CURRENT_USER_ACCOUNT_ID},
         [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[CURRENT_USER_ACCOUNT_ID]: {accountID: CURRENT_USER_ACCOUNT_ID, login: CURRENT_USER_EMAIL}},
@@ -59,6 +72,7 @@ async function setUpConfirmedEdits(policy: Policy, edits: Partial<Record<Merchan
             amount: -500,
             currency: 'USD',
             created: '2026-12-01',
+            ...transactionOverrides,
         }),
     );
     await Onyx.set(`${ONYXKEYS.COLLECTION.SUGGEST_NEW_RULE_CREATION}${TRANSACTION_ID}`, edits);
@@ -80,7 +94,7 @@ describe('useMerchantRuleSuggestion', () => {
         await setUpConfirmedCategoryEdit(buildPolicy(CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.ADMIN));
 
         // When the callout is resolved on that expense
-        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, POLICY_ID));
+        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, POLICY_ID), {wrapper: OnyxListItemProvider});
         await waitForBatchedUpdatesWithAct();
 
         // Then the admin keeps today's workspace rule offer
@@ -93,7 +107,7 @@ describe('useMerchantRuleSuggestion', () => {
         await setUpConfirmedCategoryEdit(buildPolicy(CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.USER));
 
         // When the callout is resolved on that expense
-        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, POLICY_ID));
+        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, POLICY_ID), {wrapper: OnyxListItemProvider});
         await waitForBatchedUpdatesWithAct();
 
         // Then the member is offered a personal expense rule instead
@@ -106,7 +120,7 @@ describe('useMerchantRuleSuggestion', () => {
         await setUpConfirmedCategoryEdit(buildPolicy(CONST.POLICY.TYPE.TEAM, CONST.POLICY.ROLE.USER));
 
         // When the callout is resolved on that expense
-        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, POLICY_ID));
+        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, POLICY_ID), {wrapper: OnyxListItemProvider});
         await waitForBatchedUpdatesWithAct();
 
         // Then a personal rule is still offered, since it does not depend on the workspace plan
@@ -119,7 +133,7 @@ describe('useMerchantRuleSuggestion', () => {
         await setUpConfirmedCategoryEdit(buildPolicy(CONST.POLICY.TYPE.TEAM, CONST.POLICY.ROLE.ADMIN));
 
         // When the callout is resolved on that expense
-        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, POLICY_ID));
+        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, POLICY_ID), {wrapper: OnyxListItemProvider});
         await waitForBatchedUpdatesWithAct();
 
         // Then admins are never switched to a personal rule, so no callout shows
@@ -131,7 +145,7 @@ describe('useMerchantRuleSuggestion', () => {
         await setUpConfirmedCategoryEdit(buildPolicy(CONST.POLICY.TYPE.PERSONAL, CONST.POLICY.ROLE.ADMIN));
 
         // When the callout is resolved on that expense
-        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, POLICY_ID));
+        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, POLICY_ID), {wrapper: OnyxListItemProvider});
         await waitForBatchedUpdatesWithAct();
 
         // Then a personal rule is offered
@@ -144,7 +158,7 @@ describe('useMerchantRuleSuggestion', () => {
         await setUpConfirmedEdits(buildPolicy(CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.USER), {category: true, tag: true}, OTHER_POLICY_ID);
 
         // When the callout is resolved on that expense
-        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, POLICY_ID));
+        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, POLICY_ID), {wrapper: OnyxListItemProvider});
         await waitForBatchedUpdatesWithAct();
 
         // Then only the category seeds the rule, since the personal rule page lists the active workspace's tags
@@ -157,7 +171,7 @@ describe('useMerchantRuleSuggestion', () => {
         await setUpConfirmedEdits(buildPolicy(CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.USER), {tag: true}, OTHER_POLICY_ID);
 
         // When the callout is resolved on that expense
-        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, POLICY_ID));
+        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, POLICY_ID), {wrapper: OnyxListItemProvider});
         await waitForBatchedUpdatesWithAct();
 
         // Then no callout shows, since the rule would have nothing to apply
@@ -169,7 +183,7 @@ describe('useMerchantRuleSuggestion', () => {
         await setUpConfirmedEdits(buildPolicy(CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.USER), {tag: true}, POLICY_ID);
 
         // When the callout is resolved on that expense
-        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, POLICY_ID));
+        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, POLICY_ID), {wrapper: OnyxListItemProvider});
         await waitForBatchedUpdatesWithAct();
 
         // Then the tag seeds the rule, since the rule page lists this workspace's tags
@@ -181,11 +195,38 @@ describe('useMerchantRuleSuggestion', () => {
         await setUpConfirmedEdits(buildPolicy(CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.ADMIN), {tag: true}, OTHER_POLICY_ID);
 
         // When the callout is resolved on that expense
-        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, POLICY_ID));
+        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, POLICY_ID), {wrapper: OnyxListItemProvider});
         await waitForBatchedUpdatesWithAct();
 
         // Then the tag still seeds the workspace rule, which lists the expense's own workspace tags
         expect(result.current.isPersonalRule).toBe(false);
+        expect(result.current.fields).toEqual([CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAG]);
+    });
+
+    it("seeds a tracked expense's tax from the active workspace, whose rates the edit offered", async () => {
+        // Given a confirmed tax edit on a tracked expense, made with the rates of the active workspace
+        await setUpConfirmedEdits(buildPolicyWithTax(), {tax: true}, POLICY_ID, TRACKED_EXPENSE);
+
+        // When the callout is resolved on the tracked expense's thread, which has no workspace
+        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, undefined), {wrapper: OnyxListItemProvider});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then a personal rule is offered with the tax, read from the workspace whose rates the edit used
+        expect(result.current.isPersonalRule).toBe(true);
+        expect(result.current.fields).toEqual([CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAX]);
+        expect(result.current.policy?.id).toBe(POLICY_ID);
+    });
+
+    it("keeps a tracked expense's tag when the active workspace offered it", async () => {
+        // Given a confirmed tag edit on a tracked expense, made with the tags of the active workspace
+        await setUpConfirmedEdits(buildPolicyWithTax(), {tag: true}, POLICY_ID, TRACKED_EXPENSE);
+
+        // When the callout is resolved on the tracked expense's thread, which has no workspace
+        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, undefined), {wrapper: OnyxListItemProvider});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the tag seeds the personal rule, since the rule page lists that same workspace's tags
+        expect(result.current.isPersonalRule).toBe(true);
         expect(result.current.fields).toEqual([CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAG]);
     });
 });

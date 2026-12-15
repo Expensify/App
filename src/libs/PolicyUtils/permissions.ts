@@ -431,6 +431,7 @@ function canSetInvitedMembersCategoryVisibility(policy: OnyxEntry<Policy>): bool
 
 export {
     isPolicyAdmin,
+    isPolicyEditor,
     isPolicyOwner,
     canLeaveWorkspace,
     POLICY_ROLE_RANKING,
