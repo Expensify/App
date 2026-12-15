@@ -17,7 +17,11 @@ const name = 'no-unsafe-onyx-read';
 
 const TESTS_DIRECTORY = 'tests/';
 
-const READ_ALLOWED_DIRECTORIES = ['src/components/', 'src/pages/', 'src/hooks/', TESTS_DIRECTORY];
+// A migration runs once after Onyx.init() and before anything subscribes, so a one-shot read there is always current.
+// Migration functions are PascalCase, so the render and effect checks, which go by function names, skip this directory.
+const MIGRATIONS_DIRECTORY = 'src/libs/migrations/';
+
+const READ_ALLOWED_DIRECTORIES = ['src/components/', 'src/pages/', 'src/hooks/', MIGRATIONS_DIRECTORY, TESTS_DIRECTORY];
 
 // Test suites, Jest setup and the root __mocks__/ directory may use the Onyx object as a value, as the `...Onyx` in
 // __mocks__/react-native-onyx.ts does. A nested __mocks__/ directory does not count.
@@ -98,7 +102,7 @@ const meta = {
     type: 'problem',
     docs: {
         description:
-            'Disallow Onyx.get and Onyx.multiGet outside components, pages, hooks and tests, outside a component or hook body in those source directories, during render, inside effects or at module scope, and disallow using the Onyx object as a value instead of through its members. no-onyx-get-snapshot-key checks which keys they read.',
+            'Disallow Onyx.get and Onyx.multiGet outside components, pages, hooks, migrations and tests, outside a component or hook body in those source directories, during render, inside effects or at module scope, and disallow using the Onyx object as a value instead of through its members. no-onyx-get-snapshot-key checks which keys they read.',
         recommended: 'error',
     },
     schema: [],
@@ -110,7 +114,7 @@ const meta = {
             'Do not read Onyx at module scope. The module body runs once at import, so a value read there never updates when the key changes.\n\n' +
             'Move the read into the function that needs the value, so it reads the current value when that function runs. If the module must track a key, subscribe with Onyx.connectWithoutView().',
         noOnyxReadOutsideAllowedPath:
-            'Onyx.get() and Onyx.multiGet() are only allowed in src/components, src/pages, src/hooks and tests. Outside them this rule cannot tell whether a read runs during render, in an effect or in an event handler.\n\n' +
+            'Onyx.get() and Onyx.multiGet() are only allowed in src/components, src/pages, src/hooks, src/libs/migrations and tests. Outside them this rule cannot tell whether a read runs during render, in an effect or in an event handler.\n\n' +
             'Take the value as a parameter or keep the Onyx.connectWithoutView() subscription. Reviewers accept a new READ_ALLOWED_FILES entry only in a PR that removes an Onyx.connectWithoutView() from that file.',
         noOnyxReadInEffect:
             'Do not read Onyx inside an effect or in a function an effect calls. If the value is an effect dependency, its useOnyx subscription is what re-runs the effect, and a one-shot read stops that.\n\n' +
@@ -582,7 +586,12 @@ function isReadAllowedInFile(filename) {
 function requiresComponentOrHookScope(filename) {
     const relativePath = getRepoRelativePath(filename);
 
-    return !!relativePath && !relativePath.startsWith(TESTS_DIRECTORY) && READ_ALLOWED_DIRECTORIES.some((directory) => relativePath.startsWith(directory));
+    return (
+        !!relativePath &&
+        !relativePath.startsWith(TESTS_DIRECTORY) &&
+        !relativePath.startsWith(MIGRATIONS_DIRECTORY) &&
+        READ_ALLOWED_DIRECTORIES.some((directory) => relativePath.startsWith(directory))
+    );
 }
 
 /** True when some enclosing function is named like a component or hook. The function memo() or forwardRef() wraps counts too. */
@@ -751,6 +760,7 @@ function create(context) {
     const {getCalledReadMethod, getReferencedReadMethod, isOnyxObjectExpression} = createOnyxReadTracker(sourceCode);
     const relativePath = getRepoRelativePath(filename);
     const shouldCheckObjectValueUses = !TEST_INFRASTRUCTURE_DIRECTORIES.some((directory) => relativePath?.startsWith(directory));
+    const isMigration = !!relativePath?.startsWith(MIGRATIONS_DIRECTORY);
 
     // Reported in every file, since the path check below only sees direct calls
     function reportReference(node) {
@@ -833,6 +843,10 @@ function create(context) {
 
             if (position === MODULE_SCOPE) {
                 context.report({node, messageId: 'noOnyxReadAtModuleScope'});
+                return;
+            }
+
+            if (isMigration) {
                 return;
             }
 

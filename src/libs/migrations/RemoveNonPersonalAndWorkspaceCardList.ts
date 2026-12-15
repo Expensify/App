@@ -1,5 +1,4 @@
 import Log from '@libs/Log';
-import readOnceOnyxValue from '@libs/readOnceOnyxValue';
 
 import type {OnyxKey} from '@src/ONYXKEYS';
 
@@ -14,7 +13,8 @@ const RETIRED_CARD_LIST_KEY = 'nonPersonalAndWorkspaceCardList' as OnyxKey;
  * loads it at startup and a masked state export would include its card fields, so it's removed once.
  */
 export default async function RemoveNonPersonalAndWorkspaceCardList(): Promise<void> {
-    if ((await readOnceOnyxValue(RETIRED_CARD_LIST_KEY)) === undefined) {
+    // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the retired key is not in OnyxKey anymore, and it was never a Search snapshot key
+    if ((await Onyx.get(RETIRED_CARD_LIST_KEY)) === undefined) {
         return;
     }
 
