@@ -78,10 +78,7 @@ const POLICY_BUDGET_MS = 60_000;
 const QUEUE_SETTLE_BUDGET_MS = 2_000;
 const MEMBER_SETTLE_BUDGET_MS = 30_000;
 const MEMBER_LIST_ARRIVAL_BUDGET_MS = 15_000;
-// A create's success or failure data lands after its queue key clears, so a same-named row still holding its add
-// pendingAction gets this grace to settle before it counts as a failed create whose name is free again.
 const CREATE_SETTLE_GRACE_MS = 3_000;
-// A member-list read has no arrival signal of its own, so the refutation watch gives it one round trip.
 const READ_GRACE_MS = 3_000;
 // Shared by each handler's serial waits, so they cannot sum past the 180s timeoutMs the tools declare.
 const TOOL_DEADLINE_MS = 165_000;
@@ -94,6 +91,9 @@ const stringInputSchema = (...fields: string[]) => ({
 });
 
 const fail = (reason: string): ToolResult => ({ok: false, reason});
+
+const queueStuckReason = (command: string, remainingMs: number) =>
+    `${command} never left the queue (${remainingMs === 0 ? 'the tool deadline ran out' : 'offline? the server never saw it'})`;
 
 // The input schema is not enforced at call time.
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
@@ -305,9 +305,10 @@ async function readBackPolicy(policyID: string, budgetMs: number): Promise<Polic
     }
     if (!settled) {
         const unsettledErrors = getErrorMessages(policy);
+        const within = budgetMs === 0 ? 'the tool deadline ran out' : `within ${budgetMs}ms`;
         return {
             ok: false,
-            reason: `policy ${policyID} kept its add pendingAction within ${budgetMs}ms; the create may still be landing, retry to confirm${unsettledErrors ? `: ${unsettledErrors}` : ''}`,
+            reason: `policy ${policyID} kept its add pendingAction ${within}; the create may still be landing, retry to confirm${unsettledErrors ? `: ${unsettledErrors}` : ''}`,
         };
     }
     const errors = getErrorMessages(policy);
@@ -390,20 +391,18 @@ const createWorkspaceTool: AppductTool = {
                 return firstCheck;
             }
 
-            const sameNamePending = () =>
+            const isSameNamePending = () =>
                 Object.values(state.policies ?? {}).some((policy) => policy?.name?.toLowerCase() === lowerName && policy?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
-            if (sameNamePending()) {
-                // A create's response data lands after its queue key clears, so while the write is still queued the
-                // only honest wait is for the row itself to settle.
+            if (isSameNamePending()) {
                 if (isRequestPending(WRITE_COMMANDS.CREATE_WORKSPACE)) {
-                    if (!(await until(() => !isRequestPending(WRITE_COMMANDS.CREATE_WORKSPACE) || !sameNamePending(), POLICY_BUDGET_MS))) {
+                    if (!(await until(() => !isRequestPending(WRITE_COMMANDS.CREATE_WORKSPACE) || !isSameNamePending(), POLICY_BUDGET_MS))) {
                         return fail(`a workspace named "${requestedName}" was still being created (offline? the server never saw it)`);
                     }
                 }
-                // The request is gone but the row may still be mid-flush: give its data the grace to land before
-                // treating the create as failed and freeing the name again.
-                if (sameNamePending()) {
-                    await until(() => !sameNamePending(), CREATE_SETTLE_GRACE_MS);
+                // A create's response data lands after its queue key clears, so a row left pending can still be a
+                // success mid-flush: give it this grace before treating the create as failed and freeing the name.
+                if (isSameNamePending()) {
+                    await until(() => !isSameNamePending(), CREATE_SETTLE_GRACE_MS);
                 }
                 const afterWaits = resolveNameMatch();
                 if (afterWaits) {
@@ -413,7 +412,7 @@ const createWorkspaceTool: AppductTool = {
         }
 
         if (isRequestPending(WRITE_COMMANDS.CREATE_WORKSPACE)) {
-            return fail('a CreateWorkspace got queued while this call was checking the name; retry after it settles');
+            return fail('a CreateWorkspace is already queued; retry after it settles');
         }
 
         const policyID = generatePolicyID();
@@ -441,7 +440,7 @@ const createWorkspaceTool: AppductTool = {
         });
 
         if (!(await until(() => !isRequestPending(WRITE_COMMANDS.CREATE_WORKSPACE), POLICY_BUDGET_MS))) {
-            return fail(`CreateWorkspace never left the queue (${remaining() === 0 ? 'the tool deadline ran out' : 'offline? the server never saw it'})`);
+            return fail(queueStuckReason('CreateWorkspace', remaining()));
         }
 
         const readBack = await readBackPolicy(policyID, remaining());
@@ -531,10 +530,8 @@ async function settleInvitedOutcomes(policyID: string, outcomes: InviteOutcome[]
     }
 }
 
-// A member-list read can only prove an address is NOT a member: rows that stay put prove nothing, because merging a
-// member's role over a row that already carries it changes nothing. So this pass only demotes: any invited or already
-// outcome whose row the read deletes could not have been dropped any other way (the server nulls exactly the
-// passed-back accounts it does not hold), so it was never added despite what local state says.
+// A member-list read proves only that an address is missing: merging a member's role over a row that already carries
+// it changes nothing. So a row this read deletes was never a member, whatever local state says.
 async function refuteOutcomesAgainstFreshMemberList(policyID: string, outcomes: InviteOutcome[], budgetMs: number): Promise<void> {
     const watched = outcomes.flatMap((outcome) =>
         (outcome.status === 'invited' || outcome.status === 'already') && outcome.accountID !== null ? [{outcome, accountID: outcome.accountID}] : [],
@@ -543,9 +540,8 @@ async function refuteOutcomesAgainstFreshMemberList(policyID: string, outcomes: 
         return;
     }
 
-    // Sampled here, after our own write's settle wait ran: a still-queued AddMembersToWorkspace can only be another
-    // call's. Its read would delete that call's optimistic rows, and the fresh list could not answer for those
-    // addresses yet anyway.
+    // Only ever called after this tool's own write settled, so a queued AddMembersToWorkspace here is another call's,
+    // whose optimistic rows this read would delete.
     if (isRequestPending(WRITE_COMMANDS.ADD_MEMBERS_TO_WORKSPACE)) {
         return;
     }
@@ -554,11 +550,11 @@ async function refuteOutcomesAgainstFreshMemberList(policyID: string, outcomes: 
         policyID,
         watched.map((entry) => entry.accountID),
     );
-    const rowGone = (email: string) => findEmployee(getPolicy(policyID)?.employeeList, email) === undefined;
-    await waitFor(() => watched.some((entry) => rowGone(entry.outcome.email)), budgetMs);
+    const isRowGone = (email: string) => findEmployee(getPolicy(policyID)?.employeeList, email) === undefined;
+    await waitFor(() => watched.some((entry) => isRowGone(entry.outcome.email)), budgetMs);
 
     for (const {outcome} of watched) {
-        if (rowGone(outcome.email)) {
+        if (isRowGone(outcome.email)) {
             outcome.status = 'not added';
             outcome.detail = 'the fresh member list from the server did not include this address';
         }
@@ -700,7 +696,7 @@ const inviteMembers: AppductTool = {
             );
 
             if (!(await until(() => !isRequestPending(WRITE_COMMANDS.ADD_MEMBERS_TO_WORKSPACE), POLICY_BUDGET_MS))) {
-                return fail(`AddMembersToWorkspace never left the queue (${remaining() === 0 ? 'the tool deadline ran out' : 'offline? the server never saw it'})`);
+                return fail(queueStuckReason('AddMembersToWorkspace', remaining()));
             }
         }
 
@@ -708,9 +704,16 @@ const inviteMembers: AppductTool = {
         await refuteOutcomesAgainstFreshMemberList(policyID, outcomes, Math.min(READ_GRACE_MS, remaining()));
 
         const failures = outcomes.filter((outcome) => outcome.status !== 'invited' && outcome.status !== 'already');
+        const members = outcomes.map((outcome) => ({
+            email: outcome.email,
+            accountID: outcome.accountID,
+            status: outcome.status,
+            ...(outcome.role !== undefined && {role: outcome.role}),
+            ...(outcome.detail !== undefined && {detail: outcome.detail}),
+        }));
         const result: ToolResult = {
             ok: failures.length === 0,
-            state: {policyID, role, members: outcomes},
+            state: {policyID, role, members},
         };
         if (failures.length > 0) {
             return {

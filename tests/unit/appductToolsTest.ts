@@ -413,7 +413,6 @@ describe('create_workspace', () => {
                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
             });
             Onyx.merge(ONYXKEYS.PERSISTED_REQUESTS, [CREATE_WORKSPACE_REQUEST]);
-            // The create's response data lands after its queue key clears, so both are timed
             setTimeout(() => {
                 Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []);
                 Onyx.merge(POLICY_KEY, {pendingAction: null, owner: ADMIN_LOGIN});
@@ -700,6 +699,7 @@ describe('invite_members', () => {
         // Then the tool asked the server for the policy record and waited for it, instead of failing on the absent record
         expect(openPolicyInitialPage).toHaveBeenCalledWith(POLICY_ID);
         expect(result).toMatchObject({ok: true});
+        expect(openWorkspace).toHaveBeenCalledWith(POLICY_ID, [INVITEE_ACCOUNT_ID]);
     });
 
     it('refuses a role the invite flow cannot assign, instead of shipping Auth a payload the UI cannot build', async () => {
@@ -863,5 +863,24 @@ describe('invite_members', () => {
         expect(result?.ok).toBe(false);
         expect(result?.reason).toContain('did not include this address');
         expect(result?.state?.members).toEqual([expect.objectContaining({email: INVITEE_LOGIN, status: 'not added'})]);
+    });
+
+    it('reports not added for a leftover member row the fresh member list deleted, instead of reporting already', async () => {
+        // Given a settled member row for the address with the server's personal details for it: an earlier dropped
+        // invite could leave exactly this row behind, and only the member-list read can tell the two apart
+        await seedSignedIn(buildAdminPolicy({employeeList: {...buildAdminPolicy().employeeList, [INVITEE_LOGIN]: {email: INVITEE_LOGIN, role: CONST.POLICY.ROLE.USER}}}));
+        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[INVITEE_ACCOUNT_ID]: {accountID: INVITEE_ACCOUNT_ID, login: INVITEE_LOGIN}});
+        jest.mocked(openWorkspace).mockImplementation(() => {
+            Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: null}});
+        });
+
+        // When inviting that address again
+        const result = await call('invite_members', {policyID: POLICY_ID, emails: [INVITEE_LOGIN]});
+
+        // Then the leftover row is not trusted as already: the read's deletion is reported instead, and the next call
+        // will see the row gone and re-invite
+        expect(result?.ok).toBe(false);
+        expect(result?.already).toBeUndefined();
+        expect(result?.reason).toContain('did not include this address');
     });
 });
