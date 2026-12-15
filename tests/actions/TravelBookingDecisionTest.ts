@@ -112,6 +112,29 @@ describe('Travel booking decisions', () => {
         expect(snapshot?.data?.[reportKey]).toMatchObject({status: CONST.SEARCH.TRIP_STATUS.OUTSTANDING});
     });
 
+    it("updates the booking in the search's copy of the trip, so the Spend row stops offering Review, and rolls it back when it fails", async () => {
+        // Given a Spend search that loaded the trip while the hotel waited on the approver
+        const tripData = buildTripData(CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED);
+        await setUpTrip(tripData);
+        await Onyx.merge(snapshotKey, {data: {[reportNameValuePairsKey]: {tripData}}});
+        await waitForBatchedUpdates();
+
+        // When they approve the hotel
+        approveTravelBookings({tripRoomReport, tripData, currentUserAccountID: APPROVER_ACCOUNT_ID}, [HOTEL_PNR_ID]);
+        await applyOnyxData('optimisticData');
+
+        // Then the search's copy shows the hotel approved too, so the row reads the same decision as the trip room
+        let snapshot = await getOnyxValue(snapshotKey);
+        expect(snapshot?.data?.[reportNameValuePairsKey]?.tripData?.bookingApprovalState?.[HOTEL_PNR_ID]?.status).toBe(CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED);
+
+        // When the server fails it
+        await applyOnyxData('failureData');
+
+        // Then the search's copy goes back to outstanding, so the row offers Review again
+        snapshot = await getOnyxValue(snapshotKey);
+        expect(snapshot?.data?.[reportNameValuePairsKey]?.tripData?.bookingApprovalState?.[HOTEL_PNR_ID]?.status).toBe(CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING);
+    });
+
     it('shows a rejection right away and keeps the green dot while another booking still waits on the approver', async () => {
         // Given an approver with two outstanding bookings
         const tripData = buildTripData(CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING);
