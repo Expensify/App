@@ -198,7 +198,7 @@ type RequireFieldRuleChange = {
  * The filter tree a field requirement rule carries: the category on its own, or the category and the amount the
  * requirement starts from.
  */
-function buildRequireFieldRuleFilters(categoryName: string, amountThreshold: number | undefined, policyCurrency: string): RuleFilterNode {
+function buildRequireFieldRuleFilters(categoryName: string, amountThreshold: number | undefined, policyCurrency: string | undefined): RuleFilterNode {
     const categoryFilter = {left: CONDITION.CATEGORY, operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, right: categoryName};
 
     if (amountThreshold === undefined) {
@@ -236,7 +236,9 @@ function buildRequireFieldRuleOnyxData({
     rulesCollection: OnyxCollection<Rule> | undefined;
     policyID: string | undefined;
     categoryName: string;
-    policyCurrency: string;
+
+    /** Only a threshold needs one, so the fields that apply to every expense leave it out. */
+    policyCurrency?: string;
     changes: RequireFieldRuleChange[];
 }): OnyxData<typeof ONYXKEYS.COLLECTION.RULE> {
     if (!policyID) {

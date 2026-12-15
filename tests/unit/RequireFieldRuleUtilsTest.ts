@@ -578,6 +578,15 @@ describe('RequireFieldRuleUtils', () => {
             expect(onyxData.optimisticData).toEqual([]);
         });
 
+        it('needs no currency for a requirement that applies to every expense', () => {
+            // Given a category with no requirements
+            // When a description requirement is added without a workspace currency, which carries no amount to spell
+            const onyxData = buildRequireFieldRuleOnyxData({rulesCollection: {}, policyID: POLICY_ID, categoryName: 'Car', changes: [{field: FIELD.COMMENT, value: true}]});
+
+            // Then the rule matches on the category alone, rather than needing a currency it would never use
+            expect(onyxData.optimisticData?.at(0)?.value).toEqual(expectedRule(FIELD.COMMENT, true, CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD));
+        });
+
         it('writes nothing without a workspace', () => {
             // Given a requirement to write
             // When there is no workspace to scope the rule to

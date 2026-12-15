@@ -396,8 +396,7 @@ function setPolicyCategoryDescriptionRequired(
         rulesCollection: rules,
         policyID,
         categoryName,
-        policyCurrency: CONST.CURRENCY.USD,
-        changes: [{field: CONST.RULES.REQUIRE_FIELD.FIELD.COMMENT, value: areCommentsRequired || undefined}],
+        changes: [{field: CONST.RULES.REQUIRE_FIELD.FIELD.COMMENT, value: areCommentsRequired ? true : undefined}],
     });
 
     API.write(
@@ -2248,8 +2247,7 @@ function setPolicyCategoryAttendeesRequired(
         rulesCollection: rules,
         policyID,
         categoryName,
-        policyCurrency: CONST.CURRENCY.USD,
-        changes: [{field: CONST.RULES.REQUIRE_FIELD.FIELD.ATTENDEES, value: areAttendeesRequired || undefined}],
+        changes: [{field: CONST.RULES.REQUIRE_FIELD.FIELD.ATTENDEES, value: areAttendeesRequired ? true : undefined}],
     });
 
     API.write(
