@@ -439,6 +439,22 @@ describe('SequentialQueue', () => {
         expect(SequentialQueue.getQueueFlushedData()).toEqual([flushedUpdate]);
     });
 
+    it('should apply queueFlushedData when the queue drained while paused and unpauses with nothing left', async () => {
+        // Given the queue is paused to catch up on missed updates after its last request saved flush data
+        const flushedUpdate: OnyxUpdate<typeof ONYXKEYS.USER_METADATA> = {key: 'userMetadata', onyxMethod: 'set', value: {accountID: 1234}};
+        SequentialQueue.pause();
+        await SequentialQueue.saveQueueFlushedData(flushedUpdate);
+        await waitForBatchedUpdates();
+
+        // When the queue unpauses with no requests left
+        SequentialQueue.unpause();
+        await waitForBatchedUpdates();
+
+        // Then the flush data is applied right away instead of waiting for some later request to drain the queue
+        expect(await getOnyxValue(ONYXKEYS.USER_METADATA)).toEqual({accountID: 1234});
+        expect(SequentialQueue.getQueueFlushedData()).toEqual([]);
+    });
+
     it('should treat a request as success and drain it without retry when the server says the record already exists', async () => {
         await Onyx.set(ONYXKEYS.NETWORK, {shouldFailAllRequests: false, shouldForceOffline: false});
         await clearPersistedRequests();

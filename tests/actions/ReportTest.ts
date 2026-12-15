@@ -2075,14 +2075,14 @@ describe('actions/Report', () => {
         Report.openReport({conciergeChat: undefined, hasReportActions: true, reportID: REPORT_ID, introSelected: undefined, personalDetails: undefined, currentUserAccountID: 1});
         const plainRequest = PersistedRequests.getAll().find((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === REPORT_ID);
 
-        // Then the linked one records the same result on success and on failure, and the plain one records nothing
+        // Then the linked one records one result for success and failure, flagged on failure, and the plain one sends no flush data
         expect(linkedRequest).toBeDefined();
         expect(plainRequest).toBeDefined();
         const successResult = linkedRequest?.queueFlushedData?.find((update) => update.key === resultKey);
         const failureResult = linkedRequest?.failureData?.find((update) => update.key === resultKey);
-        expect(typeof successResult?.value).toBe('string');
-        expect(failureResult?.value).toBe(successResult?.value);
-        expect(plainRequest?.queueFlushedData?.some((update) => update.key === resultKey) ?? false).toBe(false);
+        expect(successResult?.value).toEqual({id: expect.any(String)});
+        expect(failureResult?.value).toEqual({...successResult?.value, hasFailed: true});
+        expect(plainRequest?.queueFlushedData).toBeUndefined();
         expect(plainRequest?.failureData?.some((update) => update.key === resultKey) ?? false).toBe(false);
 
         PersistedRequests.clear();

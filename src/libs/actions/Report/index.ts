@@ -717,9 +717,10 @@ onOngoingRequestFinishedByOtherTab((request) => {
     // The message may never come (deleted, hidden, or the request failed), so also stop once the leader records the result.
     const openReportResultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${reportID}` as const;
     const expectedResult: unknown = request.queueFlushedData?.find((update) => update.key === openReportResultKey)?.value;
+    const expectedResultID = expectedResult && typeof expectedResult === 'object' && 'id' in expectedResult && typeof expectedResult.id === 'string' ? expectedResult.id : undefined;
     const connections: Connection[] = [];
     let isSettled = false;
-    const settle = () => {
+    const settle = (hasFailed = false) => {
         if (isSettled) {
             return;
         }
@@ -728,6 +729,11 @@ onOngoingRequestFinishedByOtherTab((request) => {
             connection.unsubscribe();
         }
         if (!canSettleReportLoading()) {
+            return;
+        }
+        // Match the leader's failure data, which stops loading without marking the actions as loaded
+        if (hasFailed) {
+            Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {isLoadingInitialReportActions: false});
             return;
         }
         markLocalReportActionsAsLoaded(reportID);
@@ -743,15 +749,15 @@ onOngoingRequestFinishedByOtherTab((request) => {
             },
         }),
     );
-    if (typeof expectedResult === 'string') {
+    if (expectedResultID) {
         connections.push(
             Onyx.connectWithoutView({
                 key: openReportResultKey,
                 callback: (result) => {
-                    if (result !== expectedResult) {
+                    if (result?.id !== expectedResultID) {
                         return;
                     }
-                    settle();
+                    settle(result.hasFailed);
                 },
             }),
         );
@@ -2197,15 +2203,12 @@ function openReport(params: OpenReportActionParams) {
     ];
 
     // Lets a tab that isn't the leader stop waiting for a message that never comes. On success it lands once the leader's queue drains.
-    const queueFlushedData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT>> = [];
+    let queueFlushedData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT>> | undefined;
     if (reportActionID) {
-        const openReportResult: OnyxUpdate<typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT> = {
-            onyxMethod: Onyx.METHOD.SET,
-            key: `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${reportID}`,
-            value: rand64(),
-        };
-        queueFlushedData.push(openReportResult);
-        failureData.push(openReportResult);
+        const openReportResultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${reportID}` as const;
+        const openReportResultID = rand64();
+        queueFlushedData = [{onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID}}];
+        failureData.push({onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID, hasFailed: true}});
     }
 
     if (isNewThread) {

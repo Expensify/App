@@ -364,6 +364,23 @@ function getQueueFlushedData() {
     return queueFlushedDataToStore;
 }
 
+function applyQueueFlushedData() {
+    const queueFlushedData = getQueueFlushedData();
+    if (queueFlushedData.length === 0) {
+        Log.info('[SequentialQueue] No queueFlushedData to apply');
+        return;
+    }
+    Log.info('[SequentialQueue] Applying queueFlushedData', false, {
+        queueFlushedDataLength: queueFlushedData.length,
+    });
+    Onyx.update(queueFlushedData).then(() => {
+        Log.info('[SequentialQueue] QueueFlushedData has been applied and stored', false, {
+            queueFlushedDataLength: queueFlushedData.length,
+        });
+        clearQueueFlushedData();
+    });
+}
+
 /**
  * Process any persisted requests, when online, one at a time until the queue is empty.
  *
@@ -744,22 +761,7 @@ function flush(shouldResetPromise = true) {
                 // The queue can be paused when we sync the data with backend so we should only update the Onyx data when the queue is empty
                 if (!hasRemainingRequests) {
                     Log.info('[SequentialQueue] Queue is empty, flushing Onyx updates');
-                    flushOnyxUpdatesQueue()?.then(() => {
-                        const queueFlushedData = getQueueFlushedData();
-                        if (queueFlushedData.length === 0) {
-                            Log.info('[SequentialQueue] No queueFlushedData to apply');
-                            return;
-                        }
-                        Log.info('[SequentialQueue] Applying queueFlushedData', false, {
-                            queueFlushedDataLength: queueFlushedData.length,
-                        });
-                        Onyx.update(queueFlushedData).then(() => {
-                            Log.info('[SequentialQueue] QueueFlushedData has been applied and stored', false, {
-                                queueFlushedDataLength: queueFlushedData.length,
-                            });
-                            clearQueueFlushedData();
-                        });
-                    });
+                    flushOnyxUpdatesQueue()?.then(applyQueueFlushedData);
                 } else {
                     Log.info('[SequentialQueue] Queue still has requests, NOT flushing Onyx updates', false, {
                         remainingRequests: remainingPersistedRequests,
@@ -797,7 +799,8 @@ function unpause() {
     // If there are no persisted requests, we need to flush the Onyx updates queue
     if (numberOfPersistedRequests === 0 && !currentOngoingRequest) {
         Log.info('[SequentialQueue] No persisted requests, flushing Onyx updates queue');
-        flushOnyxUpdatesQueue();
+        // The queue drained while paused, so it skipped the flush data then
+        flushOnyxUpdatesQueue()?.then(applyQueueFlushedData);
     }
 
     // We pass shouldResetPromise=false to preserve the existing isReadyPromise so that

@@ -184,6 +184,7 @@ import type Onboarding from './Onboarding';
 import type OnboardingRHPVariant from './OnboardingRHPVariant';
 import type OnyxInputOrEntry from './OnyxInputOrEntry';
 import type {AnyOnyxUpdatesFromServer, OnyxUpdateEvent, OnyxUpdatesFromServer} from './OnyxUpdatesFromServer';
+import type OpenReportResult from './OpenReportResult';
 import type {DecisionName, OriginalMessageIOU} from './OriginalMessage';
 import type Pages from './Pages';
 import type PendingConciergeResponse from './PendingConciergeResponse';
@@ -548,6 +549,7 @@ export type {
     Onboarding,
     OnboardingPurpose,
     OnboardingRHPVariant,
+    OpenReportResult,
     ValidateDomainTwoFactorCode,
     VerifyValidateCodeAction,
     ShareTempFile,
