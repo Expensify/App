@@ -92,6 +92,8 @@ function TaskView({report, parentReport, action}: TaskViewProps) {
         taskAccessibilityLabel,
         taskCheckboxAccessibilityLabel,
         taskCheckboxAccessibilityHint,
+        taskCheckboxAccessibilityDescribedBy,
+        taskTitleNativeID,
         titlePressableAccessibilityHint,
         updateTaskCheckboxStateForAccessibility,
     } = useTaskCheckboxAccessibility(isCompletedFromOnyx, taskTitlePlainText);
@@ -178,7 +180,10 @@ function TaskView({report, parentReport, action}: TaskViewProps) {
                                 >
                                     {() => {
                                         const titleContent = (
-                                            <View style={[styles.flexRow, styles.flex1, styles.textAlignLeft]}>
+                                            <View
+                                                style={[styles.flexRow, styles.flex1, styles.textAlignLeft]}
+                                                nativeID={taskTitleNativeID}
+                                            >
                                                 <RenderHTML html={taskTitle} />
                                             </View>
                                         );
@@ -216,6 +221,7 @@ function TaskView({report, parentReport, action}: TaskViewProps) {
                                                                 caretSize={16}
                                                                 accessibilityLabel={taskCheckboxAccessibilityLabel}
                                                                 accessibilityHint={taskCheckboxAccessibilityHint}
+                                                                accessibilityDescribedBy={taskCheckboxAccessibilityDescribedBy}
                                                                 disabled={!isTaskActionable}
                                                                 sentryLabel={CONST.SENTRY_LABEL.TASK.VIEW_CHECKBOX}
                                                             />

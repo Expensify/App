@@ -40,6 +40,8 @@ import type {AnyOnyxUpdate} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
 import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 
+import type {OnyxCollection} from 'react-native-onyx';
+
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
@@ -514,16 +516,21 @@ describe('SearchActions', () => {
         const comment = 'Missing receipts';
         const LIVE_REPORT_ID = 'liveReport';
         const SNAPSHOT_ONLY_REPORT_ID = 'snapshotOnlyReport';
-        const liveReport: Report = {...createRandomReport(1, undefined), reportID: LIVE_REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: 11};
+        const liveReport: Report = {...createRandomReport(1, undefined), reportID: LIVE_REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: 11, managerID: 1};
 
-        function rejectReports(reportIDs: string[], searchData?: SearchResultDataType, currentSearchKey?: SearchKey) {
+        function rejectReports(
+            reportIDs: string[],
+            searchData?: SearchResultDataType,
+            currentSearchKey?: SearchKey,
+            allReports: OnyxCollection<Report> = {[`${ONYXKEYS.COLLECTION.REPORT}${LIVE_REPORT_ID}`]: liveReport},
+        ) {
             rejectExpenseReportsOnSearch({
                 hash: 123,
                 currentSearchKey,
                 reportIDs,
                 comment,
                 searchData,
-                allReports: {[`${ONYXKEYS.COLLECTION.REPORT}${LIVE_REPORT_ID}`]: liveReport},
+                allReports,
                 currentUserAccountID: 1,
                 currentUserDisplayName: 'Approver',
                 currentUserAvatarSource: undefined,
@@ -556,9 +563,24 @@ describe('SearchActions', () => {
             // When the report is rejected
             rejectReports([LIVE_REPORT_ID], searchData);
 
-            // Then the live report is used, so a failed reject restores the values the report really has
+            // Then the live values are used, so a failed reject restores the values the report really has
             const [rejectedReport] = mockRejectExpenseReport.mock.calls.at(0) ?? [];
-            expect(rejectedReport).toBe(liveReport);
+            expect(rejectedReport).toEqual(expect.objectContaining(liveReport));
+        });
+
+        it('takes the submitter from the snapshot when an earlier reject left only part of the report in Onyx', () => {
+            // Given a report the user never opened, whose earlier reject failed and left a live report with its status but without its submitter
+            const searchData: SearchResultDataType = {};
+            searchData[`${ONYXKEYS.COLLECTION.REPORT}${SNAPSHOT_ONLY_REPORT_ID}`] = {reportID: SNAPSHOT_ONLY_REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: 22};
+            const partialLiveReport = createMock<Report>({stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED, managerID: 1});
+
+            // When the user rejects the report again
+            rejectReports([SNAPSHOT_ONLY_REPORT_ID], searchData, undefined, {[`${ONYXKEYS.COLLECTION.REPORT}${SNAPSHOT_ONLY_REPORT_ID}`]: partialLiveReport});
+
+            // Then the report goes back to the submitter from the snapshot instead of being skipped, and keeps the status from Onyx
+            const [rejectedReport, targetAccountID] = mockRejectExpenseReport.mock.calls.at(0) ?? [];
+            expect(targetAccountID).toBe(22);
+            expect(rejectedReport).toEqual(expect.objectContaining({reportID: SNAPSHOT_ONLY_REPORT_ID, stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, managerID: 1}));
         });
 
         it('skips a report it cannot find and still rejects the others', () => {
@@ -848,7 +870,7 @@ describe('SearchActions', () => {
             );
         });
 
-        it('optimistically stamps the sources and clears any prior failure for the target currency', () => {
+        it('optimistically stamps the sources and clears any prior failure of what it converts', () => {
             const sources = {transactions: {transaction1: {USD: 42.5}}};
 
             getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES as SearchKey, targetCurrency: 'EUR', sources});
@@ -856,7 +878,7 @@ describe('SearchActions', () => {
             const {optimisticData} = getReadOptions();
             const conversionUpdate = optimisticData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
             expect(conversionUpdate).toBeDefined();
-            expect(conversionUpdate?.value).toEqual({sources, failedCurrencies: {EUR: null}});
+            expect(conversionUpdate?.value).toEqual({sources, failedTransactions: {transaction1: {EUR: null}}});
         });
 
         it('clears the total of a query it tracks, and the failure recorded for that query, until the request answers', () => {
@@ -872,7 +894,6 @@ describe('SearchActions', () => {
             expect(conversionUpdate?.value).toEqual({
                 searchTotals: {[queryJSON.hash]: {EUR: null}},
                 failedSearchTotals: {[queryJSON.hash]: {EUR: null}},
-                failedCurrencies: {EUR: null},
             });
         });
 
@@ -886,12 +907,18 @@ describe('SearchActions', () => {
             // Then a failure is kept under the query's hash as well, where a later request for another query in the currency can't clear it
             const {failureData} = getReadOptions();
             const conversionUpdate = failureData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
-            expect(conversionUpdate?.value).toEqual({failedCurrencies: {EUR: true}, failedSearchTotals: {[queryJSON.hash]: {EUR: true}}});
+            expect(conversionUpdate?.value).toEqual({failedSearchTotals: {[queryJSON.hash]: {EUR: true}}});
         });
 
         it('records the failure of each transaction it converts under the transaction, and clears it when the transaction is asked for again', () => {
-            // Given a request converting two transactions by ID
-            getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, targetCurrency: 'EUR', transactionIDList: 'transactionA,transactionB'});
+            // Given a request converting two transactions by ID, stamping each one it sends
+            getFooterConvertedAmounts({
+                queryJSON: getQueryJSON(),
+                searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES,
+                targetCurrency: 'EUR',
+                transactionIDList: 'transactionA,transactionB',
+                sources: {transactions: {transactionA: {EUR: -100}, transactionB: {EUR: -200}}},
+            });
 
             // When the request's data is read
             const {optimisticData, failureData} = getReadOptions();
@@ -903,13 +930,45 @@ describe('SearchActions', () => {
             expect(failureUpdate?.value).toEqual(expect.objectContaining({failedTransactions: {transactionA: {EUR: true}, transactionB: {EUR: true}}}));
         });
 
-        it('marks the target currency as failed on failureData', () => {
-            getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES as SearchKey, targetCurrency: 'EUR'});
+        it('records the failure of each report it converts under the report, and clears it when the report is asked for again', () => {
+            // Given a request converting two reports by ID, stamping each one it sends
+            getFooterConvertedAmounts({
+                queryJSON: getQueryJSON(),
+                searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES,
+                targetCurrency: 'EUR',
+                reportIDList: 'reportA,reportB',
+                sources: {reports: {reportA: {EUR: -100}, reportB: {EUR: -200}}},
+            });
 
-            const {failureData} = getReadOptions();
-            const conversionUpdate = failureData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
-            expect(conversionUpdate).toBeDefined();
-            expect(conversionUpdate?.value).toEqual({failedCurrencies: {EUR: true}});
+            // When the request's data is read
+            const {optimisticData, failureData} = getReadOptions();
+            const optimisticUpdate = optimisticData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
+            const failureUpdate = failureData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
+
+            // Then each report's failure is cleared when the request starts and recorded if it fails, where a request for something else can't clear it
+            expect(optimisticUpdate?.value).toEqual(expect.objectContaining({failedReports: {reportA: {EUR: null}, reportB: {EUR: null}}}));
+            expect(failureUpdate?.value).toEqual(expect.objectContaining({failedReports: {reportA: {EUR: true}, reportB: {EUR: true}}}));
+        });
+
+        it('records the failure of each group it stamps under the group', () => {
+            // Given a grouped request, which converts every group of the query and stamps the groups it converts
+            const groupA = `${CONST.SEARCH.GROUP_PREFIX}a`;
+            const groupB = `${CONST.SEARCH.GROUP_PREFIX}b`;
+            getFooterConvertedAmounts({
+                queryJSON: getQueryJSON(),
+                searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES,
+                targetCurrency: 'EUR',
+                sources: {groups: {[groupA]: {EUR: -500}, [groupB]: {EUR: -300}}},
+            });
+
+            // When the request's data is read
+            const {optimisticData, failureData} = getReadOptions();
+            const optimisticUpdate = optimisticData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
+            const failureUpdate = failureData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
+
+            // Then each stamped group's failure is cleared when the request starts and recorded if it fails, where a request for something else can't clear it
+            expect(optimisticUpdate?.value).toEqual(expect.objectContaining({failedGroups: {[groupA]: {EUR: null}, [groupB]: {EUR: null}}}));
+            expect(failureUpdate?.value).toEqual(expect.objectContaining({failedGroups: {[groupA]: {EUR: true}, [groupB]: {EUR: true}}}));
         });
     });
 

@@ -83,13 +83,14 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/PersonalDetailsForm';
-import type {Policy} from '@src/types/onyx';
+import type {Card, Policy} from '@src/types/onyx';
 
 import type {ViewStyle} from 'react-native';
 import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {useFocusEffect} from '@react-navigation/native';
+import {isActingAsDelegateSelector} from '@selectors/Account';
 import React, {useCallback} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
@@ -120,10 +121,8 @@ function getLimitTypeTranslationKeys(limitType: ValueOf<typeof CONST.EXPENSIFY_C
 function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
     const {cardID} = route.params;
     const {convertToDisplayString} = useCurrencyListActions();
-    const [account] = useOnyx(ONYXKEYS.ACCOUNT);
-    const [countryByIp] = useOnyx(ONYXKEYS.COUNTRY);
-    const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
-    const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
+    const [isSignedInAsDelegate = false] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isActingAsDelegateSelector});
+    const [isOfflinePINCountry] = useOnyx(ONYXKEYS.COUNTRY, {selector: isOfflinePINMarket});
     const cardList = useNonPersonalCardList();
     const [hasLoadedApp] = useOnyx(ONYXKEYS.HAS_LOADED_APP);
     const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
@@ -188,8 +187,6 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
     const {limitTitleKey} = getLimitTypeTranslationKeys(currentCard?.nameValuePairs?.limitType);
     const currentCardLimitTypeTranslationKey = getTranslationKeyForLimitType(currentCard?.nameValuePairs?.limitType);
     const remainingLimitHint = limitTitleKey ? translate(limitTitleKey, formattedAvailableSpendAmount) : undefined;
-
-    const isSignedInAsDelegate = !!account?.delegatedAccess?.delegate || false;
 
     const session = useSession();
     const isCardHolder = currentCard?.accountID === session?.accountID;
@@ -295,6 +292,35 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
     };
 
     const navigateToTransactions = () => navigateToCardTransactions(cardID);
+
+    const revealCardDetails = async (card: Card) => {
+        if (isAccountLocked) {
+            showLockedAccountModal();
+            return;
+        }
+
+        const [privatePersonalDetails, countryCode = CONST.DEFAULT_COUNTRY_CODE] = await Onyx.multiGet([ONYXKEYS.PRIVATE_PERSONAL_DETAILS, ONYXKEYS.COUNTRY_CODE]);
+        if (areAddressAndPersonalDetailsMissing(privatePersonalDetails)) {
+            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MISSING_PERSONAL_DETAILS.getRoute(String(card.cardID))));
+            return;
+        }
+
+        if (isUkEuExpensifyCard(card)) {
+            const personalDetailsForm = getNormalizedSubPageValues(privatePersonalDetails);
+            const personalDetailsParams = buildSetPersonalDetailsAndShipExpensifyCardsParams(personalDetailsForm, countryCode);
+            executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.SET_PERSONAL_DETAILS_AND_REVEAL_CARD_DETAILS, {
+                ...personalDetailsParams,
+                cardID: String(card.cardID),
+            });
+            return;
+        }
+
+        if (route.name === SCREENS.DOMAIN_CARD.DOMAIN_CARD_DETAIL) {
+            Navigation.navigate(ROUTES.SETTINGS_DOMAIN_CARD_CONFIRM_VALIDATE_CODE.getRoute(String(card.cardID)));
+            return;
+        }
+        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WALLET_CARD_REVEAL_VALIDATE_CODE.getRoute(String(card.cardID))));
+    };
 
     // Show the loading indicator instead of the NotFoundPage while the card could still arrive: Before the app has loaded for the first time (hasLoadedApp),
     // or while an OpenApp/reconnect is in flight (isLoadingApp).
@@ -538,33 +564,7 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
                                                     <MenuItem.Trailing>
                                                         <Button
                                                             sentryLabel={CONST.SENTRY_LABEL.EXPENSIFY_CARD_PAGE.REVEAL_CARD_DETAILS}
-                                                            onPress={() => {
-                                                                if (isAccountLocked) {
-                                                                    showLockedAccountModal();
-                                                                    return;
-                                                                }
-
-                                                                if (areAddressAndPersonalDetailsMissing(privatePersonalDetails)) {
-                                                                    Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MISSING_PERSONAL_DETAILS.getRoute(String(card.cardID))));
-                                                                    return;
-                                                                }
-
-                                                                if (isUkEuExpensifyCard(card)) {
-                                                                    const personalDetailsForm = getNormalizedSubPageValues(privatePersonalDetails);
-                                                                    const personalDetailsParams = buildSetPersonalDetailsAndShipExpensifyCardsParams(personalDetailsForm, countryCode);
-                                                                    executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.SET_PERSONAL_DETAILS_AND_REVEAL_CARD_DETAILS, {
-                                                                        ...personalDetailsParams,
-                                                                        cardID: String(card.cardID),
-                                                                    });
-                                                                    return;
-                                                                }
-
-                                                                if (route.name === SCREENS.DOMAIN_CARD.DOMAIN_CARD_DETAIL) {
-                                                                    Navigation.navigate(ROUTES.SETTINGS_DOMAIN_CARD_CONFIRM_VALIDATE_CODE.getRoute(String(card.cardID)));
-                                                                    return;
-                                                                }
-                                                                Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WALLET_CARD_REVEAL_VALIDATE_CODE.getRoute(String(card.cardID))));
-                                                            }}
+                                                            onPress={() => revealCardDetails(card)}
                                                             isDisabled={isCardDetailsLoading[card.cardID] || isOffline}
                                                             isLoading={isCardDetailsLoading[card.cardID]}
                                                             size={CONST.BUTTON_SIZE.SMALL}
@@ -620,14 +620,12 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
                             <View style={styles.mt4}>
                                 {shouldShowChangePINRow && (
                                     <MenuItemNavigation
-                                        sentryLabel={
-                                            isOfflinePINMarket(countryByIp) ? CONST.SENTRY_LABEL.EXPENSIFY_CARD_PAGE.CHANGE_PIN.ATM : CONST.SENTRY_LABEL.EXPENSIFY_CARD_PAGE.CHANGE_PIN.IN_APP
-                                        }
+                                        sentryLabel={isOfflinePINCountry ? CONST.SENTRY_LABEL.EXPENSIFY_CARD_PAGE.CHANGE_PIN.ATM : CONST.SENTRY_LABEL.EXPENSIFY_CARD_PAGE.CHANGE_PIN.IN_APP}
                                         title={translate('cardPage.changePin')}
                                         icon={expensifyIcons.Key}
                                         onPress={() => {
                                             const physicalCardID = String(currentPhysicalCard?.cardID);
-                                            if (isOfflinePINMarket(countryByIp)) {
+                                            if (isOfflinePINCountry) {
                                                 Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WALLET_CARD_CHANGE_PIN_ATM.path));
                                             } else {
                                                 Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WALLET_CARD_CHANGE_PIN.getRoute(physicalCardID)));
