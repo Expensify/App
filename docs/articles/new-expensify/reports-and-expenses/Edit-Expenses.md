@@ -2,7 +2,7 @@
 title: Edit Expenses
 description: Learn how to edit individual expenses, and edit multiple expenses at once.
 keywords: [bulk edit expenses, edit multiple expenses Expensify, update expenses in bulk, modify multiple expenses, inline editing, edit expense inline, bulk edit multi-level tags, edit one tag level, edit expenses on approved reports, edit expenses on paid reports, edit finalized expenses, recode approved expenses]
-internalScope: Audience is all members, with Workspace Admin specific behavior for Approved and Paid reports. Covers editing expenses individually and in bulk editing multiple expenses at once, including how multi-level Tags are updated in bulk and which fields a Workspace Admin can still edit on Approved and Paid reports. Does not cover creating, submitting or reopening reports, or configuring tags. 
+internalScope: Audience is all members, with workspace admin specific behavior for Approved and Paid reports. Covers editing expenses individually and in bulk editing multiple expenses at once, including how multi-level Tags are updated in bulk and which fields a workspace admin can still edit on Approved and Paid reports. Does not cover creating, submitting or reopening reports, or configuring tags. 
 ---
 
 # Edit Expenses 
@@ -52,14 +52,13 @@ Use edit multiple to update the same field across several expenses simultaneousl
 
 A workspace admin can include expenses from Approved and Paid reports in an **Edit multiple** selection. This is useful when a Category or Tag has been renamed in your accounting system and expenses still coded to the old name have to be recoded before they can export.
 
-1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Spend > Expenses**.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend > Expenses**.
 2. Select 2 or more expenses using the checkboxes. The selection can mix expenses on Approved or Paid reports with expenses on Draft or Outstanding reports.
-2. Select 2 or more expenses. 
 3. In the selection bar, choose **Edit multiple**.
 4. Select the coding field you want to update, such as **Category** or **Tag**.
 5. Enter the new value.
-6. Click **Save**.
-7. On the **Edit finalized expenses?** confirmation, click **Yes, continue**.
+6. Select **Save**.
+7. On the **Edit finalized expenses?** confirmation, select **Yes, continue**.
 
 The confirmation names how many of the selected expenses sit on an Approved or Paid report, so you can check the count before the edit is applied. It only appears when your selection includes at least one of those expenses.
 
@@ -67,7 +66,7 @@ The confirmation names how many of the selected expenses sit on an Approved or P
 
 <!-- SCREENSHOT:
 Suggestion: The Edit finalized expenses? confirmation open over the Edit multiple expenses panel, with the count sentence and both the Cancel and Yes, continue buttons visible.
-Location: Immediately after step 8 of How to edit multiple expenses on Approved and Paid reports.
+Location: Immediately after the final step of How to edit multiple expenses on Approved and Paid reports.
 Purpose: Members who have been told Approved reports are locked will hesitate at this confirmation and abandon the edit. Showing the count sentence and the Yes, continue button confirms the prompt is expected and tells them which button completes the edit.
 -->
 
@@ -156,7 +155,7 @@ No. The attendees you select replace the ones already on selected expense.
 
 ## Why do I see the Edit finalized expenses confirmation?
 
-Your selection includes at least one expense on an Approved or Paid report. The confirmation names how many, so you can check the count before the edit is applied. Click **Yes, continue** to apply it, or **Cancel** to return to the **Edit multiple expenses** panel with your changes still in place.
+Your selection includes at least one expense on an Approved or Paid report. The confirmation names how many, so you can check the count before the edit is applied. Select **Yes, continue** to apply it, or **Cancel** to return to the **Edit multiple expenses** panel with your changes still in place.
 
 ## Does editing one tag level clear the other tag levels on my expenses?
 
