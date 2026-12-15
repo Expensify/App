@@ -42,10 +42,7 @@ type BillPaymentButtonProps = {
     isDisabled?: boolean;
 };
 
-/**
- * An ACH bill payment moves USD between US bank accounts from a verified business bank account. The Expensify Card
- * settlement account only settles card spend.
- */
+/** An ACH bill payment moves USD between US bank accounts from a verified business bank account. */
 function payableBankAccountsSelector(bankAccounts: OnyxEntry<BankAccountList>): BankAccountList {
     return Object.fromEntries(
         Object.entries(bankAccounts ?? {}).filter(([, bank]) => {
@@ -58,8 +55,6 @@ function payableBankAccountsSelector(bankAccounts: OnyxEntry<BankAccountList>): 
                 bank.accountData.riskChecked &&
                 bank.bankCurrency === CONST.CURRENCY.USD &&
                 bankCountry === CONST.COUNTRY.US &&
-                !bank.isExpensifyCardSettlementAccount &&
-                !bank.accountData.isExpensifyCardSettlementAccount &&
                 !!bank.methodID
             );
         }),
