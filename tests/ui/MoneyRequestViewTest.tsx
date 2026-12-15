@@ -1738,7 +1738,6 @@ describe('MoneyRequestView edit fields', () => {
         });
 
         it('does not show the commuter exclusion on a self-DM expense that carries the fields', async () => {
-            const customUnitRateID = 'self-dm-distance-rate';
             const threadReport = {
                 ...LHNTestUtils.getFakeReport(),
                 parentReportID: selfDMReportID,
@@ -1769,34 +1768,7 @@ describe('MoneyRequestView edit fields', () => {
                         },
                     },
                 });
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
-                    customUnits: {
-                        distance: {
-                            name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
-                            customUnitID: 'distance',
-                            attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
-                            rates: {
-                                [customUnitRateID]: {
-                                    customUnitRateID,
-                                    currency: CONST.CURRENCY.USD,
-                                    rate: 67,
-                                },
-                            },
-                        },
-                    },
-                });
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
-                    ...distanceTransactionUpdate,
-                    amount: 201,
-                    reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
-                    comment: {
-                        ...distanceTransactionUpdate.comment,
-                        customUnit: {
-                            ...distanceTransactionUpdate.comment.customUnit,
-                            customUnitRateID,
-                        },
-                    },
-                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {...distanceTransactionUpdate, reportID: CONST.REPORT.UNREPORTED_REPORT_ID});
             });
             await waitForBatchedUpdatesWithAct();
 
@@ -1813,8 +1785,6 @@ describe('MoneyRequestView edit fields', () => {
 
             await waitFor(() => {
                 expect(screen.getByLabelText(fieldLabel('common.distance'))).toBeOnTheScreen();
-                // A distance amount with a route is edited in place, so it shows in the amount input
-                expect(screen.getByDisplayValue('-2.68')).toBeOnTheScreen();
             });
             expect(screen.queryByLabelText(fieldLabel(commuterDistanceDescription))).not.toBeOnTheScreen();
         });

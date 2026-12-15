@@ -372,15 +372,7 @@ import createMock from '../utils/createMock';
 import getOnyxValue from '../utils/getOnyxValue';
 import * as LHNTestUtils from '../utils/LHNTestUtils';
 import {fakePersonalDetails} from '../utils/LHNTestUtils';
-import {
-    convertToDisplayString,
-    convertToDisplayStringWithoutCurrency,
-    formatPhoneNumber,
-    getCurrencyDecimalsLocal,
-    getCurrencySymbolLocal,
-    localeCompare,
-    translateLocal,
-} from '../utils/TestHelper';
+import {convertToDisplayString, convertToDisplayStringWithoutCurrency, formatPhoneNumber, getCurrencyDecimalsLocal, localeCompare, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 type ClosedReportActionMessage = ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.CLOSED>['message'];
@@ -475,7 +467,6 @@ const computeReportName = (
         translate: translateLocal,
         convertToDisplayString,
         convertToDisplayStringWithoutCurrency,
-        getCurrencySymbol: getCurrencySymbolLocal,
         conciergeReportID,
         reportTransactions: buildTransactionsByReportID(transactions),
         isTrackIntentUser: false,
@@ -23324,7 +23315,6 @@ describe('ReportUtils', () => {
                 reportAction: undefined,
                 linkedTransaction: transaction,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBeDefined();
@@ -23346,7 +23336,6 @@ describe('ReportUtils', () => {
                 reportAction: undefined,
                 linkedTransaction: transaction,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBeDefined();
@@ -23364,7 +23353,6 @@ describe('ReportUtils', () => {
                 reportAction,
                 linkedTransaction: undefined,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBe(translateLocal('parentReportAction.reversedTransaction'));
@@ -23381,7 +23369,6 @@ describe('ReportUtils', () => {
                 reportAction,
                 linkedTransaction: undefined,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBe(translateLocal('parentReportAction.deletedExpense'));
@@ -23402,7 +23389,6 @@ describe('ReportUtils', () => {
                 reportAction: undefined,
                 linkedTransaction: transaction,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBeDefined();
@@ -23416,7 +23402,6 @@ describe('ReportUtils', () => {
                 reportAction: undefined,
                 linkedTransaction: undefined,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBe(translateLocal('iou.expense'));
@@ -23432,7 +23417,6 @@ describe('ReportUtils', () => {
                 reportAction,
                 linkedTransaction: undefined,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBe(translateLocal('iou.createExpense'));
@@ -23451,7 +23435,6 @@ describe('ReportUtils', () => {
                 reportAction: undefined,
                 linkedTransaction: transaction,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBe(translateLocal('iou.receiptScanning', {count: 1}));
@@ -23470,7 +23453,6 @@ describe('ReportUtils', () => {
                 reportAction: undefined,
                 linkedTransaction: transaction,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBe(translateLocal('iou.receiptMissingDetails'));
@@ -23493,70 +23475,10 @@ describe('ReportUtils', () => {
                 reportAction: undefined,
                 linkedTransaction: transaction,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toContain('Coffee Shop');
             expect(result).toContain('$25.00');
-        });
-
-        test('uses full route values for personal distance expenses with invalid commuter metadata', async () => {
-            const policyID = 'distance-policy';
-            const policyWithDistanceRate: Policy = {
-                ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
-                id: policyID,
-                customUnits: {
-                    distance: {
-                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
-                        customUnitID: 'distance',
-                        rates: {
-                            rate1: {
-                                customUnitRateID: 'rate1',
-                                currency: CONST.CURRENCY.USD,
-                                rate: 76,
-                            },
-                        },
-                        attributes: {
-                            unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
-                        },
-                    },
-                },
-            };
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policyWithDistanceRate);
-            await waitForBatchedUpdates();
-
-            const transaction: Transaction = {
-                ...createRandomTransaction(1),
-                reportID: mockReportID,
-                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP,
-                amount: 415,
-                modifiedAmount: 415,
-                merchant: '5.46 mi @ $0.76 / mi',
-                modifiedMerchant: '5.46 mi @ $0.76 / mi',
-                currency: CONST.CURRENCY.USD,
-                comment: {
-                    customUnit: {
-                        customUnitRateID: 'rate1',
-                        quantity: 6.46,
-                        reimbursableDistance: 5.46,
-                        commuterExclusion: 1,
-                        distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
-                    },
-                },
-            };
-
-            const result = getTransactionReportName({
-                translate: translateLocal,
-                convertToDisplayString,
-                reportAction: undefined,
-                linkedTransaction: transaction,
-                report: {...mockTransactionReport, type: CONST.REPORT.TYPE.CHAT},
-                getCurrencySymbol: getCurrencySymbolLocal,
-            });
-
-            expect(result).toContain('$4.91');
-            expect(result).toContain('6.46 mi');
-            expect(result).not.toContain('5.46 mi');
         });
 
         test('keeps commuter values for policy distance expenses', () => {
@@ -23586,7 +23508,6 @@ describe('ReportUtils', () => {
                 reportAction: undefined,
                 linkedTransaction: transaction,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toContain('$4.15');

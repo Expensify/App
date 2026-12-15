@@ -91,7 +91,7 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
     });
     const [personalDetails] = useAllPersonalDetails();
     const {isOffline} = useNetwork();
-    const {convertToDisplayString, getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
+    const {convertToDisplayString, getCurrencyDecimals} = useCurrencyListActions();
 
     const eligibleTransactions = mergeTransaction?.eligibleTransactions;
     const {targetTransaction, sourceTransaction, targetTransactionReport, sourceTransactionReport, targetTransactionPolicy, sourceTransactionPolicy} = useMergeTransactions({
@@ -195,7 +195,6 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
         ? getTransactionReportName({
               translate,
               convertToDisplayString,
-              getCurrencySymbol,
               reportAction: undefined,
               linkedTransaction: targetTransaction,
               // Only chats of a workspace being created are ever drafts, so an expense report has none to resolve
