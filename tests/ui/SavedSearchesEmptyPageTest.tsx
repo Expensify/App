@@ -5,6 +5,8 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import Navigation from '@libs/Navigation/Navigation';
 import {navigateToSpendTab} from '@libs/SearchNavigationUtils';
+import {cancelSpan} from '@libs/telemetry/activeSpans';
+import {cancelNavigateToReportsSpans} from '@libs/telemetry/navigateToReportsSpans';
 
 import SavedSearchesEmptyPage from '@pages/Search/SavedSearchesEmptyPage';
 
@@ -39,6 +41,8 @@ jest.mock('@libs/SearchNavigationUtils', () => ({
 jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn()}));
 jest.mock('@libs/Navigation/FlatNav/useFlatNavNavigation', () => () => ({getItemRoute: (item: {savedSearchID: string}) => `search?q=saved&id=${item.savedSearchID}`}));
 jest.mock('@components/FullscreenLoadingIndicator', () => () => null);
+jest.mock('@libs/telemetry/activeSpans', () => ({cancelSpan: jest.fn()}));
+jest.mock('@libs/telemetry/navigateToReportsSpans', () => ({cancelNavigateToReportsSpans: jest.fn()}));
 
 let mockIsFocused = true;
 // Runs a focus effect like an effect while the screen is focused, and not at all while it is not.
@@ -120,6 +124,30 @@ describe('SavedSearchesEmptyPage', () => {
         // Then it never shows "No saved views" and replaces itself with the first saved search by name, like the Saved row
         expect(screen.queryByText('search.savedSearchesEmptyState.title')).not.toBeOnTheScreen();
         expect(Navigation.navigate).toHaveBeenCalledWith('search?q=saved&id=savedA', {forceReplace: true});
+    });
+
+    it('should cancel the Spend tab spans the Saved press started, since no Search list will end them', async () => {
+        // Given a user without saved searches who pressed Saved from another tab, which started the Spend tab spans
+        // When the empty state renders
+        render(<SavedSearchesEmptyPage />, {wrapper: OnyxListItemProvider});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the spans are canceled, so they do not time how long the user stays on the page
+        expect(cancelSpan).toHaveBeenCalledWith(CONST.TELEMETRY.SPAN_NAVIGATE_TO_REPORTS);
+        expect(cancelNavigateToReportsSpans).toHaveBeenCalled();
+    });
+
+    it('should keep the Spend tab spans when handing over to a saved search', async () => {
+        // Given a saved search the page hands over to, whose Search list ends the spans
+        await Onyx.set(ONYXKEYS.SAVED_SEARCHES, {savedA: {name: 'Alpha', query: 'type:invoice'}});
+
+        // When the page renders
+        render(<SavedSearchesEmptyPage />, {wrapper: OnyxListItemProvider});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the spans keep running for the Search list to end
+        expect(cancelSpan).not.toHaveBeenCalled();
+        expect(cancelNavigateToReportsSpans).not.toHaveBeenCalled();
     });
 
     it('should not hand over to a saved search while another screen is focused', async () => {

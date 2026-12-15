@@ -24,6 +24,8 @@ import {buildFlatNavSavedSearchItems} from '@libs/Navigation/FlatNav/FlatNavUtil
 import useFlatNavNavigation from '@libs/Navigation/FlatNav/useFlatNavNavigation';
 import Navigation from '@libs/Navigation/Navigation';
 import {getCannedSpendSearchRoute, getSpendTabSearch, navigateToSpendTab} from '@libs/SearchNavigationUtils';
+import {cancelSpan} from '@libs/telemetry/activeSpans';
+import {cancelNavigateToReportsSpans} from '@libs/telemetry/navigateToReportsSpans';
 
 import variables from '@styles/variables';
 
@@ -66,6 +68,8 @@ function SavedSearchesEmptyPage() {
     // effect reruns when the route changes and on refocus, without the re-render useIsFocused adds on every focus change.
     useFocusEffect(() => {
         if (!redirectRoute) {
+            cancelSpan(CONST.TELEMETRY.SPAN_NAVIGATE_TO_REPORTS);
+            cancelNavigateToReportsSpans();
             return;
         }
         Navigation.navigate(redirectRoute, {forceReplace: true});
