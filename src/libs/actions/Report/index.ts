@@ -8995,7 +8995,7 @@ function buildDistanceRatePolicyChangeData({
     const modifiedExpenseActionCreated = DateUtils.subtractMillisecondsFromDateTime(movedReportActionCreated, 1);
     const distanceRateUpdatedActionCreated = DateUtils.addMillisecondsFromDateTime(movedReportActionCreated, 1);
     const transactionIDToReportActionAndThreadData: Record<string, DistanceRateThreadData> = {};
-    const iouActionsByTransactionID = ReportActionsUtils.getIOUActionsByTransactionID(reportActions);
+    const iouActionsByTransactionID = ReportActionsUtils.getIOUActionsByTransactionID(reportActions, true);
     const policyHasDependentTags = hasDependentTags(policy, policyTagList);
     let hasFallbackDistanceRate = false;
     let hasRepricedTransaction = false;
