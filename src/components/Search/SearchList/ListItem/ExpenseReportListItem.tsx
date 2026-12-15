@@ -13,7 +13,6 @@ import useSearchListItemBackgroundColor from '@components/Search/hooks/useSearch
 import {PinnedGroupBackgroundContext, usePinnedLineStyle} from '@components/Search/PinnedColumnsContext';
 import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
 import ListItemComposed from '@components/SelectionList/ListItemComposed';
-import type {ListItem} from '@components/SelectionList/types';
 import Text from '@components/Text';
 
 import useConfirmApproveReportViolations from '@hooks/useConfirmApproveReportViolations';
@@ -41,7 +40,7 @@ import {syncMissingAttendeesViolation} from '@libs/AttendeeUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {isAttendeeTrackingEnabled} from '@libs/PolicyUtils';
 import {isInvoiceReport, isOpenExpenseReport, isProcessingReport, isReportPendingDelete, shouldShowMarkAsDone} from '@libs/ReportUtils';
-import {hasVisibleViolations} from '@libs/SearchUIUtils';
+import {hasVisibleViolations, isTransactionReportGroupListItemType} from '@libs/SearchUIUtils';
 import shouldBreakAccessibilityGrouping from '@libs/shouldBreakAccessibilityGrouping';
 import {getAttendees, isViolationDismissed, shouldShowViolation, showHeldExpensesBlockModal, showPendingCardTransactionsBlockModal} from '@libs/TransactionUtils';
 
@@ -64,7 +63,7 @@ import {View} from 'react-native';
 // eslint-disable-next-line no-restricted-imports
 import {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
 
-import type {ExpenseReportListItemProps, ExpenseReportListItemType} from './types';
+import type {ExpenseReportListItemProps, ExpenseReportListItemType, SearchListItem} from './types';
 
 import ExpenseReportListItemRow from './ExpenseReportListItemRow';
 import getExpenseReportRowAccessibilityLabel from './getExpenseReportRowAccessibilityLabel';
@@ -75,14 +74,20 @@ import UserInfoAndActionButtonRow from './UserInfoAndActionButtonRow';
 /**
  * An expense report row in search results, showing status badge, total, and participants.
  */
-function ExpenseReportListItem<TItem extends ListItem>(props: ExpenseReportListItemProps<TItem>) {
-    const reportID = 'reportID' in props.item && typeof props.item.reportID === 'string' ? props.item.reportID : undefined;
+function ExpenseReportListItem({item, ...props}: ExpenseReportListItemProps<SearchListItem>) {
+    // The report list only renders expense report rows here. Any other row has no report to show.
+    if (!isTransactionReportGroupListItemType(item)) {
+        return null;
+    }
     return (
         <ReportSubmitToPopoverRoot
-            reportID={reportID}
+            reportID={item.reportID}
             anchorAlignment={SEARCH_REPORT_SUBMIT_TO_POPOVER_ANCHOR_ALIGNMENT}
         >
-            <ExpenseReportListItemInner {...props} />
+            <ExpenseReportListItemInner
+                {...props}
+                item={item}
+            />
         </ReportSubmitToPopoverRoot>
     );
 }
@@ -100,7 +105,7 @@ function ExpenseReportPinnedGroupBackground({isSelected, isDisabled, children}: 
     return <PinnedGroupBackgroundContext.Provider value={backgroundColor}>{children}</PinnedGroupBackgroundContext.Provider>;
 }
 
-function ExpenseReportListItemInner<TItem extends ListItem>({
+function ExpenseReportListItemInner({
     item,
     isLoading,
     showTooltip,
@@ -117,9 +122,9 @@ function ExpenseReportListItemInner<TItem extends ListItem>({
     isFirstItem,
     userBillingGracePeriodEnds,
     ownerBillingGracePeriodEnd,
-}: ExpenseReportListItemProps<TItem>) {
+}: Omit<ExpenseReportListItemProps<SearchListItem>, 'item'> & {item: ExpenseReportListItemType}) {
     const isFocused = useIsSearchRowFocused(item.keyForList);
-    const reportItem = item as unknown as ExpenseReportListItemType;
+    const reportItem = item;
     const styles = useThemeStyles();
     const {pageGutterMargin} = useLayoutSpacing();
     const StyleUtils = useStyleUtils();
@@ -166,6 +171,9 @@ function ExpenseReportListItemInner<TItem extends ListItem>({
 
     const searchData = currentSearchResults?.data;
 
+    // A report that is not in the snapshot yet (e.g. created offline) falls back to {}, which is not a full Report. handleActionButtonPress
+    // and its submit and pay helpers in libs/actions/Search.ts take a full Report, so the honest type needs those helpers retyped first.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     const snapshotReport = (searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportItem.reportID}`] ?? {}) as Report;
 
     const [parentChatReport] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(snapshotReport?.chatReportID ?? reportItem.parentReportID)}`);
@@ -178,6 +186,8 @@ function ExpenseReportListItemInner<TItem extends ListItem>({
         `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(chatReport?.reportID ?? snapshotReport?.chatReportID ?? snapshotReport.parentReportID)}`,
     );
 
+    // Same as snapshotReport: handleActionButtonPress takes snapshotPolicy as a full Policy, but a policy missing from the snapshot is {}.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     const snapshotPolicy = (searchData?.[`${ONYXKEYS.COLLECTION.POLICY}${reportItem.policyID}`] ?? {}) as Policy;
 
     const actionsData = searchData?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportItem.reportID}`];
@@ -293,7 +303,7 @@ function ExpenseReportListItemInner<TItem extends ListItem>({
             getCurrencyDecimals,
             hash: currentSearchHash,
             item: liveReportItem,
-            goToItem: () => onSelectRow(reportItem as unknown as TItem),
+            goToItem: () => onSelectRow(reportItem),
             policyID: snapshotReport?.policyID || reportItem.policyID,
             snapshotReport,
             snapshotPolicy,
