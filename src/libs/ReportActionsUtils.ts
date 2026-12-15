@@ -25,7 +25,7 @@ import type {
     VisibleReportActionsDerivedValue,
 } from '@src/types/onyx';
 import type {CompanyCardFeedWithNumber} from '@src/types/onyx/CardFeeds';
-import type {DecisionName, OriginalMessageReimbursed} from '@src/types/onyx/OriginalMessage';
+import type {DecisionName, OriginalMessageMergedReports, OriginalMessageReimbursed} from '@src/types/onyx/OriginalMessage';
 import type Report from '@src/types/onyx/Report';
 import type ReportAction from '@src/types/onyx/ReportAction';
 import type {Message, OldDotReportAction, PolicyChangeLogCopyReportActionNames, ReportActions} from '@src/types/onyx/ReportAction';
@@ -49,7 +49,7 @@ import type {OptimisticIOUReportAction, PartialReportAction} from './ReportUtils
 
 import {isBillPayHistoryAction} from './BillPayReportActionUtils';
 import {getBankName, getCustomOrFormattedFeedName, getEffectiveFeedReimbursable, isCardPendingActivate} from './CardUtils';
-import {getDecodedCategoryName} from './CategoryUtils';
+import {getDecodedCategoryName, normalizeCategoryAuditName} from './CategoryUtils';
 import {convertAmountToDisplayString, convertToBackendAmount, convertToShortDisplayString} from './CurrencyUtils';
 import DateUtils from './DateUtils';
 import {getFormattedDistanceInUnits} from './DistanceDisplayUtils';
@@ -345,6 +345,7 @@ const SIMPLE_MESSAGE_ACTION_TYPES = new Set<ReportActionName>([
     CONST.REPORT.ACTIONS.TYPE.UNDELETED_TRANSACTION,
     CONST.REPORT.ACTIONS.TYPE.MERGED_WITH_CASH_TRANSACTION,
     CONST.REPORT.ACTIONS.TYPE.MERGED_EXPENSE_DELETED,
+    CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS,
     CONST.REPORT.ACTIONS.TYPE.DISMISSED_VIOLATION,
     CONST.REPORT.ACTIONS.TYPE.RESOLVED_DUPLICATES,
     CONST.REPORT.ACTIONS.TYPE.DEMOTED_FROM_WORKSPACE,
@@ -470,6 +471,7 @@ function isDeletedAction(reportAction: OnyxInputOrEntry<ReportAction | Optimisti
         reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.REASSIGN_APPROVER ||
         reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.ACTION_DELEGATE_SUBMIT ||
         reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.MERGED_EXPENSE_DELETED ||
+        reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS ||
         reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUTO_CATEGORIZE_NEW_EXPENSES ||
         reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_EMPLOYEE_DISPLAY_NAME ||
         isCardIssuedAction(reportAction) ||
@@ -3807,14 +3809,15 @@ function getExportIntegrationActionFragments(
     const base62ReportID = getBase62ReportID(Number(reportID));
 
     const result: Array<{text: string; url: string}> = [];
-    if (isPending) {
-        result.push({
-            text: translate('report.actions.type.exportedToIntegration.pending', displayLabel),
-            url: '',
-        });
-    } else if (markedManually) {
+    // A queued Mark as exported is pending too, but nothing is being exported, so it already reads as marked
+    if (markedManually) {
         result.push({
             text: translate('report.actions.type.exportedToIntegration.manual', displayLabel),
+            url: '',
+        });
+    } else if (isPending) {
+        result.push({
+            text: translate('report.actions.type.exportedToIntegration.pending', displayLabel),
             url: '',
         });
     } else if (automaticAction) {
@@ -4188,8 +4191,13 @@ function getCategoryVisibilityUpdateMessage(
         return undefined;
     }
 
+    const normalizedCategoryNames = categoryNames.map(normalizeCategoryAuditName);
+    if (!normalizedCategoryNames.every((name) => name !== undefined)) {
+        return undefined;
+    }
+
     const maxListedItems = CONST.POLICY.CATEGORY_VISIBILITY.MAX_LISTED_ITEMS;
-    const getQuotedCategoryNames = () => categoryNames.map((name) => translate('workspaceActions.quotedCategoryName', getDecodedCategoryName(name)));
+    const getQuotedCategoryNames = () => normalizedCategoryNames.map((name) => translate('workspaceActions.quotedCategoryName', getDecodedCategoryName(name)));
     const getMemberNames = () => {
         const hiddenTranslation = translate('common.hidden');
         return accountIDs.map((accountID) => getDisplayNameForParticipant({accountID, personalDetailsData: personalDetails, formatPhoneNumber, hiddenTranslation}));
@@ -4256,17 +4264,18 @@ function getWorkspaceCategoryUpdateMessage(
             : undefined;
     const {categoryName, oldValue, newName, oldName, updatedField, newValue, currency} = categoryOriginalMessage ?? {};
 
-    const decodedOptionName = getDecodedCategoryName(categoryName ?? '');
+    const normalizedCategoryName = normalizeCategoryAuditName(categoryName);
+    const decodedOptionName = normalizedCategoryName ? getDecodedCategoryName(normalizedCategoryName) : '';
 
-    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CATEGORY && categoryName) {
+    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CATEGORY && normalizedCategoryName) {
         return translate('workspaceActions.addCategory', decodedOptionName);
     }
 
-    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_CATEGORY && categoryName) {
+    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_CATEGORY && normalizedCategoryName) {
         return translate('workspaceActions.deleteCategory', decodedOptionName);
     }
 
-    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY && categoryName) {
+    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY && normalizedCategoryName) {
         if (updatedField === 'commentHint') {
             // Description hints are stored as HTML, so they have to be converted back to plain text to read correctly in a message
             const newHint = typeof newValue === 'string' && newValue ? Parser.htmlToText(newValue) : undefined;
@@ -4352,8 +4361,12 @@ function getWorkspaceCategoryUpdateMessage(
         }
     }
 
-    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME && oldName && newName) {
-        return translate('workspaceActions.setCategoryName', getDecodedCategoryName(oldName), getDecodedCategoryName(newName));
+    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME) {
+        const normalizedOldName = normalizeCategoryAuditName(oldName);
+        const normalizedNewName = normalizeCategoryAuditName(newName);
+        if (normalizedOldName && normalizedNewName) {
+            return translate('workspaceActions.setCategoryName', getDecodedCategoryName(normalizedOldName), getDecodedCategoryName(normalizedNewName));
+        }
     }
 
     if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_VISIBILITY)) {
@@ -4944,7 +4957,8 @@ function getCategoryTaxRateMessage(translate: LocalizedTranslate, action: Report
     const {categoryName, oldTaxName, oldTaxPercentage, newTaxName, newTaxPercentage} =
         (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY_TAX_RATE) ? getOriginalMessage(action) : undefined) ?? {};
 
-    if (!categoryName || !newTaxName || !oldTaxName) {
+    const normalizedCategoryName = normalizeCategoryAuditName(categoryName);
+    if (!normalizedCategoryName || !newTaxName || !oldTaxName) {
         return getReportActionText(action);
     }
 
@@ -4952,7 +4966,7 @@ function getCategoryTaxRateMessage(translate: LocalizedTranslate, action: Report
     const newTax = formatTax(newTaxName, newTaxPercentage);
 
     return translate('workspaceActions.updatedCategoryTaxRate', {
-        categoryName: getDecodedCategoryName(categoryName),
+        categoryName: getDecodedCategoryName(normalizedCategoryName),
         oldTax,
         newTax,
     });
@@ -5623,6 +5637,22 @@ function getDemotedFromWorkspaceMessage(translate: LocalizedTranslate, reportAct
     return translate('workspaceActions.demotedFromWorkspace', policyName, oldRole, newRole);
 }
 
+/**
+ * Joins the names of the reports a merge deleted into the comma-separated list the MERGED_REPORTS message shows.
+ * The server stores each report's raw name, which is empty for an unnamed report, so that report shows as "New Report" like it does elsewhere.
+ */
+function getMergedReportNames(sourceReports: OriginalMessageMergedReports['sourceReports']) {
+    return sourceReports.map((sourceReport) => sourceReport.reportName || CONST.REPORT.DEFAULT_EXPENSE_REPORT_NAME).join(', ');
+}
+
+/**
+ * Builds the MERGED_REPORTS message. The merged report names are plain text because the merge deletes those reports.
+ */
+function getMergedReportsMessage(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS>>) {
+    const sourceReports = getOriginalMessage(reportAction)?.sourceReports ?? [];
+    return translate('iou.mergedReports', {count: sourceReports.length, reportNames: getMergedReportNames(sourceReports)});
+}
+
 function getUpdatedAuditRateMessage(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>) {
     const {oldAuditRate, newAuditRate} = (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUDIT_RATE) ? getOriginalMessage(reportAction) : undefined) ?? {};
 
@@ -5843,6 +5873,20 @@ function getUpdatedMemberWorkArrangementMessage(translate: LocalizedTranslate, r
         return translate('workspaceActions.updatedDefaultWorkArrangement', {newArrangement, oldArrangement});
     }
     return translate('workspaceActions.updatedMemberWorkArrangement', {displayName, newArrangement, oldArrangement});
+}
+
+function getUpdatedMemberTravelAccessMessage(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>): string {
+    if (!isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_TRAVEL_ACCESS)) {
+        return getReportActionText(reportAction);
+    }
+    const {name, email, newValue} = getOriginalMessage(reportAction) ?? {};
+    const formattedEmail = email ? formatPhoneNumber(email) : '';
+    // An empty name falls back to the member's email so the log still names whose access changed.
+    const displayName = name?.trim() ? name : formattedEmail;
+    if (typeof newValue !== 'boolean' || !displayName) {
+        return getReportActionText(reportAction);
+    }
+    return translate('workspaceActions.updatedMemberTravelAccess', {displayName, canUseTravel: newValue});
 }
 
 function getAddedOfficeLocationMessage(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>): string {
@@ -6168,12 +6212,24 @@ function isOriginalReportDeleted(action: OnyxEntry<ReportAction>, originalReport
     return !!action?.isOriginalReportDeleted || originalReport?.pendingFields?.preview === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
 }
 
-function getCreatedReportForUnapprovedTransactionsMessage(reportID: string | undefined, reportName: string, isReportDeleted: boolean, translate: LocalizedTranslate): string {
+function getCreatedReportForUnapprovedTransactionsMessage(
+    reportID: string | undefined,
+    reportName: string,
+    isReportDeleted: boolean,
+    translate: LocalizedTranslate,
+    isPartialApproval = false,
+): string {
     if (reportID === undefined) {
         return '';
     }
     const reportUrl = getReportURLForCurrentContext(reportID);
-    return translate('reportAction.createdReportForUnapprovedTransactions', reportUrl, reportName, reportID, isReportDeleted);
+    return translate(
+        isPartialApproval ? 'reportAction.createdReportForPartialApproval' : 'reportAction.createdReportForUnapprovedTransactions',
+        reportUrl,
+        reportName,
+        reportID,
+        isReportDeleted,
+    );
 }
 
 function getDynamicExternalWorkflowRoutedMessage(
@@ -6433,6 +6489,19 @@ function getIntegrationSyncFailedMessage(translate: LocalizedTranslate, action: 
     return message;
 }
 
+function getExportFailedMessage(translate: LocalizedTranslate, action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED>, policyID?: string): string {
+    const originalMessage = getOriginalMessage(action);
+    const workspaceAccountingRoute = ROUTES.WORKSPACE_CONNECTIONS.getRoute(
+        originalMessage?.policyID ?? policyID,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        CONST.TAB.CONNECTIONS.ACCOUNTING,
+    );
+    return translate('report.actions.type.exportFailed', {count: originalMessage?.failedReportCount ?? 0, workspaceAccountingLink: `${environmentURL}/${workspaceAccountingRoute}`});
+}
+
 /**
  * Returns the feed name the company cards page shows, so admins recognize the feed in the message.
  */
@@ -6625,6 +6694,8 @@ export {
     getUpdatedApprovalRuleMessage,
     getRemovedFromApprovalChainMessage,
     getDemotedFromWorkspaceMessage,
+    getMergedReportNames,
+    getMergedReportsMessage,
     getDynamicExternalWorkflowRoutedMessage,
     getConciergeAutoSelectDistanceRateMessage,
     getReportAction,
@@ -6814,6 +6885,7 @@ export {
     getUpdatedCommuterExclusionsMessage,
     getPolicyWorkArrangementMessage,
     getUpdatedMemberWorkArrangementMessage,
+    getUpdatedMemberTravelAccessMessage,
     getAddedOfficeLocationMessage,
     getUpdatedOfficeLocationMessage,
     getDeletedOfficeLocationMessage,
@@ -6852,6 +6924,7 @@ export {
     isReopenedAction,
     isRetractedAction,
     getIntegrationSyncFailedMessage,
+    getExportFailedMessage,
     getCommuterExclusionMessage,
     getCompanyCardConnectionBrokenMessage,
     getCompanyCardConnectionBroken30DaysMessage,

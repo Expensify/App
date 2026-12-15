@@ -101,7 +101,7 @@ describe('useInsightsFilters', () => {
         expect(result.current.filters.compare).toBeUndefined();
     });
 
-    it('opens Efficiency on this month by day without comparison when no selections are stored', async () => {
+    it('opens Efficiency on the last 90 days by week without comparison when no selections are stored', async () => {
         // Given no saved Efficiency filters to override the defaults
         await setUpActivePolicy('PLN');
 
@@ -109,13 +109,13 @@ describe('useInsightsFilters', () => {
         const {result} = renderHook(() => useInsightsFilters(CONST.INSIGHTS.DASHBOARD.EFFICIENCY));
         await waitForBatchedUpdates();
 
-        // Then the initial view and reset defaults use daily values for this month without comparison
+        // Then both the first visit and Reset use the same defaults
         expect(result.current.filters).toEqual({
-            date: {preset: CONST.SEARCH.DATE_PRESETS.THIS_MONTH},
+            date: {preset: CONST.SEARCH.DATE_PRESETS.LAST_90_DAYS},
             policyIDs: [],
-            groupBy: CONST.SEARCH.GROUP_BY.DAY,
+            groupBy: CONST.SEARCH.GROUP_BY.WEEK,
             groupCurrency: 'PLN',
-            defaultGroupBy: CONST.SEARCH.GROUP_BY.DAY,
+            defaultGroupBy: CONST.SEARCH.GROUP_BY.WEEK,
         });
         expect(result.current.filters.compare).toBeUndefined();
         expect(result.current.defaultFilters).toEqual(result.current.filters);
@@ -141,13 +141,13 @@ describe('useInsightsFilters', () => {
         await waitForBatchedUpdates();
 
         // Then the saved filters win while each control can still reset to the new defaults
-        expect(result.current.filters).toEqual({...stored, defaultGroupBy: CONST.SEARCH.GROUP_BY.DAY});
+        expect(result.current.filters).toEqual({...stored, defaultGroupBy: CONST.SEARCH.GROUP_BY.WEEK});
         expect(result.current.defaultFilters).toEqual({
-            date: {preset: CONST.SEARCH.DATE_PRESETS.THIS_MONTH},
+            date: {preset: CONST.SEARCH.DATE_PRESETS.LAST_90_DAYS},
             policyIDs: [],
-            groupBy: CONST.SEARCH.GROUP_BY.DAY,
+            groupBy: CONST.SEARCH.GROUP_BY.WEEK,
             groupCurrency: 'PLN',
-            defaultGroupBy: CONST.SEARCH.GROUP_BY.DAY,
+            defaultGroupBy: CONST.SEARCH.GROUP_BY.WEEK,
         });
     });
 
