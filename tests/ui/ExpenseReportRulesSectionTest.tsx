@@ -4,6 +4,7 @@ import usePolicy from '@hooks/usePolicy';
 
 import Navigation from '@libs/Navigation/Navigation';
 import {arePaymentsEnabled, isControlPolicy} from '@libs/PolicyUtils';
+import type * as PolicyUtilsApprovals from '@libs/PolicyUtils/approvals';
 
 import ExpenseReportRulesSection from '@pages/workspace/rules/ExpenseReportRulesSection';
 import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOptionRow';
@@ -54,6 +55,8 @@ jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn()}));
 jest.mock('@libs/PolicyUtils', () => ({
     arePaymentsEnabled: jest.fn(() => true),
     getWorkflowApprovalsUnavailable: jest.fn(() => false),
+    // The real check, so the auto-approve test still covers a limit set by Classic
+    isAutoApproveCompliantReportsEnabled: jest.requireActual<typeof PolicyUtilsApprovals>('@libs/PolicyUtils/approvals').isAutoApproveCompliantReportsEnabled,
     isAutoPayApprovedReportsAvailable: jest.fn(
         (policy?: {areWorkflowsEnabled?: boolean; reimbursementChoice?: string; achAccount?: {bankAccountID?: number}}) =>
             !!policy?.areWorkflowsEnabled && policy?.reimbursementChoice === 'reimburseYes' && !!policy?.achAccount?.bankAccountID,

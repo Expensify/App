@@ -1,3 +1,4 @@
+import {clearPolicyDataLoadingState} from '@libs/actions/Policy/PolicyDataLoadingState';
 import {openPolicyAccountingPage} from '@libs/actions/PolicyConnections';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 
@@ -27,16 +28,30 @@ type PrefetchState = {
  * can't drift out of sync.
  */
 function usePolicyConnectionsPrefetch(policy: OnyxEntry<OnyxTypes.Policy>, enabled: boolean): PrefetchState {
-    const {isOffline} = useNetwork();
-    const [hasBeenFetched] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_HAS_CONNECTIONS_DATA_BEEN_FETCHED}${getNonEmptyStringOnyxID(policy?.id)}`);
+    const policyID = policy?.id;
+    const [hasBeenFetched] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_HAS_CONNECTIONS_DATA_BEEN_FETCHED}${getNonEmptyStringOnyxID(policyID)}`);
+
+    // The fetched flag is saved across sessions, so a fetch in flight is read from this RAM-only state
+    const [loadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_CONNECTIONS_LOADING_STATE}${getNonEmptyStringOnyxID(policyID)}`);
+    const {isOffline} = useNetwork({
+        onReconnect: () => {
+            if (!policyID || !loadingState?.isLoading) {
+                return;
+            }
+
+            // A fetch cut off by the disconnect never settles, so it would hold any screen waiting for the connection data
+            clearPolicyDataLoadingState(ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_CONNECTIONS_LOADING_STATE, policyID);
+        },
+    });
+
     const isFetchNeeded = enabled && !isOffline && !!policy && (!!policy.areConnectionsEnabled || !isEmptyObject(policy.connections)) && !hasBeenFetched;
 
     useEffect(() => {
-        if (!isFetchNeeded || !policy?.id) {
+        if (!isFetchNeeded || !policyID) {
             return;
         }
-        openPolicyAccountingPage(policy.id);
-    }, [policy?.id, isFetchNeeded]);
+        openPolicyAccountingPage(policyID);
+    }, [policyID, isFetchNeeded]);
 
     return {isFetchNeeded, hasBeenFetched};
 }
