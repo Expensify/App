@@ -707,9 +707,7 @@ function handleReplaceFullscreenUnderRHP(
         // route would leave it stateless and the dismiss-restore path (removePreInsertedFullscreenIfNeeded)
         // couldn't derive a tab to jump back to, stranding the user on the pre-inserted tab. Synthesize
         // the default Home tab state in that case so the restore lands on the tab the user started on.
-        preInsertedOriginalTabRoute = existingTabState?.routes?.length
-            ? existingTabRoute
-            : ({...existingTabRoute, state: buildTabNavigatorNestedState({name: TAB_SCREENS[0]})} as StackNavigationState<ParamListBase>['routes'][number]);
+        preInsertedOriginalTabRoute = existingTabState?.routes?.length ? existingTabRoute : {...existingTabRoute, state: buildTabNavigatorNestedState({name: TAB_SCREENS[0]})};
         // Add Buffer to the routes this call returns, rather than as a separate dispatch afterward. A
         // second dispatch would re-run state rehydration on top of the placeholder tab state built
         // above, permanently locking in that placeholder instead of letting it resolve normally.
