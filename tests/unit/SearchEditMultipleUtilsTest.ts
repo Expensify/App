@@ -8,6 +8,7 @@ import {
     areAllTransactionsExpenseCompatible,
     getBulkEditCategoryChange,
     getBulkEditTaxCodeChange,
+    getDraftTransactionEditContext,
     getTransactionEditContext,
     hasCustomUnitMerchantInSelection,
     isBulkEditNegativeAmountAllowed,
@@ -417,6 +418,46 @@ describe('SearchEditMultipleUtils', () => {
             // When the selection is checked
             // Then the invoice decides, so zero is rejected
             expect(isBulkEditZeroAmountAllowed([{report: threadReport}], reports)).toBe(false);
+        });
+    });
+
+    describe('getDraftTransactionEditContext', () => {
+        const draft = makeTransaction(TRANSACTION_ID_1, REPORT_ID);
+        const policy = createMock<Policy>({id: POLICY_A, type: CONST.POLICY.TYPE.CORPORATE});
+
+        it('gives a draft going to a person the rules of an IOU report', () => {
+            // Given an expense being created for a person, which will land on an IOU report
+            const context = getDraftTransactionEditContext(draft, undefined, CONST.REPORT.TYPE.IOU);
+
+            // When the bulk edit rules run on it
+            // Then it takes the IOU report rules, which have no expense fields and no negative or zero amounts
+            expect(context.isDraft).toBe(true);
+            expect(areAllTransactionsExpenseCompatible([context])).toBe(false);
+            expect(isBulkEditNegativeAmountAllowed([context], undefined, undefined)).toBe(false);
+            expect(isBulkEditZeroAmountAllowed([context], undefined)).toBe(false);
+        });
+
+        it('gives a draft going to a workspace the rules of an expense report on that workspace', () => {
+            // Given an expense being created on a workspace, which will land on an expense report
+            const context = getDraftTransactionEditContext(draft, policy, CONST.REPORT.TYPE.EXPENSE);
+
+            // When the bulk edit rules run on it
+            // Then it uses the workspace's own rules, and expense reports accept negative and zero amounts
+            expect(context.transactionPolicy).toBe(policy);
+            expect(context.report?.policyID).toBe(POLICY_A);
+            expect(areAllTransactionsExpenseCompatible([context])).toBe(true);
+            expect(isBulkEditNegativeAmountAllowed([context], undefined, undefined)).toBe(true);
+            expect(isBulkEditZeroAmountAllowed([context], undefined)).toBe(true);
+        });
+
+        it('treats a tracked draft as unreported', () => {
+            // Given an expense being tracked, which won't be on a report
+            const context = getDraftTransactionEditContext(draft, policy, undefined);
+
+            // When the bulk edit rules run on it
+            // Then it counts as unreported, as tracked expenses do on Search
+            expect(context.transaction.reportID).toBe(CONST.REPORT.UNREPORTED_REPORT_ID);
+            expect(context.report).toBeUndefined();
         });
     });
 });
