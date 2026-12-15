@@ -150,12 +150,17 @@ function isInFlightCancelUnconfirmed({context}: {context: MfaContext}) {
     return getInFlightCancelOutcome(context).error?.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE;
 }
 
-function hasResendLeft({context}: {context: MfaContext}) {
-    return context.resendAttempts < CONST.MULTIFACTOR_AUTHENTICATION.MAX_RESENDS;
-}
-
 function isIdempotentScenario({context}: {context: MfaContext}) {
     return !!context.scenario && 'idempotent' in context.scenario && !!context.scenario.idempotent;
+}
+
+/**
+ * Whether the scenario action can go out again with the same signed challenge: once per challenge, and only when it is
+ * safe to run twice. The server removes a challenge when its command ends, so a copy that arrives while the first one
+ * still runs isn't refused and runs next to it.
+ */
+function canResendScenarioAction({context}: {context: MfaContext}) {
+    return context.resendAttempts < CONST.MULTIFACTOR_AUTHENTICATION.MAX_RESENDS && isIdempotentScenario({context});
 }
 
 function getResendActions(reason: ResendReason) {
@@ -266,14 +271,12 @@ const MFAMachine = setup({
             !result.success &&
             result.error.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE &&
             context.challengeRetries < CONST.MULTIFACTOR_AUTHENTICATION.MAX_CHALLENGE_RETRIES,
-        // The server removes a signed challenge only when its command ends, so a copy re-sent while the first one still runs
-        // isn't refused and runs next to it. Only an action that is safe to run twice is re-sent.
+        // A lost answer doesn't say whether the first copy still runs. See `canResendScenarioAction`.
         canResend: ({context}, {result}: {result: MFAResult}) =>
-            !result.success && result.error.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE && hasResendLeft({context}) && isIdempotentScenario({context}),
+            !result.success && result.error.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE && canResendScenarioAction({context}),
         actionWaitsOnUser: ({context}) => !!context.scenario && 'actionWaitsOnUser' in context.scenario,
-        // A request that hangs may still be running on the server (see `REQUEST_TIMEOUT_MS`), so only an action that is
-        // safe to run twice is re-sent after the timeout.
-        canResendAfterTimeout: ({context}) => hasResendLeft({context}) && isIdempotentScenario({context}),
+        // A request that hangs may still be running on the server (see `REQUEST_TIMEOUT_MS`), so the same rule holds.
+        canResendAfterTimeout: canResendScenarioAction,
         // A retry that failed before its request went out says nothing new about the first one, whose result is still unknown.
         canReturnToUnconfirmed: ({context}, {result}: {result: MFAResult}) => !result.success && context.hasRetriedUnconfirmed,
         hasRetriedUnconfirmed: ({context}) => context.hasRetriedUnconfirmed,
@@ -857,7 +860,7 @@ const MFAMachine = setup({
                                             },
                                         },
                                         // Holds a scenario action whose answer was lost and sends the same signed request again
-                                        // once online. See `canResend` and `canResendAfterTimeout` for when that is safe.
+                                        // once online. See `canResendScenarioAction` for when that is safe.
                                         [MFA_STATE.RESEND_PENDING]: {
                                             id: MFA_STATE.RESEND_PENDING,
                                             tags: ['waitingForNetwork'],
