@@ -264,6 +264,8 @@ function SelectionButton({
                             isSelected && styles.borderColorFocus,
                         ]}
                     >
+                        {/* RN-web ignores hitSlop, so this child is what gives the pointer a minimum target on web */}
+                        <View style={styles.selectionButtonMinimumHitArea} />
                         {isSelected && (
                             <Icon
                                 src={isChecked ? icons.Checkmark : icons.Minus}

@@ -3733,6 +3733,17 @@ const staticStyles = (theme: ThemeColors) =>
             borderColor: theme.buttonHoveredBG,
         },
 
+        // Centered on the indicator and taking no space, so it widens what the pointer can hit without moving anything
+        selectionButtonMinimumHitArea: {
+            position: 'absolute',
+            top: '50%',
+            left: '50%',
+            width: variables.selectionButtonMinimumHitArea,
+            height: variables.selectionButtonMinimumHitArea,
+            marginTop: -variables.selectionButtonMinimumHitArea / 2,
+            marginLeft: -variables.selectionButtonMinimumHitArea / 2,
+        },
+
         // The negative margins keep the box where it was, so the padding takes over the row padding and column gap
         // around it instead of pushing the columns over. The box is centered in the full height of the row.
         checkboxTableHitArea: {

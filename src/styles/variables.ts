@@ -385,6 +385,8 @@ export default {
     checkboxCaretSize: 12,
     // Pads the box out to the 40px wide column a table checkbox reacts to, filling the row padding and column gap beside it
     checkboxTableHitAreaInset: (40 - checkboxSize) / 2,
+    // WCAG 2.5.8 (target size, level AA) minimum for a pointer target
+    selectionButtonMinimumHitArea: 24,
     radioButtonSize: 20,
     radioButtonCaretSize: 14,
     checkboxLabelActiveOpacity: 0.7,
