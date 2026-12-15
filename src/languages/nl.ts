@@ -817,6 +817,10 @@ const translations: TranslationDeepObject<typeof en> = {
             giveItAnotherTry: 'Probeer het nog eens',
             thankYouForConfirming: 'Bedankt dat je hebt bevestigd dat jij de transactie hebt uitgevoerd. Probeer het opnieuw bij de winkelier.',
             ifYouCloseWeWillFreezeCard: 'Als je dit scherm sluit, moeten we je kaart blokkeren. Je moet de kaart deblokkeren om deze weer te kunnen gebruiken.',
+            frozenCard: 'Geblokkeerde kaart',
+            yourCardHasBeenFrozen: 'Je kaart is geblokkeerd',
+            weFrozeYourCard:
+                'We hebben je kaart geblokkeerd om verdere afschrijvingen te voorkomen. Neem contact op met <concierge-link>Concierge</concierge-link> als je vermoedt dat je kaartgegevens in verkeerde handen zijn gevallen.',
         },
         unsupportedDevice: {
             unsupportedDevice: 'Niet-ondersteund apparaat',
@@ -1015,6 +1019,10 @@ const translations: TranslationDeepObject<typeof en> = {
             isReportDeleted
                 ? `heeft dit rapport gemaakt voor alle vastgehouden uitgaven uit verwijderd rapport nr. ${reportID}`
                 : `heeft dit rapport gemaakt voor alle vastgehouden uitgaven van <a href="${reportUrl}">${reportName}</a>`,
+        createdReportForPartialApproval: (reportUrl: string, reportName: string, reportID: string, isReportDeleted: boolean) =>
+            isReportDeleted
+                ? `heeft dit rapport gemaakt voor de nog te beoordelen uitgaven uit verwijderd rapport nr. ${reportID}`
+                : `heeft dit rapport gemaakt voor de nog te beoordelen uitgaven van <a href="${reportUrl}">${reportName}</a>`,
     },
     mentionSuggestions: {
         hereAlternateText: 'Laat iedereen in dit gesprek een melding krijgen',
@@ -1666,6 +1674,7 @@ const translations: TranslationDeepObject<typeof en> = {
             generic: 'We konden deze bon niet vertalen. Probeer het opnieuw.',
         },
         translationCurrency: ({currency}: {currency: string}) => `Valuta: ${currency}`,
+        translationTotalWithExpenseAmount: ({total, expenseAmount}: {total: string; expenseAmount: string}) => `${total} (${expenseAmount})`,
     },
     quickAction: {
         scanReceipt: 'Bon scannen',
@@ -2792,6 +2801,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 staging: {label: 'Staging', description: 'Kopie van productie. Wordt gebruikt voor de eindvalidatie'},
                 qa: {label: 'QA', description: 'Experimentele omgeving voor tests'},
             },
+            confirmServerChangeDescription: 'Als je overschakelt naar deze server, word je afgemeld en gaan al je offline wijzigingen verloren.',
             serverPinnedDescription: 'Deze build communiceert altijd met één server, dus dit kan hier niet worden gewijzigd.',
             forceOffline: 'Offline forceren',
             simulatePoorConnection: 'Slechte internetverbinding simuleren',
@@ -4057,7 +4067,7 @@ ${amount} voor ${merchant} - ${date}`,
         editAvatar: 'Profielavatar wisselen',
         defaultAgentName: (displayName: string) => `Agent van ${displayName}`,
         defaultPrompt:
-            'Categoriseer alle uitgaven bij koffiebars als Maaltijden.\n\nStel bij elke deelrit de omschrijving in op „Reiskosten klant”.\n\nLabel alles wat ik bij de elektronicawinkel koop als Materieel.\n\nMarkeer elke uitgave zonder bon, zodat ik er een kan toevoegen voordat ik indien.',
+            'Stel voor elk hotelverblijf de omschrijving in op de stad die ik heb bezocht.\n\nStel voor elke ritdeeldienst de omschrijving in op "Reis voor klant".\n\nPlaats een opmerking bij elke maaltijd boven de $100 met de vraag wie erbij was.\n\nMarkeer elke uitgave zonder bon, zodat ik er een kan toevoegen voordat ik indien.',
         copilotNote: 'Deze agent wordt toegevoegd als Copilot met volledige toegang tot je account, zodat hij namens jou kan handelen.',
     },
     editAgentPage: {
@@ -8387,6 +8397,7 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                 willBeReadyToUse: 'Deze kaart is direct klaar voor gebruik.',
                 willBeReadyToShip: 'Deze kaart is meteen klaar om verzonden te worden.',
                 cardholder: 'Kaarthouder',
+                cardholderName: 'Naam kaarthouder',
                 cardholderContact: 'Contactgegevens kaarthouder',
                 cardType: 'Kaarttype',
                 limit: 'Limiet',
@@ -10859,6 +10870,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             enableNewCategoriesDescription: 'Nieuwe Dynamics 365 Business Central-accounts zijn beschikbaar als categorieën.',
         },
         count: {
+            workspace: 'Werkruimte',
             importDescription: 'Kies welke coderingsconfiguraties je wilt importeren uit COUNT.',
             accountTypesDescription: 'Je actieve COUNT-uitgavenrekeningen worden geïmporteerd als categorieën.',
             enableNewAccountsTitle: 'Nieuw geïmporteerde rekeningen inschakelen',
@@ -11767,6 +11779,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                 subtitle: 'Nul uitgaven. Maximale chill. Goed gedaan!',
             },
             staleResults: {title: 'Vernieuwen nodig', subtitle: 'Deze pagina is verouderd, vernieuw om de laatste versie te zien', buttonText: 'Verversen'},
+            emptyMissingReceiptResults: {title: 'Geen ontbrekende bonnetjes', subtitle: 'Elke concept- en openstaande kaartuitgave heeft een bon.'},
         },
         columns: 'Kolommen',
         editColumns: 'Kolommen bewerken',
@@ -12119,6 +12132,8 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             trips: 'Reizen',
             invoices: 'Facturen',
             monthEndClose: 'Maandafsluiting',
+            exceptions: 'Uitzonderingen',
+            missingReceipt: 'Ontbrekende bon',
         },
         mergeReports: {
             title: 'Rapporten samenvoegen',
@@ -13860,6 +13875,9 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
                 `Je kunt geen vakantiemandataris instellen voor ${email} omdat die persoon momenteel gedelegeerde is voor de volgende leden:`,
             reportSuspiciousActivityPrompt: (email: string) =>
                 `Weet je het zeker? Hiermee wordt het account van <strong>${email}</strong> vergrendeld. <br /><br /> Ons team zal het account vervolgens beoordelen en ongeautoriseerde toegang verwijderen. Om weer toegang te krijgen, moeten ze samenwerken met Concierge.`,
+            signOutAllDevicesConfirmation: 'Dit lid wordt uitgelogd op alle apparaten. Het lid moet opnieuw inloggen om Expensify te gebruiken.',
+            signOutAllDevicesError: 'We konden dit lid niet uitloggen. Probeer het opnieuw.',
+            signOutAllDevicesSuccess: 'Dit lid is uitgelogd op alle apparaten.',
             reportSuspiciousActivityConfirmationPrompt:
                 'We beoordelen de account om te verifiëren dat het veilig is om deze te ontgrendelen en nemen via Concierge contact op als we vragen hebben.',
             emptyMembers: {title: 'Geen leden in deze groep', subtitle: 'Voeg een lid toe of probeer het filter hierboven te wijzigen.'},

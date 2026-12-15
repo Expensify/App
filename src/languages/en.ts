@@ -838,6 +838,10 @@ const translations = {
             giveItAnotherTry: 'Give it another try',
             thankYouForConfirming: 'Thank you for confirming the transaction was yours. Please try again at the merchant.',
             ifYouCloseWeWillFreezeCard: "If you close this screen, we'll have to freeze your card. You'll need to unfreeze it to use it again.",
+            frozenCard: 'Frozen card',
+            yourCardHasBeenFrozen: 'Your card has been frozen',
+            weFrozeYourCard:
+                "We've frozen your card to prevent further charges. Please reach out to <concierge-link>Concierge</concierge-link> if you're concerned your card has been compromised.",
         },
         unsupportedDevice: {
             unsupportedDevice: 'Unsupported device',
@@ -1113,6 +1117,10 @@ const translations = {
             isReportDeleted
                 ? `created this report for any held expenses from deleted report #${reportID}`
                 : `created this report for any held expenses from <a href="${reportUrl}">${reportName}</a>`,
+        createdReportForPartialApproval: (reportUrl: string, reportName: string, reportID: string, isReportDeleted: boolean) =>
+            isReportDeleted
+                ? `created this report for expenses left for review from deleted report #${reportID}`
+                : `created this report for expenses left for review from <a href="${reportUrl}">${reportName}</a>`,
     },
     mentionSuggestions: {
         hereAlternateText: 'Notify everyone in this conversation',
@@ -1807,6 +1815,7 @@ const translations = {
         viewOriginal: 'View original',
         translationDisclaimer: 'AI can make mistakes. Please double-check the original.',
         translationCurrency: ({currency}: {currency: string}) => `Currency: ${currency}`,
+        translationTotalWithExpenseAmount: ({total, expenseAmount}: {total: string; expenseAmount: string}) => `${total} (${expenseAmount})`,
         translationError: {
             unreadable: "We couldn't read this receipt clearly enough to translate it.",
             alreadyInLanguage: 'This receipt is already in your language.',
@@ -2964,6 +2973,7 @@ const translations = {
                 staging: {label: 'Staging', description: 'Mirror of production. Used for final validation'},
                 qa: {label: 'QA', description: 'Experimental environment used for testing'},
             },
+            confirmServerChangeDescription: "Switching to this server will sign you out, and you'll lose any offline changes.",
             serverPinnedDescription: 'This build always talks to one server, so it cannot be changed here.',
             qaAuth: 'QA auth (Cloudflare)',
             qaAuthRunProbe: 'Run probe',
@@ -4249,7 +4259,7 @@ const translations = {
         editAvatar: 'Edit avatar',
         defaultAgentName: (displayName: string) => `${displayName}'s Agent`,
         defaultPrompt:
-            'Categorize all expenses from coffee shops as Meals.\n\nFor every rideshare trip, set the description to "Client travel."\n\nTag anything I buy at the electronics store as Equipment.\n\nFlag any expense that\'s missing a receipt so I can add one before I submit.',
+            'For every hotel stay, set the description to the city I visited.\n\nFor every rideshare trip, set the description to "Client travel."\n\nComment on any meal over $100 asking who attended.\n\nFlag any expense that\'s missing a receipt so I can add one before I submit.',
         copilotNote: 'This agent will be added as a full copilot of your account, so it can act on your behalf.',
     },
     editAgentPage: {
@@ -7854,6 +7864,7 @@ const translations = {
             },
         },
         count: {
+            workspace: 'Workspace',
             importDescription: 'Choose which coding configurations to import from COUNT.',
             accountTypesDescription: 'Your active COUNT expense accounts will import as categories.',
             enableNewAccountsTitle: 'Enable newly imported accounts',
@@ -9277,6 +9288,7 @@ const translations = {
                 willBeReadyToUse: 'This card will be ready to use immediately.',
                 willBeReadyToShip: 'This card will be ready to ship immediately.',
                 cardholder: 'Cardholder',
+                cardholderName: 'Cardholder name',
                 cardholderContact: 'Cardholder contact',
                 cardType: 'Card type',
                 limit: 'Limit',
@@ -12201,6 +12213,8 @@ const translations = {
             held: 'Held',
             accounting: 'Accounting',
             monthEndClose: 'Month end close',
+            exceptions: 'Exceptions',
+            missingReceipt: 'Missing receipt',
             export: 'Awaiting export',
             unapprovedCash: 'Cash accruals',
             unapprovedCard: 'Card accruals',
@@ -12279,6 +12293,10 @@ const translations = {
             emptyUnapprovedResults: {
                 title: 'No expenses to approve',
                 subtitle: 'Zero expenses. Maximum chill. Well done!',
+            },
+            emptyMissingReceiptResults: {
+                title: 'No missing receipts',
+                subtitle: 'Every draft and outstanding card expense has a receipt.',
             },
             staleResults: {
                 title: 'Refresh needed',
@@ -14543,6 +14561,9 @@ const translations = {
 
             reportSuspiciousActivityPrompt: (email: string) =>
                 `Are you sure? This will lock <strong>${email}'s</strong> account. <br /><br /> Our team will then review the account and remove any unauthorized access. To regain access, they'll need to work with Concierge.`,
+            signOutAllDevicesConfirmation: 'This will sign out this member on every device. They’ll need to sign in again to use Expensify.',
+            signOutAllDevicesError: 'We couldn’t sign out this member. Please try again.',
+            signOutAllDevicesSuccess: 'This member has been signed out on all devices.',
             reportSuspiciousActivityConfirmationPrompt: 'We’ll review the account to verify it’s safe to unlock and reach out via Concierge with any questions.',
             membersFeatureList: {
                 subtitle: ({domainName}: {domainName: string}) => `<muted-text>Verify your domain for more control over <strong>${domainName}</strong> members in Expensify.</muted-text>`,

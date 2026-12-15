@@ -1,4 +1,11 @@
-import {createTypeMenuSections, isApproveSuggestedByPolicies, omitFlatNavOnlyMenuItems, omitInsightsPageMenuItems, omitTravelApprovalMenuItems} from '@libs/SearchUIUtils';
+import {
+    createTypeMenuSections,
+    isApproveSuggestedByPolicies,
+    omitAccountingWorkflowsMenuItems,
+    omitFlatNavOnlyMenuItems,
+    omitInsightsPageMenuItems,
+    omitTravelApprovalMenuItems,
+} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -157,6 +164,9 @@ const useSearchTypeMenuSectionsForNavigation = (isScreenFocused = true, shouldSt
     }
     if (!isBetaEnabled(CONST.BETAS.FLAT_NAV)) {
         sections = omitFlatNavOnlyMenuItems(sections);
+    }
+    if (!isBetaEnabled(CONST.BETAS.FLAT_NAV) || !isBetaEnabled(CONST.BETAS.ACCOUNTING_WORKFLOWS)) {
+        sections = omitAccountingWorkflowsMenuItems(sections);
     }
 
     return omitInsightsPageMenuItems(sections);
