@@ -70,6 +70,23 @@ function hasSnapshotExpenses(snapshot: OnyxEntry<SearchResults>): boolean {
     return hasGroupWithExpenses(groups);
 }
 
+/** Resolves whether each chart's rows arrived and whether they hold expenses. */
+function getChartLoadStates(charts: InsightsDashboardChart[]): Array<{isLoaded: boolean; hasRows: boolean}> {
+    return charts.map((chart) => {
+        const isLoaded = isSnapshotLoaded(chart.snapshot, chart.queryJSON);
+        return {isLoaded, hasRows: isLoaded && hasSnapshotExpenses(chart.snapshot)};
+    });
+}
+
+/** Checks whether the AI row shows: once any chart has data, or while cards already on screen wait for the charts to load. */
+function shouldShowAIRow(charts: InsightsDashboardChart[], hasCards: boolean): boolean {
+    const chartStates = getChartLoadStates(charts);
+    if (chartStates.some(({hasRows}) => hasRows)) {
+        return true;
+    }
+    return hasCards && !chartStates.every(({isLoaded}) => isLoaded);
+}
+
 /** Checks whether the data the compare mode adds to the chart arrived, since the chart shows its loading state until then. */
 function isChartComparisonLoaded(
     {chart, snapshot, previousPeriodQueryJSON, previousPeriodSnapshot, averageQueryJSON, averageSnapshot, isAverageLoaded}: InsightsDashboardChart,
@@ -117,10 +134,7 @@ function getDashboardState(
         return INSIGHTS_DASHBOARD_STATE.UPSELL;
     }
 
-    const chartStates = charts.map((chart) => {
-        const isLoaded = isSnapshotLoaded(chart.snapshot, chart.queryJSON);
-        return {isLoaded, hasRows: isLoaded && hasSnapshotExpenses(chart.snapshot)};
-    });
+    const chartStates = getChartLoadStates(charts);
     const hasLoadedChart = chartStates.some(({isLoaded}) => isLoaded);
     const hasChartWithRows = chartStates.some(({hasRows}) => hasRows);
     // The other violation or Handled by stage may still have data, so empty charts and their stage controls stay on screen to switch back
@@ -148,5 +162,5 @@ function getDashboardState(
     return INSIGHTS_DASHBOARD_STATE.READY;
 }
 
-export {INSIGHTS_DASHBOARD_STATE, getDashboardState, hasDashboardResponse, isDashboardContentVisible};
+export {INSIGHTS_DASHBOARD_STATE, getDashboardState, hasDashboardResponse, isDashboardContentVisible, shouldShowAIRow};
 export type {InsightsDashboardState, InsightsDashboardChart};
