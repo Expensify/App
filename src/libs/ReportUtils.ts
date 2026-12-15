@@ -6708,6 +6708,7 @@ type MoveExpenseParams = {
     reportManagerLogin: string | undefined;
     outstandingReportsByPolicyID: OnyxEntry<OutstandingReportsByPolicyIDDerivedValue>;
     outstandingReportManagersPersonalDetails: OnyxEntry<PersonalDetailsList>;
+    policies?: OnyxCollection<Policy>;
 };
 
 type CanEditFieldOfMoneyRequestParams = {
@@ -6766,7 +6767,7 @@ function resolveCanEditFieldOfMoneyRequest({
     // Legacy/imported unreported transactions may not have an IOU report action, so bypass the action guard and allow moving them to a report.
     const isUnreportedLegacyTransaction = !reportAction && (!transaction?.reportID || transaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID);
     if (fieldToEdit === CONST.EDIT_REQUEST_FIELD.REPORT && isUnreportedLegacyTransaction) {
-        return canUnreportedBeMoved(transaction, allPolicies);
+        return canUnreportedBeMoved(transaction, moveExpenseParams?.policies ?? allPolicies);
     }
 
     // Some reported expenses have no IOU action. The API still accepts them by transactionID, so their permissions come from the transaction's report instead.
@@ -6886,7 +6887,7 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
 
     if (fieldToEdit === CONST.EDIT_REQUEST_FIELD.REPORT) {
         if (isUnreportedExpense) {
-            return canUnreportedBeMoved(transaction, allPolicies);
+            return canUnreportedBeMoved(transaction, moveExpenseParams?.policies ?? allPolicies);
         }
 
         // A bill must keep the expenses of the vendor's invoice.

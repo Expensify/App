@@ -52,6 +52,8 @@ function useCanMoveSelectedTransactions(selectedTransactions: SelectedTransactio
                         reportManagerLogin: getLoginByAccountID(report?.managerID, personalDetailsList),
                         outstandingReportsByPolicyID: state[ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID],
                         outstandingReportManagersPersonalDetails: personalDetailsList,
+                        // Read from state so a change to the per diem workspace re-runs this selector
+                        policies: isPerDiemRequest(entry.transaction) ? state[ONYXKEYS.COLLECTION.POLICY] : undefined,
                     },
                     transaction: entry.transaction,
                     report,
