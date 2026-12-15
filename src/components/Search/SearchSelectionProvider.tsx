@@ -92,18 +92,11 @@ function createSelectionActions(setSelectionState: React.Dispatch<React.SetState
     let latestSelectionState = defaultSelectionState;
     // Starts at the current hash rather than undefined, because a child's layout effect runs before the sync below and may already clear against it.
     let latestSearchHash = initialSearchHash;
-    let isTransactionIDListEmpty = true;
 
     const setSelectedTransactions: SearchSelectionActionsValue['setSelectedTransactions'] = (transactionIDs, data) => {
         if (transactionIDs instanceof Array) {
-            if (!transactionIDs.length && isTransactionIDListEmpty) {
-                return;
-            }
-            isTransactionIDListEmpty = false;
-            setSelectionState((prevState) => ({
-                ...prevState,
-                selectedTransactionIDs: transactionIDs,
-            }));
+            // An empty list written over an empty one would still re-render every selection consumer.
+            setSelectionState((prevState) => (!transactionIDs.length && !prevState.selectedTransactionIDs.length ? prevState : {...prevState, selectedTransactionIDs: transactionIDs}));
             return;
         }
 

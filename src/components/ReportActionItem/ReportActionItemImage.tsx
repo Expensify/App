@@ -8,6 +8,7 @@ import {useShowContextMenuState} from '@components/ShowContextMenuContext';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useNetwork from '@hooks/useNetwork';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {hasHoverSupport} from '@libs/DeviceCapabilities';
@@ -20,10 +21,13 @@ import {logReceiptShown} from '@libs/telemetry/ReceiptObservability';
 import {
     canOverlayReceiptPDF,
     hasEReceipt,
+    hasLocallyKnownDistance,
     hasPendingDistanceReceiptRegeneration,
     hasReceiptSource,
     isDistanceRequest,
+    isFetchingWaypointsFromServer,
     isManualDistanceRequest,
+    isOdometerDistanceRequest,
     isPerDiemRequest,
 } from '@libs/TransactionUtils';
 import tryResolveUrlFromApiRoot from '@libs/tryResolveUrlFromApiRoot';
@@ -95,6 +99,9 @@ type ReportActionItemImageProps = {
     /** Whether to use the thumbnail image instead of the full image */
     shouldUseThumbnailImage?: boolean;
 
+    /** Whether to show the cached map image instead of the live route while a field is pending offline */
+    shouldUseCachedMapWhenOffline?: boolean;
+
     /** Whether the receipt can be hover-zoomed. When true, remote PDFs render the actual PDF on top of the thumbnail so magnification stays sharp (web only). */
     canZoomReceipt?: boolean;
 
@@ -137,6 +144,7 @@ function ReportActionItemImage({
     shouldUseFullHeight,
     report: reportProp,
     shouldUseThumbnailImage,
+    shouldUseCachedMapWhenOffline = false,
     canZoomReceipt = false,
     pdfPage,
     onPDFLoadSuccess,
@@ -148,11 +156,32 @@ function ReportActionItemImage({
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Receipt']);
     const {report: contextReport, transactionThreadReport} = useShowContextMenuState();
+    const {isOffline} = useNetwork();
     const isMapDistanceRequest = !!transaction && isDistanceRequest(transaction) && !isManualDistanceRequest(transaction);
     const hasErrors = !isEmptyObject(transaction?.errors) || !isEmptyObject(transaction?.errorFields?.route) || !isEmptyObject(transaction?.errorFields?.waypoints);
     // While the receipt is regenerating its stored URL is stale, so draw the live route from `routes.coordinates`
     // (via `ConfirmedRoute`) instead of loading the now-404'd image.
-    const showMapAsImage = isMapDistanceRequest && (hasErrors || hasPendingDistanceReceiptRegeneration(transaction));
+    const hasPendingRouteChange = isFetchingWaypointsFromServer(transaction) || !!transaction?.pendingFields?.routes || !!transaction?.pendingFields?.selectedRouteKey;
+    const hasPendingDistanceChange = Object.entries(transaction?.pendingFields ?? {}).some(([field, pendingAction]) => field === 'distance' && !!pendingAction);
+    const isRegeneratingReceipt = hasPendingDistanceReceiptRegeneration(transaction);
+    const isPreviewNavigationEnabled = enablePreviewModal && !(isMapDistanceRequest && isRegeneratingReceipt);
+    // A queued rate edit does not change the map geometry, so the stored map image stays valid
+    // and can be shown offline where the live route cannot draw. Any pending route/distance/waypoint change would
+    // make the stored image stale, so those cases fall back to ConfirmedRoute instead.
+    const canUseCachedMapOffline =
+        isMapDistanceRequest &&
+        !isOdometerDistanceRequest(transaction) &&
+        shouldUseCachedMapWhenOffline &&
+        isOffline &&
+        !!transaction?.pendingFields?.customUnitRateID &&
+        !hasPendingDistanceChange &&
+        !isThumbnail &&
+        !!thumbnail &&
+        typeof image === 'string' &&
+        !!image &&
+        hasLocallyKnownDistance(transaction) &&
+        !hasPendingRouteChange;
+    const showMapAsImage = isMapDistanceRequest && (hasErrors || (isRegeneratingReceipt && !canUseCachedMapOffline));
     const navigateToReceipt = () => {
         deferReceiptNavigation(() => {
             Navigation.navigate(
@@ -273,7 +302,7 @@ function ReportActionItemImage({
         </ImageLoadEventContext.Provider>
     );
 
-    if (enablePreviewModal) {
+    if (isPreviewNavigationEnabled) {
         return (
             <PressableWithoutFocus
                 style={[styles.w100, styles.h100, styles.noOutline as ViewStyle]}

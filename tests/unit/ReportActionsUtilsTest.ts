@@ -60,6 +60,7 @@ import {
     getMccGroupCategoryMessage,
     getModerationFlagState,
     getOneTransactionThreadReportID,
+    getMergedReportsMessage,
     getOriginalMessage,
     getOverLimitForwardsToUpdateMessage,
     getPolicyChangeLogMaxExpenseAgeMessage,
@@ -80,6 +81,7 @@ import {
     getPolicyWorkArrangementMessage,
     getUpdatedCommuterExclusionsMessage,
     getUpdatedMemberWorkArrangementMessage,
+    getUpdatedMemberTravelAccessMessage,
     getUpdatedCardFeedLiabilityMessage,
     getUpdatedCardFeedReimbursableMessage,
     getUpdatedCardFeedStatementPeriodMessage,
@@ -113,6 +115,8 @@ type TakeControlOriginalMessageFixture = NonNullable<TakeControlAction['original
 type ConciergeAutoSelectDistanceRateAction = ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.CONCIERGE_AUTO_SELECT_DISTANCE_RATE>;
 
 type AddCustomUnitRateAction = ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CUSTOM_UNIT_RATE>;
+
+type UpdateFeatureEnabledAction = ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_FEATURE_ENABLED>;
 
 type LegacyReportActionFields = {
     message?: string;
@@ -1743,6 +1747,19 @@ describe('ReportActionsUtils', () => {
             ]);
         });
 
+        it('says a Mark as exported queued offline already marked the report', () => {
+            // Given a Mark as exported to Odoo made offline, so its action is still pending
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.ODOO, []);
+            action.pendingAction = CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD;
+            Object.assign(action, {originalMessage: {...ReportActionsUtils.getOriginalMessage(action), markedManually: true}});
+
+            // When the export message is formatted
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then it says the report was marked as exported, because marking doesn't start an export in Odoo
+            expect(fragments).toEqual([{text: `marked this report as manually exported to ${CONST.EXPORT_LABELS.ODOO}.`, url: ''}]);
+        });
+
         it.each([CONST.EXPORT_LABELS.INTACCT, CONST.EXPORT_LABELS.SAGE_INTACCT, CONST.EXPORT_LABELS.QBD])('does not link ID-based %s company card export records', (label) => {
             const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, buildExportedToIntegrationAction(label, ['SI-123', 'SI-456']));
 
@@ -2183,6 +2200,32 @@ describe('ReportActionsUtils', () => {
 
             // Then it should render the same text as a log without tax details
             expect(message).toBe('added "Cars & Vans (Petrol/Hybrid) - Up to 1400cc" rate of £0.55/mile, valid from September 1, 2026');
+        });
+    });
+
+    describe('getWorkspaceFeatureEnabledMessage', () => {
+        function buildUpdateFeatureEnabledAction(featureName: string, enabled: boolean): UpdateFeatureEnabledAction {
+            return {
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_FEATURE_ENABLED,
+                reportActionID: 'update-feature-enabled-1',
+                created: '2026-12-10 12:00:00.000',
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: '', html: ''}],
+                originalMessage: {featureName, enabled},
+            };
+        }
+
+        it.each(['consolidated travel billing', 'travel invoicing'])('should name Consolidated Travel Billing when the log calls the feature "%s"', (featureName) => {
+            // Given workspace history entries that turned the travel billing feature on and off
+            const enabledAction = buildUpdateFeatureEnabledAction(featureName, true);
+            const disabledAction = buildUpdateFeatureEnabledAction(featureName, false);
+
+            // When building their messages
+            const enabledMessage = ReportActionsUtils.getWorkspaceFeatureEnabledMessage(translateLocal, enabledAction);
+            const disabledMessage = ReportActionsUtils.getWorkspaceFeatureEnabledMessage(translateLocal, disabledAction);
+
+            // Then both use the product name, whichever name the log has
+            expect(enabledMessage).toBe('enabled Consolidated Travel Billing');
+            expect(disabledMessage).toBe('disabled Consolidated Travel Billing');
         });
     });
 
@@ -2950,6 +2993,21 @@ describe('ReportActionsUtils', () => {
                 reportActionID: '1',
                 created: '1',
             };
+            expect(ReportActionsUtils.isDeletedAction(reportAction)).toBe(false);
+        });
+
+        it('should return false for a MERGED_REPORTS action whose message is an empty array', () => {
+            // Given a merged reports action as OpenReport returns it, with no message fragments
+            const reportAction: ReportAction = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS,
+                originalMessage: {sourceReports: [{reportID: '1', reportName: 'Taxi'}], movedTransactionCount: 1},
+                message: [],
+                reportActionID: '1',
+                created: '1',
+            };
+
+            // When it is checked for deletion
+            // Then it is not deleted, because its text comes from originalMessage and the history must keep showing it
             expect(ReportActionsUtils.isDeletedAction(reportAction)).toBe(false);
         });
 
@@ -4917,6 +4975,16 @@ describe('ReportActionsUtils', () => {
     });
 
     describe('getCreatedReportForUnapprovedTransactionsMessage', () => {
+        it('should describe the unapproved expenses after partial approval', () => {
+            // Given a report split because only selected expenses were approved
+            // When the new report's system message is built
+            const result = getCreatedReportForUnapprovedTransactionsMessage('123456', 'Original Report', false, translateLocal, true);
+
+            // Then the submitter sees why the remaining expenses need review
+            expect(result).toContain('expenses left for review');
+            expect(result).not.toContain('held expenses');
+        });
+
         it('should return the correct message with a valid report ID and report name when report is not deleted', () => {
             const reportID = '67890';
             const reportName = 'Original Report';
@@ -6734,6 +6802,58 @@ describe('ReportActionsUtils', () => {
 
             // Then the text the server sent is shown instead of a half-built sentence
             expect(result).toBe('raw text');
+        });
+    });
+
+    describe('getUpdatedMemberTravelAccessMessage', () => {
+        const buildAction = (originalMessage: Record<string, unknown>, actionName: ReportAction['actionName'] = CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_TRAVEL_ACCESS) =>
+            ({
+                actionName,
+                reportActionID: '1',
+                created: '',
+                originalMessage,
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: 'fallback message', html: 'fallback message'}],
+            }) as ReportAction;
+
+        it('falls back to the report action text for another action type or a malformed message', () => {
+            // Given actions this message doesn't apply to, or whose new value isn't a boolean
+            const otherAction = buildAction({name: 'Member One', newValue: true}, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUTO_HARVESTING);
+            const malformedAction = buildAction({name: 'Member One', newValue: 'on'});
+
+            // When the message is built
+            // Then it falls back to the text the server sent
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, otherAction)).toBe(ReportActionsUtils.getReportActionText(otherAction));
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, malformedAction)).toBe(ReportActionsUtils.getReportActionText(malformedAction));
+        });
+
+        it('names the member, falling back to their formatted email', () => {
+            // Given a member turned off by name, and another turned on with only a phone login
+            const email = '+919383833920@expensify.sms';
+            const turnedOff = buildAction({name: 'Member One', newValue: false, oldValue: true});
+            const turnedOn = buildAction({email, newValue: true, oldValue: false});
+
+            // When the messages are built
+            // Then each says whether travel booking was turned on or off for that member
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, turnedOff)).toBe(
+                translateLocal('workspaceActions.updatedMemberTravelAccess', {displayName: 'Member One', canUseTravel: false}),
+            );
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, turnedOn)).toBe(
+                translateLocal('workspaceActions.updatedMemberTravelAccess', {displayName: formatPhoneNumber(email), canUseTravel: true}),
+            );
+        });
+
+        it('uses the email when the name is empty, and the server text when neither is sent', () => {
+            // Given one action with an empty name and an email, and one with neither
+            const email = 'member@example.com';
+            const emptyName = buildAction({name: '', email, newValue: false, oldValue: true});
+            const noMember = buildAction({newValue: true, oldValue: false});
+
+            // When the messages are built
+            // Then the empty name falls back to the email, and an action naming no member keeps the server's text
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, emptyName)).toBe(
+                translateLocal('workspaceActions.updatedMemberTravelAccess', {displayName: formatPhoneNumber(email), canUseTravel: false}),
+            );
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, noMember)).toBe(ReportActionsUtils.getReportActionText(noMember));
         });
     });
 
@@ -10698,6 +10818,54 @@ describe('ReportActionsUtils', () => {
                 // Then it is hidden as before, so the new rule only brings back previews that have something to say
                 expect(result).toBe(false);
             });
+        });
+    });
+
+    describe('getMergedReportsMessage', () => {
+        const buildMergedReportsAction = (sourceReports: Array<{reportID: string; reportName: string}>): ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS> => ({
+            reportActionID: '1',
+            actionName: CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS,
+            created: '2025-01-01 00:00:00',
+            originalMessage: {sourceReports, movedTransactionCount: 3},
+        });
+
+        it('names the single merged report', () => {
+            // Given an action for a merge of one report
+            const action = buildMergedReportsAction([{reportID: '1', reportName: 'Taxi'}]);
+
+            // When the message is built
+            const message = getMergedReportsMessage(translateLocal, action);
+
+            // Then it names that report, since the merge deleted it and there is nothing to link to
+            expect(message).toBe('merged Taxi into this report');
+        });
+
+        it('counts and lists several merged reports', () => {
+            // Given an action for a merge of two reports
+            const action = buildMergedReportsAction([
+                {reportID: '1', reportName: 'Lunch with client'},
+                {reportID: '2', reportName: 'Taxi'},
+            ]);
+
+            // When the message is built
+            const message = getMergedReportsMessage(translateLocal, action);
+
+            // Then it gives the count and lists every report name, so the history shows where the expenses came from
+            expect(message).toBe('merged 2 reports into this report: Lunch with client, Taxi');
+        });
+
+        it('names a merged report without a name as New Report', () => {
+            // Given an action from the server for a merge of a report whose stored name is empty
+            const action = buildMergedReportsAction([
+                {reportID: '1', reportName: ''},
+                {reportID: '2', reportName: 'Taxi'},
+            ]);
+
+            // When the message is built
+            const message = getMergedReportsMessage(translateLocal, action);
+
+            // Then the unnamed report shows as New Report like it does elsewhere, so the list never has a blank name
+            expect(message).toBe(`merged 2 reports into this report: ${CONST.REPORT.DEFAULT_EXPENSE_REPORT_NAME}, Taxi`);
         });
     });
 

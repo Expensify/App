@@ -255,11 +255,25 @@ describe('PolicyVendorAction', () => {
     });
 
     describe('openPolicyVendorsPage', () => {
-        it('dispatches OpenPolicyVendorsPage read command with policyID', () => {
+        it('dispatches OpenPolicyVendorsPage read command with policyID, tracking whether the read is loading, loaded or failed', () => {
+            // Given a policy whose vendor list hasn't been read
+            const loadingStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_VENDORS_LOADING_STATE}${policyID}`;
+
+            // When the vendor list is read
             openPolicyVendorsPage(policyID);
 
+            // Then the read marks itself as loading, only a successful read marks the list as loaded, and every answer settles it, so a caller can tell a
+            // failed read from one on its way
             expect(mockRead).toHaveBeenCalledTimes(1);
-            expect(mockRead).toHaveBeenCalledWith(READ_COMMANDS.OPEN_POLICY_VENDORS_PAGE, {policyID});
+            expect(mockRead).toHaveBeenCalledWith(
+                READ_COMMANDS.OPEN_POLICY_VENDORS_PAGE,
+                {policyID},
+                {
+                    optimisticData: [{onyxMethod: Onyx.METHOD.MERGE, key: loadingStateKey, value: {isLoading: true}}],
+                    successData: [{onyxMethod: Onyx.METHOD.MERGE, key: loadingStateKey, value: {hasOnceLoaded: true}}],
+                    finallyData: [{onyxMethod: Onyx.METHOD.MERGE, key: loadingStateKey, value: {isLoading: false}}],
+                },
+            );
         });
 
         it('logs a warning and does not call read when policyID is empty', () => {
