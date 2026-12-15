@@ -173,6 +173,7 @@ export default await buildOxlintConfig({
     // react/require-render-return. Nursery rules can change in an oxlint upgrade. Without this option they run from ESLint's
     // code instead. import/export and import/named use oxlint's version either way.
     withNursery: true,
+    nativeRules: ['react-hooks/exhaustive-deps'],
     presets: ['browser', 'react', 'expensify', 'typescript', 'scripts', 'jest', 'prettier'],
     plugins: {
         hosted: './config/oxlint/plugins/hosted-rules.mjs',

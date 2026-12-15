@@ -9,20 +9,25 @@ import {isQAServerActive} from '@libs/ApiUtils';
 import {isSharedProductHost} from '@libs/ExperienceCookie';
 import AuthScreensInitHandler from '@libs/Navigation/AppNavigator/AuthScreensInitHandler';
 import getCurrentUrl from '@libs/Navigation/currentUrl';
+import OnboardingGuard from '@libs/Navigation/guards/OnboardingGuard';
 import Navigation from '@libs/Navigation/Navigation';
 import Pusher from '@libs/Pusher';
 import {didUserLogInDuringSession, isLoggingInAsNewUser} from '@libs/SessionUtils';
 
-import {openApp} from '@userActions/App';
+import {openApp, openAppOnceOnline, reconnectApp} from '@userActions/App';
 import {signOutAndRedirectToSignIn} from '@userActions/Session';
 import {subscribeToUserEvents} from '@userActions/User';
+import {canDecideOnboarding, isWaitingForRequiredOpenApp, resetAppDataSync} from '@userActions/Welcome/AppDataSync';
 
 import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import SCREENS from '@src/SCREENS';
 import type {ReportAttributesDerivedValue} from '@src/types/onyx';
+
+import type {NavigationState} from '@react-navigation/native';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -87,6 +92,7 @@ jest.mock('@libs/ActiveClientManager', () => ({
 
 jest.mock('@userActions/App', () => ({
     openApp: jest.fn(),
+    openAppOnceOnline: jest.fn(),
     reconnectApp: jest.fn(),
     setLocale: jest.fn(),
 }));
@@ -125,6 +131,7 @@ jest.mock('@components/InitialURLContextProvider', () => ({
 }));
 
 jest.mock('@selectors/Onboarding', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@selectors/Onboarding'),
     hasSeenTourSelector: () => false,
 }));
 
@@ -147,6 +154,14 @@ const mockedSubscribeToUserEvents = jest.mocked(subscribeToUserEvents);
 const mockedIsQAServerActive = jest.mocked(isQAServerActive);
 const mockedIsSharedProductHost = jest.mocked(isSharedProductHost);
 const mockedUseRepairExperienceCookie = jest.mocked(useRepairExperienceCookie);
+
+/** Whether the onboarding guard would send the user to onboarding from Home, with the app no longer loading */
+function doesGuardOpenOnboarding(isSupportalSession = false) {
+    const homeState: NavigationState = {key: 'root', index: 0, routeNames: [SCREENS.HOME], routes: [{key: 'home', name: SCREENS.HOME}], stale: false, type: 'root'};
+    const context = {isAuthenticated: true, isLoading: false, currentUrl: '', isSupportalSession, isDelegateSession: false};
+    return OnboardingGuard.evaluate(homeState, {type: CONST.NAVIGATION.ACTION_TYPE.NAVIGATE, payload: {name: SCREENS.HOME}}, context).type === 'REDIRECT';
+}
+
 function renderAuthScreensInitHandler() {
     return render(
         <LocaleContextProvider>
@@ -164,6 +179,7 @@ describe('AuthScreensInitHandler', () => {
     });
 
     beforeEach(async () => {
+        resetAppDataSync();
         jest.clearAllMocks();
         mockedPusherInit.mockReturnValue(Promise.resolve());
         mockedGetCurrentUrl.mockReturnValue('');
@@ -347,6 +363,168 @@ describe('AuthScreensInitHandler', () => {
         await waitForBatchedUpdatesWithAct();
 
         expect(openApp).toHaveBeenCalled();
+    });
+
+    it('calls openAppOnceOnline on reopen when the account has not finished onboarding and has no workspace yet', async () => {
+        // Given a reopened app for an account that skipped onboarding and has no workspace in its cache, like a user invited to a workspace after closing the app
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: TEST_ACCOUNT_ID, email: 'test@test.com'});
+        await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+        await Onyx.set(ONYXKEYS.HAS_NON_PERSONAL_POLICY, false);
+        await waitForBatchedUpdates();
+
+        // When the signed-in screens initialize
+        renderAuthScreensInitHandler();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then OpenApp is sent instead of ReconnectApp, because only OpenApp returns hasNonPersonalPolicy, which decides whether onboarding opens
+        expect(openAppOnceOnline).toHaveBeenCalled();
+        expect(reconnectApp).not.toHaveBeenCalled();
+        expect(isWaitingForRequiredOpenApp()).toBe(true);
+        expect(canDecideOnboarding()).toBe(false);
+
+        // And once OpenApp succeeds without an invite, the guard sends this account to onboarding, which shows the guard check below can fail
+        // App actions are mocked here, so the fresh app data flag that a successful OpenApp also raises is set directly
+        await Onyx.multiSet({[ONYXKEYS.LAST_OPEN_APP_SUCCESS_ID]: 'success', [ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA]: true});
+        await waitForBatchedUpdates();
+        expect(canDecideOnboarding()).toBe(true);
+        expect(doesGuardOpenOnboarding()).toBe(true);
+    });
+
+    it('calls reconnectApp on reopen when the account already belongs to a workspace', async () => {
+        // Given a reopened app for an account that has not finished onboarding but already has a workspace in its cache
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: TEST_ACCOUNT_ID, email: 'test@test.com'});
+        await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+        await Onyx.set(ONYXKEYS.HAS_NON_PERSONAL_POLICY, true);
+        await waitForBatchedUpdates();
+
+        // When the signed-in screens initialize
+        renderAuthScreensInitHandler();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the lighter ReconnectApp is kept, because onboarding is already skipped for workspace members
+        expect(reconnectApp).toHaveBeenCalled();
+        expect(openApp).not.toHaveBeenCalled();
+        expect(openAppOnceOnline).not.toHaveBeenCalled();
+        expect(isWaitingForRequiredOpenApp()).toBe(false);
+        // And onboarding is decided right away from the cached data, which is only safe because the guard also skips onboarding for this account
+        expect(canDecideOnboarding()).toBe(true);
+        expect(doesGuardOpenOnboarding()).toBe(false);
+    });
+
+    it('calls reconnectApp on reopen when the account was invited to NewDot', async () => {
+        // Given a reopened app for an invited account that has not finished onboarding and has no workspace in its cache
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: TEST_ACCOUNT_ID, email: 'test@test.com'});
+        await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+        await Onyx.set(ONYXKEYS.HAS_NON_PERSONAL_POLICY, false);
+        await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {inviteType: CONST.ONBOARDING_INVITE_TYPES.WORKSPACE});
+        await waitForBatchedUpdates();
+
+        // When the signed-in screens initialize
+        renderAuthScreensInitHandler();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then ReconnectApp is kept, because invited accounts skip onboarding and don't need OpenApp to decide it
+        expect(reconnectApp).toHaveBeenCalled();
+        expect(openApp).not.toHaveBeenCalled();
+        expect(openAppOnceOnline).not.toHaveBeenCalled();
+        expect(isWaitingForRequiredOpenApp()).toBe(false);
+        // And onboarding is decided right away from the cached data, which is only safe because the guard also skips onboarding for this account
+        expect(canDecideOnboarding()).toBe(true);
+        expect(doesGuardOpenOnboarding()).toBe(false);
+    });
+
+    it('calls reconnectApp on reopen when the account was migrated from OldDot', async () => {
+        // Given a reopened app for a migrated account that has not finished onboarding and has no workspace in its cache
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: TEST_ACCOUNT_ID, email: 'test@test.com'});
+        await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+        await Onyx.set(ONYXKEYS.HAS_NON_PERSONAL_POLICY, false);
+        await Onyx.set(ONYXKEYS.NVP_TRY_NEW_DOT, {nudgeMigration: {timestamp: new Date('2026-01-01').toISOString()}});
+        await waitForBatchedUpdates();
+
+        // When the signed-in screens initialize
+        renderAuthScreensInitHandler();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then ReconnectApp is kept, because migrated accounts skip onboarding, so a full OpenApp on every launch would be wasted
+        expect(reconnectApp).toHaveBeenCalled();
+        expect(openApp).not.toHaveBeenCalled();
+        expect(openAppOnceOnline).not.toHaveBeenCalled();
+        expect(isWaitingForRequiredOpenApp()).toBe(false);
+        // And onboarding is decided right away from the cached data, which is only safe because the guard also skips onboarding for this account
+        expect(canDecideOnboarding()).toBe(true);
+        expect(doesGuardOpenOnboarding()).toBe(false);
+    });
+
+    it('calls reconnectApp on reopen when the account has finished onboarding', async () => {
+        // Given a reopened app for an account that has already finished onboarding and has no workspace
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: TEST_ACCOUNT_ID, email: 'test@test.com'});
+        await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
+        await waitForBatchedUpdates();
+
+        // When the signed-in screens initialize
+        renderAuthScreensInitHandler();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then ReconnectApp is kept, because onboarding can no longer open for this account
+        expect(reconnectApp).toHaveBeenCalled();
+        expect(openApp).not.toHaveBeenCalled();
+        expect(openAppOnceOnline).not.toHaveBeenCalled();
+        expect(isWaitingForRequiredOpenApp()).toBe(false);
+        // And onboarding is decided right away from the cached data, which is only safe because the guard also skips onboarding for this account
+        expect(canDecideOnboarding()).toBe(true);
+        expect(doesGuardOpenOnboarding()).toBe(false);
+    });
+
+    it.each([
+        {
+            sessionType: 'a test build with SKIP_ONBOARDING',
+            setUp: async () => {
+                jest.replaceProperty(CONFIG, 'SKIP_ONBOARDING', true);
+                await waitForBatchedUpdates();
+            },
+            isSupportalSession: false,
+        },
+        {
+            sessionType: 'a supportal session',
+            setUp: async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, {authTokenType: CONST.AUTH_TOKEN_TYPES.SUPPORT});
+            },
+            isSupportalSession: true,
+        },
+        {
+            sessionType: 'a copilot session',
+            setUp: async () => {
+                await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: 'copilot@test.com'}});
+            },
+            isSupportalSession: false,
+        },
+        {
+            sessionType: 'a single NewDot entry from OldDot',
+            setUp: async () => {
+                await Onyx.merge(ONYXKEYS.HYBRID_APP, {isSingleNewDotEntry: true});
+            },
+            isSupportalSession: false,
+        },
+    ])('calls reconnectApp on reopen in $sessionType', async ({setUp, isSupportalSession}) => {
+        // Given a reopened app for an account that has not finished onboarding and has no workspace, in a session that never shows onboarding
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: TEST_ACCOUNT_ID, email: 'test@test.com'});
+        await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+        await Onyx.set(ONYXKEYS.HAS_NON_PERSONAL_POLICY, false);
+        await setUp();
+        await waitForBatchedUpdates();
+
+        // When the signed-in screens initialize
+        renderAuthScreensInitHandler();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then ReconnectApp is kept, because the guard skips onboarding for this session, so a full OpenApp on every launch would be wasted
+        expect(reconnectApp).toHaveBeenCalled();
+        expect(openApp).not.toHaveBeenCalled();
+        expect(openAppOnceOnline).not.toHaveBeenCalled();
+        expect(isWaitingForRequiredOpenApp()).toBe(false);
+        // And onboarding is decided right away from the cached data, which is only safe because the guard also skips onboarding for this session
+        expect(canDecideOnboarding()).toBe(true);
+        expect(doesGuardOpenOnboarding(isSupportalSession)).toBe(false);
     });
 
     it('reinitializes ActiveClientManager when not leader and transitioning', async () => {
