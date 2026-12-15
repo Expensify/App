@@ -567,6 +567,26 @@ describe('useCreateReport', () => {
             expect(mockOpenCreateReportConfirmation).toHaveBeenCalledTimes(1);
             expect(onCreateReport).not.toHaveBeenCalled();
         });
+
+        it('creates the report directly when the only loaded expenses are being deleted but the report has more', async () => {
+            // Given the workspace's open report has three expenses, and only the two being deleted are loaded
+            await storeEmptyReport();
+            await Onyx.merge(EMPTY_REPORT_KEY, {transactionCount: 3});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}txn-1`, {transactionID: 'txn-1', reportID: EMPTY_REPORT_ID, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}txn-2`, {transactionID: 'txn-2', reportID: EMPTY_REPORT_ID, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
+            const onCreateReport = jest.fn();
+            setEligiblePolicies([makePaidPolicy()]);
+            const {result} = renderHook(() => useCreateReport({onCreateReport}));
+
+            // When they press "Create report"
+            await act(async () => {
+                await result.current();
+            });
+
+            // Then an expense that hasn't loaded may still be on the report, so no warning opens and the report is created
+            expect(mockOpenCreateReportConfirmation).not.toHaveBeenCalled();
+            expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), false);
+        });
     });
 
     describe('restricted action', () => {

@@ -11409,14 +11409,24 @@ function isEmptyReport(report: OnyxEntry<Report>, isReportArchived: boolean | un
     return derivedIsEmptyReport ?? generateIsEmptyReport(report, isReportArchived);
 }
 
+/** The expenses of a report that are loaded in Onyx. */
+type LoadedExpenses = {
+    /** How many of the report's expenses are loaded */
+    count: number;
+
+    /** Whether at least one loaded expense isn't being deleted */
+    hasExpenseNotBeingDeleted: boolean;
+};
+
 /**
  * Whether a report has no expenses.
  * If some of its expenses are loaded, we go by them, so an expense deleted while offline doesn't count.
+ * When they're all being deleted, the report is empty only if at least transactionCount of them are loaded, since an expense that hasn't loaded may still be on it.
  * If none are loaded yet, we can't see them, so the report is empty only when its count and totals are all zero.
  */
-function hasNoExpenses(report: Report, hasLoadedExpenses: boolean, hasExpenseNotBeingDeleted: boolean): boolean {
-    if (hasLoadedExpenses) {
-        return !hasExpenseNotBeingDeleted;
+function hasNoExpenses(report: Report, loadedExpenseCount: number, hasExpenseNotBeingDeleted: boolean): boolean {
+    if (loadedExpenseCount > 0) {
+        return !hasExpenseNotBeingDeleted && loadedExpenseCount >= (report.transactionCount ?? 0);
     }
     return !report.transactionCount && !report.total && !report.nonReimbursableTotal;
 }
@@ -11426,12 +11436,12 @@ function hasNoExpenses(report: Report, hasLoadedExpenses: boolean, hasExpenseNot
  * See `hasNoExpenses` for what counts as empty.
  * This excludes reports that are being deleted or have errors.
  *
- * @param reportIDsWithActiveTransactions - for each report with loaded expenses, whether at least one of them isn't being deleted. A report missing from it has no loaded expenses.
+ * @param reportIDsWithActiveTransactions - for each report with loaded expenses, how many are loaded and whether at least one of them isn't being deleted. A report missing from it has no loaded expenses.
  */
 function hasEmptyReportsForPolicy(
     reports: OnyxCollection<Report> | undefined,
     policyID: string | undefined,
-    reportIDsWithActiveTransactions: Record<string, boolean>,
+    reportIDsWithActiveTransactions: Record<string, LoadedExpenses>,
     accountID?: number,
 ): boolean {
     if (!accountID || !policyID || !reports) {
@@ -11455,7 +11465,8 @@ function hasEmptyReportsForPolicy(
             return false;
         }
 
-        return hasNoExpenses(report, report.reportID in reportIDsWithActiveTransactions, !!reportIDsWithActiveTransactions[report.reportID]);
+        const loadedExpenses = reportIDsWithActiveTransactions[report.reportID];
+        return hasNoExpenses(report, loadedExpenses?.count ?? 0, !!loadedExpenses?.hasExpenseNotBeingDeleted);
     });
 }
 
@@ -11494,7 +11505,7 @@ function getPolicyIDsWithEmptyReportsForAccount(
 
         const transactions = reportsTransactionsParam[report.reportID] ?? [];
         const hasActiveTransaction = transactions.some((transaction) => transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
-        if (hasNoExpenses(report, transactions.length > 0, hasActiveTransaction)) {
+        if (hasNoExpenses(report, transactions.length, hasActiveTransaction)) {
             policyLookup[report.policyID] = true;
         }
     }
@@ -17317,6 +17328,7 @@ export {
 };
 
 export type {
+    LoadedExpenses,
     CanDeleteMoneyRequestReportParams,
     RuleDependent,
     SortableColumnName,

@@ -141,7 +141,7 @@ describe('reportIDsWithActiveTransactionsSelector', () => {
         expect(reportIDs).toEqual({});
     });
 
-    it('maps a report to false when all its loaded expenses are being deleted', () => {
+    it('counts the loaded expenses of each report and whether any of them is not being deleted', () => {
         // Given one report whose only expense is being deleted, and another with one kept and one deleted expense, the kept one first
         const transactions: OnyxCollection<Transaction> = {
             [`${ONYXKEYS.COLLECTION.TRANSACTION}1`]: {...createRandomTransaction(1), reportID: 'deleting', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
@@ -152,7 +152,7 @@ describe('reportIDsWithActiveTransactionsSelector', () => {
         // When the selector reads them
         const reportIDs = reportIDsWithActiveTransactionsSelector(transactions);
 
-        // Then the first report maps to false, and the second maps to true because the later deleted expense doesn't override the kept one
-        expect(reportIDs).toEqual({deleting: false, mixed: true});
+        // Then each report gets its loaded count, and only the mixed report has an expense that isn't being deleted, because the later deleted expense doesn't override the kept one
+        expect(reportIDs).toEqual({deleting: {count: 1, hasExpenseNotBeingDeleted: false}, mixed: {count: 2, hasExpenseNotBeingDeleted: true}});
     });
 });

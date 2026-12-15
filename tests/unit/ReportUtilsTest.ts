@@ -23947,7 +23947,7 @@ describe('ReportUtils', () => {
             const reportID = 'with-transaction';
             const reports = toCollection(buildReport({reportID}));
 
-            expect(hasEmptyReportsForPolicy(reports, policyID, {[reportID]: true}, accountID)).toBe(false);
+            expect(hasEmptyReportsForPolicy(reports, policyID, {[reportID]: {count: 1, hasExpenseNotBeingDeleted: true}}, accountID)).toBe(false);
         });
 
         it('treats a report as empty when its only transactions are pending deletion', () => {
@@ -23956,9 +23956,33 @@ describe('ReportUtils', () => {
             const reports = toCollection(buildReport({reportID, transactionCount: 2}));
 
             // When the check runs and both loaded expenses are being deleted
-            const hasEmptyReports = hasEmptyReportsForPolicy(reports, policyID, {[reportID]: false}, accountID);
+            const hasEmptyReports = hasEmptyReportsForPolicy(reports, policyID, {[reportID]: {count: 2, hasExpenseNotBeingDeleted: false}}, accountID);
 
             // Then we go by the loaded expenses, not the outdated count, so the report is empty
+            expect(hasEmptyReports).toBe(true);
+        });
+
+        it('does not treat a report as empty when its loaded expenses are all being deleted but more have not loaded', () => {
+            // Given a report with three expenses, where only the two being deleted are loaded
+            const reportID = 'partly-loaded-report';
+            const reports = toCollection(buildReport({reportID, transactionCount: 3}));
+
+            // When the check runs
+            const hasEmptyReports = hasEmptyReportsForPolicy(reports, policyID, {[reportID]: {count: 2, hasExpenseNotBeingDeleted: false}}, accountID);
+
+            // Then an expense that hasn't loaded may still be on the report, so it isn't empty
+            expect(hasEmptyReports).toBe(false);
+        });
+
+        it('treats a report as empty when its loaded expenses are all being deleted and it has no transactionCount', () => {
+            // Given a report without a transactionCount, whose two loaded expenses are being deleted
+            const reportID = 'no-count-report';
+            const reports = toCollection(buildReport({reportID}));
+
+            // When the check runs
+            const hasEmptyReports = hasEmptyReportsForPolicy(reports, policyID, {[reportID]: {count: 2, hasExpenseNotBeingDeleted: false}}, accountID);
+
+            // Then there's no count saying more expenses exist, so the report is empty
             expect(hasEmptyReports).toBe(true);
         });
 
@@ -24001,13 +24025,13 @@ describe('ReportUtils', () => {
         it('returns true when at least one qualifying report exists among mixed data', () => {
             const reports = toCollection(buildReport({reportID: 'valid-empty'}), buildReport({reportID: 'with-transaction'}), buildReport({reportID: 'other', policyID: otherPolicyID}));
 
-            expect(hasEmptyReportsForPolicy(reports, policyID, {'with-transaction': true}, accountID)).toBe(true);
+            expect(hasEmptyReportsForPolicy(reports, policyID, {'with-transaction': {count: 1, hasExpenseNotBeingDeleted: true}}, accountID)).toBe(true);
         });
 
         it('returns false when accountID is the default one', () => {
             const reports = toCollection(buildReport({reportID: 'valid-empty'}), buildReport({reportID: 'with-transaction'}), buildReport({reportID: 'other', policyID: otherPolicyID}));
 
-            expect(hasEmptyReportsForPolicy(reports, policyID, {'with-transaction': true}, CONST.DEFAULT_NUMBER_ID)).toBe(false);
+            expect(hasEmptyReportsForPolicy(reports, policyID, {'with-transaction': {count: 1, hasExpenseNotBeingDeleted: true}}, CONST.DEFAULT_NUMBER_ID)).toBe(false);
         });
 
         it('handles undefined reports', () => {
@@ -24112,6 +24136,24 @@ describe('ReportUtils', () => {
             expect(lookup).toEqual({
                 [policyID]: true,
             });
+        });
+
+        it('does not mark a workspace when its report has expenses that have not loaded besides the ones being deleted', () => {
+            // Given a report with three expenses, where only the two being deleted are loaded
+            const reportID = 'partly-loaded-lookup';
+            const reports = toCollection(buildReport({reportID, transactionCount: 3}));
+            const transactions: Record<string, Transaction[]> = {
+                [reportID]: [
+                    {...createTransactionForReport(reportID), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                    {...createTransactionForReport(reportID, 1), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                ],
+            };
+
+            // When the lookup is built
+            const lookup = getPolicyIDsWithEmptyReportsForAccount(reports, accountID, transactions);
+
+            // Then an expense that hasn't loaded may still be on the report, so the workspace isn't marked as having an empty report
+            expect(lookup).toEqual({});
         });
 
         it('does not mark a workspace when its report keeps one loaded expense and another is being deleted', () => {
