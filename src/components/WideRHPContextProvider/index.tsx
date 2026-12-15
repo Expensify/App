@@ -1,5 +1,6 @@
 import useRootNavigationState from '@hooks/useRootNavigationState';
 
+import getIsSmallScreenWidth from '@libs/getIsSmallScreenWidth';
 import calculateReceiptPaneRHPWidth from '@libs/Navigation/helpers/calculateReceiptPaneRHPWidth';
 import calculateSuperWideRHPWidth from '@libs/Navigation/helpers/calculateSuperWideRHPWidth';
 import calculateWideRHPWidth from '@libs/Navigation/helpers/calculateWideRHPWidth';
@@ -262,6 +263,9 @@ function WideRHPContextProvider({children}: React.PropsWithChildren) {
 
     /** Counts on press, so a second quick press counts from the navigation state the first one left. */
     const getRHPScreenCountToClose = () => {
+        if (getIsSmallScreenWidth()) {
+            return 0;
+        }
         const registrations = rhpWidthRegistrationsRef.current;
         const widthRouteKeys = new Set(registrations.map((registration) => registration.key));
         const superWideRouteKeys = new Set(registrations.filter((registration) => registration.width === 'super-wide').map((registration) => registration.key));
