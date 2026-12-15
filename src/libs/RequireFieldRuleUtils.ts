@@ -307,4 +307,4 @@ export {
     getRequireFieldRuleFields,
 };
 
-export type {RequireFieldRuleCategoryGroup, RequireFieldRuleChange, RequireFieldRuleWithID};
+export type {RequireFieldRuleChange, RequireFieldRuleWithID};

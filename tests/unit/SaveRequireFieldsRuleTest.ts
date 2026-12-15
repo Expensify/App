@@ -76,7 +76,7 @@ describe('saveRequireFieldsRule', () => {
         save(category, {[INPUT_IDS.DESCRIPTION_SETTING]: REQUIRE, [INPUT_IDS.ATTENDEES_SETTING]: DO_NOT_REQUIRE}, [INPUT_IDS.ATTENDEES_SETTING]);
 
         // Then only the attendees command goes out, so the description requirement survives the save
-        expect(setPolicyCategoryAttendeesRequired).toHaveBeenCalledWith(policy.id, CATEGORY_NAME, false, expect.anything(), expect.anything());
+        expect(setPolicyCategoryAttendeesRequired).toHaveBeenCalledWith(policy.id, CATEGORY_NAME, false, expect.anything(), expect.anything(), undefined);
         expect(setPolicyCategoryDescriptionRequired).not.toHaveBeenCalled();
     });
 
