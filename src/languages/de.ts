@@ -5765,13 +5765,24 @@ ${amount} für ${merchant} – ${date}`,
             deadline: {
                 softApproval: (time: string) => `Wird in ${time} automatisch genehmigt. Kostenlose Stornierung bis dahin.`,
                 hardApproval: (time: string) => `Wird automatisch in ${time} storniert, wenn nicht genehmigt.`,
+                passed: 'Die Genehmigungsfrist ist abgelaufen.',
             },
             genericError: 'Diese Buchung konnte nicht aktualisiert werden. Bitte versuchen Sie es erneut.',
+            noLongerNeedsApproval: 'Diese Buchung benötigt Ihre Genehmigung nicht mehr.',
+            approveAll: 'Alle genehmigen',
+            rejectBookingTitle: 'Buchung ablehnen',
+            rejectBookingDescription: 'Lassen Sie sie wissen, warum diese Buchung nicht möglich ist.',
+            rejectReasonOptional: 'Ablehnungsgrund (optional)',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: '1 Buchung',
             other: `${count} Buchungen`,
         }),
+        flightBooking: {
+            roundTrip: 'Hin- und Rückfahrt',
+            oneWay: 'Einfache Fahrt',
+            multiCity: 'Mehrere Städte',
+        },
     },
     workspace: {
         common: {

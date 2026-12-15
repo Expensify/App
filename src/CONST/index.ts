@@ -11114,6 +11114,7 @@ const CONST = {
                 PASSIVE: 'PASSIVE_APPROVAL',
                 PRE: 'PRE_APPROVAL',
             },
+            DEADLINE_REFRESH_INTERVAL_MS: 60 * 1000,
         },
         /**
          * The Travel Billing feed type constant.

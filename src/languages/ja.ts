@@ -5676,13 +5676,24 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             deadline: {
                 softApproval: (time: string) => `${time}後に自動承認されます。そこまでは無料でキャンセルできます。`,
                 hardApproval: (time: string) => `承認されない場合は ${time} で自動的にキャンセルされます。`,
+                passed: '承認期限が過ぎました。',
             },
             genericError: 'この予約を更新できませんでした。もう一度お試しください。',
+            noLongerNeedsApproval: 'この予約は、あなたの承認はもう不要です。',
+            approveAll: 'すべて承認',
+            rejectBookingTitle: '予約を拒否',
+            rejectBookingDescription: 'この予約が承認できない理由を伝えてください。',
+            rejectReasonOptional: '却下理由（任意）',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: '1件の予約',
             other: `${count}件の予約`,
         }),
+        flightBooking: {
+            roundTrip: '往復',
+            oneWay: '片道',
+            multiCity: '複数都市',
+        },
     },
     workspace: {
         common: {
