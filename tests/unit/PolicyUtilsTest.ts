@@ -8092,6 +8092,22 @@ describe('PolicyUtils', () => {
                 expect(isQuickbooksDesktopVendorMatchingActive(undefined)).toBe(false);
             });
 
+            it('prefers Business Central when QuickBooks Desktop is configured and the beta is off', () => {
+                // Given a workspace with both Business Central and QuickBooks Desktop vendor connections
+                const policy = buildQBDPolicy(CONST.QUICKBOOKS_DESKTOP_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD);
+                policy.connections = createMock<Connections>({...policy.connections, ...buildBusinessCentralPolicy().connections});
+
+                // When resolving the vendor feature and its source without the beta
+                const isVendorFeatureAvailable = hasVendorFeature(policy, false);
+                const activeIntegration = getActiveVendorMatchingIntegration(policy);
+                const vendorIDs = getMatchingVendors(policy).map((vendor) => vendor.id);
+
+                // Then the generally available Business Central connection supplies the vendors
+                expect(isVendorFeatureAvailable).toBe(true);
+                expect(activeIntegration).toBe(CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL);
+                expect(vendorIDs).toEqual(['bc-1']);
+            });
+
             it.each([
                 {label: 'missing connection', policy: createMock<Policy>({connections: {}})},
                 {label: 'missing config', policy: createMock<Policy>({connections: {[CONST.POLICY.CONNECTIONS.NAME.QBD]: {}}})},
