@@ -12,6 +12,8 @@ import ReportActionItemBasicMessage from '@pages/inbox/report/ReportActionItemBa
 import CONST from '@src/CONST';
 import type {ReportAction} from '@src/types/onyx';
 
+import type {ComponentRef} from 'react';
+
 import React, {useRef} from 'react';
 import {View} from 'react-native';
 
@@ -27,7 +29,7 @@ function TravelBookingDecisionContent({action, reportID}: TravelBookingDecisionC
     const {translate} = useLocalize();
     const {isBetaEnabled} = usePermissions();
     const {getListRef, scrollOffsetRef} = useActionListContext();
-    const messageRef = useRef<View>(null);
+    const messageRef = useRef<ComponentRef<typeof View>>(null);
     const message = getTravelBookingDecisionMessage(translate, action);
     const pnrID = getOriginalMessage(action)?.pnrID;
 
