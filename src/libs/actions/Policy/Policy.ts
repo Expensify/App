@@ -180,6 +180,7 @@ import type {
 import type {CustomFieldType} from '@src/types/onyx/PolicyEmployee';
 import type {NotificationPreference} from '@src/types/onyx/Report';
 import type {OnyxData} from '@src/types/onyx/Request';
+import type {FileObject} from '@src/types/utils/Attachment';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {NullishDeep, OnyxCollection, OnyxCollectionInputValue, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
@@ -2268,7 +2269,7 @@ function createPolicyExpenseChats({
 /**
  * Updates a workspace avatar image
  */
-function updateWorkspaceAvatar(policyID: string, currentAvatarURL: string | undefined, file: File) {
+function updateWorkspaceAvatar(policyID: string, currentAvatarURL: string | undefined, file: File | CustomRNImageManipulatorResult) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -2364,7 +2365,7 @@ function deleteWorkspaceAvatar(policyID: string, currentAvatarURL: string, curre
     API.write(WRITE_COMMANDS.DELETE_WORKSPACE_AVATAR, params, {optimisticData, finallyData, failureData});
 }
 
-function updatePolicyRulesDocument(policyID: string, file: File, currentDocumentURL: string | undefined) {
+function updatePolicyRulesDocument(policyID: string, file: FileObject, currentDocumentURL: string | undefined) {
     const isPDF = file.type === 'application/pdf' || splitExtensionFromFileName(file.name ?? '').fileExtension.toLowerCase() === 'pdf';
     if (!isPDF) {
         Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {

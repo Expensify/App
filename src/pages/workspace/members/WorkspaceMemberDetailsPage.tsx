@@ -536,7 +536,6 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         }
         Navigation.navigate(
             createDynamicRoute(
-                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Expensify cards return above, but Card.bank also allows numbered Expensify card names, so its type cannot prove a company card feed
                 DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_DETAILS.getRoute(getCardFeedWithDomainID(card.bank, card.fundID) as CompanyCardFeedWithDomainID, card.cardID.toString()),
             ),
         );

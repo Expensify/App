@@ -552,8 +552,7 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
                     previewSourceURL={pendingRulesDocumentFile.uri ?? ''}
                     onLoadSuccess={() => {
                         if (policyID) {
-                            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the picked document is a browser File on web but a plain file object on native; updatePolicyRulesDocument is typed for File only
-                            updatePolicyRulesDocument(policyID, pendingRulesDocumentFile as File, policy?.rulesDocumentURL);
+                            updatePolicyRulesDocument(policyID, pendingRulesDocumentFile, policy?.rulesDocumentURL);
                         }
                         setPendingRulesDocumentFile(undefined);
                     }}
@@ -619,8 +618,7 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
                             if (!policyID) {
                                 return;
                             }
-                            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the cropped image is a browser File on web but an image manipulator result on native; updateWorkspaceAvatar is typed for File only
-                            updateWorkspaceAvatar(policyID, policy.avatarURL, file as File);
+                            updateWorkspaceAvatar(policyID, policy.avatarURL, file);
                         }}
                         onImageRemoved={() => {
                             if (!policyID || !policy.avatarURL) {
