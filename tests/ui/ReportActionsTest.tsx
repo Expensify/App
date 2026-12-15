@@ -53,7 +53,7 @@ jest.mock('@hooks/useReportTransactionsCollection', () => jest.fn());
 jest.mock('@components/MoneyRequestReportView/MoneyRequestReportActionsList', () => jest.fn(() => null));
 jest.mock('@pages/inbox/report/ReportActionsList', () => jest.fn(() => null));
 jest.mock('@pages/inbox/report/UserTypingEventListener', () => jest.fn(() => null));
-// It reads the route and navigates, so it is stubbed too and only the layout it is given is checked
+// Stubbed, since it reads the route and navigates; only the props it gets are checked
 jest.mock('@components/MoneyRequestReportView/OneTransactionThreadCommentRedirectHandler', () => jest.fn(() => null));
 jest.mock('@libs/telemetry/markOpenReportEnd', () => jest.fn());
 
@@ -278,8 +278,7 @@ describe('ReportActions', () => {
         setupUseOnyx({report: {...mockReport, type: CONST.REPORT.TYPE.EXPENSE}});
         rerender(<ReportActions />);
 
-        // Then the handler is told about the table of several expenses without being mounted again, so it still knows the
-        // report showed a linked comment inline and keeps the user on the report
+        // Then the handler gets the table without remounting, so it still knows the comment was shown inline
         expect(mockMoneyRequestList).toHaveBeenCalled();
         expect(mockOneTransactionThreadCommentRedirectHandler.mock.calls.at(-1)?.at(0)).toEqual({isReportShownAsTable: true, hasOneExpense: false});
         expect(mockOnCommentRedirectHandlerUnmount).not.toHaveBeenCalled();

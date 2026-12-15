@@ -44,7 +44,6 @@ const iouAction = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>>
 });
 const threadComment = createMock<ReportAction>({reportActionID: 'thread-comment', reportID: transactionThread.reportID, actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT});
 
-/** RHP stack opened from Spend: the screen below the comment thread, then the comment thread itself */
 function setRHPStack(reportIDBelow: string) {
     mockRootState = {
         routes: [
@@ -64,7 +63,6 @@ function setRHPStack(reportIDBelow: string) {
     };
 }
 
-/** RHP stack of nested threads opened from Spend: the expense, a thread on its comment, a thread on that thread's comment, then the focused thread */
 function setNestedRHPStack() {
     mockRootState = {
         routes: [

@@ -55,7 +55,6 @@ jest.mock('@hooks/useThemeStyles', () => {
 jest.mock('@components/MoneyRequestReportView/MoneyRequestReportActionsList', () => jest.fn(() => null));
 jest.mock('@pages/inbox/report/ReportActionsList', () => jest.fn(() => null));
 jest.mock('@pages/inbox/report/UserTypingEventListener', () => jest.fn(() => null));
-// It reads the route and navigates, so it is stubbed too and only the layout it is given is checked
 jest.mock('@components/MoneyRequestReportView/OneTransactionThreadCommentRedirectHandler', () => jest.fn(() => null));
 
 // Header / footer / receipt children are stubbed to keep the render lightweight; OfflineWithFeedback must
@@ -283,8 +282,7 @@ describe('MoneyRequestReportView', () => {
             />,
         );
 
-        // Then the handler is told about the table without being mounted again, so it still knows the report showed a
-        // linked comment inline and keeps the user on the report
+        // Then the handler gets the table without remounting, so it still knows the comment was shown inline
         expect(mockMoneyRequestReportActionsList).toHaveBeenCalled();
         expect(mockOneTransactionThreadCommentRedirectHandler.mock.calls.at(-1)?.at(0)).toEqual({isReportShownAsTable: true, hasOneExpense: false});
         expect(mockOnCommentRedirectHandlerUnmount).not.toHaveBeenCalled();
@@ -304,8 +302,7 @@ describe('MoneyRequestReportView', () => {
         // When the report is rendered
         renderMoneyRequestReportView(jest.fn());
 
-        // Then the handler is told the layout the view rendered and whether there is one expense, so it can tell a table
-        // chosen for one expense from a table of the expenses added on this screen
+        // Then the handler gets the rendered layout and whether there is one expense, to tell a chosen table from added expenses
         expect(mockOneTransactionThreadCommentRedirectHandler.mock.calls.at(-1)?.at(0)).toEqual({isReportShownAsTable, hasOneExpense});
     });
 });

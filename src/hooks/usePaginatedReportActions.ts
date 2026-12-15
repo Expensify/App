@@ -58,10 +58,7 @@ function usePaginatedReportActions(reportID: string | undefined, reportActionID?
     // latching undefined like a first-render snapshot, so the unread anchor can still resolve after the report loads.
     const firstDefinedLastReadTime = useInitial(report?.lastReadTime);
 
-    // A one-expense report also shows the comments of its transaction thread. A linked comment of that thread is not one of
-    // this report's actions, so it can't anchor this report's pages: they would come back empty for every caller (the action
-    // list, the receipt panel, the fetch handler). The thread's comments are read whole, so the comment still shows and is highlighted.
-    // Nothing is looked up when the linked comment is ignored anyway.
+    // A linked comment of the one-expense report's transaction thread isn't one of this report's actions, so it can't anchor its pages
     const {linkedAction: oneTransactionThreadLinkedAction, transactionThreadReportID} = useOneTransactionThreadLinkedAction(reportID, treatAsNoPaginationAnchor ? undefined : reportActionID);
     const isLinkedActionInOneTransactionThread = !!oneTransactionThreadLinkedAction;
 
@@ -93,9 +90,7 @@ function usePaginatedReportActions(reportID: string | undefined, reportActionID?
             : {data: [], hasNextPage: false, hasPreviousPage: false, resourceItem: undefined};
     let chain = getChain(id);
 
-    // The thread's comments are found through the expense's IOU action, so that action has to be on the pages shown, or the
-    // linked comment disappears. The newest pages usually have it. When it sits on older pages that aren't connected to
-    // them, the pages around it are shown instead.
+    // The thread's comments are found through the expense's IOU action, so keep that action on the pages shown
     if (isLinkedActionInOneTransactionThread) {
         const iouActionID = sortedAllReportActions?.find((reportAction) => reportAction.childReportID === transactionThreadReportID)?.reportActionID;
         if (iouActionID && !chain.data.some((reportAction) => reportAction.reportActionID === iouActionID)) {

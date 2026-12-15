@@ -234,7 +234,6 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
 
     return (
         <View style={styles.flex1}>
-            {/* Kept above the switch between the one expense and the table, so it knows a comment the report showed inline. */}
             <OneTransactionThreadCommentRedirectHandler
                 isReportShownAsTable={shouldDisplayMoneyRequestActionsList}
                 hasOneExpense={visibleTransactions.length === 1}

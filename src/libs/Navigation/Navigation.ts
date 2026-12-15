@@ -1216,11 +1216,9 @@ function dismissToModalStack(modalStackNames: Set<string>, options: {afterTransi
 }
 
 /**
- * Pops the topmost RHP back to one of the screens below the focused one, so that screen is revealed again instead of
- * being opened a second time on top of the stack.
+ * Pops the topmost RHP back to a route below the focused screen, instead of opening that screen again.
  *
- * @param routeKey - key of the RHP route to return to
- * @returns whether the route was found below the focused screen and the RHP was popped to it
+ * @returns whether the route was found and popped to
  */
 function popToRHPRoute(routeKey: string): boolean {
     const rhpState = navigationRef.getRootState()?.routes.findLast((route) => route.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR)?.state;

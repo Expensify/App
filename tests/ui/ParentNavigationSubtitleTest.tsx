@@ -552,7 +552,6 @@ describe('ParentNavigationSubtitle', () => {
         const expenseReportID = 'search-expense-report';
         const threadReportID = 'search-comment-thread';
 
-        /** Search tab underneath, and the RHP stack [screen showing the expense report, comment thread] */
         function setSearchRHPStack(previousRouteName: string, previousReportID: string) {
             mockUseRoute.mockReturnValue(createMock<AnyRoute>({name: SCREENS.RIGHT_MODAL.SEARCH_REPORT, params: {reportID: threadReportID}}));
             mockUseRootNavigationState.mockImplementation((selector?: (state: unknown) => unknown) => {

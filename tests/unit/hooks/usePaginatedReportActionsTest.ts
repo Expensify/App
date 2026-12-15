@@ -151,8 +151,7 @@ describe('usePaginatedReportActions', () => {
             });
 
             it("shows the pages around the expense's IOU action when the newest pages don't reach it", async () => {
-                // Given the report's newest page and an older page holding the expense's IOU action, with a comment between
-                // them that no page holds yet, as when the IOU action was loaded through an earlier link and the device is offline
+                // Given the newest page and an older, unconnected page holding the expense's IOU action
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${EXPENSE_REPORT_ID}`, [
                     [CONST.PAGINATION_START_ID, NEWEST_REPORT_COMMENT.reportActionID, NEWER_REPORT_COMMENT.reportActionID],
                     [IOU_ACTION.reportActionID, CREATED_REPORT_ACTION.reportActionID, CONST.PAGINATION_END_ID],
@@ -203,7 +202,7 @@ describe('usePaginatedReportActions', () => {
             const {result} = renderHook(() => usePaginatedReportActions(EXPENSE_REPORT_ID, 'missing-action'));
             await waitForBatchedUpdates();
 
-            // Then nothing changes from today: the page stays empty until the action is fetched or the link is cleared
+            // Then the page stays empty until the action is fetched or the link is cleared
             expect(result.current.reportActions).toEqual([]);
         });
     });

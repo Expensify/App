@@ -55,7 +55,6 @@ function MoneyRequestReportActions({report}: MoneyRequestReportActionsProps) {
     const isReportShownAsTable = shouldDisplayReportTableView(report, reportTransactions, shouldUseSingleExpenseTableView, reportActions);
     return (
         <>
-            {/* Kept above the switch between the one expense and the table, so it knows a comment the report showed inline. */}
             <OneTransactionThreadCommentRedirectHandler
                 isReportShownAsTable={isReportShownAsTable}
                 hasOneExpense={reportTransactions.length === 1}

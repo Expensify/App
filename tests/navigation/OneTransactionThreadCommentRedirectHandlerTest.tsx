@@ -48,7 +48,6 @@ jest.mock('@hooks/useSingleExpenseReportView', () => ({
     default: () => ({isLoading: mockIsViewPreferenceLoading}),
 }));
 
-// Whether the linked comment is stored under the expense's transaction thread rather than the report itself
 let mockIsThreadComment = true;
 const mockThreadLookups: Array<string | undefined> = [];
 
@@ -92,8 +91,7 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
     });
 
     it('opens a thread comment linked on a one-expense report from Spend > Expenses in its thread when the report is a table', () => {
-        // Given a Spend > Expenses route of the one-expense report that links a comment of its transaction thread, with the
-        // expense as the anchor of the previous/next arrows
+        // Given a Spend > Expenses route linking a thread comment, with the expense anchoring the previous/next arrows
         mockRouteParams = {...mockRouteParams, anchorTransactionID: ANCHOR_TRANSACTION_ID};
 
         // When the report is shown as a table, which lists only the report's own comments
@@ -183,8 +181,7 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
             />,
         );
 
-        // Then the user stays on the report they added to, and the link is dropped so the report's pages aren't anchored
-        // on a comment they can't hold
+        // Then the user stays on the report and the link is dropped, since a thread comment can't anchor the report's pages
         expect(mockNavigate).not.toHaveBeenCalled();
         expect(mockSetParams).toHaveBeenCalledTimes(1);
         expect(mockSetParams).toHaveBeenCalledWith({reportActionID: undefined}, ROUTE_KEY, NAVIGATOR_KEY);
@@ -229,8 +226,7 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
     });
 
     it('keeps a report in the central pane and reads nothing', () => {
-        // Given a report route in the central pane that links a comment of the transaction thread, which pressing a parent
-        // comment never creates there
+        // Given a central pane report route linking a thread comment, which only the RHP creates
         mockRouteName = SCREENS.REPORT;
 
         // When the report is shown as a table

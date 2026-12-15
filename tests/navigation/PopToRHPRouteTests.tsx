@@ -22,10 +22,7 @@ jest.mock('@pages/inbox/sidebar/NavigationTabBarAvatar');
 const mockedGetIsNarrowLayout = jest.mocked(getIsNarrowLayout);
 const mockedUseResponsiveLayout = jest.mocked(useResponsiveLayout);
 
-/**
- * Renders an RHP holding four screens, as when an expense has three nested threads opened on top of it. The test container only
- * registers the Settings RHP screen, and popToRHPRoute finds screens by key, so every screen uses it.
- */
+/** Every screen uses Settings, the only RHP screen the test container registers */
 function renderNestedThreadsRHP() {
     render(
         <TestNavigationContainer

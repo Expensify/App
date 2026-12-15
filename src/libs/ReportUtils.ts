@@ -13040,16 +13040,14 @@ function navigateToLinkedReportAction(
         const rhpIndex = rhpState?.index ?? (rhpState?.routes.length ? rhpState.routes.length - 1 : -1);
         const routesBelow = rhpIndex > 0 ? (rhpState?.routes.slice(0, rhpIndex) ?? []) : [];
 
-        // Only needed when a one-expense report is below, and it reads report actions, so it is looked up once and only then
+        // Looked up only when a one-expense report is below, since it reads report actions
         let displayedAncestorReportID: string | undefined;
         const getDisplayedAncestorReportID = () => {
             displayedAncestorReportID ??= getDisplayedReportID(ancestor.report.reportID, isOffline);
             return displayedAncestorReportID;
         };
 
-        // In nested threads (an expense, a thread on one of its comments, a thread on a comment of that thread, and so
-        // on) the screen showing the ancestor can be anywhere below this one, not only right under it. The closest one
-        // is reused, so going back from it still returns to where the stack was opened.
+        // In nested threads the ancestor's screen can be further down the stack, so the closest one is reused
         const ancestorRoute = routesBelow.findLast((route) => {
             const reportIDBelow = (route.params as {reportID?: string} | undefined)?.reportID;
             if (!reportIDBelow) {
@@ -13059,15 +13057,13 @@ function navigateToLinkedReportAction(
                 return true;
             }
 
-            // A one-expense report shows the comments of its transaction thread inline, so a screen below can show the
-            // ancestor's comment while its reportID is the expense report's, not the thread's.
+            // A one-expense report shows its transaction thread's comments inline
             return isOneTransactionReport(getReport(reportIDBelow, deprecatedAllReports)) && reportIDBelow === getDisplayedAncestorReportID();
         });
         if (ancestorRoute?.key) {
             Navigation.setParams({reportActionID: ancestor.reportAction.reportActionID}, ancestorRoute.key, rhpState?.key);
 
-            // A screen right below is revealed with a plain back, which keeps goBack's navigation checks and transition
-            // handling. Only nested threads have to pop several screens at once.
+            // goBack keeps its transition handling, so it's used when the screen is right below
             if (ancestorRoute.key === routesBelow.at(-1)?.key) {
                 Navigation.goBack();
                 return;

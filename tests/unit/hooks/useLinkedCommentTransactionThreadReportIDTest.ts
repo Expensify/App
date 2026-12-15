@@ -59,8 +59,7 @@ describe('useLinkedCommentTransactionThreadReportID', () => {
     });
 
     it('finds the expense thread that holds the linked comment in a report with several expenses', async () => {
-        // Given a report with two expenses and a comment linked on its route that is stored under the first expense's thread,
-        // as when a link made while the report had one expense is reopened after another expense joined it
+        // Given a two-expense report whose linked comment is in the first expense's thread, as after another expense joined it
 
         // When the thread of the comment is looked up
         const {result} = renderHook(() => useLinkedCommentTransactionThreadReportID(EXPENSE_REPORT_ID, FIRST_THREAD_COMMENT.reportActionID));
