@@ -170,4 +170,31 @@ describe('Coming-soon integrations in unified Connections', () => {
         expect(mockStartIntegrationFlow).toHaveBeenCalledWith({name: CONST.POLICY.CONNECTIONS.NAME.ODOO});
         expect(joinIntegrationWaitlist).not.toHaveBeenCalled();
     });
+
+    it('offers Connect for Sage Accounting instead of its waitlist card with the Sage Accounting beta', async () => {
+        // Given a workspace with the Sage Accounting beta, which gets the connector instead of the coming-soon card
+        mockEnabledBetas = [CONST.BETAS.SAGE_ACCOUNTING];
+        const policy = createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE, 'Test workspace');
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+
+        // When the accounting listings are built
+        const {result} = renderHook(() => useAccountingConnectionListings(policy), {wrapper: TestWrapper});
+        await waitForBatchedUpdatesWithAct();
+        const listing = result.current.find((item) => item.key === CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING);
+
+        // When the Sage Accounting card renders and the user presses Connect
+        render(
+            <ConnectionsGrid
+                policyID={policy.id}
+                listings={listing ? [listing] : []}
+            />,
+            {wrapper: TestWrapper},
+        );
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByLabelText('Sage Accounting'), {nativeEvent: {}});
+
+        // Then the Sage Accounting connect flow starts, because a listing that can connect never renders as a waitlist card
+        expect(screen.queryByText('Coming soon')).toBeNull();
+        expect(mockStartIntegrationFlow).toHaveBeenCalledWith({name: CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING});
+    });
 });

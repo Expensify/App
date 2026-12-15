@@ -58,6 +58,7 @@ import type {AccountingConfigurationRow, AccountingEntityRow} from './types';
 import {useAccountingActions, useAccountingState} from './AccountingContext';
 import {getCertiniaSelectedCompanyID, isCertiniaFFAConnection} from './certinia/utils';
 import {getNetSuiteOAuthMigrationSeverity, hasNetSuiteOAuthConnection, shouldShowNetSuiteOAuthMigrationOption} from './netsuite/utils';
+import getEligibleSageAccountingBusinesses from './sageAccounting/getEligibleSageAccountingBusinesses';
 import {
     getAccountingIntegrationData,
     getAccountingIntegrationDisplayName,
@@ -110,6 +111,7 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
         'BusinessCentralSquare',
         'ZohoBooksSquare',
         'OdooSquare',
+        'SageAccountingSquare',
         'CountSquare',
     ]);
     const [cardFeeds] = useCardFeeds(policyID);
@@ -178,6 +180,7 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
         hasAuthError &&
         (connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.CERTINIA ||
             connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.ODOO ||
+            connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING ||
             connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.COUNT ||
             isNetSuiteOAuthConnection);
     let credentialsMenuTextKey: Parameters<typeof translate>[0] = 'workspace.accounting.enterCredentials';
@@ -279,6 +282,10 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
         const zohoBooksOrganizationList = policy?.connections?.zohoBooks?.data?.organizations;
         const currentZohoBooksOrganization = zohoBooksOrganizationList?.find((organization) => organization.id === policy?.connections?.zohoBooks?.config?.subsidiaryID);
         const digitsCompanyName = policy?.connections?.digits?.data?.company?.name;
+        const sageAccountingConfig = policy?.connections?.sageAccounting?.config;
+        const sageAccountingBusinesses = getEligibleSageAccountingBusinesses(policy);
+        // A single business has nothing to pick, so its row is read-only
+        const canChangeSageAccountingBusiness = canWriteAccounting && sageAccountingBusinesses.length > 1;
         const certiniaConfig = policy?.connections?.financialforce?.config;
         const certiniaCompanies = policy?.connections?.financialforce?.data?.companies ?? [];
         const certiniaCompanyID = getCertiniaSelectedCompanyID(certiniaConfig);
@@ -451,6 +458,20 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
                           description: translate('workspace.digits.entity'),
                           title: digitsCompanyName,
                       };
+            case CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING:
+                return !sageAccountingBusinesses.length
+                    ? undefined
+                    : {
+                          description: translate('workspace.sageAccounting.business'),
+                          sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_ENTITY_ROW.SAGE_ACCOUNTING,
+                          title: sageAccountingBusinesses.find((business) => business.id === sageAccountingConfig?.businessID)?.name ?? '',
+                          pendingAction: sageAccountingConfig?.pendingFields?.businessID,
+                          brickRoadIndicator: sageAccountingConfig?.errorFields?.businessID ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined,
+                          onPress:
+                              policyID && canChangeSageAccountingBusiness
+                                  ? () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_SAGE_ACCOUNTING_BUSINESS_SELECTOR.getRoute(policyID))
+                                  : undefined,
+                      };
 
             default:
                 return undefined;
@@ -485,8 +506,10 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
         // The Odoo and COUNT Advanced pages and the COUNT Export page are added in later releases, so their rows stay hidden until then.
         const shouldShowAdvancedOptions = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.ODOO && connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.COUNT;
         const shouldShowExportOptions = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.COUNT;
+        // Sage Accounting's Import, Export and Advanced pages are all added in later releases, so it shows none of these rows yet.
+        const hasConfigurationPages = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING;
         const configurationRows: AccountingConfigurationRow[] =
-            canWriteAccounting && hasAccountingConnection && isConnectionVerified
+            canWriteAccounting && hasAccountingConnection && isConnectionVerified && hasConfigurationPages
                 ? [
                       {
                           icon: icons.Pencil,

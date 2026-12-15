@@ -139,6 +139,8 @@ function getConnectionCompanyID(policy: Policy | undefined, connectionName: Conn
             const workspaceID = connections[CONST.POLICY.CONNECTIONS.NAME.COUNT]?.data?.workspace?.id;
             return workspaceID || undefined;
         }
+        case CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING:
+            return connections[CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING]?.config?.businessID || undefined;
         default:
             return undefined;
     }

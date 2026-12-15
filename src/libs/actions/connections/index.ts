@@ -172,6 +172,9 @@ function getSyncConnectionParameters(connectionName: PolicyConnectionName) {
         case CONST.POLICY.CONNECTIONS.NAME.ODOO: {
             return {readCommand: READ_COMMANDS.SYNC_POLICY_TO_ODOO, stageInProgress: CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.ODOO_SYNC_CONNECTION};
         }
+        case CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING: {
+            return {readCommand: READ_COMMANDS.SYNC_POLICY_TO_SAGE_ACCOUNTING, stageInProgress: CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.SAGE_ACCOUNTING_SYNC_CONNECTION};
+        }
         case CONST.POLICY.CONNECTIONS.NAME.COUNT: {
             return {readCommand: READ_COMMANDS.SYNC_POLICY_TO_COUNT, stageInProgress: CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.COUNT_SYNC_CONNECTION};
         }
@@ -410,6 +413,9 @@ function copyExistingPolicyConnection(connectedPolicyID: string, targetPolicyID:
             break;
         case CONST.POLICY.CONNECTIONS.NAME.COUNT:
             stageInProgress = CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.COUNT_SYNC_CONNECTION;
+            break;
+        case CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING:
+            stageInProgress = CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.SAGE_ACCOUNTING_SYNC_CONNECTION;
             break;
         default:
             stageInProgress = null;

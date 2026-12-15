@@ -160,16 +160,43 @@ describe('useAccountingConnectionListings', () => {
         expect(findListing(CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING)?.onConnect).toBeUndefined();
     });
 
-    it('should offer the Sage Accounting waitlist to users in the beta too', () => {
-        // Given a user in the Sage Accounting beta, which has no connector to offer until a later release
+    it('should offer the Sage Accounting connector instead of its waitlist, right after Sage Intacct, to a user in the beta', () => {
+        // Given a user in the Sage Accounting beta
         mockEnabledBetas = [CONST.BETAS.SAGE_ACCOUNTING];
 
         // When the accounting listings are built
+        const {result} = renderHook(() => useAccountingConnectionListings(policy));
+        const keys = result.current.map((listing) => listing.key);
+        const sageAccountingListings = result.current.filter((listing) => listing.key === CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING);
+
+        // Then there is a single Sage Accounting card in the waitlist card's place, and it can connect
+        expect(sageAccountingListings).toHaveLength(1);
+        expect(sageAccountingListings.at(0)?.onConnect).toBeDefined();
+        expect(keys.indexOf(CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING)).toBe(keys.indexOf(CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT) + 1);
+    });
+
+    it('should start the Sage Accounting connect flow from its card for a user in the beta', () => {
+        // Given a user in the Sage Accounting beta with nothing connected
+        mockEnabledBetas = [CONST.BETAS.SAGE_ACCOUNTING];
         const sageAccounting = findListing(CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING);
 
-        // Then they see the same waitlist card as everyone else
-        expect(sageAccounting).toBeDefined();
-        expect(sageAccounting?.onConnect).toBeUndefined();
+        // When they connect Sage Accounting
+        sageAccounting?.onConnect?.();
+
+        // Then its flow starts directly, since it has no Connect page
+        expect(mockStartIntegrationFlow).toHaveBeenCalledWith({name: CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING, isIntuitEnterpriseSuite: undefined});
+    });
+
+    it('should keep the Odoo waitlist right after the Sage Accounting connector for a user in only the Sage Accounting beta', () => {
+        // Given a user in the Sage Accounting beta but not the Odoo beta
+        mockEnabledBetas = [CONST.BETAS.SAGE_ACCOUNTING];
+
+        // When the accounting listings are built
+        const {result} = renderHook(() => useAccountingConnectionListings(policy));
+        const keys = result.current.map((listing) => listing.key);
+
+        // Then the order of the Sage and Odoo cards matches the one without the beta
+        expect(keys.indexOf(CONST.POLICY.CONNECTIONS.NAME.ODOO)).toBe(keys.indexOf(CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING) + 1);
     });
 
     it('should offer only the Odoo waitlist, right after Sage Accounting, to a workspace without the Odoo beta', () => {

@@ -37,6 +37,7 @@ export type {default as ConnectPolicyToDualEntryParams} from './ConnectPolicyToD
 export type {default as ConnectPolicyToCampfireParams} from './ConnectPolicyToCampfireParams';
 export type {default as ConnectPolicyToDigitsParams} from './ConnectPolicyToDigitsParams';
 export type {default as ConnectPolicyToZohoBooksParams} from './ConnectPolicyToZohoBooksParams';
+export type {default as ConnectPolicyToSageAccountingParams} from './ConnectPolicyToSageAccountingParams';
 export type {default as ConnectPolicyToBusinessCentralParams} from './ConnectPolicyToBusinessCentralParams';
 export type {default as ConnectPolicyToOdooParams} from './ConnectPolicyToOdooParams';
 export type {default as ConnectPolicyToCountParams} from './ConnectPolicyToCountParams';
@@ -160,6 +161,8 @@ export type {default as UpdateZohoBooksTravelBillingPayableAccountParams} from '
 export type {default as SyncPolicyToBusinessCentralParams} from './SyncPolicyToBusinessCentralParams';
 export type {default as SyncPolicyToOdooParams} from './SyncPolicyToOdooParams';
 export type {default as UpdateOdooSubsidiaryParams} from './UpdateOdooSubsidiaryParams';
+export type {default as SyncPolicyToSageAccountingParams} from './SyncPolicyToSageAccountingParams';
+export type {default as UpdateSageAccountingBusinessParams} from './UpdateSageAccountingBusinessParams';
 export type {default as UpdateOdooEnableNewCategoriesParams} from './UpdateOdooEnableNewCategoriesParams';
 export type {default as UpdateOdooFieldMappingParams} from './UpdateOdooFieldMappingParams';
 export type {default as UpdateOdooSyncTaxRatesParams} from './UpdateOdooSyncTaxRatesParams';

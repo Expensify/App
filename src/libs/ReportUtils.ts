@@ -15567,6 +15567,7 @@ const INTEGRATION_ICON_NAMES = [
     'ZohoBooksSquare',
     'BusinessCentralSquare',
     'OdooSquare',
+    'SageAccountingSquare',
     'CountSquare',
     'GustoSquare',
     'IntuitSquare',
@@ -15618,6 +15619,9 @@ function getIntegrationIcon(
     }
     if (connectionName === CONST.POLICY.CONNECTIONS.NAME.ODOO) {
         return expensifyIcons?.OdooSquare;
+    }
+    if (connectionName === CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING) {
+        return expensifyIcons?.SageAccountingSquare;
     }
     if (connectionName === CONST.POLICY.CONNECTIONS.NAME.COUNT) {
         return expensifyIcons?.CountSquare;
