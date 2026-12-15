@@ -9,14 +9,14 @@ import MoreMenuPopover from '@components/Navigation/MoreMenu/MoreMenuPopover';
 import {useSearchSelectionActions} from '@components/Search/SearchContext';
 
 import useOnyx from '@hooks/useOnyx';
-import useOnyxState from '@hooks/useOnyxState';
+import useReadIsMyReportsListed from '@hooks/useReadIsMyReportsListed';
 
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
+import Log from '@libs/Log';
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import {getFlatNavSectionIDForSearchKey} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import {findSearchTabRoute, getSearchTabSearchKey} from '@libs/Navigation/FlatNav/searchTabRouteUtils';
 import openSearchFromTabBar from '@libs/Navigation/FlatNavTabBar/openSearchFromTabBar';
-import {isSubmitterAndApprover as isSubmitterAndApproverPolicies} from '@libs/PolicyUtils';
 import {getSpendTabSearch, navigateToSpendTab, showSpendTabSearchOnMountedSearchPage} from '@libs/SearchNavigationUtils';
 import type {SpendTabSearch} from '@libs/SearchNavigationUtils';
 import {buildMyReportsSearchQuery} from '@libs/SearchSuggestionUtils';
@@ -53,12 +53,10 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
     const [lastMyReportsSearchQuery] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: lastMyReportsSearchQuerySelector});
     const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
     const [reportsLastSearchKey] = useOnyx(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {selector: reportsLastSearchKeySelector});
-    const isSubmitterAndApprover = useOnyxState((onyxState) => isSubmitterAndApproverPolicies(onyxState[ONYXKEYS.COLLECTION.POLICY], onyxState[ONYXKEYS.SESSION]?.email));
-    // All reports is listed for every user and My reports for the users who submit and approve, which the policies tell
-    // without building the sections. Only the other searches of the Reports section need them to tell whether they can still be opened.
-    // A remembered My reports the user can no longer see opens all reports.
+    // All reports is listed for every user, and whether My reports is listed is read at the press. Only the other
+    // searches of the Reports section need the sections built to tell whether they can still be opened.
     const isMyReportsKeyRemembered = reportsLastSearchKey === CONST.SEARCH.SEARCH_KEYS.MY_REPORTS;
-    const isMyReportsRemembered = isMyReportsKeyRemembered && !!isSubmitterAndApprover;
+    const readIsMyReportsListed = useReadIsMyReportsListed();
     const rememberedReportsSearchKey = reportsLastSearchKey !== CONST.SEARCH.SEARCH_KEYS.REPORTS && !isMyReportsKeyRemembered ? reportsLastSearchKey : undefined;
     const {clearSelectedTransactions} = useSearchSelectionActions();
     // The menu is mounted only while it is open or closing, so its data is not read the rest of the time.
@@ -163,22 +161,31 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
     // tap on More closes it as well.
     const otherTabNavigations = state.routes.filter((tabRoute) => !FLAT_NAV_PRESS_HANDLED_ROUTE_NAMES.has(tabRoute.name)).map((tabRoute) => descriptors[tabRoute.key]?.navigation);
 
+    const getIsReportsSectionOnScreen = () =>
+        !!searchNavigation?.isFocused() && getFlatNavSectionIDForSearchKey(getSearchTabSearchKey(getCurrentSearchTabRoute())) === FLAT_NAV.SECTION.REPORTS;
+
     // A press while Search shows a search of the Reports section opens all reports rather than the remembered search,
     // as the Reports row of the wide layout does.
     const openReportsSearch = (search: SpendTabSearch, lastSearchQuery: string | undefined) => {
         closeMoreMenu();
-        const isReportsSectionOnScreen = !!searchNavigation?.isFocused() && getFlatNavSectionIDForSearchKey(getSearchTabSearchKey(getCurrentSearchTabRoute())) === FLAT_NAV.SECTION.REPORTS;
-        if (isReportsSectionOnScreen) {
+        if (getIsReportsSectionOnScreen()) {
             openSpendTab(getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.REPORTS), lastReportsSearchQuery);
             return;
         }
         openSpendTab(search, lastSearchQuery);
     };
 
-    const openListedReportsSearch = () =>
-        isMyReportsRemembered && accountID
-            ? openReportsSearch({searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, searchQuery: buildMyReportsSearchQuery(accountID)}, lastMyReportsSearchQuery)
-            : openReportsSearch(getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.REPORTS), lastReportsSearchQuery);
+    const openAllReportsSearch = () => openReportsSearch(getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.REPORTS), lastReportsSearchQuery);
+
+    // A remembered My reports the user can no longer see opens all reports
+    const openListedReportsSearch = async () => {
+        // With the Reports section on screen the press opens all reports whatever the role, so the role isn't read
+        if (!isMyReportsKeyRemembered || !accountID || getIsReportsSectionOnScreen() || !(await readIsMyReportsListed())) {
+            openAllReportsSearch();
+            return;
+        }
+        openReportsSearch({searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, searchQuery: buildMyReportsSearchQuery(accountID)}, lastMyReportsSearchQuery);
+    };
 
     useEffect(() => {
         const removeListeners = [
@@ -187,7 +194,14 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
                 openSpendTab(getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.EXPENSES), lastExpensesSearchQuery);
             }),
             // A remembered Reports search is resolved and opened by the listener that mounts for it below.
-            rememberedReportsSearchKey ? undefined : reportsNavigation?.addListener('tabPress', openListedReportsSearch),
+            rememberedReportsSearchKey
+                ? undefined
+                : reportsNavigation?.addListener('tabPress', () => {
+                      openListedReportsSearch().catch((error: unknown) => {
+                          Log.warn('[FlatNavTabPressListeners] Failed to read whether My reports is listed', {error});
+                          openAllReportsSearch();
+                      });
+                  }),
             moreNavigation?.addListener('tabPress', () => interceptAnonymousUser(() => (moreMenuState === 'open' ? closeMoreMenu() : openMoreMenu()), session)),
             ...otherTabNavigations.map((tabNavigation) => tabNavigation?.addListener('tabPress', closeMoreMenu)),
         ];
@@ -203,6 +217,7 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
         otherTabNavigations,
         openSpendTab,
         openListedReportsSearch,
+        openAllReportsSearch,
         closeMoreMenu,
         openMoreMenu,
         moreMenuState,
