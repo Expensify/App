@@ -26,4 +26,5 @@ jobs:
         uses: $/.github/actions/composite/setupNode
 
       - name: Compress SVG check
-        uses: $/.github/actions/javascript/checkSVGCompression
+        # This action loads svgo from the checkout's node_modules at run time, so it has to run from the workspace.
+        uses: ./.github/actions/javascript/checkSVGCompression
