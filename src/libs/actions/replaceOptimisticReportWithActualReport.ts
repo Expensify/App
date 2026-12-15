@@ -198,7 +198,10 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
             const activeRoute = Navigation.getActiveRoute();
             const currentRouteInfo = navigationRef.getCurrentRoute();
             const currentRouteParams = currentRouteInfo?.params;
-            const backTo = !!currentRouteParams && 'backTo' in currentRouteParams && typeof currentRouteParams.backTo === 'string' ? currentRouteParams.backTo : undefined;
+            const backTo =
+                !!currentRouteParams && typeof currentRouteParams === 'object' && 'backTo' in currentRouteParams && typeof currentRouteParams.backTo === 'string'
+                    ? currentRouteParams.backTo
+                    : undefined;
             const screenName = currentRouteInfo?.name;
 
             // Besides the central-pane report route (/r/:reportID), the optimistic report can also be focused
