@@ -18,11 +18,11 @@ jobs:
     runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     steps:
       - name: Checkout
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        uses: useblacksmith/checkout@v1.7.0
 
       - name: Check contributor authorization
         id: gate
-        uses: ./.github/actions/javascript/isAuthorizedContributor
+        uses: $/.github/actions/javascript/isAuthorizedContributor
         with:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           ACTOR: ${{ github.event.pull_request.user.login }}
@@ -32,7 +32,7 @@ jobs:
 
       - name: Close PR and leave comment
         if: steps.gate.outputs.IS_AUTHORIZED == 'false'
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        uses: actions/github-script@v8.0.0
         with:
           script: |
             const prNumber = ${{ github.event.pull_request.number }};

@@ -48,7 +48,7 @@ jobs:
     steps:
       - name: Checkout
         id: checkout
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        uses: useblacksmith/checkout@v1.7.0
         with:
           ref: ${{ inputs.ref }}
 
@@ -63,7 +63,7 @@ jobs:
         run: ./.github/scripts/inject-ci-data.sh PULL_REQUEST_NUMBER="$PULL_REQUEST_NUMBER"
 
       - name: Setup Node
-        uses: ./.github/actions/composite/setupNode
+        uses: $/.github/actions/composite/setupNode
         with:
           WORKSPACES: ${{ inputs.build-preview-worker && '["web/cloudflare-worker"]' || '[]' }}
 
@@ -103,7 +103,7 @@ jobs:
 
       - name: Upload the branch Worker bundle
         if: ${{ inputs.build-preview-worker }}
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: adhoc-worker-artifact
           path: ./adhoc-worker
@@ -111,7 +111,7 @@ jobs:
 
       - name: Upload web sourcemaps artifact
         # v6
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: web-sourcemaps-artifact
           path: ./dist/merged-source-map.js.map
@@ -123,14 +123,14 @@ jobs:
 
       - name: Upload .tar.gz web build artifact
         # v6
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: web-build-tar-gz-artifact
           path: ./webBuild.tar.gz
 
       - name: Upload .zip web build artifact
         # v6
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: web-build-zip-artifact
           path: ./webBuild.zip

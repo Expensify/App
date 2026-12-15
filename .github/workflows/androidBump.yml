@@ -10,14 +10,14 @@ jobs:
   android_bump:
     runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
-      - uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+      - uses: useblacksmith/checkout@v1.7.0
 
       - name: Setup Node
-        uses: ./.github/actions/composite/setupNode
+        uses: $/.github/actions/composite/setupNode
 
       - name: Setup Ruby
         # v1.310.0
-        uses: ruby/setup-ruby@afeafc3d1ab54a631816aba4c914a0081c12ff2f
+        uses: ruby/setup-ruby@v1.310.0
         with:
           bundler-cache: true
 
@@ -35,7 +35,7 @@ jobs:
 
       - name: Get status from Google Play and generate next rollout percentage
         id: checkAndroidStatus
-        uses: ./.github/actions/javascript/checkAndroidStatus
+        uses: $/.github/actions/javascript/checkAndroidStatus
         with:
           GOOGLE_KEY_FILE: android/app/android-fastlane-json-key.json
           PACKAGE_NAME: org.me.mobiexpensifyg
@@ -52,7 +52,7 @@ jobs:
 
       - name: Warn deployers if Android rollout percentage could not be updated
         if: ${{ failure() }}
-        uses: slackapi/slack-github-action@45a88b9581bfab2566dc881e2cd66d334e621e2c # v3.0.3
+        uses: slackapi/slack-github-action@v3.0.3
         with:
           webhook: ${{ secrets.SLACK_WEBHOOK }}
           webhook-type: incoming-webhook

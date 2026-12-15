@@ -40,7 +40,7 @@ jobs:
       cancel-in-progress: true
     steps:
       - name: Checkout Code
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        uses: useblacksmith/checkout@v1.7.0
         with:
           ref: ${{ inputs.app_ref }}
           submodules: ${{ matrix.is_hybrid }}
@@ -65,7 +65,7 @@ jobs:
           fi
 
       - name: Setup Node
-        uses: ./.github/actions/composite/setupNode
+        uses: $/.github/actions/composite/setupNode
         with:
           IS_HYBRID_BUILD: ${{ matrix.is_hybrid }}
 
@@ -81,17 +81,17 @@ jobs:
 
       - name: Get Java version
         id: get-java-version
-        uses: ./.github/actions/composite/getJavaVersion
+        uses: $/.github/actions/composite/getJavaVersion
 
       - name: Setup Java
-        uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654
+        uses: actions/setup-java@v5.2.0
         with:
           distribution: oracle
           java-version: ${{ steps.get-java-version.outputs.version }}
 
       # v6.1.0
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@50e97c2cd7a37755bbfafc9c5b7cafaece252f6e
+        uses: gradle/actions/setup-gradle@v6.1.0
 
       - name: Block compromised Java certificates
         uses: Expensify/GitHub-Actions/block-compromised-java-certificates@b70c378d6cfae84f6844379eef3568cb33ea9680
@@ -138,7 +138,7 @@ jobs:
 
       - name: Announce failed workflow in Slack
         if: ${{ failure() }}
-        uses: ./.github/actions/composite/announceFailedWorkflowInSlack
+        uses: $/.github/actions/composite/announceFailedWorkflowInSlack
         with:
           SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
           CHANNEL: '#expensify-open-source'

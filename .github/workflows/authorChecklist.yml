@@ -19,11 +19,11 @@ jobs:
       && github.event.pull_request.user.login != 'MelvinBot'
     steps:
       - name: Checkout
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        uses: useblacksmith/checkout@v1.7.0
 
       - name: Check contributor authorization
         id: gate
-        uses: ./.github/actions/javascript/isAuthorizedContributor
+        uses: $/.github/actions/javascript/isAuthorizedContributor
         with:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           ACTOR: ${{ github.event.pull_request.user.login }}
@@ -36,6 +36,6 @@ jobs:
         if: |
           steps.gate.outputs.IS_AUTHORIZED == 'true'
           && steps.gate.outputs.IS_INTERNAL != 'true'
-        uses: ./.github/actions/javascript/authorChecklist
+        uses: $/.github/actions/javascript/authorChecklist
         with:
           GITHUB_TOKEN: ${{ github.token }}

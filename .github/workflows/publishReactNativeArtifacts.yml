@@ -61,7 +61,7 @@ jobs:
     steps:
       - name: Checkout
         # v1.7.0
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056
+        uses: useblacksmith/checkout@v1.7.0
         with:
           submodules: true
           ref: ${{ github.event.before || 'main' }}

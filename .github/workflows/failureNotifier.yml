@@ -16,9 +16,9 @@ jobs:
     if: ${{ github.event.workflow_run.conclusion == 'failure' }}
     steps:
       - name: Checkout
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        uses: useblacksmith/checkout@v1.7.0
 
       - name: Process Failed Jobs
-        uses: ./.github/actions/javascript/failureNotifier
+        uses: $/.github/actions/javascript/failureNotifier
         with:
           GITHUB_TOKEN: ${{ github.token }}
