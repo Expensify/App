@@ -16,7 +16,6 @@ type CodeRendererProps = CustomRendererProps<TText | TPhrasing> & {
 
 function CodeRenderer({TDefaultRenderer, key, style, ...defaultRendererProps}: CodeRendererProps) {
     const StyleUtils = useStyleUtils();
-
     // We split wrapper and inner styles
     // "boxModelStyle" corresponds to border, margin, padding and backgroundColor
     const {boxModelStyle, otherStyle: textStyle} = splitBoxModelStyle(style ?? {});
@@ -30,28 +29,20 @@ function CodeRenderer({TDefaultRenderer, key, style, ...defaultRendererProps}: C
 
     const fontSize = StyleUtils.getCodeFontSize(isInsideH1, isInsideTaskTitle);
 
+    // Standard Markdown converters write a code block as <pre><code>. The <pre> already draws the block, so the <code>
+    // inside it keeps only its text style instead of adding an inline code box around every wrapped line.
+    const isInsideCodeBlock = HTMLEngineUtils.isChildOfPre(defaultRendererProps.tnode);
+
     const textStyleOverride = {
         fontSize,
         fontFamily: font,
     };
 
-    // Standard Markdown converters write a code block as <pre><code>. The <pre> already draws the block, so the <code>
-    // inside it keeps only its text style instead of adding an inline code box around every wrapped line.
-    if (HTMLEngineUtils.isChildOfPre(defaultRendererProps.tnode)) {
-        return (
-            <TDefaultRenderer
-                {...defaultRendererProps}
-                style={{...textStyle, ...textStyleOverride}}
-                key={key}
-            />
-        );
-    }
-
     return (
         <InlineCodeBlock
             defaultRendererProps={{...defaultRendererProps, style: {}}}
             TDefaultRenderer={TDefaultRenderer}
-            boxModelStyle={boxModelStyle}
+            boxModelStyle={isInsideCodeBlock ? undefined : boxModelStyle}
             textStyle={{...textStyle, ...textStyleOverride}}
             key={key}
         />

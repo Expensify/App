@@ -9,7 +9,7 @@ import type {TextStyle} from 'react-native';
 
 import React from 'react';
 
-// The HTML engine expands the `code` tag style's shorthand properties into these longhands before a renderer gets them
+// The HTML engine splits the `code` tag style's border and radius into one property per side before a renderer gets them
 const CODE_TAG_STYLE = {
     borderTopWidth: 1,
     borderRightWidth: 1,
