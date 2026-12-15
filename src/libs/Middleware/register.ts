@@ -1,6 +1,7 @@
 import {addMiddleware} from '@libs/Request';
 
 import {
+    DiscardAnswersFromLeftServer,
     DiscardStaleReadUpdates,
     DiscardStaleSearchSnapshot,
     MembersNeedCategoryError,
@@ -46,6 +47,10 @@ function registerMiddlewares() {
 
     // Logging - Logs request details and errors.
     addMiddleware(Logging);
+
+    // DiscardAnswersFromLeftServer - Drops answers to requests sent to a server whose database is separate from the active server's.
+    // Must run before Reauthentication, which would otherwise handle the old server's 407 against the new server's state.
+    addMiddleware(DiscardAnswersFromLeftServer);
 
     // ReceiptTelemetry - Logs the sent and server result steps of the receipt trail. Right after Logging so each replayed attempt is logged too.
     addMiddleware(ReceiptTelemetry);

@@ -4,10 +4,12 @@ import type Response from '@src/types/onyx/Response';
 
 import type {OnyxKey} from 'react-native-onyx';
 
+import type {Server} from './ApiUtils';
 import type Middleware from './Middleware/types';
 import type SentAuthState from './Network/types';
 
 import {getCurrentFlushPromise} from './actions/QueuedOnyxUpdates';
+import {getCurrentActiveServerState} from './ApiUtils';
 import isStartupNetworkRequest from './AppStartupNetworkRequest';
 import HttpUtils from './HttpUtils';
 import Log from './Log';
@@ -27,8 +29,15 @@ const latestApplyAttemptByRequest = new WeakMap<WeakKey, number>();
 /** The session each request's latest attempt was sent with, so an auth failure can be compared with the session that is current when it arrives. */
 const sentAuthStateByRequest = new WeakMap<WeakKey, SentAuthState>();
 
+/** The server each request's latest attempt was sent to, so an answer can be dropped when the app has since switched to a server with another database. */
+const sentServerByRequest = new WeakMap<WeakKey, Server>();
+
 function getSentAuthState(request: WeakKey): SentAuthState | undefined {
     return sentAuthStateByRequest.get(request);
+}
+
+function getSentServer(request: WeakKey): Server | undefined {
+    return sentServerByRequest.get(request);
 }
 
 function makeXHR<TKey extends OnyxKey>(request: Request<TKey>): Promise<Response<TKey> | void> {
@@ -39,6 +48,7 @@ function makeXHR<TKey extends OnyxKey>(request: Request<TKey>): Promise<Response
             authToken: typeof finalParameters.authToken === 'string' ? finalParameters.authToken : null,
             authTokenType: getAuthTokenType(),
         });
+        sentServerByRequest.set(request, getCurrentActiveServerState().activeServer);
         return HttpUtils.xhr(request.command, finalParameters, request.type, request.shouldUseSecure, request.initiatedOffline);
     });
 }
@@ -143,5 +153,5 @@ function clearMiddlewares() {
     middlewares = [];
 }
 
-export {clearMiddlewares, processWithMiddleware, addMiddleware, getSentAuthState};
+export {clearMiddlewares, processWithMiddleware, addMiddleware, getSentAuthState, getSentServer};
 export type {Middleware};
