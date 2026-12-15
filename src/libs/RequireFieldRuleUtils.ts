@@ -255,6 +255,9 @@ function buildRequireFieldRuleOnyxData({
     for (const change of changes) {
         const existing = categoryRules.find(({rule}) => getRequireFieldRuleFields(rule).includes(change.field));
         const existingKey = existing ? (`${ONYXKEYS.COLLECTION.RULE}${existing.ruleID}` as const) : undefined;
+        // A rule still pending add was made up by an earlier write of ours that the server has not answered yet, so
+        // it holds no ID the server knows. Settling one would write it back after that earlier write removed it.
+        const isKnownToServer = !!existing && existing.rule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD;
 
         if (change.value === undefined) {
             if (!existingKey) {
@@ -263,11 +266,15 @@ function buildRequireFieldRuleOnyxData({
 
             onyxData.optimisticData.push({onyxMethod: Onyx.METHOD.MERGE, key: existingKey, value: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, errors: null}});
             onyxData.successData.push({onyxMethod: Onyx.METHOD.SET, key: existingKey, value: null});
-            onyxData.failureData.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: existingKey,
-                value: {pendingAction: null, errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
-            });
+            onyxData.failureData.push(
+                isKnownToServer
+                    ? {
+                          onyxMethod: Onyx.METHOD.MERGE,
+                          key: existingKey,
+                          value: {pendingAction: null, errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
+                      }
+                    : {onyxMethod: Onyx.METHOD.SET, key: existingKey, value: null},
+            );
             continue;
         }
 
@@ -279,13 +286,13 @@ function buildRequireFieldRuleOnyxData({
             triggers: toIndexMap([CONST.RULES.TRIGGERS.CREATE_TRANSACTION, CONST.RULES.TRIGGERS.UPDATE_TRANSACTION]),
             actions: toIndexMap([{name: CONST.RULES.ACTIONS.REQUIRE_FIELD, field: change.field, value: change.value}]),
             filters: buildRequireFieldRuleFilters(categoryName, change.amountThreshold, policyCurrency),
-            pendingAction: existing ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+            pendingAction: isKnownToServer ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
         };
 
         // SET rather than MERGE: a requirement that changes field or threshold would otherwise keep the old action alongside the new one.
         onyxData.optimisticData.push({onyxMethod: Onyx.METHOD.SET, key: ruleKey, value: {...optimisticRule, errors: null}});
 
-        if (existing) {
+        if (isKnownToServer && existing) {
             onyxData.successData.push({onyxMethod: Onyx.METHOD.MERGE, key: ruleKey, value: {pendingAction: null, errors: null}});
             onyxData.failureData.push({
                 onyxMethod: Onyx.METHOD.SET,

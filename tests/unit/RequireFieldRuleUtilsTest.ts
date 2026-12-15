@@ -512,6 +512,43 @@ describe('RequireFieldRuleUtils', () => {
             expect(onyxData.optimisticData).toEqual([]);
         });
 
+        it('keeps writing to a rule the server has not answered for yet, without settling it', () => {
+            // Given a requirement added while offline, which sits under an ID we made up until the server answers
+            const pendingAdd = {[EXISTING_KEY]: {...asStoredRule(buildCategoryRule(FIELD.RECEIPT)), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}};
+
+            // When the same requirement is changed again before the first write goes through
+            const onyxData = build(pendingAdd, [{field: FIELD.RECEIPT, value: true, amountThreshold: 2500}]);
+
+            // Then the same made-up ID is written to, so the category still reads as one requirement rather than two
+            expect(onyxData.optimisticData?.at(0)?.key).toBe(EXISTING_KEY);
+
+            // And it is dropped rather than settled, because the server will answer both writes under its own ID
+            expect(onyxData.successData).toEqual([{onyxMethod: 'set', key: EXISTING_KEY, value: null}]);
+            expect(onyxData.failureData).toEqual([{onyxMethod: 'set', key: EXISTING_KEY, value: null}]);
+        });
+
+        it('leaves a rule the server has not answered for marked as newly added', () => {
+            // Given a requirement added while offline
+            const pendingAdd = {[EXISTING_KEY]: {...asStoredRule(buildCategoryRule(FIELD.COMMENT)), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}};
+
+            // When it is written again before the server answers
+            const onyxData = build(pendingAdd, [{field: FIELD.COMMENT, value: true}]);
+
+            // Then it still reads as newly added rather than as an edit of something the server holds
+            expect(onyxData.optimisticData?.at(0)?.value).toEqual(expectedRule(FIELD.COMMENT, true, CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD));
+        });
+
+        it('drops rather than restores a cleared rule the server has not answered for', () => {
+            // Given a requirement added while offline and cleared again before the server answered
+            const pendingAdd = {[EXISTING_KEY]: {...asStoredRule(buildCategoryRule(FIELD.COMMENT)), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}};
+
+            // When the clear fails
+            const onyxData = build(pendingAdd, [{field: FIELD.COMMENT}]);
+
+            // Then our made-up rule goes rather than coming back, since the write that created it answers under the server's own ID
+            expect(onyxData.failureData).toEqual([{onyxMethod: 'set', key: EXISTING_KEY, value: null}]);
+        });
+
         it('writes nothing without a workspace', () => {
             // Given a requirement to write
             // When there is no workspace to scope the rule to
