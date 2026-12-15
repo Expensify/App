@@ -97,16 +97,20 @@ function getMoreMenuRowBackgroundColor(isActive: boolean, isPressed: boolean, th
 type MoreMenuBackdropProps = {
     style: StyleProp<ViewStyle>;
     onClose: () => void;
+
+    /** Whether screen readers reach this part. The parts beside the tab bar only take taps, so the backdrop is announced once. */
+    accessible?: boolean;
 };
 
 /** A part of the area around the card that closes the menu. The area has several where the tab bar is inside it. */
-function MoreMenuBackdrop({style, onClose}: MoreMenuBackdropProps) {
+function MoreMenuBackdrop({style, onClose, accessible = true}: MoreMenuBackdropProps) {
     const {translate} = useLocalize();
     return (
         <PressableWithoutFeedback
             style={style}
             // Closes on touch down, as the backdrop of a modal does.
             onPressIn={onClose}
+            accessible={accessible}
             accessibilityLabel={translate('modal.backdropLabel')}
             sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.MORE_MENU_BACKDROP}
         />
@@ -243,10 +247,12 @@ function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedT
                     <MoreMenuBackdrop
                         style={styles.moreMenuBackdropBesideTopTabBar('left', topTabBarFrame.left - areaSideInsets.left, topTabBarFrame.bottom)}
                         onClose={onClose}
+                        accessible={false}
                     />
                     <MoreMenuBackdrop
                         style={styles.moreMenuBackdropBesideTopTabBar('right', topTabBarFrame.right - areaSideInsets.right, topTabBarFrame.bottom)}
                         onClose={onClose}
+                        accessible={false}
                     />
                 </>
             )}

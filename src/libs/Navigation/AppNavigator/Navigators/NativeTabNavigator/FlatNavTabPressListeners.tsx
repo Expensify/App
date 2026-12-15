@@ -149,6 +149,7 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
         if (pressedMenu.state !== 'open') {
             return;
         }
+        pressedMenu.state = closingState;
         startMoreMenuCardExit(pressedMenu.visibility, ({finished}) => {
             // The end of a finished exit can arrive after the menu was opened again, so it unmounts only a closing menu.
             if (!finished || pressedMoreMenu.current.state === 'open') {
@@ -157,7 +158,6 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
             pressedMoreMenu.current.state = 'closed';
             setMoreMenuState('closed');
         });
-        pressedMenu.state = closingState;
         setMoreMenuState(closingState);
     };
     const closeMoreMenu = () => exitMoreMenu('closing');
