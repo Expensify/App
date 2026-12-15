@@ -118,7 +118,6 @@ jobs:
         run: ./.github/scripts/inject-ci-data.sh PULL_REQUEST_NUMBER="$PULL_REQUEST_NUMBER"
 
       - name: Setup Ruby
-        # v1.310.0
         uses: ruby/setup-ruby@v1.310.0
         with:
           bundler-cache: true
@@ -244,7 +243,6 @@ jobs:
         run: echo "IOS_VERSION=$(jq -r .version < package.json | tr '-' '.')" >> "$GITHUB_OUTPUT"
 
       - name: Configure AWS Credentials
-        # v6
         uses: aws-actions/configure-aws-credentials@v6.0.0
         with:
           role-to-assume: arn:aws:iam::949552126497:role/app-rock-cache-gh-actions
@@ -300,7 +298,6 @@ jobs:
           fi
 
       - name: Find and upload IPA artifact
-        # v6
         uses: actions/upload-artifact@v6.0.0
         with:
           name: ${{ inputs.artifact-prefix }}iosBuild-artifact
@@ -327,7 +324,6 @@ jobs:
         id: upload-dsym
         if: steps.zip-dsyms.outputs.DSYM_PATH != ''
         continue-on-error: true
-        # v6
         uses: actions/upload-artifact@v6.0.0
         with:
           name: ${{ inputs.artifact-prefix }}ios-dsym-artifact
@@ -339,7 +335,6 @@ jobs:
         run: echo "::error::Failed to upload dSYM artifact – symbolication data may be missing for this build"
 
       - name: Upload iOS sourcemap artifact
-        # v6
         uses: actions/upload-artifact@v6.0.0
         with:
           name: ${{ inputs.artifact-prefix }}ios-sourcemap-artifact

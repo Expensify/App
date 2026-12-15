@@ -60,7 +60,6 @@ jobs:
       build_targets: ${{ steps.getArtifactBuildTargets.outputs.BUILD_TARGETS }}
     steps:
       - name: Checkout
-        # v1.7.0
         uses: useblacksmith/checkout@v1.7.0
         with:
           submodules: true

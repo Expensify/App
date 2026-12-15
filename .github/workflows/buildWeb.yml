@@ -110,7 +110,6 @@ jobs:
           if-no-files-found: error
 
       - name: Upload web sourcemaps artifact
-        # v6
         uses: actions/upload-artifact@v6.0.0
         with:
           name: web-sourcemaps-artifact
@@ -122,14 +121,12 @@ jobs:
           zip -r webBuild.zip dist
 
       - name: Upload .tar.gz web build artifact
-        # v6
         uses: actions/upload-artifact@v6.0.0
         with:
           name: web-build-tar-gz-artifact
           path: ./webBuild.tar.gz
 
       - name: Upload .zip web build artifact
-        # v6
         uses: actions/upload-artifact@v6.0.0
         with:
           name: web-build-zip-artifact

@@ -38,7 +38,6 @@ jobs:
 
       # The Worker is a standalone package, so this skips the root dependencies that setupNode restores.
       - name: Setup Node
-        # v6.1.0
         uses: actions/setup-node@v6.1.0
         with:
           node-version-file: '.nvmrc'

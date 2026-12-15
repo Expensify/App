@@ -16,7 +16,6 @@ jobs:
         uses: $/.github/actions/composite/setupNode
 
       - name: Setup Ruby
-        # v1.310.0
         uses: ruby/setup-ruby@v1.310.0
         with:
           bundler-cache: true

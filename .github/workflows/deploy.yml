@@ -238,7 +238,6 @@ jobs:
           echo "aabPath=$AAB_PATH" >> "$GITHUB_ENV"
 
       - name: Setup Ruby
-        # v1.310.0
         uses: ruby/setup-ruby@v1.310.0
         with:
           bundler-cache: true
@@ -276,7 +275,6 @@ jobs:
           ref: ${{ needs.prep.outputs.DEPLOY_SHA }}
 
       - name: Setup Ruby
-        # v1.310.0
         uses: ruby/setup-ruby@v1.310.0
         with:
           bundler-cache: true
@@ -368,7 +366,6 @@ jobs:
 
       - name: Load BrowserStack Automate credentials from 1Password
         id: load-browserstack-automate
-        # v4.0.0
         uses: 1password/load-secrets-action@v4.0.0
         with:
           export-env: false
@@ -402,7 +399,6 @@ jobs:
 
       - name: Load Applause API key from 1Password
         id: load-credentials
-        # v4.0.0
         uses: 1password/load-secrets-action@v4.0.0
         with:
           export-env: false
@@ -494,7 +490,6 @@ jobs:
           echo "dsymPath=$DSYM_PATH" >> "$GITHUB_ENV"
 
       - name: Setup Ruby
-        # v1.310.0
         uses: ruby/setup-ruby@v1.310.0
         with:
           bundler-cache: true
@@ -539,7 +534,6 @@ jobs:
         uses: $/.github/actions/composite/getXcodeVersion
 
       - name: Setup Ruby
-        # v1.310.0
         uses: ruby/setup-ruby@v1.310.0
         with:
           bundler-cache: true
@@ -625,7 +619,6 @@ jobs:
 
       - name: Load BrowserStack Automate credentials from 1Password
         id: load-browserstack-automate
-        # v4.0.0
         uses: 1password/load-secrets-action@v4.0.0
         with:
           export-env: false
@@ -659,7 +652,6 @@ jobs:
 
       - name: Load Applause API key from 1Password
         id: load-credentials
-        # v4.0.0
         uses: 1password/load-secrets-action@v4.0.0
         with:
           export-env: false
@@ -802,7 +794,6 @@ jobs:
           fi
 
       - name: Upload storybook docs artifact
-        # v6
         uses: actions/upload-artifact@v6.0.0
         with:
           name: storybook-docs-artifact
@@ -985,7 +976,6 @@ jobs:
 
       - name: Load retest webhook from 1Password
         id: loadWebhook
-        # v4.0.0
         uses: 1password/load-secrets-action@v4.0.0
         with:
           export-env: false

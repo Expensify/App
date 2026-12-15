@@ -268,7 +268,6 @@ jobs:
         uses: $/.github/actions/composite/getJavaVersion
 
       - name: Setup Java
-        # v5.2.0
         uses: actions/setup-java@v5.2.0
         with:
           distribution: oracle

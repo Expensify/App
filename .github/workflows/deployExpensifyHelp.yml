@@ -89,7 +89,6 @@ jobs:
         run: npx bun .github/scripts/generateAllowedUrls.ts
 
       - name: Set up Ruby
-        # v1.306.0
         uses: ruby/setup-ruby@v1.306.0
         with:
           bundler-cache: true
