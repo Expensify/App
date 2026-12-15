@@ -3,6 +3,7 @@ import {isSharedProductHost} from '@libs/ExperienceCookie';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import {hasStartedSignInSelector} from '@src/selectors/Credentials';
 import {authTokenSelector} from '@src/selectors/Session';
 
 import {useIsFocused} from '@react-navigation/native';
@@ -17,7 +18,7 @@ import useOnyx from './useOnyx';
  */
 function useShouldSignInThroughClassic(): boolean {
     const [authToken] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenSelector});
-    const [credentials] = useOnyx(ONYXKEYS.CREDENTIALS);
+    const [hasStartedSignIn] = useOnyx(ONYXKEYS.CREDENTIALS, {selector: hasStartedSignInSelector});
     const [isAuthenticatingWithShortLivedToken] = useOnyx(ONYXKEYS.RAM_ONLY_IS_AUTHENTICATING_WITH_SHORT_LIVED_TOKEN);
 
     // Other public screens, like the one that signs in with a short-lived token, cover the sign-in screen while they work
@@ -35,8 +36,7 @@ function useShouldSignInThroughClassic(): boolean {
         return false;
     }
 
-    // Stored credentials mean a sign-in started in New Expensify, for example a two-factor or SAML step, and it has to finish there
-    const hasStartedSignIn = !!credentials?.login || !!credentials?.validateCode;
+    // A sign-in started in New Expensify, for example at a two-factor or SAML step, has to finish there
     return !authToken && !hasStartedSignIn && !isAuthenticatingWithShortLivedToken;
 }
 

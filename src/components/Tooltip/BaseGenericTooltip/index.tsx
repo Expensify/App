@@ -1,5 +1,6 @@
 import AnimatedPressableWithoutFeedback from '@components/AnimatedPressableWithoutFeedback';
 import TransparentOverlay from '@components/AutoCompleteSuggestions/AutoCompleteSuggestionsPortal/TransparentOverlay/TransparentOverlay';
+import FSClassContext from '@components/FSClassView/FSClassContext';
 import {usePopoverActions} from '@components/PopoverProvider';
 import Text from '@components/Text';
 
@@ -9,7 +10,7 @@ import CONST from '@src/CONST';
 import textRef from '@src/types/utils/textRef';
 import viewRef from '@src/types/utils/viewRef';
 
-import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import React, {useContext, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import ReactDOM from 'react-dom';
 import {View} from 'react-native';
 import Animated, {useAnimatedStyle} from 'react-native-reanimated';
@@ -57,6 +58,9 @@ function BaseGenericTooltip({
     const rootWrapper = useRef<HTMLDivElement>(null);
 
     const StyleUtils = useStyleUtils();
+    // The tooltip renders in a portal, away from the screen it's anchored to, so it reads that screen's class here. A link's tooltip
+    // shows its URL, which would be recorded in a masked chat otherwise.
+    const fsClass = useContext(FSClassContext) ?? CONST.FULLSTORY.CLASS.UNMASK;
     const {setActivePopoverExtraAnchorRef} = usePopoverActions();
 
     useEffect(() => {
@@ -131,7 +135,7 @@ function BaseGenericTooltip({
         content = (
             <View
                 ref={viewRef(contentRef)}
-                fsClass={CONST.FULLSTORY.CLASS.UNMASK}
+                fsClass={fsClass}
             >
                 {renderTooltipContent()}
             </View>
@@ -141,7 +145,7 @@ function BaseGenericTooltip({
             <Text
                 numberOfLines={numberOfLines}
                 style={textStyle}
-                fsClass={CONST.FULLSTORY.CLASS.UNMASK}
+                fsClass={fsClass}
             >
                 <Text
                     style={textStyle}

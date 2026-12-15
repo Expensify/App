@@ -502,7 +502,10 @@ export default {
     restrictedActionIllustrationHeight: 136,
     photoUploadPopoverWidth: 335,
     featureTrainingModalWidth: 500,
+    // The multi-scan illustration's 375x220 viewBox, so its image scales with the modal width instead of being cropped
+    multiScanIllustrationAspectRatio: 375 / 220,
     onboardingModalWidth: 640,
+    wideMobileBottomDockedModalMaxWidth: 640,
     productMarketingWindowWidth: 320,
     productMarketingWindowMaxWidthNarrow: 450,
     productMarketingWindowVisualAspectRatio: 7 / 4,
@@ -739,9 +742,8 @@ export default {
     paddingOdometerPhotoInformationContainer: 13.5,
 
     // Camera permission view padding
-    permissionViewPaddingVertical: 108,
+    permissionViewPaddingVertical: 16,
     permissionViewPaddingHorizontal: 61,
-    permissionViewPaddingVerticalLandscape: 16,
 
     // Search table chrome, shared by the dynamic column sizing and the horizontal scroller.
     // The gap a row renders between two adjacent columns, matching its `gap3` styling.
