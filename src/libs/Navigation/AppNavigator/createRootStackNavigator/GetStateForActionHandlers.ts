@@ -142,8 +142,8 @@ type TabNavigatorPushPayloadParams = {
     params?: Record<string, unknown>;
 };
 
-type TabRouteForReplacement = NavigationState['routes'][number] | NavigationPartialRoute;
-type TabStateForReplacement = Omit<NavigationState, 'routes' | 'stale'> & {routes: TabRouteForReplacement[]; stale?: true | false; preloadedRouteKeys?: string[]};
+type TabRouteForReplacement = Omit<NavigationState['routes'][number], 'key'> & {key?: string};
+type TabStateForReplacement = Partial<Omit<NavigationState, 'routes' | 'stale' | 'index'>> & {routes: TabRouteForReplacement[]; index: number; stale?: true | false; preloadedRouteKeys?: string[]};
 type StaleTabStateOverrides = {routes: TabRouteForReplacement[]; index: number; routeNames?: string[]};
 
 function toStaleTabState(existingTabState: NavigationState | PartialState<NavigationState> | undefined, overrides: StaleTabStateOverrides): TabStateForReplacement {
@@ -191,7 +191,8 @@ function getRehydratedTabNavigatorStateAfterPush(rehydratedState: StackNavigatio
     const selectedTabRoute: NavigationPartialRoute = {
         name: screenName,
         ...(tabParams ? {params: tabParams} : {}),
-        ...(isNavigationStateWithRoutes(existingTabRoute?.state) ? {state: existingTabRoute.state} : {}),
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- React Navigation types a partial route's nested state as partial only, but the existing tab route can hold its mounted nested state, which is passed on as is.
+        ...(existingTabRoute?.state ? {state: existingTabRoute.state as PartialState<NavigationState>} : {}),
     };
 
     const tabNavigatorNestedState = buildTabNavigatorNestedState(selectedTabRoute);
@@ -355,7 +356,7 @@ function getTargetTabRoute(
     };
 }
 
-function getTabStateWithExistingFocusedTarget(existingTabState: NavigationState, focusedTargetTab: NavigationPartialRoute): TabStateForReplacement | undefined {
+function getTabStateWithExistingFocusedTarget(existingTabState: NavigationState | PartialState<NavigationState>, focusedTargetTab: NavigationPartialRoute): TabStateForReplacement | undefined {
     const targetTabIndex = existingTabState.routes.findIndex((r) => r.name === focusedTargetTab.name);
 
     if (targetTabIndex < 0) {
@@ -381,7 +382,7 @@ function getTabStateWithExistingFocusedTarget(existingTabState: NavigationState,
     return {...existingTabState, routes: updatedTabRoutes, index: targetTabIndex};
 }
 
-function getTabStateWithFocusedTarget(existingTabState: NavigationState | undefined, focusedTargetTab: NavigationPartialRoute): TabStateForReplacement | undefined {
+function getTabStateWithFocusedTarget(existingTabState: NavigationState | PartialState<NavigationState> | undefined, focusedTargetTab: NavigationPartialRoute): TabStateForReplacement | undefined {
     if (existingTabState?.routes?.length) {
         const tabStateWithExistingTarget = getTabStateWithExistingFocusedTarget(existingTabState, focusedTargetTab);
         if (tabStateWithExistingTarget) {
@@ -495,15 +496,14 @@ function handleReplaceReportsSplitNavigatorAction(
  * The original tab history is preserved so valid non-focused tab back entries survive
  * rehydration; TabRouter filters out any entry whose route key no longer exists.
  */
-function markFocusedTabRouteForRemount(tabState: TabStateForReplacement, existingTabState: NavigationState): TabStateForReplacement {
+function markFocusedTabRouteForRemount(tabState: TabStateForReplacement, existingTabState: NavigationState | PartialState<NavigationState>): TabStateForReplacement {
     const focusedRoute = tabState.routes[tabState.index];
     if (!focusedRoute || !('key' in focusedRoute)) {
         return tabState;
     }
 
     const patchedRoutes = [...tabState.routes];
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- React Navigation types a keyless route's nested state as partial only, but the focused tab route keeps its mounted (realized) nested state here; the tab router accepts that mix.
-    patchedRoutes[tabState.index] = getKeylessRoute(focusedRoute) as TabRouteForReplacement;
+    patchedRoutes[tabState.index] = getKeylessRoute(focusedRoute);
 
     return toStaleTabState(existingTabState, {
         routes: patchedRoutes,
@@ -531,7 +531,7 @@ function withFocusedTabInHistory(tabState: TabStateForReplacement): TabStateForR
  * Puts the wide pre-mounted destination screen in place of the freshly built one, so the reveal shows the mounted instance.
  * Everything else comes from the regular replace, so the stack, tab history and back navigation end up the same as without it.
  */
-function withPreMountedDestination(builtTabState: TabStateForReplacement, existingTabState: NavigationState | undefined, preMountedRouteKey: string): TabStateForReplacement | undefined {
+function withPreMountedDestination(builtTabState: TabStateForReplacement, existingTabState: NavigationState | PartialState<NavigationState> | undefined, preMountedRouteKey: string): TabStateForReplacement | undefined {
     const targetTabRoute = builtTabState.routes[builtTabState.index];
     const existingTargetTabRoute = existingTabState?.routes.find((route) => route.name === targetTabRoute?.name);
     const existingNestedState = isNavigationStateWithRoutes(existingTargetTabRoute?.state) ? existingTargetTabRoute.state : undefined;
@@ -650,8 +650,7 @@ function handleReplaceFullscreenUnderRHP(
             return null;
         }
         const existingTabRoute = routesWithoutRHP.at(tabNavIndex);
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the code below also handles a tab state that is still partial (toStaleTabState fills the missing fields), but TabStateForReplacement and the 9 functions in this file that build it type only a mounted one.
-        const existingTabState = existingTabRoute?.state as NavigationState | undefined;
+        const existingTabState = existingTabRoute?.state;
         if (!existingTabRoute) {
             return null;
         }
