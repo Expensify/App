@@ -570,6 +570,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                 icon: expensifyIcons.Download,
                 text: translate('common.download'),
                 onSelected: () => onDownloadAttachment({source: innerSource, file}),
+                shouldCallAfterModalHide: true,
                 sentryLabel: CONST.SENTRY_LABEL.RECEIPT_MODAL.DOWNLOAD_RECEIPT,
             });
         }

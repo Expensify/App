@@ -1,5 +1,14 @@
 import {getExpensifyCardFeedsForDisplay} from '@libs/CardFeedUtils';
-import {hasActiveExpensifyCard, hasAssignedCardMatching, isActiveCard, isCard, isCardHiddenFromSearch, isCSVFeedOrExpensifyCard, isPersonalCard} from '@libs/CardUtils';
+import {
+    hasActiveExpensifyCard,
+    hasAssignedCardMatching,
+    hasDisplayableAssignedCards,
+    isActiveCard,
+    isCard,
+    isCardHiddenFromSearch,
+    isCSVFeedOrExpensifyCard,
+    isPersonalCard,
+} from '@libs/CardUtils';
 import {filterObject} from '@libs/ObjectUtils';
 
 import CONST from '@src/CONST';
@@ -112,6 +121,9 @@ const hasIssuedExpensifyCardSelector = (cardsList: OnyxEntry<WorkspaceCardsList>
 /** Reduces the card list to a boolean so consumers don't re-render on unrelated card changes. */
 const hasActiveExpensifyCardSelector = (cardList: OnyxEntry<CardList>): boolean => hasActiveExpensifyCard(cardList ?? undefined);
 
+/** Reduces the card list to whether the Wallet shows any assigned card, so the Wallet page doesn't re-render on unrelated card changes. */
+const hasDisplayableAssignedCardsSelector = (cardList: OnyxEntry<CardList>): boolean => hasDisplayableAssignedCards(cardList ?? undefined);
+
 const selectNoCardList = (): CardList | undefined => undefined;
 
 const selectNoWorkspaceCardsLists = (): OnyxCollection<WorkspaceCardsList> => undefined;
@@ -128,6 +140,7 @@ export {
     companyCardCustomNamesSelector,
     hasIssuedExpensifyCardSelector,
     hasActiveExpensifyCardSelector,
+    hasDisplayableAssignedCardsSelector,
     selectNoCardList,
     selectNoWorkspaceCardsLists,
 };

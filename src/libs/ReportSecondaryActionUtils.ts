@@ -701,8 +701,7 @@ function isExportAction(currentUserLogin: string, report: Report, policy?: Polic
         return false;
     }
 
-    const hasAccountingExportPermission =
-        canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.ACCOUNTING) || canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.WORKFLOWS_PAYMENTS);
+    const hasAccountingExportPermission = canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
 
     return hasAccountingExportPermission || isPreferredExporter(policy, currentUserLogin);
 }
@@ -745,8 +744,7 @@ function isMarkAsExportedAction(currentAccountID: number, currentUserLogin: stri
         return true;
     }
 
-    const hasAccountingExportPermission =
-        canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.ACCOUNTING) || canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.WORKFLOWS_PAYMENTS);
+    const hasAccountingExportPermission = canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
 
     return hasAccountingExportPermission || isPreferredExporter(policy, currentUserLogin);
 }

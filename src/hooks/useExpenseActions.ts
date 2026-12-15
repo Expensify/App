@@ -202,6 +202,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
         rules,
     });
     const duplicateTargetPolicy = canDuplicateIntoSourceReport ? policy : defaultExpensePolicy;
+    const [duplicateTargetPolicyDraft] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${getNonEmptyStringOnyxID(duplicateTargetPolicy?.id)}`);
     // The copy also needs the report's chat as its parent, so without it the copy falls back to the default workspace
     const canDuplicateReportIntoSourcePolicy = !!chatReport && canCreateReportOnPolicy(policy, currentUserLogin);
     const duplicateTargetReport = canDuplicateIntoSourceReport ? moneyRequestReport : activePolicyExpenseChat;
@@ -334,6 +335,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                 conciergeChat,
                 rules,
                 accountIDToName,
+                policyDraft: duplicateTargetPolicyDraft,
             });
         }
     };
