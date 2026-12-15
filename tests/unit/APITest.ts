@@ -3,6 +3,7 @@ import {waitFor} from '@testing-library/react-native';
 import {initReconnect} from '@libs/actions/Reconnect';
 import {READ_COMMANDS, WRITE_COMMANDS, AUTHENTICATION_COMMAND} from '@libs/API/types';
 import type {ApiRequestCommandParameters} from '@libs/API/types';
+import Navigation from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
 import * as PersistedRequests from '@src/libs/actions/PersistedRequests';
@@ -914,8 +915,9 @@ describe('APITests', () => {
         expect(xhr.mock.calls.filter(([command]) => command === WRITE_COMMANDS.OPEN_APP)).toHaveLength(2);
     });
 
-    test('Write request with supportal insufficient permissions (411) suppresses retry, applies failureData, and triggers modal', () => {
+    test('Write request with supportal insufficient permissions (411) suppresses retry, applies failureData, triggers modal, and refreshes once', () => {
         const xhr = jest.spyOn(HttpUtils, 'xhr').mockResolvedValue({jsonCode: 411, message: 'You are not authorized to take this action when support logged in.'});
+        jest.spyOn(Navigation, 'clearPreloadedRoutes').mockImplementation(() => {});
 
         const onyxUpdateSpy = jest.spyOn(Onyx, 'update');
         const onyxSetSpy = jest.spyOn(Onyx, 'set');
@@ -938,8 +940,13 @@ describe('APITests', () => {
             })
             .then(waitForBatchedUpdates)
             .then(() => {
-                // Should only call once (no retries)
-                expect(xhr).toHaveBeenCalledTimes(1);
+                // Rejected write should only be called once (no retries or replay after reset)
+                const mockCommandCalls = xhr.mock.calls.filter(([command]) => command === MOCK_COMMAND);
+                expect(mockCommandCalls).toHaveLength(1);
+
+                // Full refresh should call OpenApp once without looping even though the mock returns 411
+                const openAppCalls = xhr.mock.calls.filter(([command]) => command === WRITE_COMMANDS.OPEN_APP);
+                expect(openAppCalls).toHaveLength(1);
 
                 // Request should not remain in the persisted queue
                 expect(PersistedRequests.getAll().length).toBe(0);
@@ -961,7 +968,7 @@ describe('APITests', () => {
                     if (typeof payload !== 'object' || payload === null) {
                         return false;
                     }
-                    return 'command' in payload && payload.command === MOCK_COMMAND;
+                    return 'command' in payload && payload.command === MOCK_COMMAND && 'isRefreshing' in payload && payload.isRefreshing === true;
                 });
                 expect(supportalModalSet).toBe(true);
             });
