@@ -193,11 +193,10 @@ function getRehydratedTabNavigatorStateAfterPush(rehydratedState: StackNavigatio
     const existingTabRoute = existingTabState?.routes?.find((r) => r.name === screenName);
     const tabParams = nestedParams ?? existingTabRoute?.params;
 
-    const selectedTabRoute: NavigationPartialRoute = {
+    const selectedTabRoute = {
         name: screenName,
         ...(tabParams ? {params: tabParams} : {}),
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- React Navigation types a partial route's nested state as partial only, but the existing tab route can hold its mounted nested state, which is passed on as is.
-        ...(existingTabRoute?.state ? {state: existingTabRoute.state as PartialState<NavigationState>} : {}),
+        ...(existingTabRoute?.state ? {state: existingTabRoute.state} : {}),
     };
 
     const tabNavigatorNestedState = buildTabNavigatorNestedState(selectedTabRoute);
