@@ -1720,6 +1720,7 @@ const translations: TranslationDeepObject<typeof en> = {
             generic: 'Δεν μπορέσαμε να μεταφράσουμε αυτήν την απόδειξη. Δοκιμάστε ξανά.',
         },
         translationCurrency: ({currency}: {currency: string}) => `Νόμισμα: ${currency}`,
+        translationTotalWithExpenseAmount: ({total, expenseAmount}: {total: string; expenseAmount: string}) => `${total} (${expenseAmount})`,
     },
     quickAction: {
         scanReceipt: 'Σαρώστε απόδειξη',

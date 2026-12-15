@@ -1766,6 +1766,7 @@ const translations: TranslationDeepObject<typeof en> = {
             generic: 'Nie udało się przetłumaczyć tego paragonu. Spróbuj ponownie.',
         },
         translationCurrency: ({currency}: {currency: string}) => `Waluta: ${currency}`,
+        translationTotalWithExpenseAmount: ({total, expenseAmount}: {total: string; expenseAmount: string}) => `${total} (${expenseAmount})`,
     },
     quickAction: {
         scanReceipt: 'Zeskanuj paragon',
