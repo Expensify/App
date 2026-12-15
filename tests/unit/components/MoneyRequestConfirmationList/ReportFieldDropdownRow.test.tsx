@@ -203,7 +203,8 @@ describe('ReportField', () => {
             stateNum: CONST.REPORT.STATE_NUM.OPEN,
             statusNum: CONST.REPORT.STATUS_NUM.OPEN,
         });
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {reportID: outstandingReport.reportID});
+        // A saved expense is read from the saved collection when it is edited, not from a draft that may be left over
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, {transactionID: TRANSACTION_ID, reportID: outstandingReport.reportID});
         await waitForBatchedUpdates();
 
         // When the form renders the report row to edit it
@@ -218,7 +219,7 @@ describe('ReportField', () => {
     it('keeps the row editable when editing an unreported expense with one report to move it to', async () => {
         // Given a saved expense that is on no report, which always keeps the new report option, and one outstanding report
         mockOutstandingReports = [outstandingReport];
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {reportID: CONST.REPORT.UNREPORTED_REPORT_ID});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, {transactionID: TRANSACTION_ID, reportID: CONST.REPORT.UNREPORTED_REPORT_ID});
         await waitForBatchedUpdates();
 
         // When the form renders the report row to edit it
