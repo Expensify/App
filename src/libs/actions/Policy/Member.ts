@@ -680,14 +680,12 @@ function buildUpdateWorkspaceMembersRoleOnyxData(policy: OnyxEntry<Policy>, sele
             errorFields: {role: null},
         };
         successEmployeeList[email] = {role, pendingAction: null, pendingFields: {role: null}};
+        const error = ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage');
         failureEmployeeList[email] = {
-            ...(previousEmployeeList[email] ?? {}),
+            role: previousEmployeeList[email]?.role,
             pendingAction: canCreateExpenses ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : null,
             pendingFields: {role: null},
-            ...(canCreateExpenses && {
-                errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage'),
-                errorFields: {role: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage')},
-            }),
+            ...(canCreateExpenses && {errors: error, errorFields: {role: error}}),
         };
     }
 
@@ -792,9 +790,20 @@ function updateWorkspaceMembersRole(policy: OnyxEntry<Policy>, selectedMemberEma
     API.write(WRITE_COMMANDS.UPDATE_WORKSPACE_MEMBERS_ROLE, params, {optimisticData, successData, failureData});
 }
 
-function clearMemberRoleError(policyID: string, memberLogin: string) {
+/**
+ * Clears a field's error on the member profile. The members list shows the same error from the member's errors, so it is removed there too.
+ */
+function clearMemberFieldError(policyID: string, memberLogin: string, member: OnyxEntry<PolicyEmployee>, field: 'role' | 'hasOfficeWorkArrangement' | 'officeID') {
+    const fieldErrorKeys = Object.keys(member?.errorFields?.[field] ?? {});
+    const hasOtherErrors = Object.keys(member?.errors ?? {}).some((key) => !fieldErrorKeys.includes(key));
     Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
-        employeeList: {[memberLogin]: {errorFields: {role: null}}},
+        employeeList: {
+            [memberLogin]: {
+                errorFields: {[field]: null},
+                errors: hasOtherErrors ? Object.fromEntries(fieldErrorKeys.map((key) => [key, null])) : null,
+                ...(!hasOtherErrors && member?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE && {pendingAction: null}),
+            },
+        },
     });
 }
 
@@ -1555,6 +1564,7 @@ function clearUpdateMemberRoleError(policyID: string, login: string) {
             [login]: {
                 pendingAction: null,
                 errors: null,
+                errorFields: {role: null, hasOfficeWorkArrangement: null, officeID: null},
             },
         },
     });
@@ -1874,7 +1884,7 @@ export {
     removeMembers,
     buildUpdateWorkspaceMembersRoleOnyxData,
     updateWorkspaceMembersRole,
-    clearMemberRoleError,
+    clearMemberFieldError,
     requestWorkspaceOwnerChange,
     checkBulkTransferPolicyBillingOwner,
     queueBulkTransferPolicyBillingOwner,

@@ -27,6 +27,7 @@ import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import {generateHexadecimalValue} from '@libs/NumberUtils';
 import {buildOnyxDataForGovernmentRateAutoUpdate, buildOnyxDataForPolicyDistanceRateUpdates, shouldAddUKFuelVATTaxRate} from '@libs/PolicyDistanceRatesUtils';
 import {getDistanceRateCustomUnit, goBackWhenEnableFeature, isPolicyTaxEnabled, isTaxTrackingEnabled, removePendingFieldsFromCustomUnit} from '@libs/PolicyUtils';
+import {getMemberLoginByAccountID} from '@libs/WorkArrangementUtils';
 
 import type {OnboardingTaskCompletionOnyxData} from '@userActions/Task';
 import {withReviewWorkspaceSettingsTaskData} from '@userActions/Task';
@@ -785,8 +786,7 @@ function setEmployeeWorkArrangement(policy: OnyxEntry<Policy>, employeeAccountID
 
     const updates: WorkArrangementMemberUpdate[] = [];
     for (const accountID of employeeAccountIDList) {
-        const personalDetail = personalDetails?.[accountID];
-        const login = personalDetail?.login;
+        const login = personalDetails?.[accountID]?.login ?? getMemberLoginByAccountID(policy, accountID);
         if (!login) {
             continue;
         }
@@ -824,12 +824,13 @@ function setEmployeeWorkArrangement(policy: OnyxEntry<Policy>, employeeAccountID
             ...(!update.previousPendingAction && {pendingAction: null}),
             pendingFields: {hasOfficeWorkArrangement: null},
         };
+        const error = ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage');
         employeeListFailureUpdate[update.email] = {
             hasOfficeWorkArrangement: update.previousHasOfficeWorkArrangement ?? null,
             ...(!update.previousPendingAction && {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}),
-            errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage'),
+            errors: error,
             pendingFields: {hasOfficeWorkArrangement: null},
-            errorFields: {hasOfficeWorkArrangement: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage')},
+            errorFields: {hasOfficeWorkArrangement: error},
         };
     }
 
@@ -865,12 +866,6 @@ function setEmployeeWorkArrangement(policy: OnyxEntry<Policy>, employeeAccountID
     API.write(WRITE_COMMANDS.SET_EMPLOYEE_WORK_ARRANGEMENT, parameters, onyxData);
 }
 
-function clearEmployeeWorkArrangementError(policyID: string, memberLogin: string) {
-    Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
-        employeeList: {[memberLogin]: {errorFields: {hasOfficeWorkArrangement: null}}},
-    });
-}
-
 type OfficeLocationMemberUpdate = {
     /** The member's login, used as the employeeList key and to match the member on the server. */
     email: string;
@@ -895,8 +890,7 @@ function updateEmployeeOfficeLocation(policy: OnyxEntry<Policy>, employeeAccount
 
     const updates: OfficeLocationMemberUpdate[] = [];
     for (const accountID of employeeAccountIDList) {
-        const personalDetail = personalDetails?.[accountID];
-        const login = personalDetail?.login;
+        const login = personalDetails?.[accountID]?.login ?? getMemberLoginByAccountID(policy, accountID);
         if (!login) {
             continue;
         }
@@ -929,12 +923,13 @@ function updateEmployeeOfficeLocation(policy: OnyxEntry<Policy>, employeeAccount
             ...(!update.previousPendingAction && {pendingAction: null}),
             pendingFields: {officeID: null},
         };
+        const error = ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage');
         employeeListFailureUpdate[update.email] = {
             officeID: update.previousOfficeID ?? null,
             ...(!update.previousPendingAction && {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}),
-            errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage'),
+            errors: error,
             pendingFields: {officeID: null},
-            errorFields: {officeID: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage')},
+            errorFields: {officeID: error},
         };
     }
 
@@ -967,12 +962,6 @@ function updateEmployeeOfficeLocation(policy: OnyxEntry<Policy>, employeeAccount
     };
     const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> = {optimisticData, successData, failureData};
     API.write(WRITE_COMMANDS.UPDATE_EMPLOYEE_OFFICE_LOCATION, parameters, onyxData);
-}
-
-function clearEmployeeOfficeLocationError(policyID: string, memberLogin: string) {
-    Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
-        employeeList: {[memberLogin]: {errorFields: {officeID: null}}},
-    });
 }
 
 /**
@@ -1314,9 +1303,7 @@ export {
     disablePolicyCommuterExclusions,
     clearPolicyCommuterExclusionsErrors,
     setEmployeeWorkArrangement,
-    clearEmployeeWorkArrangementError,
     updateEmployeeOfficeLocation,
-    clearEmployeeOfficeLocationError,
     addOfficeLocation,
     updateOfficeLocation,
     deleteOfficeLocation,

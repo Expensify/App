@@ -1677,7 +1677,7 @@ describe('WorkspaceMemberDetailsPage', () => {
         fireEvent(input, 'blur');
 
         // Then the trimmed value is saved against the stored one
-        expect(updateCustomFieldSpy).toHaveBeenCalledWith(policy.id, invitedEmail, 'customField1', 'Engineer', 'Designer');
+        expect(updateCustomFieldSpy).toHaveBeenCalledWith(policy.id, invitedEmail, 'customField1', 'Engineer', 'Designer', false);
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
@@ -1733,12 +1733,14 @@ describe('WorkspaceMemberDetailsPage', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('shows a rejected role change under the role field, and dismissing it clears only that error', async () => {
-        // Given a role change the server rejected for the member
+    it('shows a rejected role change under the role field, and dismissing it also clears it from the members list', async () => {
+        // Given a role change the server rejected, stored once for the role field and once for the members list row
         const errorMessage = 'Role could not be saved';
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
-                employeeList: {[invitedEmail]: {errorFields: {role: {roleError: errorMessage}}}},
+                employeeList: {
+                    [invitedEmail]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, errors: {roleError: errorMessage}, errorFields: {role: {roleError: errorMessage}}},
+                },
             });
         });
 
@@ -1753,9 +1755,11 @@ describe('WorkspaceMemberDetailsPage', () => {
         fireEvent.press(screen.getByLabelText(TestHelper.translateLocal('common.dismiss')));
         await waitForBatchedUpdatesWithAct();
 
-        // Then the role error is cleared and the member keeps their role
+        // Then the error is gone from both views, so the members list row is no longer disabled, and the member keeps their role
         const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`);
         expect(updatedPolicy?.employeeList?.[invitedEmail]?.errorFields?.role).toBeUndefined();
+        expect(updatedPolicy?.employeeList?.[invitedEmail]?.errors).toBeUndefined();
+        expect(updatedPolicy?.employeeList?.[invitedEmail]?.pendingAction).toBeUndefined();
         expect(updatedPolicy?.employeeList?.[invitedEmail]?.role).toBeDefined();
         unmount();
         await waitForBatchedUpdatesWithAct();

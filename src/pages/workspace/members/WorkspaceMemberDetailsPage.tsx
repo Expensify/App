@@ -93,8 +93,7 @@ import variables from '@styles/variables';
 
 import {openPublicProfilePage} from '@userActions/PersonalDetails';
 import {clearPolicyMemberCategoryVisibilityError} from '@userActions/Policy/Category';
-import {clearEmployeeOfficeLocationError, clearEmployeeWorkArrangementError} from '@userActions/Policy/DistanceRate';
-import {clearMemberRoleError, clearWorkspaceOwnerChangeFlow, openPolicyMemberProfilePage, removeMembers} from '@userActions/Policy/Member';
+import {clearMemberFieldError, clearWorkspaceOwnerChangeFlow, openPolicyMemberProfilePage, removeMembers} from '@userActions/Policy/Member';
 import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
@@ -709,7 +708,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                 <OfflineWithFeedback
                                     pendingAction={member?.pendingFields?.role}
                                     errors={member?.errorFields?.role}
-                                    onClose={() => clearMemberRoleError(policyID, memberLogin)}
+                                    onClose={() => clearMemberFieldError(policyID, memberLogin, member, 'role')}
                                 >
                                     <MemberRoleField
                                         policy={policy}
@@ -721,7 +720,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                     <OfflineWithFeedback
                                         pendingAction={member?.pendingFields?.hasOfficeWorkArrangement}
                                         errors={member?.errorFields?.hasOfficeWorkArrangement}
-                                        onClose={() => clearEmployeeWorkArrangementError(policyID, memberLogin)}
+                                        onClose={() => clearMemberFieldError(policyID, memberLogin, member, 'hasOfficeWorkArrangement')}
                                     >
                                         <MemberWorkArrangementField
                                             policy={policy}
@@ -735,7 +734,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                     <OfflineWithFeedback
                                         pendingAction={member?.pendingFields?.officeID}
                                         errors={member?.errorFields?.officeID}
-                                        onClose={() => clearEmployeeOfficeLocationError(policyID, memberLogin)}
+                                        onClose={() => clearMemberFieldError(policyID, memberLogin, member, 'officeID')}
                                     >
                                         <MemberOfficeLocationField
                                             policy={policy}

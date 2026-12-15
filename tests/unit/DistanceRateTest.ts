@@ -11,6 +11,7 @@ import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {pause, resetQueue} from '@libs/Network/SequentialQueue';
 import {isGovernmentRateUnmodified} from '@libs/PolicyDistanceRatesUtils';
+import {generateAccountID} from '@libs/UserUtils';
 import {getEffectiveWorkArrangement} from '@libs/WorkArrangementUtils';
 
 import CONST from '@src/CONST';
@@ -1266,6 +1267,26 @@ describe('DistanceRate', () => {
             expect(await getReportActionsFromOnyx('2')).toEqual({});
 
             resetQueue();
+        });
+
+        it('assigns a member whose personal details are not loaded, using the login the workspace has for them', async () => {
+            // Given a member the workspace lists by login, with no personal details loaded for their account
+            const unloadedEmail = 'unloaded@test.com';
+            const unloadedAccountID = generateAccountID(unloadedEmail);
+            const policy: Policy = {...createRandomPolicy(30), officeLocations, employeeList: {[unloadedEmail]: {email: unloadedEmail}}};
+            await seedOfficeLocationPolicy(policy);
+            const apiWriteSpy = mockAPIWrite();
+
+            // When the member is assigned to the New Jersey office
+            updateEmployeeOfficeLocation(policy, [unloadedAccountID], 'OFFICE2', personalDetails);
+            await waitForBatchedUpdates();
+
+            // Then the change is still sent for that member
+            expect(apiWriteSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.UPDATE_EMPLOYEE_OFFICE_LOCATION,
+                expect.objectContaining({employeeLoginList: unloadedEmail, officeID: 'OFFICE2'}),
+                expect.anything(),
+            );
         });
 
         it('should preserve a pending invite when changing its office offline', async () => {

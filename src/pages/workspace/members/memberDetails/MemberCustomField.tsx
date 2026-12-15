@@ -66,7 +66,7 @@ function MemberCustomField({policyID, memberLogin, member, customFieldType, canE
         if (newValue === savedValue) {
             return;
         }
-        updateMemberCustomField(policyID, memberLogin, customFieldType, newValue, savedValue);
+        updateMemberCustomField(policyID, memberLogin, customFieldType, newValue, savedValue, !!member?.pendingFields?.[customFieldKey]);
     };
 
     return (
