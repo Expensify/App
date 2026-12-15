@@ -2,7 +2,7 @@ import {getReportPreviewReportAction} from '@libs/actions/IOU/MoneyRequestBuilde
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getOriginalMessage} from '@libs/ReportActionMessageUtils';
 import {getCombinedReportActions, getFilteredReportActionsForReportView, isCreatedAction, isTransactionThread} from '@libs/ReportActionsUtils';
-import {isConciergeChatReport, isInvoiceReport, isMoneyRequestReport, isReportTransactionThread as isReportTransactionThreadUtil, shouldReportAlignToTop} from '@libs/ReportUtils';
+import {isConciergeChatReport, isInvoiceReport, isMoneyRequestReport, isReportTransactionThread as isReportTransactionThreadUtil} from '@libs/ReportUtils';
 
 import getReportActionsToDisplay, {buildPlaceholderCreatedAction, buildPlaceholderExpenseAction} from '@pages/inbox/report/getReportActionsToDisplay';
 
@@ -18,10 +18,10 @@ import {useState} from 'react';
 import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useDelegateAccountID from './useDelegateAccountID';
+import useIsFinancialReportOrExpenseThread from './useIsFinancialReportOrExpenseThread';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 import usePaginatedReportActions from './usePaginatedReportActions';
-import useParentReportAction from './useParentReportAction';
 import useTransactionThread from './useTransactionThread';
 
 type UseReportActionsPaginationResult = {
@@ -44,13 +44,11 @@ type UseReportActionsPaginationResult = {
 function useReportActionsPagination(reportID: string | undefined, reportActionIDFromRoute: string | undefined): UseReportActionsPaginationResult {
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const {isOffline} = useNetwork();
-    const parentReportAction = useParentReportAction(report);
+    const shouldLinkToOldestUnreadReportAction = !useIsFinancialReportOrExpenseThread(reportID);
 
     const [treatAsNoPaginationAnchor, setTreatAsNoPaginationAnchor] = useState(false);
 
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-
-    const shouldBeAlignedToTop = shouldReportAlignToTop(report, parentReportAction);
 
     const {
         reportActions: unfilteredReportActions,
@@ -59,7 +57,7 @@ function useReportActionsPagination(reportID: string | undefined, reportActionID
         sortedAllReportActions,
         oldestUnreadReportAction,
     } = usePaginatedReportActions(reportID, reportActionIDFromRoute, {
-        shouldLinkToOldestUnreadReportAction: !shouldBeAlignedToTop,
+        shouldLinkToOldestUnreadReportAction,
         treatAsNoPaginationAnchor,
         // Scope the first-defined lastReadTime snapshot to Concierge so the cold-open unread anchor resolves
         // (https://github.com/Expensify/App/issues/93196) without changing regular inbox chat pagination.
