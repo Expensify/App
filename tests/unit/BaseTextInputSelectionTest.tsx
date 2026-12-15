@@ -49,6 +49,10 @@ function selectText(start: number, end = start) {
     fireEvent(screen.getByTestId('editor'), 'selectionChange', {nativeEvent: {selection: {start, end}}});
 }
 
+function scrollEditor(y: number, height: number) {
+    fireEvent.scroll(screen.getByTestId('editor'), {nativeEvent: {contentOffset: {y}, contentSize: {height}, layoutMeasurement: {height: 276}}});
+}
+
 describe('Native auto-grow selection', () => {
     beforeEach(() => {
         jest.clearAllMocks();
@@ -68,9 +72,42 @@ describe('Native auto-grow selection', () => {
         selectText(2439);
         layoutWrapper(305);
 
-        // Then the caret is revealed once, so a later layout cannot undo manual scrolling
+        // Then the caret is revealed and a repeated layout leaves the selection alone
         expect(mockInput.setSelection).toHaveBeenCalledWith(2439, 2439);
         layoutWrapper(305);
+        expect(mockInput.setSelection).toHaveBeenCalledTimes(1);
+    });
+
+    it('reveals the insertion point again only when iOS reaches the estimated bottom of a long paste', () => {
+        // Given a paste before the last word of a name, so the caret should stay before that word
+        render(renderEditor(305));
+        layoutWrapper(71);
+        selectText(2427);
+        layoutWrapper(305);
+
+        // When iOS revises the content height as it scrolls and reaches its first estimate
+        scrollEditor(844, 1380);
+        expect(mockInput.setSelection).toHaveBeenCalledTimes(1);
+        scrollEditor(1104, 1380);
+
+        // Then the same caret is revealed once more without starting a loop at the true bottom
+        expect(mockInput.setSelection).toHaveBeenNthCalledWith(2, 2427, 2427);
+        scrollEditor(1164, 1440);
+        expect(mockInput.setSelection).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not pull the editor back to the caret after the user starts scrolling', () => {
+        // Given an editor that just grew to its maximum height
+        render(renderEditor(305));
+        layoutWrapper(71);
+        selectText(120);
+        layoutWrapper(305);
+
+        // When the user takes over the scroll before the first automatic scroll finishes
+        fireEvent(screen.getByTestId('editor'), 'touchStart', {nativeEvent: {}});
+        scrollEditor(1104, 1380);
+
+        // Then only the initial layout triggered a selection command
         expect(mockInput.setSelection).toHaveBeenCalledTimes(1);
     });
 

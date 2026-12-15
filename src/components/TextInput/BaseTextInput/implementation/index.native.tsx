@@ -47,9 +47,10 @@ type InputSelection = TextInputSelectionChangeEvent['nativeEvent']['selection'];
 
 // On iOS, setting the current selection also scrolls it into view without moving the caret.
 function revealSelection(input: ComponentRef<typeof TextInput> | null, selection: InputSelection | null) {
-    if (selection && input?.isFocused()) {
-        input.setSelection(selection.start, selection.end);
+    if (!selection || !input?.isFocused()) {
+        return;
     }
+    input.setSelection(selection.start, selection.end);
 }
 
 function BaseTextInput({
@@ -143,6 +144,11 @@ function BaseTextInput({
     const labelScale = useSharedValue<number>(initialActiveLabel ? styleConst.ACTIVE_LABEL_SCALE : styleConst.INACTIVE_LABEL_SCALE);
     const labelTranslateY = useSharedValue<number>(initialActiveLabel ? styleConst.ACTIVE_LABEL_TRANSLATE_Y : styleConst.INACTIVE_LABEL_TRANSLATE_Y);
     const input = useRef<ComponentRef<typeof TextInput> | null>(null);
+    const selectionRef = useRef<InputSelection | null>(null);
+    const layoutMaxAutoGrowHeightRef = useRef(maxAutoGrowHeight);
+    const wasBelowMaxHeightRef = useRef(false);
+    const pendingScrollSelectionRef = useRef<InputSelection | null>(null);
+    const shouldTrackWrapper = autoGrowHeight && !isMarkdownEnabled && maxAutoGrowHeight !== undefined && getPlatform() === CONST.PLATFORM.IOS;
     const isLabelActive = useRef(initialActiveLabel);
     const hasLabel = !!label?.length;
 
@@ -192,6 +198,7 @@ function BaseTextInput({
     };
 
     const onBlur = (event: BlurEvent) => {
+        pendingScrollSelectionRef.current = null;
         inputProps.onBlur?.(event);
         setIsFocused(false);
     };
@@ -208,10 +215,6 @@ function BaseTextInput({
         }
     };
 
-    const selectionRef = useRef<InputSelection | null>(null);
-    const layoutMaxAutoGrowHeightRef = useRef(maxAutoGrowHeight);
-    const wasBelowMaxHeightRef = useRef(false);
-
     const onLayout = useCallback(
         (event: LayoutChangeEvent) => {
             if (!autoGrowHeight && multiline) {
@@ -222,9 +225,10 @@ function BaseTextInput({
 
             // A paste can grow the wrapper to its limit while the inner input is already that tall. In that case
             // iOS leaves the caret offscreen and the inner input gets no layout event. Allow for pixel rounding.
-            if (autoGrowHeight && !isMarkdownEnabled && maxAutoGrowHeight !== undefined && getPlatform() === CONST.PLATFORM.IOS) {
+            if (shouldTrackWrapper) {
                 const isAtMaxHeight = Math.abs(layout.height - maxAutoGrowHeight) < 1;
                 if (wasBelowMaxHeightRef.current && isAtMaxHeight && layoutMaxAutoGrowHeightRef.current === maxAutoGrowHeight) {
+                    pendingScrollSelectionRef.current = selectionRef.current;
                     revealSelection(input.current, selectionRef.current);
                 }
                 wasBelowMaxHeightRef.current = !isAtMaxHeight;
@@ -238,7 +242,7 @@ function BaseTextInput({
             const labelPadding = hasLabel ? styles.textInputContainer.padding : 0;
             setHeight((prevHeight: number) => (!multiline ? layout.height + heightToFitEmojis - (labelPadding + borderWidth) : prevHeight));
         },
-        [autoGrowHeight, multiline, styles.textInputContainer, hasLabel, isMarkdownEnabled, maxAutoGrowHeight],
+        [autoGrowHeight, multiline, styles.textInputContainer, hasLabel, shouldTrackWrapper, maxAutoGrowHeight],
     );
 
     // The ref is needed when the component is uncontrolled and we don't have a value prop
@@ -303,8 +307,31 @@ function BaseTextInput({
     };
 
     const onSelectionChange = (event: TextInputSelectionChangeEvent) => {
+        pendingScrollSelectionRef.current = null;
         selectionRef.current = event.nativeEvent.selection;
         inputProps.onSelectionChange?.(event);
+    };
+
+    const cancelPendingSelectionRestore: NonNullable<BaseTextInputProps['onTouchStart']> = (event) => {
+        pendingScrollSelectionRef.current = null;
+        inputProps.onTouchStart?.(event);
+    };
+
+    const revealSelectionAtScrollEnd: NonNullable<BaseTextInputProps['onScroll']> = (event) => {
+        inputProps.onScroll?.(event);
+        const selection = pendingScrollSelectionRef.current;
+        if (!selection) {
+            return;
+        }
+
+        // iOS estimates the height of a long paste as it scrolls. The first scroll can stop at that estimate
+        // with the caret still below the last visible line. Check the same selection once more at that edge.
+        const {contentOffset, contentSize, layoutMeasurement} = event.nativeEvent;
+        if (contentOffset.y <= 0 || contentOffset.y + layoutMeasurement.height < contentSize.height - 1) {
+            return;
+        }
+        pendingScrollSelectionRef.current = null;
+        revealSelection(input.current, selection);
     };
 
     const onInputLayout = (event: LayoutChangeEvent) => {
@@ -312,6 +339,7 @@ function BaseTextInput({
         if (getPlatform() !== CONST.PLATFORM.IOS || !autoGrowHeight || layoutMaxAutoGrowHeightRef.current === maxAutoGrowHeight) {
             return;
         }
+        pendingScrollSelectionRef.current = null;
         layoutMaxAutoGrowHeightRef.current = maxAutoGrowHeight;
         revealSelection(input.current, selectionRef.current);
     };
@@ -509,6 +537,8 @@ function BaseTextInput({
                                 defaultValue={defaultValue}
                                 markdownStyle={markdownStyle}
                                 onSelectionChange={onSelectionChange}
+                                onScroll={shouldTrackWrapper ? revealSelectionAtScrollEnd : inputProps.onScroll}
+                                onTouchStart={shouldTrackWrapper ? cancelPendingSelectionRestore : inputProps.onTouchStart}
                                 onLayout={onInputLayout}
                                 disableFullscreenUI
                             />
