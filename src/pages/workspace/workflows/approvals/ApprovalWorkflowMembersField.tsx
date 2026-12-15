@@ -1,8 +1,9 @@
 /**
  * The `Workflow applies to` field of the approval workflow being edited. Its members list opens anchored to the field, and
- * each member picked there joins or leaves the workflow right away, so the admin never leaves the editor.
+ * the members checked there are applied together with the Apply button, as the attendee list applies its selection.
  */
 import AnchoredSelectionListPopover from '@components/AnchoredSelectionListPopover';
+import Button from '@components/Button';
 import DropdownField from '@components/DropdownField';
 import type {DropdownFieldRenderProps} from '@components/DropdownField';
 import SelectionList from '@components/SelectionList';
@@ -28,7 +29,7 @@ import type {ApprovalWorkflowOnyx, Policy} from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {Str} from 'expensify-common';
-import React from 'react';
+import React, {useState} from 'react';
 
 import useConfirmApprovalWorkflowMembersChange from './useConfirmApprovalWorkflowMembersChange';
 
@@ -43,7 +44,7 @@ type MemberListItem = ListItem & {
     login: string;
 };
 
-function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, onClose, ...popoverProps}: ApprovalWorkflowMembersDropdownProps) {
+function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, isVisible, onClose, ...popoverProps}: ApprovalWorkflowMembersDropdownProps) {
     const {translate, localeCompare, formatPhoneNumber} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['FallbackAvatar']);
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
@@ -51,6 +52,15 @@ function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, onClose, ...
     const confirmMembersChange = useConfirmApprovalWorkflowMembersChange(policy);
 
     const selectedEmails = new Set(approvalWorkflow.members.map((member) => member.email));
+
+    // The list stays mounted while closed, so picks dismissed without Apply are dropped each time it opens or closes
+    const [pickedEmails, setPickedEmails] = useState<Set<string>>();
+    const [wasVisible, setWasVisible] = useState(isVisible);
+    if (wasVisible !== isVisible) {
+        setWasVisible(isVisible);
+        setPickedEmails(undefined);
+    }
+    const checkedEmails = pickedEmails ?? selectedEmails;
     const approverEmails = new Set(approvalWorkflow.approvers.map((approver) => approver?.email));
     const eligibleEmployees = getEligibleApprovalWorkflowEmployees(policy?.employeeList, shouldFilterExpensifyTeam(policy?.owner, currentUserLogin));
 
@@ -62,7 +72,7 @@ function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, onClose, ...
             alternateText: email,
             keyForList: email,
             login: email,
-            isSelected: selectedEmails.has(email),
+            isSelected: checkedEmails.has(email),
             icons: avatar,
         };
     };
@@ -89,9 +99,19 @@ function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, onClose, ...
         (item, searchInput) => tokenizedSearch([item], searchInput, () => [item.text ?? '', item.login]).length > 0,
     );
 
-    const toggleMember = async (item: MemberListItem) => {
-        const selectedItems = memberItems.filter((memberItem) => memberItem.isSelected);
-        const nextItems = item.isSelected ? selectedItems.filter((selectedItem) => selectedItem.login !== item.login) : [...selectedItems, item];
+    const toggleMember = (item: MemberListItem) => {
+        const nextEmails = new Set(checkedEmails);
+        if (nextEmails.has(item.login)) {
+            nextEmails.delete(item.login);
+        } else {
+            nextEmails.add(item.login);
+        }
+        setPickedEmails(nextEmails);
+    };
+
+    const applyMembers = async () => {
+        const selectedItems = memberItems.filter((memberItem) => selectedEmails.has(memberItem.login));
+        const nextItems = memberItems.filter((memberItem) => memberItem.isSelected);
         const isConfirmed = await confirmMembersChange(selectedItems, nextItems);
         if (!isConfirmed) {
             return;
@@ -103,17 +123,18 @@ function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, onClose, ...
                 return {email: nextItem.login, displayName: nextItem.text ?? nextItem.login, avatar: typeof avatar === 'string' ? avatar : undefined};
             }),
         );
+        onClose();
     };
 
     return (
         <AnchoredSelectionListPopover
             {...popoverProps}
+            isVisible={isVisible}
             onClose={onClose}
             optionCount={memberItems.length}
             isSearchable
             title={translate('workflowsApprovalPanel.workflowAppliesTo')}
             backButtonSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_MEMBERS_BACK}
-            shouldFitContentHeight
         >
             <SelectionList
                 data={filteredItems}
@@ -126,10 +147,21 @@ function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, onClose, ...
                     onChangeText: setSearchValue,
                     headerMessage: searchValue && filteredItems.length === 0 ? translate('common.noResultsFound') : undefined,
                 }}
+                confirmButtonOptions={{onConfirm: applyMembers, isFooterConfirmEnabled: true}}
+                footerContent={
+                    <Button
+                        variant={CONST.BUTTON_VARIANT.SUCCESS}
+                        onPress={applyMembers}
+                        size={CONST.BUTTON_SIZE.MEDIUM}
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_MEMBERS_APPLY}
+                    >
+                        <Button.KeyboardShortcut />
+                        <Button.Text>{translate('common.apply')}</Button.Text>
+                    </Button>
+                }
                 shouldStopPropagation
                 shouldScrollToFocusedIndexOnMount={false}
                 disableMaintainingScrollPosition
-                addBottomSafeAreaPadding
             />
         </AnchoredSelectionListPopover>
     );

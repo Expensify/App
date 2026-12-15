@@ -7,6 +7,8 @@ import HTMLEngineProvider from '@components/HTMLEngineProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
+
 import Navigation from '@libs/Navigation/Navigation';
 import Parser from '@libs/Parser';
 import {convertPolicyEmployeesToApprovalWorkflows} from '@libs/WorkflowUtils';
@@ -55,6 +57,20 @@ jest.mock('@userActions/Workflow', () => {
 // Matches ModalActions.CONFIRM (components/Modal/Global/ModalContext.tsx), inlined since a jest.mock factory
 // can't reference an out-of-scope import.
 const mockShowConfirmModal = jest.fn<Promise<{action: string}>, [{title: string}]>(() => Promise.resolve({action: 'CONFIRM'}));
+// Wrapped so a test can switch to the narrow layout, where the members list opens without measuring the field
+jest.mock('@hooks/useResponsiveLayout', () => {
+    const actual = jest.requireActual<{default: typeof useResponsiveLayout}>('@hooks/useResponsiveLayout');
+    return jest.fn(actual.default);
+});
+
+// The members list renders in place of its measured container, which never lays out under Jest
+jest.mock(
+    '@components/AnchoredSelectionListPopover',
+    () =>
+        ({isVisible, children}: {isVisible: boolean; children: React.ReactNode}) =>
+            isVisible ? children : null,
+);
+
 jest.mock('@hooks/useConfirmModal', () => ({
     __esModule: true,
     default: () => ({showConfirmModal: mockShowConfirmModal}),
@@ -593,6 +609,31 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
         // Then the stale review announcement is no longer part of the field's name
         expect(screen.getByRole(CONST.ROLE.BUTTON, {name: fieldLabel})).toBeOnTheScreen();
         expect(screen.queryByRole(CONST.ROLE.BUTTON, {name: errorLabel})).not.toBeOnTheScreen();
+    });
+
+    it('adds the members checked in the list only once the admin applies them', async () => {
+        // Given Bob's workflow, where Bob submits to Carol, is open in the editor on a phone, where the list opens as a bottom sheet
+        const actualUseResponsiveLayout = jest.requireActual<{default: typeof useResponsiveLayout}>('@hooks/useResponsiveLayout').default;
+        jest.mocked(useResponsiveLayout).mockImplementation(() => ({...actualUseResponsiveLayout(), shouldUseNarrowLayout: true, isSmallScreenWidth: true}));
+        renderEditPage({...mockRoute, params: {policyID: POLICY_ID, firstApproverEmail: CAROL_EMAIL}});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the admin opens the members list and checks Alice
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: new RegExp(`^${translateLocal('workflowsApprovalPanel.workflowAppliesTo')}`)}), {nativeEvent: {}});
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getAllByText(ALICE_EMAIL).at(0) ?? screen.getByText(ALICE_EMAIL));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then checking a row alone leaves the workflow's members as they were
+        expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.members.map((member) => member.email)).toEqual([BOB_EMAIL]);
+
+        // When the admin applies the checked members
+        fireEvent.press(screen.getByText(translateLocal('common.apply')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Alice joins the workflow next to Bob
+        expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.members.map((member) => member.email).sort()).toEqual([ALICE_EMAIL, BOB_EMAIL]);
+        jest.mocked(useResponsiveLayout).mockImplementation(actualUseResponsiveLayout);
     });
 
     it('announces circular-reference errors without reading HTML formatting aloud', async () => {

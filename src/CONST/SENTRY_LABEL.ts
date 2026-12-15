@@ -2275,6 +2275,7 @@ const SENTRY_LABEL = {
             APPROVAL_EDITOR_MEMBERS: 'WorkspaceWorkflows-ApprovalEditorMembers',
             APPROVAL_EDITOR_APPROVER: 'WorkspaceWorkflows-ApprovalEditorApprover',
             APPROVAL_EDITOR_MEMBERS_BACK: 'WorkspaceWorkflows-ApprovalEditorMembersBack',
+            APPROVAL_EDITOR_MEMBERS_APPLY: 'WorkspaceWorkflows-ApprovalEditorMembersApply',
             APPROVAL_EDITOR_ADD_APPROVER: 'WorkspaceWorkflows-ApprovalEditorAddApprover',
             APPROVAL_EDITOR_REMOVE_APPROVER: 'WorkspaceWorkflows-ApprovalEditorRemoveApprover',
             APPROVAL_EDITOR_ADD_CONDITION: 'WorkspaceWorkflows-ApprovalEditorAddCondition',
