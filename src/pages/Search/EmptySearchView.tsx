@@ -246,11 +246,12 @@ function EmptySearchViewContent({
     }
 
     // Begin by going through all of our searches, and returning their empty state
-    // if it exists. Use fireworks for celebratory items (To-do, Unapproved Cash), folder for everything else.
+    // if it exists. Use fireworks for celebratory items (To-do, Unapproved Cash, trips to approve), folder for everything else.
     if (!content) {
         for (const menuItem of typeMenuItems) {
             if (menuItem.similarSearchHash === similarSearchHash && menuItem.emptyState) {
-                const useFireworks = TODO_SEARCH_KEYS.has(menuItem.key) || menuItem.key === CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH;
+                const useFireworks =
+                    TODO_SEARCH_KEYS.has(menuItem.key) || menuItem.key === CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH || menuItem.key === CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS;
                 content = {
                     ...(useFireworks ? defaultViewItemHeader.fireworks : defaultViewItemHeader.folder),
                     title: translate(menuItem.emptyState.title),

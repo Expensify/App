@@ -300,6 +300,7 @@ import {
 } from './TransactionUtils';
 import getFormattedPostedDate from './TransactionUtils/getFormattedPostedDate';
 import shouldShowTransactionPostedYear from './TransactionUtils/shouldShowTransactionPostedYear';
+import {canApproveAnyBooking, getTripApproverAccountID, getTripDeadlineText} from './TravelApprovalUtils';
 import {isInvalidMerchantValue} from './ValidationUtils';
 import {filterReceiptViolations} from './Violations/ViolationsUtils';
 
@@ -610,6 +611,10 @@ function getSectionBadgeText(sectionTranslationPath: TranslationPaths, reportCou
 
     if (sectionTranslationPath === 'search.tabs.accounting' && CONST.SEARCH.SEARCH_KEYS.EXPORT in reportCounts) {
         return formatBadgeText(reportCounts[CONST.SEARCH.SEARCH_KEYS.EXPORT]);
+    }
+
+    if (sectionTranslationPath === 'search.tabs.travel' && CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS in reportCounts) {
+        return formatBadgeText(reportCounts[CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS]);
     }
 
     return undefined;
@@ -1017,6 +1022,7 @@ function getSuggestedSearchesVisibility(
             [CONST.SEARCH.SEARCH_KEYS.VIOLATIONS_BY_SUBMITTER]: shouldShowViolationsBySubmitterSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.SPEND_OVER_TIME]: shouldShowSpendOverTimeSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.TRIPS]: shouldShowTripsSuggestion,
+            [CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS]: shouldShowTripsSuggestion,
             // The Invoices search lists only invoices the current user sent, so a user who only receives them doesn't see it.
             [CONST.SEARCH.SEARCH_KEYS.INVOICES]: canSendInvoice(policies, currentUserEmail),
         },
@@ -2682,7 +2688,12 @@ function getRowCapabilities(allActions: SearchTransactionAction[]): RowCapabilit
  *
  * Do not use directly, use only via `getSections()` facade.
  */
-function getTripSections(data: OnyxTypes.SearchResults['data'], formatPhoneNumber: LocaleContextProps['formatPhoneNumber'], translate: LocalizedTranslate): [TripListItemType[], number] {
+function getTripSections(
+    data: OnyxTypes.SearchResults['data'],
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    translate: LocalizedTranslate,
+    currentAccountID: number,
+): [TripListItemType[], number] {
     const trips = Object.keys(data)
         .filter(isReportEntry)
         .map((key) => data[key])
@@ -2690,8 +2701,11 @@ function getTripSections(data: OnyxTypes.SearchResults['data'], formatPhoneNumbe
         .map((trip) => {
             // Trip rooms have no owner, so the traveler comes from travelerAccountID
             const traveler = data.personalDetailsList?.[trip.travelerAccountID ?? CONST.DEFAULT_NUMBER_ID] ?? emptyPersonalDetails;
+            const tripData = data[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${trip.reportID}`]?.tripData;
             // Opening the room overwrites the snapshot's report total with the room's own 0, so read the fare the backend computes it from
-            const totalFare = data[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${trip.reportID}`]?.tripData?.payload?.tripPaymentInfo?.totalFare;
+            const totalFare = tripData?.payload?.tripPaymentInfo?.totalFare;
+            const approverAccountID = getTripApproverAccountID(tripData);
+            const approver = approverAccountID ? data.personalDetailsList?.[approverAccountID] : undefined;
 
             return {
                 ...trip,
@@ -2700,6 +2714,10 @@ function getTripSections(data: OnyxTypes.SearchResults['data'], formatPhoneNumbe
                 tripName: StringUtils.lineBreaksToSpaces(Parser.htmlToText(trip.reportName ?? '')),
                 traveler,
                 formattedTraveler: temporaryGetDisplayNameOrDefault({passedPersonalDetails: traveler, translate, formatPhoneNumber}),
+                approver,
+                formattedApprover: approver ? temporaryGetDisplayNameOrDefault({passedPersonalDetails: approver, translate, formatPhoneNumber}) : '',
+                action: canApproveAnyBooking(tripData, currentAccountID) ? CONST.SEARCH.ACTION_TYPES.REVIEW : CONST.SEARCH.ACTION_TYPES.VIEW,
+                deadlineText: getTripDeadlineText(translate, tripData),
                 keyForList: trip.reportID,
             };
         });
@@ -4485,7 +4503,7 @@ function getSections({
         return [...getTaskSections(data, formatPhoneNumber, translate, conciergeReportID, reportNameValuePairs, reportAttributesDerivedValue, queryJSON, accountIDToName), false];
     }
     if (type === CONST.SEARCH.DATA_TYPES.TRIP && shouldReturnTripRooms) {
-        return [...getTripSections(data, formatPhoneNumber, translate), false];
+        return [...getTripSections(data, formatPhoneNumber, translate, currentAccountID), false];
     }
 
     if (type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) {
@@ -5538,6 +5556,8 @@ function getSearchColumnTranslationKey(column: SearchSortBy, type?: SearchDataTy
             return 'search.trip.tripName';
         case CONST.SEARCH.TABLE_COLUMNS.TRAVELER:
             return 'search.trip.traveler';
+        case CONST.SEARCH.TABLE_COLUMNS.APPROVER:
+            return 'common.approver';
         default:
             // This should never happen, but TypeScript requires a default case
             return 'common.expenses' as TranslationPaths;
@@ -5586,6 +5606,7 @@ const SEARCH_TYPE_MENU_TAB_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearchK
     [CONST.SEARCH.SEARCH_KEYS.SPEND_OVER_TIME]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.SPEND_OVER_TIME,
     [CONST.SEARCH.SEARCH_KEYS.VIOLATIONS_BY_SUBMITTER]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.VIOLATIONS_BY_SUBMITTER,
     [CONST.SEARCH.SEARCH_KEYS.TRIPS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TRIPS,
+    [CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.APPROVE_TRIPS,
     [CONST.SEARCH.SEARCH_KEYS.INVOICES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.INVOICES,
 };
 
@@ -5619,6 +5640,7 @@ const SEARCH_TYPE_MENU_ITEM_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearch
     [CONST.SEARCH.SEARCH_KEYS.SPEND_OVER_TIME]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.SPEND_OVER_TIME,
     [CONST.SEARCH.SEARCH_KEYS.VIOLATIONS_BY_SUBMITTER]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.VIOLATIONS_BY_SUBMITTER,
     [CONST.SEARCH.SEARCH_KEYS.TRIPS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TRIPS,
+    [CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.APPROVE_TRIPS,
     [CONST.SEARCH.SEARCH_KEYS.INVOICES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.INVOICES,
 };
 
@@ -5768,7 +5790,7 @@ const SPEND_INSIGHT_KEYS = [
 
 const insightsPageMenuKeys = new Set<SearchKey>([...SPEND_INSIGHT_KEYS, CONST.SEARCH.SEARCH_KEYS.VIOLATIONS_BY_SUBMITTER]);
 
-const travelApprovalMenuKeys = new Set<SearchKey>([CONST.SEARCH.SEARCH_KEYS.TRIPS]);
+const travelApprovalMenuKeys = new Set<SearchKey>([CONST.SEARCH.SEARCH_KEYS.TRIPS, CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS]);
 
 type TypeMenuSectionsParams = {
     currentUserEmail: string | undefined;
@@ -5919,6 +5941,15 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
 
         if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.TRIPS]) {
             travelSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.TRIPS]);
+        }
+        if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS]) {
+            travelSection.menuItems.push({
+                ...suggestedSearches[CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS],
+                emptyState: {
+                    title: 'search.searchResults.emptyApproveTripsResults.title',
+                    subtitle: 'search.searchResults.emptyApproveTripsResults.subtitle',
+                },
+            });
         }
 
         if (travelSection.menuItems.length > 0) {

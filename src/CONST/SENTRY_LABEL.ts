@@ -552,6 +552,7 @@ const SENTRY_LABEL = {
             SPEND_OVER_TIME: 'Search-TypeMenuTab-SpendOverTime',
             VIOLATIONS_BY_SUBMITTER: 'Search-TypeMenuTab-ViolationsBySubmitter',
             TRIPS: 'Search-TypeMenuTab-Trips',
+            APPROVE_TRIPS: 'Search-TypeMenuTab-ApproveTrips',
             INVOICES: 'Search-TypeMenuTab-Invoices',
         },
         SAVED_SEARCH_TAB: 'Search-SavedSearchTab',
@@ -826,6 +827,7 @@ const SENTRY_LABEL = {
             SPEND_OVER_TIME: 'Search-TypeMenuItem-SpendOverTime',
             VIOLATIONS_BY_SUBMITTER: 'Search-TypeMenuItem-ViolationsBySubmitter',
             TRIPS: 'Search-TypeMenuItem-Trips',
+            APPROVE_TRIPS: 'Search-TypeMenuItem-ApproveTrips',
             INVOICES: 'Search-TypeMenuItem-Invoices',
         },
         SAVED_SEARCH_MENU_ITEM: 'Search-SavedSearchMenuItem',
@@ -841,6 +843,7 @@ const SENTRY_LABEL = {
             CHANGE_APPROVER: 'Search-ActionCellAction-ChangeApprover',
             EXPORT_TO_ACCOUNTING: 'Search-ActionCellAction-ExportToAccounting',
             UNDELETE: 'Search-ActionCellAction-Undelete',
+            REVIEW: 'Search-ActionCellAction-Review',
         },
         CREATE_BUTTON: 'Search-CreateButton',
         CREATE_MENU: {
