@@ -1134,7 +1134,6 @@ const translations: TranslationDeepObject<typeof en> = {
             }),
         },
         yourSpend: {
-            title: 'Οι δαπάνες σας',
             awaitingApproval: 'Εκκρεμεί έγκριση',
             repaidLast30Days: 'Εξοφλήθηκε τις τελευταίες 30 ημέρες',
         },

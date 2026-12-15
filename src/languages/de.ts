@@ -1199,7 +1199,6 @@ const translations: TranslationDeepObject<typeof en> = {
             }),
         },
         yourSpend: {
-            title: 'Ihre Ausgaben',
             awaitingApproval: 'Ausstehende Genehmigung',
             repaidLast30Days: 'Letzte 30 Tage zurückgezahlt',
         },

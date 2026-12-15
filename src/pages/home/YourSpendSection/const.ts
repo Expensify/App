@@ -15,4 +15,10 @@ const YOUR_SPEND_CARD_KIND = {
     THIRD_PARTY: 'thirdParty',
 } as const;
 
-export {YOUR_SPEND_ROW_STATE, YOUR_SPEND_CARD_KIND};
+// Each section shows at most this many cards. The rest are reachable from the section's "View all" menu.
+const SPEND_SECTION_CARD_LIMIT = 4;
+
+// Narrow layouts always lay stats out two per row.
+const NARROW_STATS_PER_ROW = 2;
+
+export {YOUR_SPEND_ROW_STATE, YOUR_SPEND_CARD_KIND, SPEND_SECTION_CARD_LIMIT, NARROW_STATS_PER_ROW};

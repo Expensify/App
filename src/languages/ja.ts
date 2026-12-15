@@ -1187,7 +1187,6 @@ const translations: TranslationDeepObject<typeof en> = {
             addFirstReceiptSubText: 'レシートをスキャンするか手入力します',
         },
         yourSpend: {
-            title: 'あなたの支出',
             awaitingApproval: '承認待ち',
             repaidLast30Days: '過去30日間の返済',
         },

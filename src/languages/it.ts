@@ -1202,7 +1202,6 @@ const translations: TranslationDeepObject<typeof en> = {
             addFirstReceiptSubText: 'Scansiona o inserisci manualmente una ricevuta',
         },
         yourSpend: {
-            title: 'Le tue spese',
             awaitingApproval: 'In attesa di approvazione',
             repaidLast30Days: 'Rimborsato ultimi 30 giorni',
         },

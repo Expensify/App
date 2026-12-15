@@ -76,6 +76,8 @@ export default {
     componentBorderRadiusXLarge: 28,
     componentBorderRadiusCard: 20,
     componentBorderRadiusRounded: 24,
+    homeSpendLimitBarWidth: 48,
+    homeSpendLimitBarHeight: 4,
     componentBorderRadiusCircle: 999,
     componentBorderWidth: 8,
     appModalAppIconSize: 48,

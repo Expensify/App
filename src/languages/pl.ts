@@ -1225,7 +1225,6 @@ const translations: TranslationDeepObject<typeof en> = {
             addFirstReceiptSubText: 'Zeskanuj lub wprowadź paragon ręcznie',
         },
         yourSpend: {
-            title: 'Twoje wydatki',
             awaitingApproval: 'Oczekuje na zatwierdzenie',
             repaidLast30Days: 'Spłacono ostatnie 30 dni',
         },

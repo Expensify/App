@@ -4577,6 +4577,16 @@ const staticStyles = (theme: ThemeColors) =>
             overflow: 'hidden',
         },
 
+        homeSpendLimitBarTrack: {
+            width: variables.homeSpendLimitBarWidth,
+            height: variables.homeSpendLimitBarHeight,
+            borderRadius: variables.homeSpendLimitBarHeight / 2,
+            backgroundColor: theme.border,
+            overflow: 'hidden',
+            flexShrink: 1,
+            minWidth: 0,
+        },
+
         widgetItemButton: {
             minWidth: variables.widgetItemButtonMinWidth,
         },

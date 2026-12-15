@@ -6,7 +6,7 @@ import useTabFocusedRefresh from '@hooks/useTabFocusedRefresh';
 
 import {search} from '@libs/actions/Search';
 import {WRITE_COMMANDS} from '@libs/API/types';
-import {getDisplayableExpensifyCards, getDisplayableThirdPartyCards, isPersonalCard, lastFourNumbersFromCardName} from '@libs/CardUtils';
+import {getCardOrFeedCurrency, getDisplayableExpensifyCards, getDisplayableThirdPartyCards, isPersonalCard, lastFourNumbersFromCardName} from '@libs/CardUtils';
 import {arePaymentsEnabled, isPaidGroupPolicy} from '@libs/PolicyUtils';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import {getSnapshotFooterTotal, isGroupEntry} from '@libs/SearchUIUtils';
@@ -46,6 +46,12 @@ type YourSpendCardRow = {
     // Fraction (0 to 1) of the card's unapproved expense limit. `undefined` when no
     // limit is configured or for third-party rows. Suppresses the limit indicator.
     spentFraction: number | undefined;
+
+    // Unspent part of the Expensify Card's limit, never below 0. Set whenever `spentFraction` is.
+    remainingLimit: number | undefined;
+
+    // The card's own currency, which the limit is in. The spend `currency` above comes from the search group instead.
+    limitCurrency: string;
 
     kind: YourSpendCardKind;
     bank: CardFeedWithNumber;
@@ -447,7 +453,7 @@ function useYourSpendData(): UseYourSpendDataReturn {
     const expensifyCards = getDisplayableExpensifyCards(cardList);
     const thirdPartyCards = getDisplayableThirdPartyCards(cardList, {cardsWithBrokenFeedConnection, personalCardsWithBrokenConnection});
 
-    // Ordering invariant: Expensify Card rows first, then third-party rows.
+    // Expensify Card rows come first so cards with equal spend keep that order after the spend sort below.
     const displayableCards: TaggedCard[] = [
         ...expensifyCards.map((card): TaggedCard => ({card, kind: YOUR_SPEND_CARD_KIND.EXPENSIFY})),
         ...thirdPartyCards.map((card): TaggedCard => ({card, kind: YOUR_SPEND_CARD_KIND.THIRD_PARTY})),
@@ -471,9 +477,14 @@ function useYourSpendData(): UseYourSpendDataReturn {
         }
 
         let spentFraction: number | undefined;
+        let remainingLimit: number | undefined;
         if (kind === YOUR_SPEND_CARD_KIND.EXPENSIFY) {
             const unapprovedExpenseLimit = card.nameValuePairs?.unapprovedExpenseLimit;
-            spentFraction = unapprovedExpenseLimit ? 1 - (card.availableSpend ?? 0) / unapprovedExpenseLimit : undefined;
+            // Without `availableSpend` we can't tell how much is left, so the bar stays hidden rather than reading as fully spent.
+            if (unapprovedExpenseLimit && card.availableSpend !== undefined) {
+                remainingLimit = Math.max(card.availableSpend, 0);
+                spentFraction = 1 - card.availableSpend / unapprovedExpenseLimit;
+            }
         }
         acc.push({
             cardID: card.cardID,
@@ -482,6 +493,8 @@ function useYourSpendData(): UseYourSpendDataReturn {
             total: totals.total,
             currency: totals.currency,
             spentFraction,
+            remainingLimit,
+            limitCurrency: getCardOrFeedCurrency(card),
             kind,
             bank: card.bank,
             fundID: card.fundID,
@@ -489,6 +502,8 @@ function useYourSpendData(): UseYourSpendDataReturn {
         });
         return acc;
     }, []);
+    // `sort` is stable, so cards with equal spend keep the order above.
+    cardRows.sort((first, second) => (second.total ?? 0) - (first.total ?? 0));
 
     const approvalRowStateRaw = getYourSpendRowState({isApplicable: isApprovalApplicable, isOffline, searchResults: approvalSearchResults});
     const paymentRowStateRaw = getYourSpendRowState({isApplicable: isPaymentApplicable, isOffline, searchResults: paymentSearchResults});
@@ -627,3 +642,4 @@ function useYourSpendData(): UseYourSpendDataReturn {
 }
 
 export {YOUR_SPEND_CARD_KIND, YOUR_SPEND_ROW_STATE, getYourSpendApplicability, getYourSpendReportsSignature, getYourSpendRowState, useYourSpendData};
+export type {YourSpendCardRow, YourSpendRowState, YourSpendRowTotals};

@@ -1198,7 +1198,6 @@ const translations: TranslationDeepObject<typeof en> = {
             addFirstReceiptSubText: 'Scan of voer handmatig een bon in',
         },
         yourSpend: {
-            title: 'Je uitgaven',
             awaitingApproval: 'In afwachting van goedkeuring',
             repaidLast30Days: 'Terugbetaald afgelopen 30 dagen',
         },
