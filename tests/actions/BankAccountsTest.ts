@@ -1,6 +1,7 @@
 import {
     clearPersonalBankAccount,
     connectBankAccountWithPlaid,
+    createDepositABAAccount,
     createWiseBankAccount,
     createWithdrawalABAAccount,
     enableGlobalReimbursementsForUSDBankAccount,
@@ -10,6 +11,7 @@ import {
     updateBankAccountName,
 } from '@libs/actions/BankAccounts';
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {getLatestErrorMessage} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 
@@ -417,6 +419,98 @@ describe('actions/BankAccounts', () => {
             const form = await getOnyxValue(ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM);
             expect(form?.isSuccess).toBe(false);
             expect(Object.keys(form?.errors ?? {})).toHaveLength(1);
+        });
+
+        test('shows the error the server sends instead of the generic one', async () => {
+            // Given the server rejects the account with its own error, as it does when the account already exists, and its clock is behind the device's
+            const serverError = "Bank account can't be created, it looks like a bank account with the same information already exists in your account.";
+            const serverErrorKey = (Date.now() - 60_000) * 1000;
+            mockFetch.mockAPICommand(WRITE_COMMANDS.CREATE_WITHDRAWAL_ABA_ACCOUNT, () => ({
+                jsonCode: 300,
+                onyxData: [
+                    {
+                        onyxMethod: Onyx.METHOD.MERGE,
+                        key: ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM,
+                        value: {errors: {[serverErrorKey]: serverError}},
+                    },
+                ],
+            }));
+
+            // When the request fails
+            createWithdrawalABAAccount(parameters);
+            await waitForBatchedUpdates();
+
+            // Then the form shows the server's error, since it explains what the user needs to change
+            const form = await getOnyxValue(ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM);
+            expect(getLatestErrorMessage(form)).toBe(serverError);
+        });
+    });
+
+    describe('createDepositABAAccount', () => {
+        const parameters = {
+            bsbNumber: '062-000',
+            accountNumber: '12345678',
+            firstName: 'Jane',
+            lastName: 'Citizen',
+            billingAddress: '1 George St',
+            city: 'Sydney',
+        };
+
+        test('clears the form draft after success so the success page can show', async () => {
+            // Given a draft filled in for an ABA deposit account
+            await Onyx.set(ONYXKEYS.FORMS.ABA_DEPOSIT_ACCOUNT_FORM_DRAFT, {firstName: 'Jane'});
+
+            // When the request succeeds
+            createDepositABAAccount(parameters);
+            await waitForBatchedUpdates();
+
+            // Then the draft is cleared and the form reports success
+            TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.CREATE_DEPOSIT_ABA_ACCOUNT, 1);
+            expect(await getOnyxValue(ONYXKEYS.FORMS.ABA_DEPOSIT_ACCOUNT_FORM_DRAFT)).toBeUndefined();
+            const form = await getOnyxValue(ONYXKEYS.FORMS.ABA_DEPOSIT_ACCOUNT_FORM);
+            expect(form?.isSuccess).toBe(true);
+            expect(form?.isLoading).toBe(false);
+        });
+
+        test('keeps the form draft and shows an error when the request fails so the user can retry', async () => {
+            // Given a draft filled in for an ABA deposit account
+            await Onyx.set(ONYXKEYS.FORMS.ABA_DEPOSIT_ACCOUNT_FORM_DRAFT, {firstName: 'Jane'});
+            mockFetch.fail?.();
+
+            // When the request fails
+            createDepositABAAccount(parameters);
+            await waitForBatchedUpdates();
+
+            // Then the draft is kept and the form has an error to show above the submit button
+            const draft = await getOnyxValue(ONYXKEYS.FORMS.ABA_DEPOSIT_ACCOUNT_FORM_DRAFT);
+            expect(draft?.firstName).toBe('Jane');
+            const form = await getOnyxValue(ONYXKEYS.FORMS.ABA_DEPOSIT_ACCOUNT_FORM);
+            expect(form?.isSuccess).toBe(false);
+            expect(Object.keys(form?.errors ?? {})).toHaveLength(1);
+        });
+
+        test('shows the error the server sends instead of the generic one', async () => {
+            // Given the server rejects the account with its own error, as it does when the account already exists, and its clock is behind the device's
+            const serverError = "Bank account can't be created, it looks like a bank account with the same information already exists in your account.";
+            const serverErrorKey = (Date.now() - 60_000) * 1000;
+            mockFetch.mockAPICommand(WRITE_COMMANDS.CREATE_DEPOSIT_ABA_ACCOUNT, () => ({
+                jsonCode: 300,
+                onyxData: [
+                    {
+                        onyxMethod: Onyx.METHOD.MERGE,
+                        key: ONYXKEYS.FORMS.ABA_DEPOSIT_ACCOUNT_FORM,
+                        value: {errors: {[serverErrorKey]: serverError}},
+                    },
+                ],
+            }));
+
+            // When the request fails
+            createDepositABAAccount(parameters);
+            await waitForBatchedUpdates();
+
+            // Then the form shows the server's error, since it explains what the user needs to change
+            const form = await getOnyxValue(ONYXKEYS.FORMS.ABA_DEPOSIT_ACCOUNT_FORM);
+            expect(getLatestErrorMessage(form)).toBe(serverError);
         });
     });
 

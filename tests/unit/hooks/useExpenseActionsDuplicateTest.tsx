@@ -122,6 +122,26 @@ describe('useExpenseActions duplicate actions', () => {
         );
     });
 
+    it('passes the draft saved at the optimistic transaction ID to duplicateExpenseTransaction', async () => {
+        // Given an expense to duplicate and a draft saved at the optimistic transaction ID
+        await seedStoredDuplicateData();
+        const optimisticTransactionDraft = createMock<Transaction>({transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID, reportID: REPORT_ID, amount: 200, currency: 'USD'});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`, optimisticTransactionDraft);
+        const {result} = renderHook(() => useExpenseActions({reportID: REPORT_ID}), {wrapper});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user duplicates the expense from the report's More menu
+        await act(async () => {
+            result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_EXPENSE]?.onSelected?.();
+            await waitForBatchedUpdates();
+        });
+
+        // Then duplicateExpenseTransaction gets that draft
+        expect(duplicateExpenseTransaction).toHaveBeenCalledWith(
+            expect.objectContaining({optimisticTransactionDraft: expect.objectContaining({transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID, amount: 200})}),
+        );
+    });
+
     it('should pass the stored onboarding, intent, quick action, recent data, Concierge chat, categories and tags to duplicateReport', async () => {
         // Given a user who saw the tour, chose a track intent, has a quick action, recent currencies, recent waypoints and a Concierge chat,
         // and whose default workspace (where the copy goes) has categories and tags, all of which the copy's optimistic data is built from

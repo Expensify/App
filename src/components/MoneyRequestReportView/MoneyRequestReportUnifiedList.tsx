@@ -5,11 +5,13 @@ import useIsMobileWebLandscape from '@hooks/useIsMobileWebLandscape';
 import useRecordScrollForFrameDrops from '@hooks/useRecordScrollForFrameDrops';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
+import type {ScrollableNodeHolder} from '@hooks/useVerticalScrollbarWidth/types';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import {canUseCssPositionSticky} from '@libs/DeviceCapabilities';
 import mergeRefs from '@libs/mergeRefs';
 
+import type {ActionListRef} from '@pages/inbox/ActionListTypes';
 import type ActionListRefType from '@pages/inbox/ActionListTypes';
 import CollapsedReportHeaderSpacer from '@pages/inbox/report/CollapsibleReportHeader/CollapsedReportHeaderSpacer';
 import useScrollToEditingReportAction from '@pages/inbox/report/useScrollToEditingReportAction';
@@ -108,6 +110,9 @@ type MoneyRequestReportUnifiedListProps = {
     /** Ref to the underlying list, shared via the ActionList context. */
     listRef: ActionListRefType;
 
+    /** Measures the list's vertical scrollbar, which takes width from the table on web */
+    measureScrollbarRef?: (instance: ScrollableNodeHolder | null) => void;
+
     accessibilityLabel: string;
 
     /** Called when the list lays out. */
@@ -157,6 +162,7 @@ function MoneyRequestReportUnifiedList({
     focusRequestedReportActionID,
     newTransactionID,
     listRef,
+    measureScrollbarRef,
     accessibilityLabel,
     onLayout,
     onCommitLayoutEffect,
@@ -238,6 +244,7 @@ function MoneyRequestReportUnifiedList({
     const contentPaddingTop = contentStyle?.paddingTop ?? contentStyle?.paddingVertical ?? contentStyle?.padding ?? 0;
     const columnHeaderOffsetTop = tableOffsetTop + (typeof contentPaddingTop === 'number' ? contentPaddingTop : 0);
     const flashListRef = useRef<FlashListRef<UnifiedListItem>>(null);
+    const measureListScrollbar = (instance: ActionListRef | null) => measureScrollbarRef?.(instance && {getScrollableNode: () => instance.getScrollableNode?.()});
 
     // A subscribe/notify store carries the scroll offset to the nested table FlashList with zero parent re-renders.
     // Lazy useState initializer (not useRef.current) so it is created exactly once without reading a ref during render.
@@ -393,7 +400,7 @@ function MoneyRequestReportUnifiedList({
 
     return (
         <MoneyRequestReportFlashList
-            ref={mergeRefs(listRef, flashListRef)}
+            ref={mergeRefs(listRef, flashListRef, measureListScrollbar)}
             accessibilityLabel={accessibilityLabel}
             testID={CONST.TEST_ID.MONEY_REQUEST_REPORT_ACTIONS_LIST}
             data={data}

@@ -122,6 +122,7 @@ import type {ExpensifyCardSettingsBase, NestedExpensifyCardSettings} from './Exp
 import type ExpensifyCardStatement from './ExpensifyCardStatement';
 import type ExportDownload from './ExportDownload';
 import type ExportTemplate from './ExportTemplate';
+import type FlatNavLastSearchKeyBySection from './FlatNavLastSearchKeyBySection';
 import type FrequentlyUsedEmoji from './FrequentlyUsedEmoji';
 import type FullPolicySnapshot from './FullPolicySnapshot';
 import type {FundList} from './Fund';
@@ -148,7 +149,7 @@ import type {
     InsightsSearchKey,
 } from './InsightsDashboard';
 import type InsightsDetails from './InsightsDetails';
-import type {InsightsDetailsHistoryPeriod, InsightsDetailsSummary} from './InsightsDetails';
+import type {InsightsBiggestChangesGroupBy, InsightsDetailsBiggestChange, InsightsDetailsHistoryPeriod, InsightsDetailsSummary} from './InsightsDetails';
 import type InsightsExplanation from './InsightsExplanation';
 import type IntroSelected from './IntroSelected';
 import type InvitedEmailsToAccountIDs from './InvitedEmailsToAccountIDs';
@@ -367,7 +368,9 @@ export type {
     AIInsightChip,
     InsightsDashboard,
     InsightsDashboardID,
+    InsightsBiggestChangesGroupBy,
     InsightsDetails,
+    InsightsDetailsBiggestChange,
     InsightsDetailsHistoryPeriod,
     InsightsDetailsSummary,
     InsightsExclusions,
@@ -534,6 +537,7 @@ export type {
     DomainSettings,
     SaveSearch,
     SearchFilters,
+    FlatNavLastSearchKeyBySection,
     RecentSearchItem,
     SearchContext,
     SearchFooterConversion,

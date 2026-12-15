@@ -213,10 +213,13 @@ type ListItemPressableProps<TItem extends ListItem> = PropsWithChildren<{
     /** Overrides the row's screen-reader name. Defaults to the item's derived label when omitted. */
     accessibilityLabel?: string;
 
+    /** Native ID of the element that describes the row, read after its name on the web */
+    accessibilityDescribedBy?: string;
+
     /** Accessibility role for the list item (e.g. 'checkbox' for multi-select options so screen readers announce checked state) */
     accessibilityRole?: Role;
 
-    /** When `false`, a single-select row stays a `button` instead of becoming a listbox `option`. */
+    /** Whether a single-select row is an option rather than a button, overriding the list's value for rows outside a SelectionList, like Search */
     shouldUseOptionRole?: boolean;
 }>;
 
@@ -256,8 +259,7 @@ type SingleSelectListItemProps<TItem extends ListItem> = ListItemProps<TItem> & 
 };
 
 type BareUserListItemProps<TItem extends ListItem> = ListItemProps<TItem> &
-    ForwardedFSClassProps &
-    Pick<ListItemPressableProps<TItem>, 'shouldUseOptionRole'> & {
+    ForwardedFSClassProps & {
         /** Style of the row content wrapper, merged before `item.itemStyle` */
         wrapperStyle?: StyleProp<ViewStyle>;
         pressableStyle?: StyleProp<ViewStyle>;

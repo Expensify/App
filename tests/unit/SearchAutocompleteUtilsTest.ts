@@ -209,6 +209,58 @@ describe('SearchAutocompleteUtils', () => {
             expect(result).toEqual([]);
         });
 
+        it('should highlight only known travel types and platforms', () => {
+            // Given travel filters with stored values, one unknown type and one unknown platform
+            const input = 'travel-type:flight travel-platform:expensifyTravel travel-type:boat travel-platform:spaceX';
+
+            // When the query is parsed
+            const result = parseForLiveMarkdown(input, currentUserName, mockSubstitutionMap, mockKnownValues);
+
+            // Then only the stored values are highlighted, so a typo stays plain
+            expect(result).toEqual([
+                // travel-type:flight
+                {start: 12, type: 'mention-user', length: 6},
+                // travel-platform:expensifyTravel
+                {start: 35, type: 'mention-user', length: 15},
+            ]);
+        });
+
+        it('should highlight travel types and platforms typed in any case', () => {
+            // Given travel values typed in another case instead of their stored camelCase spelling
+            const input = 'travel-type:HotelBlock travel-platform:AmexGbt';
+
+            // When the query is parsed
+            const result = parseForLiveMarkdown(input, currentUserName, mockSubstitutionMap, mockKnownValues);
+
+            // Then both are highlighted, since the search sends them with their stored spelling
+            expect(result).toEqual([
+                // travel-type:HotelBlock
+                {start: 12, type: 'mention-user', length: 10},
+                // travel-platform:AmexGbt
+                {start: 39, type: 'mention-user', length: 7},
+            ]);
+        });
+
+        it('should highlight travel types and platforms shown by their display names', () => {
+            // Given travel filters written with the names the search bar shows instead of the stored values
+            const input = 'travel-type:"Car rental" travel-platform:"Expensify Travel"';
+            const substitutionMap: SubstitutionMap = {
+                [`${CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE}:Car rental`]: CONST.SEARCH.TRAVEL_TYPE.CAR,
+                [`${CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM}:Expensify Travel`]: CONST.SEARCH.TRAVEL_PLATFORM.EXPENSIFY_TRAVEL,
+            };
+
+            // When the query is parsed with the substitutions for those names
+            const result = parseForLiveMarkdown(input, currentUserName, substitutionMap, mockKnownValues);
+
+            // Then both names are highlighted, since they stand for stored values
+            expect(result).toEqual([
+                // travel-type:"Car rental"
+                {start: 12, type: 'mention-user', length: 12},
+                // travel-platform:"Expensify Travel"
+                {start: 41, type: 'mention-user', length: 18},
+            ]);
+        });
+
         it('should highlight new PURCHASE_CURRENCY filter', () => {
             const input = 'purchaseCurrency:USD';
 

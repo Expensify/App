@@ -27,6 +27,9 @@ type Domain = OnyxCommon.OnyxValueWithOfflineFeedback<{
     /** Whether validation code is currently being fetched */
     isValidateCodeLoading?: boolean;
 
+    /** Whether the domain members page data (members and merge-request account details) is currently being fetched */
+    isLoadingMembers?: boolean;
+
     /** Errors that occurred when fetching validation code */
     validateCodeError?: OnyxCommon.Errors;
 
