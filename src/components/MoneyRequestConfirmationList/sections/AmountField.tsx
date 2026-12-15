@@ -96,6 +96,7 @@ function AmountField({
         reportActionID,
         fieldViewRefs,
         onUnsavedAmountInputChange,
+        onActiveFieldChange,
     } = useConfirmationFields();
     // Filled by the forms that offer a receipt from beside the amount field rather than from a full-width empty
     // state, with their compact add-receipt button.
@@ -215,6 +216,7 @@ function AmountField({
     };
 
     const showCurrencyPicker = () => {
+        onActiveFieldChange?.();
         setIsCurrencyPickerVisible(true);
     };
 
@@ -413,6 +415,7 @@ function AmountField({
                                 readOnly={isDiscardModalVisible}
                                 onFocus={() => {
                                     setIsAmountInputFocused(true);
+                                    onActiveFieldChange?.(amountInputRef);
                                 }}
                                 onBlur={() => {
                                     setIsAmountInputFocused(false);

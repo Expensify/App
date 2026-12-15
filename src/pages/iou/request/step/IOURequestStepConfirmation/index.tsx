@@ -96,6 +96,7 @@ import {View} from 'react-native';
 import type {IOURequestStepConfirmationProps} from './types';
 import type {ConfirmationSubmissionParams, ConfirmationVariantProps} from './variants/types';
 
+import useActiveFieldRefocus from './useActiveFieldRefocus';
 import useConfirmationDiscardGuard from './useConfirmationDiscardGuard';
 import useConfirmationTransactionPager from './useConfirmationTransactionPager';
 import useParticipantPickerState from './useParticipantPickerState';
@@ -405,12 +406,14 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
     const submitLock = useSubmitLock();
     const {isConfirmed, formHasBeenSubmitted} = submitLock;
 
+    const {setActiveField, clearActiveFieldUnlessFocused, refocusActiveField} = useActiveFieldRefocus();
     const {setHasUnsavedAmountInput, suppressDiscardPrompt, isDiscardModalVisible} = useConfirmationDiscardGuard({
         // Embedded on the start page, this confirmation is the flow's first step, so leaving it throws the draft away
         shouldConfirmDiscardingChanges: shouldHideHeader,
         requestType,
         isAmountSet: !!transaction?.isAmountSet,
         isSubmitting: isConfirmed,
+        onCancel: refocusActiveField,
     });
 
     const {destinationReportID, optimisticP2PDestinationReportID, preMountDestinationReportID, revealPreMountDestination, cleanupPreMount, onExpenseWriteWillStart} =
@@ -647,6 +650,7 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         onUnsavedAmountInputChange: setHasUnsavedAmountInput,
         onSubmitWillStart: suppressDiscardPrompt,
         isDiscardModalVisible,
+        onActiveFieldChange: setActiveField,
     };
 
     const renderSubmissionVariant = () => {
@@ -796,7 +800,11 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
                             )}
                         </Header>
                     )}
-                    <View style={styles.flex1}>
+                    {/* Only the form listens, so moving focus to the header's Back button doesn't count as leaving the field */}
+                    <View
+                        style={styles.flex1}
+                        onFocus={clearActiveFieldUnlessFocused}
+                    >
                         {(isLoading || (isScanRequest(transaction) && !Object.values(receiptFiles).length)) && <LoadingIndicator />}
                         {PDFValidationComponent}
                         <DragAndDropConsumer onDrop={handleDroppingReceipt}>

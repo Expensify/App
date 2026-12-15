@@ -1,3 +1,4 @@
+import type {OnActiveFieldChange} from '@components/MoneyRequestConfirmationFields/context';
 import type {ConfirmationListLayoutProps} from '@components/MoneyRequestConfirmationList/ConfirmationListLayout';
 import type {DistanceRequestControllerProps} from '@components/MoneyRequestConfirmationList/DistanceRequestController';
 import type {FieldAutoSelectorProps} from '@components/MoneyRequestConfirmationList/FieldAutoSelector';
@@ -111,6 +112,9 @@ type UseParticipantSectionParams = {
 
     /** Whether the discard prompt covers the form, which keeps the editable split amounts read-only */
     isDiscardModalVisible: boolean;
+
+    /** Reports the split amount the user moved to, so cancelling the discard prompt can put the cursor back in it */
+    onActiveFieldChange?: OnActiveFieldChange;
 
     /** Selected participants from MoneyRequestModal with login / accountID */
     selectedParticipantsProp: Participant[];
