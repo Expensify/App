@@ -10,18 +10,22 @@ import Navigation from '@libs/Navigation/Navigation';
 import RilletSettlementStreamSection from '@pages/workspace/accounting/rillet/advanced/RilletSettlementStreamSection';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {ExpensifyCardSettings, Policy} from '@src/types/onyx';
+import type {Policy} from '@src/types/onyx';
 import type {RilletBankAccount, RilletSettlementStream} from '@src/types/onyx/Policy';
 
 import type {ReactNode} from 'react';
 import type {GestureResponderEvent} from 'react-native';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 import createMock from '../../../../../utils/createMock';
 
 const POLICY_ID = '1';
+const WORKSPACE_ACCOUNT_ID = 1234;
+const CARD_SETTINGS_KEY = `${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${WORKSPACE_ACCOUNT_ID}` as const;
 const GBP_BANK_ACCOUNT: RilletBankAccount = {
     id: 'gbp-bank-1',
     accountCode: '1010',
@@ -48,16 +52,10 @@ const EUR_BANK_ACCOUNT: RilletBankAccount = {
 };
 
 let mockPolicy: Policy | undefined;
-let mockCardSettings: Record<string, ExpensifyCardSettings> = {};
 
 jest.mock('@hooks/usePolicy', () => ({
     __esModule: true,
     default: () => mockPolicy,
-}));
-
-jest.mock('@hooks/useExpensifyCardFeeds', () => ({
-    __esModule: true,
-    default: () => mockCardSettings,
 }));
 
 jest.mock('@hooks/useLocalize', () => ({
@@ -109,6 +107,7 @@ function setPolicy(
 ) {
     mockPolicy = createMock<Policy>({
         id: POLICY_ID,
+        policyAccountID: WORKSPACE_ACCOUNT_ID,
         areExpensifyCardsEnabled,
         connections: {
             rillet: {
@@ -120,10 +119,6 @@ function setPolicy(
             },
         },
     });
-}
-
-function setUkEuCardProgramCurrency(currency: string) {
-    mockCardSettings = {feed: createMock<ExpensifyCardSettings>({[CONST.COUNTRY.GB]: {paymentBankAccountID: 123, currency}})};
 }
 
 function renderGBPSection() {
@@ -144,15 +139,33 @@ function getSwitchProps() {
 }
 
 describe('RilletSettlementStreamSection', () => {
-    beforeEach(() => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
         jest.clearAllMocks();
-        mockCardSettings = {};
+        await Onyx.clear();
+        await Onyx.set(CARD_SETTINGS_KEY, {preferredPolicy: POLICY_ID, GB: {paymentBankAccountID: 123, currency: CONST.CURRENCY.GBP}});
         setPolicy();
     });
 
-    it('is hidden when the UK/EU card program does not settle in the stream currency', () => {
+    it('ignores GBP cards on a linked domain when the workspace only has US cards', async () => {
+        // Given a US workspace with a linked domain that settles in GBP
+        await Onyx.set(CARD_SETTINGS_KEY, {preferredPolicy: POLICY_ID, US: {paymentBankAccountID: 123}});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}5678`, {GB: {linkedPolicyIDs: [POLICY_ID], paymentBankAccountID: 456, currency: CONST.CURRENCY.GBP}});
+
+        // When the admin opens the GBP section
+        renderGBPSection();
+
+        // Then Rillet offers no GBP settings because it syncs only the workspace feed
+        expect(Switch).not.toHaveBeenCalled();
+        expect(MenuItemField).not.toHaveBeenCalled();
+    });
+
+    it('is hidden when the UK/EU card program does not settle in the stream currency', async () => {
         // Given a workspace whose UK/EU cards settle in EUR and whose GBP stream is off
-        setUkEuCardProgramCurrency(CONST.CURRENCY.EUR);
+        await Onyx.set(CARD_SETTINGS_KEY, {preferredPolicy: POLICY_ID, GB: {paymentBankAccountID: 123, currency: CONST.CURRENCY.EUR}});
 
         // When the GBP section renders
         renderGBPSection();
@@ -164,7 +177,6 @@ describe('RilletSettlementStreamSection', () => {
 
     it('locks the switch until a bank account is selected', () => {
         // Given a workspace whose UK/EU cards settle in GBP and a stream with no bank account selected
-        setUkEuCardProgramCurrency(CONST.CURRENCY.GBP);
         setPolicy({});
 
         // When the GBP section renders
@@ -178,7 +190,6 @@ describe('RilletSettlementStreamSection', () => {
 
     it('turns the stream on once a bank account is selected', () => {
         // Given a GBP stream that is off and has a selected GBP bank account
-        setUkEuCardProgramCurrency(CONST.CURRENCY.GBP);
         setPolicy({bankAccountID: GBP_BANK_ACCOUNT.id});
         renderGBPSection();
         expect(getSwitchProps().disabled).toBe(false);
@@ -192,7 +203,6 @@ describe('RilletSettlementStreamSection', () => {
 
     it('stays visible while the stream is on so it can be turned off after Expensify Cards are disabled', () => {
         // Given a GBP stream that is still on in a workspace whose Expensify Cards were disabled
-        setUkEuCardProgramCurrency(CONST.CURRENCY.EUR);
         setPolicy({enabled: true, bankAccountID: GBP_BANK_ACCOUNT.id}, false);
 
         // When the GBP section renders and the admin flips the switch
@@ -200,13 +210,13 @@ describe('RilletSettlementStreamSection', () => {
         expect(getSwitchProps()).toEqual(expect.objectContaining({isOn: true, disabled: false, showLockIcon: false}));
         getSwitchProps().onToggle(false);
 
-        // Then the stream can still be turned off so it does not keep syncing without a way to disable it
+        // Then the admin can turn off the stream but cannot change its account
+        expect(MenuItemField).not.toHaveBeenCalled();
         expect(updateRilletSettlementStreamEnabled).toHaveBeenCalledWith(POLICY_ID, CONST.RILLET_SETTLEMENT_STREAM.GBP, false, true);
     });
 
     it('opens the bank account picker for the stream currency when pressed', () => {
         // Given a visible GBP section
-        setUkEuCardProgramCurrency(CONST.CURRENCY.GBP);
         renderGBPSection();
         const bankAccountRowProps = jest.mocked(MenuItemField).mock.calls.at(-1)?.[0];
 
@@ -219,7 +229,6 @@ describe('RilletSettlementStreamSection', () => {
 
     it('keeps an enabled stream unlocked when its saved bank account is missing from Rillet data', () => {
         // Given an enabled GBP stream referencing a bank account that is no longer returned by Rillet
-        setUkEuCardProgramCurrency(CONST.CURRENCY.GBP);
         setPolicy({enabled: true, bankAccountID: 'removed-bank-account'});
 
         // When the GBP section renders and the admin turns it off
@@ -234,7 +243,6 @@ describe('RilletSettlementStreamSection', () => {
 
     it('shows an error indicator on the bank account row when the bank account setting has an error', () => {
         // Given a visible GBP section whose bank account setting has an error in errorFields
-        setUkEuCardProgramCurrency(CONST.CURRENCY.GBP);
         setPolicy({bankAccountID: GBP_BANK_ACCOUNT.id}, true, {
             [`${CONST.RILLET_CONFIG.SETTLEMENT_STREAM_PREFIX}${CONST.RILLET_SETTLEMENT_STREAM.GBP}_${CONST.RILLET_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID}`]: {
                 errorKey: 'Invalid bank account',
@@ -250,7 +258,6 @@ describe('RilletSettlementStreamSection', () => {
 
     it('keeps a disabled stream locked when its saved bank account is inactive or in another currency', () => {
         // Given a disabled GBP stream whose saved bank account became inactive in Rillet
-        setUkEuCardProgramCurrency(CONST.CURRENCY.GBP);
         setPolicy({bankAccountID: INACTIVE_GBP_BANK_ACCOUNT.id}, true, undefined, [GBP_BANK_ACCOUNT, INACTIVE_GBP_BANK_ACCOUNT, EUR_BANK_ACCOUNT]);
 
         // When the GBP section renders
@@ -274,7 +281,6 @@ describe('RilletSettlementStreamSection', () => {
 
     it('keeps an enabled stream unlocked when its saved bank account becomes inactive', () => {
         // Given an enabled GBP stream whose saved bank account was later marked inactive in Rillet
-        setUkEuCardProgramCurrency(CONST.CURRENCY.GBP);
         setPolicy({enabled: true, bankAccountID: INACTIVE_GBP_BANK_ACCOUNT.id}, true, undefined, [GBP_BANK_ACCOUNT, INACTIVE_GBP_BANK_ACCOUNT]);
 
         // When the GBP section renders and the admin turns it off
@@ -286,9 +292,9 @@ describe('RilletSettlementStreamSection', () => {
         expect(updateRilletSettlementStreamEnabled).toHaveBeenCalledWith(POLICY_ID, CONST.RILLET_SETTLEMENT_STREAM.GBP, false, true);
     });
 
-    it('assigns distinct currency-specific Sentry labels to GBP and EUR stream controls', () => {
+    it('assigns distinct currency-specific Sentry labels to GBP and EUR stream controls', async () => {
         // Given a workspace whose older UK/EU card feed has no saved currency so both GBP and EUR sections render
-        mockCardSettings = {feed: createMock<ExpensifyCardSettings>({[CONST.COUNTRY.GB]: {paymentBankAccountID: 123}})};
+        await Onyx.set(CARD_SETTINGS_KEY, {preferredPolicy: POLICY_ID, GB: {paymentBankAccountID: 123}});
 
         // When rendering the GBP section and then the EUR section
         render(

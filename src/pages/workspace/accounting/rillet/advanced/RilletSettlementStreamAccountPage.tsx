@@ -11,13 +11,12 @@ import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelec
 import type {ListItem} from '@components/SelectionList/types';
 import Text from '@components/Text';
 
-import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
+import useCanConfigureRilletSettlementStream from '@hooks/useCanConfigureRilletSettlementStream';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {isUKEUExpensifyCardSettlementStreamAvailable} from '@libs/AccountingSettlementStreamUtils';
 import {clearRilletErrorField, updateRilletSettlementStreamBankAccount} from '@libs/actions/connections/Rillet';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -76,19 +75,18 @@ function RilletSettlementStreamAccountPage({
     const stream = streamKey ? rilletConfig?.sync?.settlementStreams?.[streamKey] : undefined;
     const selectedBankAccountID = stream?.bankAccountID;
 
-    // A link to a stream the workspace can't set up is blocked the same way the advanced page hides its section
-    const allCardSettings = useExpensifyCardFeeds(policyID);
-    const isStreamAvailable = !!streamCurrency && isUKEUExpensifyCardSettlementStreamAvailable(policy?.areExpensifyCardsEnabled, allCardSettings, stream?.enabled, streamCurrency);
+    const canConfigureStream = useCanConfigureRilletSettlementStream(policy, streamCurrency);
     const feedbackKey = streamKey ? getRilletSettlementStreamFeedbackKey(streamKey, CONST.RILLET_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID) : undefined;
 
-    const data: BankAccountListItem[] = streamCurrency
-        ? getRilletSettlementStreamBankAccountOptions(streamCurrency, rilletData).map((bankAccount) => ({
-              value: bankAccount.id,
-              text: formatRilletBankAccountLabel(bankAccount),
-              keyForList: bankAccount.id,
-              isSelected: selectedBankAccountID === bankAccount.id,
-          }))
-        : [];
+    const data: BankAccountListItem[] =
+        canConfigureStream && streamCurrency
+            ? getRilletSettlementStreamBankAccountOptions(streamCurrency, rilletData).map((bankAccount) => ({
+                  value: bankAccount.id,
+                  text: formatRilletBankAccountLabel(bankAccount),
+                  keyForList: bankAccount.id,
+                  isSelected: selectedBankAccountID === bankAccount.id,
+              }))
+            : [];
     const {filteredData, textInputOptions} = useSelectionListSearch(data);
     // When search is shown, useSelectionListSearch pins the selected option to the top, so we skip scrolling to it on mount and let clearing the search return to the top
     const isSearchableList = !!textInputOptions?.label;
@@ -105,7 +103,7 @@ function RilletSettlementStreamAccountPage({
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
-            shouldBeBlocked={isConnectionEmpty || !isStreamAvailable}
+            shouldBeBlocked={isConnectionEmpty || !canConfigureStream}
         >
             <ScreenWrapper
                 enableEdgeToEdgeBottomSafeAreaPadding

@@ -9,13 +9,15 @@ import Navigation from '@libs/Navigation/Navigation';
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {ExpensifyCardSettings, Policy} from '@src/types/onyx';
+import type {Policy} from '@src/types/onyx';
 import type {RilletSettlementStream} from '@src/types/onyx/Policy';
 
 import type {ComponentType, ReactNode} from 'react';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 import createMock from '../../../../../utils/createMock';
 
@@ -26,11 +28,11 @@ jest.mock('@pages/workspace/withPolicyConnections', () => (Component: ComponentT
 const RilletSettlementStreamAccountPage = require<{default: ComponentType<PageProps>}>('@pages/workspace/accounting/rillet/advanced/RilletSettlementStreamAccountPage').default;
 
 const POLICY_ID = '1';
+const WORKSPACE_ACCOUNT_ID = 1234;
+const CARD_SETTINGS_KEY = `${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${WORKSPACE_ACCOUNT_ID}` as const;
 const GBP_BANK_ACCOUNT = {id: 'gbp-bank-1', accountCode: '1010', name: 'GBP Checking', currency: CONST.CURRENCY.GBP, status: CONST.RILLET_ACCOUNT_STATUS.ACTIVE};
 const GBP_INACTIVE_ACCOUNT = {id: 'gbp-bank-inactive', accountCode: '1011', name: 'Closed GBP', currency: CONST.CURRENCY.GBP, status: CONST.RILLET_ACCOUNT_STATUS.INACTIVE};
 const USD_BANK_ACCOUNT = {id: 'usd-bank-1', accountCode: '1000', name: 'USD Checking', currency: CONST.CURRENCY.USD, status: CONST.RILLET_ACCOUNT_STATUS.ACTIVE};
-
-let mockCardSettings: Record<string, ExpensifyCardSettings> = {};
 
 jest.mock('@pages/workspace/AccessOrNotFoundWrapper', () => jest.fn(({children}: {children: ReactNode}) => children));
 
@@ -63,11 +65,6 @@ jest.mock('@components/BlockingViews/BlockingView', () => () => null);
 jest.mock('@components/ErrorMessageRow', () => () => null);
 
 jest.mock('@components/Text', () => () => null);
-
-jest.mock('@hooks/useExpensifyCardFeeds', () => ({
-    __esModule: true,
-    default: () => mockCardSettings,
-}));
 
 jest.mock('@hooks/useLocalize', () => ({
     __esModule: true,
@@ -103,10 +100,11 @@ jest.mock('@expensify/react-native-hybrid-app', () => ({
     default: {isHybridApp: jest.fn(() => false)},
 }));
 
-function buildPolicy(stream: RilletSettlementStream = {}): Policy {
+function buildPolicy(stream: RilletSettlementStream = {}, areExpensifyCardsEnabled = true): Policy {
     return createMock<Policy>({
         id: POLICY_ID,
-        areExpensifyCardsEnabled: true,
+        policyAccountID: WORKSPACE_ACCOUNT_ID,
+        areExpensifyCardsEnabled,
         connections: {
             rillet: {
                 config: {sync: {settlementStreams: {[CONST.RILLET_SETTLEMENT_STREAM.GBP]: stream}}},
@@ -116,10 +114,10 @@ function buildPolicy(stream: RilletSettlementStream = {}): Policy {
     });
 }
 
-function renderPicker(currency: string, stream?: RilletSettlementStream) {
+function renderPicker(currency: string, stream?: RilletSettlementStream, areExpensifyCardsEnabled = true) {
     render(
         <RilletSettlementStreamAccountPage
-            policy={buildPolicy(stream)}
+            policy={buildPolicy(stream, areExpensifyCardsEnabled)}
             route={{params: {policyID: POLICY_ID, currency}}}
         />,
     );
@@ -140,9 +138,13 @@ function getOption(data: ListItem[], accountID: string) {
 }
 
 describe('RilletSettlementStreamAccountPage', () => {
-    beforeEach(() => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
         jest.clearAllMocks();
-        mockCardSettings = {feed: createMock<ExpensifyCardSettings>({[CONST.COUNTRY.GB]: {paymentBankAccountID: 123, currency: CONST.CURRENCY.GBP}})};
+        await Onyx.set(CARD_SETTINGS_KEY, {preferredPolicy: POLICY_ID, GB: {paymentBankAccountID: 123, currency: CONST.CURRENCY.GBP}});
     });
 
     it('lists only active bank accounts in the stream currency and saves the selection', () => {
@@ -179,6 +181,17 @@ describe('RilletSettlementStreamAccountPage', () => {
         const {accessProps} = renderPicker(CONST.CURRENCY.EUR);
 
         // Then it is blocked, matching how the advanced page hides the EUR section
+        expect(accessProps.shouldBeBlocked).toBe(true);
+    });
+
+    it('blocks the account picker for an enabled stream after Expensify Cards are disabled', () => {
+        // Given an enabled GBP stream with a saved account
+        const stream = {enabled: true, bankAccountID: GBP_BANK_ACCOUNT.id};
+
+        // When an admin opens the picker directly after the workspace disables Cards
+        const {accessProps} = renderPicker(CONST.CURRENCY.GBP, stream, false);
+
+        // Then the admin cannot select a replacement account
         expect(accessProps.shouldBeBlocked).toBe(true);
     });
 

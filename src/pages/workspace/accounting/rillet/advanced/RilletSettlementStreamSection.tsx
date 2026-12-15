@@ -8,12 +8,11 @@ import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import Switch from '@components/Switch';
 import Text from '@components/Text';
 
-import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
+import useCanConfigureRilletSettlementStream from '@hooks/useCanConfigureRilletSettlementStream';
 import useLocalize from '@hooks/useLocalize';
 import usePolicy from '@hooks/usePolicy';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {isUKEUExpensifyCardSettlementStreamAvailable} from '@libs/AccountingSettlementStreamUtils';
 import {clearRilletErrorField, updateRilletSettlementStreamEnabled} from '@libs/actions/connections/Rillet';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -38,15 +37,17 @@ function RilletSettlementStreamSection({policyID, currency}: RilletSettlementStr
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const policy = usePolicy(policyID);
-    const allCardSettings = useExpensifyCardFeeds(policyID);
+    const canConfigureStream = useCanConfigureRilletSettlementStream(policy, currency);
     const rilletConfig = policy?.connections?.rillet?.config;
     const streamKey = getRilletSettlementStreamKey(currency);
     const stream = rilletConfig?.sync?.settlementStreams?.[streamKey];
-    if (!isUKEUExpensifyCardSettlementStreamAvailable(policy?.areExpensifyCardsEnabled, allCardSettings, stream?.enabled, currency)) {
+    const isEnabled = stream?.enabled ?? false;
+
+    // Keep the switch available so admins can turn off sync after the card program changes.
+    if (!canConfigureStream && !isEnabled) {
         return null;
     }
 
-    const isEnabled = stream?.enabled ?? false;
     const rilletData = policy?.connections?.rillet?.data;
     const bankAccount = stream?.bankAccountID ? rilletData?.bankAccounts?.find((account) => account.id === stream.bankAccountID) : undefined;
     const enabledFeedbackKey = getRilletSettlementStreamFeedbackKey(streamKey, CONST.RILLET_SETTLEMENT_STREAM_SETTING.ENABLED);
@@ -57,7 +58,7 @@ function RilletSettlementStreamSection({policyID, currency}: RilletSettlementStr
     const title = translate('workspace.rillet.settlementStream.sync', currency);
     let subtitle: string;
     if (!isLocked) {
-        subtitle = translate('workspace.rillet.settlementStream.description', currency);
+        subtitle = canConfigureStream ? translate('workspace.rillet.settlementStream.description', currency) : '';
     } else if (stream?.bankAccountID) {
         subtitle = translate('workspace.rillet.settlementStream.selectActiveAccount', currency);
     } else {
@@ -77,7 +78,7 @@ function RilletSettlementStreamSection({policyID, currency}: RilletSettlementStr
                 <View style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween, styles.mnh40]}>
                     <Text style={[styles.textNormal, styles.lh20, styles.textAlignVerticalCenter, styles.flex1, styles.mr6]}>{title}</Text>
                     <Switch
-                        accessibilityLabel={`${title}, ${subtitle}`}
+                        accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.RILLET.SETTLEMENT_STREAM_SWITCH[currency]}
                         isOn={isEnabled}
                         disabled={isLocked}
@@ -86,24 +87,28 @@ function RilletSettlementStreamSection({policyID, currency}: RilletSettlementStr
                     />
                 </View>
                 {/* Hidden from screen readers because the switch accessibilityLabel already announces the subtitle; accessible covers native and aria-hidden covers web */}
-                <Text
-                    style={[styles.mutedNormalTextLabel, styles.mt3]}
-                    accessible={false}
-                    aria-hidden
-                >
-                    {subtitle}
-                </Text>
+                {!!subtitle && (
+                    <Text
+                        style={[styles.mutedNormalTextLabel, styles.mt3]}
+                        accessible={false}
+                        aria-hidden
+                    >
+                        {subtitle}
+                    </Text>
+                )}
             </OfflineWithFeedback>
-            <OfflineWithFeedback pendingAction={settingsPendingAction([bankAccountFeedbackKey], rilletConfig?.pendingFields)}>
-                <MenuItemField
-                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.RILLET.SETTLEMENT_STREAM_BANK_ACCOUNT[currency]}
-                    name={translate('workspace.rillet.settlementStream.bankAccount.label', currency)}
-                    onPress={() => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_RILLET_SETTLEMENT_STREAM_ACCOUNT.getRoute(policyID, currency))}
-                    value={bankAccount ? formatRilletBankAccountLabel(bankAccount) : undefined}
-                >
-                    {areSettingsInErrorFields([bankAccountFeedbackKey], rilletConfig?.errorFields) && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
-                </MenuItemField>
-            </OfflineWithFeedback>
+            {canConfigureStream && (
+                <OfflineWithFeedback pendingAction={settingsPendingAction([bankAccountFeedbackKey], rilletConfig?.pendingFields)}>
+                    <MenuItemField
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.RILLET.SETTLEMENT_STREAM_BANK_ACCOUNT[currency]}
+                        name={translate('workspace.rillet.settlementStream.bankAccount.label', currency)}
+                        onPress={() => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_RILLET_SETTLEMENT_STREAM_ACCOUNT.getRoute(policyID, currency))}
+                        value={bankAccount ? formatRilletBankAccountLabel(bankAccount) : undefined}
+                    >
+                        {areSettingsInErrorFields([bankAccountFeedbackKey], rilletConfig?.errorFields) && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
+                    </MenuItemField>
+                </OfflineWithFeedback>
+            )}
         </>
     );
 }

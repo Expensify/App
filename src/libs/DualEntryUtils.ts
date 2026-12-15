@@ -16,7 +16,7 @@ import type {
 
 import type {OnyxCollection} from 'react-native-onyx';
 
-import {hasUSExpensifyCardProgram, isUKEUExpensifyCardSettlementStreamAvailable} from './AccountingSettlementStreamUtils';
+import {hasUKEUExpensifyCardProgram, hasUSExpensifyCardProgram} from './AccountingSettlementStreamUtils';
 
 function isDualEntrySettlementStreamCurrency(currency: string | undefined): currency is DualEntrySettlementStreamCurrency {
     return currency === CONST.CURRENCY.GBP || currency === CONST.CURRENCY.EUR;
@@ -55,7 +55,7 @@ function isDualEntrySettlementStreamAvailable(
     stream: DualEntrySettlementStream | undefined,
     currency: DualEntrySettlementStreamCurrency,
 ): boolean {
-    return isUKEUExpensifyCardSettlementStreamAvailable(areExpensifyCardsEnabled, allCardSettings, stream?.enabled, currency);
+    return !!stream?.enabled || (!!areExpensifyCardsEnabled && Object.values(allCardSettings ?? {}).some((cardSettings) => hasUKEUExpensifyCardProgram(cardSettings, currency)));
 }
 
 /**

@@ -4,7 +4,7 @@
 import CONST from '@src/CONST';
 import type {ExpensifyCardSettings} from '@src/types/onyx';
 
-import type {OnyxCollection} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 /**
  * Returns whether the workspace has a US Expensify Card program set up for USD settlement syncing.
@@ -25,35 +25,15 @@ function hasUSExpensifyCardProgram(areExpensifyCardsEnabled: boolean | undefined
     );
 }
 
-/**
- * Returns whether a workspace can set up a UK/EU settlement stream for the given currency. A stream that is on is
- * always available so an admin can still turn it off after Expensify Cards are disabled or the program stops settling
- * in its currency.
- */
-function isUKEUExpensifyCardSettlementStreamAvailable(
-    areExpensifyCardsEnabled: boolean | undefined,
-    allCardSettings: OnyxCollection<ExpensifyCardSettings>,
-    isStreamEnabled: boolean | undefined,
-    currency: string,
-): boolean {
-    if (isStreamEnabled) {
-        return true;
-    }
-
-    if (!areExpensifyCardsEnabled) {
+function hasUKEUExpensifyCardProgram(cardSettings: OnyxEntry<ExpensifyCardSettings>, currency: string): boolean {
+    // The UK/EU program is read on its own, because settings at the root of the feed belong to the US program
+    const ukEuCardSettings = cardSettings?.[CONST.COUNTRY.GB];
+    if (!ukEuCardSettings?.paymentBankAccountID) {
         return false;
     }
 
-    return Object.values(allCardSettings ?? {}).some((cardSettings) => {
-        // The UK/EU program is read on its own, because settings at the root of the feed belong to the US program
-        const ukEuCardSettings = cardSettings?.[CONST.COUNTRY.GB];
-        if (!ukEuCardSettings?.paymentBankAccountID) {
-            return false;
-        }
-
-        // Older UK/EU feeds have no currency saved. Both streams are offered then, and the admin sets up the one that applies.
-        return !ukEuCardSettings.currency || ukEuCardSettings.currency.toUpperCase() === currency;
-    });
+    // Older UK/EU feeds have no currency saved. Both streams are offered then, and the admin sets up the one that applies.
+    return !ukEuCardSettings.currency || ukEuCardSettings.currency.toUpperCase() === currency;
 }
 
-export {hasUSExpensifyCardProgram, isUKEUExpensifyCardSettlementStreamAvailable};
+export {hasUSExpensifyCardProgram, hasUKEUExpensifyCardProgram};
