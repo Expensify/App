@@ -1,9 +1,16 @@
 import type {SubstitutionMap} from '@components/Search/SearchRouter/getQueryWithSubstitutions';
 
 import {getExportLabelForConnection, getStandardExportTemplateDisplayName, isStandardExportTemplate, isStandardExportTemplateLabel} from '@libs/AccountingUtils';
-import {getAutocompletePolicyData, getTrimmedUserSearchQueryPreservingComma, parseForAutocomplete, parseForLiveMarkdown} from '@libs/SearchAutocompleteUtils';
+import {
+    getAutocompletePolicyData,
+    getTrimmedUserSearchQueryPreservingComma,
+    getQueryWithAutocompleteSelection,
+    parseForAutocomplete,
+    parseForLiveMarkdown,
+} from '@libs/SearchAutocompleteUtils';
 import type {KnownFilterValues} from '@libs/SearchAutocompleteUtils';
 import {parse} from '@libs/SearchParser/autocompleteParser';
+import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
 
@@ -72,8 +79,8 @@ describe('SearchAutocompleteUtils', () => {
             tags: new Set(['Project A', 'Project B', 'Urgent']),
             exportedTo: new Set<string>([
                 ...CONST.POLICY.CONNECTIONS.EXPORTED_TO_INTEGRATION_DISPLAY_NAMES,
-                CONST.REPORT.EXPORT_OPTION_LABELS.EXPENSE_LEVEL_EXPORT,
-                CONST.REPORT.EXPORT_OPTION_LABELS.REPORT_LEVEL_EXPORT,
+                `template:${CONST.REPORT.EXPORT_OPTION_LABELS.EXPENSE_LEVEL_EXPORT}`,
+                `template:${CONST.REPORT.EXPORT_OPTION_LABELS.REPORT_LEVEL_EXPORT}`,
             ]),
         };
 
@@ -200,6 +207,58 @@ describe('SearchAutocompleteUtils', () => {
             const result = parseForLiveMarkdown(input, currentUserName, mockSubstitutionMap, mockKnownValues);
 
             expect(result).toEqual([]);
+        });
+
+        it('should highlight only known travel types and platforms', () => {
+            // Given travel filters with stored values, one unknown type and one unknown platform
+            const input = 'travel-type:flight travel-platform:expensifyTravel travel-type:boat travel-platform:spaceX';
+
+            // When the query is parsed
+            const result = parseForLiveMarkdown(input, currentUserName, mockSubstitutionMap, mockKnownValues);
+
+            // Then only the stored values are highlighted, so a typo stays plain
+            expect(result).toEqual([
+                // travel-type:flight
+                {start: 12, type: 'mention-user', length: 6},
+                // travel-platform:expensifyTravel
+                {start: 35, type: 'mention-user', length: 15},
+            ]);
+        });
+
+        it('should highlight travel types and platforms typed in any case', () => {
+            // Given travel values typed in another case instead of their stored camelCase spelling
+            const input = 'travel-type:HotelBlock travel-platform:AmexGbt';
+
+            // When the query is parsed
+            const result = parseForLiveMarkdown(input, currentUserName, mockSubstitutionMap, mockKnownValues);
+
+            // Then both are highlighted, since the search sends them with their stored spelling
+            expect(result).toEqual([
+                // travel-type:HotelBlock
+                {start: 12, type: 'mention-user', length: 10},
+                // travel-platform:AmexGbt
+                {start: 39, type: 'mention-user', length: 7},
+            ]);
+        });
+
+        it('should highlight travel types and platforms shown by their display names', () => {
+            // Given travel filters written with the names the search bar shows instead of the stored values
+            const input = 'travel-type:"Car rental" travel-platform:"Expensify Travel"';
+            const substitutionMap: SubstitutionMap = {
+                [`${CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE}:Car rental`]: CONST.SEARCH.TRAVEL_TYPE.CAR,
+                [`${CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM}:Expensify Travel`]: CONST.SEARCH.TRAVEL_PLATFORM.EXPENSIFY_TRAVEL,
+            };
+
+            // When the query is parsed with the substitutions for those names
+            const result = parseForLiveMarkdown(input, currentUserName, substitutionMap, mockKnownValues);
+
+            // Then both names are highlighted, since they stand for stored values
+            expect(result).toEqual([
+                // travel-type:"Car rental"
+                {start: 12, type: 'mention-user', length: 12},
+                // travel-platform:"Expensify Travel"
+                {start: 41, type: 'mention-user', length: 18},
+            ]);
         });
 
         it('should highlight new PURCHASE_CURRENCY filter', () => {
@@ -831,5 +890,50 @@ describe('ordinary autocomplete parser boundaries', () => {
         const result = parseForLiveMarkdown(query, '', {}, noKnownValues);
         // Then column equality, dynamic keys and unsupported key spelling retain their outcomes.
         expect(result).toEqual(expected);
+    });
+});
+
+describe('export destination autocomplete selection', () => {
+    const templateExclusion = {operator: 'neq', left: 'exportedToTemplate', right: 'Budget'};
+
+    it.each([
+        ['exported-to != Bud', templateExclusion],
+        ['exported-to != NetSuite,Bud', {operator: 'and', left: {operator: 'neq', left: 'exportedTo', right: 'NetSuite'}, right: templateExclusion}],
+    ])('parses the completed template exclusion for %s', (input, expectedFilters) => {
+        // Given an exclusion with an incomplete template name
+        const completedQuery = getQueryWithAutocompleteSelection(input, CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO, 'template:Budget');
+
+        // When Search parses the completed query
+        const parsedQuery = buildSearchQueryJSON(completedQuery);
+
+        // Then exclude the template and retain any existing integration exclusion
+        expect(parsedQuery?.filters).toEqual(expectedFilters);
+    });
+
+    it.each([
+        ['exported-to:Net', 'template:NetSuite', 'exported-to-template:NetSuite'],
+        ['-exported-to:Net', 'template:NetSuite', '-exported-to-template:NetSuite'],
+        ['exportedTo:Net', 'template:NetSuite', 'exported-to-template:NetSuite'],
+        ['exported-to:NetSuite,Net', 'template:NetSuite', 'exported-to:NetSuite exported-to-template:NetSuite'],
+        ['-exported-to:NetSuite,Net', 'template:NetSuite', '-exported-to:NetSuite -exported-to-template:NetSuite'],
+        ['exported-to:template:Bud', 'template:template:Budget', 'exported-to-template:template:Budget'],
+        ['exported-to:Net', 'NetSuite', 'exported-to:NetSuite'],
+        ['-exported-to:NetSuite,All Data', 'template:All Data - Expense Level Export', '-exported-to:NetSuite -exported-to-template:"All Data - Expense Level Export"'],
+        ['exported-to:"Budget, F"', 'template:Budget, FY2026', 'exported-to-template:"Budget, FY2026"'],
+        ['exported-to:NetSuite,"Budget, F"', 'template:Budget, FY2026', 'exported-to:NetSuite exported-to-template:"Budget, FY2026"'],
+        ['exported-to : Net', 'template:NetSuite', 'exported-to-template:NetSuite'],
+        ['-exported-to = Net', 'template:NetSuite', '-exported-to-template:NetSuite'],
+        ['exported-to != Bud', 'template:Budget', 'exported-to-template!=Budget'],
+        ['exported-to != NetSuite,Bud', 'template:Budget', 'exported-to != NetSuite exported-to-template!=Budget'],
+        ['exported-to != NetSuite,', 'template:Budget', 'exported-to != NetSuite exported-to-template!=Budget'],
+        ['-exported-to != NetSuite,Bud', 'template:Budget', '-exported-to != NetSuite -exported-to-template!=Budget'],
+        ['exported-to != Xero exported-to:NetSuite,Bud', 'template:Budget', 'exported-to != Xero exported-to:NetSuite exported-to-template:Budget'],
+        ['exported-to != NetSuite,All Data', 'template:All Data - Expense Level Export', 'exported-to != NetSuite exported-to-template!="All Data - Expense Level Export"'],
+    ])('selects %s as %s', (input, selectedValue, expected) => {
+        // Given a partial exported-to query and a destination selected from the picker
+        // When inserting the suggestion through the router helper
+        const result = getQueryWithAutocompleteSelection(input, CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO, selectedValue);
+        // Then use a distinct query key and preserve literal template names
+        expect(result.trim()).toBe(expected);
     });
 });

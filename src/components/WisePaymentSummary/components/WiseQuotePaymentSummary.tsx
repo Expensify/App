@@ -1,4 +1,6 @@
 import ActivityIndicator from '@components/ActivityIndicator';
+import Text from '@components/Text';
+import TextLink from '@components/TextLink';
 import getWisePaymentSummaryRows, {getAmountsWithoutQuote, WISE_PAYMENT_SUMMARY_ROW_COUNT} from '@components/WisePaymentSummary/utils/getWisePaymentSummaryRows';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -7,9 +9,12 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import getWiseQuoteErrorMessage from '@libs/getWiseQuoteErrorMessage';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
+import type {Errors} from '@src/types/onyx/OnyxCommon';
 
 import React from 'react';
 import {StyleSheet, View} from 'react-native';
@@ -38,15 +43,24 @@ function WiseQuotePaymentSummary({reportID, searchReport, isPayingUnheldOnly, is
     const {translate} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
     const [onyxReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`);
-    // The quote is read from Onyx only, since a refetch clears it there and the copy from Search would show the old quote under the loader
-    const report = searchReport ? {...searchReport, ...onyxReport, wiseQuote: onyxReport?.wiseQuote, errorFields: onyxReport?.errorFields} : onyxReport;
+    // The quote and its errors are read from Onyx only, since a refetch clears them there and the copy from Search would show the old ones under the loader
+    const report = searchReport
+        ? {...searchReport, ...onyxReport, wiseQuote: onyxReport?.wiseQuote, wiseQuoteError: onyxReport?.wiseQuoteError, errorFields: onyxReport?.errorFields}
+        : onyxReport;
 
     if (!report) {
         return null;
     }
 
-    const quoteErrors = isQuoteRequired ? (report.errorFields?.wiseQuote ?? undefined) : undefined;
+    let quoteErrors: Errors | undefined;
+    if (isQuoteRequired) {
+        const refusalMessage = report.wiseQuoteError && getWiseQuoteErrorMessage(report.wiseQuoteError, translate, convertToDisplayString);
+        quoteErrors = refusalMessage ? {wiseQuoteError: refusalMessage} : (report.errorFields?.wiseQuote ?? undefined);
+    }
     const amounts = isQuoteRequired ? report.wiseQuote : getAmountsWithoutQuote({report, isPayingUnheldOnly});
+    const floatingRateCurrency = isQuoteRequired && !quoteErrors && report.wiseQuote?.isFloatingRate ? report.wiseQuote.paymentCurrency : undefined;
+    const notices = isQuoteRequired && !quoteErrors ? (report.wiseQuote?.notices ?? []) : [];
+    const learnMoreText = translate('common.learnMore');
 
     if (amounts || quoteErrors) {
         return (
@@ -55,14 +69,44 @@ function WiseQuotePaymentSummary({reportID, searchReport, isPayingUnheldOnly, is
                 report={report}
                 rows={amounts && !quoteErrors ? getWisePaymentSummaryRows({report, amounts, isPayingUnheldOnly, translate, convertToDisplayString}) : []}
                 errors={quoteErrors}
-            />
+            >
+                {!!floatingRateCurrency && (
+                    <Text
+                        variant="micro"
+                        style={styles.textSupporting}
+                    >
+                        {translate('iou.wisePaymentSummary.floatingRateNote', {currency: floatingRateCurrency})}
+                    </Text>
+                )}
+                {notices.map((notice) => (
+                    <Text
+                        key={notice.text}
+                        variant="micro"
+                        style={styles.textSupporting}
+                    >
+                        {notice.text}
+                        {!!notice.link && (
+                            <>
+                                {' '}
+                                <TextLink
+                                    href={notice.link}
+                                    variant="micro"
+                                    sentryLabel={CONST.SENTRY_LABEL.WISE_PAYMENT_SUMMARY.NOTICE_LINK}
+                                >
+                                    {learnMoreText}
+                                </TextLink>
+                            </>
+                        )}
+                    </Text>
+                ))}
+            </WisePaymentSummary>
         );
     }
 
     return (
-        <View>
+        <View style={styles.flexGrow1}>
             <View
-                style={styles.opacity0}
+                style={[styles.flexGrow1, styles.opacity0]}
                 aria-hidden
             >
                 <WisePaymentSummary

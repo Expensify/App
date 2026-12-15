@@ -46,7 +46,7 @@ function getWiseKYCReviewEmbeddedLink(bankAccountID: number, redirectURL: string
 
 /**
  * Asks Wise for a price for paying the report, unless the report holds a valid one for the same payment.
- * The server merges the new quote into `report.wiseQuote`, so the old quote is dropped first.
+ * The server merges the new quote, or why Wise refused it, into the report, so the old ones are dropped first.
  */
 function getWiseQuote(report: Report, full: boolean, bankAccountID: number, isFXCostPaidByCompany: boolean | undefined) {
     const request = getWiseQuoteRequest(report, full, bankAccountID, isFXCostPaidByCompany);
@@ -60,7 +60,14 @@ function getWiseQuote(report: Report, full: boolean, bankAccountID: number, isFX
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: reportKey,
-                value: {wiseQuote: null, wiseQuoteRequest: request, errorFields: {wiseQuote: null}},
+                value: {wiseQuote: null, wiseQuoteError: null, wiseQuoteRequest: {...request, hasResponse: false}, errorFields: {wiseQuote: null}},
+            },
+        ],
+        successData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: reportKey,
+                value: {wiseQuoteRequest: {hasResponse: true}},
             },
         ],
         failureData: [

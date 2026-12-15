@@ -25,7 +25,7 @@ jobs:
     uses: ./.github/workflows/bunTests.yml
 
   confirmPassingBuild:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     needs: [typecheck, lint, test, bunTests]
     if: ${{ always() }}
 
@@ -39,7 +39,7 @@ jobs:
           exit 1
 
   chooseDeployActions:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     needs: confirmPassingBuild
     outputs:
       MERGED_PR: ${{ steps.getMergedPullRequest.outputs.number }}
@@ -72,7 +72,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.OS_BOTIFY_TOKEN }}
 
   skipDeploy:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     needs: chooseDeployActions
     if: ${{ !fromJSON(needs.chooseDeployActions.outputs.SHOULD_DEPLOY) && github.actor != 'OSBotify' }}
     steps:

@@ -9,6 +9,7 @@ import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {getNetSuiteCreditCardAccounts} from '@libs/NetSuiteUtils';
 import {getSageIntacctNonReimbursableActiveDefaultVendor} from '@libs/PolicyUtils';
 
+import getDigitsCompanyCardAccount from '@pages/workspace/accounting/digits/export/getDigitsCompanyCardAccount';
 import {getCurrentAccountingIntegrationName} from '@pages/workspace/accounting/utils';
 
 import type {ThemeStyles} from '@styles/index';
@@ -92,6 +93,7 @@ type ProgramAccountExport = {
         | typeof CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_RILLET_EXPORT_ACCOUNT
         | typeof CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DUALENTRY_EXPORT_ACCOUNT
         | typeof CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_CAMPFIRE_EXPORT_ACCOUNT
+        | typeof CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DIGITS_EXPORT_ACCOUNT
         | typeof CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_ZOHO_BOOKS_EXPORT_ACCOUNT
         | typeof CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_BUSINESS_CENTRAL_EXPORT_ACCOUNT;
 
@@ -551,6 +553,38 @@ function getPolicyCardExportSettings(
                     })),
                     workspaceProgramAccountKey: campfireConfig?.export?.creditCardAccountID,
                     programAccountKeysByFeed: campfireConfig?.export?.cardProgramAccounts,
+                    exportsToLabel: translate('common.exportsTo'),
+                    defaultTitleSuffix: translate('common.default').toLocaleLowerCase(),
+                    defaultOptionPrefix: translate('common.default'),
+                },
+            };
+        }
+        case CONST.POLICY.CONNECTIONS.NAME.DIGITS: {
+            const digitsExport = policy?.connections?.digits?.config?.export;
+
+            return {
+                description: currentConnectionName
+                    ? translate('workspace.moreFeatures.companyCards.integrationExport', currentConnectionName, translate('workspace.digits.cardAccount.label'))
+                    : undefined,
+                exportType: CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DIGITS_EXPORT_ACCOUNT,
+                shouldHideMenuItemDescription: true,
+                shouldShowMenuItemIcon: true,
+                // Digits only exports card expenses as transactions, so the toggle alone decides whether a card can have its own account
+                shouldShowMenuItem: digitsExport?.exportToMultipleAccounts,
+                accountSelection: {
+                    type: CONST.COMPANY_CARDS.EXPORT_RESOLVER.PROGRAM_ACCOUNT,
+                    nvpKey: CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DIGITS_EXPORT_ACCOUNT,
+                    accounts: (policy?.connections?.digits?.data?.accounts ?? []).map((account) => ({
+                        id: account.id,
+                        label: account.name,
+                        keyForList: account.id,
+                        configKey: account.id,
+                        // Inactive accounts are offered too, because Digits marks a category inactive until it has ledger activity
+                        isSelectable: account.subtype === CONST.DIGITS_ACCOUNT_SUBTYPE.CREDIT_CARDS || account.subtype === CONST.DIGITS_ACCOUNT_SUBTYPE.BANK_ACCOUNTS,
+                    })),
+                    // While the admin hasn't picked a company card account, the exporter uses a computed one, so that's the default shown here
+                    workspaceProgramAccountKey: getDigitsCompanyCardAccount(policy)?.id,
+                    programAccountKeysByFeed: digitsExport?.cardProgramAccounts,
                     exportsToLabel: translate('common.exportsTo'),
                     defaultTitleSuffix: translate('common.default').toLocaleLowerCase(),
                     defaultOptionPrefix: translate('common.default'),

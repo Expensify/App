@@ -1,4 +1,4 @@
-import {act, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ActivityIndicator from '@components/ActivityIndicator';
 import ComposeProviders from '@components/ComposeProviders';
@@ -8,6 +8,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import useNetwork from '@hooks/useNetwork';
 
+import {openReport} from '@libs/actions/Report';
 import {getDuplicateTransactionDetails} from '@libs/actions/Transaction';
 import navigationRef from '@libs/Navigation/navigationRef';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
@@ -17,7 +18,9 @@ import DynamicReviewPage from '@pages/TransactionDuplicate/DynamicReviewPage';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
-import type {Report} from '@src/types/onyx';
+import type {Report, Transaction} from '@src/types/onyx';
+
+import type {PressableProps, ViewProps} from 'react-native';
 
 import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
@@ -49,17 +52,42 @@ jest.mock('@libs/actions/Transaction', () => ({
     getDuplicateTransactionDetails: jest.fn(),
 }));
 
-// The rows are irrelevant to which actions the page offers, so they are rendered as a lightweight probe
+type MockDuplicateTransactionsListProps = {
+    transactions: Transaction[];
+    selectedTransactionID?: string;
+    onSelectTransaction: (transactionID: string) => void;
+};
+
+jest.mock('@libs/actions/Report', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/Report'),
+    openReport: jest.fn(),
+}));
+
+// The tests only check which row is selected and which buttons show, so each row is a plain pressable
 jest.mock('@pages/TransactionDuplicate/DuplicateTransactionsList', () => {
-    const RN = jest.requireActual<Record<string, React.ComponentType<{testID?: string}>>>('react-native');
-    return () => <RN.View testID="duplicate-transactions-list" />;
+    const RN = jest.requireActual<{View: React.ComponentType<ViewProps>; Pressable: React.ComponentType<PressableProps>}>('react-native');
+    return ({transactions, selectedTransactionID, onSelectTransaction}: MockDuplicateTransactionsListProps) => (
+        <RN.View testID="duplicate-transactions-list">
+            {transactions.map((transaction) => (
+                <RN.Pressable
+                    key={transaction.transactionID}
+                    testID={`duplicate-row-${transaction.transactionID}`}
+                    accessibilityState={{selected: transaction.transactionID === selectedTransactionID}}
+                    onPress={() => onSelectTransaction(transaction.transactionID)}
+                />
+            ))}
+        </RN.View>
+    );
 });
 
 const Stack = createPlatformStackNavigator<Record<string, {reportID: string}>>();
 
 TestHelper.setupGlobalFetchMock();
 
-const buildExpense = (transactionID: string, reportID: string) => ({
+const OTHER_ACCOUNT_ID = 2;
+const CARD_FIELDS: Partial<Transaction> = {managedCard: true, bank: 'vcf', cardName: 'Visa'};
+
+const buildExpense = (transactionID: string, reportID: string, overrides: Partial<Transaction> = {}) => ({
     transactionID,
     reportID,
     amount: -1000,
@@ -67,6 +95,7 @@ const buildExpense = (transactionID: string, reportID: string) => ({
     created: '2026-10-01',
     merchant: 'Ramen',
     comment: {},
+    ...overrides,
 });
 
 const buildExpenseReport = (reportID: string, reportState: Pick<Report, 'stateNum' | 'statusNum'>) => ({
@@ -108,6 +137,28 @@ const renderPage = async () => {
 const keepAllLabel = () => TestHelper.translateLocal('iou.keepAll');
 const keepSelectedLabel = () => TestHelper.translateLocal('iou.keepSelected');
 const unavailableMessage = () => TestHelper.translateLocal('iou.someDuplicatesAreUnavailable');
+const cardDuplicatesMessage = () => TestHelper.translateLocal('iou.cardDuplicatesCannotBeMerged');
+const keepCardMessage = () => TestHelper.translateLocal('iou.keepCardDuplicate');
+
+// Loads both duplicates on open reports, so the card rule is the only thing that can hide Keep selected
+const loadDuplicatePair = async ({
+    draftExpense,
+    otherExpense,
+    ownerAccountID = ACCOUNT_ID,
+}: {
+    draftExpense: Partial<Transaction>;
+    otherExpense: Partial<Transaction>;
+    ownerAccountID?: number;
+}) => {
+    await act(async () => {
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${DRAFT_TRANSACTION_ID}`, draftExpense);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${DRAFT_REPORT_ID}`, {ownerAccountID});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${OTHER_TRANSACTION_ID}`, buildExpense(OTHER_TRANSACTION_ID, OTHER_REPORT_ID, otherExpense));
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${OTHER_REPORT_ID}`, {...buildExpenseReport(OTHER_REPORT_ID, OPEN_REPORT_STATE), ownerAccountID});
+        await Onyx.set(LOADING_FLAG_KEY, false);
+    });
+    await waitForBatchedUpdatesWithAct();
+};
 
 describe('Reviewing duplicates that load late', () => {
     beforeAll(() => {
@@ -117,6 +168,7 @@ describe('Reviewing duplicates that load late', () => {
     beforeEach(async () => {
         jest.mocked(useNetwork).mockReturnValue({isOffline: false});
         jest.mocked(getDuplicateTransactionDetails).mockClear();
+        jest.mocked(openReport).mockClear();
         await act(async () => {
             await Onyx.clear();
             await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
@@ -276,5 +328,96 @@ describe('Reviewing duplicates that load late', () => {
 
         // Then the duplicates are fetched, so the loader that now shows has a request that will end it
         expect(getDuplicateTransactionDetails).toHaveBeenCalledWith(DRAFT_TRANSACTION_ID);
+    });
+
+    it('hides Keep selected when the owner reviews two card duplicates', async () => {
+        // Given the owner's two duplicates were both imported from a card
+        await loadDuplicatePair({draftExpense: CARD_FIELDS, otherExpense: CARD_FIELDS});
+
+        // When the review opens
+        await renderPage();
+
+        // Then only Keep all is offered with the card reason, because Auth rejects merging two card expenses. The
+        // unloaded-duplicates message stays hidden because both duplicates did load.
+        expect(screen.getByText(keepAllLabel())).toBeOnTheScreen();
+        expect(screen.queryByText(keepSelectedLabel())).not.toBeOnTheScreen();
+        expect(screen.getByText(cardDuplicatesMessage())).toBeOnTheScreen();
+        expect(screen.queryByText(unavailableMessage())).not.toBeOnTheScreen();
+    });
+
+    it('offers Keep selected to a non-owner reviewing two card duplicates', async () => {
+        // Given two card duplicates on reports owned by someone else, as an approver or admin sees them
+        await loadDuplicatePair({draftExpense: CARD_FIELDS, otherExpense: CARD_FIELDS, ownerAccountID: OTHER_ACCOUNT_ID});
+
+        // When the review opens
+        await renderPage();
+
+        // Then Keep selected is offered, because for a non-owner it holds the other expenses instead of merging them
+        expect(screen.getByText(keepSelectedLabel())).toBeOnTheScreen();
+        expect(screen.queryByText(cardDuplicatesMessage())).not.toBeOnTheScreen();
+    });
+
+    it('selects the card expense by default for the owner of a cash and card pair', async () => {
+        // Given the owner reviews a cash expense whose duplicate is a card expense
+        await loadDuplicatePair({draftExpense: {}, otherExpense: CARD_FIELDS});
+
+        // When the review opens
+        await renderPage();
+
+        // Then the card expense is selected and can be kept, since it's the only one Auth lets the owner keep
+        expect(screen.getByTestId(`duplicate-row-${OTHER_TRANSACTION_ID}`)).toBeSelected();
+        expect(screen.getByText(keepSelectedLabel())).toBeEnabled();
+    });
+
+    it('disables Keep selected when the owner selects the cash expense of a cash and card pair', async () => {
+        // Given the owner reviews a cash expense whose duplicate is a card expense
+        await loadDuplicatePair({draftExpense: {}, otherExpense: CARD_FIELDS});
+        await renderPage();
+
+        // When the owner selects the cash expense
+        fireEvent.press(screen.getByTestId(`duplicate-row-${DRAFT_TRANSACTION_ID}`));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Keep selected is disabled and the page says to keep the card expense, since keeping the cash one would delete the card expense
+        expect(screen.getByText(keepSelectedLabel())).toBeDisabled();
+        expect(screen.getByText(keepCardMessage())).toBeOnTheScreen();
+    });
+
+    it('opens the thread when only a stub without a parent report is in Onyx', async () => {
+        // Given the thread is only a stub, as when an admin opens the review without having opened the expense
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_REPORT_ID}`, {reportID: THREAD_REPORT_ID});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the review opens
+        await renderPage();
+
+        // Then the thread is fetched, so its parent report and expense can load
+        expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: THREAD_REPORT_ID}));
+    });
+
+    it('does not show the not found view while only the thread stub is in Onyx', async () => {
+        // Given the thread is only a stub, so its parent report and expense are not known yet
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_REPORT_ID}`, {reportID: THREAD_REPORT_ID});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the review opens and the fetch of the thread is still pending
+        await renderPage();
+
+        // Then the page waits for the fetch and does not tell the admin that the page is not here
+        expect(screen.queryByTestId('FullPageNotFoundView')).not.toBeOnTheScreen();
+    });
+
+    it('does not open the thread when it is already loaded with its parent report', async () => {
+        // Given the thread is loaded with its parent report (the default setup)
+
+        // When the review opens
+        await renderPage();
+
+        // Then no extra fetch is sent
+        expect(openReport).not.toHaveBeenCalled();
     });
 });

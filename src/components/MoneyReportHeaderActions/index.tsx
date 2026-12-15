@@ -10,6 +10,7 @@ import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useResponsiveLayoutOnWideRHP from '@hooks/useResponsiveLayoutOnWideRHP';
+import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButtonsInSeparateLine';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
@@ -42,30 +43,34 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
     const {pageGutter} = useLayoutSpacing();
     const dropdownMenuRef = useRef<ButtonWithDropdownMenuRef>(null);
 
-    const {shouldUseNarrowLayout, isMediumScreenWidth, isInLandscapeMode} = useResponsiveLayout();
+    const {shouldUseNarrowLayout, isMediumScreenWidth} = useResponsiveLayout();
+    const shouldDisplayButtonsInSeparateLine = useShouldDisplayButtonsInSeparateLine();
     const shouldDisplayNarrowVersion = shouldUseNarrowLayout || isMediumScreenWidth;
     const {isWideRHPDisplayedOnWideLayout, isSuperWideRHPDisplayedOnWideLayout, shouldUseNarrowLayout: shouldUseNarrowLayoutOnWideRHP} = useResponsiveLayoutOnWideRHP();
-    const shouldDisplayNarrowMoreButton = isInLandscapeMode || !shouldDisplayNarrowVersion || isWideRHPDisplayedOnWideLayout || isSuperWideRHPDisplayedOnWideLayout;
+    // In the narrow layout the buttons stay in the header row unless they take a separate line, as on a phone held upright.
+    // Only the narrow layout is asked, so a medium-width web window still decides by the clauses that follow.
+    const shouldDisplayNarrowMoreButton =
+        (shouldUseNarrowLayout && !shouldDisplayButtonsInSeparateLine) || !shouldDisplayNarrowVersion || isWideRHPDisplayedOnWideLayout || isSuperWideRHPDisplayedOnWideLayout;
 
     const [moneyRequestReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(moneyRequestReport?.chatReportID)}`);
 
-    const {transactionThreadReportID} = useMoneyReportTransactionThread();
+    const {transactionThreadReportID, isSingleExpenseTableView} = useMoneyReportTransactionThread();
 
     const {triggerExportOrConfirm} = useExportAgainModal(moneyRequestReport?.reportID, moneyRequestReport?.policyID);
 
     const {selectedTransactionIDs} = useSearchSelectionContext();
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const hasSelectedTransactions = !!selectedTransactionIDs.length;
-    const isTransactionThread = !!transactionThreadReportID;
+    const isTransactionThread = !!transactionThreadReportID && !isSingleExpenseTableView;
 
     useEffect(() => {
-        if (!transactionThreadReportID) {
+        if (!isTransactionThread) {
             return;
         }
 
         clearSelectedTransactions(true);
-    }, [transactionThreadReportID]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [isTransactionThread, transactionThreadReportID]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Report-level actions must not be usable while expenses are selected, otherwise they get mixed up with the bulk expense actions.
     const shouldDisableReportActions = hasSelectedTransactions && !isTransactionThread;
@@ -120,7 +125,9 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
                             reportID={reportID}
                             chatReportID={chatReport?.reportID}
                             primaryAction={primaryAction}
-                            onExportModalOpen={() => triggerExportOrConfirm(CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION)}
+                            onExportModalOpen={() => {
+                                triggerExportOrConfirm(CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION);
+                            }}
                             isDisabled={shouldDisableReportActions}
                         />
                     )}

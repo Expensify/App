@@ -1,9 +1,10 @@
-import type {LocaleContextProps} from '@components/LocaleContextProvider';
+import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
 
 import type useConfirmModal from '@hooks/useConfirmModal';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
+import ABA_BANK_DETAILS_INPUT_IDS from '@src/types/form/ABABankDetailsInputIDs';
 import INPUT_IDS from '@src/types/form/ReimbursementAccountForm';
 import type * as OnyxTypes from '@src/types/onyx';
 import type AccountData from '@src/types/onyx/AccountData';
@@ -36,6 +37,28 @@ function getDefaultCompanyWebsite(session: OnyxEntry<OnyxTypes.Session>, account
 
 function getLastFourDigits(bankAccountNumber: string): string {
     return bankAccountNumber ? bankAccountNumber.slice(-4) : '';
+}
+
+/**
+ * Normalizes a BSB entered without a dash to match the backend's expected xxx-xxx form.
+ */
+function normalizeBSB(bsbNumber: string): string {
+    const digits = bsbNumber.replace('-', '');
+    return `${digits.slice(0, 3)}-${digits.slice(3)}`;
+}
+
+/**
+ * Checks the format of the BSB and account number on an ABA bank account form. Empty fields get no error here, so each form reports them as required.
+ */
+function getABABankDetailsErrors(bsbNumber: string, accountNumber: string, translate: LocalizedTranslate): Partial<Record<ValueOf<typeof ABA_BANK_DETAILS_INPUT_IDS>, string>> {
+    const errors: Partial<Record<ValueOf<typeof ABA_BANK_DETAILS_INPUT_IDS>, string>> = {};
+    if (bsbNumber && !CONST.BANK_ACCOUNT.REGEX.AU_BSB_NUMBER.test(bsbNumber)) {
+        errors[ABA_BANK_DETAILS_INPUT_IDS.BSB_NUMBER] = translate('bankAccount.error.bsbNumber');
+    }
+    if (accountNumber && !CONST.BANK_ACCOUNT.REGEX.AU_ACCOUNT_NUMBER.test(accountNumber)) {
+        errors[ABA_BANK_DETAILS_INPUT_IDS.ACCOUNT_NUMBER] = translate('bankAccount.error.accountNumber');
+    }
+    return errors;
 }
 
 /**
@@ -522,10 +545,7 @@ function isUserAddressVerificationRequired(
           }>
         | undefined,
 ): boolean {
-    return (
-        status !== CONST.BANK_ACCOUNT.KYB_STATUS.PASS &&
-        !!CONST.BANK_ACCOUNT.KYB_REQUESTOR_IDENTITY_ERROR.ADDRESS.find((error) => qualifiers?.map((qualifier) => qualifier.key).includes(error))
-    );
+    return status !== CONST.BANK_ACCOUNT.KYB_STATUS.PASS && CONST.BANK_ACCOUNT.KYB_REQUESTOR_IDENTITY_ERROR.ADDRESS.some((error) => qualifiers?.some((qualifier) => qualifier.key === error));
 }
 
 /** Compares error keys and searches for overlap. Based on the result we decide whether to gather extra file
@@ -542,9 +562,7 @@ function isUserDOBVerificationRequired(
           }>
         | undefined,
 ): boolean {
-    return (
-        status !== CONST.BANK_ACCOUNT.KYB_STATUS.PASS && !!CONST.BANK_ACCOUNT.KYB_REQUESTOR_IDENTITY_ERROR.DOB.find((error) => qualifiers?.map((qualifier) => qualifier.key).includes(error))
-    );
+    return status !== CONST.BANK_ACCOUNT.KYB_STATUS.PASS && CONST.BANK_ACCOUNT.KYB_REQUESTOR_IDENTITY_ERROR.DOB.some((error) => qualifiers?.some((qualifier) => qualifier.key === error));
 }
 
 /** Builds the list of KYB document inputIDs the user must upload, based on which verification checks did not pass.
@@ -589,6 +607,7 @@ function showUnlockAlreadyRequestedModal(showConfirmModal: ReturnType<typeof use
 
 export {
     getBankAccountIDForPayment,
+    getWiseBankAccountForPayment,
     getBusinessBankAccountForPayment,
     getBankAccountSearchLabel,
     isFilterableBankAccount,
@@ -613,6 +632,8 @@ export {
     getBankAccountConnectionStatus,
     getRequiredKYBDocuments,
     getLastFourDigits,
+    normalizeBSB,
+    getABABankDetailsErrors,
     hasPartiallySetupBankAccount,
     hasBrokenPlaidConnectionBankAccount,
     hasPersonalBankAccountMissingInfo,

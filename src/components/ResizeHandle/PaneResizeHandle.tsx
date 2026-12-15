@@ -18,6 +18,7 @@ import {View} from 'react-native';
 import type {KeyboardResize} from './useKeyboardResize';
 
 import getDraggedSize from './getDraggedSize';
+import ResizeHandleBase from './ResizeHandleBase';
 import useKeyboardResize from './useKeyboardResize';
 import usePointerDrag from './usePointerDrag';
 
@@ -51,7 +52,7 @@ type PaneResizeHandleProps = {
     /** Positions the strip that picks up a drag over the pane's left edge. */
     style: StyleProp<ViewStyle>;
 
-    /** The handle's focusable element. */
+    /** The handle's element, holding the range input that takes its focus. */
     ref?: Ref<HTMLDivElement>;
 };
 
@@ -80,6 +81,9 @@ const LINE_STYLE: React.CSSProperties = {
     pointerEvents: 'none',
 };
 
+// Delayed, so a pointer sweeping past the edge doesn't flash the line.
+const HOVER_REVEAL_TRANSITION = `opacity ${CONST.RESIZE_HANDLE.HOVER_REVEAL_DURATION}ms ease-out ${CONST.RESIZE_HANDLE.HOVER_REVEAL_DELAY}ms`;
+
 /**
  * Pressing and dragging left widens the pane, a click resets it, and coming near the default snaps onto it.
  * Focused, the arrow keys step the edge and Enter or Space reset it.
@@ -90,6 +94,9 @@ function PaneResizeHandle({onyxKey, width, bounds: {min, max}, defaultWidth, liv
     const [isHovered, setIsHovered] = useState(false);
     const [isDragging, setIsDragging] = useState(false);
     const [isFocusVisible, setIsFocusVisible] = useState(false);
+
+    // Leaving the handle hides the line at once, and a press or focus mid-delay cuts the fade short.
+    const isOnlyHovered = isHovered && !isDragging && !isFocusVisible;
 
     const dragRef = useRef<Drag | null>(null);
     const keyboardResizeRef = useRef<KeyboardResize<null> | null>(null);
@@ -103,9 +110,9 @@ function PaneResizeHandle({onyxKey, width, bounds: {min, max}, defaultWidth, liv
     };
 
     /** Stores a width painted by a drag or the arrow keys. Shared, so both save the same way. */
-    const settleWidth = (paintedWidth: number | undefined) => {
+    const settleWidth = (paintedWidth: number | undefined, unchangedWidth = width) => {
         // Nothing gets saved, so no render follows to clear the live width.
-        if (paintedWidth === undefined || paintedWidth === width) {
+        if (paintedWidth === undefined || paintedWidth === unchangedWidth) {
             liveWidth.clear();
             return;
         }
@@ -119,14 +126,16 @@ function PaneResizeHandle({onyxKey, width, bounds: {min, max}, defaultWidth, liv
         setPaneWidth(onyxKey, paintedWidth);
     };
 
-    const {getKeyboardHandleProps} = useKeyboardResize<null>({
+    const {getKeyboardInputProps} = useKeyboardResize<null>({
         keyboardResizeRef,
         isDragging: () => !!dragRef.current,
-        readSize: () => width,
+        // The painted width until the saved one renders, so the next step builds on it.
+        readSize: () => liveWidth.read() ?? width,
         isLeftEdge: true,
         getBounds: () => ({min, max}),
         paintSize: (_, size) => liveWidth.write(size),
-        settleSize: ({size}) => settleWidth(size),
+        // Compared with the width the keys started from, which can be saved but not rendered yet.
+        settleSize: ({size, startSize}) => settleWidth(size, startSize),
         onActivate: reset,
         onShowFocus: () => {
             lastResizingHandleByLiveWidth.set(liveWidth, {dragRef, keyboardResizeRef});
@@ -189,12 +198,11 @@ function PaneResizeHandle({onyxKey, width, bounds: {min, max}, defaultWidth, liv
 
     return (
         <View style={style}>
-            {/* A plain `div` because it relies on DOM pointer capture. */}
-            {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- the separator role comes from getKeyboardHandleProps */}
-            <div
+            <ResizeHandleBase
                 ref={ref}
-                {...getKeyboardHandleProps(null, {size: width, min, max})}
-                aria-label={translate('common.resizePanel')}
+                sentryLabel={CONST.SENTRY_LABEL.RESIZE_HANDLE.PANE}
+                label={translate('common.resizePanel')}
+                inputProps={getKeyboardInputProps(null, width)}
                 style={{...HANDLE_STYLE, ...styles.cursorColResize}}
                 onPointerEnter={() => setIsHovered(true)}
                 onPointerLeave={() => setIsHovered(false)}
@@ -210,18 +218,18 @@ function PaneResizeHandle({onyxKey, width, bounds: {min, max}, defaultWidth, liv
                 }}
                 {...pointerDrag.handlers}
             >
-                {(isHovered || isDragging || isFocusVisible) && (
-                    <div
-                        ref={lineRef}
-                        aria-hidden
-                        style={{
-                            ...LINE_STYLE,
-                            width: isDragging ? CONST.RESIZE_HANDLE.PANE_ACTIVE_INDICATOR_WIDTH : CONST.RESIZE_HANDLE.INDICATOR_WIDTH,
-                            ...styles.resizeIndicator,
-                        }}
-                    />
-                )}
-            </div>
+                <div
+                    ref={lineRef}
+                    aria-hidden
+                    style={{
+                        ...LINE_STYLE,
+                        width: isDragging ? CONST.RESIZE_HANDLE.PANE_ACTIVE_INDICATOR_WIDTH : CONST.RESIZE_HANDLE.INDICATOR_WIDTH,
+                        opacity: isHovered || isDragging || isFocusVisible ? 1 : 0,
+                        transition: isOnlyHovered ? HOVER_REVEAL_TRANSITION : 'none',
+                        ...styles.resizeIndicator,
+                    }}
+                />
+            </ResizeHandleBase>
         </View>
     );
 }

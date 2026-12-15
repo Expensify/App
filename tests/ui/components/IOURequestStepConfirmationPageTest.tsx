@@ -110,7 +110,8 @@ jest.mock('@libs/actions/IOU/TrackExpense', () => {
         ...actual,
         planRequestMoney: jest.fn(),
         commitRequestMoney: jest.fn(),
-        trackExpense: jest.fn(),
+        planTrackExpense: jest.fn(),
+        commitTrackExpense: jest.fn(),
     };
 });
 jest.mock('@components/ProductTrainingContext', () => ({
@@ -1785,7 +1786,7 @@ describe('IOURequestStepConfirmationPageTest', () => {
                 // And it still resolved the destination as a self-DM one, so confirming tracks the expense
                 fireEvent.press(await screen.findByText(getConfirmButtonRegex()));
 
-                await waitFor(() => expect(TrackExpense.trackExpense).toHaveBeenCalled());
+                await waitFor(() => expect(TrackExpense.planTrackExpense).toHaveBeenCalled());
             } finally {
                 getChatByParticipantsSpy.mockRestore();
             }
@@ -2403,7 +2404,7 @@ describe('IOURequestStepConfirmationPageTest', () => {
             fireEvent.press(await screen.findByText(/^Create .*expense/i));
 
             await waitFor(() => expect(TrackExpense.planRequestMoney).toHaveBeenCalled());
-            expect(TrackExpense.trackExpense).not.toHaveBeenCalled();
+            expect(TrackExpense.planTrackExpense).not.toHaveBeenCalled();
         });
 
         it('should route unreported distance expense to the self DM through trackExpense and never plan a distance request', async () => {
@@ -2482,7 +2483,7 @@ describe('IOURequestStepConfirmationPageTest', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then it is tracked in the self DM, since CreateDistanceRequest has no self DM target
-            await waitFor(() => expect(TrackExpense.trackExpense).toHaveBeenCalled());
+            await waitFor(() => expect(TrackExpense.planTrackExpense).toHaveBeenCalled());
             expect(Split.planDistanceRequest).not.toHaveBeenCalled();
         });
 
@@ -3318,6 +3319,49 @@ describe('IOURequestStepConfirmationPageTest', () => {
                     participants: [{reportID: POLICY_CHAT_REPORT_ID, policyID: POLICY_ID, isPolicyExpenseChat: true, selected: true}],
                 });
             });
+        });
+
+        it.each([true, false])('hides Billable on invoice confirmation when defaultBillable is %s', async (defaultBillable) => {
+            // Given an invoice draft in a workspace with billable tracking enabled
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {defaultBillable});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {
+                    participants: [
+                        {accountID: PARTICIPANT_ACCOUNT_ID, selected: true},
+                        {policyID: POLICY_ID, isSender: true},
+                    ],
+                });
+            });
+
+            // When the invoice confirmation screen renders with the workspace defaults
+            render(
+                <OnyxListItemProvider>
+                    <HTMLProviderWrapper>
+                        <CurrentUserPersonalDetailsProvider>
+                            <LocaleContextProvider>
+                                <IOURequestStepConfirmationWithWritableReportOrNotFound
+                                    route={{
+                                        key: 'Money_Request_Step_Confirmation',
+                                        name: 'Money_Request_Step_Confirmation',
+                                        params: {
+                                            action: CONST.IOU.ACTION.CREATE,
+                                            iouType: CONST.IOU.TYPE.INVOICE,
+                                            transactionID: TRANSACTION_ID,
+                                            reportID: POLICY_CHAT_REPORT_ID,
+                                        },
+                                    }}
+                                    navigation={mockNavigation}
+                                />
+                            </LocaleContextProvider>
+                        </CurrentUserPersonalDetailsProvider>
+                    </HTMLProviderWrapper>
+                </OnyxListItemProvider>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then invoice confirmation stays available without offering a Billable toggle
+            expect(screen.getByRole('header', {name: 'Send invoice'})).toBeOnTheScreen();
+            expect(screen.queryByRole('switch', {name: 'Billable', includeHiddenElements: true})).not.toBeOnTheScreen();
         });
 
         it.each([

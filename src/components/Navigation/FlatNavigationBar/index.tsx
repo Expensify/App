@@ -6,11 +6,10 @@ import {DEFAULT_INSIGHTS_TAB_ROUTE} from '@components/Navigation/NavigationTabBa
 import getTabAccessibilityLabel from '@components/Navigation/NavigationTabBar/getTabAccessibilityLabel';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
 import useAccountTabNavigation from '@components/Navigation/NavigationTabBar/useAccountTabNavigation';
+import useActiveInsightsDashboard from '@components/Navigation/NavigationTabBar/useActiveInsightsDashboard';
 import useHomeTabNavigation from '@components/Navigation/NavigationTabBar/useHomeTabNavigation';
 import useInsightsTabNavigation from '@components/Navigation/NavigationTabBar/useInsightsTabNavigation';
-import useSearchTabNavigation from '@components/Navigation/NavigationTabBar/useSearchTabNavigation';
 import useSignedInLinkRoute from '@components/Navigation/NavigationTabBar/useSignedInLinkRoute';
-import useStoredSearchTabRoute from '@components/Navigation/NavigationTabBar/useStoredSearchTabRoute';
 import useWideInboxNavigation from '@components/Navigation/NavigationTabBar/useWideInboxNavigation';
 import PeekSurfaceContext from '@components/Navigation/PeekSurfaceContext';
 import {
@@ -39,6 +38,7 @@ import isHTMLElement from '@libs/isHTMLElement';
 import {setIsSearchTabHovered} from '@libs/Navigation/helpers/searchTabPreloadStore';
 
 import useCreateMenuVisibility from '@pages/inbox/sidebar/FABPopoverContent/useCreateMenuVisibility';
+import useAccessibleDashboards from '@pages/Insights/useAccessibleDashboards';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -56,9 +56,10 @@ import FlatNavAccountStatus from './FlatNavAccountStatus';
 import FlatNavCollapseToggle from './FlatNavCollapseToggle';
 import FlatNavCreateButton from './FlatNavCreateButton';
 import FlatNavDivider from './FlatNavDivider';
+import FlatNavInsightsSubnav from './FlatNavInsightsSubnav';
 import FlatNavItem from './FlatNavItem';
 import FlatNavLogo from './FlatNavLogo';
-import FlatNavSpendSubnav from './FlatNavSpendSubnav';
+import FlatNavSpendSections from './FlatNavSpendSections';
 import FlatNavSupportalItem from './FlatNavSupportalItem';
 import hasKeyboardFocusIn from './hasKeyboardFocusIn';
 import isFocusMovingWithin from './isFocusMovingWithin';
@@ -72,7 +73,7 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const [isDebugModeEnabled] = useOnyx(ONYXKEYS.IS_DEBUG_MODE_ENABLED);
-    const icons = useMemoizedLazyExpensifyIcons(['Home', 'Inbox', 'ReceiptMultiple', 'PieChart', 'Buildings']);
+    const icons = useMemoizedLazyExpensifyIcons(['Home', 'Inbox', 'PieChart', 'Buildings']);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {isCollapsed, isPeeking, isVisuallyCollapsed, toggleSidebar, startPeek, endPeek} = useSearchSidebarCollapse(COLLAPSE_SURFACE.NAVIGATION_BAR);
 
@@ -84,10 +85,13 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
     const isAccountSelected = selectedTab === NAVIGATION_TABS.SETTINGS;
 
     const navigateToInbox = useWideInboxNavigation(selectedTab === NAVIGATION_TABS.INBOX);
-    const navigateToSearch = useSearchTabNavigation(selectedTab === NAVIGATION_TABS.SEARCH);
     const getSignedInLinkRoute = useSignedInLinkRoute();
-    const storedSearchTabRoute = useStoredSearchTabRoute();
-    const navigateToInsights = useInsightsTabNavigation(selectedTab === NAVIGATION_TABS.INSIGHTS);
+    const isInsightsSelected = selectedTab === NAVIGATION_TABS.INSIGHTS;
+    const [accessibleDashboards] = useAccessibleDashboards();
+    const shouldShowInsightsSubnav = isInsightsSelected && (accessibleDashboards?.length ?? 0) > 1;
+    const activeInsightsDashboardID = useActiveInsightsDashboard();
+    // Selecting Insights opens Spend, so the press has nothing to do only when Spend is already on screen.
+    const navigateToInsights = useInsightsTabNavigation(isInsightsSelected && activeInsightsDashboardID === CONST.INSIGHTS.DASHBOARD.SPEND, CONST.INSIGHTS.DASHBOARD.SPEND);
     const navigateToWorkspaces = useRestoreWorkspacesTabOnNavigate();
 
     const navigateToHome = useHomeTabNavigation(isHomeSelected);
@@ -255,29 +259,26 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
                                             onPress={navigateToInbox}
                                             linkRoute={ROUTES.INBOX}
                                         />
-                                        <FlatNavDivider />
-                                        <FlatNavItem
-                                            isCollapsed={isVisuallyCollapsed}
-                                            label={translate('common.spend')}
-                                            icon={icons.ReceiptMultiple}
-                                            isSelected={selectedTab === NAVIGATION_TABS.SEARCH}
-                                            sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.REPORTS}
-                                            onPress={navigateToSearch}
-                                            linkRoute={getSignedInLinkRoute(storedSearchTabRoute)}
-                                            onHoverIn={() => setIsSearchTabHovered(true)}
-                                            onHoverOut={() => setIsSearchTabHovered(false)}
+                                        <FlatNavSpendSections
+                                            isSearchSelected={selectedTab === NAVIGATION_TABS.SEARCH}
+                                            isVisuallyCollapsed={isVisuallyCollapsed}
                                         />
-                                        {selectedTab === NAVIGATION_TABS.SEARCH && <FlatNavSpendSubnav isVisuallyCollapsed={isVisuallyCollapsed} />}
                                         <FlatNavItem
                                             isCollapsed={isVisuallyCollapsed}
                                             label={translate('common.insights')}
                                             icon={icons.PieChart}
-                                            isSelected={selectedTab === NAVIGATION_TABS.INSIGHTS}
+                                            isSelected={isInsightsSelected}
+                                            isExpanded={(shouldShowInsightsSubnav && !isVisuallyCollapsed) || undefined}
                                             sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.INSIGHTS}
                                             onPress={navigateToInsights}
                                             linkRoute={getSignedInLinkRoute(DEFAULT_INSIGHTS_TAB_ROUTE)}
                                         />
-                                        <FlatNavDivider />
+                                        {shouldShowInsightsSubnav && (
+                                            <FlatNavInsightsSubnav
+                                                activeDashboardID={activeInsightsDashboardID}
+                                                isVisible={!isVisuallyCollapsed}
+                                            />
+                                        )}
                                         <FlatNavItem
                                             isCollapsed={isVisuallyCollapsed}
                                             label={translate('common.workspacesTabTitle')}
@@ -324,7 +325,6 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
                                                             />
                                                         </Animated.View>
                                                     )}
-                                                    rightElement={<FlatNavAccountStatus isCollapsed={isVisuallyCollapsed} />}
                                                     isSelected={isAccountSelected}
                                                     isTall
                                                     accessibilityLabel={getTabAccessibilityLabel(
@@ -335,7 +335,9 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
                                                     sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.ACCOUNT}
                                                     onPress={navigateToAccount}
                                                     linkRoute={getSignedInLinkRoute(ROUTES.SETTINGS)}
-                                                />
+                                                >
+                                                    <FlatNavAccountStatus isCollapsed={isVisuallyCollapsed} />
+                                                </FlatNavItem>
                                             </View>
                                         )}
                                     </Hoverable>

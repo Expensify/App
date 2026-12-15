@@ -5,8 +5,9 @@ import {search} from '@libs/actions/Search';
 import {isClientTheLeader} from '@libs/ActiveClientManager';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
+import {isSearchWriteHeld, waitForSearchWriteRelease} from '@libs/pendingSearchWrite';
 import type {SearchKey} from '@libs/SearchKeyUtils';
-import {shouldRefetchSearchOnReportActionChange, getValidGroupBy} from '@libs/SearchQueryUtils';
+import {getValidGroupBy, shouldRefetchSearchOnAnyTransactionWrite, shouldRefetchSearchOnReportActionChange} from '@libs/SearchQueryUtils';
 import {isReportActionEntry} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -19,7 +20,7 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {useIsFocused} from '@react-navigation/native';
 import {deepEqual} from 'fast-equals';
-import {useEffect, useRef} from 'react';
+import {useEffect, useRef, useState} from 'react';
 
 import useIsInPreloadedTab from './useIsInPreloadedTab';
 import useNetwork from './useNetwork';
@@ -103,12 +104,18 @@ function useSearchAutoRefetch({
     const isInPreloadedTab = useIsInPreloadedTab();
     const searchTriggeredRef = useRef(false);
     const [transactionWrites] = useOnyx(ONYXKEYS.RAM_ONLY_SEARCH_TRANSACTION_WRITES);
+
+    // Bumped when a held submit write is released, so a check deferred for it runs again even if no collection changes
+    const [searchWriteReleaseCount, setSearchWriteReleaseCount] = useState(0);
     // A write from before this Search mounted is not refetched here, the same as any other change made while it was unmounted.
     const handledTransactionWriteIDRef = useRef(transactionWrites?.writeID ?? CONST.DEFAULT_NUMBER_ID);
     const deferredRefetchBaselineRef = useRef<DeferredRefetchBaseline | undefined>(undefined);
     const isChat = queryJSON.type === CONST.SEARCH.DATA_TYPES.CHAT;
     const shouldRefetchOnReportActionChange = shouldRefetchSearchOnReportActionChange(queryJSON);
     const isGroupedSearch = !!getValidGroupBy(queryJSON.groupBy);
+    const shouldRefetchFromFirstPage = shouldRefetchSearchOnAnyTransactionWrite(queryJSON);
+    const shouldCountAnyTransaction = isGroupedSearch || shouldRefetchFromFirstPage;
+    const shouldRefetchOnResolvedRejection = queryJSON.flatFilters.some((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.DECLINED_UNRESOLVED);
     const shouldReturnTripRooms = useShouldReturnTripRooms(queryJSON.type);
 
     const searchResultsData = searchResults?.data;
@@ -164,7 +171,11 @@ function useSearchAutoRefetch({
         // fullscreen route, so we still want to refetch — otherwise the snapshot can't reflect
         // entries the user creates from the RHP until they close it.
         const isSearchStillActive = isFocused || isSearchTopmostFullScreenRoute();
-        if (!isSearchStillActive || isOffline) {
+
+        const isSubmitWriteHeld = isSearchWriteHeld();
+
+        // Defer checks for earlier changes while the submission holds its write, so the refetch does not compete with revealing Search.
+        if (!isSearchStillActive || isOffline || isSubmitWriteHeld) {
             // Skip the full diff while inactive and compare once on return. Empty (still loading) collections aren't saved,
             // or every later change would look like the initial load. Writes stay unhandled until then, so they are compared on return too.
             if (!baseline) {
@@ -175,7 +186,22 @@ function useSearchAutoRefetch({
                 // Policies and members that first show up while inactive start their baseline here, so their later edits still refetch.
                 baseline.memberCustomFields = addMissingMembers(baseline.memberCustomFields, previousMemberCustomFields);
             }
-            return;
+            // Wait for release only while Search is active and online. Focus and connectivity changes already trigger another check.
+            if (!isSearchStillActive || isOffline || !isSubmitWriteHeld) {
+                return;
+            }
+
+            // The submit can end without a write, e.g. when its checks reject it, so do not wait on a collection change
+            let isCancelled = false;
+            waitForSearchWriteRelease().then(() => {
+                if (isCancelled) {
+                    return;
+                }
+                setSearchWriteReleaseCount((count) => count + 1);
+            });
+            return () => {
+                isCancelled = true;
+            };
         }
 
         // Keep the baseline until the in-flight search responds.
@@ -215,7 +241,7 @@ function useSearchAutoRefetch({
                     getIDsWrittenSince(newTransactionWrite.reportIDs, handledTransactionWriteIDRef.current),
                     transactions,
                     searchResultsData,
-                    isGroupedSearch,
+                    shouldCountAnyTransaction,
                 ));
         if (newTransactionWrite) {
             handledTransactionWriteIDRef.current = newTransactionWrite.writeID;
@@ -225,11 +251,13 @@ function useSearchAutoRefetch({
             !isChat &&
             !isClientTheLeader() &&
             transactions !== baseTransactions &&
-            hasChangedTransactionInSearchResults(transactions, transactionsIDs, baseTransactions, previousTransactionsIDsSet, searchResultsData, isGroupedSearch);
+            hasChangedTransactionInSearchResults(transactions, transactionsIDs, baseTransactions, previousTransactionsIDsSet, searchResultsData, shouldCountAnyTransaction);
         const hasChangedResultMemberCustomField = !isChat && hasChangedMemberCustomField(memberCustomFields, baseMemberCustomFields);
 
         // Submitting, approving or forwarding a report changes no transaction, but it can move the report's expenses in or out of the results.
-        const hasRelevantReportActionChange = !isChat && shouldRefetchOnReportActionChange && hasAddedWorkflowReportAction(reportActions, baseReportActions);
+        // Resolving a rejection changes no transaction. Only the leader tab gets the write signal, so other tabs wait for the server to confirm the synced action.
+        const hasSyncedResolvedRejection = !isChat && shouldRefetchOnResolvedRejection && !isClientTheLeader() && hasConfirmedResolvedRejection(reportActions, baseReportActions);
+        const hasRelevantReportActionChange = (!isChat && shouldRefetchOnReportActionChange && hasAddedWorkflowReportAction(reportActions, baseReportActions)) || hasSyncedResolvedRejection;
 
         // Check if there is a change in the transactions or report actions list
         if (
@@ -283,7 +311,14 @@ function useSearchAutoRefetch({
             // Trigger the search
             TransitionTracker.runAfterTransitions({
                 callback: () => {
-                    search({queryJSON, searchKey, offset, shouldCalculateTotals, isLoading: !!searchResults?.search?.isLoading});
+                    // A matching expense can disappear from any loaded page, so replace server-matched results rather than merging only the current page.
+                    search({
+                        queryJSON,
+                        searchKey,
+                        offset: shouldRefetchFromFirstPage ? 0 : offset,
+                        shouldCalculateTotals: shouldRefetchFromFirstPage ? shouldCalculateFirstPageTotals : shouldCalculateTotals,
+                        isLoading: !!searchResults?.search?.isLoading,
+                    });
                 },
             });
 
@@ -298,19 +333,23 @@ function useSearchAutoRefetch({
         searchKey,
         offset,
         shouldCalculateTotals,
+        shouldCalculateFirstPageTotals,
         reportActions,
         previousReportActions,
         memberCustomFields,
         previousMemberCustomFields,
         isChat,
         shouldRefetchOnReportActionChange,
-        isGroupedSearch,
+        shouldCountAnyTransaction,
+        shouldRefetchFromFirstPage,
+        shouldRefetchOnResolvedRejection,
         searchResultsData,
         isOffline,
         searchResults?.search?.isLoading,
         shouldReturnTripRooms,
         isInPreloadedTab,
         transactionWrites,
+        searchWriteReleaseCount,
     ]);
 
     const [runningBulkActionKeys = ''] = useOnyx(ONYXKEYS.COLLECTION.BULK_ACTION, {selector: runningBulkActionKeysSelector});
@@ -416,8 +455,7 @@ function extractTransactionIDsFromSearchResults(searchResultsData: Partial<Searc
 function extractReportActionIDsFromSearchResults(searchResultsData: Partial<SearchResults['data']>): string[] {
     return Object.keys(searchResultsData ?? {})
         .filter(isReportActionEntry)
-        .map((key) => Object.keys(searchResultsData[key] ?? {}))
-        .flat();
+        .flatMap((key) => Object.keys(searchResultsData[key] ?? {}));
 }
 
 function getIDsWrittenSince(writeIDs: Record<string, number> | undefined, handledWriteID: number): string[] {
@@ -429,20 +467,21 @@ function getIDsWrittenSince(writeIDs: Record<string, number> | undefined, handle
  * or just left, a report on screen, whose row owes its count and total to the server.
  *
  * Grouped results only hold the groups. Their transactions and reports live in each group's child snapshot, so neither
- * check can tell whether a write touches a group, and any written transaction counts.
+ * check can tell whether a write touches a group, and any written transaction counts. Server-matched filters also need
+ * every write, because an expense outside the snapshot may now match.
  */
 function hasWrittenTransactionInSearchResults(
     writtenTransactionIDs: string[],
     writtenReportIDs: string[],
     transactions: OnyxCollection<Transaction>,
     searchResultsData: Partial<SearchResults['data']> | undefined,
-    isGroupedSearch: boolean,
+    shouldCountAnyTransaction: boolean,
 ): boolean {
     if (!searchResultsData) {
         return false;
     }
 
-    if (isGroupedSearch) {
+    if (shouldCountAnyTransaction) {
         return true;
     }
 
@@ -469,7 +508,7 @@ function hasChangedTransactionInSearchResults(
     previousTransactions: OnyxCollection<Transaction>,
     previousTransactionKeys: Set<string>,
     searchResultsData: Partial<SearchResults['data']> | undefined,
-    isGroupedSearch: boolean,
+    shouldCountAnyTransaction: boolean,
 ): boolean {
     if (!searchResultsData) {
         return false;
@@ -484,7 +523,7 @@ function hasChangedTransactionInSearchResults(
         if (!transaction?.transactionID || !previousTransactionKeys.has(key) || previousTransaction === transaction || deepEqual(previousTransaction, transaction)) {
             continue;
         }
-        if (isGroupedSearch) {
+        if (shouldCountAnyTransaction) {
             return true;
         }
         if (transaction.reportID !== previousTransaction?.reportID && (isReportInSearchResults(transaction.reportID) || isReportInSearchResults(previousTransaction?.reportID))) {
@@ -524,6 +563,27 @@ function hasAddedWorkflowReportAction(reportActions: OnyxCollection<ReportAction
                 continue;
             }
             if (reportAction && WORKFLOW_ACTION_TYPES.has(reportAction.actionName)) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+/** Whether a resolved rejection action arrived without a pending write, or its pending write was just confirmed. */
+function hasConfirmedResolvedRejection(reportActions: OnyxCollection<ReportActions>, previousReportActions: OnyxCollection<ReportActions>): boolean {
+    for (const [key, actions] of Object.entries(reportActions ?? {})) {
+        const previousActions = previousReportActions?.[key];
+        if (!actions || actions === previousActions) {
+            continue;
+        }
+        for (const [reportActionID, reportAction] of Object.entries(actions)) {
+            if (reportAction?.actionName !== CONST.REPORT.ACTIONS.TYPE.REJECTED_TRANSACTION_MARKASRESOLVED || reportAction.pendingAction) {
+                continue;
+            }
+            const previousAction = previousActions?.[reportActionID];
+            if (!previousAction || previousAction.pendingAction) {
                 return true;
             }
         }

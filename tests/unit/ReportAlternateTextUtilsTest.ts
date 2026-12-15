@@ -35,6 +35,7 @@ import {
     getWorkspaceCustomUnitRateUpdatedMessage,
     getApprovalLimitUpdateMessage,
     getOverLimitForwardsToUpdateMessage,
+    getLastVisibleAction,
 } from '@libs/ReportActionsUtils';
 import {
     getLastActorDisplayName,
@@ -706,6 +707,26 @@ describe('ReportAlternateTextUtils', () => {
             expect(alternateText).toBe('Alice: see #mentioned-room');
         });
 
+        it('builds the MERGED_REPORTS preview from originalMessage when the server sends an empty message', () => {
+            // Given a MERGED_REPORTS action from the server, which has no message text
+            const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS, {
+                message: [],
+                originalMessage: {
+                    sourceReports: [
+                        {reportID: '201', reportName: 'Hotel stay'},
+                        {reportID: '202', reportName: 'Lunch with client'},
+                    ],
+                    movedTransactionCount: 2,
+                },
+            });
+
+            // When the LHN builds its preview
+            const alternateText = getAlternateText({lastAction});
+
+            // Then the preview names the merged reports instead of being blank
+            expect(alternateText).toBe('merged 2 reports into this report: Hotel stay, Lunch with client');
+        });
+
         it('should return the plain last message for a report preview in a workspace chat', () => {
             const report = makeReport({chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT, reportName: 'Workspace chat'});
             expect(getAlternateText({report, lastAction: makeAction(CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW), lastMessageTextFromReport: 'owes $1.00'})).toBe('owes $1.00');
@@ -910,6 +931,64 @@ describe('ReportAlternateTextUtils', () => {
     });
 
     describe('getLastMessageTextForReport', () => {
+        it('describes the last visible message instead of an invoice hidden for the bill receiver', async () => {
+            // Given an invoice room whose newest action previews an invoice that the receiver pays through its linked bill
+            const room: Report = {
+                ...createRandomReport(0, CONST.REPORT.CHAT_TYPE.INVOICE),
+                reportID: '9200',
+                lastMessageText: 'Vendor sent an invoice',
+            };
+            const invoice: Report = {...createRandomReport(1, undefined), reportID: '9201', type: CONST.REPORT.TYPE.INVOICE, isHiddenForBillReceiver: true};
+            const commentAction = createMock<ReportAction>({
+                reportActionID: '9202',
+                actorAccountID: CURRENT_USER_ACCOUNT_ID,
+                reportID: room.reportID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                created: '2026-11-01 10:00:00.000',
+                message: [{type: 'COMMENT', html: 'Thanks for the order', text: 'Thanks for the order'}],
+                pendingAction: null,
+                isOptimisticAction: false,
+            });
+            const invoicePreviewAction = createMock<ReportAction>({
+                reportActionID: '9203',
+                actorAccountID: CURRENT_USER_ACCOUNT_ID,
+                reportID: room.reportID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+                created: '2026-11-01 11:00:00.000',
+                message: {linkedReportID: invoice.reportID},
+                pendingAction: null,
+                isOptimisticAction: false,
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${room.reportID}`, room);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${invoice.reportID}`, invoice);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${room.reportID}`, {
+                [commentAction.reportActionID]: commentAction,
+                [invoicePreviewAction.reportActionID]: invoicePreviewAction,
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // When the Inbox picks the room's last visible action and computes its last message
+            const lastMessage = getLastMessageTextForReport({
+                lastAction: getLastVisibleAction(room.reportID),
+                lastOriginalAction: undefined,
+                dateFnsLocale: undefined,
+                conciergeReportID: undefined,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                personalDetails: undefined,
+                translate: translateLocal,
+                convertToDisplayString,
+                report: room,
+                lastActorDetails: null,
+                isReportArchived: false,
+                currentUserLogin: CURRENT_USER_LOGIN,
+                formatPhoneNumber,
+                rules: undefined,
+            });
+
+            // Then it shows the comment, because the receiver must not see the invoice in the Inbox
+            expect(lastMessage).toBe('Thanks for the order');
+        });
+
         it("resolves a closed report's fallback last message from the current user's own whisper visibility", async () => {
             const REPORT_ID = '83001';
             const WHISPER_TARGET_ACCOUNT_ID = 959;
@@ -1364,6 +1443,7 @@ describe('ReportAlternateTextUtils', () => {
                                       shouldConsiderScanningReceiptOrPendingRoute: true,
                                       isForListPreview: true,
                                       originalReportAction: lastAction,
+                                      bankAccountList: undefined,
                                   },
                                   formatPhoneNumber,
                               ),
@@ -1437,6 +1517,7 @@ describe('ReportAlternateTextUtils', () => {
                         policy: null,
                         isForListPreview: true,
                         originalReportAction: reportPreviewAction,
+                        bankAccountList: undefined,
                     },
                     formatPhoneNumber,
                 );
@@ -2110,6 +2191,46 @@ describe('ReportAlternateTextUtils', () => {
                     formatPhoneNumber,
                 });
                 expect(lastMessage).toBe(Parser.htmlToText(translate(CONST.LOCALES.EN, 'iou.automaticallySubmitted')));
+            });
+        });
+        describe('MERGED_REPORTS action', () => {
+            it('should build the message from originalMessage when the server sends an empty message', () => {
+                // Given a MERGED_REPORTS action from the server, which has no message text
+                const report: Report = {...createRandomReport(0, undefined), type: CONST.REPORT.TYPE.EXPENSE};
+                const mergedReportsAction: ReportAction = {
+                    ...createRandomReportAction(1),
+                    actionName: CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS,
+                    message: [],
+                    originalMessage: {
+                        sourceReports: [
+                            {reportID: '201', reportName: 'Hotel stay'},
+                            {reportID: '202', reportName: 'Lunch with client'},
+                        ],
+                        movedTransactionCount: 2,
+                    },
+                };
+
+                // When the last message text is computed for the report
+                const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
+                    rules: undefined,
+                    dateFnsLocale: undefined,
+                    convertToDisplayString,
+                    conciergeReportID: undefined,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    personalDetails: undefined,
+                    translate: translateLocal,
+                    report,
+                    lastActorDetails: null,
+                    policy: undefined,
+                    isReportArchived: false,
+                    lastAction: mergedReportsAction,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    formatPhoneNumber,
+                });
+
+                // Then it names the merged reports instead of being blank
+                expect(lastMessage).toBe('merged 2 reports into this report: Hotel stay, Lunch with client');
             });
         });
         describe('APPROVED action', () => {

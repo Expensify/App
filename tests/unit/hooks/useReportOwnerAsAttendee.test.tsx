@@ -4,15 +4,46 @@ import useReportOwnerAsAttendee from '@hooks/useReportOwnerAsAttendee';
 
 import {getReportOwnerAsAttendee} from '@libs/TransactionUtils';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import Onyx from 'react-native-onyx';
+import {createRandomCompanyCard} from 'tests/utils/collections/card';
 import {createRandomReport} from 'tests/utils/collections/reports';
 import createRandomTransaction from 'tests/utils/collections/transaction';
 
 describe('useReportOwnerAsAttendee', () => {
     beforeEach(() => {
         return Onyx.clear();
+    });
+
+    it('should pick up the card holder when an unreported expense card loads', async () => {
+        // Given an unreported card expense with no report or loaded card yet
+        const cardID = 7;
+        const cardHolderAccountID = 8;
+        const cardHolderDetails = {
+            accountID: cardHolderAccountID,
+            login: 'cardholder@example.com',
+            displayName: 'Card Holder',
+        };
+        const transaction = {
+            ...createRandomTransaction(1),
+            reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+            cardID,
+        };
+        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[cardHolderAccountID]: cardHolderDetails});
+        const {result} = renderHook(() => useReportOwnerAsAttendee(transaction));
+        expect(result.current).not.toEqual(getReportOwnerAsAttendee(cardHolderDetails));
+
+        // When the workspace card becomes available in the combined card list
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST, {
+                [cardID]: createRandomCompanyCard(cardID, {accountID: cardHolderAccountID}),
+            });
+        });
+
+        // Then the hook updates to the card holder without the expense itself changing
+        expect(result.current).toEqual(getReportOwnerAsAttendee(cardHolderDetails));
     });
 
     it('should return report owner as attendee', async () => {

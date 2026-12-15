@@ -1,7 +1,9 @@
 import {setTransactionReport} from '@libs/actions/Transaction';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {isParticipantP2P} from '@libs/IOUUtils';
+import {getPerDiemCustomUnit} from '@libs/PolicyUtils';
 import {generateReportID, getReportOrDraftReport} from '@libs/ReportUtils';
+import {isPerDiemRequest} from '@libs/TransactionUtils';
 
 import {
     moveMoneyRequestDraftToSelfDM,
@@ -14,6 +16,7 @@ import {
     setMoneyRequestParticipants,
     setMoneyRequestTag,
 } from '@userActions/IOU/MoneyRequest';
+import {resetPerDiemCustomUnit} from '@userActions/IOU/PerDiem';
 
 import CONST from '@src/CONST';
 import type {IOUType} from '@src/CONST';
@@ -159,7 +162,17 @@ function useConfirmationParticipantSelection({
 
                     // The previous workspace's category and tag don't apply in the new one, so reset them.
                     if (firstParticipant.policyID && firstParticipant.policyID !== policyID) {
-                        resetMoneyRequestCategoryAndTagForWorkspace({transactionID: transactionIDToUpdate, policy: workspacePolicy, isDistanceRequest});
+                        // Per diem rates belong to a workspace, so the form starts over on the new workspace's per diem unit.
+                        const perDiemUnit = isPerDiemRequest(transactionToUpdate) ? getPerDiemCustomUnit(workspacePolicy) : undefined;
+                        if (perDiemUnit) {
+                            resetPerDiemCustomUnit(transactionIDToUpdate, perDiemUnit.customUnitID, workspacePolicy?.id);
+                        }
+                        resetMoneyRequestCategoryAndTagForWorkspace({
+                            transactionID: transactionIDToUpdate,
+                            policy: workspacePolicy,
+                            isDistanceRequest,
+                            isPerDiemRequest: !!perDiemUnit,
+                        });
                     }
                 }
             }

@@ -65,7 +65,6 @@ function setupDefaultMocks() {
         isRestrictedToPreferredPolicy: false,
         preferredPolicyID: undefined,
         isRestrictedPolicyCreation: false,
-        isLoadingPreferredPolicy: false,
     });
 
     jest.mocked(useHasActiveAdminPolicies).mockReturnValue(false);

@@ -24,6 +24,7 @@ import type {
     SearchApproverGroup,
     SearchViolationGroup,
     SearchWorkflowStageGroup,
+    SearchHandledByGroup,
     SearchCardGroup,
     SearchCategoryGroup,
     SearchDataTypes,
@@ -113,6 +114,11 @@ type TransactionListItemType = ListItem &
         /** The personal details of the user paying the request */
         to: PersonalDetails;
 
+        /**
+         * Login of the report's manager, looked up once when the row is built from the personal details the search returned.
+         */
+        reportManagerLogin: string | undefined;
+
         /** final and formatted "from" value used for displaying and sorting */
         formattedFrom: string;
 
@@ -129,6 +135,12 @@ type TransactionListItemType = ListItem &
          * Violation messages sorted alphabetically for the Violations column.
          */
         formattedViolations?: string;
+
+        /**
+         * Names of the violations the expense had when its report was submitted or approved, as the search's `has` filter picks them.
+         * Violation groups hold the expense by these, which stay after the violation itself is resolved.
+         */
+        violationNames?: string[];
 
         /** The original amount of the transaction */
         originalAmount?: number;
@@ -389,12 +401,13 @@ type TaskListItemProps<TItem extends ListItem> = ListItemProps<TItem> & {
 
     /** Called on long press of the row (opens the hold menu) */
     onLongPressRow?: (item: TItem, itemTransactions?: TransactionListItemType[]) => void;
-
-    allReports?: OnyxCollection<Report>;
 };
 
 type TaskListItemType = ListItem &
-    SearchTask & {
+    Omit<SearchTask, 'parentReportID'> & {
+        /** The chat report that the task was created in. The row is built from a report-typed search entry, which may lack it */
+        parentReportID?: string;
+
         /** The personal details of the user who is assigned to the task */
         assignee: PersonalDetails;
 
@@ -574,6 +587,11 @@ type TransactionWorkflowStageGroupListItemType = TransactionGroupListItemType & 
         formattedWorkflowStage: string;
     };
 
+type TransactionHandledByGroupListItemType = TransactionGroupListItemType & {groupedBy: typeof CONST.SEARCH.GROUP_BY.HANDLED_BY} & SearchHandledByGroup & {
+        /** Source name for display: Members, Agents or Rules */
+        formattedHandledBy: string;
+    };
+
 type TransactionListItemProps<TItem extends ListItem> = ListItemProps<TItem> &
     SearchListActionProps & {
         /** Whether the item's action is loading */
@@ -585,7 +603,7 @@ type TransactionListItemProps<TItem extends ListItem> = ListItemProps<TItem> &
         nonPersonalAndWorkspaceCards?: CardList;
         /** All policies' tag lists, drilled from the list level so each row can resolve its policy's tags without an Onyx subscription per row */
         policyTags?: OnyxCollection<PolicyTagLists>;
-        onUndelete?: (transaction: Transaction) => void;
+        onUndelete?: (transaction: Transaction) => Promise<void>;
     };
 
 type TransactionGroupListItemProps<TItem extends ListItem> = ListItemProps<TItem> &
@@ -598,7 +616,7 @@ type TransactionGroupListItemProps<TItem extends ListItem> = ListItemProps<TItem
         columns?: SearchColumnType[];
         /** Non-personal and workspace cards for company card display */
         nonPersonalAndWorkspaceCards?: CardList;
-        onUndelete?: (transaction: Transaction) => void;
+        onUndelete?: (transaction: Transaction) => Promise<void>;
 
         /** Owned by the list */
         isExpanded: boolean;
@@ -655,6 +673,7 @@ type GroupHeaderItemType =
     | (TransactionViolationGroupListItemType & GroupHeaderListItemType)
     | (TransactionPaidByGroupListItemType & GroupHeaderListItemType)
     | (TransactionWorkflowStageGroupListItemType & GroupHeaderListItemType)
+    | (TransactionHandledByGroupListItemType & GroupHeaderListItemType)
     | (TransactionGroupListItemType & GroupHeaderListItemType);
 
 type GroupChildrenContainerItemType = TransactionGroupListItemType & {
@@ -680,7 +699,7 @@ type GroupChildrenContentProps = {
     onCheckboxPress: (item: SearchListItem, itemTransactions?: TransactionListItemType[], shiftKey?: boolean) => void;
     onLongPressRow?: (item: SearchListItem, itemTransactions?: TransactionListItemType[]) => void;
     nonPersonalAndWorkspaceCards?: CardList;
-    onUndelete?: (transaction: Transaction) => void;
+    onUndelete?: (transaction: Transaction) => Promise<void>;
 };
 
 type UnreportedExpenseListItemType = Transaction & {
@@ -716,6 +735,7 @@ export type {
     TransactionViolationGroupListItemType,
     TransactionPaidByGroupListItemType,
     TransactionWorkflowStageGroupListItemType,
+    TransactionHandledByGroupListItemType,
     TransactionWithdrawalIDGroupListItemType,
     TransactionGroupListItemProps,
     TransactionGroupListExpandedProps,

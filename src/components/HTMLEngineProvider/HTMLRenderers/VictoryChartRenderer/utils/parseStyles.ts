@@ -1,5 +1,5 @@
+import type {TNode} from '@native-html/render';
 import type {ViewStyle} from 'react-native';
-import type {TNode} from 'react-native-render-html';
 import type {Writable} from 'type-fest';
 
 import lodashIsObject from 'lodash/isObject';

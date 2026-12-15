@@ -1,6 +1,7 @@
 import {addMiddleware} from '@libs/Request';
 
 import {
+    DiscardStaleReadUpdates,
     DiscardStaleSearchSnapshot,
     MembersNeedCategoryError,
     FailureTracking,
@@ -20,6 +21,7 @@ import {
     ReconcileBulkEditReportAction,
     ReconcileConciergeProcessingStatus,
     ReplaceOptimisticAgentAccountID,
+    ReplaceOptimisticMemberAccountID,
     SaveResponseInOnyx,
     SentryServerTiming,
     StampInsightsResponse,
@@ -75,6 +77,9 @@ function registerMiddlewares() {
     // Rewrites the remaining serialized requests when the response maps an optimistic agent accountID to the server-assigned one.
     addMiddleware(ReplaceOptimisticAgentAccountID);
 
+    // Rewrites the remaining serialized requests that send the generated accountID of a member invited offline, once the invite returns the real one.
+    addMiddleware(ReplaceOptimisticMemberAccountID);
+
     addMiddleware(Pagination);
 
     // SentryServerTiming - Tracks server round-trip time for configured command groups via Sentry spans.
@@ -92,6 +97,9 @@ function registerMiddlewares() {
 
     // DiscardStaleSearchSnapshot - Drops snapshots explicitly invalidated before inline edits. Must run before SaveResponseInOnyx.
     addMiddleware(DiscardStaleSearchSnapshot);
+
+    // DiscardStaleReadUpdates - Drops READ updates for keys that a WRITE changed while the READ was in flight. Must run before SaveResponseInOnyx.
+    addMiddleware(DiscardStaleReadUpdates);
 
     // Reconcile bulk-edit actions before successData can reinsert an action Auth skipped.
     addMiddleware(ReconcileBulkEditReportAction);

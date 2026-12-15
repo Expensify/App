@@ -53,16 +53,14 @@ const namedExports = {
     ScrollView: passThroughComponent,
 };
 
-type NamedExports = typeof namedExports;
-
 const proxy = new Proxy(namedExports, {
-    get(target, prop: string | symbol) {
+    get(target, prop: string | symbol): unknown {
         if (typeof prop === 'string' && prop in target) {
-            return target[prop as keyof NamedExports];
+            return Reflect.get(target, prop);
         }
         return noopFn;
     },
-}) as NamedExports & Record<string, NoopFn>;
+});
 
 namedExports.default = proxy;
 

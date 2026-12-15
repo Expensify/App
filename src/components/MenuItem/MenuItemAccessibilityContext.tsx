@@ -1,5 +1,3 @@
-import getContextMenuAccessibilityProps from '@components/utils/getContextMenuAccessibilityProps';
-
 import type {FSClass} from '@libs/Fullstory/types';
 
 import CONST from '@src/CONST';
@@ -26,11 +24,7 @@ const MENU_ITEM_ACCESSIBILITY_ANNOUNCEMENT = {
 
 type MenuItemAccessibilityAnnouncement = ValueOf<typeof MENU_ITEM_ACCESSIBILITY_ANNOUNCEMENT>;
 
-const MENU_ITEM_LABEL_ANNOUNCEMENT_SLOTS = [
-    MENU_ITEM_ACCESSIBILITY_ANNOUNCEMENT.OPENS_IN_NEW_TAB,
-    MENU_ITEM_ACCESSIBILITY_ANNOUNCEMENT.REVIEW_REQUIRED,
-    MENU_ITEM_ACCESSIBILITY_ANNOUNCEMENT.ERROR,
-];
+const MENU_ITEM_LABEL_ANNOUNCEMENT_SLOTS = [MENU_ITEM_ACCESSIBILITY_ANNOUNCEMENT.OPENS_IN_NEW_TAB, MENU_ITEM_ACCESSIBILITY_ANNOUNCEMENT.REVIEW_REQUIRED];
 const MENU_ITEM_HINT_ANNOUNCEMENT_SLOTS = [MENU_ITEM_ACCESSIBILITY_ANNOUNCEMENT.CONTEXT_MENU_AVAILABLE];
 
 /** Where sub-components hand `MenuItem.Root` text, one entry per key */
@@ -119,9 +113,8 @@ function useKeyedRegistry<TKey>() {
 }
 
 /**
- * Builds the row's accessibility label and hint out of what its sub-components registered. An explicit
- * `accessibilityLabel` replaces the derived one and switches the label registry off, but the announcements
- * are still appended to it.
+ * Collects the row's label, announcements and context menu hint out of what its sub-components registered. An explicit
+ * `accessibilityLabel` replaces the derived label and switches the label registry off, but the announcements are still read after it.
  */
 function useMenuItemAccessibility(accessibilityLabel?: string) {
     const labels = useKeyedRegistry<MenuItemLabelSlot>();
@@ -131,14 +124,10 @@ function useMenuItemAccessibility(accessibilityLabel?: string) {
     const derivedLabel = MENU_ITEM_LABEL_SLOTS.map((slot) => labels.entries.get(slot))
         .filter(Boolean)
         .join(', ');
-    const labelAnnouncements = MENU_ITEM_LABEL_ANNOUNCEMENT_SLOTS.map((announcement) => announcements.entries.get(announcement)).filter(Boolean);
+    const labelAnnouncements = MENU_ITEM_LABEL_ANNOUNCEMENT_SLOTS.map((announcement) => announcements.entries.get(announcement)).filter((text): text is string => !!text);
+    // The error is also shown as text in the row, unlike the other announcements, which stand for icons
+    const errorAnnouncement = announcements.entries.get(MENU_ITEM_ACCESSIBILITY_ANNOUNCEMENT.ERROR);
     const hintAnnouncements = MENU_ITEM_HINT_ANNOUNCEMENT_SLOTS.map((announcement) => announcements.entries.get(announcement)).filter(Boolean);
-
-    // Keeps the hints out of the name on native, and folds them into it on the web
-    const accessibilityProps = getContextMenuAccessibilityProps({
-        accessibilityLabel: [accessibilityLabel ?? derivedLabel, ...labelAnnouncements].filter(Boolean).join('. '),
-        contextMenuHint: hintAnnouncements.join('. ') || undefined,
-    });
 
     const registries: MenuItemAccessibilityRegistries = {
         label: accessibilityLabel === undefined ? labels.registry : undefined,
@@ -147,7 +136,14 @@ function useMenuItemAccessibility(accessibilityLabel?: string) {
     };
     const fsClass = maskedLeaves.entries.size > 0 ? CONST.FULLSTORY.CLASS.MASK : undefined;
 
-    return {...accessibilityProps, fsClass, registries};
+    return {
+        label: accessibilityLabel ?? derivedLabel,
+        announcements: labelAnnouncements,
+        shownAnnouncements: errorAnnouncement ? [errorAnnouncement] : [],
+        contextMenuHint: hintAnnouncements.join('. ') || undefined,
+        fsClass,
+        registries,
+    };
 }
 
 export type {MenuItemLabelSlot};

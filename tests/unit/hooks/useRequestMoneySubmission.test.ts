@@ -1,6 +1,7 @@
 import {act, renderHook} from '@testing-library/react-native';
 
 import type {WriteReadyBarrier} from '@libs/API';
+import getCurrentPositionWithinCap from '@libs/getCurrentPosition/getCurrentPositionWithinCap';
 import cleanupAfterExpenseCreate from '@libs/Navigation/helpers/cleanupAfterExpenseCreate';
 import cleanupAndNavigateAfterExpenseCreate from '@libs/Navigation/helpers/cleanupAndNavigateAfterExpenseCreate';
 
@@ -33,6 +34,7 @@ import {
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@userActions/IOU/TrackExpense', () => ({planRequestMoney: jest.fn(), commitRequestMoney: jest.fn()}));
+jest.mock('@libs/getCurrentPosition/getCurrentPositionWithinCap', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@libs/Navigation/helpers/cleanupAfterExpenseCreate', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@libs/Navigation/helpers/cleanupAndNavigateAfterExpenseCreate', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@pages/iou/request/step/resolveChatTarget', () => ({resolveChatTargetForSubmitCleanup: jest.fn()}));
@@ -241,6 +243,53 @@ describe('useRequestMoneySubmission', () => {
         // Then cleanup points at that same ID, otherwise it would navigate to a transaction that was never written
         expect(mockCleanupAndNavigateAfterExpenseCreate).toHaveBeenCalledTimes(1);
         expect(mockCleanupAndNavigateAfterExpenseCreate).toHaveBeenCalledWith(expect.objectContaining({transactionID: existingTrackedTransactionID}));
+    });
+
+    it('submits a scanned tracked expense without waiting for GPS that the conversion does not use', async () => {
+        // Given a zero-amount scan being moved to a workspace, with location permission but no cached location
+        const transaction = buildTransaction({amount: 0, iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN, ...buildLinkedTrackedExpenseFields('tracked-scan')});
+        const params = buildParams({
+            action: CONST.IOU.ACTION.SUBMIT,
+            transaction,
+            transactions: [transaction],
+            isPolicyExpenseChat: true,
+            isMovingTransactionFromTrackExpense: true,
+            receiptFiles: {[TRANSACTION_ID]: createMock<Receipt>({state: CONST.IOU.RECEIPT_STATE.SCAN_READY})},
+        });
+
+        // When the tracked expense is submitted
+        await renderAndSubmit(() => useRequestMoneySubmission(params), false, undefined, true);
+
+        // Then the write runs immediately instead of waiting for a discarded GPS point
+        expect(getCurrentPositionWithinCap).not.toHaveBeenCalled();
+        expect(mockPlanRequestMoney).toHaveBeenCalledTimes(1);
+        expect(mockPlanRequestMoney).toHaveBeenCalledWith(expect.objectContaining({action: CONST.IOU.ACTION.SUBMIT, gpsPoint: undefined}));
+        expect(mockCommitRequestMoney).toHaveBeenCalledTimes(1);
+    });
+
+    it('still captures GPS before creating a new zero-amount scanned expense', async () => {
+        // Given a new scan whose request includes receipt location, with permission but no cached location
+        const transaction = buildTransaction({amount: 0, iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN});
+        const params = buildParams({
+            transaction,
+            transactions: [transaction],
+            receiptFiles: {[TRANSACTION_ID]: createMock<Receipt>({state: CONST.IOU.RECEIPT_STATE.SCAN_READY})},
+        });
+
+        // When submission starts and the device has not yet returned a position
+        await renderAndSubmit(() => useRequestMoneySubmission(params), false, undefined, true);
+
+        // Then only new expense creation waits, and it forwards the point when available
+        expect(getCurrentPositionWithinCap).toHaveBeenCalledTimes(1);
+        expect(mockPlanRequestMoney).not.toHaveBeenCalled();
+        expect(mockCommitRequestMoney).not.toHaveBeenCalled();
+        const gpsPoint = {lat: 37.7749, long: -122.4194};
+        act(() => {
+            jest.mocked(getCurrentPositionWithinCap).mock.lastCall?.[0](gpsPoint, CONST.TELEMETRY.SUBMIT_EXPENSE_LOCATION_SOURCE.WAITED);
+        });
+        expect(mockPlanRequestMoney).toHaveBeenCalledTimes(1);
+        expect(mockPlanRequestMoney).toHaveBeenCalledWith(expect.objectContaining({action: CONST.IOU.ACTION.CREATE, gpsPoint}));
+        expect(mockCommitRequestMoney).toHaveBeenCalledTimes(1);
     });
 
     it('uses iouReport.chatReportID for cleanup navigation instead of re-deriving it through resolveChatTargetForSubmitCleanup', async () => {

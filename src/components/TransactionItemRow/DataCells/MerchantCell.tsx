@@ -1,9 +1,11 @@
 import {EditableCell, useInlineEditState} from '@components/EditableCell';
+import {useEditingCellActions} from '@components/EditableCell/EditingCellContext';
 import type {EditableProps} from '@components/EditableCell/types';
 import TextInput from '@components/TextInput';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 import TextWithTooltip from '@components/TextWithTooltip';
 
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -21,7 +23,7 @@ import CONST from '@src/CONST';
 import type {ComponentRef} from 'react';
 import type {TextInput as RNTextInput} from 'react-native';
 
-import React, {useRef} from 'react';
+import React, {useEffect, useRef} from 'react';
 
 type MerchantOrDescriptionCellProps = {
     merchantOrDescription: string;
@@ -34,15 +36,17 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const inputRef = useRef<ComponentRef<typeof RNTextInput> | null>(null);
+    const accountIDToName = useMentionedAccountIDToNameMap(isDescription ? merchantOrDescription : undefined);
     const hasInitializedSelectionRef = useRef(false);
+    const {setShouldPreserveEditorFocus} = useEditingCellActions();
 
-    const text = !isDescription ? merchantOrDescription : StringUtils.lineBreaksToSpaces(Parser.htmlToText(merchantOrDescription));
-    const editableValue = isDescription ? Parser.htmlToMarkdown(merchantOrDescription) : merchantOrDescription;
+    const text = !isDescription ? merchantOrDescription : StringUtils.lineBreaksToSpaces(Parser.htmlToText(merchantOrDescription, {accountIDToName}));
+    const editableValue = isDescription ? Parser.htmlToMarkdown(merchantOrDescription, {accountIDToName}) : merchantOrDescription;
 
     // Match the save action's cleanup so whitespace-only edits do not send updates.
     const getNormalizedValue = (value: string) => (isDescription ? StringUtils.removeInvisibleCharacters(value) : value.trim());
 
-    const {isEditing, localValue, setLocalValue, startEditing, save, cancelEditing} = useInlineEditState(
+    const {isEditing, isAwaitingConfirm, localValue, setLocalValue, startEditing, save, cancelEditing} = useInlineEditState(
         canEdit,
         editableValue,
         onSave
@@ -58,6 +62,16 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
     );
 
     const isMultilineInput = isDescription;
+
+    // Description replaces its single-line preview with a taller editor, so blurring it early can move a sibling pencil before mouse-up.
+    // Release preservation when a save starts, so its eventual completion cannot clear the next editor's flag.
+    useEffect(() => {
+        if (!isDescription || !isEditing || isAwaitingConfirm) {
+            return;
+        }
+        setShouldPreserveEditorFocus(true);
+        return () => setShouldPreserveEditorFocus(false);
+    }, [isDescription, isEditing, isAwaitingConfirm, setShouldPreserveEditorFocus]);
 
     const handleChangeText = (value: string) => {
         // Sanitize line breaks on change for single line inputs.

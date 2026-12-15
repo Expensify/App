@@ -1092,9 +1092,13 @@ describe('actions/IOU', () => {
                             }),
                     )
 
+                    // Read every report's actions on dismissal, the same data ReportActionItem passes
+                    // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- mirrors ReportActionItem's read, which replaced a module-level Onyx.connect that never read a Search snapshot
+                    .then(() => Onyx.get(ONYXKEYS.COLLECTION.REPORT_ACTIONS))
+
                     // If the user clears the errors on the IOU action
                     .then(
-                        () =>
+                        (allReportActions) =>
                             new Promise<void>((resolve) => {
                                 if (iouReportID) {
                                     clearAllRelatedReportActionErrors({
@@ -1103,6 +1107,7 @@ describe('actions/IOU', () => {
                                         originalReportID: iouReportID,
                                         isOffline: false,
                                         reports: iouReportParentHierarchy,
+                                        reportActions: allReportActions,
                                     });
                                 }
                                 resolve();
@@ -1303,6 +1308,7 @@ describe('actions/IOU', () => {
 
             // First create a tracked expense in self DM
             trackExpense({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -1366,6 +1372,7 @@ describe('actions/IOU', () => {
             // Now pause fetch and share the tracked expense with accountant
             mockFetch?.pause?.();
             trackExpense({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -2043,6 +2050,7 @@ describe('actions/IOU', () => {
 
             // Create a tracked expense
             trackExpense({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -2828,6 +2836,33 @@ describe('actions/IOU', () => {
             }
         });
 
+        it('writes the given current user details as the sender in the expense search snapshot of the plan', () => {
+            // Given an open expense search, an expense from Rory to Carlos, and current user details for Rory with a display name and avatar
+            const expenseQueryJSON = SearchQueryUtils.buildSearchQueryJSON('type:expense');
+            if (!expenseQueryJSON) {
+                throw new Error('The expense search query could not be built');
+            }
+            const getCurrentSearchQueryJSONSpy = jest.spyOn(SearchQueryUtils, 'getCurrentSearchQueryJSON').mockReturnValue(expenseQueryJSON);
+            const roryPersonalDetails = {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL, displayName: 'Rory Requester', avatar: 'https://example.com/rory.png'};
+            const requestMoneyInformation = {...buildRequestMoneyInformation(), currentUserPersonalDetails: roryPersonalDetails};
+
+            try {
+                // When the expense is planned
+                const plan = planRequestMoney(requestMoneyInformation);
+
+                // Then the expense search snapshot lists Rory with the given display name, avatar and login
+                const snapshotUpdate = plan?.write.onyxData.optimisticData?.find((update) => update.key === `${ONYXKEYS.COLLECTION.SNAPSHOT}${expenseQueryJSON.hash}`);
+                expect(snapshotUpdate?.value).toHaveProperty(['data', ONYXKEYS.PERSONAL_DETAILS_LIST, String(RORY_ACCOUNT_ID)], {
+                    accountID: RORY_ACCOUNT_ID,
+                    avatar: 'https://example.com/rory.png',
+                    displayName: 'Rory Requester',
+                    login: RORY_EMAIL,
+                });
+            } finally {
+                getCurrentSearchQueryJSONSpy.mockRestore();
+            }
+        });
+
         it('parses the comment into the plan without changing the information it was given', () => {
             // Given expense information whose comment has markdown in it
             const requestMoneyInformation = buildRequestMoneyInformation({comment: '**Client lunch**'});
@@ -3104,6 +3139,7 @@ describe('actions/IOU', () => {
 
                 // When it is moved with a stale local receipt file
                 trackExpense({
+                    personalDetailsByLogins: {},
                     isDraftChatReport: false,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     conciergeChat: undefined,
@@ -3176,6 +3212,7 @@ describe('actions/IOU', () => {
 
                 // When it is moved before its upload response is processed
                 trackExpense({
+                    personalDetailsByLogins: {},
                     isDraftChatReport: false,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     conciergeChat: undefined,
@@ -3433,6 +3470,7 @@ describe('actions/IOU', () => {
 
             // When a track expense is created
             trackExpense({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,

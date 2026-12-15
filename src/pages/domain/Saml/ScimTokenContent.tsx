@@ -61,6 +61,8 @@ function ScimTokenContent({domainName}: ScimTokenContentProps) {
         <CopyableTextField
             value={oktaScimToken.value}
             textStyle={styles.fontSizeLabel}
+            // The token is a secret that grants access to the domain's user provisioning
+            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
         />
     );
 }

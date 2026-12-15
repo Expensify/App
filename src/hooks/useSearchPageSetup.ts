@@ -14,7 +14,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {useFocusEffect} from '@react-navigation/native';
-import {useCallback, useEffect, useRef} from 'react';
+import {useEffect, useRef} from 'react';
 
 import useIsInPreloadedTab from './useIsInPreloadedTab';
 import useNetwork from './useNetwork';
@@ -22,6 +22,7 @@ import useOnyx from './useOnyx';
 import usePrevious from './usePrevious';
 import useSearchShouldCalculateTotals from './useSearchShouldCalculateTotals';
 import useShouldReturnTripRooms from './useShouldReturnTripRooms';
+import useShowSearchSnapshots from './useShowSearchSnapshots';
 
 // Gates the save below to real hash changes so snapshot-loading re-fires don't wipe fields
 // (hasMoreResults, previousLengthOfResults) maintained by report-browsing callers.
@@ -36,7 +37,7 @@ function dropPageRequestOnBlur() {
  * Handles page-level setup for Search that must happen before the Search component mounts:
  * - Clears selected transactions when the query changes
  * - Fires the search() API call so data starts loading alongside the skeleton
- * - Fires openSearch() to load bank account data, clearing a stale failure left on the snapshot
+ * - Fires openSearch() on focus until its data has loaded in this session, and to clear a stale failure left on the snapshot
  * - Re-fires openSearch() when coming back online
  */
 function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined) {
@@ -45,7 +46,7 @@ function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined) {
     const prevIsOffline = usePrevious(isOffline);
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const {shouldUseLiveData, currentSearchResults} = useSearchResultsContext();
-    const {currentSearchKey} = useSearchQueryContext();
+    const {currentSearchKey, currentDefaultSearchQueryJSON} = useSearchQueryContext();
     const {areAllMatchingItemsSelected} = useSearchSelectionContext();
     const isInPreloadedTab = useIsInPreloadedTab();
     // Set while the tab is preloaded and kept until its first-open request goes out, which can take more than one render.
@@ -99,6 +100,12 @@ function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined) {
         }
         isFirstOpenOfPreloadedTabRef.current = true;
     }, [isInPreloadedTab]);
+
+    // An unmodified saved or suggested search keeps its snapshot outside the cache cap
+    const isSavedOrSuggestedQuery = hash !== undefined && currentDefaultSearchQueryJSON?.hash === hash;
+
+    // A cached query is shown without a new request, so showing it has to mark its snapshot as used here
+    useShowSearchSnapshots(hash === undefined || isInPreloadedTab ? undefined : [hash], isSavedOrSuggestedQuery);
 
     // Fire search() when the query changes (hash). This runs at the page level so the
     // API request starts in parallel with the skeleton, before Search mounts its 14+ useOnyx hooks.
@@ -211,12 +218,16 @@ function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined) {
 
     useFocusEffect(trackShownHash);
 
-    // Stable callback: useFocusEffect re-subscribes on a new identity and would fire an extra request.
-    useFocusEffect(
-        useCallback(() => {
-            openSearch();
-        }, []),
-    );
+    // The response holds every workspace the user belongs to and doesn't change between focuses, so a focus only
+    // requests it until it has loaded. Clearing the cache drops the flag, and coming back online requests it below.
+    const [hasFreshSearchPageData] = useOnyx(ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA);
+    function requestSearchPageData() {
+        if (hasFreshSearchPageData) {
+            return;
+        }
+        openSearch();
+    }
+    useFocusEffect(requestSearchPageData);
 
     // Drop an error this page inherited rather than produced, so the effect above can request the query again.
     useEffect(() => {

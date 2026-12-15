@@ -34,7 +34,7 @@ import {
 
 import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 
-import {setWorkspaceDistanceAutoUpdate} from '@userActions/Policy/DistanceRate';
+import {setUKFuelVATReclaim, setWorkspaceDistanceAutoUpdate} from '@userActions/Policy/DistanceRate';
 import {enablePerDiem} from '@userActions/Policy/PerDiem';
 
 import CONST from '@src/CONST';
@@ -107,6 +107,8 @@ function WorkspaceUpgradePage({route}: WorkspaceUpgradePageProps) {
     // The euro country picked in Add rate also comes from the URL, and wins over the one stored from an earlier time auto-update was on
     const pickedGovernmentRateCountry = CONST.CUSTOM_UNITS.GOVERNMENT_RATE_SUPPORTED_EUR_COUNTRIES.find((country) => country === route.params?.governmentRateCountry);
     const governmentRateCountry = pickedGovernmentRateCountry ?? getAutoUpdateGovernmentRateCountry(policy);
+    const rawIsReclaimVATOnFuel = route.params?.isReclaimVATOnFuel;
+    const isReclaimVATOnFuel = rawIsReclaimVATOnFuel === 'true' || rawIsReclaimVATOnFuel === 'false' ? rawIsReclaimVATOnFuel === 'true' : undefined;
     const [upgradingFromSubmit, setUpgradingFromSubmit] = useState<boolean | undefined>(undefined);
 
     useEffect(() => {
@@ -312,7 +314,12 @@ function WorkspaceUpgradePage({route}: WorkspaceUpgradePageProps) {
                 if (!policy || !distanceRateCustomUnit || (isSharedCurrency && !governmentRateCountry)) {
                     break;
                 }
-                setWorkspaceDistanceAutoUpdate(policy, true, governmentMileageRates ?? [], isSharedCurrency ? governmentRateCountry : undefined);
+                // Distance Track tax decides whether the fuel bands or the single government rate are copied, so Add rate's choice is set first
+                const policyToUpdate =
+                    isReclaimVATOnFuel === undefined
+                        ? policy
+                        : setUKFuelVATReclaim(policy, isReclaimVATOnFuel, true, {isVendorMatchingBetaEnabled, governmentMileageRates, policyData: policyDataRef.current});
+                setWorkspaceDistanceAutoUpdate(policyToUpdate, true, governmentMileageRates ?? [], isSharedCurrency ? governmentRateCountry : undefined);
                 break;
             }
             case CONST.UPGRADE_FEATURE_INTRO_MAPPING.publicReceiptVisibility.id:
