@@ -653,6 +653,24 @@ describe('useReportActionsScrollBehavior', () => {
             expect(mockScrollToBottom).not.toHaveBeenCalled();
         });
 
+        it('keeps the pending draft scroll on rerender and cancels it on unmount', async () => {
+            // Given a draft arriving near the bottom schedules a scroll for the next frame
+            const {rerender, unmount} = await renderScroll();
+            const frameID = 123;
+            jest.mocked(requestAnimationFrame).mockReturnValueOnce(frameID);
+            const cancelFrame = jest.spyOn(global, 'cancelAnimationFrame').mockImplementation(() => {});
+            rerender(buildParams({draftAutoScrollKey: 'draft-1'}));
+
+            // When the list rerenders for an unrelated change
+            rerender(buildParams({draftAutoScrollKey: 'draft-1', hasScrolledOverThreshold: true}));
+
+            // Then the scroll remains pending until the list unmounts
+            expect(cancelFrame).not.toHaveBeenCalledWith(frameID);
+            unmount();
+            expect(cancelFrame).toHaveBeenCalledWith(frameID);
+            cancelFrame.mockRestore();
+        });
+
         it('scrolls to bottom on Safari when a new track-expense whisper action is added', async () => {
             // Given the whisper is not yet in the list
             mockIsSafari = true;

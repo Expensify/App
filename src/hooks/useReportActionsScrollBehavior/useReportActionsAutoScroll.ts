@@ -66,7 +66,7 @@ function useReportActionsAutoScroll({
 
     const previousDraftAutoScrollKey = usePrevious(draftAutoScrollKey);
 
-    useEffect(() => {
+    const scheduleDraftScroll = useEffectEvent(() => {
         if (!draftAutoScrollKey || previousDraftAutoScrollKey === draftAutoScrollKey) {
             return;
         }
@@ -76,10 +76,14 @@ function useReportActionsAutoScroll({
         }
 
         setIsFloatingMessageCounterVisible(false);
-        requestAnimationFrame(() => {
+        const frame = requestAnimationFrame(() => {
             reportScrollManager.scrollToBottom();
         });
-    }, [draftAutoScrollKey, hasNewestReportAction, previousDraftAutoScrollKey, reportScrollManager, scrollOffsetRef, setIsFloatingMessageCounterVisible]);
+        return () => cancelAnimationFrame(frame);
+    });
+
+    // Keep the pending scroll through unrelated renders, but cancel it if the draft or newest-page availability changes.
+    useEffect(() => scheduleDraftScroll(), [draftAutoScrollKey, hasNewestReportAction]);
 
     const scheduleInitialScrollToBottom = useEffectEvent(() => {
         if (initialScrollKey) {
