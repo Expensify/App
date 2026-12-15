@@ -2,8 +2,6 @@
  * Gives a screen the safe area insets UIKit gives its view, rather than the window's. On a foldable iPhone the vertical
  * bar only reaches the safe area of the screens: with the app in the left half of a split screen, the bar sits on the
  * left edge, where the window has no inset. Full-height modals keep the screen's side insets, so their own bar fits too.
- * A screen presented as a native modal, like onboarding, lies outside the navigation stack and gets no bar inset from
- * UIKit, so it takes the side insets of the stack's screens.
  */
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
 
@@ -108,8 +106,8 @@ function WindowSafeAreaInsets({children, shouldKeepScreenSideInsets = false}: Wi
 /**
  * Gives a screen presented as a native modal over the whole window, like onboarding, the side insets of the stack's
  * screens under it, which cover the vertical bar in Split View, where the window and the modal have none. The modal then
- * leaves room for its own bar there, like the screens do. Only for a screen that draws that bar, so ModalScreenVerticalBar
- * adds it, not the screen.
+ * leaves room for its own bar there, like the screens do. Only for a screen that draws that bar, so such a screen wraps
+ * itself in it, rather than ScreenLayout wrapping every modal screen.
  */
 function NavigationStackSideSafeAreaInsets({children}: ChildrenProps) {
     const insets = useContext(SafeAreaInsetsContext);

@@ -2309,10 +2309,10 @@ const staticStyles = (theme: ThemeColors) =>
         },
 
         onboardingHeaderContainer: {
-            height: variables.onboardingHeaderHeight,
+            height: 52,
             paddingHorizontal: 20,
             paddingVertical: 16,
-            marginTop: variables.onboardingHeaderMarginTop,
+            marginTop: 8,
             justifyContent: 'center',
             alignItems: 'flex-start',
         },

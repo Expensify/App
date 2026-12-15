@@ -24,6 +24,7 @@ type RootNavigatorScreenOptions = {
     rightModalNavigator: PlatformStackNavigationOptions;
     centeredModalNavigator: PlatformStackNavigationOptions;
     basicModalNavigator: PlatformStackNavigationOptions;
+    onboardingModalNavigator: PlatformStackNavigationOptions;
     splitNavigator: PlatformStackNavigationOptions;
     fullScreen: PlatformStackNavigationOptions;
     fullScreenTabPage: PlatformStackNavigationOptions;
@@ -46,6 +47,30 @@ const useRootNavigatorScreenOptions = () => {
     const onboardingEnter: EnterAnimation = onboardingIsMediumOrLargerScreenWidth ? {kind: 'fade'} : {kind: 'slide-from-width'};
     const rhpEnter: EnterAnimation = shouldUseNarrowLayout ? {kind: 'slide-from-width'} : {kind: 'slide-and-fade', distancePx: CONST.MODAL.RHP_ENTER_OFFSET_PX_WEB};
 
+    // A centered modal leaves the screen around it in view. Web dims that screen with the modal's Overlay, which native lacks,
+    // so on native the modal screen's own background dims it.
+    const dimmedBackdropNativeOptions: PlatformStackNavigationOptions['native'] = {
+        contentStyle: StyleUtils.getBackgroundColorWithOpacityStyle(theme.overlay, variables.overlayOpacity),
+    };
+
+    const basicModalNavigator: PlatformStackNavigationOptions = {
+        presentation: Presentation.TRANSPARENT_MODAL,
+        web: {
+            cardOverlayEnabled: false,
+            cardStyle: toViewStyle({
+                ...StyleUtils.getNavigationModalCardStyle(),
+                backgroundColor: 'transparent',
+                width: '100%',
+                top: 0,
+                left: 0,
+                position: 'fixed',
+                paddingLeft: 'env(safe-area-inset-left)',
+                paddingRight: 'env(safe-area-inset-right)',
+            }),
+            cardStyleInterpolator: (props: StackCardInterpolationProps) => modalCardStyleInterpolator({props, enter: onboardingEnter}),
+        },
+    };
+
     return {
         rightModalNavigator: {
             ...commonScreenOptions,
@@ -66,28 +91,15 @@ const useRootNavigatorScreenOptions = () => {
                 transitionSpec: shouldUseNarrowLayout ? getNarrowLayoutTransitionSpec() : RHP_WEB_TRANSITION_SPEC,
             },
         },
-        basicModalNavigator: {
-            presentation: Presentation.TRANSPARENT_MODAL,
-            web: {
-                cardOverlayEnabled: false,
-                cardStyle: toViewStyle({
-                    ...StyleUtils.getNavigationModalCardStyle(),
-                    backgroundColor: 'transparent',
-                    width: '100%',
-                    top: 0,
-                    left: 0,
-                    position: 'fixed',
-                    paddingLeft: 'env(safe-area-inset-left)',
-                    paddingRight: 'env(safe-area-inset-right)',
-                }),
-                cardStyleInterpolator: (props: StackCardInterpolationProps) => modalCardStyleInterpolator({props, enter: onboardingEnter}),
-            },
+        basicModalNavigator,
+        onboardingModalNavigator: {
+            ...basicModalNavigator,
+            // Onboarding is a centered modal where the window has room for one, and fills the screen elsewhere.
+            native: onboardingIsMediumOrLargerScreenWidth ? {...dimmedBackdropNativeOptions, animation: InternalPlatformAnimations.FADE} : undefined,
         },
         centeredModalNavigator: {
             presentation: Presentation.TRANSPARENT_MODAL,
-            native: {
-                contentStyle: StyleUtils.getBackgroundColorWithOpacityStyle(theme.overlay, variables.overlayOpacity),
-            },
+            native: dimmedBackdropNativeOptions,
             animation: InternalPlatformAnimations.FADE,
         },
         splitNavigator: {

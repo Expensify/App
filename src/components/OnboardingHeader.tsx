@@ -1,13 +1,8 @@
 import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 import useSingleExecution from '@hooks/useSingleExecution';
-import useStatusRingHeaderLayout from '@hooks/useStatusRingHeaderLayout';
-import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
-import useTopInsetHeaderStyle from '@hooks/useTopInsetHeaderStyle';
 import useVerticalBarBackButton from '@hooks/useVerticalBarBackButton';
 import useViewportOffsetTop from '@hooks/useViewportOffsetTop';
-
-import variables from '@styles/variables';
 
 import {useIsFocused} from '@react-navigation/native';
 import React, {createContext, useContext, useEffect, useLayoutEffect, useRef, useState} from 'react';
@@ -15,6 +10,7 @@ import {Platform, View} from 'react-native';
 
 import CaretBackHeader from './CaretBackHeader';
 import CollapsibleHeaderOnKeyboard from './CollapsibleHeaderOnKeyboard';
+import useHorizontalSafeAreaInsets from './HorizontalSafeArea/useHorizontalSafeAreaInsets';
 import ModalVerticalBarContext from './Modal/ModalVerticalBar/ModalVerticalBarContext';
 import ScreenWrapperStatusContext from './ScreenWrapper/ScreenWrapperStatusContext';
 
@@ -62,15 +58,11 @@ function RegisteredOnboardingHeader({
     setHeaderState,
 }: RegisteredOnboardingHeaderProps) {
     const styles = useThemeStyles();
-    const StyleUtils = useStyleUtils();
     const isFocused = useIsFocused();
     const screenWrapperStatus = useContext(ScreenWrapperStatusContext);
     const shouldEnableMaxHeight = shouldEnableMaxHeightProp ?? screenWrapperStatus?.shouldEnableMaxHeight ?? false;
     // With room in onboarding's own vertical bar, OnboardingStickyHeader puts the back button there.
-    const isBackButtonInVerticalBar = !!useContext(ModalVerticalBarContext)?.addBackButton;
-    // Asks the screen to leave the top inset out of its padding, so the room kept here also covers the inset.
-    const isInTopInset = !!useTopInsetHeaderStyle();
-    const statusRingLayout = useStatusRingHeaderLayout(variables.onboardingHeaderHeight);
+    const hasVerticalBarForBackButton = !!useContext(ModalVerticalBarContext)?.addBackButton;
     const onBackButtonPressRef = useRef(onBackButtonPress);
     const onCloseButtonPressRef = useRef(onCloseButtonPress);
     const hasOnBackButtonPress = !!onBackButtonPress;
@@ -123,11 +115,8 @@ function RegisteredOnboardingHeader({
     if (Platform.OS !== 'web') {
         // The room is for the sticky header, which has nothing to show when the back button is in the vertical bar, so
         // only a gap as wide as the side margins stays above the content.
-        if (isBackButtonInVerticalBar && !shouldShowCloseButton) {
+        if (hasVerticalBarForBackButton && !shouldShowCloseButton) {
             return <View style={styles.pt5} />;
-        }
-        if (isInTopInset && statusRingLayout) {
-            return <View style={StyleUtils.getHeight(statusRingLayout.height)} />;
         }
         return <View style={styles.onboardingHeaderContainer} />;
     }
@@ -195,16 +184,8 @@ function OnboardingHeaderProvider({children}: {children: React.ReactNode}) {
 function OnboardingStickyHeader() {
     const styles = useThemeStyles();
     const {paddingTop} = useSafeAreaPaddings();
-    const statusRingLayout = useStatusRingHeaderLayout(variables.onboardingHeaderHeight);
-    // Beside the status ring inside the top inset where it leaves room, else below the inset. The row has a gap above it,
-    // which starts that much higher.
-    const headerPositionStyle = statusRingLayout
-        ? {
-              paddingTop: Math.max(0, statusRingLayout.topOffset - variables.onboardingHeaderMarginTop),
-              paddingLeft: statusRingLayout.left,
-              paddingRight: statusRingLayout.right,
-          }
-        : {paddingTop};
+    // The header sits over the steps, which each keep out of the horizontal safe area, so it keeps out of it too.
+    const {left: paddingLeft, right: paddingRight} = useHorizontalSafeAreaInsets();
     const viewportOffsetTop = useViewportOffsetTop();
     const {onBackButtonPress, onCloseButtonPress, shouldShowBackButton, shouldShowCloseButton, shouldCollapseOnKeyboard, shouldEnableMaxHeight, isHeaderFocused} =
         useContext(OnboardingHeaderStateContext);
@@ -239,7 +220,12 @@ function OnboardingStickyHeader() {
             accessibilityElementsHidden={isWeb}
             importantForAccessibility={isWeb ? 'no-hide-descendants' : undefined}
             aria-hidden={isWeb}
-            style={[styles.onboardingStickyHeaderContainer, headerPositionStyle, shouldEnableMaxHeight && {marginTop: viewportOffsetTop}, isHeaderFocused && styles.opacity0]}
+            style={[
+                styles.onboardingStickyHeaderContainer,
+                {paddingTop, paddingLeft, paddingRight},
+                shouldEnableMaxHeight && {marginTop: viewportOffsetTop},
+                isHeaderFocused && styles.opacity0,
+            ]}
         >
             <CollapsibleHeaderOnKeyboard
                 disabled={!shouldCollapseOnKeyboard}

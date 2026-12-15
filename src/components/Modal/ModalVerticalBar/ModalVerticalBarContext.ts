@@ -8,7 +8,7 @@ type ModalVerticalBarContextType = {
     addBackButton?: (headerID: string, onPress: () => void) => () => void;
 };
 
-/** Set by a modal that can have its own vertical bar strip; undefined elsewhere. */
+/** Set by a modal, or a screen presented as one like onboarding, as it covers the screen's bar; undefined elsewhere. */
 const ModalVerticalBarContext = createContext<ModalVerticalBarContextType | undefined>(undefined);
 
 export default ModalVerticalBarContext;

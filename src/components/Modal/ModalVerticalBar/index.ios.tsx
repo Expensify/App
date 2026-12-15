@@ -53,10 +53,9 @@ function ModalVerticalBar({children, isClosing = false}: ModalVerticalBarProps) 
     if (shownOwner !== previousShownOwner) {
         setPreviousShownOwner(shownOwner);
     }
-    // No side inset means Split View, where content lies over the vertical bar and headers keep their own button.
+    // No side inset means the content isn't beside the vertical bar: it lies over the bar in Split View, or sits away
+    // from it, like onboarding's centered card. Headers then keep their own button.
     const hasRoomForBar = hasVerticalBar && (insets.left > 0 || insets.right > 0);
-    // Provided even without room for the bar, so headers know they are in a modal: a header in onboarding, which isn't in
-    // a Modal component, would otherwise put its button in its screen's bar, and that change remounts the screen.
     const contextValue = {addBackButton: hasRoomForBar ? addBackButton : undefined};
 
     return (
