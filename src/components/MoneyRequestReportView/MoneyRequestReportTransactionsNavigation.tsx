@@ -265,7 +265,7 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
     // Siblings replace this screen in place via setParams, so backTo must keep pointing at where the user entered the
     // carousel from. Pointing it at the current expense would make Back step to the previous sibling instead of leaving.
     const getBackTo = () => {
-        const params = navigationRef.getCurrentRoute()?.params;
+        const params: unknown = navigationRef.getCurrentRoute()?.params;
         return isRecord(params) ? params.backTo : undefined;
     };
 
