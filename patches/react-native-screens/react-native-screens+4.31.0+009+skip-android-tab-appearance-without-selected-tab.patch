@@ -1,8 +1,8 @@
 diff --git a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/container/TabsContainer.kt b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/container/TabsContainer.kt
-index aa8e895..a2b93b0 100644
+index 93e3d72..de39735 100644
 --- a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/container/TabsContainer.kt
 +++ b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/container/TabsContainer.kt
-@@ -489,6 +489,11 @@ class TabsContainer internal constructor(
+@@ -500,6 +500,11 @@ class TabsContainer internal constructor(
      }
  
      private fun updateBottomNavigationViewAppearanceIfNeeded() {

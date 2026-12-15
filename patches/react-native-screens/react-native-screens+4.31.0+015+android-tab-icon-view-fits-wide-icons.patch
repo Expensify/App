@@ -1,8 +1,8 @@
 diff --git a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/appearance/TabsAppearanceApplicator.kt b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/appearance/TabsAppearanceApplicator.kt
-index 00c5a27..5c22526 100644
+index af5c060..fc469dd 100644
 --- a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/appearance/TabsAppearanceApplicator.kt
 +++ b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/appearance/TabsAppearanceApplicator.kt
-@@ -8,7 +8,9 @@ import android.graphics.Typeface
+@@ -10,7 +10,9 @@ import android.graphics.drawable.InsetDrawable
  import android.graphics.drawable.StateListDrawable
  import android.util.TypedValue
  import android.view.MenuItem
@@ -12,13 +12,19 @@ index 00c5a27..5c22526 100644
  import android.widget.TextView
  import androidx.core.view.children
  import androidx.core.view.isVisible
-@@ -190,6 +192,33 @@ internal class TabsAppearanceApplicator(
-         if (menuItem.icon != targetIcon) {
-             menuItem.icon = targetIcon
+@@ -278,12 +280,41 @@ internal class TabsAppearanceApplicator(
+                     iconDrawable
+                 }
          }
++        // Not only when the icon changes: Material makes every icon view a square again when it rebuilds the menu or
++        // applies another icon size.
 +        fitIconViewToIcon(menuItem, tabsScreen)
-+    }
-+
+ 
+         if (tabsScreen.isMenuItemActiveIndicatorInvalidated && applyActiveIndicatorSize(menuItem, tabsScreen)) {
+             tabsScreen.isMenuItemActiveIndicatorInvalidated = false
+         }
+     }
+ 
 +    // Material sizes every icon view as a square of the icon size, which scales a wider icon down. A wider icon gets an
 +    // icon view of its own aspect ratio at that height instead, which still fits in the item's selected pill.
 +    private fun fitIconViewToIcon(
@@ -29,7 +35,7 @@ index 00c5a27..5c22526 100644
 +            bottomNavigationView
 +                .findViewById<View>(menuItem.itemId)
 +                ?.findViewById<ImageView>(R.id.navigation_bar_item_icon_view) ?: return
-+        val icon = tabsScreen.icon
++        val icon = tabsScreen.icon.drawable
 +        val height = bottomNavigationView.itemIconSize
 +        val width =
 +            if (icon != null && icon.intrinsicWidth > icon.intrinsicHeight && icon.intrinsicHeight > 0) {
@@ -43,6 +49,8 @@ index 00c5a27..5c22526 100644
 +            layoutParams.height = height
 +            iconView.layoutParams = layoutParams
 +        }
-     }
- 
++    }
++
      internal fun updateBadgeAppearance(
+         context: Context,
+         menuItem: MenuItem,

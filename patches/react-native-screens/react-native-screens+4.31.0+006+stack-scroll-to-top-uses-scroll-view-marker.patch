@@ -1,7 +1,8 @@
 diff --git a/node_modules/react-native-screens/ios/RNSScreenStack.mm b/node_modules/react-native-screens/ios/RNSScreenStack.mm
+index 17a2eb3..29e2ee9 100644
 --- a/node_modules/react-native-screens/ios/RNSScreenStack.mm
 +++ b/node_modules/react-native-screens/ios/RNSScreenStack.mm
-@@ -143,8 +143,12 @@ namespace react = facebook::react;
+@@ -229,8 +229,12 @@ - (bool)onRepeatedTabSelectionOfTabScreenController:(RNSTabsScreenViewController
        tabScreenController.tabScreenComponentView.shouldUseRepeatedTabSelectionPopToRootSpecialEffect) {
      return [[self popToRootViewControllerAnimated:true] count] > 0;
    } else if (tabScreenController.tabScreenComponentView.shouldUseRepeatedTabSelectionScrollToTopSpecialEffect) {
