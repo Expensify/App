@@ -17337,7 +17337,6 @@ export {
 
 export type {
     CanDeleteMoneyRequestReportParams,
-    MoveExpenseParams,
     RuleDependent,
     SortableColumnName,
     Ancestor,
