@@ -122,6 +122,8 @@ Suffix to replay:  140 -> 150, 150 -> 160
 
 The validator applies the prefix, then asks for the missing range after `110` through `140`. That fetch covers the intermediate payload ending at `130`, so the validator keeps only the suffix for replay. It repeats validation after the fetch because more updates may have arrived while the request was in flight. If that fetch's response gets queued behind staged WRITE updates, the validator stops and resolves with the remaining deferred updates instead, and the manager replays them after the queue flushes, the same way it does for the first fetch (see [recovery branches and safeguards](#recovery-branches-and-safeguards)).
 
+A catch-up can cover a deferred HTTPS response before it is replayed, for example when its update was held back behind staged WRITE updates. If that response's request carries `successData`, `failureData`, or `finallyData`, the validator still passes it to `applyUpdates`, and `OnyxUpdates.apply` applies only that local data, as it does for any old HTTPS payload. Otherwise an optimistic pending state would never clear.
+
 A `previousUpdateID` already covered by the client is not a new gap. Requiring exact equality here would refetch an already-applied range and can cause the recursive loop discussed in [#47429](https://github.com/Expensify/App/pull/47429).
 
 Replaying a batch does not mean awaiting every payload one at a time. `applyUpdates` dispatches the batch with `Promise.all`. `OnyxUpdates` owns the transport-specific behavior: Pusher and Airship each serialize their events, HTTPS WRITE data waits for a flush, and the persisted ID only moves forwards when applies finish.

@@ -7,7 +7,7 @@ import type {ListItem as NewListItem, ListItemProps} from '@components/Selection
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
 import type {Section, SelectionListWithSectionsHandle} from '@components/SelectionList/SelectionListWithSections/types';
 
-import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
+import useAccountIDToNameMap from '@hooks/useAccountIDToNameMap';
 import useAutocompleteSuggestions from '@hooks/useAutocompleteSuggestions';
 import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -55,7 +55,7 @@ import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 
 import type {SearchQueryItem} from './SearchList/ListItem/SearchQueryListItem';
 import type {SubstitutionMap} from './SearchRouter/getQueryWithSubstitutions';
-import type {UserFriendlyKey} from './types';
+import type {SearchQueryTextKey} from './types';
 
 import getAutocompleteInitialFocus from './getAutocompleteInitialFocus';
 import AvatarWithTextCell from './SearchList/ListItem/AvatarWithTextCell';
@@ -132,7 +132,7 @@ const setPerformanceTimersEnd = () => {
     endSpan(CONST.TELEMETRY.SPAN_OPEN_SEARCH_ROUTER);
 };
 
-function getAutocompleteDisplayText(filterKey: UserFriendlyKey, value: string) {
+function getAutocompleteDisplayText(filterKey: SearchQueryTextKey, value: string) {
     const isEncodedTemplate = filterKey === CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO && value.startsWith(EXPORT_TEMPLATE_SEARCH_PREFIX);
     const displayKey = isEncodedTemplate ? CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO_TEMPLATE : filterKey;
     return `${displayKey}:${isEncodedTemplate ? getExportedToDisplayName(value) : value}`;
@@ -296,6 +296,7 @@ function SearchAutocompleteList({
     // A split or track action's transaction isn't part of its chat, so read it here for the chat preview line.
     const splitAndTrackTransactionIDs = listOptions === null ? undefined : getSplitAndTrackTransactionIDs(listOptions.reports, sortedActions, visibleReportActionsData);
     const [splitAndTrackTransactions] = useTransactionsByID(splitAndTrackTransactionIDs);
+    const accountIDToName = useAccountIDToNameMap();
 
     const searchOptions = useRouterSearchOptions(
         listOptions === null
@@ -337,6 +338,7 @@ function SearchAutocompleteList({
                   translate,
                   getReportByID,
                   rules,
+                  accountIDToName,
                   bankAccountList,
               },
     );
@@ -353,6 +355,7 @@ function SearchAutocompleteList({
         const options = getSearchOptions({
             dateFnsLocale,
             convertToDisplayString,
+            convertToDisplayStringWithoutCurrency,
             options: {
                 reports: listOptions.reports.filter((option) => reportIDs.has(option.reportID)),
                 personalDetails: [],
@@ -388,6 +391,7 @@ function SearchAutocompleteList({
             getReportByID,
             rules,
             formatPhoneNumber,
+            accountIDToName,
             bankAccountList,
         }).options;
         const optionsByReportID = new Map(options.recentReports.map((option) => [option.reportID, option]));
@@ -653,11 +657,6 @@ function SearchAutocompleteList({
             sectionIndex: sectionIndex++,
         });
     }
-    const recentReportsTexts = recentReportsOptions
-        .map((option) => option.text)
-        .filter(Boolean)
-        .join(' ');
-    const accountIDToName = useMentionedAccountIDToNameMap(recentReportsTexts);
     const nextStyledRecentReports = recentReportsOptions.map((option) => {
         const report = getReportOrDraftReport({reportID: option.reportID, report: reports?.[`${ONYXKEYS.COLLECTION.REPORT}${option.reportID}`]});
         const reportAction = getReportAction(report?.parentReportID, report?.parentReportActionID);

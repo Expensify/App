@@ -4,6 +4,7 @@ import WiseQuotePaymentSummary from '@components/WisePaymentSummary/components/W
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useWideConfirmModalStyle from '@hooks/useWideConfirmModalStyle';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {isWiseQuoteExpired, isPaidWithoutWiseQuote} from '@libs/WiseQuoteUtils';
@@ -33,6 +34,7 @@ type WiseQuoteConfirmModalWrapperProps = ModalProps & {
 /** Pay stays disabled until the quote is on screen or answered as not needed, since Wise requires the admin to see it before paying */
 function WiseQuoteConfirmModalWrapper({closeModal, resolveModal, reportID, isPayingUnheldOnly, onConfirm, onQuoteExpired}: WiseQuoteConfirmModalWrapperProps) {
     const {translate} = useLocalize();
+    const wideConfirmModalStyle = useWideConfirmModalStyle();
     const {convertToDisplayString} = useCurrencyListActions();
     const [quoteState] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`, {
         selector: (report) => ({wiseQuote: report?.wiseQuote, isPaidWithoutQuote: isPaidWithoutWiseQuote(report)}),
@@ -72,6 +74,8 @@ function WiseQuoteConfirmModalWrapper({closeModal, resolveModal, reportID, isPay
             isConfirmDisabled={!canPay}
             shouldDisableConfirmButtonWhenOffline
             shouldHandleNavigationBack
+            shouldEnablePromptScroll
+            innerContainerStyle={wideConfirmModalStyle}
         />
     );
 }

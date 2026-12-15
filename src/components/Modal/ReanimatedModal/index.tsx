@@ -1,5 +1,6 @@
 import FocusTrapForModal from '@components/FocusTrap/FocusTrapForModal';
 import KeyboardAvoidingView from '@components/KeyboardAvoidingView';
+import ModalVerticalBar from '@components/Modal/ModalVerticalBar';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
@@ -242,27 +243,29 @@ function ReanimatedModal({
                 style={modalStyle}
                 {...props}
             >
-                {isBackdropMounted && hasBackdrop && backdropView}
-                {avoidKeyboard ? (
-                    <KeyboardAvoidingView
-                        behavior="padding"
-                        pointerEvents="box-none"
-                        style={[style, {margin: 0}]}
-                    >
-                        {isVisibleState && containerView}
-                    </KeyboardAvoidingView>
-                ) : (
-                    <FocusTrapForModal
-                        active={modalVisibility}
-                        initialFocus={initialFocus}
-                        shouldReturnFocus={shouldReturnFocus ?? !shouldEnableNewFocusManagement}
-                        shouldPreventScroll={shouldPreventScrollOnFocus}
-                        shouldDeactivateOnOutsideInteraction={shouldDeactivateFocusTrapOnOutsideInteraction}
-                        launcherRef={launcherRef}
-                    >
-                        {isVisibleState && containerView}
-                    </FocusTrapForModal>
-                )}
+                <ModalVerticalBar isClosing={!isVisibleState}>
+                    {isBackdropMounted && hasBackdrop && backdropView}
+                    {avoidKeyboard ? (
+                        <KeyboardAvoidingView
+                            behavior="padding"
+                            pointerEvents="box-none"
+                            style={[style, styles.m0]}
+                        >
+                            {isVisibleState && containerView}
+                        </KeyboardAvoidingView>
+                    ) : (
+                        <FocusTrapForModal
+                            active={modalVisibility}
+                            initialFocus={initialFocus}
+                            shouldReturnFocus={shouldReturnFocus ?? !shouldEnableNewFocusManagement}
+                            shouldPreventScroll={shouldPreventScrollOnFocus}
+                            shouldDeactivateOnOutsideInteraction={shouldDeactivateFocusTrapOnOutsideInteraction}
+                            launcherRef={launcherRef}
+                        >
+                            {isVisibleState && containerView}
+                        </FocusTrapForModal>
+                    )}
+                </ModalVerticalBar>
             </Modal>
         </LayoutAnimationConfig>
     );

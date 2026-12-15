@@ -74,7 +74,6 @@ function useConfirmationListDataWithPolicy({
     onSendMoney,
     onOpenParticipantPicker,
     onSwitchToTransaction,
-    showRemoveExpenseConfirmModal,
     isPerDiemRequest = false,
     isTimeRequest = false,
     isDistanceRequest = false,
@@ -337,7 +336,6 @@ function useConfirmationListDataWithPolicy({
                 receiptOptions,
                 errorMessage,
                 expensesNumber,
-                showRemoveExpenseConfirmModal,
                 transaction,
                 policy,
                 iouAmount,
@@ -405,6 +403,7 @@ function useConfirmationListDataWithPolicy({
         splitBillControllerProps: {
             transaction,
             isTypeSplit,
+            isReadOnly,
             iouAmount,
             iouCurrencyCode,
             currentUserAccountID: currentUserPersonalDetails.accountID,

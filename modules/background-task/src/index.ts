@@ -6,7 +6,11 @@ import NativeReactNativeBackgroundTask from './NativeReactNativeBackgroundTask';
 
 type TaskManagerTaskExecutor<T = unknown> = (data: T) => void | Promise<void>;
 
-const eventEmitter = new NativeEventEmitter(NativeReactNativeBackgroundTask);
+type BackgroundTaskEvents = {
+    onBackgroundTaskExecution: [{taskName: string}];
+};
+
+const eventEmitter = new NativeEventEmitter<BackgroundTaskEvents>(NativeReactNativeBackgroundTask);
 const taskExecutors = new Map<string, TaskManagerTaskExecutor>();
 let subscription: EventSubscription | undefined;
 
@@ -22,9 +26,7 @@ function addBackgroundTaskListener() {
     if (subscription) {
         subscription.remove();
     }
-    // `NativeEventEmitter` can't type the `{taskName}` payload on both React Native 0.86 and the Strict TypeScript API
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-    subscription = eventEmitter.addListener('onBackgroundTaskExecution', onBackgroundTaskExecution as (event: unknown) => void);
+    subscription = eventEmitter.addListener('onBackgroundTaskExecution', onBackgroundTaskExecution);
 }
 
 const TaskManager = {
