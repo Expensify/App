@@ -2,6 +2,7 @@ import type {ButtonWithDropdownMenuRef} from '@components/ButtonWithDropdownMenu
 import MoneyReportHeaderPrimaryAction from '@components/MoneyReportHeaderPrimaryAction';
 import {useMoneyReportTransactionThread} from '@components/MoneyReportTransactionThreadContext';
 import {usePaymentAnimationsContext} from '@components/PaymentAnimationsContext';
+import {ReportSubmitToPopoverAnchor} from '@components/ReportSubmitToPopoverAnchor';
 import {useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
 
 import useExportAgainModal from '@hooks/useExportAgainModal';
@@ -27,6 +28,11 @@ import type {MoneyReportHeaderActionsProps} from './types';
 import MoneyReportHeaderSecondaryActions from './MoneyReportHeaderSecondaryActions';
 import MoneyReportHeaderSelectionDropdown from './MoneyReportHeaderSelectionDropdown';
 import ReportHeaderActionFeedback from './ReportHeaderActionFeedback';
+
+const MORE_MENU_SUBMIT_TO_POPOVER_ANCHOR_ALIGNMENT = {
+    horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT,
+    vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,
+};
 
 /**
  * Narrow the wide primaryAction union to what report-level secondary actions accept.
@@ -77,6 +83,9 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
 
     const {feedback} = usePaymentAnimationsContext();
     const [primaryActionWidth, setPrimaryActionWidth] = useState(0);
+    // Feedback keeps More compact until it clears, even if the report has no next action.
+    const hasPrimaryContent = !!primaryAction || !!feedback;
+    const shouldMoreButtonTakeRemainingWidth = (shouldDisplayButtonsInSeparateLine || isMediumScreenWidth) && !hasPrimaryContent;
 
     // A wide layout acts on the selection through the bulk action bar floating over the list instead, so the report's own
     // actions stay in the header but are disabled while a selection is being built up.
@@ -95,7 +104,7 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
 
     return (
         <View style={[styles.flexRow, styles.gap2, ...(!shouldDisplayNarrowMoreButton ? [styles.pb3, pageGutter, styles.w100, styles.alignItemsCenter, styles.justifyContentCenter] : [])]}>
-            {(!!primaryAction || !!feedback) && (
+            {hasPrimaryContent && (
                 <View
                     style={!shouldDisplayNarrowMoreButton ? [styles.flex1] : undefined}
                     onLayout={(event) => {
@@ -127,15 +136,20 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
                     )}
                 </View>
             )}
-            <MoneyReportHeaderSecondaryActions
+            <ReportSubmitToPopoverAnchor
                 reportID={reportID}
-                primaryAction={narrowedPrimaryAction}
-                isReportInSearch={isReportInSearch}
-                backTo={backTo}
-                dropdownMenuRef={dropdownMenuRef}
-                isDisabled={shouldDisableReportActions}
-                hasFeedback={!!feedback}
-            />
+                wrapperStyle={shouldMoreButtonTakeRemainingWidth ? styles.w100 : undefined}
+                anchorAlignment={MORE_MENU_SUBMIT_TO_POPOVER_ANCHOR_ALIGNMENT}
+            >
+                <MoneyReportHeaderSecondaryActions
+                    reportID={reportID}
+                    primaryAction={narrowedPrimaryAction}
+                    isReportInSearch={isReportInSearch}
+                    backTo={backTo}
+                    dropdownMenuRef={dropdownMenuRef}
+                    isDisabled={shouldDisableReportActions}
+                />
+            </ReportSubmitToPopoverAnchor>
         </View>
     );
 }

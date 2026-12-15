@@ -7,7 +7,6 @@ import {useMoneyReportHeaderModals} from '@components/MoneyReportHeaderModalsCon
 import NavigationDeferredMount from '@components/NavigationDeferredMount';
 import {usePaymentAnimationsContext} from '@components/PaymentAnimationsContext';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
-import {ReportSubmitToPopoverAnchor} from '@components/ReportSubmitToPopoverAnchor';
 import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
 import type {PaymentActionParams} from '@components/SettlementButton/types';
 
@@ -38,10 +37,8 @@ import usePolicy from '@hooks/usePolicy';
 import usePolicyApprovalRules from '@hooks/usePolicyApprovalRules';
 import useReportBankPaySkippedModal from '@hooks/useReportBankPaySkippedModal';
 import useReportIsArchived from '@hooks/useReportIsArchived';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSearchShouldCalculateTotals from '@hooks/useSearchShouldCalculateTotals';
 import useShareActions from '@hooks/useShareActions';
-import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButtonsInSeparateLine';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 import useStrictPolicyRules from '@hooks/useStrictPolicyRules';
@@ -94,7 +91,6 @@ import {delegateEmailSelector} from '@selectors/Account';
 import {hasSeenTourSelector} from '@selectors/Onboarding';
 import truncate from 'lodash/truncate';
 import React, {useContext, useEffect} from 'react';
-import {View} from 'react-native';
 
 type MoneyReportHeaderSecondaryActionsProps = {
     reportID: string | undefined;
@@ -104,23 +100,9 @@ type MoneyReportHeaderSecondaryActionsProps = {
     dropdownMenuRef?: React.RefObject<ButtonWithDropdownMenuRef | null>;
     /** Disables the "More" dropdown, e.g. while expenses are selected */
     isDisabled?: boolean;
-    /** Whether report action feedback occupies the primary action slot */
-    hasFeedback?: boolean;
 };
 
-const MORE_MENU_SUBMIT_TO_POPOVER_ANCHOR_ALIGNMENT = {
-    horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT,
-    vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,
-};
-
-function MoneyReportHeaderSecondaryActionsInner({
-    reportID,
-    primaryAction,
-    isReportInSearch,
-    backTo,
-    dropdownMenuRef,
-    isDisabled,
-}: Omit<MoneyReportHeaderSecondaryActionsProps, 'hasFeedback'>) {
+function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isReportInSearch, backTo, dropdownMenuRef, isDisabled}: MoneyReportHeaderSecondaryActionsProps) {
     const {areStrictPolicyRulesEnabled} = useStrictPolicyRules();
     const {startAnimation: startPaymentAnimation, startApprovedAnimation, startSubmittingAnimation} = usePaymentAnimationsContext();
     const startAnimation = () => startPaymentAnimation(reportID);
@@ -594,7 +576,6 @@ function MoneyReportHeaderSecondaryActionsInner({
             iouReport={moneyRequestReport}
             onPaymentSelect={onPaymentSelect}
             onSuccessfulKYC={(type) => confirmPayment({paymentType: type})}
-            primaryAction={primaryAction}
             applicableSecondaryActions={applicableSecondaryActions}
             dropdownMenuRef={dropdownMenuRef}
             isDisabled={isDisabled}
@@ -606,78 +587,37 @@ function MoneyReportHeaderSecondaryActionsInner({
     );
 }
 
-function MoneyReportHeaderSecondaryActionsPlaceholder({
-    primaryAction,
-    isDisabled,
-    hasFeedback,
-}: {
-    primaryAction: ValueOf<typeof CONST.REPORT.PRIMARY_ACTIONS> | '';
-    isDisabled?: boolean;
-    hasFeedback?: boolean;
-}) {
+function MoneyReportHeaderSecondaryActionsPlaceholder({isDisabled}: {isDisabled?: boolean}) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
-    const {isMediumScreenWidth} = useResponsiveLayout();
-    const shouldDisplayButtonsInSeparateLine = useShouldDisplayButtonsInSeparateLine();
     const icons = useMemoizedLazyExpensifyIcons(['DownArrow']);
-    // Same as the real button below, so the placeholder doesn't change width on swap
-    const shouldTakeRemainingWidth = (shouldDisplayButtonsInSeparateLine || isMediumScreenWidth) && !primaryAction && !hasFeedback;
-    const wrapperStyle = shouldTakeRemainingWidth ? [styles.w100, styles.mnw0] : undefined;
     // Match the inner styles the real ButtonWithDropdownMenu applies when isSplitButton=false so text placement stays put on swap.
     const innerStyles = [StyleUtils.getDropDownButtonHeight(CONST.DROPDOWN_BUTTON_SIZE.MEDIUM), styles.dropDownButtonCartIconView];
     return (
-        <View style={wrapperStyle}>
-            <Button
-                sentryLabel={CONST.SENTRY_LABEL.MORE_MENU.MORE_BUTTON}
-                size={CONST.BUTTON_SIZE.MEDIUM}
-                innerStyles={innerStyles}
-                style={shouldTakeRemainingWidth ? styles.w100 : undefined}
-                isDisabled={isDisabled}
-                onPress={() => {}}
-            >
-                <Button.Text>{translate('common.more')}</Button.Text>
-                <Button.Icon src={icons.DownArrow} />
-            </Button>
-        </View>
+        <Button
+            sentryLabel={CONST.SENTRY_LABEL.MORE_MENU.MORE_BUTTON}
+            size={CONST.BUTTON_SIZE.MEDIUM}
+            innerStyles={innerStyles}
+            isDisabled={isDisabled}
+            onPress={() => {}}
+        >
+            <Button.Text>{translate('common.more')}</Button.Text>
+            <Button.Icon src={icons.DownArrow} />
+        </Button>
     );
 }
 
-function MoneyReportHeaderSecondaryActions({reportID, primaryAction, isReportInSearch, backTo, dropdownMenuRef, isDisabled, hasFeedback}: MoneyReportHeaderSecondaryActionsProps) {
-    const styles = useThemeStyles();
-    const {isMediumScreenWidth} = useResponsiveLayout();
-    const shouldDisplayButtonsInSeparateLine = useShouldDisplayButtonsInSeparateLine();
-    // Without a primary action the button fills a line of its own, but not the header or status row it shares with other content
-    const shouldTakeRemainingWidth = (shouldDisplayButtonsInSeparateLine || isMediumScreenWidth) && !primaryAction && !hasFeedback;
-
+function MoneyReportHeaderSecondaryActions(props: MoneyReportHeaderSecondaryActionsProps) {
     return (
-        <ReportSubmitToPopoverAnchor
-            reportID={reportID}
-            wrapperStyle={shouldTakeRemainingWidth ? styles.w100 : undefined}
-            anchorAlignment={MORE_MENU_SUBMIT_TO_POPOVER_ANCHOR_ALIGNMENT}
+        <NavigationDeferredMount
+            placeholder={<MoneyReportHeaderSecondaryActionsPlaceholder isDisabled={props.isDisabled} />}
+            // RHPReportScreen remounts this tree on setParams arrow-nav without firing a transition,
+            // so we must not wait for one — see https://github.com/Expensify/App/issues/88931.
+            waitForUpcomingTransition={false}
         >
-            <NavigationDeferredMount
-                placeholder={
-                    <MoneyReportHeaderSecondaryActionsPlaceholder
-                        primaryAction={primaryAction}
-                        isDisabled={isDisabled}
-                        hasFeedback={hasFeedback}
-                    />
-                }
-                // RHPReportScreen remounts this tree on setParams arrow-nav without firing a transition,
-                // so we must not wait for one — see https://github.com/Expensify/App/issues/88931.
-                waitForUpcomingTransition={false}
-            >
-                <MoneyReportHeaderSecondaryActionsInner
-                    reportID={reportID}
-                    primaryAction={primaryAction}
-                    isReportInSearch={isReportInSearch}
-                    backTo={backTo}
-                    dropdownMenuRef={dropdownMenuRef}
-                    isDisabled={isDisabled}
-                />
-            </NavigationDeferredMount>
-        </ReportSubmitToPopoverAnchor>
+            <MoneyReportHeaderSecondaryActionsInner {...props} />
+        </NavigationDeferredMount>
     );
 }
 

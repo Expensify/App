@@ -396,7 +396,6 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
                     onPaymentSelect={onSelectionModePaymentSelect}
                     onWorkspacePolicySelect={handleWorkspaceSelected}
                     onSuccessfulKYC={selectionModeKYCSuccess}
-                    primaryAction={primaryAction}
                     applicableSecondaryActions={selectedTransactionsOptions}
                     customText={translate('workspace.common.selected', {count: selectedTransactionIDs.length})}
                     shouldShowSuccessStyle

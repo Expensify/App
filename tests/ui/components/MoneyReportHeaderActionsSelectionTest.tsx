@@ -6,6 +6,7 @@ import MoneyReportHeaderSecondaryActions from '@components/MoneyReportHeaderActi
 import MoneyReportHeaderSelectionDropdown from '@components/MoneyReportHeaderActions/MoneyReportHeaderSelectionDropdown';
 import ReportHeaderActionFeedback from '@components/MoneyReportHeaderActions/ReportHeaderActionFeedback';
 import MoneyReportHeaderPrimaryAction from '@components/MoneyReportHeaderPrimaryAction';
+import {ReportSubmitToPopoverAnchor} from '@components/ReportSubmitToPopoverAnchor';
 
 import type {PaymentAnimation} from '@hooks/usePaymentAnimations';
 
@@ -16,9 +17,11 @@ import React from 'react';
 const mockClearSelectedTransactions = jest.fn();
 let mockIsSingleExpenseTableView = true;
 let mockShouldUseNarrowLayout = false;
+let mockIsMediumScreenWidth = false;
 let mockSelectedTransactionIDs = ['transaction1'];
 let mockTransactionThreadReportID: string | undefined = 'thread1';
 let mockFeedback: PaymentAnimation | undefined;
+const mockFullWidthStyle = {width: '100%'};
 
 jest.mock('@components/MoneyReportTransactionThreadContext', () => ({
     useMoneyReportTransactionThread: () => ({transactionThreadReportID: mockTransactionThreadReportID, isSingleExpenseTableView: mockIsSingleExpenseTableView}),
@@ -34,12 +37,16 @@ jest.mock('@components/MoneyReportHeaderActions/ReportHeaderActionFeedback', () 
 jest.mock('@components/PaymentAnimationsContext', () => ({
     usePaymentAnimationsContext: () => ({feedback: mockFeedback}),
 }));
-jest.mock('@hooks/useThemeStyles', () => () => ({}));
+jest.mock('@components/ReportSubmitToPopoverAnchor', () => ({
+    ReportSubmitToPopoverAnchor: jest.fn(({children}: {children: React.ReactNode}) => children),
+}));
+jest.mock('@hooks/useThemeStyles', () => () => ({w100: mockFullWidthStyle}));
 jest.mock('@hooks/useLayoutSpacing', () => () => ({pageGutter: {}}));
 jest.mock('@hooks/useOnyx', () => () => [undefined]);
 jest.mock('@hooks/useExportAgainModal', () => () => ({triggerExportOrConfirm: jest.fn()}));
-jest.mock('@hooks/useResponsiveLayout', () => () => ({shouldUseNarrowLayout: mockShouldUseNarrowLayout}));
+jest.mock('@hooks/useResponsiveLayout', () => () => ({shouldUseNarrowLayout: mockShouldUseNarrowLayout, isMediumScreenWidth: mockIsMediumScreenWidth}));
 jest.mock('@hooks/useResponsiveLayoutOnWideRHP', () => () => ({shouldUseNarrowLayout: mockShouldUseNarrowLayout}));
+jest.mock('@hooks/useShouldDisplayButtonsInSeparateLine', () => () => false);
 
 function renderActions() {
     return render(
@@ -55,6 +62,7 @@ describe('MoneyReportHeaderActions single-expense selection', () => {
         jest.clearAllMocks();
         mockIsSingleExpenseTableView = true;
         mockShouldUseNarrowLayout = false;
+        mockIsMediumScreenWidth = false;
         mockSelectedTransactionIDs = ['transaction1'];
         mockTransactionThreadReportID = 'thread1';
         mockFeedback = undefined;
@@ -139,7 +147,8 @@ describe('MoneyReportHeaderActions single-expense selection', () => {
     });
 
     it.each(['', CONST.REPORT.PRIMARY_ACTIONS.PAY] as const)('keeps feedback mounted without synthesizing the next action (%s)', (primaryAction) => {
-        // Given approval feedback with either a payable report or a bill without a next action
+        // Given approval feedback on a medium-width layout, where More fills the action row when it is alone
+        mockIsMediumScreenWidth = true;
         mockSelectedTransactionIDs = [];
         mockFeedback = {id: 1, type: 'approved'};
         const view = render(
@@ -152,7 +161,7 @@ describe('MoneyReportHeaderActions single-expense selection', () => {
         expect(MoneyReportHeaderPrimaryAction).not.toHaveBeenCalled();
         expect(jest.mocked(MoneyReportHeaderSecondaryActions).mock.calls.at(-1)?.[0].primaryAction).toBe(primaryAction);
         // More must keep its compact width while feedback occupies the primary slot, even with no next action
-        expect(jest.mocked(MoneyReportHeaderSecondaryActions).mock.calls.at(-1)?.[0].hasFeedback).toBe(true);
+        expect(jest.mocked(ReportSubmitToPopoverAnchor).mock.calls.at(-1)?.[0].wrapperStyle).toBeUndefined();
 
         // When feedback dismisses independently of the action button
         mockFeedback = undefined;
@@ -163,8 +172,8 @@ describe('MoneyReportHeaderActions single-expense selection', () => {
             />,
         );
 
-        // Then only a genuine available action is rendered
+        // Then More only fills the row if there is no next primary action
         expect(MoneyReportHeaderPrimaryAction).toHaveBeenCalledTimes(primaryAction ? 1 : 0);
-        expect(jest.mocked(MoneyReportHeaderSecondaryActions).mock.calls.at(-1)?.[0].hasFeedback).toBe(false);
+        expect(jest.mocked(ReportSubmitToPopoverAnchor).mock.calls.at(-1)?.[0].wrapperStyle).toBe(primaryAction ? undefined : mockFullWidthStyle);
     });
 });
