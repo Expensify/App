@@ -11,9 +11,9 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import {getReportParamsFromRoute} from '@libs/Navigation/helpers/getFocusedReportParams';
 import {isFullScreenName} from '@libs/Navigation/helpers/isNavigatorName';
 import Navigation from '@libs/Navigation/Navigation';
-import type {RightModalNavigatorParamList} from '@libs/Navigation/types';
 import {getReportAction, isReportActionVisible} from '@libs/ReportActionsUtils';
 import {canUserPerformWriteAction as canUserPerformWriteActionReportUtils, isMoneyRequestReport} from '@libs/ReportUtils';
 
@@ -173,7 +173,7 @@ function ParentNavigationSubtitle({
                     const previousRoute = focusedNavigatorState.routes[currentReportIndex - 1];
 
                     if (previousRoute?.name === SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT) {
-                        const moneyRequestReportID = (previousRoute?.params as RightModalNavigatorParamList[typeof SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT])?.reportID;
+                        const moneyRequestReportID = getReportParamsFromRoute(previousRoute)?.reportID;
                         if (moneyRequestReportID === parentReportID) {
                             Navigation.goBack();
                             return;

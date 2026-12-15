@@ -6,6 +6,7 @@ import createAddListenerMock from '../../../tests/utils/createAddListenerMock';
 
 const isJestEnv = process.env.NODE_ENV === 'test';
 
+// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- require() returns any, and jest.requireActual (which takes a type) only exists under Jest
 const realReactNavigation = isJestEnv ? jest.requireActual<typeof ReactNavigation>('@react-navigation/native') : (require('@react-navigation/native') as typeof ReactNavigation);
 
 const useIsFocused = isJestEnv ? realReactNavigation.useIsFocused : () => true;

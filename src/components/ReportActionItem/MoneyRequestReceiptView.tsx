@@ -669,14 +669,15 @@ function MoneyRequestReceiptView({
 
         const file = files.at(0);
 
-        if (!file || !linkedTransactionID) {
+        // The wide RHP picker only runs on web, where picked files are always Files.
+        if (!(file instanceof File) || !linkedTransactionID) {
             return;
         }
-        const source = URL.createObjectURL(file as Blob);
+        const source = URL.createObjectURL(file);
         replaceReceipt({
             isVendorMatchingBetaEnabled,
             transaction,
-            file: file as File,
+            file,
             source,
             transactionPolicy: policy,
             transactionPolicyCategories: policyCategories,

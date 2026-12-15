@@ -28,6 +28,7 @@ function SidePanelReport({navigation, reportID, reportActionID}: SidePanelReport
             <NavigationRouteContext.Provider value={route}>
                 <ReportScreen
                     route={route}
+                    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the side panel renders this screen outside any navigator, so it can only pass the root navigator's helpers, which are not a Report screen's navigation prop
                     navigation={navigation as unknown as PlatformStackNavigationProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>}
                 />
             </NavigationRouteContext.Provider>
