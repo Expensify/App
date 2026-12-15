@@ -134,9 +134,8 @@ export default function setupMockLegendList() {
                     content = data.length > 0 ? renderedItems : empty;
                 }
 
-                // Jest runs the react-native build of LegendList, but the jest typecheck resolves its web typings, where the
-                // scroll view and style props are typed as DOM CSS. Cast them back to the React Native types the mock renders with.
-                // The casts can't be narrowed with a type guard because the mismatch is only in the typings, so the rule is disabled for them.
+                // This mock replaces LegendList with React Native's ScrollView and View, but the Jest typecheck loads LegendList's web typings,
+                // which type these props for the DOM. The mismatch is only in the typings, so a type guard can't narrow it.
                 /* eslint-disable @typescript-eslint/no-unsafe-type-assertion */
                 return ReactActual.createElement(
                     ScrollView,

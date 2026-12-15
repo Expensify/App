@@ -76,7 +76,7 @@ The native program still has known errors, so instead of a hard gate at 0 it's c
 
 ### Linting and tests
 - Type-aware lint picks the first project in the root `tsconfig.json` that includes a file. Shared files are linted with the web types, and `.native`, `.ios` and `.android` files with the native types.
-- Jest runs tests as iOS, but its typecheck extends the web project, so a test of native-only code can see a library's web typings. Point the test at the library's native typings, or cast with a comment explaining why.
+- Jest picks the app's platform files as iOS (`.ios`, `.native`, then the base file) but runs in jsdom, so a package with a `browser` export condition loads its web build. Its typecheck extends the web project, so a test of native-only code can see a library's web typings. Point the test at the library's native typings, or cast with a comment explaining why.
 
 ### Dependency bumps
 Many libraries ship separate `.web.d.ts` typings, and the web program checks against them, so a bump can surface web type errors even when nothing changed for native. When it does, patch the typings in the bump PR and open the fix upstream at the same time, then drop the patch once it's released.
