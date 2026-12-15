@@ -3,13 +3,12 @@ import {act, renderHook} from '@testing-library/react-native';
 import useCollapseComposerBehindKeyboard from '@pages/inbox/report/useCollapseComposerBehindKeyboard/index.native';
 
 import type {LayoutChangeEvent} from 'react-native';
-import type {KeyboardEventData, KeyboardHandler} from 'react-native-keyboard-controller';
+import type {KeyboardEventData, KeyboardHandler, NativeEvent} from 'react-native-keyboard-controller';
 
 import {PixelRatio} from 'react-native';
 
 import createMock from '../../utils/createMock';
 
-type KeyboardFrame = Parameters<NonNullable<KeyboardHandler['onStart']>>[0];
 type CollapseStyleUpdater = () => {marginBottom: number};
 type CollapseReaction = {prepare: () => boolean; react: (isCovered: boolean, wasCovered: boolean | null) => void};
 
@@ -82,7 +81,7 @@ function runCollapseReaction() {
 }
 
 function playKeyboardFrame(phase: 'onStart' | 'onMove' | 'onEnd', progress: number, target: number) {
-    const frame: KeyboardFrame = {progress, height: progress * 300, duration: 250, target};
+    const frame: NativeEvent = {progress, height: progress * 300, duration: 250, target};
     act(() => {
         mockKeyboardHandlers[phase]?.(frame);
         runCollapseReaction();

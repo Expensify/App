@@ -1,5 +1,7 @@
 import {renderHook} from '@testing-library/react-native';
 
+import type {VerticalSpan} from '@libs/getScrollDeltaToReveal';
+
 import useRevealFocusedInputInList from '@pages/inbox/report/ReportActionsList/useRevealFocusedInputInList/index.android';
 
 import CONST from '@src/CONST';
@@ -9,8 +11,6 @@ import type {HostInstance} from 'react-native';
 import {TextInput} from 'react-native';
 
 import createMock from '../../utils/createMock';
-
-type Rect = {top: number; height: number};
 
 /** The list's visible area once the keyboard is up, from 100 to 500 on screen */
 const VISIBLE_AREA = createMock<DOMRect>({top: 100, height: 400});
@@ -48,7 +48,7 @@ jest.mock('@pages/inbox/ActionListContext', () => ({
 }));
 
 /** Focuses a fake input at the given place on screen. Its parent is the scroller unless a view around it is given. */
-function focusInput(inputRect: Rect, parentRect?: Rect) {
+function focusInput(inputRect: VerticalSpan, parentRect?: VerticalSpan) {
     const parentElement = parentRect ? {getBoundingClientRect: () => createMock<DOMRect>(parentRect), parentElement: mockScroller} : mockScroller;
     const input = createMock<HostInstance>({getBoundingClientRect: () => createMock<DOMRect>(inputRect), parentElement});
     jest.spyOn(TextInput.State, 'currentlyFocusedInput').mockReturnValue(input);

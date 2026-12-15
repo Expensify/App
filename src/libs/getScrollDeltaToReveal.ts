@@ -31,3 +31,4 @@ function getScrollDeltaToReveal(view: VerticalSpan, visibleArea: VerticalSpan, p
 
 export default getScrollDeltaToReveal;
 export {EXTRA_SCROLL_PADDING};
+export type {VerticalSpan};
