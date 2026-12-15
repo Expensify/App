@@ -460,7 +460,7 @@ type ContextMenuActionPayload = {
     openSidePanel?: (options?: {reportID?: string}) => void;
 };
 
-type OnPress = (closePopover: boolean, payload: ContextMenuActionPayload, selection?: string, reportID?: string) => void;
+type OnPress = (closePopover: boolean, payload: ContextMenuActionPayload, selection?: string, reportID?: string) => void | Promise<void>;
 
 type RenderContent = (closePopover: boolean, payload: ContextMenuActionPayload) => React.ReactElement;
 
@@ -963,7 +963,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 moneyRequestReportActions,
             ).canHoldRequest;
         },
-        onPress: (
+        onPress: async (
             closePopover,
             {
                 moneyRequestAction,
@@ -1003,12 +1003,14 @@ const ContextMenuActions: ContextMenuAction[] = [
                     rules,
                 });
 
+            const runHold = await handleHoldEducationalModal(performHold, moneyRequestChatReport);
+
             if (closePopover) {
-                hideContextMenu(false, () => handleHoldEducationalModal(performHold, moneyRequestChatReport));
+                hideContextMenu(false, runHold);
                 return;
             }
 
-            handleHoldEducationalModal(performHold, moneyRequestChatReport);
+            runHold();
         },
         getDescription: () => {},
         sentryLabel: CONST.SENTRY_LABEL.CONTEXT_MENU.HOLD,

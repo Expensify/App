@@ -114,7 +114,7 @@ type ComposerWithSuggestionsProps = Partial<ChildrenProps> &
         onValueChange: (value: string) => void;
 
         /** Callback when the composer got cleared on the UI thread */
-        onClear?: (text: string) => void;
+        onClear?: (text: string) => void | Promise<void>;
 
         isComposerFullSize: boolean;
         setIsFullComposerAvailable: (isFullComposerAvailable: boolean) => void;
@@ -126,7 +126,7 @@ type ComposerWithSuggestionsProps = Partial<ChildrenProps> &
         disabled?: boolean;
 
         /** Function to handle sending a message */
-        onEnterKeyPress: () => void;
+        onEnterKeyPress: () => Promise<void>;
 
         measureParentContainer: (callback: MeasureInWindowOnSuccessCallback) => void;
 

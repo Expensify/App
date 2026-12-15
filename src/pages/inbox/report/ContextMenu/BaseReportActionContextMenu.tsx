@@ -369,7 +369,7 @@ function BaseReportActionContextMenu({
      * Checks if user is anonymous. If true and the action doesn't accept for anonymous user, hides the context menu and
      * shows the sign in modal. Else, executes the callback.
      */
-    const interceptAnonymousUser = (callback: () => void, isAnonymousAction = false) => {
+    const interceptAnonymousUser = (callback: () => void | Promise<void>, isAnonymousAction = false) => {
         if (isAnonymousUser(session) && !isAnonymousAction) {
             hideContextMenu(false, () => {
                 signOutAndRedirectToSignIn(session);
