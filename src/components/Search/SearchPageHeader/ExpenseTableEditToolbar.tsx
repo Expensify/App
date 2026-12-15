@@ -5,12 +5,14 @@ import Button from '@components/Button';
 import {useSearchSelectionActions} from '@components/Search/SearchContext';
 
 import useExpenseTableEditMode from '@hooks/useExpenseTableEditMode';
+import useHasEditableExpense from '@hooks/useHasEditableExpense';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useSaveExpenseTableEdit from '@hooks/useSaveExpenseTableEdit';
 
 import {exitExpenseTableEdit, startExpenseTableEdit} from '@libs/actions/ExpenseTableEdit';
+import Growl from '@libs/Growl';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -22,12 +24,17 @@ function EditButton() {
     const {isAvailable, isActive} = useExpenseTableEditMode();
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const icons = useMemoizedLazyExpensifyIcons(['Pencil']);
+    const hasEditableExpense = useHasEditableExpense();
 
     if (!isAvailable || isActive) {
         return null;
     }
 
-    const start = () => {
+    const start = async () => {
+        if (!(await hasEditableExpense())) {
+            Growl.show({bodyText: translate('tableEditMode.nothingToEdit'), type: CONST.GROWL.WARNING, position: CONST.GROWL.POSITION.BOTTOM_RIGHT});
+            return;
+        }
         // Edit mode disables selection. It lives in both the ID store and the map store, so clear both, as bulk edit does.
         clearSelectedTransactions(true);
         clearSelectedTransactions();
@@ -51,7 +58,7 @@ function EditModeActions() {
     const save = useSaveExpenseTableEdit();
     const icons = useMemoizedLazyExpensifyIcons(['Close', 'Checkmark']);
     // A draft changed back to its original leaves an empty entry behind, so only entries with a field count.
-    const [hasChanges = false] = useOnyx(ONYXKEYS.RAM_ONLY_EXPENSE_TABLE_EDIT, {
+    const [hasChanges = false] = useOnyx(ONYXKEYS.EXPENSE_TABLE_EDIT, {
         selector: (tableEdit) => Object.values(tableEdit?.drafts ?? {}).some((changes) => Object.keys(changes).length > 0),
     });
 

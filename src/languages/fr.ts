@@ -13752,6 +13752,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             one: `${count} dépense mise à jour`,
             other: `${count} dépenses mises à jour`,
         }),
+        nothingToEdit: 'Il n’y a rien à modifier dans cette vue.',
     },
     discardChangesConfirmation: {
         title: 'Ignorer les modifications ?',

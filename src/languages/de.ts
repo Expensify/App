@@ -13723,6 +13723,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             one: `1 Ausgabe aktualisiert`,
             other: `${count} Ausgaben aktualisiert`,
         }),
+        nothingToEdit: 'In dieser Ansicht gibt es nichts zu bearbeiten.',
     },
     discardChangesConfirmation: {
         title: 'Änderungen verwerfen?',

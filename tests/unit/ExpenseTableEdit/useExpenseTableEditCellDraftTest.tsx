@@ -4,7 +4,6 @@ import useExpenseTableEditCellDraft from '@hooks/useExpenseTableEditCellDraft';
 
 import {exitExpenseTableEdit, startExpenseTableEdit, waitForExpenseTableEditDrafts} from '@libs/actions/ExpenseTableEdit';
 
-import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import Onyx from 'react-native-onyx';
@@ -40,10 +39,6 @@ describe('useExpenseTableEditCellDraft', () => {
         await Onyx.clear();
         startExpenseTableEdit();
         await waitForBatchedUpdates();
-    });
-
-    afterEach(() => {
-        jest.useRealTimers();
     });
 
     it('shows every keystroke right away, before Onyx has the draft', async () => {
@@ -106,24 +101,44 @@ describe('useExpenseTableEditCellDraft', () => {
         expect(await getDrafts()).toEqual({[TRANSACTION_ID]: {}});
     });
 
-    it('writes the draft only after the user pauses typing, not on every keystroke', async () => {
+    it('writes the first change right away and later keystrokes only after the user pauses typing', async () => {
         // Given a merchant cell in edit mode
-        jest.useFakeTimers();
         const {result} = renderHook(() => useMerchantDraft(TRANSACTION_ID));
 
-        // When the user types
-        act(() => result.current.setValue('Bakery'));
-
-        // Then storage isn't written right away, but once the debounce passes
-        expect(await getDrafts()).toBeUndefined();
-        act(() => jest.advanceTimersByTime(CONST.TIMING.DRAFT_SAVE_DEBOUNCE_TIME));
+        // When the user types the first letter
+        act(() => result.current.setValue('B'));
         await flushOnyx();
-        expect(await getDrafts()).toEqual({[TRANSACTION_ID]: {merchant: 'Bakery'}});
+
+        // Then it is written right away, so the toolbar can enable Save
+        expect(await getDrafts()).toEqual({[TRANSACTION_ID]: {merchant: 'B'}});
+
+        // When the user keeps typing
+        act(() => result.current.setValue('Bakery'));
+        await flushOnyx();
+
+        // Then storage isn't written on every keystroke: the rest waits for the debounce
+        expect(await getDrafts()).toEqual({[TRANSACTION_ID]: {merchant: 'B'}});
+    });
+
+    it('drops the draft right away when the value is changed back to the original', async () => {
+        // Given a merchant cell with a written draft
+        const {result} = renderHook(() => useMerchantDraft(TRANSACTION_ID));
+        act(() => result.current.setValue('Bakery'));
+        await flushOnyx();
+
+        // When the user types the original merchant back
+        act(() => result.current.setValue(ORIGINAL_MERCHANT));
+        await flushOnyx();
+
+        // Then the draft is gone without waiting for the debounce, so the toolbar can disable Save
+        expect(await getDrafts()).toEqual({[TRANSACTION_ID]: {}});
     });
 
     it('drops a pending draft on Discard, so it does not land after edit mode ended', async () => {
-        // Given a typed draft that hasn't been written yet
+        // Given a typed draft that hasn't been written yet. The first letter is written right away, the rest waits for the debounce.
         const {result} = renderHook(() => useMerchantDraft(TRANSACTION_ID));
+        act(() => result.current.setValue('B'));
+        await flushOnyx();
         act(() => result.current.setValue('Bakery'));
 
         // When the user discards before the debounce passes

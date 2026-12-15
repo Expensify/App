@@ -13752,6 +13752,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             many: `Zaktualizowano ${count} wydatków`,
             other: `Zaktualizowano ${count} wydatku`,
         }),
+        nothingToEdit: 'W tym widoku nie ma nic do edycji.',
     },
     discardChangesConfirmation: {
         title: 'Odrzucić zmiany?',

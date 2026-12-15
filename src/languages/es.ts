@@ -13971,6 +13971,7 @@ ${reportName}`,
             one: `1 gasto actualizado`,
             other: `${count} gastos actualizados`,
         }),
+        nothingToEdit: 'No hay nada que editar en esta vista.',
     },
     discardChangesConfirmation: {
         title: '¿Descartar cambios?',

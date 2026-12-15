@@ -13114,6 +13114,7 @@ ${reportName}`,
             one: `已更新 ${count} 笔报销`,
             other: `已更新 ${count} 笔报销`,
         }),
+        nothingToEdit: '此视图中没有可编辑的内容。',
     },
     discardChangesConfirmation: {
         title: '放弃更改？',

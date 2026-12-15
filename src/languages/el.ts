@@ -13913,6 +13913,7 @@ ${reportName}`,
             one: `1 δαπάνη ενημερώθηκε`,
             other: `${count} δαπάνες ενημερώθηκαν`,
         }),
+        nothingToEdit: 'Δεν υπάρχει τίποτα για επεξεργασία σε αυτήν την προβολή.',
     },
     discardChangesConfirmation: {
         title: 'Απόρριψη αλλαγών;',

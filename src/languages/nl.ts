@@ -13626,6 +13626,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             one: `1 uitgave bijgewerkt`,
             other: `${count} uitgaven bijgewerkt`,
         }),
+        nothingToEdit: 'Er is niets te bewerken in deze weergave.',
     },
     discardChangesConfirmation: {
         title: 'Wijzigingen negeren?',

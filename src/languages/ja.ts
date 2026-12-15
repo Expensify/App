@@ -13450,6 +13450,7 @@ ${reportName}`,
             one: `${count}件の経費を更新しました`,
             other: `${count}件の経費を更新しました`,
         }),
+        nothingToEdit: 'このビューには編集できる項目がありません。',
     },
     discardChangesConfirmation: {
         title: '変更を破棄しますか？',

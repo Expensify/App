@@ -13659,6 +13659,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             one: `1 spesa aggiornata`,
             other: `${count} spese aggiornate`,
         }),
+        nothingToEdit: 'Non c’è nulla da modificare in questa vista.',
     },
     discardChangesConfirmation: {
         title: 'Scartare le modifiche?',

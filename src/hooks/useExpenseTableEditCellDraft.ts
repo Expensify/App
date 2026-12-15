@@ -19,15 +19,21 @@ function useExpenseTableEditCellDraft(transactionID: string, field: keyof Expens
     // A cell the list unmounts or recycles mid-debounce writes its draft, so the cell that mounts next reads it from Onyx.
     useEffect(() => flushExpenseTableEditDrafts, []);
 
-    const setValue = (value: string) => {
-        setLastInput({value, original});
-        setExpenseTableEditDraft(transactionID, field, isEqual(value, original) ? null : value);
-    };
-
     // When the original changes under the cell, e.g. from Pusher, a real edit lives on in Onyx and normalization-only text is dropped.
     const value = lastInput?.original === original ? lastInput.value : (savedDraft ?? original);
     // The value differs from the original, so the table's Save will write it
     const isChanged = !isEqual(value, original);
+
+    const setValue = (nextValue: string) => {
+        const isNextChanged = !isEqual(nextValue, original);
+        setLastInput({value: nextValue, original});
+        setExpenseTableEditDraft(transactionID, field, isNextChanged ? nextValue : null);
+        // The toolbar enables Save from the written drafts, so the first change and the revert skip the debounce.
+        if (isNextChanged !== isChanged) {
+            flushExpenseTableEditDrafts();
+        }
+    };
+
     return {value, setValue, isChanged};
 }
 

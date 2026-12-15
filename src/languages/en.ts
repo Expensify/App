@@ -14173,6 +14173,7 @@ const translations = {
             one: `1 expense updated`,
             other: `${count} expenses updated`,
         }),
+        nothingToEdit: "There's nothing to edit in this view.",
     },
     discardChangesConfirmation: {
         title: 'Discard changes?',

@@ -13629,6 +13629,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             one: `${count} despesa atualizada`,
             other: `${count} despesas atualizadas`,
         }),
+        nothingToEdit: 'Não há nada para editar nesta visualização.',
     },
     discardChangesConfirmation: {
         title: 'Descartar alterações?',
