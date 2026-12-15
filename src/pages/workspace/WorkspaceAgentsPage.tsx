@@ -11,6 +11,7 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useMobileSelectionMode from '@hooks/useMobileSelectionMode';
 import useNetwork from '@hooks/useNetwork';
+import {usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
 import usePolicy from '@hooks/usePolicy';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButtonsInSeparateLine';
@@ -23,7 +24,7 @@ import {openWorkspaceAgentsPage} from '@libs/actions/Policy/Member';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
-import {canMemberRead, canMemberWrite} from '@libs/PolicyUtils';
+import {canMemberRead, canMemberWrite, getMemberAccountIDsForWorkspace} from '@libs/PolicyUtils';
 
 import type {WorkspaceSplitNavigatorParamList} from '@navigation/types';
 
@@ -59,11 +60,13 @@ function WorkspaceAgentsPage({route}: WorkspaceAgentsPageProps) {
     const shouldShowBulkActionsButton = shouldUseNarrowLayout && canSelectMultiple;
     const canWriteAgents = canMemberWrite(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.AGENTS);
 
+    const employeePersonalDetails = usePersonalDetailsByLogins(Object.keys(policy?.employeeList ?? {}));
     const getWorkspaceAgents = () => {
         if (!canMemberRead(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.AGENTS)) {
             return;
         }
-        openWorkspaceAgentsPage(route.params.policyID);
+        const clientMemberEmails = Object.keys(getMemberAccountIDsForWorkspace(policy?.employeeList, employeePersonalDetails));
+        openWorkspaceAgentsPage(route.params.policyID, clientMemberEmails);
     };
     useFetchAfterAppLoaded(getWorkspaceAgents);
     useNetwork({onReconnect: getWorkspaceAgents});

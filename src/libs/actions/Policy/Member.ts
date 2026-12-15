@@ -1564,14 +1564,15 @@ function openWorkspaceMembersPage(policyID: string, clientMemberEmails: string[]
     API.read(READ_COMMANDS.OPEN_WORKSPACE_MEMBERS_PAGE, params);
 }
 
-function openWorkspaceAgentsPage(policyID: string) {
+function openWorkspaceAgentsPage(policyID: string, clientMemberEmails: string[]) {
     if (!policyID) {
-        Log.warn('openWorkspaceAgentsPage invalid params', {policyID});
+        Log.warn('openWorkspaceAgentsPage invalid params', {policyID, clientMemberEmails});
         return;
     }
 
     const params: OpenWorkspaceAgentsPageParams = {
         policyID,
+        clientMemberEmails: JSON.stringify(clientMemberEmails),
     };
 
     API.read(READ_COMMANDS.OPEN_WORKSPACE_AGENTS_PAGE, params);
