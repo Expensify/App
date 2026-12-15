@@ -13822,7 +13822,7 @@ ${reportName}`,
             primaryContactSuccessMessage: (domainName: string) =>
                 `<muted-text><centered-text>Ahora eres el contacto principal de <strong>${domainName}</strong>. Tu tarjeta pagará todos los espacios de trabajo de sus miembros.</centered-text></muted-text>`,
             consolidatedBillingSuccessMessage: (domainName: string) =>
-                `<muted-text><centered-text>La facturación de dominio consolidada de dominio está activada para <strong>${domainName}</strong>. Tu tarjeta pagará por todos los espacios de trabajo de sus miembros.</centered-text></muted-text>`,
+                `<muted-text><centered-text>La facturación consolidada del dominio está activada para <strong>${domainName}</strong>. Tu tarjeta pagará por todos los espacios de trabajo de sus miembros.</centered-text></muted-text>`,
             primaryContactNoCardMobileMessage:
                 'Para convertirte en el contacto principal con la facturación de dominio consolidada activada, primero añade una tarjeta de pago. No puedes añadir una tarjeta de pago en la app móvil.',
             consolidatedBillingNoCardMobileMessage:
