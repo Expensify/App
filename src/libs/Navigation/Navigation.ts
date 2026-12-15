@@ -179,7 +179,11 @@ function getDeepestFocusedScreen(route: NavigationRoute | NavigationState | Part
         const params = route.params;
         if (params.screen) {
             // A link that repeats `screen` parses it as an array, which names no screen, so no screen is focused.
-            return typeof params.screen === 'string' ? getDeepestFocusedScreen({name: params.screen, params: isRecord(params.params) ? params.params : undefined}) : undefined;
+            if (typeof params.screen !== 'string') {
+                return undefined;
+            }
+            const nestedParams = isRecord(params.params) ? params.params : undefined;
+            return getDeepestFocusedScreen({name: params.screen, params: nestedParams});
         }
     }
 
