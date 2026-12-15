@@ -8,6 +8,8 @@ import type {ViewStyle} from 'react-native';
 
 import {createContext, useContext} from 'react';
 
+import SUPPORTS_TWO_AXIS_LIST from './supportsTwoAxisList';
+
 /** Whether the list also scrolls sideways. */
 const ListScrollAxesContext = createContext(false);
 
@@ -28,6 +30,11 @@ type ListScroller = {
 /** `undefined` unless the list also scrolls sideways. */
 const ListScrollerContext = createContext<ListScroller | undefined>(undefined);
 
+/** Whether a Search list scrolls sideways itself. Only on web, when the view asks for it, and with a header to stick. */
+function canListScrollBothAxes(shouldListScrollBothAxes: boolean, isHeaderVisible: boolean): boolean {
+    return SUPPORTS_TWO_AXIS_LIST && shouldListScrollBothAxes && isHeaderVisible;
+}
+
 function useIsListScrollingBothAxes(): boolean {
     return useContext(ListScrollAxesContext);
 }
@@ -36,4 +43,4 @@ function useListScroller(): ListScroller | undefined {
     return useContext(ListScrollerContext);
 }
 
-export {ListScrollAxesContext, ListScrollerContext, useIsListScrollingBothAxes, useListScroller};
+export {ListScrollAxesContext, ListScrollerContext, canListScrollBothAxes, useIsListScrollingBothAxes, useListScroller};

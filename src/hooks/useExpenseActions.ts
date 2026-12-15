@@ -535,6 +535,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                     conciergeChat,
                     rules,
                     accountIDToName,
+                    optimisticTransactionDraft: transactionDrafts?.[CONST.IOU.OPTIMISTIC_TRANSACTION_ID],
                 });
             },
         },
