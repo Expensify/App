@@ -820,9 +820,6 @@ jobs:
         victoryChartRendererBuild,
       ]
     steps:
-      - name: Checkout
-        uses: useblacksmith/checkout@v1.7.0
-
       - name: Post Slack message on failure
         uses: $/.github/actions/composite/announceFailedWorkflowInSlack
         with:

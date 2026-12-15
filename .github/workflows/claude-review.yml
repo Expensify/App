@@ -23,9 +23,6 @@ jobs:
     outputs:
       IS_AUTHORIZED: ${{ steps.gate.outputs.IS_AUTHORIZED }}
     steps:
-      - name: Checkout
-        uses: useblacksmith/checkout@v1.7.0
-
       - name: Check contributor authorization
         id: gate
         uses: $/.github/actions/javascript/isAuthorizedContributor

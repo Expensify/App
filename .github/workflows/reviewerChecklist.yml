@@ -22,7 +22,7 @@ jobs:
               - '!docs/**/*.md'
               - '!docs/**/*.csv'
 
-      # Runs before checkout. A pass on an older SHA still counts. A lookup failure falls through.
+      # A pass on an older SHA still counts. A lookup failure falls through.
       - name: Check if this check already passed
         id: previous
         if: steps.filter.outputs.should_run == 'true'
@@ -52,16 +52,12 @@ jobs:
                 previous = runs.find((run) => shas.has(run.head_sha));
               }
               if (previous?.conclusion === 'success') {
-                core.info(`Previous run ${previous.html_url} passed. Skipping checkout.`);
+                core.info(`Previous run ${previous.html_url} passed. Skipping the reviewer checklist.`);
                 core.setOutput('PASSED', 'true');
               }
             } catch (error) {
               core.warning(`Could not check the previous run, so the check will run. ${error}`);
             }
-
-      - name: Checkout
-        if: steps.filter.outputs.should_run == 'true' && steps.previous.outputs.PASSED != 'true'
-        uses: useblacksmith/checkout@v1.7.0
 
       - name: reviewerChecklist.js
         if: steps.filter.outputs.should_run == 'true' && steps.previous.outputs.PASSED != 'true'

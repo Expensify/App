@@ -155,11 +155,6 @@ jobs:
     name: Post a GitHub comment with app download links for testing
     needs: [buildWeb, deployWebAdHoc, buildAndroid, buildIOS]
     steps:
-      - name: Checkout
-        uses: useblacksmith/checkout@v1.7.0
-        with:
-          ref: ${{ inputs.APP_REF }}
-
       - name: Publish links to apps for download on Expensify/App PR
         if: ${{ inputs.APP_PR_NUMBER != '' }}
         uses: $/.github/actions/javascript/postOrReplaceComment

@@ -17,9 +17,6 @@ jobs:
     if: ${{ !github.event.pull_request.draft && github.event.pull_request.user.type != 'Bot' }}
     runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     steps:
-      - name: Checkout
-        uses: useblacksmith/checkout@v1.7.0
-
       - name: Check contributor authorization
         id: gate
         uses: $/.github/actions/javascript/isAuthorizedContributor

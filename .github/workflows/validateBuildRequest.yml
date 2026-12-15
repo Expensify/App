@@ -26,9 +26,6 @@ jobs:
     name: Validate build request
     runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     steps:
-      - name: Checkout
-        uses: useblacksmith/checkout@v1.7.0
-
       - name: Validate that user is an Expensify employee
         if: ${{ github.event_name == 'workflow_dispatch' }}
         uses: $/.github/actions/composite/validateActor

@@ -9,8 +9,6 @@ jobs:
     if: github.actor != 'os-botify[bot]'
     runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     steps:
-      - uses: useblacksmith/checkout@v1.7.0
-
       - name: Verify signed commits
         uses: $/.github/actions/javascript/verifySignedCommits
         with:

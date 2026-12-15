@@ -15,8 +15,6 @@ jobs:
     runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     if: '!contains(fromJSON(''["OSBotify", "imgbot[bot]", "melvin-bot[bot]", "codecov[bot]"]''), github.actor) && !contains(github.event.issue.assignees.*.login, github.event.comment.user.login)'
     steps:
-      - uses: useblacksmith/checkout@v1.7.0
-
       # Classifies new comments that don't follow the proposal template, detects duplicate proposals,
       # and grades edits to existing proposals. Action type logic can be found in the script files.
       - name: Run ProposalPolice™ Comment Check Script

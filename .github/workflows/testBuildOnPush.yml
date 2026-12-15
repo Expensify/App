@@ -19,9 +19,6 @@ jobs:
       BUILD_WEB: ${{ steps.detectOSBotifyPush.outputs.BUILD_WEB || 'true' }}
       BUILD_MOBILE: ${{ steps.detectOSBotifyPush.outputs.BUILD_MOBILE || 'true' }}
     steps:
-      - name: Checkout
-        uses: useblacksmith/checkout@v1.7.0
-
       - name: Validate that user is an Expensify employee
         uses: $/.github/actions/composite/validateActor
         with:

@@ -18,9 +18,6 @@ jobs:
       && github.actor != 'imgbot[bot]'
       && github.event.pull_request.user.login != 'MelvinBot'
     steps:
-      - name: Checkout
-        uses: useblacksmith/checkout@v1.7.0
-
       - name: Check contributor authorization
         id: gate
         uses: $/.github/actions/javascript/isAuthorizedContributor

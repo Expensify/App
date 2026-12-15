@@ -15,9 +15,6 @@ jobs:
     runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     if: ${{ github.event.workflow_run.conclusion == 'failure' }}
     steps:
-      - name: Checkout
-        uses: useblacksmith/checkout@v1.7.0
-
       - name: Process Failed Jobs
         uses: $/.github/actions/javascript/failureNotifier
         with:
