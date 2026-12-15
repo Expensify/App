@@ -43,7 +43,7 @@ function SavedSearchesEmptyPage() {
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const [lastExpensesSearchQuery] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: lastExpensesSearchQuerySelector});
     const tabRootScreenWrapperProps = useTabRootScreenWrapperProps(NAVIGATION_TABS.SEARCH);
-    const scrollProps = useTabRootScrollProps([styles.flexGrow1, styles.flexShrink0]);
+    const scrollProps = useTabRootScrollProps([styles.flexGrow1, styles.flexShrink0], {fillsVisibleArea: true});
     const title = translate('search.savedSearchesMenuItemTitle');
     useDocumentTitle(title);
 
