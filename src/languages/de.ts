@@ -819,6 +819,10 @@ const translations: TranslationDeepObject<typeof en> = {
             giveItAnotherTry: 'Versuchen Sie es noch einmal',
             thankYouForConfirming: 'Vielen Dank für Ihre Bestätigung, dass Sie die Transaktion veranlasst haben. Bitte versuchen Sie es beim Händler erneut.',
             ifYouCloseWeWillFreezeCard: 'Wenn Sie diesen Bildschirm schließen, müssen wir Ihre Karte sperren. Sie müssen sie entsperren, um sie wieder nutzen zu können.',
+            frozenCard: 'Gesperrte Karte',
+            yourCardHasBeenFrozen: 'Ihre Karte wurde gesperrt',
+            weFrozeYourCard:
+                'Wir haben Ihre Karte gesperrt, um weitere Belastungen zu verhindern. Bitte wenden Sie sich an <concierge-link>Concierge</concierge-link>, wenn Sie befürchten, dass Ihre Kartendaten in falsche Hände geraten sind.',
         },
         unsupportedDevice: {
             unsupportedDevice: 'Nicht unterstütztes Gerät',
@@ -1017,6 +1021,10 @@ const translations: TranslationDeepObject<typeof en> = {
             isReportDeleted
                 ? `hat diesen Bericht für alle zurückgehaltenen Ausgaben aus dem gelöschten Bericht #${reportID} erstellt`
                 : `hat diesen Bericht für alle zurückgehaltenen Ausgaben aus <a href="${reportUrl}">${reportName}</a> erstellt`,
+        createdReportForPartialApproval: (reportUrl: string, reportName: string, reportID: string, isReportDeleted: boolean) =>
+            isReportDeleted
+                ? `hat diesen Bericht für die noch zu prüfenden Ausgaben aus dem gelöschten Bericht #${reportID} erstellt`
+                : `hat diesen Bericht für die noch zu prüfenden Ausgaben aus <a href="${reportUrl}">${reportName}</a> erstellt`,
     },
     mentionSuggestions: {
         hereAlternateText: 'Alle in dieser Unterhaltung benachrichtigen',
@@ -1671,6 +1679,7 @@ const translations: TranslationDeepObject<typeof en> = {
             generic: 'Wir konnten diese Quittung nicht übersetzen. Bitte versuchen Sie es erneut.',
         },
         translationCurrency: ({currency}: {currency: string}) => `Währung: ${currency}`,
+        translationTotalWithExpenseAmount: ({total, expenseAmount}: {total: string; expenseAmount: string}) => `${total} (${expenseAmount})`,
     },
     quickAction: {
         scanReceipt: 'Beleg scannen',
@@ -2807,6 +2816,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 staging: {label: 'Staging', description: 'Spiegel der Produktion. Wird für die endgültige Validierung verwendet'},
                 qa: {label: 'QA', description: 'Experimentelle Umgebung für Tests'},
             },
+            confirmServerChangeDescription: 'Wenn Sie zu diesem Server wechseln, werden Sie abgemeldet und alle Offline-Änderungen gehen verloren.',
             serverPinnedDescription: 'Dieser Build kommuniziert immer mit einem Server, daher kann er hier nicht geändert werden.',
             forceOffline: 'Offline erzwingen',
             simulatePoorConnection: 'Schlechte Internetverbindung simulieren',
@@ -4076,7 +4086,7 @@ ${amount} für ${merchant} – ${date}`,
         editAvatar: 'Profilbild wechseln',
         defaultAgentName: (displayName: string) => `Agent*in von ${displayName}`,
         defaultPrompt:
-            'Kategorisiere alle Ausgaben aus Cafés als Verpflegung.\n\nLege für jede Fahrdienstreise die Beschreibung auf „Kundenreise“ fest.\n\nKennzeichne alles, was ich im Elektronikgeschäft kaufe, als Ausstattung.\n\nMarkiere jede Ausgabe ohne Beleg, damit ich einen hinzufügen kann, bevor ich sie einreiche.',
+            'Setzen Sie bei jedem Hotelaufenthalt die Beschreibung auf die Stadt, die ich besucht habe.\n\nSetzen Sie bei jeder Rideshare-Fahrt die Beschreibung auf „Kundenreise“.\n\nKommentieren Sie jede Mahlzeit über 100 $, mit der Frage, wer teilgenommen hat.\n\nMarkieren Sie jede Ausgabe, bei der ein Beleg fehlt, damit ich einen hinzufügen kann, bevor ich sie einreiche.',
         copilotNote: 'Dieser Agent wird als Copilot mit vollem Zugriff auf dein Konto hinzugefügt, sodass er in deinem Namen handeln kann.',
     },
     editAgentPage: {
@@ -8459,6 +8469,7 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                 willBeReadyToUse: 'Diese Karte ist sofort einsatzbereit.',
                 willBeReadyToShip: 'Diese Karte ist sofort versandbereit.',
                 cardholder: 'Karteninhaber',
+                cardholderName: 'Name des Karteninhabers',
                 cardholderContact: 'Kontaktdaten des Karteninhabers',
                 cardType: 'Kartentyp',
                 limit: 'Limit',
@@ -10949,6 +10960,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             enableNewCategoriesDescription: 'Neue Dynamics 365 Business Central-Konten werden als Kategorien verfügbar sein.',
         },
         count: {
+            workspace: 'Workspace',
             importDescription: 'Wählen Sie aus, welche Codierungskonfigurationen Sie aus COUNT importieren möchten.',
             accountTypesDescription: 'Ihre aktiven COUNT-Spesenkonten werden als Kategorien importiert.',
             enableNewAccountsTitle: 'Neu importierte Konten aktivieren',
@@ -11856,6 +11868,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 subtitle: 'Null Ausgaben. Maximale Entspannung. Gut gemacht!',
             },
             staleResults: {title: 'Aktualisierung erforderlich', subtitle: 'Diese Seite ist veraltet, aktualisieren Sie sie, um die neuesten Inhalte zu sehen', buttonText: 'Aktualisieren'},
+            emptyMissingReceiptResults: {title: 'Keine fehlenden Belege', subtitle: 'Jeder Entwurf und jede ausstehende Kartenausgabe hat eine Quittung.'},
         },
         columns: 'Spalten',
         editColumns: 'Spalten bearbeiten',
@@ -12208,6 +12221,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             trips: 'Reisen',
             invoices: 'Rechnungen',
             monthEndClose: 'Monatsabschluss',
+            exceptions: 'Ausnahmen',
+            missingReceipt: 'Quittung fehlt',
         },
         mergeReports: {
             title: 'Berichte zusammenführen',
@@ -13955,6 +13970,9 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
             },
             reportSuspiciousActivityPrompt: (email: string) =>
                 `Bist du sicher? Dadurch wird das Konto von <strong>${email}</strong> gesperrt. <br /><br /> Unser Team wird das Konto anschließend überprüfen und unbefugten Zugriff entfernen. Um den Zugriff wiederherzustellen, muss die Person mit Concierge zusammenarbeiten.`,
+            signOutAllDevicesConfirmation: 'Dieses Mitglied wird auf allen Geräten abgemeldet. Es muss sich erneut anmelden, um Expensify zu nutzen.',
+            signOutAllDevicesError: 'Wir konnten dieses Mitglied nicht abmelden. Bitte versuchen Sie es erneut.',
+            signOutAllDevicesSuccess: 'Dieses Mitglied wurde auf allen Geräten abgemeldet.',
             reportSuspiciousActivityConfirmationPrompt: 'Wir überprüfen das Konto, um sicherzustellen, dass es sicher entsperrt werden kann, und melden uns bei Fragen über Concierge.',
             cannotSetVacationDelegateForMember: (email: string) => `Du kannst keine Urlaubsvertretung für ${email} festlegen, weil sie derzeit die Vertretung für folgende Mitglieder sind:`,
             emptyMembers: {title: 'Keine Mitglieder in dieser Gruppe', subtitle: 'Fügen Sie ein Mitglied hinzu oder versuchen Sie, den Filter oben zu ändern.'},
