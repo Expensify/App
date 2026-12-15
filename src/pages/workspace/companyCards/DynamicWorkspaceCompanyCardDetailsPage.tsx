@@ -58,7 +58,7 @@ import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 
 import variables from '@styles/variables';
 
-import {clearCompanyCardErrorField, unassignWorkspaceCompanyCard, updateWorkspaceCompanyCard} from '@userActions/CompanyCards';
+import {clearCompanyCardErrorField, openPolicyCompanyCardDetailsPage, unassignWorkspaceCompanyCard, updateWorkspaceCompanyCard} from '@userActions/CompanyCards';
 import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
@@ -70,7 +70,7 @@ import type {CompanyCardFeedWithDomainID} from '@src/types/onyx';
 import {companyCardCustomNamesSelector} from '@selectors/Card';
 import {authTokenTypeSelector} from '@selectors/Session';
 import {format, parseISO} from 'date-fns';
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
 import {getExportMenuItem} from './utils';
@@ -110,7 +110,6 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
         'CountSquare',
         'GustoSquare',
     ]);
-    const {isOffline} = useNetwork();
     const {showConfirmModal} = useConfirmModal();
 
     const policy = usePolicy(policyID);
@@ -145,6 +144,13 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
     const domainOrWorkspaceAccountID = getDomainOrWorkspaceAccountID(workspaceAccountID, companyFeeds[feedName]);
     const [sharedCardCustomNames] = useOnyx(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainOrWorkspaceAccountID}`, {selector: companyCardCustomNamesSelector});
     const plaidUrl = getPlaidInstitutionIconUrl(feedName);
+
+    const fetchCardDetails = () => {
+        openPolicyCompanyCardDetailsPage(domainOrWorkspaceAccountID, policyID, bank, Number(cardID));
+    };
+
+    const {isOffline} = useNetwork({onReconnect: fetchCardDetails});
+    useEffect(() => fetchCardDetails(), [fetchCardDetails]);
 
     // Show "Break connection" only when Mock Bank requests target non-production APIs.
     const isMockBank = bank?.includes(CONST.COMPANY_CARDS.BANK_CONNECTIONS.MOCK_BANK);
