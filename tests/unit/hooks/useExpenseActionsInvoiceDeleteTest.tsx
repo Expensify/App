@@ -8,12 +8,13 @@ import useExpenseActions from '@hooks/useExpenseActions';
 
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import type * as ReportActions from '@libs/actions/Report';
+import initSplitExpense from '@libs/actions/SplitExpenses';
 import Navigation from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {Report, ReportAction} from '@src/types/onyx';
+import type {Report, ReportAction, Transaction} from '@src/types/onyx';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -57,6 +58,8 @@ jest.mock('@libs/actions/Report', () => ({
     __esModule: true,
     deleteAppReport: (...args: Parameters<typeof ReportActions.deleteAppReport>) => mockDeleteAppReport(...args),
 }));
+
+jest.mock('@libs/actions/SplitExpenses', () => ({__esModule: true, default: jest.fn()}));
 
 // The transaction-thread data normally comes from a context provider fed by Onyx; supply it directly.
 jest.mock('@components/MoneyReportTransactionThreadContext', () => ({__esModule: true, useMoneyReportTransactionThread: jest.fn()}));
@@ -216,6 +219,41 @@ describe('useExpenseActions - invoice delete on the /e/:reportID (expense report
         await waitFor(() => {
             expect(result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.DELETE]?.text).toBe('Delete');
         });
+    });
+
+    it("opens the split's own page from Edit splits when Delete deletes a per diem split directly", async () => {
+        // Given a report with a per diem split that still has another split, but Delete doesn't open Edit splits because that other split is locked
+        const buildSplit = (splitTransactionID: string, reportID: string): Transaction => ({
+            ...createRandomTransaction(Number(splitTransactionID)),
+            transactionID: splitTransactionID,
+            reportID,
+            iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM,
+            comment: {originalTransactionID: '35', source: CONST.IOU.TYPE.SPLIT},
+        });
+        jest.mocked(useMoneyReportTransactionThread).mockReturnValue({
+            isSingleExpenseTableView: false,
+            iouTransactionID: transactionID,
+            requestParentReportAction: null,
+            transactionThreadReportID: undefined,
+            transactionThreadReport: undefined,
+            reportActions: [],
+        });
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, {...createRandomReport(Number(expenseReportID), undefined), type: CONST.REPORT.TYPE.EXPENSE});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, buildSplit(transactionID, expenseReportID));
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}36`, buildSplit('36', '41'));
+        });
+        await waitForBatchedUpdatesWithAct();
+        const {result} = renderHook(() => useExpenseActions({reportID: expenseReportID, isReportInSearch: false, backTo: undefined}), {wrapper});
+
+        // When Edit splits is selected from the report More menu
+        act(() => {
+            result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.SPLIT]?.onSelected?.();
+        });
+
+        // Then it opens the split's own page, the same page Delete opens while another split can be edited
+        expect(result.current.isDeleteRedirectedToEditSplits).toBe(false);
+        expect(jest.mocked(initSplitExpense).mock.calls.at(0)?.at(-1)).toEqual({navigateToEditSplitExpense: true});
     });
 
     it.each([

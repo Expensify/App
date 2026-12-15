@@ -5086,7 +5086,11 @@ describe('getSecondaryAction', () => {
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DELETE)).toBe(true);
     });
 
-    it('replaces SPLIT with DELETE for per diem split expenses in the more menu', async () => {
+    it.each([
+        {behavior: 'replaces SPLIT with DELETE', isDeleteRedirectedToEditSplits: undefined, shouldShowSplit: false},
+        {behavior: 'keeps SPLIT next to DELETE when Delete does not open Edit splits', isDeleteRedirectedToEditSplits: false, shouldShowSplit: true},
+    ])('$behavior for per diem split expenses in the more menu', async ({isDeleteRedirectedToEditSplits, shouldShowSplit}) => {
+        // Given a per diem split on an open report, where Delete opens Edit splits unless the caller says it can't because every other split is locked
         const report = createMock<Report>({
             reportID: REPORT_ID,
             policyID: POLICY_ID,
@@ -5132,6 +5136,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
+        // When the more menu is built
         const result = getSecondaryReportActions({
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
@@ -5147,9 +5152,11 @@ describe('getSecondaryAction', () => {
             rules: undefined,
             policyApprovalRules: undefined,
             cardList: undefined,
+            isDeleteRedirectedToEditSplits,
         });
 
-        expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SPLIT)).toBe(false);
+        // Then the splits can still be edited from the menu, through Delete when it opens Edit splits and through Split when it doesn't
+        expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SPLIT)).toBe(shouldShowSplit);
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DELETE)).toBe(true);
     });
 
@@ -6884,7 +6891,11 @@ describe('getSecondaryTransactionThreadActions', () => {
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DELETE)).toBe(true);
     });
 
-    it('replaces SPLIT with DELETE for per diem split expenses in transaction threads', async () => {
+    it.each([
+        {behavior: 'replaces SPLIT with DELETE', isDeleteRedirectedToEditSplits: undefined, shouldShowSplit: false},
+        {behavior: 'keeps SPLIT next to DELETE when Delete does not open Edit splits', isDeleteRedirectedToEditSplits: false, shouldShowSplit: true},
+    ])('$behavior for per diem split expenses in transaction threads', async ({isDeleteRedirectedToEditSplits, shouldShowSplit}) => {
+        // Given a per diem split on an open report, where Delete opens Edit splits unless the caller says it can't because every other split is locked
         const report = createMock<Report>({
             reportID: REPORT_ID,
             policyID: POLICY_ID,
@@ -6930,6 +6941,7 @@ describe('getSecondaryTransactionThreadActions', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
+        // When the transaction thread menu is built
         const result = getSecondaryTransactionThreadActions({
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
@@ -6943,9 +6955,11 @@ describe('getSecondaryTransactionThreadActions', () => {
             isChatReportArchived: false,
             rules: undefined,
             cardList: undefined,
+            isDeleteRedirectedToEditSplits,
         });
 
-        expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SPLIT)).toBe(false);
+        // Then the splits can still be edited from the menu, through Delete when it opens Edit splits and through Split when it doesn't
+        expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SPLIT)).toBe(shouldShowSplit);
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DELETE)).toBe(true);
     });
 

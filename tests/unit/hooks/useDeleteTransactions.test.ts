@@ -1,5 +1,6 @@
 import {act, renderHook} from '@testing-library/react-native';
 
+import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import useDeleteTransactions from '@hooks/useDeleteTransactions';
@@ -11,13 +12,17 @@ import {buildOptimisticIOUReportAction} from '@libs/ReportUtils';
 import CONST from '@src/CONST';
 import DateUtils from '@src/libs/DateUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ReportActions} from '@src/types/onyx';
+import type {Policy, Report, ReportActions} from '@src/types/onyx';
 import type ReportAction from '@src/types/onyx/ReportAction';
 import type Transaction from '@src/types/onyx/Transaction';
 
+import type {ReactNode} from 'react';
+
+import {createElement} from 'react';
 import Onyx from 'react-native-onyx';
 
 import {createExpenseReport, createSelfDM} from '../../utils/collections/reports';
+import createMock from '../../utils/createMock';
 import getOnyxValue from '../../utils/getOnyxValue';
 import {expectAPICommandToHaveBeenCalled, expectAPICommandToHaveBeenCalledWith, getCurrencyDecimalsLocal, getGlobalFetchMock} from '../../utils/TestHelper';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
@@ -343,5 +348,105 @@ describe('useDeleteTransactions', () => {
             .mock.calls.at(0)?.[0]
             .transactionData.splitExpenses.map((splitExpense) => splitExpense.transactionID);
         expect(remainingSplitIDs).toEqual(['split-kept-1', 'split-kept-2']);
+    });
+});
+
+describe('useDeleteTransactions with per diem splits', () => {
+    const POLICY_ID = 'per-diem-policy';
+
+    // Splits can only be edited by a workspace member, and the hook gets the current user's login from CurrentUserPersonalDetailsProvider
+    const policy = createMock<Policy>({
+        id: POLICY_ID,
+        type: CONST.POLICY.TYPE.TEAM,
+        role: CONST.POLICY.ROLE.USER,
+        employeeList: {[RORY_EMAIL]: {email: RORY_EMAIL, role: CONST.POLICY.ROLE.USER}},
+    });
+    const wrapper = ({children}: {children: ReactNode}) => createElement(OnyxListItemProvider, null, createElement(CurrentUserPersonalDetailsProvider, null, children));
+
+    const buildReport = (index: number): Report => ({
+        ...createExpenseReport(index),
+        policyID: POLICY_ID,
+        ownerAccountID: RORY_ACCOUNT_ID,
+        stateNum: CONST.REPORT.STATE_NUM.OPEN,
+        statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+    });
+    const buildSplit = (transactionID: string, reportID: string): Transaction => ({
+        transactionID,
+        reportID,
+        amount: -5000,
+        currency: 'USD',
+        merchant: 'Per diem',
+        created: DateUtils.getDBTime(),
+        iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM,
+        comment: {originalTransactionID: 'original', source: CONST.IOU.TYPE.SPLIT},
+    });
+    const originalTransaction: Transaction = {...buildSplit('original', CONST.REPORT.SPLIT_REPORT_ID), amount: -10000, comment: {}};
+
+    const renderWithSplits = async (reports: Report[], transactions: Transaction[]) => {
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
+        for (const report of reports) {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+        }
+        for (const transaction of transactions) {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+        }
+        const {result} = renderHook(() => useDeleteTransactions({report: reports.at(0), reportActions: []}), {wrapper});
+        await waitForBatchedUpdates();
+        return result;
+    };
+
+    beforeEach(() => {
+        jest.mocked(updateSplitTransactions).mockClear();
+    });
+
+    it('deletes a per diem split directly when its only other split is on an approved report', async () => {
+        // Given a per diem expense split in two, where the other split can't take any amount because its report is approved
+        const openReport = buildReport(1);
+        const approvedReport = {...buildReport(2), stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED};
+        const result = await renderWithSplits(
+            [openReport, approvedReport],
+            [originalTransaction, buildSplit('split', openReport.reportID), buildSplit('approved-split', approvedReport.reportID)],
+        );
+
+        // When the split on the open report is deleted
+        act(() => {
+            result.current.deleteTransactions(['split'], {}, {});
+        });
+        await waitForBatchedUpdates();
+
+        // Then it's deleted directly, because Edit splits can't remove a split when no other split can take its amount
+        expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.DELETE_MONEY_REQUEST, 0, {transactionID: 'split'});
+    });
+
+    it('deletes only the per diem split when the other split is locked but still on a draft report', async () => {
+        // Given a per diem expense split in two, where the other split is on a draft report but can't be edited because it has an error
+        const openReport = buildReport(1);
+        const otherOpenReport = buildReport(2);
+        const result = await renderWithSplits(
+            [openReport, otherOpenReport],
+            [originalTransaction, buildSplit('split', openReport.reportID), {...buildSplit('locked-split', otherOpenReport.reportID), errors: {error: 'Unable to edit the expense'}}],
+        );
+
+        // When the split without the error is deleted
+        act(() => {
+            result.current.deleteTransactions(['split'], {}, {});
+        });
+        await waitForBatchedUpdates();
+
+        // Then only that split is deleted, because a draft report alone doesn't mean the locked split can take the deleted amount
+        expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.DELETE_MONEY_REQUEST, 0, {transactionID: 'split'});
+        expect(updateSplitTransactions).not.toHaveBeenCalled();
+    });
+
+    it('still opens Edit splits for a per diem split when another split can be edited, even before the original expense is loaded', async () => {
+        // Given a per diem expense split in two on open reports, without the original expense because it isn't loaded until the split's report is opened
+        const openReport = buildReport(1);
+        const otherOpenReport = buildReport(2);
+
+        // When the hook decides what Delete does for one of the splits
+        const result = await renderWithSplits([openReport, otherOpenReport], [buildSplit('split', openReport.reportID), buildSplit('other-split', otherOpenReport.reportID)]);
+
+        // Then Delete opens Edit splits, because the other split can take the amount there
+        expect(result.current.shouldOpenSplitExpenseEditFlowOnDelete(['split'])).toBe(true);
     });
 });

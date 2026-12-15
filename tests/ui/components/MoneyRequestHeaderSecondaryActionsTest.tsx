@@ -7,6 +7,7 @@ import useOnyx from '@hooks/useOnyx';
 
 import {navigateAwayFromDeletedLastExpenseReport} from '@libs/actions/IOU/DeleteMoneyRequest';
 import {deleteTrackExpense} from '@libs/actions/IOU/TrackExpense';
+import initSplitExpense from '@libs/actions/SplitExpenses';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {getOriginalMessage} from '@libs/ReportActionsUtils';
 import {getSecondaryTransactionThreadActions} from '@libs/ReportSecondaryActionUtils';
@@ -91,6 +92,11 @@ jest.mock('@hooks/useReportTransactionsCollection', () => ({
 jest.mock('@libs/actions/IOU/TrackExpense', () => ({
     __esModule: true,
     deleteTrackExpense: jest.fn(),
+}));
+
+jest.mock('@libs/actions/SplitExpenses', () => ({
+    __esModule: true,
+    default: jest.fn(),
 }));
 
 jest.mock('@libs/ReportSecondaryActionUtils', () => ({
@@ -189,6 +195,44 @@ describe('MoneyRequestHeaderSecondaryActions', () => {
         });
         expect(mockDeleteTransactions).toHaveBeenCalledTimes(1);
         transitionSpy.mockRestore();
+    });
+
+    it("opens the split's own page from Edit splits when Delete deletes a per diem split directly", () => {
+        // Given a per diem split that still has another split, but Delete doesn't open Edit splits because that other split is locked
+        const buildSplit = (transactionID: string): Transaction => ({
+            ...transaction,
+            transactionID,
+            iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM,
+            comment: {originalTransactionID: '6006', source: CONST.IOU.TYPE.SPLIT},
+        });
+        const splits = {
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}${TEST_TRANSACTION_ID}`]: buildSplit(TEST_TRANSACTION_ID),
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}7007`]: buildSplit('7007'),
+        };
+        const defaultUseOnyx = mockedUseOnyx.getMockImplementation();
+        mockedUseOnyx.mockImplementation((key, options, ...args) => {
+            if (key === ONYXKEYS.COLLECTION.TRANSACTION) {
+                return [options?.selector?.(splits) ?? undefined, {status: 'loaded'}];
+            }
+            if (key === `${ONYXKEYS.COLLECTION.TRANSACTION}${TEST_TRANSACTION_ID}`) {
+                return [splits[key], {status: 'loaded'}];
+            }
+            return defaultUseOnyx?.(key, options, ...args) ?? [undefined, {status: 'loaded'}];
+        });
+        mockedGetSecondaryTransactionThreadActions.mockReturnValue([CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.SPLIT, CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.DELETE]);
+        render(
+            <MoneyRequestHeaderSecondaryActions
+                reportID={TEST_REPORT_ID}
+                onBackButtonPress={() => {}}
+            />,
+        );
+
+        // When Edit splits is selected from the expense More menu
+        mockCapturedDropdownOptions.find((option) => option.value === CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.SPLIT)?.onSelected();
+
+        // Then it opens the split's own page, the same page Delete opens while another split can be edited
+        expect(mockedGetSecondaryTransactionThreadActions).toHaveBeenLastCalledWith(expect.objectContaining({isDeleteRedirectedToEditSplits: false}));
+        expect(jest.mocked(initSplitExpense).mock.calls.at(0)?.at(-1)).toEqual({navigateToEditSplitExpense: true});
     });
 
     it('passes the iouReport transactions from useReportTransactionsCollection to deleteTrackExpense on delete', () => {
