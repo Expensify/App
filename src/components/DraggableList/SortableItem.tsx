@@ -28,7 +28,9 @@ function SortableItem({id, children, disabled = false, isFocused = false}: Sorta
     // covers an earlier one. Lift the dragged row above the rest, otherwise dragging downward tucks it under
     // the row it overlaps.
     const style: React.CSSProperties = {
-        touchAction: 'none',
+        // Rows fill the list, so they must let the browser pan or a touch list can't scroll. Touch drags start with a
+        // long-press instead, and the touch sensor blocks the scroll once a drag starts.
+        touchAction: 'manipulation',
         transform: CSS.Transform.toString(transform),
         transition,
         outline: 'none',

@@ -543,14 +543,14 @@ describe('useConnectedAccountingIntegration', () => {
             mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.COUNT;
         });
 
-        it('should show none of the Import, Export and Advanced rows', () => {
-            // Given a workspace connected to COUNT, whose Import, Export and Advanced pages all come in later releases
+        it('should show the Import row but not the Export and Advanced rows', () => {
+            // Given a workspace connected to COUNT, whose Export and Advanced pages come in later releases
 
             // When the connected integration's settings rows are built
             const titles = getSettingsMenuItemTitles(policy);
 
-            // Then no row shows, so admins never open a page that doesn't exist yet
-            expect(titles).toEqual([]);
+            // Then only Import shows, so admins never open a page that doesn't exist yet
+            expect(titles).toEqual(['workspace.accounting.import']);
         });
 
         it('should say Reconnect when the COUNT sign-in has expired', () => {
@@ -571,15 +571,15 @@ describe('useConnectedAccountingIntegration', () => {
             mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.ODOO;
         });
 
-        it('should show the Import row but not the Export and Advanced rows', () => {
-            // Given a workspace connected to Odoo, whose Export and Advanced pages come in later releases
+        it('should show the Import and Export rows but not the Advanced row', () => {
+            // Given a workspace connected to Odoo, whose Advanced page comes in a later release
 
             // When the connected integration's settings rows are built
             const titles = getSettingsMenuItemTitles(policy);
 
-            // Then only Import shows, so admins never open a page that doesn't exist yet
+            // Then Import and Export show, and Advanced stays hidden so admins never open a page that doesn't exist yet
             expect(titles).toContain('workspace.accounting.import');
-            expect(titles).not.toContain('workspace.accounting.export');
+            expect(titles).toContain('workspace.accounting.export');
             expect(titles).not.toContain('workspace.accounting.advanced');
         });
 
