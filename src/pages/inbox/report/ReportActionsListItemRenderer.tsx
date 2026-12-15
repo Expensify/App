@@ -1,3 +1,5 @@
+import ConciergeDraftStreamingContext from '@components/HTMLEngineProvider/HTMLRenderers/ConciergeDraftStreamingContext';
+
 import {getOriginalMessage, isSentMoneyReportAction, isTransactionThread} from '@libs/ReportActionsUtils';
 import {isChatThread} from '@libs/ReportUtils';
 
@@ -148,27 +150,29 @@ function ReportActionsListItemRenderer({
     }
 
     return (
-        <ReportActionItem
-            shouldHideThreadDividerLine={shouldHideThreadDividerLine}
-            hasActionsAfterCreated={shouldDisplayReplyDivider}
-            parentReportAction={parentReportActionForRow}
-            report={report}
-            transactionThreadReport={transactionThreadReport}
-            chatReport={chatReport}
-            parentReportActionForTransactionThread={parentReportActionForTransactionThread}
-            action={action}
-            linkedReportActionID={linkedReportActionID}
-            displayAsGroup={displayAsGroup}
-            shouldDisplayNewMarker={shouldDisplayNewMarker}
-            isFirstVisibleReportAction={isFirstVisibleReportAction}
-            shouldUseThreadDividerLine={shouldUseThreadDividerLine}
-            shouldHighlight={shouldHighlight}
-            isHarvestCreatedExpenseReport={isHarvestCreatedExpenseReport}
-            shouldDisplayContextMenu={!shouldDisableContextMenuForConciergeDraft}
-            isLatestConciergeFeedbackAction={isLatestConciergeFeedbackAction}
-            reportsParentHierarchy={reportsParentHierarchy}
-            onExpandedSystemMessageReady={onExpandedSystemMessageReady}
-        />
+        <ConciergeDraftStreamingContext.Provider value={shouldDisableContextMenuForConciergeDraft}>
+            <ReportActionItem
+                shouldHideThreadDividerLine={shouldHideThreadDividerLine}
+                hasActionsAfterCreated={shouldDisplayReplyDivider}
+                parentReportAction={parentReportActionForRow}
+                report={report}
+                transactionThreadReport={transactionThreadReport}
+                chatReport={chatReport}
+                parentReportActionForTransactionThread={parentReportActionForTransactionThread}
+                action={action}
+                linkedReportActionID={linkedReportActionID}
+                displayAsGroup={displayAsGroup}
+                shouldDisplayNewMarker={shouldDisplayNewMarker}
+                isFirstVisibleReportAction={isFirstVisibleReportAction}
+                shouldUseThreadDividerLine={shouldUseThreadDividerLine}
+                shouldHighlight={shouldHighlight}
+                isHarvestCreatedExpenseReport={isHarvestCreatedExpenseReport}
+                shouldDisplayContextMenu={!shouldDisableContextMenuForConciergeDraft}
+                isLatestConciergeFeedbackAction={isLatestConciergeFeedbackAction}
+                reportsParentHierarchy={reportsParentHierarchy}
+                onExpandedSystemMessageReady={onExpandedSystemMessageReady}
+            />
+        </ConciergeDraftStreamingContext.Provider>
     );
 }
 

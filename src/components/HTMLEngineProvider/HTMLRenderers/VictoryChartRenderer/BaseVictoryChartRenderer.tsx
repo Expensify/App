@@ -1,10 +1,12 @@
 import {ChartFontsProvider} from '@components/Charts/hooks';
 import useChartFonts from '@components/Charts/hooks/useChartFonts';
 import getVictoryChartTreeTypeface from '@components/Charts/utils/getVictoryChartTreeTypeface';
+import GrowDownView from '@components/GrowDownView';
+import ConciergeDraftStreamingContext from '@components/HTMLEngineProvider/HTMLRenderers/ConciergeDraftStreamingContext';
 
 import Log from '@libs/Log';
 
-import React from 'react';
+import React, {useContext} from 'react';
 
 import type {VictoryChartRendererProps} from './types';
 
@@ -17,6 +19,7 @@ import resolveVictoryChartType from './utils/resolveVictoryChartType';
 
 function BaseVictoryChartRenderer({tnode}: VictoryChartRendererProps) {
     const fonts = useChartFonts();
+    const isStreamingDraft = useContext(ConciergeDraftStreamingContext);
 
     let processedResult;
     try {
@@ -40,11 +43,13 @@ function BaseVictoryChartRenderer({tnode}: VictoryChartRendererProps) {
                 processedResult={processedResult}
                 type={type}
             >
-                <VictoryChartExpandable>
-                    <VictoryChartContainer>
-                        <VictoryChartInteractiveContent />
-                    </VictoryChartContainer>
-                </VictoryChartExpandable>
+                <GrowDownView shouldAnimate={isStreamingDraft}>
+                    <VictoryChartExpandable>
+                        <VictoryChartContainer>
+                            <VictoryChartInteractiveContent />
+                        </VictoryChartContainer>
+                    </VictoryChartExpandable>
+                </GrowDownView>
             </VictoryChartProvider>
         </ChartFontsProvider>
     );
