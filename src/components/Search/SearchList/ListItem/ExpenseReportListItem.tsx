@@ -225,7 +225,7 @@ function ExpenseReportListItemInner<TItem extends ListItem>({
     const beginSearchActionPress = useSearchActionPress();
     const snapshotTransactions = currentSearchTransactionsByReportID.get(reportItem.reportID) ?? reportItem.transactions ?? [];
     const {
-        transactions: approvalTransactions,
+        transactions: mergedReportTransactions,
         violations: approvalViolations,
         liveTransactions: liveReportTransactions,
         liveViolations: liveViolationsForSnapshotTransactions,
@@ -255,7 +255,7 @@ function ExpenseReportListItemInner<TItem extends ListItem>({
     const confirmApproveReportViolations = useConfirmApproveReportViolations({
         report: reportForViolations,
         policy: policyForViolations,
-        transactions: approvalTransactions,
+        transactions: mergedReportTransactions,
         violationsCollection: approvalViolations,
     });
     // Approving also recomputes the chat's hasOutstandingChildRequest, which checks sibling reports' transactions for auto-reported rejected expenses.
@@ -295,7 +295,7 @@ function ExpenseReportListItemInner<TItem extends ListItem>({
             ownerBillingGracePeriodEnd,
             openReportSubmitToPopover,
             onSubmitBlock: (submitBlockReason) => showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy),
-            submitBlockTransactions: approvalTransactions,
+            mergedReportTransactions,
             currentUserAccountID,
             currentUserLogin,
             activePolicy,

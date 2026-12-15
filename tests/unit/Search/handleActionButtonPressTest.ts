@@ -547,7 +547,7 @@ describe('handleActionButtonPress', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             bankAccountList: undefined,
             onSubmitBlock,
-            submitBlockTransactions: [{...heldTransaction, comment: {comment: ''}}],
+            mergedReportTransactions: [{...heldTransaction, comment: {comment: ''}}],
             confirmSubmitReportViolations,
             confirmApproveReportViolations: jest.fn(),
         });

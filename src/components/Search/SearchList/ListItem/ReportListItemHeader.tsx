@@ -305,14 +305,14 @@ function ReportListItemHeaderInner<TItem extends ListItem>({
 
     const snapshotTransactions = currentSearchTransactionsByReportID.get(reportItem.reportID) ?? reportItem.transactions ?? [];
     const {
-        transactions: approvalTransactions,
+        transactions: mergedReportTransactions,
         violations: approvalViolations,
         liveViolations: allViolations,
     } = useReportApprovalWarningData(reportItem.reportID, snapshotTransactions, currentSearchViolations);
     const confirmApproveReportViolations = useConfirmApproveReportViolations({
         report: parentReport ?? snapshotReport,
         policy: parentPolicy ?? snapshotPolicy,
-        transactions: approvalTransactions,
+        transactions: mergedReportTransactions,
         violationsCollection: approvalViolations,
     });
     // Approving also recomputes the chat's hasOutstandingChildRequest, which checks sibling reports' transactions for auto-reported rejected expenses.
@@ -367,7 +367,7 @@ function ReportListItemHeaderInner<TItem extends ListItem>({
             confirmApproveReportViolations,
             openReportSubmitToPopover,
             onSubmitBlock: (submitBlockReason) => showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy),
-            submitBlockTransactions: approvalTransactions,
+            mergedReportTransactions,
             currentUserAccountID,
             currentUserLogin,
             activePolicy,
