@@ -146,6 +146,7 @@ const SCREENS = {
             THEME: 'Settings_Preferences_Theme',
             PAYMENT_CURRENCY: 'Settings_Payment_Currency',
             HOME_ADDRESS: 'Settings_Preferences_HomeAddress',
+            HOME_ADDRESS_CONFIRM_VALIDATE_CODE: 'Settings_Preferences_HomeAddress_ConfirmValidateCode',
         },
 
         AGENTS: {

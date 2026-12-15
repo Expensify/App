@@ -18,6 +18,7 @@ type AccountSettingsParamList = {
         fieldToFocus?: string;
     };
     [SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS_CONFIRM_VALIDATE_CODE]: undefined;
+    [SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS_CONFIRM_VALIDATE_CODE]: undefined;
     [SCREENS.SETTINGS.PROFILE.DYNAMIC_ADDRESS_COUNTRY]: {
         country?: string;
     };

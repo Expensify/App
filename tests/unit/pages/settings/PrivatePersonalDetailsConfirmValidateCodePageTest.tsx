@@ -20,7 +20,10 @@ import type {PrivatePersonalDetails} from '@src/types/onyx';
 
 import React from 'react';
 
-type ConfirmPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS_CONFIRM_VALIDATE_CODE>;
+type ConfirmPageProps = PlatformStackScreenProps<
+    SettingsNavigatorParamList,
+    typeof SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS_CONFIRM_VALIDATE_CODE | typeof SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS_CONFIRM_VALIDATE_CODE
+>;
 
 jest.mock('@hooks/useOnyx', () => jest.fn());
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));
@@ -31,14 +34,17 @@ jest.mock('@libs/actions/User', () => ({requestValidateCodeAction: jest.fn()}));
 jest.mock('@libs/Navigation/Navigation', () => ({goBack: jest.fn()}));
 jest.mock('@components/ValidateCodeActionModal/ValidateCodeActionContent', () => jest.fn(() => null));
 
-function renderConfirmation(routes: Array<{name: string; params?: {cardID: string}}>) {
+function renderConfirmation(
+    routes: Array<{name: string; params?: {cardID: string}}>,
+    name: ConfirmPageProps['route']['name'] = SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS_CONFIRM_VALIDATE_CODE,
+) {
     // Only navigation state is used to resolve the destination after verification.
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     const navigation = {getState: () => ({routes}), getParent: () => undefined} as ConfirmPageProps['navigation'];
     const page = (
         <PrivatePersonalDetailsConfirmValidateCodePage
             navigation={navigation}
-            route={{key: 'confirm', name: SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS_CONFIRM_VALIDATE_CODE}}
+            route={{key: 'confirm', name}}
         />
     );
     const result = render(page);
@@ -94,6 +100,31 @@ describe('Private personal details verification', () => {
 
         // Then the error can be corrected without navigating away
         expect(Navigation.goBack).not.toHaveBeenCalled();
+    });
+
+    it('returns to Preferences after saving a reloaded confirmation with no form history', () => {
+        // Given the Preferences confirmation reconstructed without the preceding form
+        const refresh = renderConfirmation([], SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS_CONFIRM_VALIDATE_CODE);
+
+        // When a verified update completes
+        privatePersonalDetails = {isLoading: true};
+        refresh();
+        privatePersonalDetails = {isLoading: false};
+        refresh();
+
+        // Then the URL origin wins even without navigation history
+        expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.SETTINGS_PREFERENCES);
+    });
+
+    it('returns to Home address when cancelling a reloaded Preferences confirmation', () => {
+        // Given a reloaded Preferences confirmation with no preceding form
+        renderConfirmation([], SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS_CONFIRM_VALIDATE_CODE);
+
+        // When the user cancels verification
+        act(() => jest.mocked(ValidateCodeActionContent).mock.lastCall?.[0].onClose?.());
+
+        // Then the form opens in Preferences instead of Profile
+        expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.SETTINGS_HOME_ADDRESS);
     });
 
     it('pops back to the existing form on cancellation', () => {

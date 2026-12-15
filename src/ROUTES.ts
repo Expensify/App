@@ -2755,6 +2755,7 @@ const ROUTES = {
     SETTINGS_PAYMENT_CURRENCY: 'setting/preferences/payment-currency',
     SETTINGS_THEME: 'settings/preferences/theme',
     SETTINGS_HOME_ADDRESS: 'settings/preferences/home-address',
+    SETTINGS_HOME_ADDRESS_CONFIRM_VALIDATE_CODE: 'settings/preferences/home-address/confirm',
     SETTINGS_COPILOT: 'settings/copilot',
     SETTINGS_SECURITY: {
         route: 'settings/security',

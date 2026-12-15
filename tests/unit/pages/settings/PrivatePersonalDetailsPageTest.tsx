@@ -5,7 +5,7 @@ import InputWrapper from '@components/Form/InputWrapper';
 
 import useOnyx from '@hooks/useOnyx';
 
-import {setDraftValues} from '@libs/actions/FormActions';
+import {clearDraftValues, setDraftValues} from '@libs/actions/FormActions';
 import {SettingsModalStackNavigator} from '@libs/Navigation/AppNavigator/ModalStackNavigators';
 import Navigation from '@libs/Navigation/Navigation';
 
@@ -16,7 +16,7 @@ import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/PersonalDetailsForm';
 
-import {useRoute} from '@react-navigation/native';
+import {useFocusEffect, useRoute} from '@react-navigation/native';
 import React from 'react';
 
 const mockStackScreen = jest.fn<null, [{name: string; getComponent: () => React.ComponentType}]>(() => null);
@@ -31,7 +31,7 @@ jest.mock('@hooks/useResponsiveLayout', () => () => ({isSmallScreenWidth: false}
 jest.mock('@hooks/useOnyx', () => jest.fn());
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
 jest.mock('@hooks/useThemeStyles', () => jest.fn(() => ({modalStackNavigatorContainerWidth: () => undefined})));
-jest.mock('@react-navigation/native', () => ({useRoute: jest.fn()}));
+jest.mock('@react-navigation/native', () => ({useRoute: jest.fn(), useFocusEffect: jest.fn()}));
 jest.mock('@libs/actions/FormActions', () => ({setDraftValues: jest.fn(), clearDraftValues: jest.fn()}));
 jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn(), goBack: jest.fn()}));
 jest.mock('@components/Form/FormProvider', () => jest.fn(({children}: React.PropsWithChildren) => children));
@@ -92,7 +92,7 @@ describe('PrivatePersonalDetailsPage state validation', () => {
 
         // Then the full draft goes to verification, and offline submission is not enabled
         expect(setDraftValues).toHaveBeenLastCalledWith(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM, {country: 'US', state: 'CA', addressLine1: '123 Main St'});
-        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SETTINGS_PRIVATE_PERSONAL_DETAILS_CONFIRM_VALIDATE_CODE);
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SETTINGS_HOME_ADDRESS_CONFIRM_VALIDATE_CODE);
         expect(form?.enabledWhenOffline).not.toBe(true);
         expect(getInputProps(INPUT_IDS.ADDRESS_LINE_1)).not.toEqual(expect.objectContaining({autoFocus: true}));
     });
@@ -110,6 +110,33 @@ describe('PrivatePersonalDetailsPage state validation', () => {
 
         // Then the requested address input still receives focus
         expect(getInputProps(INPUT_IDS.ADDRESS_LINE_1)).toEqual(expect.objectContaining({autoFocus: true}));
+    });
+
+    it('clears discarded edits after returning from verification', () => {
+        // Given a mounted form that handed its draft to verification
+        const page = render(<PrivatePersonalDetailsPage />);
+        act(() => jest.mocked(FormProvider).mock.lastCall?.[0].onSubmit({country: 'US', state: 'CA', addressLine1: '123 Main St'}));
+        expect(clearDraftValues).not.toHaveBeenCalled();
+
+        // When cancellation refocuses the same form and the user edits again before leaving
+        act(() => jest.mocked(useFocusEffect).mock.lastCall?.[0]());
+        act(() => getInputProps(INPUT_IDS.STATE)?.onValueChange?.('NY', INPUT_IDS.STATE));
+        page.unmount();
+
+        // Then the later abandoned draft cannot seed the next visit
+        expect(clearDraftValues).toHaveBeenCalledWith(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM);
+    });
+
+    it('preserves the submission draft when verification unmounts the form', () => {
+        // Given a form with a changed address
+        const page = render(<PrivatePersonalDetailsPage />);
+
+        // When Save transfers the draft to verification and unmounts the form
+        act(() => jest.mocked(FormProvider).mock.lastCall?.[0].onSubmit({country: 'US', state: 'CA', addressLine1: '123 Main St'}));
+        page.unmount();
+
+        // Then verification can still read its payload
+        expect(clearDraftValues).not.toHaveBeenCalled();
     });
 
     it('clears a foreign state from the selector and draft when switching back to the US', () => {

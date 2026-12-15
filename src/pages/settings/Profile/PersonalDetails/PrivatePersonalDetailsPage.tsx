@@ -34,7 +34,7 @@ import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/PersonalDetailsForm';
 
-import {useRoute} from '@react-navigation/native';
+import {useFocusEffect, useRoute} from '@react-navigation/native';
 import {subYears} from 'date-fns';
 import {CONST as COMMON_CONST} from 'expensify-common';
 import React, {useEffect, useRef, useState} from 'react';
@@ -79,6 +79,9 @@ function PrivatePersonalDetailsPage() {
     // payload as soon as we navigate to the confirm-validate-code RHP. Skip clearing in that case and let the confirm-validate-code
     // success path (or the next intentional back out) handle cleanup.
     const skipClearDraftOnUnmountRef = useRef(false);
+    useFocusEffect(() => {
+        skipClearDraftOnUnmountRef.current = false;
+    });
     useEffect(
         () => () => {
             if (skipClearDraftOnUnmountRef.current) {
@@ -219,7 +222,9 @@ function PrivatePersonalDetailsPage() {
         // a field, so write the full form values to the draft before navigating so the confirm step submits them.
         setDraftValues(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM, normalizedValues);
         skipClearDraftOnUnmountRef.current = true;
-        Navigation.navigate(ROUTES.SETTINGS_PRIVATE_PERSONAL_DETAILS_CONFIRM_VALIDATE_CODE);
+        Navigation.navigate(
+            route.name === SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS ? ROUTES.SETTINGS_HOME_ADDRESS_CONFIRM_VALIDATE_CODE : ROUTES.SETTINGS_PRIVATE_PERSONAL_DETAILS_CONFIRM_VALIDATE_CODE,
+        );
     };
 
     if (isLoadingApp) {
