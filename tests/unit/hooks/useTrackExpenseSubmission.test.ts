@@ -1,14 +1,17 @@
+import {act, renderHook} from '@testing-library/react-native';
+
+import type {WriteReadyBarrier} from '@libs/API';
 import {isSelfDMSoleDestination} from '@libs/IOUUtils';
 import cleanupAfterExpenseCreate from '@libs/Navigation/helpers/cleanupAfterExpenseCreate';
 import cleanupAndNavigateAfterExpenseCreate from '@libs/Navigation/helpers/cleanupAndNavigateAfterExpenseCreate';
 
 import useTrackExpenseSubmission from '@pages/iou/request/step/confirmation/submission/useTrackExpenseSubmission';
 
-import {trackExpense} from '@userActions/IOU/TrackExpense';
+import {commitTrackExpense, planTrackExpense} from '@userActions/IOU/TrackExpense';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy} from '@src/types/onyx';
+import type {Policy, Report, ReportAction} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -26,12 +29,14 @@ import {
     renderAndSubmit,
     REPORT_ID,
 } from '../../utils/expenseSubmissionTestUtils';
+import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
-jest.mock('@userActions/IOU/TrackExpense', () => ({trackExpense: jest.fn()}));
+jest.mock('@userActions/IOU/TrackExpense', () => ({planTrackExpense: jest.fn(), commitTrackExpense: jest.fn()}));
 jest.mock('@libs/Navigation/helpers/cleanupAfterExpenseCreate', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@libs/Navigation/helpers/cleanupAndNavigateAfterExpenseCreate', () => ({__esModule: true, default: jest.fn()}));
 
-const mockTrackExpenseAction = jest.mocked(trackExpense);
+const mockPlanTrackExpense = jest.mocked(planTrackExpense);
+const mockCommitTrackExpense = jest.mocked(commitTrackExpense);
 const mockCleanupAfterExpenseCreate = jest.mocked(cleanupAfterExpenseCreate);
 const mockCleanupAndNavigateAfterExpenseCreate = jest.mocked(cleanupAndNavigateAfterExpenseCreate);
 
@@ -68,6 +73,14 @@ function buildParams(overrides: Partial<UseTrackExpenseSubmissionParams> = {}): 
     };
 }
 
+function buildPlan(iouReport: Report | undefined) {
+    return createMock<NonNullable<ReturnType<typeof planTrackExpense>>>({
+        iouReport,
+        reportPreviewAction: iouReport ? createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW>>({reportActionID: `preview-${iouReport.reportID}`}) : undefined,
+        transactionID: 'planned-transaction-1',
+    });
+}
+
 function submit(params: UseTrackExpenseSubmissionParams, shouldHandleNavigation: boolean) {
     return renderAndSubmit(() => useTrackExpenseSubmission(params), shouldHandleNavigation);
 }
@@ -80,6 +93,7 @@ describe('useTrackExpenseSubmission', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
         await Onyx.clear();
+        mockPlanTrackExpense.mockReturnValue(buildPlan(undefined));
     });
 
     it('only cleans up when shouldHandleNavigation=false, because the orchestrator already navigated', async () => {
@@ -89,7 +103,7 @@ describe('useTrackExpenseSubmission', () => {
         await submit(buildParams(), false);
 
         // Then the drafts are cleaned up without navigating a second time
-        expect(mockTrackExpenseAction).toHaveBeenCalledTimes(1);
+        expect(mockPlanTrackExpense).toHaveBeenCalledTimes(1);
         expect(mockCleanupAfterExpenseCreate).toHaveBeenCalledTimes(1);
         expect(mockCleanupAfterExpenseCreate).toHaveBeenCalledWith(expect.objectContaining({draftTransactionIDs: [DRAFT_ID]}));
         expect(mockCleanupAndNavigateAfterExpenseCreate).not.toHaveBeenCalled();
@@ -102,9 +116,25 @@ describe('useTrackExpenseSubmission', () => {
         await submit(buildParams(), true);
 
         // Then cleanupAndNavigateAfterExpenseCreate runs, which does the cleanup itself, so the plain cleanup is not called on top of it
-        expect(mockTrackExpenseAction).toHaveBeenCalledTimes(1);
+        expect(mockPlanTrackExpense).toHaveBeenCalledTimes(1);
         expect(mockCleanupAndNavigateAfterExpenseCreate).toHaveBeenCalledTimes(1);
         expect(mockCleanupAfterExpenseCreate).not.toHaveBeenCalled();
+    });
+
+    it('commits the plan it built, behind the write barrier from the caller', async () => {
+        // Given a tracked expense submitted after the screen started navigating, so the caller hands in a barrier
+        const writeBarrier: WriteReadyBarrier = () => Promise.resolve();
+        const {result} = renderHook(() => useTrackExpenseSubmission(buildParams()));
+        await waitForBatchedUpdatesWithAct();
+
+        // When it is submitted with that barrier
+        await act(async () => {
+            result.current.createTransaction({locationPermissionGranted: false, shouldHandleNavigation: false, writeBarrier});
+        });
+
+        // Then the plan is written as built and the write waits on the barrier, so it doesn't land in the middle of the transition
+        expect(mockCommitTrackExpense).toHaveBeenCalledTimes(1);
+        expect(mockCommitTrackExpense).toHaveBeenCalledWith(mockPlanTrackExpense.mock.results.at(0)?.value, writeBarrier);
     });
 
     it('forwards the per-iteration draft as existingTransaction so getTrackExpenseInformation finds it', async () => {
@@ -115,8 +145,8 @@ describe('useTrackExpenseSubmission', () => {
         // When it is submitted
         await submit(params, true);
 
-        // Then the action receives the draft, since getTrackExpenseInformation looks up the transaction being written, not the page-level one
-        expect(mockTrackExpenseAction).toHaveBeenCalledWith(expect.objectContaining({existingTransaction: draft}));
+        // Then the planner receives the draft, since getTrackExpenseInformation looks up the transaction being written, not the page-level one
+        expect(mockPlanTrackExpense).toHaveBeenCalledWith(expect.objectContaining({existingTransaction: draft}));
     });
 
     it('sends the overridden distance and keeps the waypoints when tracking a map distance expense', async () => {
@@ -128,7 +158,7 @@ describe('useTrackExpenseSubmission', () => {
 
         // Then the typed distance goes to the server and the waypoints go with it, because dropping them would trade the map receipt
         // away for the number, and the request stays a map expense so the created expense still edits and renders as one
-        expect(mockTrackExpenseAction).toHaveBeenCalledWith(
+        expect(mockPlanTrackExpense).toHaveBeenCalledWith(
             expect.objectContaining({
                 transactionParams: expect.objectContaining({
                     distance: 29,
@@ -149,8 +179,8 @@ describe('useTrackExpenseSubmission', () => {
 
         // Then it is tracked in the self DM, not in the route report
         expect(isSelfDMDestination).toBe(true);
-        expect(mockTrackExpenseAction).toHaveBeenCalledTimes(1);
-        expect(mockTrackExpenseAction).toHaveBeenCalledWith(expect.objectContaining({report: undefined}));
+        expect(mockPlanTrackExpense).toHaveBeenCalledTimes(1);
+        expect(mockPlanTrackExpense).toHaveBeenCalledWith(expect.objectContaining({report: undefined}));
     });
 
     it('reports isDraftChatReport=false for a self DM destination even when the route report is a draft', async () => {
@@ -162,7 +192,7 @@ describe('useTrackExpenseSubmission', () => {
         await submit(buildParams({isSelfDMDestination: true}), true);
 
         // Then the flag follows the self DM, which is never a draft
-        expect(mockTrackExpenseAction).toHaveBeenCalledWith(expect.objectContaining({report: undefined, isDraftChatReport: false}));
+        expect(mockPlanTrackExpense).toHaveBeenCalledWith(expect.objectContaining({report: undefined, isDraftChatReport: false}));
     });
 
     it('reports isDraftChatReport=true when the draft route report is the chat the expense is tracked against', async () => {
@@ -172,36 +202,54 @@ describe('useTrackExpenseSubmission', () => {
         // When the expense is submitted
         await submit(buildParams(), true);
 
-        // Then the action is told the chat is a draft, so it creates it
-        expect(mockTrackExpenseAction).toHaveBeenCalledWith(expect.objectContaining({isDraftChatReport: true}));
+        // Then the planner is told the chat is a draft, so it creates it
+        expect(mockPlanTrackExpense).toHaveBeenCalledWith(expect.objectContaining({isDraftChatReport: true}));
     });
 
-    it('skips trackExpense entirely when CATEGORIZE is missing linked-track metadata', async () => {
-        // Given a CATEGORIZE whose transaction has no linked tracked expense, which the action would only reject per item, too late for the UI to keep the draft
+    it('skips planning entirely when CATEGORIZE is missing linked-track metadata', async () => {
+        // Given a CATEGORIZE whose transaction has no linked tracked expense, which the planner would only reject per item, too late for the UI to keep the draft
         const params = buildParams({action: CONST.IOU.ACTION.CATEGORIZE, isCategorizingTrackExpense: true});
 
         // When it is submitted
         await submit(params, true);
 
-        // Then the batch is rejected up front, so nothing is written and the draft is left for a retry
-        expect(mockTrackExpenseAction).not.toHaveBeenCalled();
+        // Then the batch is rejected up front, so nothing is planned or written and the draft is left for a retry
+        expect(mockPlanTrackExpense).not.toHaveBeenCalled();
+        expect(mockCommitTrackExpense).not.toHaveBeenCalled();
         expect(mockCleanupAfterExpenseCreate).not.toHaveBeenCalled();
         expect(mockCleanupAndNavigateAfterExpenseCreate).not.toHaveBeenCalled();
     });
 
-    it('defers auto-submit for non-final items and forwards existingIOUReport across a multi-expense batch', async () => {
-        // Given a multi-expense track batch where the first call returns the created optimistic expense report
-        const firstReport = buildChatReport({reportID: 'tracked-iou-1', type: CONST.REPORT.TYPE.EXPENSE});
+    it('defers auto-submit for non-final items and hands each item the report and preview the previous item planned', async () => {
+        // Given a multi-expense track batch whose first plan creates an expense report and its preview before Onyx has stored either
+        const firstPlan = buildPlan(buildChatReport({reportID: 'tracked-iou-1', type: CONST.REPORT.TYPE.EXPENSE}));
         const transaction1 = buildTransaction({transactionID: 'track-batch-1'});
         const transaction2 = buildTransaction({transactionID: 'track-batch-2'});
-        mockTrackExpenseAction.mockReturnValueOnce({iouReport: firstReport, transactionID: 'optimistic-1'});
+        mockPlanTrackExpense.mockReturnValueOnce(firstPlan);
 
         // When the batch is submitted
         await submit(buildParams({transaction: transaction1, transactions: [transaction1, transaction2]}), false);
 
-        // Then the first item defers auto-submit and passes its report to the second item, which does not defer
-        expect(mockTrackExpenseAction).toHaveBeenCalledTimes(2);
-        expect(mockTrackExpenseAction.mock.calls.map(([callParams]) => callParams.shouldDeferAutoSubmit)).toEqual([true, false]);
-        expect(mockTrackExpenseAction.mock.calls.at(1)?.at(0)?.existingIOUReport).toBe(firstReport);
+        // Then the first item defers auto-submit and is written, and the second item, which does not defer, adds to the first item's report and preview
+        expect(mockPlanTrackExpense).toHaveBeenCalledTimes(2);
+        expect(mockPlanTrackExpense.mock.calls.map(([callParams]) => callParams.shouldDeferAutoSubmit)).toEqual([true, false]);
+        expect(mockCommitTrackExpense).toHaveBeenCalledWith(firstPlan, undefined);
+        expect(mockPlanTrackExpense.mock.calls.at(1)?.at(0)).toEqual(
+            expect.objectContaining({existingIOUReport: firstPlan.iouReport, existingReportPreviewAction: firstPlan.reportPreviewAction}),
+        );
+    });
+
+    it('writes nothing for an item that cannot be planned and starts the next item without its report', async () => {
+        // Given a two-expense batch whose first item has nothing to send
+        const transaction1 = buildTransaction({transactionID: 'track-unplanned-1'});
+        const transaction2 = buildTransaction({transactionID: 'track-unplanned-2'});
+        mockPlanTrackExpense.mockReturnValueOnce(undefined);
+
+        // When the batch is submitted
+        await submit(buildParams({transaction: transaction1, transactions: [transaction1, transaction2]}), false);
+
+        // Then only the second item is written, and it does not add to a report the first item never created
+        expect(mockCommitTrackExpense).toHaveBeenCalledTimes(1);
+        expect(mockPlanTrackExpense.mock.calls.at(1)?.at(0)).toEqual(expect.objectContaining({existingIOUReport: undefined, existingReportPreviewAction: undefined}));
     });
 });

@@ -2,12 +2,12 @@ import ActivityIndicator from '@components/ActivityIndicator';
 
 import useAndroidBackButtonHandler from '@hooks/useAndroidBackButtonHandler';
 import useAppState from '@hooks/useAppState';
-import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
 import useLocalize from '@hooks/useLocalize';
 import useNativeCamera from '@hooks/useNativeCamera';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import useReceiptPhotoOutput from '@hooks/useReceiptPhotoOutput';
+import useShouldUseCameraLandscapeLayout from '@hooks/useShouldUseCameraLandscapeLayout';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -27,6 +27,7 @@ import CameraPermissionPrompt from '@pages/iou/request/step/IOURequestStepScan/c
 import CameraViewport from '@pages/iou/request/step/IOURequestStepScan/components/CameraViewport';
 import {useMultiScanActions, useMultiScanState} from '@pages/iou/request/step/IOURequestStepScan/components/MultiScanContext';
 import {useReceiptCaptureActions} from '@pages/iou/request/step/IOURequestStepScan/components/ReceiptCaptureContext';
+import {useReceiptPageCapture} from '@pages/iou/request/step/IOURequestStepScan/components/ReceiptPageCaptureContext';
 import ReceiptPreviews from '@pages/iou/request/step/IOURequestStepScan/components/ReceiptPreviews';
 import ScannerControlsBar from '@pages/iou/request/step/IOURequestStepScan/components/ScannerControlsBar';
 import CapturedReceiptPreview from '@pages/iou/request/step/IOURequestStepScan/documentDetection/CapturedReceiptPreview';
@@ -74,9 +75,12 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
     const theme = useTheme();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const isInLandscapeMode = useIsInLandscapeMode();
+    const shouldUseLandscapeLayout = useShouldUseCameraLandscapeLayout();
     const {isMultiScanEnabled, canUseMultiScan} = useMultiScanState();
     const {toggleMultiScan} = useMultiScanActions();
+    const pageCapture = useReceiptPageCapture();
+    // Adding pages to a receipt keeps the shutter armed between photos like rapid fire, and hides the same controls.
+    const isContinuousCapture = isMultiScanEnabled || !!pageCapture;
     const navigation = useNavigation();
     const {isBetaEnabled} = usePermissions();
     const isScanScreenFocused = useIsFocused();
@@ -122,7 +126,8 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
     const canUseReceiptEnhancement = isDocumentDetectionSupported() && isBetaEnabled(CONST.BETAS.RECEIPT_ENHANCEMENT);
     const [isReceiptEnhancementEnabled = false] = useOnyx(ONYXKEYS.IS_RECEIPT_ENHANCEMENT_ENABLED);
     const [isReceiptEnhancementToastVisible, setIsReceiptEnhancementToastVisible] = useState(false);
-    const shouldDetectDocument = canUseReceiptEnhancement && isReceiptEnhancementEnabled && !isMultiScanEnabled;
+    const isEnhancementModeOn = pageCapture ? pageCapture.cameraMode === CONST.RECEIPT.CAMERA_MODE.ENHANCEMENT : isReceiptEnhancementEnabled && !isMultiScanEnabled;
+    const shouldDetectDocument = canUseReceiptEnhancement && isEnhancementModeOn;
 
     const toggleReceiptEnhancement = () => {
         setIsReceiptEnhancementEnabled(!isReceiptEnhancementEnabled);
@@ -138,6 +143,8 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
     // A capture the user went back from still holds the camera until it ends, so auto-capture waits for it instead of firing
     // into the blocked shutter.
     const [isDiscardingCapture, setIsDiscardingCapture] = useState(false);
+    // The strip's arrow saves the pages taken so far, so it waits for a page photo that is still being saved
+    const [isSavingPage, setIsSavingPage] = useState(false);
     const {setIsReceiptCaptureShown} = useReceiptCaptureActions();
     const {capturedReceipt, showCapturedReceipt, finishCapturedReceiptPreview} = useCapturedReceiptPreview();
 
@@ -199,7 +206,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
     };
 
     // VisionCamera restarts the session, blanking the preview, whenever an output or the photo size changes.
-    const {photoOutput, cameraAspectRatio, updatePhotoResolution} = useReceiptPhotoOutput(cameraPlatformConfig.scanQualityPrioritization, isInLandscapeMode, canUseReceiptEnhancement);
+    const {photoOutput, cameraAspectRatio, updatePhotoResolution} = useReceiptPhotoOutput(cameraPlatformConfig.scanQualityPrioritization, shouldUseLandscapeLayout, canUseReceiptEnhancement);
 
     const previewSize = useSharedValue({width: 0, height: 0});
     const updatePreviewSize = (event: LayoutChangeEvent) => {
@@ -232,7 +239,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
     };
 
     const maybeCancelShutterSpan = () => {
-        if (isMultiScanEnabled) {
+        if (isContinuousCapture) {
             return;
         }
 
@@ -252,14 +259,14 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
             ? getTorchFallbackReason({torchMode: camera.current?.controller?.torchMode, msSinceTorchRequested: Date.now() - torchRequestedAt.current})
             : undefined;
         const isTorchOn = isTorchLit && !torchFallbackReason;
-        const isPhotoCapture = shouldTakePhoto({flash, hasFlash, isInLandscapeMode, isTorchOn});
+        const isPhotoCapture = shouldTakePhoto({flash, hasFlash, isInLandscapeMode: shouldUseLandscapeLayout, isTorchOn});
         const captureAttributes = {
             [CONST.TELEMETRY.ATTRIBUTE_CAPTURE_METHOD]: isPhotoCapture ? CONST.TELEMETRY.CAPTURE_METHOD.PHOTO : CONST.TELEMETRY.CAPTURE_METHOD.SNAPSHOT,
             [CONST.TELEMETRY.ATTRIBUTE_FLASH_USED]: flash && hasFlash,
             [CONST.TELEMETRY.ATTRIBUTE_CAPTURE_TRIGGER]: trigger,
         };
 
-        if (!isMultiScanEnabled) {
+        if (!isContinuousCapture) {
             const msSinceNativeAppStart = getMsSinceNativeAppStart();
             const msSinceJsStartup = getMsSinceJsStartup();
             startSpan(CONST.TELEMETRY.SPAN_SHUTTER_TO_CONFIRMATION, {
@@ -290,6 +297,11 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
             return;
         }
 
+        if (pageCapture?.isFull) {
+            maybeCancelShutterSpan();
+            return;
+        }
+
         if (torchFallbackReason) {
             Log.info('[Camera] the torch is not lighting the receipt yet, so the flash photo is taken', false, {reason: torchFallbackReason});
         }
@@ -308,6 +320,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
         captureCount.current += 1;
         const captureID = captureCount.current;
         wantedCaptureID.current = captureID;
+        setIsSavingPage(!!pageCapture);
         HapticFeedback.press();
         setIsProcessingReceipt(shouldDetectDocument);
         setIsReceiptCaptureShown(shouldDetectDocument);
@@ -316,7 +329,8 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
             showBlink();
         }
 
-        const shouldUpgradeToPhoto = canUpgradeReceiptQuality && !isMultiScanEnabled && !isPhotoCapture;
+        const shouldUpgradeToPhoto = canUpgradeReceiptQuality && !isContinuousCapture && !isPhotoCapture;
+        const cameraMode = shouldDetectDocument ? CONST.RECEIPT.CAMERA_MODE.ENHANCEMENT : CONST.RECEIPT.CAMERA_MODE.MANUAL;
         let isCaptureCropped = false;
         // The full-resolution crop uses a lower bar once the snapshot was cropped, so it waits for the snapshot's result. A
         // failed capture resolves false, so it never waits forever.
@@ -331,7 +345,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
             flash,
             hasFlash,
             isPlatformMuted,
-            isInLandscapeMode,
+            isInLandscapeMode: shouldUseLandscapeLayout,
             isTorchOn,
             path: getReceiptsUploadFolderPath(),
             onWillCapturePhoto: showBlink,
@@ -351,7 +365,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                     [CONST.TELEMETRY.ATTRIBUTE_SAVE_DURATION_MS]: photo.saveDurationMs,
                 });
                 // A cropped receipt starts its prepare span after the captured-receipt card, so the span never times the card.
-                if (!isMultiScanEnabled && !photo.isTransformed) {
+                if (!isContinuousCapture && !photo.isTransformed) {
                     startReceiptPrepareSpan(CONST.TELEMETRY.SPAN_PLATFORM.NATIVE);
                 }
                 isCaptureCropped = !!photo.isTransformed;
@@ -369,8 +383,9 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                     return;
                 }
                 setIsProcessingReceipt(false);
-                if (isMultiScanEnabled) {
+                if (isContinuousCapture) {
                     isCapturingPhoto.current = false;
+                    setIsSavingPage(false);
                 } else {
                     setDidCapturePhoto(true);
                 }
@@ -382,7 +397,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                     type: 'image/jpeg',
                 };
 
-                if (isCaptureCropped && !isMultiScanEnabled) {
+                if (isCaptureCropped && !isContinuousCapture) {
                     showCapturedReceipt(
                         {source, aspectRatio: capturedAspectRatio},
                         {
@@ -391,7 +406,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                                 if (shouldUpgradeToPhoto) {
                                     upgradeReceiptWithPhoto(durableName, isCaptureCropped);
                                 }
-                                onCapture(cameraFile, source);
+                                onCapture(cameraFile, source, cameraMode);
                             },
                             abandon: () => {
                                 discardPendingPhoto();
@@ -408,7 +423,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                     upgradeReceiptWithPhoto(durableName, isCaptureCropped);
                 }
 
-                onCapture(cameraFile, source);
+                onCapture(cameraFile, source, cameraMode);
             })
             .catch((error: unknown) => {
                 resolveSnapshotCropped(false);
@@ -418,6 +433,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                     return;
                 }
                 setIsProcessingReceipt(false);
+                setIsSavingPage(false);
                 setIsReceiptCaptureShown(false);
                 maybeCancelShutterSpan();
                 const errorMessage = getErrorMessage(error);
@@ -450,6 +466,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
         }
         maybeCancelShutterSpan();
         setIsProcessingReceipt(false);
+        setIsSavingPage(false);
         setIsReceiptCaptureShown(false);
         setDidCapturePhoto(false);
     };
@@ -464,9 +481,11 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
     });
 
     // Auto-capture only looks at a live preview with nothing else going on, so it never fires over a capture in progress,
-    // the captured-receipt card or the gallery picker.
+    // the captured-receipt card or the gallery picker. Taking a receipt's extra pages is continuous like Multi-scan, where a
+    // photo the user did not ask for would add a page they then have to delete.
     const canAutoCapture =
         shouldDetectDocument &&
+        !isContinuousCapture &&
         isScanScreenFocused &&
         isAppInForeground &&
         cameraPermissionStatus === RESULTS.GRANTED &&
@@ -488,14 +507,9 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                 style={styles.flex1}
                 onLayout={onLayout}
             >
-                <View style={[styles.flex1, isInLandscapeMode && styles.flexRow]}>
+                <View style={[styles.flex1, shouldUseLandscapeLayout && styles.flexRow]}>
                     <View style={[styles.flex1]}>
-                        {cameraPermissionStatus !== RESULTS.GRANTED && (
-                            <CameraPermissionPrompt
-                                isInLandscapeMode={isInLandscapeMode}
-                                onPress={() => capturePhoto()}
-                            />
-                        )}
+                        {cameraPermissionStatus !== RESULTS.GRANTED && <CameraPermissionPrompt onPress={() => capturePhoto()} />}
                         {cameraPermissionStatus === RESULTS.GRANTED && device == null && (
                             <View style={[styles.cameraView]}>
                                 <ActivityIndicator
@@ -516,7 +530,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                                     device={device}
                                     outputs={outputs}
                                     cameraAspectRatio={cameraAspectRatio}
-                                    isInLandscapeMode={isInLandscapeMode}
+                                    isInLandscapeMode={shouldUseLandscapeLayout}
                                     tapGesture={tapGesture}
                                     cameraFocusIndicatorAnimatedStyle={cameraFocusIndicatorAnimatedStyle}
                                     blinkStyle={blinkStyle}
@@ -531,7 +545,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                                         detection?.setPreviewSize(event.nativeEvent.layout.width, event.nativeEvent.layout.height);
                                     }}
                                     // With receipt enhancement, the controls bar shows flash next to the shutter, so the viewport doesn't show it too.
-                                    shouldShowFlashButton={canUseMultiScan && !canUseReceiptEnhancement}
+                                    shouldShowFlashButton={!!pageCapture || (canUseMultiScan && !canUseReceiptEnhancement)}
                                     cameraPermissionStatus={cameraPermissionStatus}
                                     flash={flash}
                                     hasFlash={hasFlash}
@@ -557,45 +571,48 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
 
                     {/* A row in landscape, so the bar still stretches to the full height as it did without the wrapper */}
                     <View
-                        style={[isInLandscapeMode && styles.flexRow, (isProcessingReceipt || !!capturedReceipt) && styles.opacity0]}
+                        style={shouldUseLandscapeLayout && styles.flexRow}
                         pointerEvents={isProcessingReceipt || capturedReceipt ? 'none' : 'auto'}
                     >
                         <ScannerControlsBar
-                            isInLandscapeMode={isInLandscapeMode}
-                            isMultiScanEnabled={isMultiScanEnabled}
+                            isInLandscapeMode={shouldUseLandscapeLayout}
+                            isMultiScanEnabled={isContinuousCapture}
                             canUseMultiScan={canUseMultiScan}
                             shouldAcceptMultipleFiles={shouldAcceptMultipleFiles}
                             cameraPermissionStatus={cameraPermissionStatus}
                             flash={flash}
                             hasFlash={hasFlash}
-                            setFlash={setFlash}
+                            // Page capture keeps flash on the viewport, so the shutter is the only control under it.
+                            setFlash={pageCapture ? undefined : setFlash}
+                            isShutterDisabled={!!pageCapture?.isFull || isProcessingReceipt || !!capturedReceipt}
                             setIsAttachmentPickerActive={setIsAttachmentPickerActiveAndHideToast}
                             onAttachmentPickerStatusChange={onAttachmentPickerStatusChange}
                             onPicked={onPicked}
                             capturePhoto={() => capturePhoto(detection?.edge.get(), detection?.isMoving.get())}
                             toggleMultiScan={toggleMultiScanAndHideToast}
                             isReceiptEnhancementEnabled={isReceiptEnhancementEnabled}
-                            toggleReceiptEnhancement={canUseReceiptEnhancement ? toggleReceiptEnhancement : undefined}
+                            // A receipt's later pages keep the mode its first page was taken in.
+                            toggleReceiptEnhancement={canUseReceiptEnhancement && !pageCapture ? toggleReceiptEnhancement : undefined}
                         >
                             {!!detection?.isAutoCapturePending && <ShutterPendingRing />}
                         </ScannerControlsBar>
                     </View>
 
-                    {canUseMultiScan && !!onMultiScanSubmit && isInLandscapeMode && (
+                    {(canUseMultiScan || !!pageCapture) && !!onMultiScanSubmit && shouldUseLandscapeLayout && (
                         <ReceiptPreviews
-                            isMultiScanEnabled={isMultiScanEnabled}
+                            isMultiScanEnabled={isContinuousCapture}
                             submit={onMultiScanSubmit}
-                            isCapturingPhoto={didCapturePhoto}
+                            isCapturingPhoto={didCapturePhoto || isSavingPage}
                             isInLandscapeMode
                         />
                     )}
                 </View>
 
-                {canUseMultiScan && !!onMultiScanSubmit && !isInLandscapeMode && (
+                {(canUseMultiScan || !!pageCapture) && !!onMultiScanSubmit && !shouldUseLandscapeLayout && (
                     <ReceiptPreviews
-                        isMultiScanEnabled={isMultiScanEnabled}
+                        isMultiScanEnabled={isContinuousCapture}
                         submit={onMultiScanSubmit}
-                        isCapturingPhoto={didCapturePhoto}
+                        isCapturingPhoto={didCapturePhoto || isSavingPage}
                     />
                 )}
 

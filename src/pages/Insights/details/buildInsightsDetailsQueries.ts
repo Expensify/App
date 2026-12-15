@@ -5,7 +5,7 @@ import type {SearchQueryJSON, SearchQueryString} from '@components/Search/types'
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import {isValidDate} from '@libs/ValidationUtils';
 
-import type {InsightsChartSpec} from '@pages/Insights/dashboardSpecs';
+import type {InsightsChartSpec, InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
 import getInsightsLastDay from '@pages/Insights/getInsightsLastDay';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
 import type {InsightsTimeGroupBy} from '@pages/Insights/insightsGroupByUtils';
@@ -41,6 +41,9 @@ type BuildInsightsDetailsQueriesParams = {
     asOf: string | undefined;
 
     biggestChangesGroupBy: InsightsBiggestChangesGroupBy;
+
+    /** Whether a Compliance graph counts violations at submission or approval */
+    violationStage?: InsightsViolationStage;
 };
 
 type InsightsDetailsQueries = {
@@ -69,6 +72,7 @@ function buildInsightsDetailsQueries({
     periodGroupBy,
     asOf,
     biggestChangesGroupBy,
+    violationStage,
 }: BuildInsightsDetailsQueriesParams): InsightsDetailsQueries {
     const lastDay = getInsightsLastDay(asOf);
 
@@ -97,6 +101,8 @@ function buildInsightsDetailsQueries({
                   periodEnd,
                   topExpensesSnapshotHash,
                   lastDay,
+                  violationStage,
+                  compliancePolicyIDs,
               });
 
     const detailsQuery = buildDetailsQuery(chartSpec.detailsSections);

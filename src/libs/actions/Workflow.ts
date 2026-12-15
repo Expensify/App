@@ -378,14 +378,26 @@ function createApprovalWorkflowRules({approvalWorkflow, policy, addExpenseApprov
     }
 
     const existingRules = getApprovalWorkflowRulesForPolicy(rules, policy.id);
-    const memberEmails = getWorkflowMemberEmails(approvalWorkflow.members);
+    const selectedMemberEmails = new Set(getWorkflowMemberEmails(approvalWorkflow.members));
+    // Replacing the default must move its hidden submitters too, or their rules keep a second default chain alive.
+    const remainingDefaultMemberEmails = approvalWorkflow.isDefault
+        ? [
+              ...new Set(
+                  Object.values(existingRules)
+                      .filter((rule) => !!rule.isDefaultApprovalWorkflow)
+                      .flatMap(extractSubmitterEmails),
+              ),
+          ].filter((email) => !selectedMemberEmails.has(email))
+        : [];
+    const workflowToCreate = {...approvalWorkflow, members: [...approvalWorkflow.members, ...buildMembersFromEmails(remainingDefaultMemberEmails)]};
+    const memberEmails = getWorkflowMemberEmails(workflowToCreate.members);
 
     // A submitter can only belong to one workflow, so first drop these members from any OTHER
     // workflow's rules, then add them to the new workflow.
     const removeDiff = reconcileApprovalWorkflowRulesForRemove(memberEmails, {existingRules});
     const rulesAfterRemoval = applyApprovalWorkflowRulesDiff(existingRules, removeDiff);
 
-    const newRules = buildApprovalWorkflowRulesForSave(approvalWorkflow, {
+    const newRules = buildApprovalWorkflowRulesForSave(workflowToCreate, {
         existingRules: rulesAfterRemoval,
         employees: policy.employeeList ?? {},
         defaultApprover: getDefaultApprover(policy),
@@ -1091,7 +1103,9 @@ type SaveFastEditApprovalWorkflowParams = {
 /** Saves the member changes made through the "+N more" shortcut and discards the draft, since no edit page will. */
 function saveFastEditApprovalWorkflow({approvalWorkflow, policy, rules, shouldUseApprovalWorkflowRules, currentUserLogin}: SaveFastEditApprovalWorkflowParams) {
     // A workflow with everyone in it leaves every other workflow empty, so it becomes the default one
-    const isDefault = approvalWorkflow.isDefault || includesEveryWorkspaceMember(getWorkflowMemberEmails(approvalWorkflow.members), policy?.employeeList);
+    const isDefault =
+        approvalWorkflow.isDefault ||
+        includesEveryWorkspaceMember(getWorkflowMemberEmails(approvalWorkflow.members), policy?.employeeList, shouldFilterExpensifyTeam(policy?.owner, currentUserLogin));
     const workflow: ApprovalWorkflow = {...approvalWorkflow, isDefault, approvers: approvalWorkflow.approvers.filter((approver): approver is Approver => !!approver)};
     const originalMembers = approvalWorkflow.originalMembers ?? [];
 
