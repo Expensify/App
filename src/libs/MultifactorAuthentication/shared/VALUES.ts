@@ -15,7 +15,7 @@ const BACKEND_MESSAGE = {
     TRANSACTION_ALREADY_APPROVED: 'Transaction already approved',
     TRANSACTION_ALREADY_DENIED: 'Transaction already denied',
     TRANSACTION_ALREADY_REVIEWED: 'Transaction already reviewed',
-    /** The server refused the signed challenge, e.g. as unknown, expired or already used: Auth deletes it once a signature is verified. */
+    /** The server refused the signed challenge, e.g. as unknown, expired or already used: Auth deletes it when the command it was signed for ends. */
     AUTHENTICATION_REQUIRED: 'Authentication required',
     UNAUTHORIZED: 'Unauthorized',
     INVALID_SIGNED_CHALLENGE: 'Invalid signed challenge',

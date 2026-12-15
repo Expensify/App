@@ -71,7 +71,7 @@ const ServerFailureScreen = createScreenWithDefaults(
 export default {
     allowedAuthenticationMethods: [CONST.MULTIFACTOR_AUTHENTICATION.TYPE.BIOMETRICS_HSM, CONST.MULTIFACTOR_AUTHENTICATION.TYPE.PASSKEYS],
     action: setPersonalDetailsAndShipExpensifyCardsWithPIN,
-    // Not idempotent: ordering again could ship a second card, so the user checks the card page instead.
+    // Not idempotent: an order that runs twice leaves a duplicate chat message and false ship errors, so the user checks the card page instead.
     unconfirmedCopy: {
         title: 'multifactorAuthentication.unconfirmed.cardOrder.title',
         checkSubtitle: 'multifactorAuthentication.unconfirmed.cardOrder.checkSubtitle',

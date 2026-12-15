@@ -118,7 +118,7 @@ type MultifactorAuthenticationScenarioBase<T extends Record<string, unknown> = E
      */
     onCancel?: (payload: MultifactorAuthenticationScenarioAdditionalParams<MultifactorAuthenticationScenario> | undefined) => Promise<MFAError>;
 
-    /** Whether running the action again with a fresh challenge is safe. */
+    /** Whether running the action twice is safe: again with a fresh challenge, or as a re-sent copy next to the first one. */
     idempotent?: true;
 
     /**

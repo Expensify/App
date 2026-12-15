@@ -79,7 +79,7 @@ async function sendScenarioAction(start: StartScenario) {
     await settle(() => authorizeControl.resolve({success: true, signedChallenge: MFA_TEST_SIGNED_CHALLENGE, authenticationMethod: MFA_TEST_AUTH_METHOD}));
 }
 
-/** Loses the scenario action's answer, so the flow re-sends it. Losing the re-sent one too opens the screen. */
+/** Loses the scenario action's answer. An idempotent scenario re-sends it, and losing that one too opens the screen. */
 async function openUnconfirmedScreen(start: StartScenario) {
     await sendScenarioAction(start);
     await settle(() => executeScenarioActionControl.resolve(LOST));
@@ -118,13 +118,10 @@ describe('the MFA "couldn\'t confirm" screen', () => {
     });
 
     it("offers only acknowledging for a scenario that isn't idempotent, with the scenario's own copy", async () => {
-        // Given the card order's answer was lost
+        // When the card order's answer is lost
         await openUnconfirmedScreen((executeScenario) => executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.SET_PIN_ORDER_CARD, CARD_ORDER_PAYLOAD));
 
-        // When the re-sent answer is lost too
-        await settle(() => executeScenarioActionControl.resolve(LOST));
-
-        // Then the screen uses the card order copy and offers no retry, since a second order could ship a second card
+        // Then nothing is re-sent, and the screen uses the card order copy and offers no retry, since a second order could run next to the first one
         expect(screen.getByTestId(TEST_ID.UNCONFIRMED_SCREEN)).toBeOnTheScreen();
         expect(screen.getByText(translateLocal('multifactorAuthentication.unconfirmed.cardOrder.title'))).toBeOnTheScreen();
         expect(screen.getByText(translateLocal('multifactorAuthentication.unconfirmed.cardOrder.checkSubtitle'))).toBeOnTheScreen();

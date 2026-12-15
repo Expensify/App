@@ -17,8 +17,8 @@ import React from 'react';
 import {View} from 'react-native';
 
 /**
- * Shown when the scenario action's answer was lost and re-sending it didn't settle it. An idempotent scenario offers
- * "Try again" with a fresh challenge; any other only asks the user to check before trying again. Closing sends nothing.
+ * Shown when the scenario action's answer was lost and re-sending it, where that is safe, didn't settle it. An idempotent
+ * scenario offers "Try again" with a fresh challenge; any other only asks the user to check before trying again. Closing sends nothing.
  */
 function DecisionUnconfirmedContent() {
     const {translate} = useLocalize();

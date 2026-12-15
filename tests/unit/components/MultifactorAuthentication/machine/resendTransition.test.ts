@@ -206,6 +206,21 @@ describe('MFA resend of a scenario action whose answer was lost', () => {
         actor.stop();
     });
 
+    it("doesn't re-send for a scenario whose action is not idempotent", async () => {
+        // Given the card order is out
+        const {actor, scenarioActionCalls, settleScenarioAction, isAt} = await startScenarioAction(getSetPINOrderCardContext());
+
+        // When its answer is lost
+        await settleScenarioAction(LOST);
+
+        // Then nothing is re-sent, because the first copy may still be running and a second one would run next to it
+        expect(isAt(DECISION_UNCONFIRMED)).toBe(true);
+        expect(scenarioActionCalls).toHaveLength(1);
+        expect(actor.getSnapshot().context.resendAttempts).toBe(0);
+
+        actor.stop();
+    });
+
     it('holds the re-send offline and sends it once back online', async () => {
         // Given the scenario action is out and the device goes offline
         const {actor, scenarioActionCalls, settleScenarioAction, isAt} = await startScenarioAction();
@@ -393,14 +408,13 @@ describe('MFA resend of a scenario action whose answer was lost', () => {
             // Given the card order couldn't be confirmed
             const {actor, finalizeInputs, settleScenarioAction, isAt, getAuthorizeRuns} = await startScenarioAction(getSetPINOrderCardContext());
             await settleScenarioAction(LOST);
-            await settleScenarioAction(LOST);
             expect(snapshotToState(actor.getSnapshot()).canRetryUnconfirmed).toBe(false);
 
             // When something asks to try again
             actor.send({type: 'RETRY_WITH_NEW_CHALLENGE'});
             await waitForBatchedUpdates();
 
-            // Then nothing is sent, because a second order could ship a second card
+            // Then nothing is sent, because a second order could run next to the first one
             expect(isAt(DECISION_UNCONFIRMED)).toBe(true);
             expect(getAuthorizeRuns()).toBe(1);
 

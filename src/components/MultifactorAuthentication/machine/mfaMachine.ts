@@ -149,6 +149,10 @@ function isInFlightCancelUnconfirmed({context}: {context: MfaContext}) {
     return getInFlightCancelOutcome(context).error?.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE;
 }
 
+function isIdempotentScenario({context}: {context: MfaContext}) {
+    return !!context.scenario && 'idempotent' in context.scenario && !!context.scenario.idempotent;
+}
+
 // Which prompt variant the screen renders is a device property, resolved once per platform.
 const PROMPT_TYPE = CONST.MULTIFACTOR_AUTHENTICATION.PROMPT_TYPE_MAP[deviceVerificationType];
 
@@ -230,7 +234,7 @@ const MFAMachine = setup({
         isUnconfirmed: ({context}) => context.error?.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.UNCONFIRMED,
         isInFlightCancelUnconfirmed,
         // Running the action again is only safe when doing it twice does no harm, and not after the user asked to cancel it.
-        canRetryUnconfirmed: ({context}) => !!context.scenario && 'idempotent' in context.scenario && !!context.scenario.idempotent && !context.isCancelConfirmed,
+        canRetryUnconfirmed: ({context}) => isIdempotentScenario({context}) && !context.isCancelConfirmed,
         // A successful scenario action decides on its own; anything else waits for both results.
         canResolveInFlightCancel: ({context: {scenarioActionResult, cancelError}}) => !!scenarioActionResult?.success || (scenarioActionResult !== undefined && cancelError !== undefined),
         // A failure that a fresh key registration can fix restarts registration until the flow runs out of attempts.
@@ -241,17 +245,18 @@ const MFAMachine = setup({
             !result.success &&
             result.error.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE &&
             context.challengeRetries < CONST.MULTIFACTOR_AUTHENTICATION.MAX_CHALLENGE_RETRIES,
-        // The server accepts a signed challenge once, so re-sending the same request either runs the action (the first copy
-        // never arrived) or is refused with AUTHENTICATION_REQUIRED, and never runs it twice.
+        // The server removes a signed challenge only when its command ends, so a copy re-sent while the first one still runs
+        // isn't refused and runs next to it. Only an action that is safe to run twice is re-sent.
         canResend: ({context}, {result}: {result: MFAResult}) =>
             !result.success &&
             result.error.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE &&
-            context.resendAttempts < CONST.MULTIFACTOR_AUTHENTICATION.MAX_RESENDS,
+            context.resendAttempts < CONST.MULTIFACTOR_AUTHENTICATION.MAX_RESENDS &&
+            isIdempotentScenario({context}),
         // A retry that failed before its request went out says nothing new about the first one, whose result is still unknown.
         canReturnToUnconfirmed: ({context}, {result}: {result: MFAResult}) => !result.success && context.hasRetriedUnconfirmed,
         hasRetriedUnconfirmed: ({context}) => context.hasRetriedUnconfirmed,
-        // The re-sent request was lost too, or the server refused its challenge as used or expired. Either way the first
-        // copy's result is unknown.
+        // The answer was lost and isn't re-sent or was lost again, or the server refused the re-sent challenge as used or
+        // expired. Either way the first copy's result is unknown.
         isUnconfirmedResult: ({context}, {result}: {result: MFAResult}) =>
             !result.success &&
             (result.error.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE ||
@@ -801,7 +806,7 @@ const MFAMachine = setup({
                                             },
                                         },
                                         // Holds a scenario action whose answer was lost and sends the same signed request again
-                                        // once online. See `canResend` for why that is safe for every scenario.
+                                        // once online. See `canResend` for when that is safe.
                                         [MFA_STATE.RESEND_PENDING]: {
                                             id: MFA_STATE.RESEND_PENDING,
                                             tags: ['waitingForNetwork'],
