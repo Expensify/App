@@ -63,7 +63,11 @@ function useShouldAddOrReplaceReceipt(reportID: string) {
             return false;
         }
         const nameValuePairsKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(moneyRequestReportID)}` as const;
+        const moneyRequestReport = state[`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(moneyRequestReportID)}`];
+        const policy = state[`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(moneyRequestReport?.policyID)}`];
         return canEditFieldOfMoneyRequest({
+            report: moneyRequestReport,
+            policy,
             reportAction: effectiveParentReportAction,
             fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
             transaction,
