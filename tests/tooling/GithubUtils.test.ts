@@ -189,8 +189,6 @@ describe('GithubUtils', () => {
             internalOctokit.rest.repos = materializeOctokitNamespace(internalOctokit.rest.repos);
             mockCompareCommits = jest.spyOn(internalOctokit.rest.repos, 'compareCommits');
 
-            // Replace the real initOctokit with our mocked one
-            jest.spyOn(GithubUtils, 'initOctokit').mockImplementation(() => {});
             GithubUtils.internalOctokit = internalOctokit;
         });
 
@@ -271,6 +269,24 @@ describe('GithubUtils', () => {
             mockCompareCommits.mockRejectedValue(new Error('API Error'));
 
             await expect(GithubUtils.getCommitHistoryBetweenTags('1.0.0', '1.0.1', CONST.APP_REPO)).rejects.toThrow('API Error');
+        });
+    });
+
+    describe('getPullRequestDiff', () => {
+        afterEach(() => {
+            GithubUtils.internalOctokit = internalOctokit;
+        });
+
+        test('throws when GitHub does not send the diff as text', async () => {
+            // Given a GitHub reply whose body is the pull request object instead of the diff text
+            const octokit = GithubUtils.initOctokitWithToken('fake_token');
+            octokit.hook.wrap('request', async () => ({status: 200, url: 'https://api.github.com/repos/Expensify/App/pulls/123', headers: {}, data: {number: 123}, retryCount: 0}));
+
+            // When the diff for that pull request is requested
+            const diffRequest = GithubUtils.getPullRequestDiff(123);
+
+            // Then it fails with an error that names the pull request and the type it got, so no caller reads a non-string as diff text
+            await expect(diffRequest).rejects.toThrow('Expected a text diff for PR #123, got object');
         });
     });
 
