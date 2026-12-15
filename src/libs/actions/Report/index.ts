@@ -2196,7 +2196,7 @@ function openReport(params: OpenReportActionParams) {
         },
     ];
 
-    // Lets a tab that isn't the leader stop waiting for a message that never comes. On success it lands after the response.
+    // Lets a tab that isn't the leader stop waiting for a message that never comes. On success it lands once the leader's queue drains.
     const queueFlushedData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT>> = [];
     if (reportActionID) {
         const openReportResult: OnyxUpdate<typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT> = {

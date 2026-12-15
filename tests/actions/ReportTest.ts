@@ -2075,8 +2075,9 @@ describe('actions/Report', () => {
         Report.openReport({conciergeChat: undefined, hasReportActions: true, reportID: REPORT_ID, introSelected: undefined, personalDetails: undefined, currentUserAccountID: 1});
         const plainRequest = PersistedRequests.getAll().find((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === REPORT_ID);
 
-        // Then the linked one records the same result on success and on failure, so a tab waiting for the message can stop
-        // either way, and the plain one records nothing, since no tab waits for a message there
+        // Then the linked one records the same result on success and on failure, and the plain one records nothing
+        expect(linkedRequest).toBeDefined();
+        expect(plainRequest).toBeDefined();
         const successResult = linkedRequest?.queueFlushedData?.find((update) => update.key === resultKey);
         const failureResult = linkedRequest?.failureData?.find((update) => update.key === resultKey);
         expect(typeof successResult?.value).toBe('string');
