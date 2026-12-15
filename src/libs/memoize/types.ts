@@ -12,7 +12,7 @@ type IsomorphicFn = Callable | Constructable;
 
 type IsomorphicParameters<Fn extends IsomorphicFn> = Fn extends Callable ? Parameters<Fn> : Fn extends Constructable ? ConstructorParameters<Fn> : never;
 
-type IsomorphicReturnType<Fn extends IsomorphicFn> = Fn extends Callable ? ReturnType<Fn> : Fn extends Constructable ? Fn : never;
+type IsomorphicReturnType<Fn extends IsomorphicFn> = Fn extends Callable ? ReturnType<Fn> : Fn extends Constructable ? InstanceType<Fn> : never;
 
 type KeyComparator<Key> = (k1: Key, k2: Key) => boolean;
 

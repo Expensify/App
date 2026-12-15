@@ -21,7 +21,7 @@ import {
     isTimeTrackingEnabled,
 } from '@libs/PolicyUtils';
 import {getOriginalMessage, getReportAction, isMoneyRequestAction} from '@libs/ReportActionsUtils';
-import {getReportOrDraftReport, getReportTransactions, getTransactionDetails, hasOnlyHeldExpenses, isIOUReport, isThread} from '@libs/ReportUtils';
+import {getReportOrDraftReport, getTransactionDetails, hasOnlyHeldExpenses, isIOUReport, isThread} from '@libs/ReportUtils';
 import StringUtils from '@libs/StringUtils';
 
 import type {IOURequestType, IOUType} from '@src/CONST';
@@ -1234,23 +1234,6 @@ function getTransactionID(report?: OnyxEntry<Report>): string | undefined {
     return IOUTransactionID;
 }
 
-/**
- * Return the sorted list transactions of an iou report
- */
-function getAllSortedTransactions(iouReportID?: string): Array<OnyxEntry<Transaction>> {
-    return getReportTransactions(iouReportID).sort((transA, transB) => {
-        if (transA.created < transB.created) {
-            return -1;
-        }
-
-        if (transA.created > transB.created) {
-            return 1;
-        }
-
-        return (transA.inserted ?? '') < (transB.inserted ?? '') ? -1 : 1;
-    });
-}
-
 function isExpenseSplit(transaction: OnyxEntry<Transaction>, originalTransaction?: OnyxEntry<Transaction>): boolean {
     const isAddedToReport = !!transaction?.reportID && transaction.reportID !== CONST.REPORT.SPLIT_REPORT_ID && transaction.reportID !== CONST.REPORT.UNREPORTED_REPORT_ID;
     if (isAddedToReport) {
@@ -1767,7 +1750,6 @@ export {
     canOverlayReceiptPDF,
     hasOdometerImageSource,
     shouldShowAttendees,
-    getAllSortedTransactions,
     getFormattedPostedDate,
     getPostedDate,
     getCategoryTaxCode,
