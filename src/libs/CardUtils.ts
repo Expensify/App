@@ -1240,6 +1240,7 @@ function formatSearchFeedLabel(translate: LocalizedTranslate, label: SearchFeedL
         case 'literal':
             return label.name;
         default:
+            // Auth sends null when there is no feed; older snapshots may only have the feed name.
             return label === null ? '' : fallbackName;
     }
 }
