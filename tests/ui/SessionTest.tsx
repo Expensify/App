@@ -74,26 +74,15 @@ const mockFetch = TestHelper.setupGlobalFetchMock();
 
 const report = createRandomReport(7, undefined);
 
-function getInitialURL() {
+function getInitialURL(exitTo = `${ROUTES.REPORT}/${report.reportID}`) {
     const params = new URLSearchParams();
 
-    params.set('exitTo', `${ROUTES.REPORT}/${report.reportID}`);
+    params.set('exitTo', exitTo);
     params.set('email', TEST_USER_LOGIN_1);
     params.set('shortLivedAuthToken', TEST_AUTH_TOKEN_1);
 
     const deeplinkUrl = `${CONST.DEEPLINK_BASE_URL}/transition?${params.toString()}`;
     return deeplinkUrl;
-}
-
-/** The transition link Classic opens after a sign-in that asked for no page in particular */
-function getDefaultExitToURL() {
-    const params = new URLSearchParams();
-
-    params.set('exitTo', '/');
-    params.set('email', TEST_USER_LOGIN_1);
-    params.set('shortLivedAuthToken', TEST_AUTH_TOKEN_1);
-
-    return `${CONST.DEEPLINK_BASE_URL}/transition?${params.toString()}`;
 }
 
 /** Whether any navigator in the state still holds a route with the given name */
@@ -246,8 +235,8 @@ describe('Deep linking', () => {
             const reportPath = `/${ROUTES.REPORT}/${report.reportID}`;
             mockClassicSignInDestination = reportPath;
 
-            // When Classic sends it back with a transition link that asks for no page in particular
-            setInitialURL(getDefaultExitToURL());
+            // When Classic sends it back with a transition link that asks for no page in particular, which it sends as `/`
+            setInitialURL(getInitialURL('/'));
             const {unmount} = render(<App />);
             await waitForBatchedUpdatesWithAct();
             await waitForNetworkPromises();

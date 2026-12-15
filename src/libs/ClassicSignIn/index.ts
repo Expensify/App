@@ -8,7 +8,7 @@ import {getIsOffline} from '@libs/NetworkState';
 import {hasSecureLinkKey} from '@libs/Url';
 
 import CONST from '@src/CONST';
-import ROUTES from '@src/ROUTES';
+import ROUTES, {PUBLIC_SCREENS_ROUTES} from '@src/ROUTES';
 
 import type {
     CanOpenClassicSignIn,
@@ -42,18 +42,7 @@ const SIGN_IN_DESTINATION_MAX_AGE_MS = 60 * 60 * 1000;
 
 // Home, the sign-in pages and the links that work without a session aren't pages to come back to after signing in
 const FIRST_SEGMENTS_WITHOUT_DESTINATION = new Set(
-    [
-        ROUTES.ROOT,
-        ROUTES.HOME,
-        ROUTES.TRANSITION_BETWEEN_APPS,
-        CONST.OLDDOT_URLS.SIGN_IN,
-        ROUTES.SIGN_IN_MODAL,
-        ROUTES.VALIDATE_LOGIN,
-        ROUTES.UNLINK_LOGIN,
-        ROUTES.CONNECTION_COMPLETE,
-        ROUTES.BANK_CONNECTION_COMPLETE,
-        ROUTES.SAML_SIGN_IN,
-    ].map((route) => route.split('/').at(0)?.toLowerCase()),
+    [...Object.values(PUBLIC_SCREENS_ROUTES), ROUTES.HOME, CONST.OLDDOT_URLS.SIGN_IN, ROUTES.SIGN_IN_MODAL].map((route) => route.split('/').at(0)?.toLowerCase()),
 );
 
 // React Navigation rewrites the URL of a signed-out page soon after it mounts, so the page the user opened is only known while the module loads

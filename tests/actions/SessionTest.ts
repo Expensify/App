@@ -2396,25 +2396,31 @@ describe('Session', () => {
             await Onyx.set(ONYXKEYS.SESSION, null);
             await waitForBatchedUpdates();
             jest.mocked(forgetClassicSignOut).mockClear();
+            jest.mocked(noteSignedInSession).mockClear();
 
             // When the session changes without the user signing in
             await Onyx.set(ONYXKEYS.SESSION, session);
             await waitForBatchedUpdates();
 
-            // Then nothing is forgotten
+            // Then nothing is forgotten, and the page doesn't count as having had a session
             expect(forgetClassicSignOut).not.toHaveBeenCalled();
+            expect(noteSignedInSession).not.toHaveBeenCalled();
         });
 
         test('is kept for the session the page loaded with', () => {
             // Given a freshly loaded page whose session subscriptions haven't received anything yet
             let connectSpy: jest.SpiedFunction<typeof Onyx.connectWithoutView> | undefined;
             let isolatedForgetClassicSignOut: jest.Mock | undefined;
+            let isolatedNoteSignedInSession: jest.Mock | undefined;
             jest.isolateModules(() => {
                 const isolatedOnyx = jest.requireActual<{default: typeof Onyx}>('react-native-onyx').default;
                 connectSpy = jest.spyOn(isolatedOnyx, 'connectWithoutView');
-                isolatedForgetClassicSignOut = jest.requireMock<{forgetClassicSignOut: jest.Mock}>('@libs/ClassicSignIn').forgetClassicSignOut;
+                const isolatedClassicSignIn = jest.requireMock<{forgetClassicSignOut: jest.Mock; noteSignedInSession: jest.Mock}>('@libs/ClassicSignIn');
+                isolatedForgetClassicSignOut = isolatedClassicSignIn.forgetClassicSignOut;
+                isolatedNoteSignedInSession = isolatedClassicSignIn.noteSignedInSession;
                 jest.requireActual('@src/libs/actions/Session');
             });
+            isolatedNoteSignedInSession?.mockClear();
             const deliverSession = (session: OnyxEntry<Session>) => {
                 for (const [options] of connectSpy?.mock.calls ?? []) {
                     if (options.key === ONYXKEYS.SESSION) {
@@ -2426,8 +2432,10 @@ describe('Session', () => {
             // When the stored session of a signed in user is the first one delivered
             deliverSession({...SIGNED_IN_SESSION});
 
-            // Then nothing is forgotten, since that session may be one a sign out in another tab is about to clear
+            // Then nothing is forgotten, since that session may be one a sign out in another tab is about to clear,
+            // and the page counts as having had a session, so the link it loaded with isn't opened after a later sign-in
             expect(isolatedForgetClassicSignOut).not.toHaveBeenCalled();
+            expect(isolatedNoteSignedInSession).toHaveBeenCalled();
 
             // When the user signs out and in again on this page
             deliverSession(undefined);
@@ -2435,45 +2443,6 @@ describe('Session', () => {
 
             // Then the sign out is forgotten
             expect(isolatedForgetClassicSignOut).toHaveBeenCalledTimes(1);
-        });
-    });
-
-    describe('page that has had a session', () => {
-        test('is reported for the session the page loaded with', () => {
-            // Given a freshly loaded page whose session subscriptions haven't received anything yet
-            let connectSpy: jest.SpiedFunction<typeof Onyx.connectWithoutView> | undefined;
-            let isolatedNoteSignedInSession: jest.Mock | undefined;
-            jest.isolateModules(() => {
-                const isolatedOnyx = jest.requireActual<{default: typeof Onyx}>('react-native-onyx').default;
-                connectSpy = jest.spyOn(isolatedOnyx, 'connectWithoutView');
-                isolatedNoteSignedInSession = jest.requireMock<{noteSignedInSession: jest.Mock}>('@libs/ClassicSignIn').noteSignedInSession;
-                jest.requireActual('@src/libs/actions/Session');
-            });
-            isolatedNoteSignedInSession?.mockClear();
-
-            // When the stored session of a signed in user is the first one delivered
-            for (const [options] of connectSpy?.mock.calls ?? []) {
-                if (options.key === ONYXKEYS.SESSION) {
-                    options.callback?.({authToken: 'authToken', accountID: 1, email: 'user@example.com'}, ONYXKEYS.SESSION);
-                }
-            }
-
-            // Then the page counts as having had a session, so the link it loaded with isn't opened after a later sign-in
-            expect(isolatedNoteSignedInSession).toHaveBeenCalled();
-        });
-
-        test('is not reported for an anonymous session', async () => {
-            // Given a signed out page
-            await Onyx.set(ONYXKEYS.SESSION, null);
-            await waitForBatchedUpdates();
-            jest.mocked(noteSignedInSession).mockClear();
-
-            // When an anonymous session starts, for example on a public room
-            await Onyx.set(ONYXKEYS.SESSION, {authToken: 'anonymousAuthToken', authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS});
-            await waitForBatchedUpdates();
-
-            // Then the page doesn't count as having had a session
-            expect(noteSignedInSession).not.toHaveBeenCalled();
         });
     });
 
