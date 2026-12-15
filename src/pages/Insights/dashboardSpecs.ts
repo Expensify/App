@@ -19,7 +19,10 @@ import type {SearchDataTypes, SearchWorkflowStageDurations} from '@src/types/ony
 import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
+import type {InsightsHandledByStage} from './insightsHandledByStage';
+
 import {canViewAllPolicyData, hasMultipleMembers} from './insightsAccess';
+import {getHandledByStageOptions, HANDLED_BY_STAGE_FILTERS} from './insightsHandledByStage';
 
 type PolicyEligibilityCheck = (policy: Policy, login: string | undefined) => boolean;
 
@@ -78,6 +81,18 @@ type InsightsViolationStages = Partial<Record<InsightsGraphKey, InsightsViolatio
 /** What a ranking chart ranks, which names its items when the user excludes some */
 type InsightsRankedItems = ValueOf<typeof CONST.INSIGHTS.RANKED_ITEMS>;
 
+/** How the columns of a table chart read */
+type InsightsTableSpec = {
+    /** Header of the first column */
+    groupColumnTitleKey: TranslationPaths;
+
+    /** What the column after the count lists for each group: its average time when set to duration, otherwise the money it totals */
+    secondaryMetric: SearchChartMetric;
+
+    /** Whether a rise in a group's count is good news, which colors its change. Left out by tables where every rise is bad news. */
+    isIncreaseGood?: (item: GroupedItem) => boolean;
+};
+
 type InsightsChartSpec = {
     /** Slot the request names the chart's snapshot under, and the response's `graphs` confirms it in */
     graphKey: InsightsGraphKey;
@@ -96,6 +111,9 @@ type InsightsChartSpec = {
     fullyAutomatedDescriptionKey?: TranslationPaths;
 
     view: SearchView;
+
+    /** Columns of a chart whose view is a table, left out by other charts */
+    table?: InsightsTableSpec;
 
     /** Whether the chart spans the dashboard's whole width instead of sharing the two-column grid */
     isFullWidth?: boolean;
@@ -139,6 +157,9 @@ type InsightsChartSpec = {
 
     /** Sections GetInsightsDetails returns for a point of the chart, left out by charts it doesn't support */
     detailsSections?: InsightsDetailsSection[];
+
+    /** Shows the time period in the average's pill, like "$61k monthly avg" instead of "$61k avg" */
+    shouldNameAveragePeriod?: boolean;
 };
 
 /** Sections of a ranking chart's points, which unlike a time chart's also get the item's recent history */
@@ -147,6 +168,8 @@ const RANKING_DETAILS_SECTIONS: InsightsDetailsSection[] = [
     CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY,
     CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES,
 ];
+
+const COMPLIANCE_DETAILS_SECTIONS: InsightsDetailsSection[] = [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY];
 
 /** Violations kept at submission or approval */
 const VIOLATION_HAS_VALUES: HasFilterValues = [CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION, CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION];
@@ -209,6 +232,9 @@ type InsightsScopeEligibility = {
     /** Workspaces in scope the user could upgrade to Control, empty for a dashboard that doesn't need Control */
     upgradeablePolicyIDs: string[];
 
+    /** Handled by stages the workspaces in scope offer, empty for a dashboard without a Handled by chart */
+    handledByStageOptions: InsightsHandledByStage[];
+
     /** Workspaces in scope the Compliance charts count, which their Spend links are limited to. Undefined on other dashboards. */
     compliancePolicyIDs: string[] | undefined;
 };
@@ -225,6 +251,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
             emptyTitleKey: 'insightsPage.chartEmptyState.noExpenses',
             view: CONST.SEARCH.VIEW.LINE,
             detailsSections: [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY, CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES, CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES],
+            shouldNameAveragePeriod: true,
         },
         supportingCharts: [
             {
@@ -296,6 +323,22 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
             stages: WORKFLOW_STAGES,
         },
         supportingCharts: [
+            {
+                graphKey: CONST.INSIGHTS.GRAPH.HANDLED_BY,
+                titleKey: 'insightsPage.handledBy.title',
+                ...HANDLED_BY_STAGE_FILTERS[CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT],
+                view: CONST.SEARCH.VIEW.TABLE,
+                table: {
+                    groupColumnTitleKey: 'insightsPage.handledBy.sourceColumn',
+                    secondaryMetric: CONST.SEARCH.CHART_METRIC.DURATION,
+                    isIncreaseGood: (item) => item.groupedBy === CONST.SEARCH.GROUP_BY.HANDLED_BY && item.handledBy !== CONST.INSIGHTS.HANDLED_BY_SOURCE.PEOPLE,
+                },
+                isFullWidth: true,
+                groupBy: CONST.SEARCH.GROUP_BY.HANDLED_BY,
+                metric: CONST.SEARCH.CHART_METRIC.COUNT,
+                sortBy: CONST.SEARCH.TABLE_COLUMNS.GROUP_EXPENSES,
+                sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+            },
             {
                 graphKey: CONST.INSIGHTS.GRAPH.AVERAGE_PROCESSING_TIME,
                 titleKey: 'insightsPage.averageProcessingTime',
@@ -375,6 +418,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
             ...VIOLATION_STAGE_FILTERS[CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED],
             hasViolationStageControl: true,
             metric: CONST.SEARCH.CHART_METRIC.COUNT,
+            detailsSections: COMPLIANCE_DETAILS_SECTIONS,
         },
         supportingCharts: [
             {
@@ -388,6 +432,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 view: CONST.SEARCH.VIEW.BAR,
                 groupBy: CONST.SEARCH.GROUP_BY.FROM,
                 metric: CONST.SEARCH.CHART_METRIC.COUNT,
+                detailsSections: COMPLIANCE_DETAILS_SECTIONS,
                 sortBy: CONST.SEARCH.TABLE_COLUMNS.GROUP_EXPENSES,
                 sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
                 limit: CONST.SEARCH.TOP_SEARCH_LIMIT,
@@ -404,6 +449,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 view: CONST.SEARCH.VIEW.BAR,
                 groupBy: CONST.SEARCH.GROUP_BY.APPROVER,
                 metric: CONST.SEARCH.CHART_METRIC.COUNT,
+                detailsSections: COMPLIANCE_DETAILS_SECTIONS,
                 sortBy: CONST.SEARCH.TABLE_COLUMNS.GROUP_EXPENSES,
                 sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
                 limit: CONST.SEARCH.TOP_SEARCH_LIMIT,
@@ -417,9 +463,14 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 ...VIOLATION_STAGE_FILTERS[CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED],
                 hasViolationStageControl: true,
                 view: CONST.SEARCH.VIEW.TABLE,
+                table: {
+                    groupColumnTitleKey: 'search.filters.groupBy.violation',
+                    secondaryMetric: CONST.SEARCH.CHART_METRIC.AMOUNT,
+                },
                 isFullWidth: true,
                 groupBy: CONST.SEARCH.GROUP_BY.VIOLATION,
                 metric: CONST.SEARCH.CHART_METRIC.COUNT,
+                detailsSections: COMPLIANCE_DETAILS_SECTIONS,
                 sortBy: CONST.SEARCH.TABLE_COLUMNS.GROUP_EXPENSES,
                 sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
                 limit: 15,
@@ -442,6 +493,11 @@ function isStackedChart(chart: InsightsChartSpec): boolean {
     return !!chart.stages && chart.groupBy !== CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE;
 }
 
+/** Returns the view a chart is drawn with, which is bars instead of a donut when it shows a comparison */
+function getChartViewForComparison(chart: InsightsChartSpec, isCompared: boolean): SearchView {
+    return isCompared && chart.view === CONST.SEARCH.VIEW.PIE ? CONST.SEARCH.VIEW.BAR : chart.view;
+}
+
 /** Whether the workspace filter covers the workspace. No selected workspaces means every workspace is in scope. */
 function isPolicyIDInScope(policyID: string, policyIDs: string[]): boolean {
     return policyIDs.length === 0 || policyIDs.includes(policyID);
@@ -449,7 +505,7 @@ function isPolicyIDInScope(policyID: string, policyIDs: string[]): boolean {
 
 /** Returns the workspaces the filter leaves in scope */
 function getPoliciesInScope(policies: OnyxCollection<Policy>, policyIDs: string[]): Policy[] {
-    return Object.values(policies ?? {}).filter((policy): policy is Policy => !!policy && isPolicyIDInScope(policy.id, policyIDs));
+    return Object.values(policies ?? {}).filter((policy): policy is Policy => !!policy?.id && isPolicyIDInScope(policy.id, policyIDs));
 }
 
 /** Returns the workspaces in scope the dashboard counts, archived ones included. */
@@ -558,6 +614,7 @@ function getScopeEligibility(dashboardID: InsightsDashboardID, policies: OnyxCol
         enabledStages,
         // Only a dashboard that needs Control shows the upsell, so the others leave the list empty and don't render when it changes
         upgradeablePolicyIDs: requiresControlPlan ? getUpgradeablePolicyIDsInScope(policiesInScope, login) : [],
+        handledByStageOptions: supportingCharts.some((chart) => chart.groupBy === CONST.SEARCH.GROUP_BY.HANDLED_BY) ? getHandledByStageOptions(policiesInScope, login, isPolicyEligible) : [],
         compliancePolicyIDs: dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE ? getEligiblePolicyIDs(dashboardID, policiesInScope, login) : undefined,
     };
 }
@@ -613,6 +670,7 @@ export {
     applyViolationStage,
     getAccessibleDashboards,
     getChartSpec,
+    getChartViewForComparison,
     getControlPlanCoverage,
     getEligiblePolicyIDs,
     getEnabledStages,
@@ -627,5 +685,15 @@ export {
     shouldUpsellControlPlan,
     VIOLATION_HAS_VALUES,
 };
-export type {InsightsChartSpec, InsightsChartStage, InsightsDateFilterKey, InsightsDetailsSection, InsightsRankedItems, InsightsViolationStage, InsightsViolationStages};
+export type {
+    InsightsChartSpec,
+    InsightsChartStage,
+    InsightsDateFilterKey,
+    InsightsDetailsSection,
+    InsightsRankedItems,
+    InsightsTableSpec,
+    InsightsViolationStage,
+    InsightsViolationStages,
+    PolicyEligibilityCheck,
+};
 export default INSIGHTS_DASHBOARD_SPECS;

@@ -2,6 +2,7 @@ import type {SortOrder} from '@components/Search/types';
 
 import type {InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
+import type {InsightsHandledByStage} from '@pages/Insights/insightsHandledByStage';
 
 import type {InsightsExclusions, InsightsExplanationContext, InsightsGraphKey, InsightsSearchKey} from './InsightsDashboard';
 
@@ -29,6 +30,9 @@ type InsightsScope = Pick<InsightsFilters, 'policyIDs' | 'date' | 'groupCurrency
 
     /** Violation stage the explained Compliance chart counts. AI cards leave it out, since they cover both stages. */
     violationStage?: InsightsViolationStage;
+
+    /** Stage the explained Handled by chart counts, so each stage gets its own answer */
+    handledByStage?: InsightsHandledByStage;
 
     /** Encoded ancestor path when explaining a specific dependent tag. */
     tagParent?: string;

@@ -33,6 +33,7 @@ import type {
     TransactionViolationGroupListItemType,
     TransactionPaidByGroupListItemType,
     TransactionWorkflowStageGroupListItemType,
+    TransactionHandledByGroupListItemType,
     TransactionWeekGroupListItemType,
     TransactionWithdrawalIDGroupListItemType,
     TransactionYearGroupListItemType,
@@ -253,7 +254,7 @@ type SearchQueryContextValue = {
     currentSearchQueryJSON: Readonly<SearchQueryJSON> | undefined;
     currentDefaultSearchQueryJSON: SearchQueryJSON | undefined;
     currentDefaultSearchQueryFilterKeys: Set<QueryFilterKey>;
-    suggestedSearches: Record<SearchKey, SearchTypeMenuItem>;
+    suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>;
     shouldResetSearchQuery: boolean;
 };
 
@@ -567,7 +568,8 @@ type GroupedItem =
     | TransactionApproverGroupListItemType
     | TransactionViolationGroupListItemType
     | TransactionPaidByGroupListItemType
-    | TransactionWorkflowStageGroupListItemType;
+    | TransactionWorkflowStageGroupListItemType
+    | TransactionHandledByGroupListItemType;
 
 type SearchChartDataRow = {
     /** The point plotted on the chart */

@@ -131,7 +131,11 @@ function resetDomainValidationError(accountID: number) {
  * when accessing the domain initial page
  */
 function openDomainPage(domainAccountID: number) {
-    API.read(READ_COMMANDS.OPEN_DOMAIN_PAGE, {domainAccountID});
+    const key = `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}` as const;
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.DOMAIN>> = [{onyxMethod: Onyx.METHOD.MERGE, key, value: {isLoadingMembers: true}}];
+    const finallyData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.DOMAIN>> = [{onyxMethod: Onyx.METHOD.MERGE, key, value: {isLoadingMembers: false}}];
+
+    API.read(READ_COMMANDS.OPEN_DOMAIN_PAGE, {domainAccountID}, {optimisticData, successData: finallyData, failureData: finallyData});
 }
 
 /**

@@ -19,6 +19,8 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
+import {buildPolicyDataLoadingStateOnyxData} from './PolicyDataLoadingState';
+
 type SetPolicyVendorsEnabledArgs = {
     policyID: string;
     vendorIDs: string[];
@@ -126,7 +128,7 @@ function openPolicyVendorsPage(policyID: string) {
         return;
     }
 
-    read(READ_COMMANDS.OPEN_POLICY_VENDORS_PAGE, {policyID});
+    read(READ_COMMANDS.OPEN_POLICY_VENDORS_PAGE, {policyID}, buildPolicyDataLoadingStateOnyxData(ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_VENDORS_LOADING_STATE, policyID));
 }
 
 export {setPolicyVendorsEnabled, clearVendorErrors, openPolicyVendorsPage};

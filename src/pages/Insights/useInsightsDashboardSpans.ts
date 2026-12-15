@@ -18,6 +18,7 @@ import {useEffect, useRef} from 'react';
 
 import type {InsightsViolationStages} from './dashboardSpecs';
 import type {InsightsFilters} from './insightsFilters';
+import type {InsightsHandledByStages} from './insightsHandledByStage';
 import type {InsightsDashboardChart, InsightsDashboardState} from './resolveDashboardState';
 
 import {INSIGHTS_DASHBOARD_STATE, isDashboardContentVisible} from './resolveDashboardState';
@@ -74,9 +75,10 @@ function getInsightsLoadKey(
     filters: InsightsFilters,
     violationStages: InsightsViolationStages,
     exclusions: InsightsExclusions | undefined,
+    pickedHandledByStages: InsightsHandledByStages,
     sortOrders: InsightsSortOrders = {},
 ): string {
-    return JSON.stringify([dashboardID, filters, violationStages, exclusions ?? {}, sortOrders]);
+    return JSON.stringify([dashboardID, filters, violationStages, exclusions ?? {}, pickedHandledByStages, sortOrders]);
 }
 
 function getTabStartType(isContentVisible: boolean, hasShownContent: boolean): InsightsTabStartType {

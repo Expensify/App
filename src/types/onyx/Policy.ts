@@ -935,6 +935,18 @@ type NetSuiteVendor = {
     email: string;
 };
 
+/** NetSuite Employee Model */
+type NetSuiteEmployee = {
+    /** ID of the employee in NetSuite */
+    id: string;
+
+    /** Name of the employee */
+    name: string;
+
+    /** E-mail of the employee */
+    email: string;
+};
+
 /** NetSuite Invoice Item Model */
 type InvoiceItem = {
     /** ID of the invoice item in NetSuite */
@@ -964,6 +976,7 @@ type NetSuiteConnectionData = {
 
     receivableList?: NetSuiteAccount[];
     vendors?: NetSuiteVendor[];
+    employees?: NetSuiteEmployee[];
     items?: InvoiceItem[];
     payableList: NetSuiteAccount[];
 
@@ -1183,6 +1196,12 @@ type NetSuiteConnectionConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         /** The default vendor to use for Transactions in NetSuite */
         defaultVendor?: string;
+
+        /** Pooled NetSuite employee ID used when exporting workspace Guest reports as expense reports or journal entries */
+        guestExportPoolEmployee?: string | null;
+
+        /** Pooled NetSuite vendor ID used when exporting workspace Guest reimbursable reports as vendor bills */
+        guestExportPoolVendor?: string | null;
 
         /** Credit card account used when exporting company card expenses as credit card charges */
         creditCardAccount?: string;
@@ -2501,6 +2520,9 @@ type CampfireExport = {
 
     /** Accounting method used during export. */
     accountingMethod: ValueOf<typeof COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD>;
+
+    /** Whether missing submitter vendors are automatically created in Campfire during export. */
+    autoCreateVendor: boolean;
 };
 
 /** Offline feedback key for card program account */
@@ -4747,6 +4769,9 @@ type Policy = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Whether receipts are publicly viewable via URL without report access */
         isReceiptVisibilityPublic?: boolean;
 
+        /** Validated users at the owner's email domain can join without admin approval. Undefined until loaded from the server. */
+        automaticJoiningEnabled?: boolean;
+
         /** Whether the policy requires purchases to be on a company card */
         requireCompanyCardsEnabled?: boolean;
 
@@ -4927,6 +4952,7 @@ export type {
     BusinessCentralCodingOfflineFeedbackKeys,
     CountConnectionsConfig,
     CountMappingValue,
+    CountTagGroup,
 };
 
 /**
