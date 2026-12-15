@@ -200,6 +200,7 @@ const spendIcons = {
     MoneyHourglass: mockIcon,
     CreditCardHourglass: mockIcon,
     Bank: mockIcon,
+    ReceiptSlash: mockIcon,
     User: mockIcon,
     Folder: mockIcon,
     Document: mockIcon,
