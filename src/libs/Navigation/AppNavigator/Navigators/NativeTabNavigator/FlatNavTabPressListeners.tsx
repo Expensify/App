@@ -9,12 +9,14 @@ import MoreMenuPopover from '@components/Navigation/MoreMenu/MoreMenuPopover';
 import {useSearchSelectionActions} from '@components/Search/SearchContext';
 
 import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
 
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import {getFlatNavSectionIDForSearchKey} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import {findSearchTabRoute, getSearchTabSearchKey} from '@libs/Navigation/FlatNav/searchTabRouteUtils';
 import openSearchFromTabBar from '@libs/Navigation/FlatNavTabBar/openSearchFromTabBar';
+import {isSubmitterAndApprover as isSubmitterAndApproverPolicies} from '@libs/PolicyUtils';
 import {getSpendTabSearch, navigateToSpendTab, showSpendTabSearchOnMountedSearchPage} from '@libs/SearchNavigationUtils';
 import type {SpendTabSearch} from '@libs/SearchNavigationUtils';
 import {buildMyReportsSearchQuery} from '@libs/SearchSuggestionUtils';
@@ -51,10 +53,13 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
     const [lastMyReportsSearchQuery] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: lastMyReportsSearchQuerySelector});
     const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
     const [reportsLastSearchKey] = useOnyx(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {selector: reportsLastSearchKeySelector});
-    // All reports and My reports are listed for every user, so only the other searches of the Reports section need the
-    // sections built to tell whether they can still be opened.
-    const isMyReportsRemembered = reportsLastSearchKey === CONST.SEARCH.SEARCH_KEYS.MY_REPORTS;
-    const rememberedReportsSearchKey = reportsLastSearchKey !== CONST.SEARCH.SEARCH_KEYS.REPORTS && !isMyReportsRemembered ? reportsLastSearchKey : undefined;
+    const isSubmitterAndApprover = useOnyxState((onyxState) => isSubmitterAndApproverPolicies(onyxState[ONYXKEYS.COLLECTION.POLICY], onyxState[ONYXKEYS.SESSION]?.email));
+    // All reports is listed for every user and My reports for the users who submit and approve, which the policies tell
+    // without building the sections. Only the other searches of the Reports section need them to tell whether they can still be opened.
+    // A remembered My reports the user can no longer see opens all reports.
+    const isMyReportsKeyRemembered = reportsLastSearchKey === CONST.SEARCH.SEARCH_KEYS.MY_REPORTS;
+    const isMyReportsRemembered = isMyReportsKeyRemembered && !!isSubmitterAndApprover;
+    const rememberedReportsSearchKey = reportsLastSearchKey !== CONST.SEARCH.SEARCH_KEYS.REPORTS && !isMyReportsKeyRemembered ? reportsLastSearchKey : undefined;
     const {clearSelectedTransactions} = useSearchSelectionActions();
     // The menu is mounted only while it is open or closing, so its data is not read the rest of the time.
     const [moreMenuState, setMoreMenuState] = useState<MoreMenuState>('closed');
