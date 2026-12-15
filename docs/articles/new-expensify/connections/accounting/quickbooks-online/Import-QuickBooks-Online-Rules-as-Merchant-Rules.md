@@ -103,7 +103,7 @@ A rule is imported without some of its settings when it sets a product or servic
 
 Expensify applies the rules already in your workspace first, whether you imported them or created them by hand, then the new rules from the file. If a new rule matches the same expenses as an existing rule that's higher in your QuickBooks Online list, the new rule wins for each field both rules set. For example, this happens when your workspace already has a rule for UBER EATS and you import a new rule for UBER that sets a different category.
 
-The review page and the confirmation message count these rules when one rule's text contains the other's. To keep your QuickBooks Online order, delete the rules you imported, then import the file again.
+The review page and the confirmation message count these rules when one rule's text contains the other's. To keep your QuickBooks Online order, delete the rules you imported and any existing rules that match a rule in the file, including ones you created by hand. Then import the file again.
 
 ## Why does the confirmation say a class, customer, or location wasn't set?
 
