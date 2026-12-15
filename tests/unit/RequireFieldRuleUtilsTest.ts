@@ -332,8 +332,8 @@ describe('RequireFieldRuleUtils', () => {
         });
 
         /** Runs the builder against the Car category, which every fixture in this block matches on. */
-        function build(rulesCollection: Record<string, Rule> | undefined, changes: RequireFieldRuleChange[], policyID: string | undefined = POLICY_ID) {
-            return buildRequireFieldRuleOnyxData({rulesCollection, policyID, categoryName: 'Car', policyCurrency: CONST.CURRENCY.USD, changes});
+        function build(rulesCollection: Record<string, Rule> | undefined, changes: RequireFieldRuleChange[]) {
+            return buildRequireFieldRuleOnyxData({rulesCollection, policyID: POLICY_ID, categoryName: 'Car', policyCurrency: CONST.CURRENCY.USD, changes});
         }
 
         /** The rule the builder is expected to write, spelled out the way the rules engine stores one. */
@@ -590,7 +590,12 @@ describe('RequireFieldRuleUtils', () => {
         it('writes nothing without a workspace', () => {
             // Given a requirement to write
             // When there is no workspace to scope the rule to
-            const onyxData = build(collectionWithComment, [{field: FIELD.COMMENT, value: true}], undefined);
+            const onyxData = buildRequireFieldRuleOnyxData({
+                rulesCollection: collectionWithComment,
+                policyID: undefined,
+                categoryName: 'Car',
+                changes: [{field: FIELD.COMMENT, value: true}],
+            });
 
             // Then nothing is written, rather than a rule landing under an empty scope
             expect(onyxData).toEqual({});
