@@ -12,12 +12,11 @@ import {
     CF_SIGN_IN_ABANDONED,
     redirectToCloudflareSignIn,
     getCloudflareCodeExchangeError,
-    getCloudflareSession,
     getPendingCloudflareCodeExchange,
     isSessionNearExpiry,
     refreshCloudflareSession,
-    waitForCloudflareSessionHydration,
 } from './CloudflareSession';
+import {readCloudflareSession} from './CloudflareSessionStorage';
 
 type CloudflareAuthProbeStatus = 'success' | 'reauthRequired' | 'signInFailed' | 'error';
 
@@ -55,7 +54,6 @@ async function runCloudflareAuthProbe({
     }
 
     try {
-        await waitForCloudflareSessionHydration();
         // A callback boot may still be exchanging the code. Join it instead of starting a second round trip
         const pendingCompletion = getPendingCloudflareCodeExchange();
         if (pendingCompletion) {
@@ -66,7 +64,7 @@ async function runCloudflareAuthProbe({
             }
         }
 
-        const session = getCloudflareSession();
+        const session = readCloudflareSession();
         if (!session) {
             const exchangeError = getCloudflareCodeExchangeError();
             if (exchangeError !== undefined && !shouldRedirectOnSignInFailed) {

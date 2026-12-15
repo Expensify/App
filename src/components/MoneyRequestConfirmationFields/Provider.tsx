@@ -8,6 +8,8 @@ import type {ReactNode} from 'react';
 
 import React from 'react';
 
+import type {OnActiveFieldChange} from './context';
+
 import ConfirmationFieldsContext from './context';
 
 type ProviderProps = {
@@ -89,6 +91,9 @@ type ProviderProps = {
     /** Records the receipt whose inline date input holds something that is not a date, or undefined once it reads as one, so submission can be blocked while it does not */
     setDateValidationErrorTransactionID?: (transactionID: string | undefined) => void;
 
+    /** Reports the field the user moved to, so cancelling the discard prompt can put the cursor back in it */
+    onActiveFieldChange?: OnActiveFieldChange;
+
     /** Block components rendered inside the Provider */
     children: ReactNode;
 };
@@ -120,6 +125,7 @@ function Provider({
     setEmptyTaxAmountTransactionID,
     onUnsavedAmountInputChange,
     setDateValidationErrorTransactionID,
+    onActiveFieldChange,
     children,
 }: ProviderProps) {
     const value = {
@@ -149,6 +155,7 @@ function Provider({
         setEmptyTaxAmountTransactionID,
         onUnsavedAmountInputChange,
         setDateValidationErrorTransactionID,
+        onActiveFieldChange,
     };
     return <ConfirmationFieldsContext.Provider value={value}>{children}</ConfirmationFieldsContext.Provider>;
 }

@@ -3,6 +3,7 @@ import type ReanimatedModalProps from '@components/Modal/ReanimatedModal/types';
 import {isMobile} from '@libs/Browser';
 import RHP_FLOATING_CARD_INSET from '@libs/Navigation/helpers/rhpFloatingCardInset';
 import {getSingleRHPWidthStyleValue} from '@libs/Navigation/helpers/singleRHPWidth';
+import shouldShowBottomDockedModalAsCardUtil from '@libs/shouldShowBottomDockedModalAsCard';
 import {toViewStyle} from '@libs/WebOnlyStyleUtils';
 
 import type {ThemeStyles} from '@styles/index';
@@ -30,6 +31,9 @@ type WindowDimensions = {
     windowHeight: number;
     isSmallScreenWidth: boolean;
     shouldUseNarrowLayout?: boolean;
+
+    /** Whether a phone is held sideways, from useResponsiveLayout. A phone keeps its full width sheets then, even in a window wider than the mobile breakpoint. */
+    isInLandscapeMode?: boolean;
 };
 
 type GetModalStyles = {
@@ -43,6 +47,9 @@ type GetModalStyles = {
     shouldAddBottomSafeAreaMargin: boolean;
     shouldAddBottomSafeAreaPadding: boolean;
     shouldAddTopSafeAreaPadding: boolean;
+
+    /** Whether the modal reaches the sides of the window and needs padding for their safe area. A card in the middle of the window doesn't. */
+    shouldAddSideSafeAreaPadding: boolean;
 };
 
 type GetModalStylesOptions = {
@@ -82,7 +89,9 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
         isStackedOnRHP = false,
         stackedResizableRHPWidth,
     }): GetModalStyles => {
-        const {windowWidth, isSmallScreenWidth} = windowDimensions;
+        const {windowWidth, windowHeight, isSmallScreenWidth, isInLandscapeMode = false} = windowDimensions;
+
+        const shouldShowBottomDockedModalAsCard = shouldShowBottomDockedModalAsCardUtil({windowWidth, windowHeight, isSmallScreenWidth, isInLandscapeMode});
 
         let modalStyle: GetModalStyles['modalStyle'] = {
             margin: 0,
@@ -99,6 +108,7 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
         let shouldAddTopSafeAreaMargin = false;
         let shouldAddBottomSafeAreaPadding = false;
         let shouldAddTopSafeAreaPadding = false;
+        let shouldAddSideSafeAreaPadding = true;
 
         switch (type) {
             case CONST.MODAL.MODAL_TYPE.FULLSCREEN:
@@ -256,6 +266,8 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
                     // This allows better scrolling experience after keyboard shows for modals with input, that are larger than remaining screen height.
                     // More info https://github.com/Expensify/App/pull/62799#issuecomment-2943136220.
                     ...(isMobile() ? toViewStyle({maxHeight: `${windowDimensions.windowHeight}px`, height: 'fit-content'}) : {}),
+                    // The modal's animated wrapper stretches its child across the window, so the card centers itself.
+                    ...(shouldShowBottomDockedModalAsCard ? {maxWidth: variables.wideMobileBottomDockedModalMaxWidth, alignSelf: 'center'} : {}),
                 };
 
                 if (shouldUseModalPaddingStyle) {
@@ -268,6 +280,7 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
 
                 shouldAddBottomSafeAreaPadding = !enableEdgeToEdgeBottomSafeAreaPadding && !safeAreaOptions?.shouldDisableBottomSafeAreaPadding;
                 shouldAddTopSafeAreaMargin = !!safeAreaOptions?.modalOverlapsWithTopSafeArea;
+                shouldAddSideSafeAreaPadding = !shouldShowBottomDockedModalAsCard;
                 swipeDirection = undefined;
                 animationIn = 'slideInUp';
                 animationOut = 'slideOutDown';
@@ -367,6 +380,7 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
             shouldAddBottomSafeAreaMargin,
             shouldAddBottomSafeAreaPadding,
             shouldAddTopSafeAreaPadding,
+            shouldAddSideSafeAreaPadding,
         };
     },
 });

@@ -56,7 +56,7 @@ type DateFieldProps = {
 
 function DateField({shouldDisplayFieldError, didConfirm, isReadOnly, fieldError, transactionID, action, iouType, reportID, reportActionID}: DateFieldProps) {
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
-    const {isEditingSplitBill, canEnterScanFieldsManually, fieldViewRefs, setDateValidationErrorTransactionID} = useConfirmationFields();
+    const {isEditingSplitBill, canEnterScanFieldsManually, fieldViewRefs, setDateValidationErrorTransactionID, onActiveFieldChange} = useConfirmationFields();
     const {shouldUseDropdownRows} = useExpenseFormLayout();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -90,6 +90,13 @@ function DateField({shouldDisplayFieldError, didConfirm, isReadOnly, fieldError,
     // filling this one in. The field reporting an error of its own is the only sign those digits are on screen.
     const [hasUnusableDateEntry, setHasUnusableDateEntry] = useState(false);
     const shouldShowAutomaticHint = shouldShowEmptyDate && !isDatePickerOpen && !hasUnusableDateEntry && !hasAnyManuallyEnteredScanField(dateState);
+
+    const updateDatePickerVisibility = (isVisible: boolean) => {
+        setIsDatePickerOpen(isVisible);
+        if (isVisible) {
+            onActiveFieldChange?.();
+        }
+    };
 
     const dateErrorText = shouldDisplayFieldError && createdMissing ? translate('common.error.enterDate') : '';
     const inlineDateErrorText = fieldError ? translate(fieldError) : '';
@@ -167,7 +174,7 @@ function DateField({shouldDisplayFieldError, didConfirm, isReadOnly, fieldError,
                     // The calendar icon and the hint share the right-hand side, so the field shows one or the other.
                     // The icon comes back once the user opens the picker, the same way the amount field's buttons do.
                     shouldHideCalendarIcon={shouldShowAutomaticHint}
-                    onPickerVisibilityChange={setIsDatePickerOpen}
+                    onPickerVisibilityChange={updateDatePickerVisibility}
                 />
             </View>
         );

@@ -1,7 +1,7 @@
 import Log from '@libs/Log';
-import {navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue} from '@libs/navigateAfterOnboarding';
+import {navigateToConciergeAfterSubmitOnboardingWithMicrotaskQueue} from '@libs/navigateAfterOnboarding';
 import {createDisplayName} from '@libs/PersonalDetailsUtils';
-import {canEditWorkspaceSettings, getGroupPoliciesWhereReportCanBeCreated, isSubmitPolicy} from '@libs/PolicyUtils';
+import {getGroupPoliciesWhereReportCanBeCreated} from '@libs/PolicyUtils';
 
 import {createWorkspace, generateDefaultWorkspaceName, generatePolicyID} from '@userActions/Policy/Policy';
 import {completeOnboarding} from '@userActions/Report';
@@ -48,9 +48,6 @@ function useAutoCreateSubmitWorkspace() {
     // until the request succeeds and would otherwise block creating a new workspace and send us to a deleted one.
     const groupPolicySelector = (policies: OnyxCollection<Policy>) => getGroupPoliciesWhereReportCanBeCreated(policies, currentUserEmail).length > 0;
     const [hasGroupPolicyWhereReportCanBeCreated] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: groupPolicySelector});
-    const existingSubmitPolicyIDSelector = (policies: OnyxCollection<Policy>) =>
-        getGroupPoliciesWhereReportCanBeCreated(policies, currentUserEmail).find((policy) => isSubmitPolicy(policy) && canEditWorkspaceSettings(policy, currentUserEmail))?.id;
-    const [existingSubmitPolicyID] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: existingSubmitPolicyIDSelector});
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
 
@@ -94,9 +91,9 @@ function useAutoCreateSubmitWorkspace() {
                     introSelected,
                     isSelfTourViewed,
                     conciergeChat,
-                    // Creating a Submit workspace posts a Concierge welcome with suggested responses in its
-                    // #admins room, so a Concierge DM checklist on top of that is a competing second onboarding
-                    // experience. Without a new workspace there is no #admins welcome, so the checklist stays.
+                    // Creating a Submit workspace posts a Concierge welcome with suggested responses in the
+                    // Concierge DM, so the checklist in that same DM would be a competing second onboarding
+                    // experience. Without a new workspace there is no welcome, so the checklist stays.
                     shouldSkipConciergeOnboarding: shouldCreateWorkspace,
                     currentUserAccountID,
                     delegateAccountID,
@@ -112,16 +109,7 @@ function useAutoCreateSubmitWorkspace() {
         setOnboardingAdminsChatReportID();
         setOnboardingPolicyID();
 
-        // Already-onboarded callers (the Submit plan welcome modal) can reach this point with no workspace
-        // created and no onboarding policy ID when an editable Submit workspace already exists. Navigate to
-        // that existing workspace instead of falling back to Home. Onboarding callers keep the current
-        // behavior since they complete onboarding with `newPolicyID` and should land accordingly.
-        let policyIDForNavigation = newPolicyID;
-        if (!policyIDForNavigation && !shouldCompleteOnboarding) {
-            policyIDForNavigation = existingSubmitPolicyID;
-        }
-
-        navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue(policyIDForNavigation);
+        navigateToConciergeAfterSubmitOnboardingWithMicrotaskQueue(conciergeReportID);
     };
 
     return autoCreateSubmitWorkspace;

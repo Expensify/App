@@ -1,10 +1,16 @@
 import type {ConfirmationFieldViewRefs} from '@components/MoneyRequestConfirmationList/hooks/useScrollToFlaggedField';
 import type {MeasurableInput} from '@components/SelectionList/SelectionListWithSections/types';
+import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import type {IOUAction, IOUType} from '@src/CONST';
 import type CONST from '@src/CONST';
 
+import type {RefObject} from 'react';
+
 import {createContext, useContext} from 'react';
+
+/** Tells the screen which field the user is on. An inline input passes its ref, and a field that opens a list or a picker passes nothing. */
+type OnActiveFieldChange = (inputRef?: RefObject<BaseTextInputRef | null>) => void;
 
 /**
  * Cross-cutting state for the money-request confirmation surface. Anything that
@@ -57,6 +63,9 @@ type ConfirmationFieldsContextValue = {
 
     /** Records the receipt whose inline date input holds something that is not a date, or undefined once it reads as one, so submission can be blocked while it does not. */
     setDateValidationErrorTransactionID?: (transactionID: string | undefined) => void;
+
+    /** Reports the field the user moved to, so cancelling the discard prompt can put the cursor back in it (new manual expense flow) */
+    onActiveFieldChange?: OnActiveFieldChange;
 };
 
 const ConfirmationFieldsContext = createContext<ConfirmationFieldsContextValue | null>(null);
@@ -71,3 +80,4 @@ function useConfirmationFields(): ConfirmationFieldsContextValue {
 
 export default ConfirmationFieldsContext;
 export {useConfirmationFields};
+export type {OnActiveFieldChange};
