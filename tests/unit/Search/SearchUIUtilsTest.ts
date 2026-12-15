@@ -14843,7 +14843,7 @@ describe('SearchUIUtils', () => {
             expect(columns).toContain(CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS);
         });
 
-        test('Should inject Violations into custom column layouts when submitted violations are present', () => {
+        test('Should inject Violations into custom column layouts for a query filtered to violations', () => {
             // Given a custom column layout without Violations, and an expense Search matched a violation for
             const baseTransaction = searchResults.data[`transactions_${transactionID}`];
             const tx = {

@@ -172,10 +172,10 @@ describe('useInsightsTopExpenses', () => {
         });
 
         it("lists each expense's submitted violations, the panel's violation first", async () => {
-            // Given a Receipt required panel, and expenses Search matched submitted violations for
+            // Given a Receipt required panel, and the expenses Search matched it for, one of them with other violations too
             const violationQuery = `${QUERY} has:${CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION} ${CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION}:${CONST.VIOLATIONS.RECEIPT_REQUIRED}`;
             const violationQueryJSON = buildTopExpensesQueryJSON(violationQuery);
-            const firstExpenseData = withSubmittedViolations(buildSnapshotData(2), '1', [CONST.VIOLATIONS.OVER_LIMIT]);
+            const firstExpenseData = withSubmittedViolations(buildSnapshotData(2), '1', [CONST.VIOLATIONS.RECEIPT_REQUIRED]);
             const data = withSubmittedViolations(firstExpenseData, '2', [CONST.VIOLATIONS.OVER_LIMIT, CONST.VIOLATIONS.RECEIPT_REQUIRED, CONST.VIOLATIONS.MISSING_CATEGORY]);
             await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${violationQueryJSON?.hash}`, {
                 data,
@@ -186,8 +186,8 @@ describe('useInsightsTopExpenses', () => {
             const {result} = renderTopExpenses(buildTopExpensesQueryJSON(violationQuery));
             await waitForBatchedUpdatesWithAct();
 
-            // Then Receipt required leads the expense that has it, followed by the rest alphabetically, and the other expense lists only its own
-            expect(result.current.violationsByTransactionID?.['1']).toEqual(['Over limit']);
+            // Then Receipt required comes first for both expenses, and the second expense's other violations follow alphabetically
+            expect(result.current.violationsByTransactionID?.['1']).toEqual(['Receipt required']);
             expect(result.current.violationsByTransactionID?.['2']).toEqual(['Receipt required', 'Missing category', 'Over limit']);
         });
 

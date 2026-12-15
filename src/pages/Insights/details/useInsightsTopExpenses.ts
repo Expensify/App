@@ -85,12 +85,12 @@ function useInsightsTopExpenses(queryJSON: Readonly<SearchQueryJSON> | undefined
     const itemViolation = String(queryJSON.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION)?.filters.at(0)?.value ?? '');
     const violationsByTransactionID = Object.fromEntries(
         expenses.map((expense) => {
-            const names = new Set(expense.violationNames);
-            const otherLabels = [...names]
+            const names = expense.violationNames ?? [];
+            const otherLabels = names
                 .filter((name) => name !== itemViolation)
                 .map((name) => getViolationDisplayName(name, translate))
                 .sort(localeCompare);
-            return [expense.transactionID, names.has(itemViolation) ? [getViolationDisplayName(itemViolation, translate), ...otherLabels] : otherLabels];
+            return [expense.transactionID, names.includes(itemViolation) ? [getViolationDisplayName(itemViolation, translate), ...otherLabels] : otherLabels];
         }),
     );
 
