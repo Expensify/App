@@ -740,7 +740,7 @@ function clearOnyxAndResetApp(shouldNavigateToHomepage?: boolean, shouldRollback
     if (shouldRollbackOngoingRequest) {
         rollbackOngoingRequest();
     }
-    const sequentialQueue = [...getAll()];
+    const sequentialQueue = getAll();
 
     Navigation.clearPreloadedRoutes();
     // The helper seeds the loading state and LAST_FULL_RECONNECT_TIME so consumers cannot evaluate transient

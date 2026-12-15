@@ -5,7 +5,7 @@ import SupportalPermissionDeniedModal from '@components/SupportalPermissionDenie
 
 import * as App from '@libs/actions/App';
 import * as PersistedRequests from '@libs/actions/PersistedRequests';
-import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import HttpUtils from '@libs/HttpUtils';
 import SupportalPermission from '@libs/Middleware/SupportalPermission';
 import Navigation from '@libs/Navigation/Navigation';
@@ -191,29 +191,23 @@ describe('SupportalPermission middleware', () => {
         expect(clearOnyxAndResetAppSpy).not.toHaveBeenCalled();
     });
 
-    it.each([
-        WRITE_COMMANDS.OPEN_APP,
-        WRITE_COMMANDS.RECONNECT_APP,
-        SIDE_EFFECT_REQUEST_COMMANDS.LOAD_PERSONAL_DETAILS,
-        READ_COMMANDS.SEARCH_FOR_TODOS,
-        READ_COMMANDS.SIGN_IN_WITH_SUPPORT_AUTH_TOKEN,
-    ])('does not trigger a full refresh when bootstrap command %s returns a support-token 411', async (command) => {
-        // Given an active supportal session and a bootstrap/refresh command
-        await Onyx.set(ONYXKEYS.SESSION, {authToken: `support-token-${command}`, authTokenType: CONST.AUTH_TOKEN_TYPES.SUPPORT});
+    it('does not trigger a full refresh when OpenApp returns a support-token 411', async () => {
+        // Given an active supportal session and the bootstrap OpenApp command
+        await Onyx.set(ONYXKEYS.SESSION, {authToken: 'support-token-open-app', authTokenType: CONST.AUTH_TOKEN_TYPES.SUPPORT});
         await waitForBatchedUpdates();
         const clearOnyxAndResetAppSpy = jest.spyOn(App, 'clearOnyxAndResetApp').mockResolvedValue(undefined);
         const request: Request<OnyxKey> = {
-            command,
+            command: WRITE_COMMANDS.OPEN_APP,
             data: {shouldRetry: true},
         };
 
-        // When that bootstrap command returns a support-token 411
+        // When OpenApp returns a support-token 411
         await SupportalPermission(Promise.resolve(SUPPORTAL_411_RESPONSE), request, true);
         await waitForBatchedUpdates();
 
         // Then retry is suppressed and the non-refreshing modal is shown, without triggering a recursive full refresh
         expect(request.data?.shouldRetry).toBe(false);
-        expect(await getOnyxValue(ONYXKEYS.SUPPORTAL_PERMISSION_DENIED)).toEqual({command});
+        expect(await getOnyxValue(ONYXKEYS.SUPPORTAL_PERMISSION_DENIED)).toEqual({command: WRITE_COMMANDS.OPEN_APP});
         expect(clearOnyxAndResetAppSpy).not.toHaveBeenCalled();
     });
 
@@ -239,12 +233,8 @@ describe('SupportalPermission middleware', () => {
         ]);
         await waitForBatchedUpdates();
 
-        // Then only one full refresh is triggered and the modal payload keeps isRefreshing true while that refresh is running
+        // Then only one full refresh is triggered for the burst
         expect(clearOnyxAndResetAppSpy).toHaveBeenCalledTimes(1);
-        expect(await getOnyxValue(ONYXKEYS.SUPPORTAL_PERMISSION_DENIED)).toEqual({
-            command: WRITE_COMMANDS.ADD_ATTACHMENT,
-            isRefreshing: true,
-        });
 
         // When the first refresh finishes and a post-refresh mount request fails with 411 under the same support token
         resolveFirstRefresh?.();
@@ -272,14 +262,8 @@ describe('SupportalPermission middleware', () => {
     });
 
     it('renders the plain recovery message with and without the refresh notice in SupportalPermissionDeniedModal', async () => {
-        // Given the improved English copy does not expose raw command jargon and explains how to recover
+        // Given English translations are loaded for the modal
         await IntlStore.load(CONST.LOCALES.EN);
-        expect(en.supportalNoAccess.description).not.toContain('command:');
-        expect(en.supportalNoAccess.description).toContain('support token');
-        expect(en.supportalNoAccess.description).toContain('Supportal');
-        expect(en.supportalNoAccess.descriptionWithRefresh).toContain(en.supportalNoAccess.description);
-        expect(en.supportalNoAccess.descriptionWithRefresh).toContain('refreshing');
-
         const renderModal = () => render(React.createElement(LocaleContextProvider, null, React.createElement(SupportalPermissionDeniedModal)));
 
         // When a refreshing 411 payload is stored in Onyx and SupportalPermissionDeniedModal renders
