@@ -49,6 +49,13 @@ type AutoCaptureGate = {
     steadySince: number;
 };
 
+type PreviewArea = {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+};
+
 type AutoCaptureSample = {
     /** The detected corners in preview view points */
     viewCorners: DocumentQuad;
@@ -56,9 +63,8 @@ type AutoCaptureSample = {
     /** The detected corners as shares of the camera frame */
     frameCorners: DocumentQuad;
 
-    /** Size of the camera preview in view points */
-    viewWidth: number;
-    viewHeight: number;
+    /** The part of the preview the user can see, in preview view points */
+    visibleArea: PreviewArea;
 
     detectedAt: number;
 };
@@ -80,12 +86,29 @@ function getQuadArea(corners: DocumentQuad): number {
     return Math.abs(twiceArea) / 2;
 }
 
-function areCornersOnScreen(corners: DocumentQuad, width: number, height: number): boolean {
+/**
+ * The part of the preview its container shows. A portrait preview can be larger than its container so it fills the screen:
+ * CameraViewport centres it across and lines it up with the top, so the extra width is cut evenly from both sides and the
+ * extra height from the bottom. Before the container is measured, the whole preview counts as visible.
+ */
+function getVisiblePreviewArea(previewWidth: number, previewHeight: number, containerWidth: number, containerHeight: number): PreviewArea {
     'worklet';
 
-    const margin = Math.min(width, height) * SCREEN_EDGE_MARGIN_SHARE;
+    const width = containerWidth > 0 ? Math.min(previewWidth, containerWidth) : previewWidth;
+    const height = containerHeight > 0 ? Math.min(previewHeight, containerHeight) : previewHeight;
+    return {x: (previewWidth - width) / 2, y: 0, width, height};
+}
+
+function areCornersOnScreen(corners: DocumentQuad, area: PreviewArea): boolean {
+    'worklet';
+
+    const margin = Math.min(area.width, area.height) * SCREEN_EDGE_MARGIN_SHARE;
+    const left = area.x + margin;
+    const top = area.y + margin;
+    const right = area.x + area.width - margin;
+    const bottom = area.y + area.height - margin;
     for (const corner of corners) {
-        if (corner.x < margin || corner.y < margin || corner.x > width - margin || corner.y > height - margin) {
+        if (corner.x < left || corner.y < top || corner.x > right || corner.y > bottom) {
             return false;
         }
     }
@@ -129,14 +152,14 @@ function getNextAutoCaptureGate(gate: AutoCaptureGate, sample: AutoCaptureSample
     if (
         !sample ||
         sample.viewCorners.length !== 4 ||
-        sample.viewWidth <= 0 ||
-        sample.viewHeight <= 0 ||
-        !areCornersOnScreen(sample.viewCorners, sample.viewWidth, sample.viewHeight) ||
+        sample.visibleArea.width <= 0 ||
+        sample.visibleArea.height <= 0 ||
+        !areCornersOnScreen(sample.viewCorners, sample.visibleArea) ||
         getQuadArea(sample.frameCorners) < MIN_FRAME_AREA_SHARE
     ) {
         return IDLE_AUTO_CAPTURE_GATE;
     }
-    const tolerance = Math.hypot(sample.viewWidth, sample.viewHeight) * STEADY_TOLERANCE_SHARE;
+    const tolerance = Math.hypot(sample.visibleArea.width, sample.visibleArea.height) * STEADY_TOLERANCE_SHARE;
     const move = gate.anchor ? getLargestCornerMove(gate.anchor, sample.viewCorners) : Infinity;
     if (move > tolerance) {
         // A small shift while pending restarts the hold from the new position, but keeps the receipt pending.
@@ -155,5 +178,5 @@ function getNextAutoCaptureGate(gate: AutoCaptureGate, sample: AutoCaptureSample
     return {phase, anchor: gate.anchor, steadySince: gate.steadySince};
 }
 
-export {AUTO_CAPTURE_PHASE, IDLE_AUTO_CAPTURE_GATE, getNextAutoCaptureGate, getQuadArea, getQuadCentre};
+export {AUTO_CAPTURE_PHASE, IDLE_AUTO_CAPTURE_GATE, getNextAutoCaptureGate, getQuadArea, getQuadCentre, getVisiblePreviewArea};
 export type {AutoCaptureGate, AutoCapturePhase, AutoCaptureSample};

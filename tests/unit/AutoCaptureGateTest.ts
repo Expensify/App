@@ -1,9 +1,16 @@
-import {AUTO_CAPTURE_PHASE, getNextAutoCaptureGate, getQuadArea, IDLE_AUTO_CAPTURE_GATE} from '@pages/iou/request/step/IOURequestStepScan/documentDetection/autoCaptureGate';
+import {
+    AUTO_CAPTURE_PHASE,
+    getNextAutoCaptureGate,
+    getQuadArea,
+    getVisiblePreviewArea,
+    IDLE_AUTO_CAPTURE_GATE,
+} from '@pages/iou/request/step/IOURequestStepScan/documentDetection/autoCaptureGate';
 import type {AutoCaptureGate, AutoCaptureSample} from '@pages/iou/request/step/IOURequestStepScan/documentDetection/autoCaptureGate';
 import type DocumentQuad from '@pages/iou/request/step/IOURequestStepScan/documentDetection/types';
 
 const VIEW_WIDTH = 400;
 const VIEW_HEIGHT = 800;
+const FULL_PREVIEW = {x: 0, y: 0, width: VIEW_WIDTH, height: VIEW_HEIGHT};
 
 // A receipt well inside a 400x800 preview, filling 36% of the frame.
 const FRAME_CORNERS: DocumentQuad = [
@@ -24,7 +31,7 @@ function shiftCorners(corners: DocumentQuad, deltaX: number, deltaY: number): Do
 }
 
 function makeSample(detectedAt: number, overrides: Partial<AutoCaptureSample> = {}): AutoCaptureSample {
-    return {viewCorners: VIEW_CORNERS, frameCorners: FRAME_CORNERS, viewWidth: VIEW_WIDTH, viewHeight: VIEW_HEIGHT, detectedAt, ...overrides};
+    return {viewCorners: VIEW_CORNERS, frameCorners: FRAME_CORNERS, visibleArea: FULL_PREVIEW, detectedAt, ...overrides};
 }
 
 function runDetections(samples: Array<AutoCaptureSample | null>): AutoCaptureGate {
@@ -55,7 +62,47 @@ describe('getQuadArea', () => {
     });
 });
 
+describe('getVisiblePreviewArea', () => {
+    it('cuts a preview wider than its container evenly from both sides', () => {
+        // Given a 600-wide preview that fills a 400-wide container on a tall phone
+        // When the visible part is worked out
+        const area = getVisiblePreviewArea(600, 800, 400, 800);
+
+        // Then the middle 400 points show, because the viewport centres the preview across
+        expect(area).toEqual({x: 100, y: 0, width: 400, height: 800});
+    });
+
+    it('cuts a preview taller than its container from the bottom', () => {
+        // Given a preview 1000 tall in an 800-tall container, lined up with the top
+        // When the visible part is worked out
+        const area = getVisiblePreviewArea(400, 1000, 400, 800);
+
+        // Then the top 800 points show
+        expect(area).toEqual({x: 0, y: 0, width: 400, height: 800});
+    });
+
+    it('counts the whole preview before its container is measured', () => {
+        // Given a preview whose container has not been laid out yet
+        // When the visible part is worked out
+        const area = getVisiblePreviewArea(400, 800, 0, 0);
+
+        // Then all of it counts, so the gate behaves as before the container was known
+        expect(area).toEqual(FULL_PREVIEW);
+    });
+});
+
 describe('getNextAutoCaptureGate', () => {
+    it('stays idle when a corner sits in a part of the preview cut off by its container', () => {
+        // Given a 400-wide preview showing only its middle 200 points (100 to 300), and a receipt whose corners sit at x 80 and 320
+        const croppedPreview = {x: 100, y: 0, width: 200, height: VIEW_HEIGHT};
+
+        // When the receipt holds still long enough to fire
+        const gate = runDetections([0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000].map((at) => makeSample(at, {visibleArea: croppedPreview})));
+
+        // Then it never leaves idle, because the user cannot see the receipt's sides
+        expect(gate.phase).toBe(AUTO_CAPTURE_PHASE.IDLE);
+    });
+
     it('becomes ready once the receipt has held still for 750 ms', () => {
         // Given a receipt that stays in place, detected every 80 ms
         const samples = [0, 80, 160, 240, 320, 400, 480, 560, 640, 720, 800].map((detectedAt) => makeSample(detectedAt));
@@ -201,7 +248,7 @@ describe('getNextAutoCaptureGate', () => {
 
     it('stays idle before the preview has a size', () => {
         // Given a detection that arrives before the preview's first layout
-        const beforeLayout = makeSample(0, {viewWidth: 0, viewHeight: 0});
+        const beforeLayout = makeSample(0, {visibleArea: {x: 0, y: 0, width: 0, height: 0}});
 
         // When the gate sees it
         const gate = getNextAutoCaptureGate(IDLE_AUTO_CAPTURE_GATE, beforeLayout);

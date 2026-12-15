@@ -2,6 +2,7 @@
 import TextLink from '@components/TextLink';
 
 import useLocalize from '@hooks/useLocalize';
+import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
 
@@ -13,10 +14,13 @@ type ReceiptGoBackLinkProps = {
 
 function ReceiptGoBackLink({onPress}: ReceiptGoBackLinkProps) {
     const {translate} = useLocalize();
+    const styles = useThemeStyles();
 
     return (
         <TextLink
             onPress={onPress}
+            // The pill is an inverse surface, where the default link color is too faint to read.
+            style={styles.growlNotificationActionText}
             sentryLabel={CONST.SENTRY_LABEL.REQUEST_STEP.SCAN.GO_BACK}
         >
             {translate('common.goBack')}

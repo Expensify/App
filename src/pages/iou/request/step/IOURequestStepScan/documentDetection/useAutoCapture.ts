@@ -9,7 +9,7 @@ import {isFocusCancelledError} from '@hooks/useNativeCamera';
 
 import {getErrorMessage} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
-import {cancelSpan, endSpan, startSpan} from '@libs/telemetry/activeSpans';
+import {endSpan} from '@libs/telemetry/activeSpans';
 
 import CONST from '@src/CONST';
 
@@ -21,6 +21,7 @@ import {useEffect, useRef, useState} from 'react';
 import type {AutoCapturePhase} from './autoCaptureGate';
 
 import {AUTO_CAPTURE_PHASE} from './autoCaptureGate';
+import useAutoCapturePendingSpan from './useAutoCapturePendingSpan';
 
 // Without the wait, a user switching modes with the phone already on a receipt would get a photo they didn't ask for.
 const ARM_DELAY_MS = 500;
@@ -96,15 +97,12 @@ function useAutoCapture({gate, cameraRef, canAutoCapture, canFocus, getMsSinceFo
     const [hasArmDelayPassed, setHasArmDelayPassed] = useState(false);
     const [focusedEpisode, setFocusedEpisode] = useState(-1);
     const [capturedEpisode, setCapturedEpisode] = useState(-1);
-    const [couldAutoCapture, setCouldAutoCapture] = useState(canAutoCapture);
 
-    // Frames stop while auto-capture is off, so the stretch reported last may be of a place the camera no longer shows. It
-    // counts as used, and only a stretch reported after the camera comes back can fire.
-    if (couldAutoCapture !== canAutoCapture) {
-        setCouldAutoCapture(canAutoCapture);
-        if (!canAutoCapture) {
-            setCapturedEpisode(gate.episode);
-        }
+    // A stretch reported while auto-capture is off may be of a place the camera no longer shows: frames stop in the
+    // background, and a receipt seen during processing may be gone by the time the user is back. Every stretch from that time
+    // counts as used, so only one reported after auto-capture comes back can fire.
+    if (!canAutoCapture && capturedEpisode !== gate.episode) {
+        setCapturedEpisode(gate.episode);
     }
 
     // One focus request per steady stretch, so re-renders inside a stretch don't cancel it and restart the lens.
@@ -138,7 +136,10 @@ function useAutoCapture({gate, cameraRef, canAutoCapture, canFocus, getMsSinceFo
     useAccessibilityAnnouncement(translate('receipt.autoCaptureHoldStill'), isPending, {shouldAnnounceOnNative: true});
 
     // Focusing runs alongside the hold-still time, so a quick focus adds nothing to the wait. The result is stored against
-    // its own stretch, so a late answer for an earlier stretch can't mark the current one as focused.
+    // its own stretch and only ever moves forward, so a late answer for an earlier stretch can neither mark the current one as
+    // focused nor undo the current one's answer when focus requests finish out of order.
+    const markEpisodeFocused = (episode: number) => setFocusedEpisode((previous) => Math.max(previous, episode));
+
     useEffect(() => {
         if (!isPending || focusRequestedEpisode.current === gate.episode) {
             return;
@@ -147,7 +148,7 @@ function useAutoCapture({gate, cameraRef, canAutoCapture, canFocus, getMsSinceFo
         focusRequestedEpisode.current = episode;
         const camera = cameraRef.current;
         if (!canFocus || !camera || getMsSinceFocusTap() < FOCUS_TAP_GRACE_MS) {
-            setFocusedEpisode(episode);
+            markEpisodeFocused(episode);
             return;
         }
         camera
@@ -156,7 +157,7 @@ function useAutoCapture({gate, cameraRef, canAutoCapture, canFocus, getMsSinceFo
                 if (!isMountedRef.current) {
                     return;
                 }
-                setFocusedEpisode(episode);
+                markEpisodeFocused(episode);
             })
             .catch((error: unknown) => {
                 if (!isMountedRef.current) {
@@ -168,22 +169,11 @@ function useAutoCapture({gate, cameraRef, canAutoCapture, canFocus, getMsSinceFo
                 if (!isFocusCancelledError(message)) {
                     Log.info('[AutoCapture] focusing on the receipt failed', false, {error: message});
                 }
-                setFocusedEpisode(episode);
+                markEpisodeFocused(episode);
             });
     }, [isPending, gate.episode, gate.centre, cameraRef, canFocus, getMsSinceFocusTap]);
 
-    useEffect(() => {
-        if (!isPending) {
-            return;
-        }
-        startSpan(CONST.TELEMETRY.SPAN_RECEIPT_AUTO_CAPTURE_PENDING, {
-            name: CONST.TELEMETRY.SPAN_RECEIPT_AUTO_CAPTURE_PENDING,
-            op: CONST.TELEMETRY.SPAN_RECEIPT_AUTO_CAPTURE_PENDING,
-            attributes: {[CONST.TELEMETRY.ATTRIBUTE_PLATFORM]: CONST.TELEMETRY.SPAN_PLATFORM.NATIVE},
-        });
-        // Firing ends the span before this cleanup runs, so cancelling here only marks the stretches that never fired.
-        return () => cancelSpan(CONST.TELEMETRY.SPAN_RECEIPT_AUTO_CAPTURE_PENDING);
-    }, [isPending]);
+    useAutoCapturePendingSpan(isPending);
 
     useEffect(() => {
         if (!shouldCapture) {
@@ -198,16 +188,13 @@ function useAutoCapture({gate, cameraRef, canAutoCapture, canFocus, getMsSinceFo
             setCapturedEpisode(gate.episode);
             onAutoCapture();
         };
-        // A focus tap moves the lens to the user's point, so a photo taken before it lands would be blurred.
-        if (getMsSinceFocusTap() < FOCUS_TAP_GRACE_MS) {
-            waitForFocusTap().then(fire, fire);
-        } else {
-            fire();
-        }
+        // A focus tap moves the lens to the user's point, so a photo taken before it lands would be blurred. The wait does not
+        // depend on how long ago the tap was: a slow focus can still be running after the grace period ends.
+        waitForFocusTap().then(fire, fire);
         return () => {
             isStale = true;
         };
-    }, [shouldCapture, gate.episode, onAutoCapture, getMsSinceFocusTap, waitForFocusTap]);
+    }, [shouldCapture, gate.episode, onAutoCapture, waitForFocusTap]);
 
     return isPending;
 }

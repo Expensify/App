@@ -57,6 +57,7 @@ import type {LayoutChangeEvent} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
 import {useFocusEffect, useIsFocused, useNavigation} from '@react-navigation/native';
+import {willAlertModalBecomeVisibleSelector} from '@selectors/Modal';
 import React, {useEffect, useRef, useState} from 'react';
 import {Alert, View} from 'react-native';
 import {RESULTS} from 'react-native-permissions';
@@ -85,6 +86,10 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
     const {isBetaEnabled} = usePermissions();
     const isScanScreenFocused = useIsFocused();
     const {isForeground: isAppInForeground} = useAppState();
+    // A prompt over the camera, like the location permission one that opens with the scan screen, hides the receipt from the user.
+    // Uses willAlertModalBecomeVisible instead of isVisible, because a modal that closes over the right-hand pane leaves isVisible set,
+    // and auto-capture would then never resume.
+    const [isModalOverCamera = false] = useOnyx(ONYXKEYS.MODAL, {selector: willAlertModalBecomeVisibleSelector});
 
     // Ref for double-tap protection (doesn't trigger re-render)
     const isCapturingPhoto = useRef(false);
@@ -481,13 +486,14 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
     });
 
     // Auto-capture only looks at a live preview with nothing else going on, so it never fires over a capture in progress,
-    // the captured-receipt card or the gallery picker. Taking a receipt's extra pages is continuous like Multi-scan, where a
+    // the captured-receipt card, the gallery picker or a prompt. Taking a receipt's extra pages is continuous like Multi-scan, where a
     // photo the user did not ask for would add a page they then have to delete.
     const canAutoCapture =
         shouldDetectDocument &&
         !isContinuousCapture &&
         isScanScreenFocused &&
         isAppInForeground &&
+        !isModalOverCamera &&
         cameraPermissionStatus === RESULTS.GRANTED &&
         !isAttachmentPickerActive &&
         !isProcessingReceipt &&
@@ -543,6 +549,9 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                                     onLayout={(event: LayoutChangeEvent) => {
                                         updatePreviewSize(event);
                                         detection?.setPreviewSize(event.nativeEvent.layout.width, event.nativeEvent.layout.height);
+                                    }}
+                                    onContainerLayout={(event: LayoutChangeEvent) => {
+                                        detection?.setPreviewContainerSize(event.nativeEvent.layout.width, event.nativeEvent.layout.height);
                                     }}
                                     // With receipt enhancement, the controls bar shows flash next to the shutter, so the viewport doesn't show it too.
                                     shouldShowFlashButton={!!pageCapture || (canUseMultiScan && !canUseReceiptEnhancement)}

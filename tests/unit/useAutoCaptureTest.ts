@@ -206,6 +206,35 @@ describe('useAutoCapture', () => {
         expect(onAutoCapture).toHaveBeenCalledTimes(1);
     });
 
+    it('waits for a slow focus tap even after the grace period', async () => {
+        // Given a tap from more than 2 s ago whose focus is still running, as on a slow lens
+        const {reportGate, passArmDelay, waitForFocusTap, onAutoCapture} = renderAutoCapture({msSinceFocusTap: 2200});
+        let finishTapFocus = () => {};
+        waitForFocusTap.mockImplementationOnce(
+            () =>
+                new Promise<void>((resolve) => {
+                    finishTapFocus = resolve;
+                }),
+        );
+        await passArmDelay();
+
+        // When the receipt holds still before that focus finishes
+        await reportGate(AUTO_CAPTURE_PHASE.PENDING);
+        await reportGate(AUTO_CAPTURE_PHASE.READY);
+
+        // Then the photo still waits, because the tap's age says nothing about whether the lens has landed
+        expect(onAutoCapture).not.toHaveBeenCalled();
+
+        // When the focus finishes
+        await act(async () => {
+            finishTapFocus();
+            await Promise.resolve();
+        });
+
+        // Then one photo is taken
+        expect(onAutoCapture).toHaveBeenCalledTimes(1);
+    });
+
     it('fires when its focus request fails or a focus tap replaces it', async () => {
         // Given an armed auto-capture on a camera whose focus request is rejected
         const {reportGate, passArmDelay, focusTo, onAutoCapture} = renderAutoCapture();
@@ -241,6 +270,62 @@ describe('useAutoCapture', () => {
         await reportGate(AUTO_CAPTURE_PHASE.READY);
 
         // Then it fires for that new stretch
+        expect(onAutoCapture).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not fire on a stretch first reported while it was turned off', async () => {
+        // Given an armed auto-capture that is turned off, as while a capture is processed
+        const {reportGate, passArmDelay, onAutoCapture, rerender, result} = renderAutoCapture();
+        await passArmDelay();
+        rerender({canAutoCapture: false, canFocus: true, msSinceFocusTap: Infinity});
+
+        // When a new receipt settles and holds still during that time, and auto-capture comes back after the wait
+        await reportGate(AUTO_CAPTURE_PHASE.PENDING);
+        await reportGate(AUTO_CAPTURE_PHASE.READY);
+        rerender({canAutoCapture: true, canFocus: true, msSinceFocusTap: Infinity});
+        await passArmDelay();
+
+        // Then nothing is taken, since that receipt was seen before the user came back and may be gone by now
+        expect(result.current.isPending).toBe(false);
+        expect(onAutoCapture).not.toHaveBeenCalled();
+
+        // When a receipt settles and holds still after auto-capture is back
+        await reportGate(AUTO_CAPTURE_PHASE.PENDING);
+        await reportGate(AUTO_CAPTURE_PHASE.READY);
+
+        // Then it fires for that new stretch
+        expect(onAutoCapture).toHaveBeenCalledTimes(1);
+    });
+
+    it('fires when an earlier stretch focus finishes after the current one', async () => {
+        // Given two focus requests the test finishes by hand, one for each steady stretch
+        const {reportGate, passArmDelay, focusTo, onAutoCapture} = renderAutoCapture();
+        const finishFocus: Array<() => void> = [];
+        focusTo.mockImplementation(
+            () =>
+                new Promise<void>((resolve) => {
+                    finishFocus.push(resolve);
+                }),
+        );
+        await passArmDelay();
+
+        // When the receipt settles, moves a little and settles again before the first focus finishes
+        await reportGate(AUTO_CAPTURE_PHASE.PENDING, {x: 100, y: 200});
+        await reportGate(AUTO_CAPTURE_PHASE.PENDING, {x: 120, y: 210});
+        expect(focusTo).toHaveBeenCalledTimes(2);
+
+        // And the newer focus finishes first, then the older one
+        await act(async () => {
+            finishFocus.at(1)?.();
+            await Promise.resolve();
+        });
+        await act(async () => {
+            finishFocus.at(0)?.();
+            await Promise.resolve();
+        });
+        await reportGate(AUTO_CAPTURE_PHASE.READY, {x: 120, y: 210});
+
+        // Then the late answer doesn't undo the current stretch's focus, and one photo is taken
         expect(onAutoCapture).toHaveBeenCalledTimes(1);
     });
 

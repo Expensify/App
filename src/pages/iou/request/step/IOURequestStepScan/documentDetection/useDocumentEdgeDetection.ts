@@ -18,7 +18,7 @@ import type {OneEuroState, ViewEdge} from './edgeGeometry';
 import type DocumentQuad from './types';
 import type {DocumentEdge, QuadPoint} from './types';
 
-import {getNextAutoCaptureGate, getQuadCentre, IDLE_AUTO_CAPTURE_GATE} from './autoCaptureGate';
+import {getNextAutoCaptureGate, getQuadCentre, getVisiblePreviewArea, IDLE_AUTO_CAPTURE_GATE} from './autoCaptureGate';
 import {buildEdge, EDGE_POINT_COUNT, filterOneEuro, getEdgeShape, getViewEdgeAndCorners, hasLocalBendChange, resampleEdge} from './edgeGeometry';
 import documentReader from './readDocument';
 import useDisposableFrameOutput from './useDisposableFrameOutput';
@@ -31,7 +31,7 @@ const edgeGeometry = {EDGE_POINT_COUNT, buildEdge, filterOneEuro, getEdgeShape, 
 
 const platformReader = {readDocument: documentReader.readDocument};
 
-const autoCaptureGate = {getNextAutoCaptureGate, getQuadCentre};
+const autoCaptureGate = {getNextAutoCaptureGate, getQuadCentre, getVisiblePreviewArea};
 const IDLE_PHASE = IDLE_AUTO_CAPTURE_GATE.phase;
 
 const FRAME_OUTPUT_OPTIONS = {
@@ -142,7 +142,8 @@ function createFrameState() {
         outlineState: createSynchronizable<OutlineState | null>(null),
         shownEdge: createSynchronizable<DocumentEdge | null>(null),
         autoCaptureGateState: createSynchronizable<AutoCaptureGate>(IDLE_AUTO_CAPTURE_GATE),
-        previewSize: createSynchronizable({width: 0, height: 0}),
+        // The preview and the container that clips it, so auto-capture only counts the part of the receipt the user can see.
+        previewSize: createSynchronizable({width: 0, height: 0, containerWidth: 0, containerHeight: 0}),
     };
 }
 
@@ -281,15 +282,20 @@ function useDocumentEdgeDetection({cameraRef, isEnabled, onAutoCaptureGateChange
     };
 
     const setPreviewSize = (width: number, height: number) => {
-        previewSize.setBlocking({width, height});
+        previewSize.setBlocking({...previewSize.getDirty(), width, height});
+    };
+
+    const setPreviewContainerSize = (containerWidth: number, containerHeight: number) => {
+        previewSize.setBlocking({...previewSize.getDirty(), containerWidth, containerHeight});
     };
 
     const updateAutoCaptureGate = (viewCorners: DocumentQuad | null, frameCorners: DocumentQuad | null, detectedAt: number) => {
         'worklet';
 
         const previous = autoCaptureGateState.getDirty();
-        const {width, height} = previewSize.getDirty();
-        const next = autoCaptureGate.getNextAutoCaptureGate(previous, viewCorners && frameCorners ? {viewCorners, frameCorners, viewWidth: width, viewHeight: height, detectedAt} : null);
+        const {width, height, containerWidth, containerHeight} = previewSize.getDirty();
+        const visibleArea = autoCaptureGate.getVisiblePreviewArea(width, height, containerWidth, containerHeight);
+        const next = autoCaptureGate.getNextAutoCaptureGate(previous, viewCorners && frameCorners ? {viewCorners, frameCorners, visibleArea, detectedAt} : null);
         autoCaptureGateState.setBlocking(next);
         if (next.phase === previous.phase || !onAutoCaptureGateChange) {
             return;
@@ -582,7 +588,7 @@ function useDocumentEdgeDetection({cameraRef, isEnabled, onAutoCaptureGateChange
         }
     });
 
-    return {frameOutput, edge, isMoving, setPreviewSize};
+    return {frameOutput, edge, isMoving, setPreviewSize, setPreviewContainerSize};
 }
 
 export default useDocumentEdgeDetection;
