@@ -1362,7 +1362,7 @@ function getShareDestination(
         subtitle = ReportUtils.getChatRoomSubtitle(report, policy, conciergeReportID, translate, undefined) ?? '';
     }
     return {
-        icons: ReportUtils.getIcons({report, formatPhoneNumber, translate, personalDetails, defaultIcon: FallbackAvatar, pendingDeleteMemberAccountIDs, conciergeReportID}),
+        icons: ReportUtils.getIcons({report, policy, formatPhoneNumber, translate, personalDetails, defaultIcon: FallbackAvatar, pendingDeleteMemberAccountIDs, conciergeReportID}),
         displayName: getReportName(report, reportName),
         subtitle,
         displayNamesWithTooltips,

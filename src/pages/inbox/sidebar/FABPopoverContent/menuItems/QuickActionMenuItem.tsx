@@ -103,6 +103,7 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
     if (isValidReport) {
         const avatars = getIcons({
             report: quickActionReport,
+            policy: quickActionReportPolicy,
             formatPhoneNumber,
             translate,
             personalDetails,
@@ -112,7 +113,15 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
         });
         quickActionAvatars = avatars.length <= 1 || isPolicyExpenseChat(quickActionReport) ? avatars : avatars.filter((avatar) => avatar.id !== currentUserPersonalDetails.accountID);
     } else if (!isEmptyObject(policyChatForActivePolicy)) {
-        quickActionAvatars = getIcons({report: policyChatForActivePolicy, formatPhoneNumber, translate, personalDetails, isReportArchived, conciergeReportID});
+        quickActionAvatars = getIcons({
+            report: policyChatForActivePolicy,
+            policy: policyChatForActivePolicyPolicy,
+            formatPhoneNumber,
+            translate,
+            personalDetails,
+            isReportArchived,
+            conciergeReportID,
+        });
     }
 
     let quickActionTitle = '';

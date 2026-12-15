@@ -7807,10 +7807,12 @@ describe('OptionsListUtils', () => {
 
                 // When the option is built with that policy
                 const option = createOptionFromReport({
+                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     dateFnsLocale: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
                     report,
                     personalDetails: PERSONAL_DETAILS,
                     privateIsArchived: undefined,
