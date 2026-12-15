@@ -197,6 +197,9 @@ const SENTRY_LABEL = {
     WISE_MORE_INFO_NEEDED: {
         CONTINUE: 'WiseMoreInfoNeeded-Continue',
     },
+    WISE_DIRECT_DEBIT_REQUIRED: {
+        CONTINUE: 'WiseDirectDebitRequired-Continue',
+    },
     WISE_ONBOARDING_IN_REVIEW: {
         CHAT_WITH_CONCIERGE: 'WiseOnboardingInReview-ChatWithConcierge',
         DONE: 'WiseOnboardingInReview-Done',
@@ -512,6 +515,7 @@ const SENTRY_LABEL = {
         DETAILS_BUTTON: 'HeaderView-DetailsButton',
         EXPAND_BUTTON: 'HeaderView-ExpandButton',
         JOIN_BUTTON: 'HeaderView-JoinButton',
+        TRAVEL_APPROVE_ALL_BUTTON: 'HeaderView-TravelApproveAllButton',
         NEW_CONCIERGE_CHAT_BUTTON: 'HeaderView-NewConciergeChatButton',
         CHRONOS_TIMER_MENU_START_TIMER: 'HeaderView-ChronosTimerMenuStartTimer',
         CHRONOS_TIMER_MENU_STOP_TIMER: 'HeaderView-ChronosTimerMenuStopTimer',
@@ -545,6 +549,7 @@ const SENTRY_LABEL = {
             UNAPPROVED_CASH: 'Search-TypeMenuTab-UnapprovedCash',
             UNAPPROVED_CARD: 'Search-TypeMenuTab-UnapprovedCard',
             RECONCILIATION: 'Search-TypeMenuTab-Reconciliation',
+            MISSING_RECEIPT: 'Search-TypeMenuTab-MissingReceipt',
             TOP_SPENDERS: 'Search-TypeMenuTab-TopSpenders',
             TOP_CATEGORIES: 'Search-TypeMenuTab-TopCategories',
             TOP_MERCHANTS: 'Search-TypeMenuTab-TopMerchants',
@@ -819,6 +824,7 @@ const SENTRY_LABEL = {
             UNAPPROVED_CASH: 'Search-TypeMenuItem-UnapprovedCash',
             UNAPPROVED_CARD: 'Search-TypeMenuItem-UnapprovedCard',
             RECONCILIATION: 'Search-TypeMenuItem-Reconciliation',
+            MISSING_RECEIPT: 'Search-TypeMenuItem-MissingReceipt',
             TOP_SPENDERS: 'Search-TypeMenuItem-TopSpenders',
             TOP_CATEGORIES: 'Search-TypeMenuItem-TopCategories',
             TOP_MERCHANTS: 'Search-TypeMenuItem-TopMerchants',
@@ -1457,6 +1463,8 @@ const SENTRY_LABEL = {
     },
     TRIP_DETAILS: {
         RESERVATION: 'TripDetails-Reservation',
+        APPROVE_BOOKING: 'TripDetails-ApproveBooking',
+        REJECT_BOOKING: 'TripDetails-RejectBooking',
     },
     TRANSACTION_ITEM_ROW: {
         ARROW_RIGHT: 'TransactionItemRow-ArrowRight',
@@ -3263,6 +3271,7 @@ const SENTRY_LABEL = {
             HR: 'Onboarding-InterestedFeaturesCheckbox-HR',
         },
         ACCOUNTING_SELECT_INTEGRATION: 'OnboardingAccounting-SelectIntegration',
+        ACCOUNTING_CONFIRM_SOFTWARE: 'OnboardingAccounting-ConfirmSoftware',
         PURPOSE_ITEM: {
             JOIN_WORKSPACE: 'Onboarding-PurposeItem-JoinWorkspace',
             MANAGE_TEAM: 'Onboarding-PurposeItem-ManageTeam',
@@ -3379,6 +3388,8 @@ const SENTRY_LABEL = {
         PROMPT_CONFIRM: 'MultifactorAuthentication-PromptConfirm',
         REVIEW_TRANSACTION_NOT_RECOGNIZED: 'MultifactorAuthentication-ReviewTransactionNotRecognized',
         REVIEW_TRANSACTION_RECOGNIZED: 'MultifactorAuthentication-ReviewTransactionRecognized',
+        REVIEW_TRANSACTION_OUTCOME_CONFIRM: 'MultifactorAuthentication-ReviewTransactionOutcomeConfirm',
+        REVIEW_TRANSACTION_UNFREEZE_CARD: 'MultifactorAuthentication-ReviewTransactionUnfreezeCard',
         REVOKE_ALL: 'MultifactorAuthentication-RevokeAll',
         REVOKE_DISMISS: 'MultifactorAuthentication-RevokeDismiss',
         REVOKE_THIS_DEVICE: 'MultifactorAuthentication-RevokeThisDevice',
@@ -4012,6 +4023,7 @@ const SENTRY_LABEL = {
             FORCE_TWO_FACTOR_AUTH_DISABLE: 'DomainMembers-ForceTwoFactorAuthDisable',
             RESET_TWO_FACTOR_AUTH: 'DomainMembers-ResetTwoFactorAuth',
             RESET_TWO_FACTOR_AUTH_SUBMIT: 'DomainMembers-ResetTwoFactorAuthSubmit',
+            SIGN_OUT_ALL_DEVICES: 'DomainMembers-SignOutAllDevices',
             UNLOCK_ACCOUNT: 'DomainMembers-UnlockAccount',
             FORCE_TWO_FACTOR_AUTH_SWITCH: 'DomainMembers-ForceTwoFactorAuthSwitch',
             MEMBER_FORCE_TWO_FACTOR_AUTH_SWITCH: 'DomainMembers-MemberForceTwoFactorAuthSwitch',

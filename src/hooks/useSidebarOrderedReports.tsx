@@ -67,6 +67,8 @@ type ReportsToDisplayInLHN = Record<
     }
 >;
 
+const EMPTY_REPORTS_TO_DISPLAY: ReportsToDisplayInLHN = {};
+
 const SidebarOrderedReportsStateContext = createContext<SidebarOrderedReportsStateContextValue>({
     filteredReportIDs: [],
     orderedReportIDs: [],
@@ -146,6 +148,7 @@ function SidebarOrderedReportsContextProvider({
     const prevGuideAccountIDs = usePrevious(guideAccountIDs);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
+    const [isReportAttributesComputeDeferred] = useOnyx(ONYXKEYS.RAM_ONLY_IS_REPORT_ATTRIBUTES_COMPUTE_DEFERRED);
     const reportAttributes = useReportAttributes();
     const prevReportAttributes = usePrevious(reportAttributes);
     const reportAttributesUpdates = useMemo(() => getReportAttributesUpdates(reportAttributes, prevReportAttributes), [reportAttributes, prevReportAttributes]);
@@ -341,6 +344,9 @@ function SidebarOrderedReportsContextProvider({
     ]);
 
     const reportsToDisplayInLHN = useMemo(() => {
+        if (isReportAttributesComputeDeferred) {
+            return EMPTY_REPORTS_TO_DISPLAY;
+        }
         const updatedReports = getUpdatedReports();
         const hasCachedReports = Object.keys(currentReportsToDisplay).length > 0;
 
@@ -427,6 +433,7 @@ function SidebarOrderedReportsContextProvider({
         prevGuideAccountIDs,
         session,
         allPolicies,
+        isReportAttributesComputeDeferred,
     ]);
 
     // Derive a stable boolean map indicating which reports have drafts.
