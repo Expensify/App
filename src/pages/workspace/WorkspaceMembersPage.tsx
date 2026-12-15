@@ -407,7 +407,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
         });
     };
 
-    const dismissError = (login: string, accountID: number, pendingAction?: PendingAction, hasCategoryVisibilityError = false, hasMemberError = true) => {
+    const dismissError = (login: string, accountID: number, pendingAction?: PendingAction, hasCategoryVisibilityError = false, hasMemberError = true, hasMemberFieldError = false) => {
         if (hasCategoryVisibilityError) {
             clearPolicyMemberCategoryVisibilityError(route.params.policyID, login);
         }
@@ -422,7 +422,8 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             return;
         }
 
-        if (pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE) {
+        // A failed field save can leave no pending action, which would otherwise read as a failed invite and remove the member
+        if (pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE || hasMemberFieldError) {
             clearUpdateMemberRoleError(route.params.policyID, login);
             return;
         }
@@ -544,7 +545,16 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             invitedSecondaryLogin: details?.login ? (invitedPrimaryToSecondaryLogins[details.login] ?? '') : '',
             action: () => openMemberDetails(accountID, login),
             dismissError: () =>
-                dismissError(login, accountID, policyEmployee.pendingAction, !isEmptyObject(policyEmployee.errorFields?.categoryVisibility), !isEmptyObject(policyEmployee.errors)),
+                dismissError(
+                    login,
+                    accountID,
+                    policyEmployee.pendingAction,
+                    !isEmptyObject(policyEmployee.errorFields?.categoryVisibility),
+                    !isEmptyObject(policyEmployee.errors),
+                    !isEmptyObject(policyEmployee.errorFields?.role) ||
+                        !isEmptyObject(policyEmployee.errorFields?.hasOfficeWorkArrangement) ||
+                        !isEmptyObject(policyEmployee.errorFields?.officeID),
+                ),
         };
     });
 

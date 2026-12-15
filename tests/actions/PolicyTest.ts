@@ -9470,6 +9470,28 @@ describe('actions/Policy', () => {
             expect(updatedPolicy?.employeeList?.[employeeLogin]?.errorFields?.[customFieldKey]).toBeTruthy();
         });
 
+        it('clears the error of a rejected edit once a later edit of the field is accepted', async () => {
+            // Given a member whose custom field the server holds as New York
+            const policyID = '1';
+            const employeeLogin = 'employee@example.com';
+            const customFieldKey = CONST.CUSTOM_FIELD_KEYS.customField1;
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {id: policyID, employeeList: {[employeeLogin]: {email: employeeLogin, [customFieldKey]: 'New York'}}});
+
+            // When the field is edited twice while offline, and the server rejects only the first edit
+            mockFetch.pause();
+            Policy.updateMemberCustomField(policyID, employeeLogin, 'customField1', 'Boston', 'New York');
+            Policy.updateMemberCustomField(policyID, employeeLogin, 'customField1', 'Chicago', 'Boston', true);
+            await waitForBatchedUpdates();
+            mockFetch.mockAPICommand(WRITE_COMMANDS.UPDATE_POLICY_MEMBERS_CUSTOM_FIELDS, (params) => (params.employees?.includes('Chicago') ? {} : {jsonCode: 400}));
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the field shows the accepted value with no error left from the rejected edit
+            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(updatedPolicy?.employeeList?.[employeeLogin]?.[customFieldKey]).toBe('Chicago');
+            expect(updatedPolicy?.employeeList?.[employeeLogin]?.errorFields?.[customFieldKey]).toBeUndefined();
+        });
+
         it('should not call the API when the member login is empty', async () => {
             // Given a member page that could not find the member login, so it passes an empty login
             const policyID = '1';

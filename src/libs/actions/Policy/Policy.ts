@@ -4623,7 +4623,7 @@ function updateMemberCustomField(policyID: string, login: string, customFieldTyp
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             onyxMethod: Onyx.METHOD.MERGE,
             value: {
-                employeeList: {[login]: {[customFieldKey]: value, pendingFields: {[customFieldKey]: null}}},
+                employeeList: {[login]: {[customFieldKey]: value, pendingFields: {[customFieldKey]: null}, errorFields: {[customFieldKey]: null}}},
             },
         },
     ];

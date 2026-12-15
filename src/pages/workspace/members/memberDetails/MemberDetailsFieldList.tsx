@@ -7,7 +7,6 @@ import React from 'react';
 import {View} from 'react-native';
 
 type MemberDetailsFieldListProps = {
-    /** The fields */
     children: ReactNode;
 };
 

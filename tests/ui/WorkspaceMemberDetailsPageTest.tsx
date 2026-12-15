@@ -31,6 +31,7 @@ import * as MemberActions from '@libs/actions/Policy/Member';
 import * as PolicyActions from '@libs/actions/Policy/Policy';
 import {READ_COMMANDS} from '@libs/API/types';
 import * as CardUtils from '@libs/CardUtils';
+import {formatPhoneNumber} from '@libs/LocalePhoneNumber';
 import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import {generateAccountID} from '@libs/UserUtils';
@@ -116,7 +117,6 @@ const openMoreMenu = async () => {
     await waitForBatchedUpdatesWithAct();
 };
 
-// The menu runs the picked action once it has closed, so the close is stubbed to call back right away
 const hasRenderDropdown = (props: unknown): props is Pick<ComponentProps<typeof DropdownField>, 'renderDropdown'> =>
     typeof props === 'object' && props !== null && 'renderDropdown' in props && typeof props.renderDropdown === 'function';
 
@@ -125,6 +125,7 @@ const isValuePickerPopover = (node: ReactNode): node is ReactElement<ValuePicker
 const isRoleSelectionList = (node: unknown): node is ReactElement<SelectionListProps<WorkspaceMemberRoleListItem>> => isValidElement(node) && node.type === SelectionList;
 
 const pressMoreMenuItem = async (text: string) => {
+    // The menu runs the picked action once it has closed, so the close is stubbed to call back right away
     jest.spyOn(Modal, 'close').mockImplementation((callback) => {
         callback?.();
     });
@@ -601,6 +602,23 @@ describe('WorkspaceMemberDetailsPage', () => {
         });
         expect(screen.getAllByText('Phone User').length).toBeGreaterThan(0);
         expect(screen.queryByTestId('NotFoundPage')).not.toBeOnTheScreen();
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('shows the phone number of a phone login member whose personal details are not cached', async () => {
+        // Given a phone login member the workspace lists, without cached personal details
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[phoneAccountID]: null});
+        });
+
+        // When the admin opens their profile through the accountID generated from their login
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(generateAccountID(phoneLogin))});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the heading shows their formatted number, the same as the members list, instead of a blank line
+        expect(await screen.findByText(formatPhoneNumber(phoneLogin))).toBeOnTheScreen();
 
         unmount();
         await waitForBatchedUpdatesWithAct();

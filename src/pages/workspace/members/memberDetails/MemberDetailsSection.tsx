@@ -12,7 +12,6 @@ type MemberDetailsSectionProps = {
     /** Heading shown above the rows */
     title: string;
 
-    /** The rows */
     children: ReactNode;
 };
 
