@@ -1570,12 +1570,20 @@ function openWorkspaceAgentsPage(policyID: string, clientMemberEmails: string[])
         return;
     }
 
+    const finallyData: Array<OnyxUpdate<typeof ONYXKEYS.ARE_AGENTS_LOADED>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.ARE_AGENTS_LOADED,
+            value: true,
+        },
+    ];
+
     const params: OpenWorkspaceAgentsPageParams = {
         policyID,
         clientMemberEmails: JSON.stringify(clientMemberEmails),
     };
 
-    API.read(READ_COMMANDS.OPEN_WORKSPACE_AGENTS_PAGE, params);
+    API.read(READ_COMMANDS.OPEN_WORKSPACE_AGENTS_PAGE, params, {finallyData});
 }
 
 function openPolicyMemberProfilePage(policyID: string, accountID: number) {

@@ -4573,12 +4573,21 @@ function openWorkspaceInvitePage(policyID: string, clientMemberEmails: string[])
         return;
     }
 
+    // The backend loads the agents too so this flag can be set to true
+    const finallyData: Array<OnyxUpdate<typeof ONYXKEYS.ARE_AGENTS_LOADED>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.ARE_AGENTS_LOADED,
+            value: true,
+        },
+    ];
+
     const params: OpenWorkspaceInvitePageParams = {
         policyID,
         clientMemberEmails: JSON.stringify(clientMemberEmails),
     };
 
-    API.read(READ_COMMANDS.OPEN_WORKSPACE_INVITE_PAGE, params);
+    API.read(READ_COMMANDS.OPEN_WORKSPACE_INVITE_PAGE, params, {finallyData});
 }
 
 function openDraftWorkspaceRequest(policyID: string) {
