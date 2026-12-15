@@ -436,6 +436,32 @@ describe('WorkspaceMembers', () => {
             await waitForBatchedUpdatesWithAct();
         });
 
+        it('removes a member whose invite failed, even when a field change made during the invite failed too', async () => {
+            // Given an invite and an office change that the server both rejected
+            const inviteError = 'Member could not be added';
+            const officeError = 'Office location could not be saved';
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                    employeeList: {[userEmail]: {pendingAction: null, errors: {inviteError, officeError}, errorFields: {officeID: {officeError}}}},
+                });
+            });
+
+            // When the admin dismisses the error on the member's row
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+            expect(await screen.findByText(officeError)).toBeOnTheScreen();
+            const memberRow = screen.getByLabelText(new RegExp(`^Member User, ${userEmail}`));
+            fireEvent.press(within(memberRow).getByLabelText(TestHelper.translateLocal('common.dismiss')));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the member is removed, because the server never added them
+            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`);
+            expect(updatedPolicy?.employeeList?.[userEmail]).toBeUndefined();
+
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+        });
+
         it('is not offered to a People Admin', async () => {
             // Given a Control workspace with categories, where the current user is a People Admin rather than a workspace admin
             await act(async () => {

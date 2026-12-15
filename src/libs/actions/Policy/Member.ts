@@ -796,12 +796,13 @@ function updateWorkspaceMembersRole(policy: OnyxEntry<Policy>, selectedMemberEma
 function clearMemberFieldError(policyID: string, memberLogin: string, member: OnyxEntry<PolicyEmployee>, field: 'role' | 'hasOfficeWorkArrangement' | 'officeID') {
     const fieldErrorKeys = Object.keys(member?.errorFields?.[field] ?? {});
     const hasOtherErrors = Object.keys(member?.errors ?? {}).some((key) => !fieldErrorKeys.includes(key));
+    const hasPendingFieldEdit = !!member?.pendingFields?.role || !!member?.pendingFields?.hasOfficeWorkArrangement || !!member?.pendingFields?.officeID;
     Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
         employeeList: {
             [memberLogin]: {
                 errorFields: {[field]: null},
                 errors: hasOtherErrors ? Object.fromEntries(fieldErrorKeys.map((key) => [key, null])) : null,
-                ...(!hasOtherErrors && member?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE && {pendingAction: null}),
+                ...(!hasOtherErrors && !hasPendingFieldEdit && member?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE && {pendingAction: null}),
             },
         },
     });

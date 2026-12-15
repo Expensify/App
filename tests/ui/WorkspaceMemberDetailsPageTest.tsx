@@ -1255,6 +1255,21 @@ describe('WorkspaceMemberDetailsPage', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
+    it('shows the name of a custom agent, which only has a display name', async () => {
+        // Given a custom agent whose name is stored only as its display name
+        await setMemberPersonalDetails({firstName: '', lastName: '', displayName: 'Sally Agent', isCustomAgent: true});
+
+        // When the admin opens the agent's profile
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the agent's name heads the profile, and the admin isn't asked to add a name
+        expect(await screen.findByTestId('member-display-name')).toHaveTextContent('Sally Agent');
+        expect(screen.queryByText(TestHelper.translateLocal('workspace.people.memberDetailsPage.addAName'))).not.toBeOnTheScreen();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
     it('lets an admin open the display name editor only when the member has no name set', async () => {
         const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
 

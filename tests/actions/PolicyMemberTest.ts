@@ -402,6 +402,30 @@ describe('actions/PolicyMember', () => {
             expect(updatedMember?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
         });
 
+        it('keeps the member pending when an error is dismissed while another field change is still saving', async () => {
+            // Given a member whose office change failed while a role change is still waiting to be saved
+            const memberEmail = 'member@example.com';
+            const member = {
+                role: CONST.POLICY.ROLE.USER,
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                pendingFields: {role: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                errors: {officeError: 'Office failed'},
+                errorFields: {officeID: {officeError: 'Office failed'}},
+            };
+            const policy = {...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE), employeeList: {[memberEmail]: member}};
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
+            await Onyx.set(policyKey, policy);
+
+            // When the office error is dismissed on the member profile
+            Member.clearMemberFieldError(policy.id, memberEmail, member, 'officeID');
+            await waitForBatchedUpdates();
+
+            // Then the error is gone, but the members list still shows the member as saving
+            const updatedMember = (await getOnyxValue(policyKey))?.employeeList?.[memberEmail];
+            expect(updatedMember?.errors).toBeUndefined();
+            expect(updatedMember?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+        });
+
         it('clears the field errors on the profile when the error is dismissed in the members list', async () => {
             // Given a member whose role change and work arrangement change both failed
             const memberEmail = 'member@example.com';
