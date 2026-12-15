@@ -29,7 +29,7 @@ import {
     isTrackExpenseReport,
 } from '@libs/ReportUtils';
 import {getCurrentSearchQueryJSON} from '@libs/SearchQueryUtils';
-import {getChildTransactions, getOriginalTransactionWithSplitInfo, hasTransactionBeenRejected, isManagedCardTransaction} from '@libs/TransactionUtils';
+import {getChildTransactions, getOriginalTransactionWithSplitInfo, hasTransactionBeenRejected, isManagedCardTransaction, isPerDiemRequest} from '@libs/TransactionUtils';
 
 import type {IOUType} from '@src/CONST';
 import CONST from '@src/CONST';
@@ -587,10 +587,12 @@ function useSelectedTransactionsActions({
         const {isExpenseSplit} = getOriginalTransactionWithSplitInfo(firstTransaction, originalTransaction);
         const parentReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`];
         const hasMultipleSplits = getChildTransactions(allTransactions, firstTransaction?.comment?.originalTransactionID).length > 1;
+        // When Delete won't open Edit splits for a per diem split, this item shows it instead
+        const shouldShowEditSplits = isExpenseSplit && hasMultipleSplits && isPerDiemRequest(originalTransaction) && !shouldOpenSplitExpenseEditFlowOnDelete(selectedTransactionIDs);
         const canSplitTransaction =
             selectedTransactionsList.length === 1 &&
             report &&
-            !(isExpenseSplit && hasMultipleSplits) &&
+            (!(isExpenseSplit && hasMultipleSplits) || shouldShowEditSplits) &&
             isSplitAction({
                 report,
                 reportTransactions: [firstTransaction],
@@ -608,7 +610,7 @@ function useSelectedTransactionsActions({
 
         if (canSplitTransaction) {
             options.push({
-                text: translate('iou.split'),
+                text: shouldShowEditSplits ? translate('iou.editSplits') : translate('iou.split'),
                 icon: expensifyIcons.ArrowSplit,
                 value: SPLIT,
                 sentryLabel: CONST.SENTRY_LABEL.REPORT.SELECTED_EXPENSES_MENU_SPLIT,
@@ -622,6 +624,7 @@ function useSelectedTransactionsActions({
                         personalPolicy?.outputCurrency,
                         getCurrencyDecimals,
                         getCurrencySymbol,
+                        {navigateToEditSplitExpense: shouldShowEditSplits},
                     );
                 },
             });

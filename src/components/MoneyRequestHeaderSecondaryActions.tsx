@@ -273,7 +273,9 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
     const hasMultipleSplits = useHasMultipleSplitChildren(transaction?.comment?.originalTransactionID);
     const isReportOpen = isOpenReport(parentReport);
     const shouldShowSplitIndicator = isExpenseSplit && (hasMultipleSplits || isReportOpen);
-    const shouldShowEditSplitOnDeleteAction = !!transaction?.transactionID && shouldOpenSplitExpenseEditFlowOnDelete([transaction.transactionID]);
+    // `!!` around the call tells React Compiler this is a plain boolean. It goes into getSecondaryTransactionThreadActions below,
+    // and without it the compiler assumes that call could change it and stops caching it
+    const shouldShowEditSplitOnDeleteAction = !!(transaction?.transactionID && shouldOpenSplitExpenseEditFlowOnDelete([transaction.transactionID]));
     const isReportSubmitter = isCurrentUserSubmitter(chatIOUReport);
     const targetPolicyTags = duplicateTargetPolicyTags ?? {};
 
@@ -415,6 +417,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
             isRestrictedToPreferredPolicy,
             rules,
             cardList,
+            isDeleteRedirectedToEditSplits: shouldShowEditSplitOnDeleteAction,
         });
     })();
 
@@ -522,7 +525,20 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
             value: CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.SPLIT,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.SPLIT,
             onSelected: () => {
-                initSplitExpense(transaction, report, splitEffectivePolicy, selfDMReportID, restrictedActionPolicyID, personalPolicy?.outputCurrency, getCurrencyDecimals, getCurrencySymbol);
+                // Edit splits opens the split's own page for a per diem split, the same as it does from Delete
+                initSplitExpense(
+                    transaction,
+                    report,
+                    splitEffectivePolicy,
+                    selfDMReportID,
+                    restrictedActionPolicyID,
+                    personalPolicy?.outputCurrency,
+                    getCurrencyDecimals,
+                    getCurrencySymbol,
+                    {
+                        navigateToEditSplitExpense: isPerDiemRequest(originalTransaction) && !shouldShowEditSplitOnDeleteAction,
+                    },
+                );
             },
         },
         [CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.MERGE]: {

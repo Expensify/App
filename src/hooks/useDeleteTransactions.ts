@@ -142,6 +142,8 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
         const otherSplits = childTransactions
             .filter((child) => child?.transactionID !== transaction.transactionID)
             .map((child) => ({transactionID: child?.transactionID ?? String(CONST.DEFAULT_NUMBER_ID), reportID: child?.reportID}));
+        // A split in the self DM has reportID '0', so it falls back to the self DM report, because `report` can be another chat (the report
+        // header passes its workspace chat). Search data is left out so this agrees with the delete below, which reads reports from Onyx only.
         const frozenSplitTransactionIDs = getFrozenSplitTransactionIDs({
             splitExpenses: otherSplits,
             allTransactions,

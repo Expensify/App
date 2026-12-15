@@ -104,6 +104,9 @@ type UseExpenseActionsReturn = {
     handleOptionsMenuHide: () => void;
     isDuplicateReportActive: boolean;
     wasDuplicateReportTriggeredRef: React.RefObject<boolean>;
+
+    /** Whether Delete opens Edit splits for this expense. Unlike the Delete label, it doesn't depend on who created the expense */
+    isDeleteRedirectedToEditSplits: boolean;
 };
 
 function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplicateReset}: UseExpenseActionsParams): UseExpenseActionsReturn {
@@ -225,7 +228,8 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
     const hasMultipleSplits = !!transaction?.comment?.originalTransactionID && getChildTransactions(allTransactions, transaction.comment.originalTransactionID).length > 1;
     const hasSplitIndicator = isExpenseSplit && hasMultipleSplits;
     const isDeletingOwnExpense = requestParentReportAction?.actorAccountID === accountID;
-    const shouldShowEditSplitOnDeleteAction = isDeletingOwnExpense && !!transaction?.transactionID && shouldOpenSplitExpenseEditFlowOnDelete([transaction.transactionID]);
+    const isDeleteRedirectedToEditSplits = !!transaction?.transactionID && shouldOpenSplitExpenseEditFlowOnDelete([transaction.transactionID]);
+    const shouldShowEditSplitOnDeleteAction = isDeletingOwnExpense && isDeleteRedirectedToEditSplits;
 
     // Duplicate report throttle
     const [isDuplicateReportActive, temporarilyDisableDuplicateReportAction] = useThrottledButtonState();
@@ -391,6 +395,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                 if (transactions.length !== 1) {
                     return;
                 }
+                // Edit splits opens the split's own page for a per diem split, the same as it does from Delete
                 initSplitExpense(
                     currentTransaction,
                     moneyRequestReport,
@@ -400,6 +405,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                     personalPolicy?.outputCurrency,
                     getCurrencyDecimals,
                     getCurrencySymbol,
+                    {navigateToEditSplitExpense: isPerDiemRequest(originalTransaction) && !isDeleteRedirectedToEditSplits},
                 );
             },
         },
@@ -743,6 +749,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
         handleOptionsMenuHide,
         isDuplicateReportActive,
         wasDuplicateReportTriggeredRef,
+        isDeleteRedirectedToEditSplits,
     };
 }
 
