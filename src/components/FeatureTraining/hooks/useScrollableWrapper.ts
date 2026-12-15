@@ -37,7 +37,7 @@ function useScrollableWrapper({shouldUseScrollView: shouldUseScrollViewProp = fa
     const shouldUseScrollView = shouldUseScrollViewProp || isInLandscapeMode;
 
     // Drop the inset while the keyboard is up, otherwise a gap appears above it.
-    const shouldAddBottomSafeAreaPadding = !onboardingIsMediumOrLargerScreenWidth && !isKeyboardActive;
+    const shouldAddBottomSafeAreaPadding = !hasFixedWidth && !isKeyboardActive;
     const bottomSafeAreaPaddingStyle = useBottomSafeSafeAreaPaddingStyle({
         addBottomSafeAreaPadding: enableEdgeToEdgeBottomSafeAreaPadding && !shouldUseScrollView && shouldAddBottomSafeAreaPadding,
         addOfflineIndicatorBottomSafeAreaPadding: false,
