@@ -7864,6 +7864,7 @@ const translations = {
             },
         },
         count: {
+            workspace: 'Workspace',
             importDescription: 'Choose which coding configurations to import from COUNT.',
             accountTypesDescription: 'Your active COUNT expense accounts will import as categories.',
             enableNewAccountsTitle: 'Enable newly imported accounts',
