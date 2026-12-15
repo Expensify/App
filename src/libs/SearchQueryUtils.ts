@@ -371,6 +371,11 @@ function sanitizeTagParentValue(tagParent: string) {
     return sanitizeFilterValue(tagParent) || '""';
 }
 
+/** Builds the `excludedViolations:` query segment, or an empty string when nothing is excluded */
+function getExcludedViolationsSegment(excludedViolations: readonly string[] | undefined) {
+    return excludedViolations?.length ? `${CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS}:${excludedViolations.map((name) => sanitizeFilterValue(name)).join(',')}` : '';
+}
+
 function getKeywordQueryForSearchInput(keywords: string[]) {
     const keywordQuery = keywords.map(sanitizeSearchValue).join(' ');
 
@@ -1216,6 +1221,8 @@ function getQueryHashes(query: SearchQueryJSON) {
     if (query.tagParent !== undefined) {
         orderedQuery += ` ${CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT}:${JSON.stringify(query.tagParent)}`;
     }
+    const excludedViolationsSegment = getExcludedViolationsSegment(query.excludedViolations?.toSorted());
+    orderedQuery += excludedViolationsSegment ? ` ${excludedViolationsSegment}` : '';
 
     const policyID = getFilterFromQuery(query, CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
     if (policyID.value) {
@@ -1228,6 +1235,9 @@ function getQueryHashes(query: SearchQueryJSON) {
     }
     if (query.tagParent !== undefined) {
         filterSet.add(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT}:${JSON.stringify(query.tagParent)}`);
+    }
+    if (excludedViolationsSegment) {
+        filterSet.add(CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS);
     }
 
     // Certain filters shouldn't affect whether two searchers are similar or not, since they dont
@@ -1424,6 +1434,9 @@ function getCachedSearchQueryJSON(query: SearchQueryString, rawQuery?: SearchQue
             result.tagParent = undefined;
         }
 
+        // The parser returns a single value as a string rather than a list
+        const excludedViolations = result.excludedViolations && [result.excludedViolations].flat().filter((name) => typeof name === 'string' && name.length > 0);
+        result.excludedViolations = excludedViolations?.length ? excludedViolations : undefined;
         // Normalize compare before computing hashes so invalid values don't affect hash
         if (result.compare !== undefined && !Object.values(CONST.SEARCH.COMPARE).includes(result.compare)) {
             result.compare = undefined;
@@ -1510,6 +1523,10 @@ function buildSearchQueryString(queryJSON?: SearchQueryJSON | Readonly<SearchQue
     for (const [, key] of Object.entries(CONST.SEARCH.SYNTAX_ROOT_KEYS)) {
         if (key === CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT && queryJSON?.tagParent !== undefined) {
             queryParts.push(`${key}:${sanitizeTagParentValue(queryJSON.tagParent)}`);
+            continue;
+        }
+        if (key === CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS) {
+            queryParts.push(...[getExcludedViolationsSegment(queryJSON?.excludedViolations)].filter(Boolean));
             continue;
         }
         if (key === CONST.SEARCH.SYNTAX_ROOT_KEYS.VIEW && (!isViewExplicitlySet || !queryJSON?.groupBy)) {
@@ -2014,6 +2031,9 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
     if (compareValue && validCompareModes.includes(compareValue)) {
         filtersString.push(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.COMPARE}:${sanitizeSearchValue(compareValue)}`);
     }
+
+    // Like compare, the excluded violations have no filter UI, so they are carried through from the original form values
+    filtersString.push(getExcludedViolationsSegment(filterValues.excludedViolations));
 
     return filtersString.filter(Boolean).join(' ').trim();
 }
@@ -2690,6 +2710,8 @@ function buildFilterFormValuesFromQuery(
         filtersForm[FILTER_KEYS.COMPARE] = queryJSON.compare;
     }
 
+    filtersForm[FILTER_KEYS.EXCLUDED_VIOLATIONS] = queryJSON.excludedViolations;
+
     return filtersForm;
 }
 
@@ -3029,7 +3051,7 @@ function buildUserReadableQueryString({
     reportAttributes,
     bankAccountList,
 }: BuildUserReadableQueryStringParams) {
-    const {type, groupBy, view, columns, leftPinnedColumns, rightPinnedColumns, rawFilterList, flatFilters: filters = [], limit, tagLevel, tagParent} = queryJSON;
+    const {type, groupBy, view, columns, leftPinnedColumns, rightPinnedColumns, rawFilterList, flatFilters: filters = [], limit, tagLevel, tagParent, excludedViolations} = queryJSON;
 
     if (rawFilterList && rawFilterList.length > 0) {
         const segments: string[] = [];
@@ -3110,6 +3132,7 @@ function buildUserReadableQueryString({
         }
     }
 
+    title += excludedViolations?.length ? ` ${getExcludedViolationsSegment(excludedViolations)}` : '';
     for (const [key, columnsValue] of [
         [CONST.SEARCH.SYNTAX_ROOT_KEYS.COLUMNS, columns],
         [CONST.SEARCH.SYNTAX_ROOT_KEYS.LEFT_PINNED_COLUMNS, leftPinnedColumns],
@@ -3718,7 +3741,7 @@ function getDateModifierTitle(modifier: ValueOf<typeof CONST.SEARCH.DATE_MODIFIE
  * commands use consistent partial-match semantics, while preserving parsed merchant operators.
  * Do NOT use for saving/persisting query definitions (e.g. saveSearch), where the original operators must be preserved.
  */
-function serializeQueryJSONForBackend<T extends {filters?: ASTNode | null; rawFilterList?: RawQueryFilter[]}>(queryData: T): string {
+function serializeQueryJSONForBackend<T extends {filters?: ASTNode | null; rawFilterList?: RawQueryFilter[]; excludedViolations?: string[]}>(queryData: T): string {
     const normalizedFilters = queryData.filters ? applyContainsOperatorToTextFields(queryData.filters) : queryData.filters;
     const normalizedRawFilterList = queryData.rawFilterList
         ? queryData.rawFilterList.map((filter) => {
@@ -3728,7 +3751,8 @@ function serializeQueryJSONForBackend<T extends {filters?: ASTNode | null; rawFi
               return filter;
           })
         : queryData.rawFilterList;
-    return JSON.stringify({...queryData, filters: normalizedFilters, rawFilterList: normalizedRawFilterList});
+    const {excludedViolations: insightsExcludedViolationNames, ...rest} = queryData;
+    return JSON.stringify({...rest, filters: normalizedFilters, rawFilterList: normalizedRawFilterList, insightsExcludedViolationNames});
 }
 
 function addNegation<T extends string>(filterKey: T, isNegated: boolean): T | `${T}${typeof CONST.SEARCH.NOT_MODIFIER}` {
@@ -3911,6 +3935,7 @@ export {
     buildUserReadableQueryString,
     buildFilterValuesString,
     getDisplayQueryFiltersForKey,
+    getExcludedViolationsSegment,
     getFilterDisplayValue,
     getPolicyNameWithFallback,
     buildQueryStringFromFilterFormValues,

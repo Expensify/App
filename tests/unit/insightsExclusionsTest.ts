@@ -104,11 +104,12 @@ describe('insightsExclusions', () => {
         };
 
         // When the row's key, the table's exclusions and its Spend query fragment are read
-        // Then the type is keyed by its violation name, the table keeps its own list, and View on Spend leaves the type out
+        // Then the type is keyed by its violation name, the table keeps its own list, and View on Spend leaves out only the name,
+        // so an expense with another violation still shows under it
         expect(getExclusionItemKey(violationType(CONST.VIOLATIONS.TAX_RATE_CHANGED))).toBe(CONST.VIOLATIONS.TAX_RATE_CHANGED);
         expect(getExcludedItemKeys(searchFilters, CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS)).toEqual([CONST.VIOLATIONS.TAX_RATE_CHANGED]);
         expect(buildExclusionsFilterQuery(CONST.SEARCH.GROUP_BY.VIOLATION, [CONST.VIOLATIONS.TAX_RATE_CHANGED, CONST.VIOLATIONS.MISSING_CATEGORY])).toBe(
-            `-${CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION}:${CONST.VIOLATIONS.TAX_RATE_CHANGED},${CONST.VIOLATIONS.MISSING_CATEGORY}`,
+            `${CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS}:${CONST.VIOLATIONS.TAX_RATE_CHANGED},${CONST.VIOLATIONS.MISSING_CATEGORY}`,
         );
     });
 

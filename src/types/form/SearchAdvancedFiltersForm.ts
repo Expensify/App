@@ -340,6 +340,7 @@ const FILTER_KEYS = {
     FOOTER_TOTAL: 'footerTotal',
     FOOTER_CURRENCY: 'footerCurrency',
     COMPARE: 'compare',
+    EXCLUDED_VIOLATIONS: 'excludedViolations',
 } as const;
 
 const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
@@ -1155,6 +1156,7 @@ type SearchAdvancedFiltersForm = Form<
         [FILTER_KEYS.FOOTER_TOTAL]: SearchFooterTotal;
         [FILTER_KEYS.FOOTER_CURRENCY]: string;
         [FILTER_KEYS.COMPARE]: string;
+        [FILTER_KEYS.EXCLUDED_VIOLATIONS]: string[];
     } & Record<ReportFieldTextKey, string> &
         Record<ReportFieldDateKey, string> &
         Record<ReportFieldNegatedKey, string>

@@ -9741,6 +9741,7 @@ const CONST = {
             COMPARE: 'compare',
             TAG_LEVEL: 'tagLevel',
             TAG_PARENT: 'tagParent',
+            EXCLUDED_VIOLATIONS: 'excludedViolations',
         },
         VIEW: {
             TABLE: 'table',
