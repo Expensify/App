@@ -326,6 +326,13 @@ type MoneyRequestNavigatorParamList = {
         transactionID: string;
         reportID: string;
     };
+    [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE]: undefined;
+    [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE_CATEGORY]: undefined;
+    [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE_TAG]: {
+        tagListIndex: string;
+    };
+    [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE_TAX]: undefined;
+    [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE_ATTENDEES]: undefined;
     [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_WAYPOINT]: {
         iouType: IOUType;
         reportID: string;
@@ -455,8 +462,15 @@ type MoneyRequestNavigatorParamList = {
         transactionID: string;
         reportID: string;
         backToReport?: string;
+
+        /** Page of a draft receipt taken over several photos that the new photo replaces, counted from 1 */
+        receiptPage?: string;
     };
     [SCREENS.MONEY_REQUEST.DYNAMIC_RECEIPT_VIEW]: {
+        transactionID: string;
+    };
+    [SCREENS.MONEY_REQUEST.DYNAMIC_ADD_RECEIPT_PAGE]: {
+        /** ID of the draft transaction whose receipt gets more pages */
         transactionID: string;
     };
     [SCREENS.MONEY_REQUEST.DYNAMIC_HOLD_REASON]: {
@@ -979,6 +993,10 @@ type TravelNavigatorParamList = {
         transactionID: string;
         sequenceIndex: string;
         pnr: string;
+    };
+    [SCREENS.TRAVEL.DYNAMIC_BOOKING_REJECT]: {
+        reportID: string;
+        pnrID: string;
     };
     [SCREENS.TRAVEL.DYNAMIC_DOMAIN_PERMISSION_INFO]: {
         domain: string;

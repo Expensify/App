@@ -10,7 +10,6 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import Onyx from 'react-native-onyx';
 
 import {setDisableDismissOnEscape} from './actions/Modal';
-import {setOnboardingRHPVariant} from './actions/Welcome';
 import Log from './Log';
 import isReportTopmostSplitNavigator from './Navigation/helpers/isReportTopmostSplitNavigator';
 import dismissOnboardingModalBeforeExit from './Navigation/helpers/OnboardingNavigationUtils';
@@ -18,7 +17,6 @@ import {openPendingNativeShare} from './Navigation/helpers/pendingNativeShare';
 import shouldOpenOnAdminRoom from './Navigation/helpers/shouldOpenOnAdminRoom';
 import Navigation from './Navigation/Navigation';
 import {findLastAccessedReport} from './ReportUtils';
-import {buildCannedSearchQuery} from './SearchQueryUtils';
 import {registerSessionCleanupCallback} from './SessionCleanup';
 
 let onboardingRHPVariant: OnyxEntry<OnboardingRHPVariant>;
@@ -167,6 +165,17 @@ function navigateAfterOnboarding(
     }
 }
 
+function exitOnboardingAfterAccountMerge() {
+    dismissOnboardingModalBeforeExit(() => {
+        Navigation.setNavigationActionToMicrotaskQueue(() => {
+            setDisableDismissOnEscape(false);
+            // The merged account keeps its own landing screen, so only a route the user asked for before signing up changes it.
+            consumeDeepLinkToOpenAfterOnboarding();
+            openPendingNativeShare({afterOnboarding: true});
+        });
+    });
+}
+
 function navigateAfterOnboardingWithMicrotaskQueue(
     isSmallScreenWidth: boolean,
     canUseDefaultRooms: boolean | undefined,
@@ -199,32 +208,33 @@ function navigateAfterOnboardingWithMicrotaskQueue(
 }
 
 /**
- * After creating or joining a Submit workspace, navigate to Spend > Expenses with the side panel closed.
+ * At the end of the Submit flows, navigate to the Concierge DM, where the Submit welcome with suggested responses is posted.
+ * #admins stays hidden until a second admin joins, so it is not a landing.
  * This covers onboarding, the Submit plan welcome modal and the `intent=submit` deeplink, so new and existing Employer users get the same experience.
  */
-function navigateToSubmitWorkspaceAfterOnboarding(policyID?: string) {
+function navigateToConciergeAfterSubmitOnboarding(conciergeReportID?: string) {
     setDisableDismissOnEscape(false);
 
     if (consumeDeepLinkToOpenAfterOnboarding()) {
         return;
     }
 
-    if (!policyID) {
-        Navigation.navigate(ROUTES.HOME);
-        return;
-    }
-
-    setOnboardingRHPVariant(CONST.ONBOARDING_RHP_VARIANT.RHP_ADMINS_ROOM);
-    Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE}), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}));
+    Navigation.navigate(conciergeReportID ? ROUTES.REPORT_WITH_ID.getRoute(conciergeReportID) : ROUTES.CONCIERGE);
 }
 
-function navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue(policyID?: string) {
+function navigateToConciergeAfterSubmitOnboardingWithMicrotaskQueue(conciergeReportID?: string) {
     dismissOnboardingModalBeforeExit(() => {
         Navigation.setNavigationActionToMicrotaskQueue(() => {
-            navigateToSubmitWorkspaceAfterOnboarding(policyID);
+            navigateToConciergeAfterSubmitOnboarding(conciergeReportID);
             openPendingNativeShare({afterOnboarding: true});
         });
     });
 }
 
-export {navigateAfterOnboarding, navigateAfterOnboardingWithMicrotaskQueue, setDeepLinkToOpenAfterOnboarding, navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue};
+export {
+    exitOnboardingAfterAccountMerge,
+    navigateAfterOnboarding,
+    navigateAfterOnboardingWithMicrotaskQueue,
+    setDeepLinkToOpenAfterOnboarding,
+    navigateToConciergeAfterSubmitOnboardingWithMicrotaskQueue,
+};
