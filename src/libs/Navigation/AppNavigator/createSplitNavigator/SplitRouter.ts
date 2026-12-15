@@ -129,8 +129,8 @@ function adaptStateIfNecessary({state, options: {sidebarScreen, defaultCentralSc
         return state;
     }
 
-    // Routes copied from a realized state keep their realized nested state. React Navigation's PartialState type only allows partial nested states,
-    // but getRehydratedState accepts both at runtime.
+    // Permanent React Navigation type gap: this state must be stale so it is rehydrated, and its routes keep their realized nested states.
+    // PartialState only allows partial nested states, while getRehydratedState accepts both at runtime. No app type can describe it without this assertion.
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     return {
         ...state,

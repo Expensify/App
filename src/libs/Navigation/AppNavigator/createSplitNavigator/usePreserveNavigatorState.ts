@@ -39,9 +39,6 @@ const clearPreservedNavigatorStates = () => {
     }
 };
 
-// One store holds stack and tab navigator states by route key, and a copied tab child can still be partial. Only the stored state's runtime `type` and `stale` fields tell them apart;
-// the caller's key does not prove the requested T. Typing the result honestly needs state guards in every router that restores from this store.
-// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
 const getPreservedNavigatorState = <T extends NavigationState = StackNavigationState<ParamListBase>>(key: string): T | undefined => preservedNavigatorStates[key] as T | undefined;
 
 const setPreservedNavigatorState = (key: string, state: State) => {
