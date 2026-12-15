@@ -143,7 +143,12 @@ type TabNavigatorPushPayloadParams = {
 };
 
 type TabRouteForReplacement = Omit<NavigationState['routes'][number], 'key'> & {key?: string};
-type TabStateForReplacement = Partial<Omit<NavigationState, 'routes' | 'stale' | 'index'>> & {routes: TabRouteForReplacement[]; index: number; stale?: true | false; preloadedRouteKeys?: string[]};
+type TabStateForReplacement = Partial<Omit<NavigationState, 'routes' | 'stale' | 'index'>> & {
+    routes: TabRouteForReplacement[];
+    index: number;
+    stale?: true | false;
+    preloadedRouteKeys?: string[];
+};
 type StaleTabStateOverrides = {routes: TabRouteForReplacement[]; index: number; routeNames?: string[]};
 
 function toStaleTabState(existingTabState: NavigationState | PartialState<NavigationState> | undefined, overrides: StaleTabStateOverrides): TabStateForReplacement {
@@ -356,7 +361,10 @@ function getTargetTabRoute(
     };
 }
 
-function getTabStateWithExistingFocusedTarget(existingTabState: NavigationState | PartialState<NavigationState>, focusedTargetTab: NavigationPartialRoute): TabStateForReplacement | undefined {
+function getTabStateWithExistingFocusedTarget(
+    existingTabState: NavigationState | PartialState<NavigationState>,
+    focusedTargetTab: NavigationPartialRoute,
+): TabStateForReplacement | undefined {
     const targetTabIndex = existingTabState.routes.findIndex((r) => r.name === focusedTargetTab.name);
 
     if (targetTabIndex < 0) {
@@ -382,7 +390,10 @@ function getTabStateWithExistingFocusedTarget(existingTabState: NavigationState 
     return {...existingTabState, routes: updatedTabRoutes, index: targetTabIndex};
 }
 
-function getTabStateWithFocusedTarget(existingTabState: NavigationState | PartialState<NavigationState> | undefined, focusedTargetTab: NavigationPartialRoute): TabStateForReplacement | undefined {
+function getTabStateWithFocusedTarget(
+    existingTabState: NavigationState | PartialState<NavigationState> | undefined,
+    focusedTargetTab: NavigationPartialRoute,
+): TabStateForReplacement | undefined {
     if (existingTabState?.routes?.length) {
         const tabStateWithExistingTarget = getTabStateWithExistingFocusedTarget(existingTabState, focusedTargetTab);
         if (tabStateWithExistingTarget) {
@@ -531,7 +542,11 @@ function withFocusedTabInHistory(tabState: TabStateForReplacement): TabStateForR
  * Puts the wide pre-mounted destination screen in place of the freshly built one, so the reveal shows the mounted instance.
  * Everything else comes from the regular replace, so the stack, tab history and back navigation end up the same as without it.
  */
-function withPreMountedDestination(builtTabState: TabStateForReplacement, existingTabState: NavigationState | PartialState<NavigationState> | undefined, preMountedRouteKey: string): TabStateForReplacement | undefined {
+function withPreMountedDestination(
+    builtTabState: TabStateForReplacement,
+    existingTabState: NavigationState | PartialState<NavigationState> | undefined,
+    preMountedRouteKey: string,
+): TabStateForReplacement | undefined {
     const targetTabRoute = builtTabState.routes[builtTabState.index];
     const existingTargetTabRoute = existingTabState?.routes.find((route) => route.name === targetTabRoute?.name);
     const existingNestedState = isNavigationStateWithRoutes(existingTargetTabRoute?.state) ? existingTargetTabRoute.state : undefined;
