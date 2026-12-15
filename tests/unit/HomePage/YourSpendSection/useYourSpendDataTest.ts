@@ -1059,6 +1059,27 @@ describe('useYourSpendData — drops the approval cache when no outstanding repo
         expect(result.current.approvalRowState).toBe(YOUR_SPEND_ROW_STATE.READY);
     });
 
+    it('does not bridge a snapshot without search info with the cached total', () => {
+        // Given both rows showing a READY total of 900, so their totals are cached
+        setupReports([makeReport()]);
+        const readySnapshot = makeSearchResultsWithCount(1);
+        readySnapshot.search.total = 900;
+        setupApprovalSnapshot(readySnapshot);
+        setupPaymentSnapshot(readySnapshot);
+        const {result, rerender} = renderHook(() => useYourSpendData());
+        expect(result.current.approvalTotals.total).toBe(900);
+        expect(result.current.paymentTotals.total).toBe(900);
+
+        // When both snapshots are rewritten with `data` only, the shape a clearing Onyx.update batch leaves behind
+        setupApprovalSnapshot(createMock<SearchResults>({data: {}}));
+        setupPaymentSnapshot(createMock<SearchResults>({data: {}}));
+        rerender(undefined);
+
+        // Then the rows wait for Home's own search instead of showing the old total as READY
+        expect(result.current.approvalRowState).toBe(YOUR_SPEND_ROW_STATE.LOADING);
+        expect(result.current.paymentRowState).toBe(YOUR_SPEND_ROW_STATE.LOADING);
+    });
+
     it('keeps the plain approval total when the Search footer answers a breakdown on the same snapshot', () => {
         // Given Home showing the plain awaiting-approval total
         setupReports([makeReport()]);
