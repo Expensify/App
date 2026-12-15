@@ -2,6 +2,7 @@ import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/typ
 
 import useCopySelectionEvent from '@hooks/useCopySelectionEvent';
 
+import type {PinnedColumns} from '@libs/SearchPinnedColumnsUtils';
 import {NO_PINNED_COLUMNS} from '@libs/SearchPinnedColumnsUtils';
 
 import CONST from '@src/CONST';
@@ -12,7 +13,6 @@ import React from 'react';
 
 import type {SearchListItem} from './SearchList/ListItem/types';
 import type {CommonSearchViewProps, TransactionViewExtras} from './searchViewProps';
-import type {SearchColumnType} from './types';
 
 import useSearchListViewState from './hooks/useSearchListViewState';
 import {PinnedColumnsContext} from './PinnedColumnsContext';
@@ -24,8 +24,8 @@ import SearchListViewLayout from './SearchListViewLayout';
 
 type ExpenseFlatSearchViewProps = CommonSearchViewProps &
     TransactionViewExtras & {
-        /** Shown left-pinned columns. Only views whose rows can hold pins get them, so a new two-axis view doesn't hold pins by accident. */
-        leftPinnedColumns?: SearchColumnType[];
+        /** Shown pins on each edge. Only views whose rows can hold pins get them, so a new two-axis view doesn't hold pins by accident. */
+        pinnedColumns?: PinnedColumns;
     };
 
 const keyExtractor = (item: SearchListItem, index: number) => item.keyForList ?? `${index}`;
@@ -55,7 +55,7 @@ function ExpenseFlatSearchView({
     nonPersonalAndWorkspaceCards,
     policyCategories,
     policyTags,
-    leftPinnedColumns = NO_PINNED_COLUMNS.left,
+    pinnedColumns = NO_PINNED_COLUMNS,
     isMobileSelectionModeEnabled,
     SearchTableHeader: searchTableHeader,
     tableHeaderVisible,
@@ -156,7 +156,7 @@ function ExpenseFlatSearchView({
     ) : undefined;
 
     return (
-        <PinnedColumnsContext.Provider value={leftPinnedColumns}>
+        <PinnedColumnsContext.Provider value={pinnedColumns}>
             <SearchListViewLayout
                 shouldListScrollBothAxes
                 columns={[CONST.SEARCH.TABLE_ROW_SLOTS.SELECTION, ...columns, CONST.SEARCH.TABLE_ROW_SLOTS.ARROW]}

@@ -3058,6 +3058,10 @@ const staticStyles = (theme: ThemeColors) =>
             borderTopLeftRadius: variables.componentBorderRadius,
         },
 
+        tableTopRightRadius: {
+            borderTopRightRadius: variables.componentBorderRadius,
+        },
+
         tableBottomRadius: {
             borderBottomLeftRadius: variables.componentBorderRadius,
             borderBottomRightRadius: variables.componentBorderRadius,

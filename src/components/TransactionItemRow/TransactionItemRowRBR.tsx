@@ -44,6 +44,9 @@ type TransactionItemRowRBRInnerProps = {
 
     /** Whether to use the narrow (mobile) layout */
     shouldUseNarrowLayout?: boolean;
+
+    /** Rendered after the messages, at the line's end. Shown only with the messages, so a row without them gets no empty line. */
+    trailingContent?: React.ReactNode;
 };
 
 type TransactionItemRowRBRProps = TransactionItemRowRBRInnerProps & {
@@ -51,7 +54,7 @@ type TransactionItemRowRBRProps = TransactionItemRowRBRInnerProps & {
     transactionThreadReportID?: string;
 };
 
-function TransactionItemRowRBRInner({transaction, violations, report, containerStyles, missingFieldError, shouldUseNarrowLayout}: TransactionItemRowRBRInnerProps) {
+function TransactionItemRowRBRInner({transaction, violations, report, containerStyles, missingFieldError, shouldUseNarrowLayout, trailingContent}: TransactionItemRowRBRInnerProps) {
     const styles = useThemeStyles();
     const {translate, dateFnsLocale} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
@@ -90,38 +93,61 @@ function TransactionItemRowRBRInner({transaction, violations, report, containerS
     });
     const hasHTMLTags = CONST.HTML_TAG_REGEX.test(RBRMessages);
 
-    return (
-        RBRMessages.length > 0 && (
-            <View
-                style={[styles.flexRow, styles.alignItemsCenter, styles.gap1, styles.userSelectNone, containerStyles]}
-                testID="TransactionItemRowRBR"
-                dataSet={{[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true}}
-            >
-                <Icon
-                    src={icons.DotIndicator}
-                    fill={theme.danger}
-                    height={variables.iconSizeExtraSmall}
-                    width={variables.iconSizeExtraSmall}
-                />
-                <View style={[styles.pre, styles.flexShrink1, {color: theme.danger}]}>
-                    {hasHTMLTags ? (
-                        <RenderHTML html={`<rbr shouldShowEllipsis="1" ${shouldUseNarrowLayout ? '' : 'issmall'}>${RBRMessages}</rbr>`} />
-                    ) : (
-                        <Text
-                            numberOfLines={1}
-                            ellipsizeMode="tail"
-                            style={[styles.textLabelError, shouldUseNarrowLayout ? styles.lh16 : styles.textMicro]}
-                        >
-                            {RBRMessages}
-                        </Text>
-                    )}
-                </View>
+    if (RBRMessages.length === 0) {
+        return null;
+    }
+
+    const messages = (
+        <View
+            // Beside trailing content the messages only shrink, so a width set in `containerStyles` still applies.
+            style={[styles.flexRow, styles.alignItemsCenter, styles.gap1, styles.userSelectNone, !!trailingContent && [styles.flexShrink1, styles.mnw0], containerStyles]}
+            testID="TransactionItemRowRBR"
+            dataSet={{[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true}}
+        >
+            <Icon
+                src={icons.DotIndicator}
+                fill={theme.danger}
+                height={variables.iconSizeExtraSmall}
+                width={variables.iconSizeExtraSmall}
+            />
+            <View style={[styles.pre, styles.flexShrink1, {color: theme.danger}]}>
+                {hasHTMLTags ? (
+                    <RenderHTML html={`<rbr shouldShowEllipsis="1" ${shouldUseNarrowLayout ? '' : 'issmall'}>${RBRMessages}</rbr>`} />
+                ) : (
+                    <Text
+                        numberOfLines={1}
+                        ellipsizeMode="tail"
+                        style={[styles.textLabelError, shouldUseNarrowLayout ? styles.lh16 : styles.textMicro]}
+                    >
+                        {RBRMessages}
+                    </Text>
+                )}
             </View>
-        )
+        </View>
+    );
+
+    if (!trailingContent) {
+        return messages;
+    }
+
+    return (
+        <View style={styles.flexRow}>
+            {messages}
+            {trailingContent}
+        </View>
     );
 }
 
-function TransactionItemRowRBR({transaction, violations, report, containerStyles, missingFieldError, transactionThreadReportID, shouldUseNarrowLayout}: TransactionItemRowRBRProps) {
+function TransactionItemRowRBR({
+    transaction,
+    violations,
+    report,
+    containerStyles,
+    missingFieldError,
+    transactionThreadReportID,
+    shouldUseNarrowLayout,
+    trailingContent,
+}: TransactionItemRowRBRProps) {
     const [transactionThreadActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`);
 
     const hasThreadErrors = transactionThreadActions ? Object.values(transactionThreadActions).some((action) => !isEmptyObject(action.errors)) : false;
@@ -140,6 +166,7 @@ function TransactionItemRowRBR({transaction, violations, report, containerStyles
             containerStyles={containerStyles}
             missingFieldError={missingFieldError}
             shouldUseNarrowLayout={shouldUseNarrowLayout}
+            trailingContent={trailingContent}
         />
     );
 }

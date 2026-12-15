@@ -12,7 +12,7 @@ import {View} from 'react-native';
 
 import type {SearchColumnConfig, SearchColumnType, SearchSortBy, SortOrder, TableColumnSize} from './types';
 
-import {usePinnedColumnSplit, usePinnedHeaderLeading, useShouldHoldPins} from './PinnedColumnsContext';
+import {usePinnedColumnSplit, usePinnedHeaderLeading, useShouldHoldAnyPins} from './PinnedColumnsContext';
 import PinnedGroup from './PinnedGroup';
 import SortableTableHeading from './SortableTableHeading';
 
@@ -72,7 +72,7 @@ function SortableTableHeader({
 }: SearchTableHeaderProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
-    const shouldHoldPins = useShouldHoldPins();
+    const shouldHoldAnyPins = useShouldHoldAnyPins();
     const shownColumns = columns.filter(({columnName}) => shouldShowColumn(columnName));
     const pinnedHeaderLeading = usePinnedHeaderLeading();
     const columnStyleOptions = {
@@ -89,7 +89,7 @@ function SortableTableHeader({
         isWithdrawnColumnWide: withdrawnColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
         isActionColumnWide,
     };
-    const {pinnedColumns, otherColumns, pinnedGroupFlexStyle} = usePinnedColumnSplit({
+    const {pinnedColumns, otherColumns, pinnedGroupFlexStyle, rightPinnedColumns, rightPinnedGroupFlexStyle} = usePinnedColumnSplit({
         columns: shownColumns,
         getColumnName: ({columnName}) => columnName,
         edgeInset: styles.listTableHeaderCompact.paddingHorizontal,
@@ -122,8 +122,15 @@ function SortableTableHeader({
                     {pinnedColumns.map(renderHeading)}
                 </PinnedGroup>
                 {otherColumns.map(renderHeading)}
-                {/* As wide as the rows' trailing arrow, so the pinned group sticks within a row as wide as theirs. */}
-                {shouldHoldPins && <View style={StyleUtils.getWidthStyle(variables.iconSizeNormal)} />}
+                <PinnedGroup
+                    side={CONST.SEARCH.PINNED_COLUMN_SIDE.RIGHT}
+                    edgeInset={styles.listTableHeaderCompact.paddingHorizontal}
+                    style={[rightPinnedGroupFlexStyle, styles.tableTopRightRadius]}
+                >
+                    {rightPinnedColumns.map(renderHeading)}
+                    {/* As wide as the rows' trailing arrow, so the pinned groups stick within a row as wide as theirs. */}
+                    {shouldHoldAnyPins && <View style={StyleUtils.getWidthStyle(variables.iconSizeNormal)} />}
+                </PinnedGroup>
             </View>
         </View>
     );

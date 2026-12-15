@@ -26,6 +26,7 @@ import useSearchShouldCalculateTotals, {getSearchRequestOffsetForMissingAllMatch
 import useSearchTransactions from '@hooks/useSearchTransactions';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useStableArrayReference from '@hooks/useStableArrayReference';
+import useStableReference from '@hooks/useStableReference';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
@@ -51,7 +52,7 @@ import {flushPendingSearchWrite, hasPendingSearchWrite} from '@libs/pendingSearc
 import {isCreatedTaskReportAction} from '@libs/ReportActionsUtils';
 import {isOneTransactionReport} from '@libs/ReportUtils';
 import {searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
-import {getPinnedColumnOrder, getQueryWithPinnedColumns, getShownPinnedColumns, NO_PINNED_COLUMNS} from '@libs/SearchPinnedColumnsUtils';
+import {arePinnedColumnsEqual, getPinnedColumnOrder, getQueryWithPinnedColumns, getShownPinnedColumns, NO_PINNED_COLUMNS} from '@libs/SearchPinnedColumnsUtils';
 import {buildCannedSearchQuery, buildSearchQueryString, getFilterFromQuery, canEditShownSearchTable, getValidGroupBy} from '@libs/SearchQueryUtils';
 import {
     canEditSearchColumns,
@@ -1053,7 +1054,7 @@ function Search({
     const shouldPinColumns = shouldShowColumnMenu && canEditColumns && pinSearchColumn.canPinColumns;
     // Pinning only moves columns the table already shows, so it reorders them at once instead of fading them like a column change.
     const orderedColumns = useStableArrayReference(getPinnedColumnOrder(columnsToShow, shouldPinColumns ? pinSearchColumn.pinnedColumns : NO_PINNED_COLUMNS));
-    const leftPinnedColumns = useStableArrayReference(shouldPinColumns ? getShownPinnedColumns(columnsToShow, pinSearchColumn.pinnedColumns).left : NO_PINNED_COLUMNS.left);
+    const shownPinnedColumns = useStableReference(shouldPinColumns ? getShownPinnedColumns(columnsToShow, pinSearchColumn.pinnedColumns) : NO_PINNED_COLUMNS, arePinnedColumnsEqual);
 
     // If columns have changed, trigger an animation before settings columnsToShow to prevent
     // new columns appearing before the fade out animation happens
@@ -1753,7 +1754,7 @@ function Search({
                 nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
                 policyCategories={policyCategories}
                 policyTags={policyTags}
-                leftPinnedColumns={leftPinnedColumns}
+                pinnedColumns={shownPinnedColumns}
             />
         );
     } else if (isTransactionListView) {

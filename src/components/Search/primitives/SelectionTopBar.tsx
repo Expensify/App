@@ -6,6 +6,8 @@ import {TABLE_ROW_DATA_SET} from '@components/Table/columnResize/columnWidthExpr
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import CONST from '@src/CONST';
+
 import React from 'react';
 import {View} from 'react-native';
 
@@ -64,8 +66,8 @@ function SelectionTopBar({
     // height. The checkbox carries that padding, and the row keeps the same height without one.
     const isTableHeader = !!SearchTableHeader;
     const columnResize = useColumnResizeController();
-    // Header keeps the checkbox in its group, beside the pinned headings.
-    const shouldPinCheckbox = useShouldHoldPins() && isTableHeader;
+    // Header keeps the checkbox in its left group, beside the left-pinned headings.
+    const shouldPinCheckbox = useShouldHoldPins(CONST.SEARCH.PINNED_COLUMN_SIDE.LEFT) && isTableHeader;
 
     const selectAllCheckbox = canSelectMultiple && (
         <View style={[styles.flexRow, styles.alignItemsCenter, isTableHeader && styles.pv2]}>

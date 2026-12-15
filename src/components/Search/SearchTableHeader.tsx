@@ -17,7 +17,7 @@ import React from 'react';
 
 import type {SearchColumnConfig, SearchColumnType, SearchGroupBy, SearchSortBy, SortOrder} from './types';
 
-import {useShouldHoldPins} from './PinnedColumnsContext';
+import {useShouldHoldAnyPins, useShouldHoldPins} from './PinnedColumnsContext';
 import SortableTableHeader from './SortableTableHeader';
 
 type SearchHeaderIcons = {
@@ -779,8 +779,9 @@ function SearchTableHeader({
     children,
 }: SearchTableHeaderProps) {
     const styles = useThemeStyles();
-    // While pins hold, the group's gap separates the checkbox from the headings.
-    const shouldHoldPins = useShouldHoldPins();
+    // While left pins hold, the left group's gap separates the checkbox from the headings.
+    const shouldHoldLeftPins = useShouldHoldPins(CONST.SEARCH.PINNED_COLUMN_SIDE.LEFT);
+    const shouldHoldAnyPins = useShouldHoldAnyPins();
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {isSmallScreenWidth, isMediumScreenWidth} = useResponsiveLayout();
     const displayNarrowVersion = isMediumScreenWidth || isSmallScreenWidth;
@@ -858,9 +859,9 @@ function SearchTableHeader({
             shouldRemoveTotalColumnFlex={!!groupBy !== !!isExpenseReportView}
             isActionColumnWide={isActionColumnWide ?? type === CONST.SEARCH.DATA_TYPES.TASK}
             // Don't butt up against the 'select all' checkbox if present
-            containerStyles={canSelectMultiple && !shouldHoldPins && [styles.pl3]}
-            // While pins hold, the header ends with an arrow-wide spacer instead, since padding outside the row would stop its pinned group early.
-            style={!shouldHoldPins && trailingArrowInsetStyle}
+            containerStyles={canSelectMultiple && !shouldHoldLeftPins && [styles.pl3]}
+            // While pins hold, the header ends with an arrow-wide spacer instead, since padding outside the row would stop its pinned groups short of its ends.
+            style={!shouldHoldAnyPins && trailingArrowInsetStyle}
             onSortPress={sortByColumn}
         >
             {children}
