@@ -43,7 +43,7 @@ function getReplaceReceiptRetryParams(receiptError: ReceiptError): StoredReplace
 
 function canBuildReplaceReceiptRetryPayload(context: ReceiptRetryContext): boolean {
     const {transaction, receiptError} = context;
-    if (!isRetrySupported || !transaction?.transactionID || !isLocalFile(receiptError.source)) {
+    if (!isRetrySupported(receiptError.source) || !transaction?.transactionID || !isLocalFile(receiptError.source)) {
         return false;
     }
 

@@ -23,7 +23,7 @@ import isRetrySupported from './isRetrySupported';
 
 function isRetryableFlow(context: ReceiptRetryContext): boolean {
     const {transaction} = context;
-    if (!isRetrySupported || !transaction) {
+    if (!isRetrySupported(context.receiptError.source) || !transaction) {
         return false;
     }
 
@@ -80,7 +80,9 @@ function buildRetryTransactionParams(context: ReceiptRetryContext, receiptFile: 
     if (!transaction || !details) {
         return undefined;
     }
-    const receipt: Receipt = {...receiptFile, source: context.receiptError.source, state: CONST.IOU.RECEIPT_STATE.SCAN_READY};
+    const receipt: Receipt = receiptFile;
+    receipt.source = context.receiptError.source;
+    receipt.state = CONST.IOU.RECEIPT_STATE.SCAN_READY;
 
     return {
         amount: details.amount,

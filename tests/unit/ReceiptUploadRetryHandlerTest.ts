@@ -139,6 +139,19 @@ describe('buildRetryPayload', () => {
         expect(payload?.optimisticTransactionID).toBe(TRANSACTION_ID);
     });
 
+    it('sends the receipt file itself, so a web retry still uploads the image', () => {
+        // Given a failed RequestMoney and the receipt resolved as a web File, which loses its bytes when spread into a plain object
+        const file = new File(['receipt-bytes'], 'receipt.jpg', {type: 'image/jpeg'});
+
+        // When the retry payload is rebuilt
+        const payload = buildRetryPayload(buildContext(buildFailedTransaction()), file);
+
+        // Then the receipt is that same File, stamped with the failed source and the scan-ready state
+        expect(payload?.transactionParams.receipt).toBe(file);
+        expect(payload?.transactionParams.receipt?.source).toBe('file:///receipts/receipt.jpg');
+        expect(payload?.transactionParams.receipt?.state).toBe(CONST.IOU.RECEIPT_STATE.SCAN_READY);
+    });
+
     it('offers a retry for a failed expense as the create path really leaves it, with no participants and a manual request type', () => {
         // Given a failed expense with no participants and a manual request type, the way the requestMoney failure leaves it
         const context = buildContext(buildFailedTransaction());

@@ -1,4 +1,6 @@
-/** Web only has the receipt as a blob URL, which is gone after a reload, so there is nothing to resend. */
-const isRetrySupported = false;
+import ReceiptStorage from '@libs/ReceiptStorage';
+
+/** Web can resend a receipt only while the blob URL it was picked as is still alive in this page. */
+const isRetrySupported = (source: string) => !!ReceiptStorage.resolve(source);
 
 export default isRetrySupported;
