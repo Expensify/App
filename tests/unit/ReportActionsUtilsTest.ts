@@ -1804,6 +1804,21 @@ describe('ReportActionsUtils', () => {
             ]);
         });
 
+        it('links several COUNT card transactions to their COUNT list instead of QuickBooks Online', () => {
+            // Given a COUNT export that created a record for each of two company card expenses
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.COUNT, ['https://app.getcount.com/transactions/txn-1', 'https://app.getcount.com/transactions/txn-2']);
+
+            // When the export confirmation is formatted
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then the company card link opens the COUNT list the records are in, instead of falling back to QuickBooks Online
+            expect(fragments).toEqual([
+                {text: `exported to ${CONST.EXPORT_LABELS.COUNT}`, url: ''},
+                {text: 'and successfully created a record for', url: ''},
+                {text: 'company card expenses', url: 'https://app.getcount.com/transactions'},
+            ]);
+        });
+
         it('does not link Business Central export record IDs', () => {
             // Given an export with one out-of-pocket record and multiple company card records stored as IDs
             const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.BUSINESS_CENTRAL, ['card-record-1', 'card-record-2'], ['reimbursable-record-1']);

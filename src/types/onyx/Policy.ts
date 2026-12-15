@@ -3868,6 +3868,9 @@ type CountAccount = {
     id: string;
 
     name: string;
+
+    /** Whether the account is a real bank, cash or card account, as opposed to a ledger-only account */
+    isPhysicalAccount?: boolean;
 };
 
 /**
@@ -3918,6 +3921,27 @@ type CountCoding = {
 type CountCodingFieldMappingsOfflineFeedbackKey = `${typeof CONST.COUNT_CONFIG.FIELD_MAPPING_PREFIX}${string}`;
 
 /**
+ * Which date the bills exported to COUNT carry.
+ */
+type CountExportDate = ValueOf<typeof CONST.COUNT_EXPORT_DATE>;
+
+/**
+ * Export configuration for COUNT.
+ */
+type CountExport = {
+    /** Email of the workspace admin who exports reports */
+    exporter: string;
+
+    exportDate: CountExportDate;
+
+    /** The COUNT vendor that company card expenses fall back to when vendor matching finds none */
+    defaultVendorID: string;
+
+    /** The COUNT account that company card expenses export to */
+    creditCardAccountID: string;
+};
+
+/**
  * Automatic synchronization settings for COUNT.
  */
 type CountAutoSync = {
@@ -3936,6 +3960,8 @@ type CountConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         coding?: CountCoding;
 
+        export?: CountExport;
+
         /** Auto-sync settings, which the Advanced page adds in a later release */
         autoSync?: CountAutoSync;
 
@@ -3944,7 +3970,7 @@ type CountConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         errorFields?: OnyxCommon.ErrorFields;
     },
-    CountCodingFieldMappingsOfflineFeedbackKey
+    CountCodingFieldMappingsOfflineFeedbackKey | keyof CountExport
 >;
 
 /** State of integration connection */
@@ -4953,6 +4979,10 @@ export type {
     CountConnectionsConfig,
     CountMappingValue,
     CountTagGroup,
+    CountExport,
+    CountExportDate,
+    CountAccount,
+    CountVendor,
 };
 
 /**

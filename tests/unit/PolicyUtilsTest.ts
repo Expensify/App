@@ -56,6 +56,7 @@ import {
     getCampfireVendors,
     getDualEntryVendors,
     getDigitsVendors,
+    getCountVendors,
     getCertiniaVendors,
     getZohoBooksVendors,
     getEligibleBankAccountShareRecipientEmails,
@@ -168,6 +169,7 @@ import {
     shouldShowPolicy,
     sortPoliciesByName,
     getDefaultVendorID,
+    isPreferredExporter,
     sortVendors,
     sortWorkspacesBySelected,
     tryNavigateToSubmitWorkspaceUpgrade,
@@ -196,6 +198,7 @@ import type {ApprovalWorkflowRule} from '@src/types/onyx/ApprovalWorkflowRules';
 import type {
     CampfireVendor,
     Connections,
+    CountVendor,
     DigitsVendor,
     DualEntryVendor,
     FinancialForceSyncedEntity,
@@ -7858,6 +7861,63 @@ describe('PolicyUtils', () => {
                 });
             });
 
+            it('uses the COUNT vendors once COUNT is configured', () => {
+                // Given a workspace configured with COUNT, whose list also has a vendor COUNT sent without an ID
+                const policy = createMock<Policy>({
+                    connections: createMock<Connections>({
+                        [CONST.POLICY.CONNECTIONS.NAME.COUNT]: {
+                            config: {isConfigured: true},
+                            data: {
+                                vendors: [
+                                    {id: 'count-vendor-1', name: 'Acme Supplies'},
+                                    {id: '', name: 'COUNT vendor without ID'},
+                                ],
+                            },
+                        },
+                    }),
+                });
+
+                // When resolving the vendor source without the vendorMatching beta
+                const isVendorFeatureAvailable = hasVendorFeature(policy, false);
+
+                // Then COUNT is the source, so expenses can be coded to the vendors COUNT sent with an ID
+                expect(isVendorFeatureAvailable).toBe(true);
+                expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.COUNT);
+                expect(getMatchingVendors(policy).map((vendor) => vendor.id)).toEqual(['count-vendor-1']);
+            });
+
+            it('treats the COUNT vendor list as loaded only once a sync saves it, even when it is empty', () => {
+                // Given configured COUNT workspaces before the first sync and after a sync that found no vendors
+                const policyBeforeSync = createMock<Policy>({connections: createMock<Connections>({[CONST.POLICY.CONNECTIONS.NAME.COUNT]: {config: {isConfigured: true}, data: {}}})});
+                const policyAfterSync = createMock<Policy>({
+                    connections: createMock<Connections>({[CONST.POLICY.CONNECTIONS.NAME.COUNT]: {config: {isConfigured: true}, data: {vendors: []}}}),
+                });
+
+                // When checking whether each vendor list has loaded
+                const isLoadedBeforeSync = isMatchingVendorListLoaded(policyBeforeSync);
+                const isLoadedAfterSync = isMatchingVendorListLoaded(policyAfterSync);
+
+                // Then only the synced list counts as loaded, so a vendor saved on an expense isn't flagged as inactive
+                // while the list is still on its way
+                expect(isLoadedBeforeSync).toBe(false);
+                expect(isLoadedAfterSync).toBe(true);
+            });
+
+            it('uses the COUNT empty state when the synced list has no vendors', () => {
+                // Given a configured COUNT workspace whose synced vendor list is empty
+                const translate = TestHelper.translateLocal;
+                const policy = createMock<Policy>({connections: createMock<Connections>({[CONST.POLICY.CONNECTIONS.NAME.COUNT]: {config: {isConfigured: true}, data: {vendors: []}}})});
+
+                // When the vendor picker asks for its empty state
+                const emptyState = getVendorEmptyState(policy, translate);
+
+                // Then it points the admin to COUNT, where the vendors have to be added
+                expect(emptyState).toEqual({
+                    title: translate('workspace.common.noVendorsFound'),
+                    subtitle: translate('workspace.count.noVendorsFoundDescription'),
+                });
+            });
+
             it('uses the Business Central empty state when the synced list has no vendors', () => {
                 const translate = TestHelper.translateLocal;
                 expect(getVendorEmptyState(buildBusinessCentralPolicy([]), translate)).toEqual({
@@ -8015,6 +8075,53 @@ describe('PolicyUtils', () => {
 
                 // Then it shows the Digits vendor name instead of the raw Digits ID
                 expect(vendorName).toBe('Acme Supplies');
+            });
+        });
+
+        describe('COUNT vendors', () => {
+            it('lists every cached vendor with an ID for the default vendor picker', () => {
+                // Given cached COUNT vendors, including one COUNT sent without an ID
+                const vendors: CountVendor[] = [
+                    {id: 'count-vendor-1', name: 'Acme Supplies'},
+                    {id: '', name: 'Missing ID'},
+                ];
+                const policy = createMock<Policy>({...createRandomPolicy(0), connections: {count: {data: {vendors}}}});
+
+                // When the default vendor picker reads the COUNT vendors
+                const countVendors = getCountVendors(policy);
+
+                // Then every vendor with an ID is offered, since COUNT vendors have no active flag or type to filter on
+                expect(countVendors).toEqual([{id: 'count-vendor-1', name: 'Acme Supplies', currency: '', email: ''}]);
+            });
+
+            it('still names a COUNT vendor on a past expense after the connection stops being configured', () => {
+                // Given a COUNT connection that is no longer configured, but still has the vendor an expense was coded to
+                const vendors: CountVendor[] = [{id: 'count-vendor-1', name: 'Acme Supplies'}];
+                const policy = createMock<Policy>({...createRandomPolicy(0), connections: {count: {config: {isConfigured: false}, data: {vendors}}}});
+
+                // When the expense shows its vendor
+                const vendorName = getVendorDisplayName(policy, {externalID: 'count-vendor-1', wasManuallySet: true});
+
+                // Then it shows the COUNT vendor name instead of the raw COUNT ID
+                expect(vendorName).toBe('Acme Supplies');
+            });
+
+            it('treats the COUNT preferred exporter as an exporter', () => {
+                // Given a COUNT connection whose export settings name a preferred exporter
+                const policy = createMock<Policy>({...createRandomPolicy(0), connections: {count: {config: {export: {exporter: 'exporter@example.com'}}}}});
+
+                // When checking whether that member exports the workspace's reports
+                // Then they do, so the Export option shows for them on approved reports
+                expect(isPreferredExporter(policy, 'exporter@example.com')).toBe(true);
+            });
+
+            it('reads the default vendor from the COUNT export settings', () => {
+                // Given a COUNT connection whose export settings pick a default vendor for company card expenses
+                const policy = createMock<Policy>({...createRandomPolicy(0), connections: {count: {config: {export: {defaultVendorID: 'count-vendor-1'}}}}});
+
+                // When an expense coded through COUNT asks for its fallback vendor
+                // Then it gets the vendor the admin picked on the Export page
+                expect(getDefaultVendorID(policy, CONST.POLICY.CONNECTIONS.NAME.COUNT)).toBe('count-vendor-1');
             });
         });
 

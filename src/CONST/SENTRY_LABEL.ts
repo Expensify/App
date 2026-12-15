@@ -2549,6 +2549,10 @@ const SENTRY_LABEL = {
                 ACCOUNTS_SWITCH: 'WorkspaceAccountingCount-AccountsSwitch',
                 ENABLE_NEW_ACCOUNTS_SWITCH: 'WorkspaceAccountingCount-EnableNewAccountsSwitch',
                 TAG_GROUP_SWITCH: 'WorkspaceAccountingCount-TagGroupSwitch',
+                PREFERRED_EXPORTER: 'WorkspaceAccountingCount-PreferredExporter',
+                EXPORT_DATE: 'WorkspaceAccountingCount-ExportDate',
+                DEFAULT_COMPANY_CARD_VENDOR: 'WorkspaceAccountingCount-DefaultCompanyCardVendor',
+                COMPANY_CARD_ACCOUNT: 'WorkspaceAccountingCount-CompanyCardAccount',
             },
             DIGITS: {
                 ACCOUNTS_SWITCH: 'WorkspaceAccountingDigits-AccountsSwitch',

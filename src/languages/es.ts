@@ -10849,6 +10849,41 @@ ${reportName}`,
             enableNewAccountsTitle: 'Habilitar cuentas recién importadas',
             enableNewAccountsDescription: 'Las nuevas cuentas de COUNT estarán disponibles como categorías.',
             tagGroupsImport: 'Los grupos de etiquetas de COUNT que actives se importan como etiquetas',
+            exportDescription: 'Configura cómo se exportan los datos de Expensify a COUNT.',
+            exportReimbursable: {
+                label: 'Exportar gastos reembolsables como',
+                value: 'Facturas de proveedor',
+            },
+            exportDate: {
+                label: 'Fecha de factura del proveedor',
+                description: 'Usa esta fecha al exportar informes a COUNT.',
+                values: {
+                    LAST_EXPENSE: {
+                        label: 'Fecha del último gasto',
+                        description: 'Fecha del gasto más reciente del informe.',
+                    },
+                    REPORT_EXPORTED: {
+                        label: 'Fecha de exportación',
+                        description: 'Fecha en la que el informe se exportó a COUNT.',
+                    },
+                    REPORT_SUBMITTED: {
+                        label: 'Fecha de envío',
+                        description: 'Fecha en que se envió el informe para su aprobación.',
+                    },
+                },
+            },
+            defaultCompanyCardVendor: {
+                label: 'Proveedor predeterminado para todas las tarjetas de la empresa',
+                description: 'Elige un proveedor de COUNT predeterminado para los gastos que no se asignen automáticamente.',
+            },
+            companyCardAccount: {
+                label: 'Cuenta de tarjeta de empresa',
+                description: 'Elige dónde exportar las transacciones de las tarjetas de la empresa.',
+            },
+            noVendorsFound: 'No se encontraron proveedores',
+            noVendorsFoundDescription: 'Por favor, añade proveedores en COUNT y vuelve a sincronizar la conexión',
+            noAccountsFound: 'No se encontraron cuentas',
+            noAccountsFoundDescription: 'Añade cuentas bancarias o de tarjeta de crédito en COUNT y sincroniza la conexión de nuevo',
         },
     },
     getAssistancePage: {

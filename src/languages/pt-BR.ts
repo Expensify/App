@@ -10890,6 +10890,41 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             enableNewAccountsTitle: 'Ativar novas contas importadas',
             enableNewAccountsDescription: 'Novas contas do COUNT estarão disponíveis como categorias.',
             tagGroupsImport: 'Grupos de tags COUNT que você ativar serão importados como tags',
+            exportDescription: 'Configure como os dados do Expensify são exportados para o COUNT.',
+            exportReimbursable: {
+                label: 'Exportar despesas reembolsáveis como',
+                value: 'Faturas de fornecedor',
+            },
+            exportDate: {
+                label: 'Data da fatura do fornecedor',
+                description: 'Use esta data ao exportar relatórios para o COUNT.',
+                values: {
+                    LAST_EXPENSE: {
+                        label: 'Data da última despesa',
+                        description: 'Data da despesa mais recente no relatório.',
+                    },
+                    REPORT_EXPORTED: {
+                        label: 'Data de exportação',
+                        description: 'Data em que o relatório foi exportado para o COUNT.',
+                    },
+                    REPORT_SUBMITTED: {
+                        label: 'Data de envio',
+                        description: 'Data em que o relatório foi enviado para aprovação.',
+                    },
+                },
+            },
+            defaultCompanyCardVendor: {
+                label: 'Fornecedor padrão para todos os cartões da empresa',
+                description: 'Escolha um fornecedor padrão do COUNT para despesas que não sejam correspondidas automaticamente.',
+            },
+            companyCardAccount: {
+                label: 'Conta de cartão corporativo',
+                description: 'Escolha para onde exportar as transações do cartão corporativo.',
+            },
+            noVendorsFound: 'Nenhum fornecedor encontrado',
+            noVendorsFoundDescription: 'Adicione fornecedores no COUNT e sincronize a conexão novamente',
+            noAccountsFound: 'Nenhuma conta encontrada',
+            noAccountsFoundDescription: 'Adicione contas bancárias ou de cartão de crédito no COUNT e sincronize a conexão novamente',
         },
     },
     getAssistancePage: {

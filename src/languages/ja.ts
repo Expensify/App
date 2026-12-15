@@ -10731,6 +10731,41 @@ ${reportName}`,
             enableNewAccountsTitle: '新しくインポートされた口座を有効にする',
             enableNewAccountsDescription: '新しい COUNT アカウントがカテゴリとして利用できるようになります。',
             tagGroupsImport: 'オンにした COUNT のタググループはタグとしてインポートされます',
+            exportDescription: 'Expensify のデータを COUNT へエクスポートする方法を設定します。',
+            exportReimbursable: {
+                label: '立替経費のエクスポート形式',
+                value: '仕入先請求書',
+            },
+            exportDate: {
+                label: '仕入先請求書の日付',
+                description: 'COUNT にレポートをエクスポートするときは、この日付を使用します。',
+                values: {
+                    LAST_EXPENSE: {
+                        label: '最終経費日',
+                        description: 'レポート内で最新の経費の日付です。',
+                    },
+                    REPORT_EXPORTED: {
+                        label: 'エクスポート日',
+                        description: 'レポートが COUNT にエクスポートされた日付です。',
+                    },
+                    REPORT_SUBMITTED: {
+                        label: '送信日',
+                        description: 'レポートが承認のために提出された日付です。',
+                    },
+                },
+            },
+            defaultCompanyCardVendor: {
+                label: 'すべての会社カードのデフォルト仕入先',
+                description: '自動で一致しない経費に使用するデフォルトの COUNT ベンダーを選択してください。',
+            },
+            companyCardAccount: {
+                label: '会社カード口座',
+                description: '会社カードの取引をどこにエクスポートするか選択してください。',
+            },
+            noVendorsFound: 'ベンダーが見つかりませんでした',
+            noVendorsFoundDescription: 'COUNT に仕入先を追加して、もう一度同期してください',
+            noAccountsFound: 'アカウントが見つかりません',
+            noAccountsFoundDescription: 'COUNT で銀行口座またはクレジットカード口座を追加して、もう一度同期してください',
         },
     },
     getAssistancePage: {

@@ -920,9 +920,9 @@ function getAccountingIntegrationData(
                     CONST.COUNT_CONFIG.ENABLE_NEW_CATEGORIES,
                     ...(policy?.connections?.count?.data?.tagGroups?.map((tagGroup) => `${CONST.COUNT_CONFIG.FIELD_MAPPING_PREFIX}${tagGroup.id}`) ?? []),
                 ],
-                // The Export and Advanced pages are added in later releases.
-                onExportPagePress: () => null,
-                subscribedExportSettings: [],
+                onExportPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_COUNT_EXPORT.getRoute(policyID)),
+                subscribedExportSettings: [CONST.COUNT_CONFIG.EXPORTER, CONST.COUNT_CONFIG.EXPORT_DATE, CONST.COUNT_CONFIG.DEFAULT_VENDORID, CONST.COUNT_CONFIG.CREDIT_CARD_ACCOUNT_ID],
+                // The Advanced page is added in a later release.
                 onAdvancedPagePress: () => null,
                 subscribedAdvancedSettings: [],
                 pendingFields: policy?.connections?.count?.config?.pendingFields,

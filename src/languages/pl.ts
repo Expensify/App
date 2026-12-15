@@ -10982,6 +10982,41 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             enableNewAccountsTitle: 'Włącz nowo zaimportowane konta',
             enableNewAccountsDescription: 'Nowe konta COUNT będą dostępne jako kategorie.',
             tagGroupsImport: 'Grupy tagów COUNT, które włączysz, są importowane jako tagi',
+            exportDescription: 'Skonfiguruj sposób eksportu danych z Expensify do COUNT.',
+            exportReimbursable: {
+                label: 'Eksportuj refundowane wydatki jako',
+                value: 'Faktury od dostawców',
+            },
+            exportDate: {
+                label: 'Data faktury od dostawcy',
+                description: 'Użyj tej daty podczas eksportowania raportów do COUNT.',
+                values: {
+                    LAST_EXPENSE: {
+                        label: 'Data ostatniego wydatku',
+                        description: 'Data najnowszego wydatku w raporcie.',
+                    },
+                    REPORT_EXPORTED: {
+                        label: 'Data eksportu',
+                        description: 'Data wyeksportowania raportu do COUNT.',
+                    },
+                    REPORT_SUBMITTED: {
+                        label: 'Data przesłania',
+                        description: 'Data wysłania raportu do zatwierdzenia.',
+                    },
+                },
+            },
+            defaultCompanyCardVendor: {
+                label: 'Domyślny dostawca dla wszystkich firmowych kart',
+                description: 'Wybierz domyślnego dostawcę COUNT dla wydatków, które nie pasują automatycznie.',
+            },
+            companyCardAccount: {
+                label: 'Konto karty firmowej',
+                description: 'Wybierz miejsce eksportu transakcji z kart firmowych.',
+            },
+            noVendorsFound: 'Nie znaleziono dostawców',
+            noVendorsFoundDescription: 'Dodaj proszę dostawców w COUNT i zsynchronizuj połączenie ponownie',
+            noAccountsFound: 'Nie znaleziono kont',
+            noAccountsFoundDescription: 'Dodaj proszę rachunki bankowe lub karty kredytowe w COUNT i zsynchronizuj połączenie ponownie',
         },
     },
     getAssistancePage: {
