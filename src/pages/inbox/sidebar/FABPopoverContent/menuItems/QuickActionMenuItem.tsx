@@ -8,7 +8,6 @@ import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePreferredPolicy from '@hooks/usePreferredPolicy';
 import {useDerivedReportNamesByReportIDs} from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {startMoneyRequest} from '@libs/actions/IOU/MoneyRequest';
@@ -47,7 +46,6 @@ type QuickActionMenuItemProps = {
 
 function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
     const styles = useThemeStyles();
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {translate, formatPhoneNumber} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['CalendarSolid', 'ReceiptScan', 'Car', 'Task', 'Clock', 'MoneyCircle', 'Coins', 'Receipt', 'Cash', 'Transfer']);
@@ -212,7 +210,6 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
                         });
                     }, session);
                 }}
-                shouldCallAfterModalHide={shouldUseNarrowLayout}
                 shouldPassMenuHidden
             />
         );
@@ -267,7 +264,6 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
                     startMoneyRequest(CONST.IOU.TYPE.SUBMIT, quickActionReportID, draftTransactionIDs, CONST.IOU.REQUEST_TYPE.SCAN, true, undefined, true);
                 }, session);
             }}
-            shouldCallAfterModalHide={shouldUseNarrowLayout}
             shouldPassMenuHidden
         />
     );

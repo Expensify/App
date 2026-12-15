@@ -50,7 +50,7 @@ let mockIsSafari = false;
 jest.mock('@libs/Browser', () => ({...jest.requireActual<typeof BrowserModule>('@libs/Browser'), isSafari: () => mockIsSafari}));
 
 /** Renders the menu with one FAB item and presses it, as the user does */
-function pressItemInMenu(itemProps: {shouldCallAfterModalHide?: boolean; shouldPassMenuHidden?: boolean}) {
+function pressItemInMenu(itemProps: {shouldPassMenuHidden?: boolean} = {}) {
     const onClose = jest.fn();
     const onPress = jest.fn<void, [Promise<void>?]>();
     render(
@@ -64,7 +64,6 @@ function pressItemInMenu(itemProps: {shouldCallAfterModalHide?: boolean; shouldP
                 title={ITEM_TITLE}
                 sentryLabel={CONST.SENTRY_LABEL.FAB_MENU.START_CHAT}
                 onPress={onPress}
-                shouldCallAfterModalHide={itemProps.shouldCallAfterModalHide}
                 shouldPassMenuHidden={itemProps.shouldPassMenuHidden}
             />
         </FABPopoverMenu>,
@@ -155,12 +154,12 @@ describe('FABPopoverMenu', () => {
             mockIsSafari = false;
         });
 
-        it('runs an item that waits for the menu only once the menu has hidden on a narrow layout', () => {
+        it('runs an item only once the menu has hidden on a narrow layout', () => {
             // Given a narrow layout outside Safari, where the menu runs an item only after it hides, so a modal the item opens isn't lost on iOS (#47341)
             mockShouldUseNarrowLayout = true;
 
-            // When the user presses an item that asks to wait for the menu
-            const {onClose, onPress} = pressItemInMenu({shouldCallAfterModalHide: true});
+            // When the user presses an item
+            const {onClose, onPress} = pressItemInMenu();
 
             // Then the menu starts closing, and the item doesn't run while the menu is still on screen
             expect(onClose).toHaveBeenCalledTimes(1);
@@ -180,7 +179,7 @@ describe('FABPopoverMenu', () => {
             mockShouldUseNarrowLayout = true;
 
             // When the user presses the item
-            const {onClose, onPress} = pressItemInMenu({shouldCallAfterModalHide: true, shouldPassMenuHidden: true});
+            const {onClose, onPress} = pressItemInMenu({shouldPassMenuHidden: true});
 
             // Then the menu starts closing, and the item runs at the press with a menuHidden that stays pending while the menu is on screen
             expect(onClose).toHaveBeenCalledTimes(1);
@@ -211,8 +210,8 @@ describe('FABPopoverMenu', () => {
             mockIsSafari = isSafariBrowser;
             mockShouldUseNarrowLayout = shouldUseNarrowLayout;
 
-            // When the user presses an item that waits for the menu only on a narrow layout, as every FAB item does
-            const {onPress} = pressItemInMenu({shouldCallAfterModalHide: shouldUseNarrowLayout, shouldPassMenuHidden});
+            // When the user presses an item
+            const {onPress} = pressItemInMenu({shouldPassMenuHidden});
 
             // Then it runs at the press with nothing passed to it, and the menu's close callback isn't used
             expect(onPress).toHaveBeenCalledTimes(1);

@@ -2,7 +2,6 @@ import useBlockDistanceRequest from '@hooks/useBlockDistanceRequest';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import {startDistanceRequest} from '@libs/actions/IOU/MoneyRequest';
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
@@ -26,7 +25,6 @@ type TrackDistanceMenuItemProps = {
 
 function TrackDistanceMenuItem({reportID}: TrackDistanceMenuItemProps) {
     const {translate} = useLocalize();
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
     const icons = useMemoizedLazyExpensifyIcons(['Location']);
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
 
@@ -63,7 +61,6 @@ function TrackDistanceMenuItem({reportID}: TrackDistanceMenuItemProps) {
             icon={icons.Location}
             title={translate('iou.trackDistance')}
             onPress={trackDistance}
-            shouldCallAfterModalHide={shouldUseNarrowLayout}
             shouldPassMenuHidden
         />
     );

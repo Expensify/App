@@ -1,6 +1,5 @@
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import {showSupportalPermissionDenied} from '@libs/actions/App';
 import {startNewChat} from '@libs/actions/Report';
@@ -20,7 +19,6 @@ const ITEM_ID = CONST.FAB_MENU_ITEM_IDS.NEW_CHAT;
 
 function NewChatMenuItem() {
     const {translate} = useLocalize();
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
     const icons = useMemoizedLazyExpensifyIcons(['ChatBubble']);
 
     const startChat = async (menuHidden?: Promise<void>) => {
@@ -43,7 +41,6 @@ function NewChatMenuItem() {
             icon={icons.ChatBubble}
             title={translate('sidebarScreen.fabNewChat')}
             onPress={startChat}
-            shouldCallAfterModalHide={shouldUseNarrowLayout}
             shouldPassMenuHidden
         />
     );

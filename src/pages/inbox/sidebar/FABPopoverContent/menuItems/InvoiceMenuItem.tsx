@@ -2,7 +2,6 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useMappedPolicies from '@hooks/useMappedPolicies';
 import useOnyx from '@hooks/useOnyx';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import {startMoneyRequest} from '@libs/actions/IOU/MoneyRequest';
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
@@ -30,7 +29,6 @@ type InvoiceMenuItemProps = {
 
 function InvoiceMenuItem({reportID}: InvoiceMenuItemProps) {
     const {translate} = useLocalize();
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
     const icons = useMemoizedLazyExpensifyIcons(['InvoiceGeneric']);
     const [allPolicies] = useMappedPolicies(policyMapper);
     const [sessionEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
@@ -54,7 +52,6 @@ function InvoiceMenuItem({reportID}: InvoiceMenuItemProps) {
             icon={icons.InvoiceGeneric}
             title={translate('workspace.invoices.sendInvoice')}
             onPress={createInvoice}
-            shouldCallAfterModalHide={shouldUseNarrowLayout}
             shouldPassMenuHidden
         />
     );

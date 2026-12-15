@@ -1,6 +1,5 @@
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import {startMoneyRequest} from '@libs/actions/IOU/MoneyRequest';
 import getIconForAction from '@libs/getIconForAction';
@@ -23,7 +22,6 @@ type ExpenseMenuItemProps = {
 
 function ExpenseMenuItem({reportID}: ExpenseMenuItemProps) {
     const {translate} = useLocalize();
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
     const icons = useMemoizedLazyExpensifyIcons(['Coins', 'Receipt', 'Cash', 'Transfer', 'MoneyCircle']);
 
     const createExpense = async (menuHidden?: Promise<void>) => {
@@ -43,7 +41,6 @@ function ExpenseMenuItem({reportID}: ExpenseMenuItemProps) {
             icon={getIconForAction(CONST.IOU.TYPE.CREATE, icons)}
             title={translate('iou.createExpense')}
             onPress={createExpense}
-            shouldCallAfterModalHide={shouldUseNarrowLayout}
             shouldPassMenuHidden
         />
     );

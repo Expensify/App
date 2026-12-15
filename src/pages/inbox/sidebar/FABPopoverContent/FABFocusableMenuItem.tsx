@@ -22,7 +22,6 @@ type FABFocusableMenuItemProps = Omit<MenuItemProps, 'focused' | 'onFocus' | 'wr
         itemId: string;
         isVisible?: boolean;
         onPress?: (menuHidden?: Promise<void>) => void | Promise<void>;
-        shouldCallAfterModalHide?: boolean;
 
         /** Whether onPress runs at the press, so it reads Onyx there and not in the menu's hide callback. When the menu has to hide first, onPress gets menuHidden, which resolves once the menu has closed */
         shouldPassMenuHidden?: boolean;
@@ -31,7 +30,7 @@ type FABFocusableMenuItemProps = Omit<MenuItemProps, 'focused' | 'onFocus' | 'wr
         quickActionName?: QuickActionName;
     };
 
-function FABFocusableMenuItem({itemId, isVisible = true, onPress, shouldCallAfterModalHide, shouldPassMenuHidden, sentryLabel, quickActionName, ...props}: FABFocusableMenuItemProps) {
+function FABFocusableMenuItem({itemId, isVisible = true, onPress, shouldPassMenuHidden, sentryLabel, quickActionName, ...props}: FABFocusableMenuItemProps) {
     const {itemIndex, isFocused, wrapperStyle, shouldShowIconTiles, setFocusedIndex, onItemPress} = useFABMenuItem(itemId, isVisible);
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
@@ -83,7 +82,7 @@ function FABFocusableMenuItem({itemId, isVisible = true, onPress, shouldCallAfte
             }
             shouldCheckActionAllowedOnPress={false}
             role={CONST.ROLE.BUTTON}
-            onPress={onPress ? () => onItemPress(onPress, {shouldCallAfterModalHide, shouldPassMenuHidden}) : undefined}
+            onPress={onPress ? () => onItemPress(onPress, {shouldCallAfterModalHide: shouldUseNarrowLayout, shouldPassMenuHidden}) : undefined}
         />
     );
 
