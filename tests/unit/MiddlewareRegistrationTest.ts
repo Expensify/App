@@ -1,4 +1,5 @@
 import {
+    DiscardAnswersFromLeftServer,
     DiscardStaleReadUpdates,
     DiscardStaleSearchSnapshot,
     MembersNeedCategoryError,
@@ -38,6 +39,7 @@ jest.mock('@libs/Request', () => ({
 
 const EXPECTED_ORDER: RequestModule.Middleware[] = [
     Logging,
+    DiscardAnswersFromLeftServer,
     ReceiptTelemetry,
     LoadTest,
     FailureTracking,
