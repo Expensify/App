@@ -4,6 +4,7 @@ import Button from '@components/Button';
 import Icon from '@components/Icon';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 import RenderHTML from '@components/RenderHTML';
+import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 
 import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
@@ -204,31 +205,33 @@ function CameraCapture({onCapture, onPicked, shouldAcceptMultipleFiles = false, 
                         />
                     )}
                     {cameraPermissionState !== 'granted' && isQueriedPermissionState && (
-                        <View style={[styles.flex1, styles.permissionView, styles.userSelectNone]}>
-                            <Icon
-                                src={lazyIllustrations.Hand}
-                                width={CONST.RECEIPT.HAND_ICON_WIDTH}
-                                height={CONST.RECEIPT.HAND_ICON_HEIGHT}
-                                additionalStyles={[styles.pb5]}
-                            />
-                            <Text style={[styles.textFileUpload]}>{translate('receipt.takePhoto')}</Text>
-                            {cameraPermissionState === 'denied' ? (
-                                <Text style={[styles.subTextFileUpload]}>
-                                    <RenderHTML html={translate('receipt.deniedCameraAccess')} />
-                                </Text>
-                            ) : (
-                                <Text style={[styles.subTextFileUpload]}>{translate('receipt.cameraAccess')}</Text>
-                            )}
-                            <Button
-                                variant={CONST.BUTTON_VARIANT.SUCCESS}
-                                accessibilityLabel={translate('common.continue')}
-                                style={[styles.p9, styles.pt5]}
-                                onPress={capturePhoto}
-                                sentryLabel={CONST.SENTRY_LABEL.IOU_REQUEST_STEP.SCAN_CAMERA_PERMISSION_BUTTON}
-                            >
-                                <Button.Text>{translate('common.continue')}</Button.Text>
-                            </Button>
-                        </View>
+                        <ScrollView contentContainerStyle={styles.flexGrow1}>
+                            <View style={[styles.flex1, styles.permissionView, styles.userSelectNone]}>
+                                <Icon
+                                    src={lazyIllustrations.Hand}
+                                    width={CONST.RECEIPT.HAND_ICON_WIDTH}
+                                    height={CONST.RECEIPT.HAND_ICON_HEIGHT}
+                                    additionalStyles={[styles.pb5]}
+                                />
+                                <Text style={[styles.textFileUpload]}>{translate('receipt.takePhoto')}</Text>
+                                {cameraPermissionState === 'denied' ? (
+                                    <Text style={[styles.subTextFileUpload]}>
+                                        <RenderHTML html={translate('receipt.deniedCameraAccess')} />
+                                    </Text>
+                                ) : (
+                                    <Text style={[styles.subTextFileUpload]}>{translate('receipt.cameraAccess')}</Text>
+                                )}
+                                <Button
+                                    variant={CONST.BUTTON_VARIANT.SUCCESS}
+                                    accessibilityLabel={translate('common.continue')}
+                                    style={[styles.ph9, styles.pt5]}
+                                    onPress={capturePhoto}
+                                    sentryLabel={CONST.SENTRY_LABEL.IOU_REQUEST_STEP.SCAN_CAMERA_PERMISSION_BUTTON}
+                                >
+                                    <Button.Text>{translate('common.continue')}</Button.Text>
+                                </Button>
+                            </View>
+                        </ScrollView>
                     )}
                     {cameraPermissionState === 'granted' && !isEmptyObject(videoConstraints) && (
                         <View

@@ -44,7 +44,6 @@ const REPORT_ID = 1;
 jest.mock('@libs/ReportUtils', () => ({
     ...jest.requireActual<typeof ReportUtils>('@libs/ReportUtils'),
     hasAnyViolations: jest.fn().mockReturnValue(false),
-    getReportTransactions: jest.fn().mockReturnValue(['mockValue']),
     hasOnlyNonReimbursableTransactions: jest.fn().mockReturnValue(false),
 }));
 jest.mock('@libs/PolicyUtils', () => ({
