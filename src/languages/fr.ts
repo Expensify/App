@@ -1140,6 +1140,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: `Approuver ${count} note de frais`,
                 other: `Approuver ${count} notes de frais`,
             }),
+            approveTrips: ({count}: {count: number}) => ({
+                one: `Approuver ${count} voyage`,
+                other: `Approuver ${count} voyages`,
+            }),
             pay: ({count}: {count: number}) => ({
                 one: `Payer ${count} note de frais`,
                 other: `Payer ${count} notes de frais`,

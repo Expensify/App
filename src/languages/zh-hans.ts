@@ -1103,6 +1103,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: `批准 ${count} 份报表`,
                 other: `批准 ${count} 份报表`,
             }),
+            approveTrips: ({count}: {count: number}) => ({
+                one: `批准 ${count} 个行程`,
+                other: `批准 ${count} 个行程`,
+            }),
             pay: ({count}: {count: number}) => ({
                 one: `支付 ${count} 份报表`,
                 other: `支付 ${count} 份报表`,

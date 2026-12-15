@@ -1137,6 +1137,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: '1 Bericht genehmigen',
                 other: `${count} Berichte genehmigen`,
             }),
+            approveTrips: ({count}: {count: number}) => ({
+                one: '1 Reise genehmigen',
+                other: `${count} Reisen genehmigen`,
+            }),
             pay: ({count}: {count: number}) => ({
                 one: '1 Bericht bezahlen',
                 other: `${count} Berichte bezahlen`,

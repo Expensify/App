@@ -1306,6 +1306,10 @@ const translations = {
                 one: 'Approve 1 report',
                 other: `Approve ${count} reports`,
             }),
+            approveTrips: ({count}: {count: number}) => ({
+                one: 'Approve 1 trip',
+                other: `Approve ${count} trips`,
+            }),
             pay: ({count}: {count: number}) => ({
                 one: 'Pay 1 report',
                 other: `Pay ${count} reports`,

@@ -1157,6 +1157,12 @@ const translations: TranslationDeepObject<typeof en> = {
                 many: `Zatwierdź ${count} raportów`,
                 other: `Zatwierdź ${count} raportu`,
             }),
+            approveTrips: ({count}: {count: number}) => ({
+                one: 'Zatwierdź 1 podróż',
+                few: `Zatwierdź ${count} podróże`,
+                many: `Zatwierdź ${count} podróży`,
+                other: `Zatwierdź ${count} podróży`,
+            }),
             pay: ({count}: {count: number}) => ({
                 one: 'Zapłać 1 raport',
                 few: `Zapłać ${count} raporty`,

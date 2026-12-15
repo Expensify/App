@@ -1124,6 +1124,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: `${count} 件のレポートを承認`,
                 other: `${count} 件のレポートを承認`,
             }),
+            approveTrips: ({count}: {count: number}) => ({
+                one: `${count} 件の出張を承認`,
+                other: `${count} 件の出張を承認`,
+            }),
             pay: ({count}: {count: number}) => ({
                 one: `${count} 件のレポートを支払う`,
                 other: `${count} 件のレポートを支払う`,
