@@ -1137,6 +1137,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: '1 Bericht genehmigen',
                 other: `${count} Berichte genehmigen`,
             }),
+            approveTrips: ({count}: {count: number}) => ({
+                one: '1 Reise genehmigen',
+                other: `${count} Reisen genehmigen`,
+            }),
             pay: ({count}: {count: number}) => ({
                 one: '1 Bericht bezahlen',
                 other: `${count} Berichte bezahlen`,
@@ -11856,6 +11860,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 subtitle: 'Null Ausgaben. Maximale Entspannung. Gut gemacht!',
             },
             staleResults: {title: 'Aktualisierung erforderlich', subtitle: 'Diese Seite ist veraltet, aktualisieren Sie sie, um die neuesten Inhalte zu sehen', buttonText: 'Aktualisieren'},
+            emptyApproveTripsResults: {title: 'Keine Reisen zum Genehmigen', subtitle: 'Null Reisen. Maximale Entspannung. Gut gemacht!'},
         },
         columns: 'Spalten',
         editColumns: 'Spalten bearbeiten',
@@ -12206,6 +12211,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             violationsBySubmitter: 'Verstöße durch Einreichende',
             travel: 'Reisen',
             trips: 'Reisen',
+            approveTrips: 'Genehmigung erforderlich',
             invoices: 'Rechnungen',
             monthEndClose: 'Monatsabschluss',
         },

@@ -4,9 +4,11 @@ import type {Color} from '@styles/theme/colors';
 import type {ThemeColors} from '@styles/theme/types';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {BookingApproval} from '@src/types/onyx/ReportNameValuePairs';
 import type ReportNameValuePairs from '@src/types/onyx/ReportNameValuePairs';
 
+import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {addDays, differenceInDays, differenceInHours} from 'date-fns';
@@ -60,6 +62,17 @@ function canApproveAnyBooking(tripData: TripRoomData, accountID: number | undefi
     return Object.keys(tripData?.bookingApprovalState ?? {}).some((pnrID) => canApproveBooking(tripData, pnrID, accountID, now));
 }
 
+/** The reportIDs of the trip rooms with a booking waiting on the user's approval */
+function getTripRoomIDsWaitingOnApprover(allReportNameValuePairs: OnyxCollection<ReportNameValuePairs>, accountID: number | undefined, now: Date = new Date()): string[] {
+    const reportIDs: string[] = [];
+    for (const [key, reportNameValuePairs] of Object.entries(allReportNameValuePairs ?? {})) {
+        if (canApproveAnyBooking(reportNameValuePairs?.tripData, accountID, now)) {
+            reportIDs.push(key.replace(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, ''));
+        }
+    }
+    return reportIDs;
+}
+
 /**
  * The trip status Spend shows for a trip that isn't canceled, worked out from its bookings the way the backend does.
  * Approval decisions use it to update Spend rows before the backend sends the new status.
@@ -100,6 +113,17 @@ function getEarliestOutstandingBooking(tripData: TripRoomData, now: Date = new D
     }
 
     return earliestBooking;
+}
+
+/** The approver Spend shows for a trip: who its next outstanding booking waits on, else who decided, else who was asked */
+function getTripApproverAccountID(tripData: TripRoomData, now: Date = new Date()): number | undefined {
+    const earliestOutstandingApproverAccountID = getEarliestOutstandingBooking(tripData, now)?.approverAccountIDs?.at(0);
+    if (earliestOutstandingApproverAccountID) {
+        return earliestOutstandingApproverAccountID;
+    }
+
+    const bookings = Object.values(tripData?.bookingApprovalState ?? {});
+    return bookings.find((booking) => !!booking.decidedByAccountID)?.decidedByAccountID ?? bookings.find((booking) => !!booking.approverAccountIDs?.length)?.approverAccountIDs?.at(0);
 }
 
 /** The time left until a deadline: days and hours when it's a day or more away, since minutes don't matter then, otherwise hours and minutes */
@@ -163,5 +187,15 @@ function getBookingStatusBadge(translate: LocalizedTranslate, badgeColors: Theme
     return {text: translate(`travel.approval.status.${booking.status}`), backgroundColor: colors.backgroundColor, textColor: colors.textColor};
 }
 
-export {canApproveAnyBooking, canApproveBooking, getBookingDeadlineDate, getBookingStatusBadge, getEarliestOutstandingBooking, getTripDeadlineText, getTripStatusFromBookings};
+export {
+    canApproveAnyBooking,
+    canApproveBooking,
+    getBookingDeadlineDate,
+    getBookingStatusBadge,
+    getEarliestOutstandingBooking,
+    getTripApproverAccountID,
+    getTripDeadlineText,
+    getTripRoomIDsWaitingOnApprover,
+    getTripStatusFromBookings,
+};
 export type {TripRoomData};

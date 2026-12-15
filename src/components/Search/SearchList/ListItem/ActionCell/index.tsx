@@ -110,7 +110,8 @@ function ActionCell({
 
     const text = shouldShowMarkAsDoneCopy && action === CONST.SEARCH.ACTION_TYPES.SUBMIT ? translate('common.done') : translate(actionTranslationsMap[action]);
 
-    const shouldBeDisabledOffline = action !== CONST.SEARCH.ACTION_TYPES.UNDELETE && isOffline;
+    // Review only opens the trip room, which shows the last loaded bookings offline
+    const shouldBeDisabledOffline = action !== CONST.SEARCH.ACTION_TYPES.UNDELETE && action !== CONST.SEARCH.ACTION_TYPES.REVIEW && isOffline;
     const buttonInnerStyles = isSelected && action === CONST.SEARCH.ACTION_TYPES.UNDELETE && styles.buttonDefaultSelected;
 
     return (

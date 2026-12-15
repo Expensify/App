@@ -27,6 +27,7 @@ import ConciergePromptBox from './ConciergePromptBox';
 import ForYouBody from './ForYouBody';
 import shouldHideForYouSection from './shouldHideForYouSection';
 import useApproveAccountMergeRequests from './useApproveAccountMergeRequests';
+import useApproveTrips from './useApproveTrips';
 import useClearHomeTodoReviewOnFocus from './useClearHomeTodoReviewOnFocus';
 import useReviewDomainAdminRequests from './useReviewDomainAdminRequests';
 import useReviewFlaggedExpenses from './useReviewFlaggedExpenses';
@@ -53,10 +54,11 @@ function ForYouSection({isInitialLoad, isConciergeMenuVisible, setIsConciergeMen
     const {count: flaggedExpensesCount, reviewExpenses} = useReviewFlaggedExpenses();
     const {count: domainAdminRequestsCount, reviewDomainAdminRequests} = useReviewDomainAdminRequests();
     const {count: accountMergeRequestsCount, approveAccountMergeRequests} = useApproveAccountMergeRequests();
+    const {count: approveTripsCount, approveTrips} = useApproveTrips();
     const timeSensitiveItems = useTimeSensitiveItems();
     useClearHomeTodoReviewOnFocus();
 
-    const icons = useMemoizedLazyExpensifyIcons(['ReceiptSearch', 'MoneyBag', 'Send', 'ThumbsUp', 'Export', 'UserShield']);
+    const icons = useMemoizedLazyExpensifyIcons(['ReceiptSearch', 'MoneyBag', 'Send', 'ThumbsUp', 'Export', 'UserShield', 'Luggage']);
 
     const submitCount = reportCounts[CONST.SEARCH.SEARCH_KEYS.SUBMIT];
     const approveCount = reportCounts[CONST.SEARCH.SEARCH_KEYS.APPROVE];
@@ -103,6 +105,15 @@ function ForYouSection({isInitialLoad, isConciergeMenuVisible, setIsConciergeMen
             icon: icons.ThumbsUp,
             translationKey: 'homePage.forYouSection.approve' as const,
             handler: createBeginReportTodoHandler(CONST.SEARCH.SEARCH_KEYS.APPROVE),
+        },
+        {
+            key: 'approveTrips',
+            sentryLabel: CONST.SENTRY_LABEL.HOME_PAGE.FOR_YOU_ITEM.APPROVE_TRIPS,
+            buttonSentryLabel: CONST.SENTRY_LABEL.HOME_PAGE.FOR_YOU_ITEM_BUTTON.APPROVE_TRIPS,
+            count: approveTripsCount,
+            icon: icons.Luggage,
+            translationKey: 'homePage.forYouSection.approveTrips' as const,
+            handler: approveTrips,
         },
         {
             key: 'pay',

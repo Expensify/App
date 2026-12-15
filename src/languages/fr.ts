@@ -1140,6 +1140,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: `Approuver ${count} note de frais`,
                 other: `Approuver ${count} notes de frais`,
             }),
+            approveTrips: ({count}: {count: number}) => ({
+                one: `Approuver ${count} voyage`,
+                other: `Approuver ${count} voyages`,
+            }),
             pay: ({count}: {count: number}) => ({
                 one: `Payer ${count} note de frais`,
                 other: `Payer ${count} notes de frais`,
@@ -11882,6 +11886,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 subtitle: 'Zéro dépense. Détente maximale. Bien joué !',
             },
             staleResults: {title: 'Actualisation requise', subtitle: 'Cette page n’est plus à jour, actualisez-la pour voir les dernières informations', buttonText: 'Actualiser'},
+            emptyApproveTripsResults: {title: 'Aucun voyage à approuver', subtitle: 'Zéro voyage. Détente maximale. Bien joué !'},
         },
         columns: 'Colonnes',
         editColumns: 'Modifier les colonnes',
@@ -12232,6 +12237,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             violationsBySubmitter: 'Infractions par déclarant',
             travel: 'Voyage',
             trips: 'Voyages',
+            approveTrips: 'Nécessite une approbation',
             invoices: 'Factures',
             monthEndClose: 'Clôture de fin de mois',
         },

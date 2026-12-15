@@ -1306,6 +1306,10 @@ const translations = {
                 one: 'Approve 1 report',
                 other: `Approve ${count} reports`,
             }),
+            approveTrips: ({count}: {count: number}) => ({
+                one: 'Approve 1 trip',
+                other: `Approve ${count} trips`,
+            }),
             pay: ({count}: {count: number}) => ({
                 one: 'Pay 1 report',
                 other: `Pay ${count} reports`,
@@ -12214,6 +12218,7 @@ const translations = {
             violationsBySubmitter: 'Violations by submitter',
             travel: 'Travel',
             trips: 'Trips',
+            approveTrips: 'Needs approval',
             invoices: 'Invoices',
         },
         resultsAreLimited: 'Search results are limited.',
@@ -12260,6 +12265,10 @@ const translations = {
             emptyApproveResults: {
                 title: 'No expenses to approve',
                 subtitle: 'Zero expenses. Maximum chill. Well done!',
+            },
+            emptyApproveTripsResults: {
+                title: 'No trips to approve',
+                subtitle: 'Zero trips. Maximum chill. Well done!',
             },
             emptyPayResults: {
                 title: 'No expenses to pay',
