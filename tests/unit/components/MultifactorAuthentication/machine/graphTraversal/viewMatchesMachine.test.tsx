@@ -192,8 +192,12 @@ function createMfaEventExecutors(executeScenario: ExecuteScenario) {
         VALIDATE_CODE_ENTERED: async (step) => {
             fireEvent.changeText(screen.getByTestId(TEST_ID.VALIDATE_CODE_INPUT), getValidateCode(step));
             await waitForBatchedUpdatesWithAct();
-            fireEvent.press(screen.getByTestId(TEST_ID.VALIDATE_CODE_SUBMIT_BUTTON));
-            await waitForBatchedUpdatesWithAct();
+            // Completing the code already submits it, and offline that swaps the form for the offline view. Verify covers a code that didn't change.
+            const submitButton = screen.queryByTestId(TEST_ID.VALIDATE_CODE_SUBMIT_BUTTON);
+            if (submitButton) {
+                fireEvent.press(submitButton);
+                await waitForBatchedUpdatesWithAct();
+            }
         },
         RESEND_VALIDATE_CODE: async () => {
             fireEvent.press(screen.getByTestId(TEST_ID.VALIDATE_CODE_RESEND_BUTTON));

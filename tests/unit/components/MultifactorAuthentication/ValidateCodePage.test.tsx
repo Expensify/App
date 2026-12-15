@@ -94,10 +94,8 @@ describe('MultifactorAuthenticationValidateCodePage', () => {
         expect(screen.queryByText(translateLocal('common.thisFeatureRequiresInternet'))).not.toBeOnTheScreen();
         expect(screen.getAllByText(translateLocal('common.youAppearToBeOffline'))).toHaveLength(1);
 
-        // When a code is submitted
+        // When a code is completed, which submits it the same as Verify or Enter
         fireEvent.changeText(screen.getByTestId(TEST_ID.VALIDATE_CODE_INPUT), MFA_TEST_VALIDATE_CODE);
-        await waitForBatchedUpdatesWithAct();
-        fireEvent.press(screen.getByTestId(TEST_ID.VALIDATE_CODE_SUBMIT_BUTTON));
         await waitForBatchedUpdatesWithAct();
 
         // Then the offline view takes over and the indicator doesn't repeat it

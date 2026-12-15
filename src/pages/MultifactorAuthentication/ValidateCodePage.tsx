@@ -196,6 +196,7 @@ function MultifactorAuthenticationValidateCodePage() {
                     value={inputCode}
                     onChangeText={onCodeInput}
                     onFulfill={validateAndSubmitForm}
+                    shouldSubmitWhenOffline
                     errorText={canShowError && formError.inputCode ? translate(formError.inputCode) : ''}
                     hasError={hasError}
                     ref={inputRef}

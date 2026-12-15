@@ -82,6 +82,9 @@ type ValidateCodeInputProps = {
 
     shouldSubmitOnComplete?: boolean;
 
+    /** Whether Enter or a completed code submits while offline, for a form that holds the code until the network is back */
+    shouldSubmitWhenOffline?: boolean;
+
     /** Function to call when the input is changed  */
     onChangeText?: (value: string) => void;
 
@@ -147,6 +150,7 @@ function ValidateCodeInput({
     autoFocus = true,
     errorText = '',
     shouldSubmitOnComplete = true,
+    shouldSubmitWhenOffline = false,
     onChangeText: onChangeTextProp = () => {},
     onFocus: onFocusProps,
     maxLength = CONST.VALIDATE_CODE_LENGTH,
@@ -245,7 +249,7 @@ function ValidateCodeInput({
     const validateAndSubmit = () => {
         const numbers = decomposeString(value, maxLength);
         // eslint-disable-next-line @typescript-eslint/no-use-before-define
-        if (wasSubmitted || !shouldSubmitOnComplete || numbers.filter((n) => isNumeric(n)).length !== maxLength || isOffline) {
+        if (wasSubmitted || !shouldSubmitOnComplete || numbers.filter((n) => isNumeric(n)).length !== maxLength || (isOffline && !shouldSubmitWhenOffline)) {
             return;
         }
         if (!wasSubmitted) {
@@ -460,7 +464,7 @@ function ValidateCodeInput({
             inputRef.current?.focus();
         } else if (keyValue === 'Enter') {
             // We should prevent users from submitting when it's offline.
-            if (isOffline) {
+            if (isOffline && !shouldSubmitWhenOffline) {
                 return;
             }
             setInput(TEXT_INPUT_EMPTY_STATE);
