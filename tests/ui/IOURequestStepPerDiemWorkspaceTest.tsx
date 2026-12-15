@@ -329,7 +329,7 @@ describe('IOURequestStepPerDiemWorkspace', () => {
         await selectWorkspace(createPerDiemPolicy(POLICY_A_ID, UNIT_A_ID));
         await waitForBatchedUpdatesWithAct();
 
-        // Then the draft is tracked on that self DM, because the page reads the self DM ID reactively instead of only on render
+        // Then the draft is tracked on that self DM
         expect(setTransactionReport).toHaveBeenCalledWith(TRANSACTION_ID, {reportID: CONST.REPORT.UNREPORTED_REPORT_ID}, true);
         expect(setMoneyRequestParticipantsFromReport).toHaveBeenCalledWith(TRANSACTION_ID, expect.objectContaining({reportID: SELF_DM_REPORT_ID}), ACCOUNT_ID, false);
     });
