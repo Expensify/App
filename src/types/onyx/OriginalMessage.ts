@@ -2126,5 +2126,4 @@ export type {
     OriginalMessageMergedReports,
     OriginalMessageReimbursed,
     OriginalMessageSettlementAccountLocked,
-    ViolationsSnapshot,
 };

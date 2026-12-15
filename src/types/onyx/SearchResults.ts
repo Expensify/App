@@ -403,6 +403,12 @@ type SearchGroup =
 type SearchTransaction = Transaction & {
     /** Whether the expense was ever rejected, only returned when the Rejected column is shown or sorted by */
     declined?: boolean;
+
+    /** Violation names the expense had when its reports were submitted, returned on `has:submitted-violation` searches */
+    submittedViolations?: string[];
+
+    /** Violation names the expense had when its reports were approved or forwarded, returned on `has:approved-violation` searches */
+    approvedViolations?: string[];
 };
 
 /** Model of a report in the search results */

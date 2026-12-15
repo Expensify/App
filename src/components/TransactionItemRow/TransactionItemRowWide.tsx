@@ -20,7 +20,6 @@ import type {SearchColumnType} from '@components/Search/types';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
@@ -30,7 +29,6 @@ import getBase62ReportID from '@libs/getBase62ReportID';
 import {getVendorDisplayName} from '@libs/PolicyUtils';
 import {getReportName} from '@libs/ReportNameUtils';
 import {getReimbursableTotal, isCurrentUserSubmitter, isExpenseOrBillReport} from '@libs/ReportUtils';
-import {getViolationsForTransaction} from '@libs/SearchUIUtils';
 import {COPYABLE_TEXT_DATA_SET} from '@libs/SelectionScraper';
 import {getShiftKeyFromEvent} from '@libs/shiftRangeSelection';
 import {
@@ -54,11 +52,7 @@ import {getTaxCodeForDisplay} from '@libs/TransactionUtils/tax';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
-import type {SearchAdvancedFiltersForm} from '@src/types/form';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
-
-import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -86,10 +80,6 @@ type TransactionItemRowWideProps = Omit<
     checkboxSentryLabel: SentryLabel;
 } & TransactionItemRowWideComputedData &
     TransactionItemRowRBRDeferControlProps;
-
-function searchHasFilterSelector(form: OnyxEntry<SearchAdvancedFiltersForm>) {
-    return form?.has;
-}
 
 function TransactionItemRowWide({
     transactionItem,
@@ -168,7 +158,6 @@ function TransactionItemRowWide({
     const rowPaddingHorizontal = styles.ph3.paddingHorizontal;
     const pinnedLineStyle = usePinnedLineStyle(rowPaddingHorizontal);
     const theme = useTheme();
-    const [hasFilterValues] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM, {selector: searchHasFilterSelector});
     const expensicons = useMemoizedLazyExpensifyIcons(['ArrowRight']);
     const isDeletedTransaction = isDeletedTransactionUtil(transactionItem);
     const {policyForMovingExpensesID} = usePolicyForMovingExpenses();
@@ -281,7 +270,7 @@ function TransactionItemRowWide({
                         key={column}
                         style={[columnStyle]}
                     >
-                        <TextCell text={transactionItem.formattedViolations ?? getViolationsForTransaction(reportActions, transactionItem.transactionID, hasFilterValues, translate)} />
+                        <TextCell text={transactionItem.formattedViolations} />
                     </View>
                 );
             case CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE:
