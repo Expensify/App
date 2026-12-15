@@ -66,10 +66,7 @@ function HomePageScreen() {
         </FreezeWrapper>
     );
 }
-const {Screen: ReportsSplitNavigatorScreen, preload: preloadReportsSplitNavigator} = withSuspenseAndPreload(
-    () => import('./ReportsSplitNavigator'),
-    <LazyFallback tabSpanName={CONST.TELEMETRY.SPAN_NAVIGATE_TO_INBOX_TAB} />,
-);
+const {Screen: ReportsSplitNavigatorScreen} = withSuspenseAndPreload(() => import('./ReportsSplitNavigator'), <LazyFallback tabSpanName={CONST.TELEMETRY.SPAN_NAVIGATE_TO_INBOX_TAB} />);
 const {Screen: SettingsSplitNavigatorScreen, preload: preloadSettingsSplitNavigator} = withSuspenseAndPreload(() => import('./SettingsSplitNavigator'), <LazyFallback />);
 const {Screen: WorkspaceNavigatorScreen, preload: preloadWorkspaceNavigator} = withSuspenseAndPreload(() => import('./WorkspaceNavigator'), <LazyFallback />);
 const {Screen: InsightsPageScreen, preload: preloadInsightsPage} = withSuspenseAndPreload(
@@ -77,7 +74,8 @@ const {Screen: InsightsPageScreen, preload: preloadInsightsPage} = withSuspenseA
     <LazyFallback tabSpanName={CONST.TELEMETRY.SPAN_NAVIGATE_TO_INSIGHTS_TAB} />,
 );
 
-const TAB_SCREEN_PRELOADS = [preloadHomePage, preloadReportsSplitNavigator, preloadInsightsPage, preloadWorkspaceNavigator, preloadSettingsSplitNavigator];
+// Inbox is left out because AuthScreensInitHandler already mounts it in the background, which loads its chunk.
+const TAB_SCREEN_PRELOADS = [preloadHomePage, preloadInsightsPage, preloadWorkspaceNavigator, preloadSettingsSplitNavigator];
 
 /** Loads the lazy tab chunks at idle priority once the app is loaded. Its own component, so the Onyx read re-renders only this. */
 function TabScreensPreload() {
