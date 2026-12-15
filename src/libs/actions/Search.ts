@@ -2009,10 +2009,17 @@ function getFooterConvertedAmounts({
     });
 
     const queryTotalByCurrency = {[queryJSON.hash]: {[targetCurrency]: null}};
-    // Each transaction's own failure, which only asking for that transaction again clears
-    const transactionIDs = transactionIDList ? transactionIDList.split(',') : [];
-    const getTransactionFailures = (hasFailed: true | null) =>
-        transactionIDs.length > 0 ? {failedTransactions: Object.fromEntries(transactionIDs.map((transactionID) => [transactionID, {[targetCurrency]: hasFailed}]))} : {};
+    // Each transaction's, report's and group's own failure, which only asking for that item again clears. The items are the ones the request stamps,
+    // which a group request, sending no IDs, can only name that way.
+    const getFailuresByID = (ids: string[], hasFailed: true | null) => Object.fromEntries(ids.map((id) => [id, {[targetCurrency]: hasFailed}]));
+    const transactionIDs = Object.keys(sources?.transactions ?? {});
+    const reportIDs = Object.keys(sources?.reports ?? {});
+    const groupKeys = Object.keys(sources?.groups ?? {});
+    const getItemFailures = (hasFailed: true | null) => ({
+        ...(transactionIDs.length > 0 && {failedTransactions: getFailuresByID(transactionIDs, hasFailed)}),
+        ...(reportIDs.length > 0 && {failedReports: getFailuresByID(reportIDs, hasFailed)}),
+        ...(groupKeys.length > 0 && {failedGroups: getFailuresByID(groupKeys, hasFailed)}),
+    });
 
     read(
         READ_COMMANDS.GET_TRANSACTIONS_CONVERTED_AMOUNT,
@@ -2023,7 +2030,7 @@ function getFooterConvertedAmounts({
             ...(reportIDList && {reportIDList}),
         },
         {
-            // Stamp the source figures this request converts (and clear any prior failure for this currency) so a later
+            // Stamp the source figures this request converts (and clear any prior failure of what it converts) so a later
             // edit that moves them is detected as stale and the footer can retry. The command merges its converted
             // figures into the same key, so the stamp and the converted value live side by side.
             optimisticData: [
@@ -2033,8 +2040,7 @@ function getFooterConvertedAmounts({
                     value: {
                         ...(sources && {sources}),
                         ...(shouldTrackQueryTotal && {searchTotals: queryTotalByCurrency, failedSearchTotals: queryTotalByCurrency}),
-                        ...getTransactionFailures(null),
-                        failedCurrencies: {[targetCurrency]: null},
+                        ...getItemFailures(null),
                     },
                 },
             ],
@@ -2045,9 +2051,8 @@ function getFooterConvertedAmounts({
                     onyxMethod: Onyx.METHOD.MERGE,
                     key: ONYXKEYS.SEARCH_FOOTER_CONVERSION,
                     value: {
-                        failedCurrencies: {[targetCurrency]: true},
                         ...(shouldTrackQueryTotal && {failedSearchTotals: {[queryJSON.hash]: {[targetCurrency]: true}}}),
-                        ...getTransactionFailures(true),
+                        ...getItemFailures(true),
                     },
                 },
             ],
@@ -2598,8 +2603,11 @@ function rejectExpenseReportsOnSearch({
     rules,
 }: RejectExpenseReportsOnSearchParams) {
     for (const reportID of reportIDs) {
-        // The live report comes first because a failed reject restores the fields read from it, like the next step, which the snapshot may not have.
-        const report = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] ?? searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+        const liveReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+        const snapshotReport = searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+        // The live report wins because a failed reject restores the fields read from it, like the next step, which the snapshot may not have.
+        // It is layered over the snapshot because rejecting a report the user never opened leaves a partial live report without the submitter.
+        const report = liveReport && snapshotReport ? {...snapshotReport, ...liveReport} : (liveReport ?? snapshotReport);
         if (!report?.ownerAccountID) {
             Log.info('[BulkRejectReports] Skipping report: report or its submitter not found in Onyx or the search snapshot', false, {reportID});
             continue;
