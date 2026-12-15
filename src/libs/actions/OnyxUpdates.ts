@@ -113,6 +113,11 @@ const SINGLE_UPDATE_COMMANDS = new Set<string>([READ_COMMANDS.SEARCH, READ_COMMA
 
 /** The request's success or failure data for this response, then its finally data. All of it runs after the request, so it is applied together. */
 function getRequestUpdates<TKey extends OnyxKey>(request: Request<TKey>, response: Response<TKey>): Array<OnyxUpdate<TKey>> {
+    if (response.jsonCode === CONST.JSON_CODE.UPDATE_REQUIRED && request.data?.apiRequestType === CONST.API_REQUEST_TYPE.WRITE) {
+        Log.info('[OnyxUpdateManager] Received 426 for a queued write, not applying its data because it will be sent again');
+        return [];
+    }
+
     const finallyData = request.finallyData ?? [];
     if (response.jsonCode === CONST.JSON_CODE.SUCCESS) {
         return [...(request.successData ?? []), ...finallyData];

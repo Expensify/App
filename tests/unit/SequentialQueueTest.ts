@@ -665,6 +665,41 @@ describe('SequentialQueue', () => {
             AgentZeroOptimisticStore.clear(reportID, CONST.ACCOUNT_ID.CONCIERGE);
         }
     });
+
+    it('keeps every queued write and pauses the queue when the server says the app version is too old', async () => {
+        // Given a write the server accepts, then two queued writes, while the server rejects this app version with a 426.
+        // The server checks the version before it runs the command, so neither write was applied and both are safe to send again.
+        mockFetch.mockAPICommand(WRITE_COMMANDS.SET_REPORT_NAME, () => ({jsonCode: CONST.JSON_CODE.UPDATE_REQUIRED}));
+        const buildWrite = (reportName: string): Request<typeof ONYXKEYS.USER_METADATA> => ({
+            ...request,
+            command: WRITE_COMMANDS.SET_REPORT_NAME,
+            data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE, reportName},
+        });
+        mockFetch.pause();
+        SequentialQueue.push({...request, data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}});
+        SequentialQueue.push(buildWrite('first'));
+        SequentialQueue.push(buildWrite('second'));
+        await waitForBatchedUpdates();
+
+        try {
+            // When the first of them gets the 426
+            await mockFetch.resume();
+            await SequentialQueue.getCurrentRequest();
+            await waitForBatchedUpdates();
+
+            // Then both writes stay persisted in their order, so the updated app sends them on its next start
+            const persistedRequests = await getOnyxValue(ONYXKEYS.PERSISTED_REQUESTS);
+            expect(persistedRequests?.map((persistedRequest) => persistedRequest.data?.reportName)).toEqual(['first', 'second']);
+
+            // And the queue stops instead of sending the second write into the same 426
+            expect(SequentialQueue.isPaused()).toBe(true);
+
+            // And the accepted write's success data lands before the app restarts for the update, while no failure data rolls it back
+            expect(await getOnyxValue(ONYXKEYS.USER_METADATA)).toEqual({accountID: 1234});
+        } finally {
+            SequentialQueue.resetQueue();
+        }
+    });
 });
 
 describe('SequentialQueue - reconnect coverage collapse', () => {
@@ -1145,11 +1180,8 @@ describe('SequentialQueue - QueueFlushedData', () => {
         expect(await getOnyxValue(ONYXKEYS.IS_OPEN_APP_FAILURE_MODAL_OPEN)).toBe(true);
     });
 
-    it.each<[string, Response<OnyxKey> | undefined]>([
-        ['UPDATE_REQUIRED', {jsonCode: CONST.JSON_CODE.UPDATE_REQUIRED}],
-        ['no response at all', undefined],
-    ])('withholds queueFlushedData but leaves the failure modal closed when OpenApp resolves with %s', async (_label, response) => {
-        await pushRequestResolvingWith(response);
+    it('withholds queueFlushedData but leaves the failure modal closed when OpenApp resolves with no response at all', async () => {
+        await pushRequestResolvingWith(undefined);
 
         await expectAppLeftUnloaded();
         expect(await getOnyxValue(ONYXKEYS.IS_OPEN_APP_FAILURE_MODAL_OPEN)).toBe(false);

@@ -66,11 +66,6 @@ function hasResponseAlreadyPromptedUser<TKey extends OnyxKey>(response: Response
         return true;
     }
 
-    // HttpUtils.alertUser shows the update prompt.
-    if (jsonCode === CONST.JSON_CODE.UPDATE_REQUIRED) {
-        return true;
-    }
-
     // SupportalPermission shows the supportal denial.
     return isUnauthorizedSupportalResponse(response);
 }
@@ -447,6 +442,14 @@ function process(): Promise<void> {
     // Set the current request to a promise awaiting its processing so that getCurrentRequest can be used to take some action after the current request has processed.
     currentRequestPromise = processWithMiddleware(requestToProcess, true)
         .then((response) => {
+            if (response?.jsonCode === CONST.JSON_CODE.UPDATE_REQUIRED) {
+                Log.info('[SequentialQueue] 426 means the request never ran, keeping it for the updated app', false, {command: requestToProcess.command});
+                rollbackOngoingPersistedRequest();
+                pause();
+                flushQueue();
+                return;
+            }
+
             // Remember the server time of messages sent offline, for the read above.
             if (requestToProcess.initiatedOffline && OFFLINE_COMMENT_COMMANDS.has(requestToProcess.command)) {
                 const reportID = requestToProcess.data?.reportID;
