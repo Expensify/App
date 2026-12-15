@@ -62,4 +62,3 @@ function useApproveTrips(): ApproveTrips {
 }
 
 export default useApproveTrips;
-export {tripsWaitingOnApproverSelector};
