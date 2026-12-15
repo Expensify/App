@@ -30,7 +30,7 @@ const formSpacing = {
     sectionLabelTop: 16,
 
     /** From a section label to its first field */
-    sectionLabelToFieldsGap: 8,
+    sectionLabelToFieldsGap: 16,
 
     /** Above the submit button. A short form pins the button to the bottom, so this only shows when the fields push it down */
     fieldsToSubmitGap: 16,
