@@ -2,7 +2,8 @@
  * `fetch` against the Cloudflare Access-protected QA origin: attaches the bearer token and recovers from an
  * expired one.
  */
-import {getCloudflareSession, refreshCloudflareSession} from '@userActions/CloudflareSession';
+import {refreshCloudflareSession} from '@userActions/CloudflareSession';
+import {readCloudflareSession} from '@userActions/CloudflareSessionStorage';
 
 import CONST from '@src/CONST';
 
@@ -20,7 +21,7 @@ type QAAuthRequestOptions = {
 
 /** The Cloudflare Access token a request to this URL carries as its bearer, or null when it carries none */
 function getQAAccessToken(url: string): string | null {
-    return isQAServerRequest(url) ? (getCloudflareSession()?.accessToken ?? null) : null;
+    return isQAServerRequest(url) ? (readCloudflareSession()?.accessToken ?? null) : null;
 }
 
 /**

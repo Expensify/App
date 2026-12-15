@@ -7,6 +7,7 @@ import fileDownload from '@libs/fileDownload';
 import {clearExportDownload, sendExportFileFromConcierge} from '@userActions/Export';
 import * as Modal from '@userActions/Modal';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import React from 'react';
@@ -70,6 +71,7 @@ const mockModalClose = jest.mocked(Modal.close);
 const EXPORT_ID = 'test-export-123';
 const CSV_FILE_NAME = 'export_2026-06-09_02-41-38_6a277d629c569.csv';
 const PDF_FILE_NAME = 'test-report-file';
+const ABA_FILE_NAME = 'ABA_Report_Bulk_2026-12-07.aba';
 
 function renderModal(props: Partial<React.ComponentProps<typeof ExportDownloadStatusModal>> = {}) {
     return render(
@@ -229,6 +231,32 @@ describe('ExportDownloadStatusModal', () => {
         );
     });
 
+    it('auto-downloads an ABA file on ready state transition with abaFile secureType', async () => {
+        // Given a Pay via ABA export the modal watched go from preparing to ready
+        await Onyx.set(`${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${EXPORT_ID}`, {state: 'preparing'});
+        renderModal();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the backend marks it ready with the .aba file name
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${EXPORT_ID}`, {state: 'ready', fileName: ABA_FILE_NAME});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it downloads with the abaFile secureType
+        const expectedURLPart = `secure?secureType=abaFile&filename=${encodeURIComponent(ABA_FILE_NAME)}&downloadName=${encodeURIComponent(ABA_FILE_NAME)}`;
+        expect(mockFileDownload).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.stringContaining(expectedURLPart),
+            ABA_FILE_NAME,
+            expect.anything(),
+            expect.anything(),
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            false,
+        );
+    });
+
     it('does not auto-download on a non-leader tab, but the manual Download button still works', async () => {
         mockIsClientTheLeader.mockReturnValue(false);
         await Onyx.set(`${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${EXPORT_ID}`, {state: 'ready', fileName: CSV_FILE_NAME});
@@ -282,6 +310,36 @@ describe('ExportDownloadStatusModal', () => {
         expect(screen.getByText('exportDownload.failedTitle')).toBeTruthy();
         expect(screen.getByText(failedBody)).toBeTruthy();
         expect(screen.getByText('exportDownload.close')).toBeTruthy();
+    });
+
+    it.each([
+        [CONST.EXPORT_DOWNLOAD.FAILURE_REASON.REPORTS_ON_DIFFERENT_WORKSPACES, 'iou.payViaABADifferentWorkspaces'],
+        [CONST.EXPORT_DOWNLOAD.FAILURE_REASON.MISSING_DEPOSIT_ACCOUNT, 'iou.submittersMissingABADepositAccount'],
+        [CONST.EXPORT_DOWNLOAD.FAILURE_REASON.NOTHING_TO_PAY, 'iou.nothingToPayViaABA'],
+    ])('explains a Pay via ABA export that failed because of %s', async (failureReason, expectedBody) => {
+        // Given a Pay via ABA export that the backend failed for a reason the user can fix
+        await Onyx.set(`${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${EXPORT_ID}`, {state: 'failed', exportType: CONST.EXPORT_DOWNLOAD.TYPE.ABA, failureReason});
+
+        // When the modal shows the failed state
+        renderModal();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it says why, so the user knows what to change before trying again, instead of the generic failure copy
+        expect(screen.getByText('exportDownload.failedTitle')).toBeTruthy();
+        expect(screen.getByText(expectedBody)).toBeTruthy();
+        expect(screen.queryByText('exportDownload.pdfFailedBody')).toBeNull();
+    });
+
+    it('shows the generic failure copy for a Pay via ABA export that failed without a reason', async () => {
+        // Given a Pay via ABA export that failed for a reason the backend doesn't report, like a timeout
+        await Onyx.set(`${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${EXPORT_ID}`, {state: 'failed', exportType: CONST.EXPORT_DOWNLOAD.TYPE.ABA});
+
+        // When the modal shows the failed state
+        renderModal();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the generic copy is shown, since there's nothing specific for the user to change
+        expect(screen.getByText('exportDownload.pdfFailedBody')).toBeTruthy();
     });
 
     it('renders nothing when the Onyx record is cleared from another tab', async () => {
@@ -366,6 +424,43 @@ describe('ExportDownloadStatusModal', () => {
         await waitForBatchedUpdatesWithAct();
 
         expect(screen.queryByText('exportDownload.truncatedBody')).toBeNull();
+    });
+
+    it('lists why reports were left out of a ready ABA file', async () => {
+        // Given a ready Pay via ABA export where some submitters had no deposit account and some reports had nothing to pay
+        await Onyx.set(`${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${EXPORT_ID}`, {
+            state: 'ready',
+            fileName: ABA_FILE_NAME,
+            skippedReportIDs: {
+                [CONST.ABA_SKIPPED_REPORT_REASON.MISSING_DEPOSIT_ACCOUNT]: ['1'],
+                [CONST.ABA_SKIPPED_REPORT_REASON.NOTHING_TO_PAY]: ['2'],
+            },
+        });
+
+        // When the modal shows the ready state
+        renderModal();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then each reason is shown
+        expect(screen.getByText('exportDownload.readyTitle')).toBeTruthy();
+        expect(screen.getByText('iou.submittersMissingABADepositAccount')).toBeTruthy();
+        expect(screen.getByText('iou.reportsWithNothingToPayViaABA')).toBeTruthy();
+        expect(screen.getByText('exportDownload.readyBody')).toBeTruthy();
+    });
+
+    it('does not mention left-out reports when every report made it into the ABA file', async () => {
+        // Given a ready Pay via ABA export that skipped no reports
+        await Onyx.set(`${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${EXPORT_ID}`, {state: 'ready', fileName: ABA_FILE_NAME, skippedReportIDs: {}});
+
+        // When the modal shows the ready state
+        renderModal();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the standard ready copy is shown
+        expect(screen.getByText('exportDownload.readyBody')).toBeTruthy();
+        expect(screen.queryByText('iou.submittersMissingABADepositAccount')).toBeNull();
+        expect(screen.queryByText('iou.reportsWithNothingToPayViaABA')).toBeNull();
+        expect(screen.queryByText('iou.reportsLeftOutOfABAFile')).toBeNull();
     });
 
     it('Download file button downloads and closes the modal, delegating the clear to the parent', async () => {

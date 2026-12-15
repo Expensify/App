@@ -3,6 +3,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
+import isTablet from '@libs/isTablet';
 import getNativeTabIconGlyphs from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/getNativeTabIconGlyphs';
 import type {NativeTabRouteName} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/nativeTabItemUtils';
 import getTabBarIcon from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
@@ -19,6 +20,8 @@ import {Platform} from 'react-native';
 
 import type NativeTabBarOptionsParams from './types';
 import type {GetTabBarHorizontalInset} from './types';
+
+const isTabletDevice = isTablet();
 
 /** First iOS version with the liquid glass tab bar. */
 const LIQUID_GLASS_IOS_VERSION = 26;
@@ -60,6 +63,18 @@ const LANDSCAPE_TAB_ICON_LAYOUT: TabIconLayout = {
 };
 
 /**
+ * The floating bar iPadOS draws at the top shows a tab's image or its title, never both, and clips the image to a 24pt
+ * circle, so iPad tabs show a glyph alone, small enough that the circle never cuts its corners or its status dot.
+ * The bar scales a wider image down to fit, so the More chevron goes over the glyph's corner and every tab keeps the same size.
+ */
+const IPAD_TAB_ICON_LAYOUT: TabIconLayout = {
+    glyphSize: variables.iconNativeTabBarIPad,
+    iconBoxSize: variables.iconNativeTabBarIPad,
+    direction: 'inline',
+    accessoryPlacement: 'corner',
+};
+
+/**
  * iOS 26 never applies the inactive icon color or the title color from `UITabBarItemAppearance`, and paints every badge
  * in the color of the selected tab, so each icon is drawn with its own colors, its status dot and its label. Both
  * selection states are images, because RNScreens rejects a tab whose icon and selectedIcon differ in type.
@@ -76,7 +91,8 @@ function useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotCo
     const isInline = isInLandscapeMode && !isTabBarVertical;
     // The classic bar and the column squeeze an icon widened by the More chevron, so the chevron goes over the glyph's corner there.
     const accessoryPlacement = shouldDrawLabels && !isTabBarVertical ? 'beside' : 'corner';
-    const tabIconLayout: TabIconLayout = {...(isInline ? LANDSCAPE_TAB_ICON_LAYOUT : TAB_ICON_LAYOUT), accessoryPlacement};
+    const phoneTabIconLayout: TabIconLayout = {...(isInline ? LANDSCAPE_TAB_ICON_LAYOUT : TAB_ICON_LAYOUT), accessoryPlacement};
+    const tabIconLayout = isTabletDevice ? IPAD_TAB_ICON_LAYOUT : phoneTabIconLayout;
     const barItemCount = Object.keys(tabLabels).length;
     const itemWidth = (windowWidth - 2 * variables.iosNativeTabBarHorizontalInset) / barItemCount - variables.iosNativeTabBarLabelInset;
     // In landscape the label shares the item's width with the glyph's box beside it and the space after it.
@@ -115,9 +131,9 @@ function useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotCo
                 // The chevron keeps the inactive color in both states, as in the design.
                 accessory: accessoryName ? {name: accessoryName, color: theme.icon} : undefined,
                 reservesAccessory,
-                // A column is too narrow for the labels, so it shows the icons alone.
+                // A column is too narrow for the labels and the iPad bar clips them, so both show the icons alone.
                 label:
-                    shouldDrawLabels && !isTabBarVertical
+                    shouldDrawLabels && !isTabBarVertical && !isTabletDevice
                         ? {
                               text: tabLabels[name],
                               color: isSelected ? theme.text : theme.textSupporting,
