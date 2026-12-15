@@ -9,6 +9,7 @@ import type {
     GetExpensifyCardStatementPDFParams,
     ImportCSVCompanyCardsParams,
     OpenPolicyAddCardFeedPageParams,
+    OpenPolicyCompanyCardDetailsPageParams,
     OpenPolicyCompanyCardsFeedParams,
     OpenPolicyExpensifyCardsPageParams,
     RequestFeedSetupParams,
@@ -1292,6 +1293,17 @@ function openPolicyCompanyCardsFeed(domainAccountID: number, policyID: string, f
     });
 }
 
+function openPolicyCompanyCardDetailsPage(domainAccountID: number, policyID: string, feed: CompanyCardFeedWithNumber, cardID: number) {
+    const parameters: OpenPolicyCompanyCardDetailsPageParams = {
+        domainAccountID,
+        policyID,
+        feed,
+        cardID,
+    };
+
+    API.read(READ_COMMANDS.OPEN_POLICY_COMPANY_CARD_DETAILS_PAGE, parameters);
+}
+
 function openPolicyAddCardFeedPage(policyID: string | undefined) {
     if (!policyID) {
         return;
@@ -1796,6 +1808,7 @@ export {
     setWorkspaceCompanyCardTransactionLiability,
     openPolicyCompanyCardsPage,
     openPolicyCompanyCardsFeed,
+    openPolicyCompanyCardDetailsPage,
     addNewCompanyCardsFeed,
     assignWorkspaceCompanyCard,
     unassignWorkspaceCompanyCard,
