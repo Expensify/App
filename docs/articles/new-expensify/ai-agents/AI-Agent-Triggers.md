@@ -730,6 +730,13 @@ To react to this event, include phrases like:
 - When a flight, hotel, or car reservation is updated
 - When the trip details change after a booking is confirmed
 
+**A travel booking that needed approval was approved, rejected, approved automatically, or canceled because it wasn't approved in time.**
+
+To react to this event, include phrases like:
+- When a travel booking is approved or rejected
+- When a booking is approved automatically after its approval deadline
+- When a booking is canceled because it wasn't approved in time
+
 ---
 
 ## How to write instructions for workspace plan and billing events
@@ -964,4 +971,4 @@ To react to this event, include phrases like:
 
 ---
 
-*This reference covers all 133 events AI agents can react to.*
+*This reference covers all 134 events AI agents can react to.*
