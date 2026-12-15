@@ -3,6 +3,7 @@ import {act, render} from '@testing-library/react-native';
 import MoneyRequestHeaderSecondaryActions from '@components/MoneyRequestHeaderSecondaryActions';
 import type * as OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import type useDeleteTransactions from '@hooks/useDeleteTransactions';
 import useOnyx from '@hooks/useOnyx';
 
 import {navigateAwayFromDeletedLastExpenseReport} from '@libs/actions/IOU/DeleteMoneyRequest';
@@ -22,6 +23,7 @@ import React from 'react';
 import createRandomReportAction from '../../utils/collections/reportActions';
 import {createRandomReport} from '../../utils/collections/reports';
 import createRandomTransaction from '../../utils/collections/transaction';
+import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 const TEST_REPORT_ID = '1001';
 const TEST_PARENT_REPORT_ID = '2002';
@@ -56,7 +58,7 @@ const mockIouReportTransactionsByKey: Record<string, Transaction> = {
 };
 
 let mockCapturedDropdownOptions: Array<{value: string; onSelected: (this: void) => void}> = [];
-const mockDeleteTransactions = jest.fn(() => ({action: 'deleted'}));
+const mockDeleteTransactions = jest.fn<{action: string}, Parameters<ReturnType<typeof useDeleteTransactions>['deleteTransactions']>>(() => ({action: 'deleted'}));
 
 jest.mock('@libs/actions/IOU/DeleteMoneyRequest', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/actions/IOU/DeleteMoneyRequest'),
@@ -151,7 +153,7 @@ describe('MoneyRequestHeaderSecondaryActions', () => {
         });
     });
 
-    it('deletes the expense only after leaving a report that is deleted with its last expense', async () => {
+    it('applies the delete only after leaving a report that is deleted with its last expense', async () => {
         // Given an expense whose report is the screen under it and is deleted together with its last expense
         const action = {...parentReportAction, originalMessage: {...getOriginalMessage(parentReportAction), type: CONST.IOU.REPORT_ACTION_TYPE.CREATE}};
         const defaultUseOnyx = mockedUseOnyx.getMockImplementation();
@@ -180,14 +182,23 @@ describe('MoneyRequestHeaderSecondaryActions', () => {
             mockCapturedDropdownOptions.find((option) => option.value === CONST.REPORT.SECONDARY_ACTIONS.DELETE)?.onSelected();
         });
 
-        // Then it leaves the report instead of going back to it, and deletes the expense only after the transition
+        // Then it leaves the report instead of going back to it, and the delete is built right away so READs wait for it
         expect(navigateAwayFromDeletedLastExpenseReport).toHaveBeenCalledWith(iouReport, Object.values(mockIouReportTransactionsByKey));
         expect(onBackButtonPress).not.toHaveBeenCalled();
-        expect(mockDeleteTransactions).not.toHaveBeenCalled();
+        expect(mockDeleteTransactions).toHaveBeenCalledTimes(1);
+
+        // And its write barrier stays closed until the transition ends, so the report is never shown deleted
+        const writeBarrier = mockDeleteTransactions.mock.calls.at(0)?.[6];
+        let isDeleteReleased = false;
+        Promise.resolve(writeBarrier?.(new AbortController().signal)).then(() => {
+            isDeleteReleased = true;
+        });
+        await waitForBatchedUpdates();
+        expect(isDeleteReleased).toBe(false);
         await act(async () => {
             await deleteAfterTransition?.();
         });
-        expect(mockDeleteTransactions).toHaveBeenCalledTimes(1);
+        expect(isDeleteReleased).toBe(true);
         transitionSpy.mockRestore();
     });
 

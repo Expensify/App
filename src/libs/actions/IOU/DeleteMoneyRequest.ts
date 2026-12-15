@@ -1,6 +1,7 @@
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import * as API from '@libs/API';
+import type {WriteReadyBarrier} from '@libs/API';
 import type {DeleteMoneyRequestParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {convertToDisplayStringEnLocale} from '@libs/CurrencyUtils';
@@ -38,8 +39,9 @@ import type {Route} from '@src/ROUTES';
 import ROUTES from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
 import type ReportAction from '@src/types/onyx/ReportAction';
+import type {OnyxData} from '@src/types/onyx/Request';
 
-import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxInputValue, OnyxUpdate} from 'react-native-onyx';
+import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxInputValue, OnyxKey, OnyxUpdate} from 'react-native-onyx';
 
 import cloneDeep from 'lodash/cloneDeep';
 import Onyx from 'react-native-onyx';
@@ -88,6 +90,9 @@ type DeleteMoneyRequestFunctionParams = {
     policy?: OnyxEntry<OnyxTypes.Policy>;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     chatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
+
+    /** Readiness barrier the API write waits on before applying its optimistic data, handed down by whoever navigates away first. */
+    writeBarrier?: WriteReadyBarrier;
 };
 
 type PrepareToCleanUpMoneyRequestParams = {
@@ -683,6 +688,17 @@ function cleanUpMoneyRequest({
     });
 }
 
+/** Sends the delete right away, or once `writeBarrier` settles, so READs sent meanwhile wait for it. */
+function writeDeleteMoneyRequest<TKey extends OnyxKey>(parameters: DeleteMoneyRequestParams, onyxData: OnyxData<TKey>, writeBarrier?: WriteReadyBarrier) {
+    if (writeBarrier) {
+        API.writeWhenReady(WRITE_COMMANDS.DELETE_MONEY_REQUEST, parameters, onyxData, writeBarrier);
+        return;
+    }
+    // Only one of the two writes ever runs
+    // eslint-disable-next-line rulesdir/no-multiple-api-calls
+    API.write(WRITE_COMMANDS.DELETE_MONEY_REQUEST, parameters, onyxData);
+}
+
 /**
  * @param transactionThreadID - The transaction thread reportID of the transaction
  * @param shouldDeleteTransactionThread - Flag indicating whether the transactionThread should be optimistically deleted
@@ -883,6 +899,7 @@ function deleteMoneyRequest({
     policy,
     getCurrencyDecimals,
     chatReportActions,
+    writeBarrier,
 }: DeleteMoneyRequestFunctionParams) {
     if (!transactionID) {
         return;
@@ -1241,10 +1258,17 @@ function deleteMoneyRequest({
     }
 
     // STEP 3: Make the API request
-    API.write(WRITE_COMMANDS.DELETE_MONEY_REQUEST, parameters, {optimisticData, successData, failureData});
+    writeDeleteMoneyRequest(parameters, {optimisticData, successData, failureData}, writeBarrier);
     clearPdfByOnyxKey(transactionID);
 
     return urlToNavigateBack;
 }
 
-export {cleanUpMoneyRequest, deleteMoneyRequest, getNavigationUrlOnMoneyRequestDelete, getCleanUpTransactionThreadReportOnyxData, navigateAwayFromDeletedLastExpenseReport};
+export {
+    cleanUpMoneyRequest,
+    deleteMoneyRequest,
+    getNavigationUrlOnMoneyRequestDelete,
+    getCleanUpTransactionThreadReportOnyxData,
+    navigateAwayFromDeletedLastExpenseReport,
+    writeDeleteMoneyRequest,
+};

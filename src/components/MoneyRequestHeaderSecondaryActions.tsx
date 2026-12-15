@@ -651,19 +651,24 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
                             deleteTransactions([transaction.transactionID], duplicateTransactions, duplicateTransactionViolations, currentSearchHash, true);
                             return;
                         }
+                        // Built before leaving, so a READ sent by the screen under this expense waits for the delete. The transition below releases it.
+                        const {promise: deleteReleased, resolve: releaseDelete} = Promise.withResolvers<void>();
+                        const deleteResult = deleteTransactions(
+                            [transaction.transactionID],
+                            duplicateTransactions,
+                            duplicateTransactionViolations,
+                            isReportInSearch ? currentSearchHash : undefined,
+                            true,
+                            undefined,
+                            () => deleteReleased,
+                        );
+
+                        if (deleteResult.action === 'redirected') {
+                            return;
+                        }
+
                         afterDelete = () => {
-                            const deleteResult = deleteTransactions(
-                                [transaction.transactionID],
-                                duplicateTransactions,
-                                duplicateTransactionViolations,
-                                isReportInSearch ? currentSearchHash : undefined,
-                                true,
-                            );
-
-                            if (deleteResult.action === 'redirected') {
-                                return;
-                            }
-
+                            releaseDelete();
                             removeTransaction(transaction.transactionID, {isDeleted: true});
                         };
                     }
