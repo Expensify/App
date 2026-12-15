@@ -1121,7 +1121,11 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             emailDeliveryFailure: {title: 'メール通知をお送りできません', subtitle: 'アカウント'},
             upgradeNetSuiteConnection: {title: 'NetSuite 接続をアップグレードする'},
-            verifyWiseBankAccount: {title: '銀行口座を確認', subtitle: ({bankAccountLastFour}: {bankAccountLastFour: string}) => `末尾が ${bankAccountLastFour} の銀行口座`},
+            verifyWiseBankAccount: {
+                title: '銀行口座を確認',
+                subtitle: ({bankAccountLastFour}: {bankAccountLastFour: string}) => `末尾が ${bankAccountLastFour} の銀行口座`,
+                directDebitTitle: '口座振替を承認する',
+            },
         },
         forYouSection: {
             submit: ({count}: {count: number}) => ({
@@ -3538,6 +3542,12 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'アカウントが承認されました', heading: '世界中で支払い承認済み', description: 'メンバーがどこにいても支払いましょう。'},
             rejected: {title: '銀行口座が拒否されました', heading: 'パートナーがあなたの銀行口座を拒否しました', description: '詳しくは Concierge にチャットでお問い合わせください。'},
+            directDebitRequired: {
+                headerTitle: '口座振替を承認する',
+                title: '口座振替を承認する',
+                subtitle: 'グローバル払い戻しのお支払い時にこの銀行口座から引き落としを行うため、決済パートナーがお客様の許可を必要としています。所要時間は1分ほどです。',
+                authorizationFailed: 'この銀行口座の認証を確認できませんでした。もう一度お試しください。',
+            },
         },
         wiseSetupRow: {
             inProgress: {message: 'グローバル払い戻しの設定が進行中です。'},
@@ -3558,6 +3568,7 @@ const translations: TranslationDeepObject<typeof en> = {
         wiseGlobalReimbursementsBanner: {title: '世界中の人に支払いましょう', subtitle: 'USD アカウントでグローバル払い戻しを有効にします。'},
         wiseMoreInfoNeeded: 'グローバル払い戻しを有効にするには、さらに情報が必要です',
         globalReimbursementsEnabled: 'グローバル精算が有効になりました',
+        wiseDirectDebitRequired: 'グローバル払い戻しを有効にするには、口座振替を承認してください',
     },
     addCardToDigitalWallet: {
         title: ({walletName}: {walletName: string}) => `${walletName} にカードを追加`,

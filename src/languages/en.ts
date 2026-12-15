@@ -1273,6 +1273,7 @@ const translations = {
             },
             verifyWiseBankAccount: {
                 title: 'Verify bank account',
+                directDebitTitle: 'Authorize direct debit',
                 subtitle: ({bankAccountLastFour}: {bankAccountLastFour: string}) => `Bank account ending ${bankAccountLastFour}`,
             },
             upgradeNetSuiteConnection: {
@@ -3353,6 +3354,7 @@ const translations = {
     walletPage: {
         balance: 'Balance',
         wiseMoreInfoNeeded: 'More information needed to enable global reimbursements',
+        wiseDirectDebitRequired: 'Authorize direct debit to enable global reimbursements',
         paymentMethodsTitle: 'Payment methods',
         setDefaultConfirmation: 'Make default payment method',
         setDefaultSuccess: 'Default payment method set!',
@@ -3640,6 +3642,12 @@ const translations = {
                 headerTitle: 'More info needed',
                 title: 'Verify additional info',
                 subtitle: 'Our payments partner needs more info directly. This should only take a couple of minutes.',
+            },
+            directDebitRequired: {
+                headerTitle: 'Authorize direct debit',
+                title: 'Authorize direct debit',
+                subtitle: 'Our payments partner needs your permission to debit this bank account when you pay global reimbursements. This should only take a minute.',
+                authorizationFailed: "We couldn't confirm that authorization for this bank account. Please try again.",
             },
             inReview: {
                 title: 'In review',
