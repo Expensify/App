@@ -1665,13 +1665,6 @@ const staticStyles = (theme: ThemeColors) =>
             justifyContent: 'center',
         },
 
-        permissionViewLandscape: {
-            paddingVertical: variables.permissionViewPaddingVerticalLandscape,
-            paddingHorizontal: variables.permissionViewPaddingHorizontal,
-            alignItems: 'center',
-            justifyContent: 'center',
-        },
-
         invisiblePDF: {
             position: 'absolute',
             opacity: 0,
@@ -6902,7 +6895,7 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: colors.pink700,
             overflow: 'hidden',
             paddingHorizontal: 0,
-            aspectRatio: 1.7,
+            aspectRatio: variables.multiScanIllustrationAspectRatio,
         },
 
         receiptPreview: toViewStyle({
@@ -6969,6 +6962,10 @@ const staticStyles = (theme: ThemeColors) =>
             zIndex: 10,
         },
         searchDisplayIndicator: {
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderWidth: 0,
+            backgroundColor: theme.sidebar,
             right: -5,
             top: -5,
         },
@@ -6977,6 +6974,18 @@ const staticStyles = (theme: ThemeColors) =>
             width: 10,
             right: -4,
             top: -4,
+        },
+        // Inset the green fill instead of covering it with a border to avoid an antialiased green fringe on iOS.
+        searchDisplayIndicatorDot: {
+            height: 8,
+            width: 8,
+            borderRadius: 4,
+            backgroundColor: theme.success,
+        },
+        searchDisplayIndicatorDotSmall: {
+            height: 6,
+            width: 6,
+            borderRadius: 3,
         },
         navigationTabBarStatusIndicator: {
             borderColor: theme.sidebar,
