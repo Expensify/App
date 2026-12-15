@@ -1,4 +1,6 @@
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
+import useNetwork from '@hooks/useNetwork';
+import useOnyx from '@hooks/useOnyx';
 import type useReportScrollManager from '@hooks/useReportScrollManager';
 
 import {clearLiveTailRequestResult, openReport, pruneExpiredLiveTailResults, pruneReportActionPagesToNewestWindow} from '@libs/actions/Report';
@@ -8,6 +10,7 @@ import isReportTopmostSplitNavigator from '@libs/Navigation/helpers/isReportTopm
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackNavigationProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
+import {getIsOffline} from '@libs/NetworkState';
 import {rand64} from '@libs/NumberUtils';
 
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
@@ -17,9 +20,12 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 import type * as OnyxTypes from '@src/types/onyx';
 
+import type {OnyxEntry} from 'react-native-onyx';
+
 import {useNavigation} from '@react-navigation/native';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
+import {getReportPolicyID} from '@selectors/Report';
 import {millisecondsInWeek} from 'date-fns/constants';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import Onyx from 'react-native-onyx';
@@ -32,53 +38,49 @@ const newActionUnsubscribeMap: Record<string, () => void> = {};
 
 type ReportScrollManager = ReturnType<typeof useReportScrollManager>;
 
+const liveTailRequestResultsSelector = (state: OnyxEntry<OnyxTypes.ReportPaginationState>) => state?.liveTailRequestResults;
+
 type UseReportActionsNewActionLiveTailParams = {
     reportID: string;
-    policyID: string | undefined;
-    isOffline: boolean;
     reportScrollManager: ReportScrollManager;
+    resetScrollOffset: () => void;
     setIsFloatingMessageCounterVisible: (visible: boolean) => void;
-    setActionIdToHighlight: (actionID: string) => void;
     unreadMarkerReportActionID: string | null;
     hasNewerActions: boolean;
     linkedReportActionID: string | undefined;
     hasNewestReportAction: boolean;
     sortedVisibleReportActions: OnyxTypes.ReportAction[];
     sortedAllReportActionsForPagination: OnyxTypes.ReportAction[];
-    reportActionPages: OnyxTypes.Pages | undefined;
     setTreatAsNoPaginationAnchor: (value: boolean) => void;
     treatAsNoPaginationAnchor: boolean;
-    liveTailRequestResults: OnyxTypes.ReportPaginationState['liveTailRequestResults'];
 };
 
 type LiveTailJump = {stage: 'idle' | 'await_prune'} | {stage: 'open_report'; requestID: string; expiresAt: number} | {stage: 'await_scroll'; newestActionID: string; expiresAt: number};
 
 /**
  * Owns subscribe-to-new-action scrolling, live-tail jump (openReport → scroll → prune), and the
- * deferred scroll + pagination prune after layout. Uses useEffectEvent for the Pusher subscription handler so it
- * always sees the latest props without mirror refs. The layout-time prune step uses useCallback so callers can invoke
- * it from list `onLayout` outside this hook.
+ * deferred scroll and pagination prune after layout. The list calls flushPendingScrollToBottom after layout or a content size change.
  */
 function useReportActionsNewActionLiveTail({
     reportID,
-    policyID,
-    isOffline,
     reportScrollManager,
+    resetScrollOffset,
     setIsFloatingMessageCounterVisible,
-    setActionIdToHighlight,
     unreadMarkerReportActionID,
     hasNewerActions,
     linkedReportActionID,
     hasNewestReportAction,
     sortedVisibleReportActions,
     sortedAllReportActionsForPagination,
-    reportActionPages,
     setTreatAsNoPaginationAnchor,
     treatAsNoPaginationAnchor,
-    liveTailRequestResults,
 }: UseReportActionsNewActionLiveTailParams) {
     const navigation = useNavigation<PlatformStackNavigationProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const isInSidePanel = useIsInSidePanel();
+    const [policyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: getReportPolicyID});
+    const [reportActionPages] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${getNonEmptyStringOnyxID(reportID)}`);
+    const [liveTailRequestResults] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${reportID}`, {selector: liveTailRequestResultsSelector});
+    const {isOffline: isNetworkOffline} = useNetwork();
     const liveTailJumpRef = useRef<LiveTailJump>({stage: 'idle'});
     // The retry reuses these instead of reading Onyx inside the effect that sees the skipped page.
     const liveTailParamsRef = useRef<Parameters<typeof openReport>[0] | undefined>(undefined);
@@ -118,6 +120,7 @@ function useReportActionsNewActionLiveTail({
                     return;
                 }
 
+                const isOffline = getIsOffline();
                 // An unread marker only needs openReport when the newest actions are not loaded yet. When they are, they are
                 // just off-screen, so scroll to them directly instead of waiting on a network round trip.
                 const shouldJumpToLiveTail =
@@ -161,9 +164,6 @@ function useReportActionsNewActionLiveTail({
                         reportScrollManager.scrollToBottom();
                         setIsScrollToBottomEnabled(true);
                     }
-                    if (action?.reportActionID) {
-                        setActionIdToHighlight(action.reportActionID);
-                    }
                 } else {
                     setIsFloatingMessageCounterVisible(false);
                     reportScrollManager.scrollToBottom();
@@ -173,7 +173,17 @@ function useReportActionsNewActionLiveTail({
         });
     });
 
-    const completeLiveTailPruneAfterScrollToBottom = () => {
+    const flushPendingScrollToBottom = () => {
+        if (!isScrollToBottomEnabled) {
+            return;
+        }
+        reportScrollManager.scrollToBottom();
+        // A list remounted at the live tail may not emit a scroll event, leaving the offset from the linked message.
+        // Reset it so the next content size change doesn't restore the Latest messages pill.
+        resetScrollOffset();
+        setIsFloatingMessageCounterVisible(false);
+        setIsScrollToBottomEnabled(false);
+
         if (liveTailJumpRef.current.stage !== 'await_prune') {
             return;
         }
@@ -246,14 +256,14 @@ function useReportActionsNewActionLiveTail({
             setTreatAsNoPaginationAnchor(true);
             return;
         }
-        if (!isOffline && !hasNewestReportAction) {
+        if (!isNetworkOffline && !hasNewestReportAction) {
             return;
         }
 
         leaveLinkForNewestActions();
     }, [
         hasNewestReportAction,
-        isOffline,
+        isNetworkOffline,
         liveTailRequestResults,
         reportActionPages,
         reportID,
@@ -291,9 +301,7 @@ function useReportActionsNewActionLiveTail({
     }, [reportID]);
 
     return {
-        isScrollToBottomEnabled,
-        setIsScrollToBottomEnabled,
-        completeLiveTailPruneAfterScrollToBottom,
+        flushPendingScrollToBottom,
         openReportAtLiveTail,
     };
 }
