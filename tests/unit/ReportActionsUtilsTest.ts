@@ -8599,6 +8599,35 @@ describe('ReportActionsUtils', () => {
     });
 
     describe('getCategoryTaxRateMessage', () => {
+        it.each<[unknown, string]>([
+            [0, 'changed the "0" category default tax rate to "Tax Rate 1 (5%)" (previously "Tax Exempt (0%)")'],
+            [6000, 'changed the "6000" category default tax rate to "Tax Rate 1 (5%)" (previously "Tax Exempt (0%)")'],
+            ['Food &amp; Drink', 'changed the "Food & Drink" category default tax rate to "Tax Rate 1 (5%)" (previously "Tax Exempt (0%)")'],
+            [{}, 'Existing category tax message'],
+            [null, 'Existing category tax message'],
+            [Infinity, 'Existing category tax message'],
+        ])('handles category audit name %p', (categoryName, expected) => {
+            // Given a historical tax update with a numeric, encoded, or unsupported category name
+            const action = createMock<ReportAction>({
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY_TAX_RATE,
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: 'Existing category tax message'}],
+                originalMessage: {
+                    // @ts-expect-error - Historical category names can violate the declared string type.
+                    categoryName,
+                    oldTaxName: 'Tax Exempt',
+                    oldTaxPercentage: '0%',
+                    newTaxName: 'Tax Rate 1',
+                    newTaxPercentage: '5%',
+                },
+            });
+
+            // When formatting the tax update
+            const actual = getCategoryTaxRateMessage(translateLocal, action);
+
+            // Then valid names are readable and unsupported names preserve the stored message
+            expect(actual).toBe(expected);
+        });
+
         it('should render the changed-tax-rate message with both name and percentage on each side', () => {
             const action = {
                 actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY_TAX_RATE,
@@ -10111,8 +10140,7 @@ describe('ReportActionsUtils', () => {
     describe('getWorkspaceCategoryUpdateMessage', () => {
         describe.each(['originalMessage', 'message'] as const)('category renames using %s', (messageField) => {
             function buildRenameAction(oldName: unknown, newName: unknown, categoryName?: unknown): ReportAction {
-                // Cast deliberately malformed historical payloads to exercise runtime validation.
-                const originalMessage = {oldName: oldName as string, newName: newName as string, categoryName: categoryName as string};
+                const originalMessage = {oldName, newName, categoryName};
                 return createMock<ReportAction>({
                     actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME,
                     message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: 'Existing category rename message'}],
@@ -10173,7 +10201,8 @@ describe('ReportActionsUtils', () => {
             const action = createMock<ReportAction>({
                 actionName,
                 message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: 'Existing category message'}],
-                originalMessage: {categoryName: categoryName as string, updatedField: 'enabled', oldValue: false},
+                // @ts-expect-error - Historical category names can violate the declared string type.
+                originalMessage: {categoryName, updatedField: 'enabled', oldValue: false},
             });
 
             // When formatting the audit message
@@ -10263,6 +10292,51 @@ describe('ReportActionsUtils', () => {
                 }
                 await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
                 await waitForBatchedUpdates();
+            });
+
+            it.each<[unknown[], string]>([
+                [[0], 'set everyone to only see the "0" category'],
+                [[6000, 'Food &amp; Drink'], 'set everyone to only see the "6000" and "Food & Drink" categories'],
+                [[{}], 'Existing category visibility message'],
+                [['Meals', null], 'Existing category visibility message'],
+                [[Infinity], 'Existing category visibility message'],
+            ])('handles category audit names %p', (categoryNames, expected) => {
+                // Given a restriction whose historical category names may not be strings
+                const action = buildSetCategoryVisibilityAction({
+                    // @ts-expect-error - Historical category names can violate the declared string array type.
+                    categoryNames,
+                    accountIDs: [],
+                    hadRestriction: false,
+                });
+                action.message = [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: 'Existing category visibility message'}];
+
+                // When formatting the restriction in the chat and at the top of its thread
+                const chatMessage = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+                const threadMessage = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, true);
+
+                // Then malformed entries preserve the stored message rather than claiming the restriction was cleared
+                expect(chatMessage).toBe(expected);
+                expect(threadMessage).toBe(expected);
+            });
+
+            it('normalizes numeric names in the full category list shown in a thread', () => {
+                // Given a long restriction containing zero alongside ordinary category names
+                const action = buildSetCategoryVisibilityAction({
+                    // @ts-expect-error - Historical category names can violate the declared string array type.
+                    categoryNames: [0, ...MANY_CATEGORY_NAMES],
+                    accountIDs: [],
+                    hadRestriction: false,
+                });
+
+                // When formatting the restriction at the top of its thread
+                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, true);
+
+                // Then the count and full list retain the numeric category instead of crashing or dropping it
+                expect(actual).toBe(
+                    `set everyone to only see 15 categories\nCategories: "0", ${MANY_CATEGORY_NAMES.slice(0, -1)
+                        .map((name) => `"${name}"`)
+                        .join(', ')}, and "Category 14"`,
+                );
             });
 
             it('says the admin set a member to see only the listed categories when they had no restriction', () => {

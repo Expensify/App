@@ -49,7 +49,7 @@ import type {OptimisticIOUReportAction, PartialReportAction} from './ReportUtils
 
 import {isBillPayHistoryAction} from './BillPayReportActionUtils';
 import {getBankName, getCustomOrFormattedFeedName, getEffectiveFeedReimbursable, isCardPendingActivate} from './CardUtils';
-import {getDecodedCategoryName} from './CategoryUtils';
+import {getDecodedCategoryName, normalizeCategoryAuditName} from './CategoryUtils';
 import {convertAmountToDisplayString, convertToBackendAmount, convertToShortDisplayString} from './CurrencyUtils';
 import DateUtils from './DateUtils';
 import {getFormattedDistanceInUnits} from './DistanceDisplayUtils';
@@ -4189,8 +4189,13 @@ function getCategoryVisibilityUpdateMessage(
         return undefined;
     }
 
+    const normalizedCategoryNames = categoryNames.map(normalizeCategoryAuditName);
+    if (!normalizedCategoryNames.every((name) => name !== undefined)) {
+        return undefined;
+    }
+
     const maxListedItems = CONST.POLICY.CATEGORY_VISIBILITY.MAX_LISTED_ITEMS;
-    const getQuotedCategoryNames = () => categoryNames.map((name) => translate('workspaceActions.quotedCategoryName', getDecodedCategoryName(name)));
+    const getQuotedCategoryNames = () => normalizedCategoryNames.map((name) => translate('workspaceActions.quotedCategoryName', getDecodedCategoryName(name)));
     const getMemberNames = () => {
         const hiddenTranslation = translate('common.hidden');
         return accountIDs.map((accountID) => getDisplayNameForParticipant({accountID, personalDetailsData: personalDetails, formatPhoneNumber, hiddenTranslation}));
@@ -4239,19 +4244,6 @@ function getCategoryVisibilityUpdateMessage(
         lines.push(translate('workspaceActions.categoryVisibilityMembersList', formatList(getMemberNames())));
     }
     return lines.join('\n');
-}
-
-function normalizeCategoryAuditName(value: unknown): string | undefined {
-    if (typeof value === 'string') {
-        return value || undefined;
-    }
-
-    // Historical category names can be numeric, but other malformed values should use the existing message text.
-    if (typeof value === 'number' && Number.isFinite(value)) {
-        return String(value);
-    }
-
-    return undefined;
 }
 
 function getWorkspaceCategoryUpdateMessage(
@@ -4963,7 +4955,8 @@ function getCategoryTaxRateMessage(translate: LocalizedTranslate, action: Report
     const {categoryName, oldTaxName, oldTaxPercentage, newTaxName, newTaxPercentage} =
         (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY_TAX_RATE) ? getOriginalMessage(action) : undefined) ?? {};
 
-    if (!categoryName || !newTaxName || !oldTaxName) {
+    const normalizedCategoryName = normalizeCategoryAuditName(categoryName);
+    if (!normalizedCategoryName || !newTaxName || !oldTaxName) {
         return getReportActionText(action);
     }
 
@@ -4971,7 +4964,7 @@ function getCategoryTaxRateMessage(translate: LocalizedTranslate, action: Report
     const newTax = formatTax(newTaxName, newTaxPercentage);
 
     return translate('workspaceActions.updatedCategoryTaxRate', {
-        categoryName: getDecodedCategoryName(categoryName),
+        categoryName: getDecodedCategoryName(normalizedCategoryName),
         oldTax,
         newTax,
     });
