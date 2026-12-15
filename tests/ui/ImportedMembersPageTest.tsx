@@ -21,6 +21,7 @@ import {PortalProvider} from '@gorhom/portal';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import createMock from '../utils/createMock';
 import {buildPersonalDetails} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -107,6 +108,18 @@ function buildControlPolicyForPeopleAdmin(): Policy {
 
 function buildControlPolicy(): Policy {
     return {...buildSubmitPolicy(), name: 'Test Control Workspace', type: CONST.POLICY.TYPE.CORPORATE};
+}
+
+// NetSuite imports the employees and sets their approvers, which locks the workspace's approval workflows
+function buildControlPolicyWithNetSuiteApprovers(): Policy {
+    return {
+        ...buildControlPolicy(),
+        connections: createMock<Policy>({
+            connections: {
+                [CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: {options: {config: {syncOptions: {syncPeople: true, syncApprovalWorkflow: true, setFinalApprover: false}}}},
+            },
+        }).connections,
+    };
 }
 
 function buildSpreadsheet(mappedColumns: string[], data: string[][]): ImportedSpreadsheet {
@@ -579,5 +592,83 @@ describe('ImportedMembersPage', () => {
         // Then the approver header isn't mapped, because the workflow it would set up couldn't route anything yet, so the
         // member is imported right away without approvers
         expect(importPolicyMembersSpy).toHaveBeenCalledWith(expect.objectContaining({id: POLICY_ID}), [{email: 'member@example.com', role: ''}], false, {}, expect.any(String));
+    });
+
+    it('leaves the approver columns unmapped while NetSuite sets the approvers', async () => {
+        // Given multiple approvers on a workspace whose approvers NetSuite sets, and a spreadsheet whose approver column isn't mapped yet
+        await seedOnyx(
+            buildSpreadsheet(
+                [CONST.CSV_IMPORT_COLUMNS.EMAIL],
+                [
+                    ['Email', 'member@example.com'],
+                    ['Custom field 1', 'EMP-1'],
+                    ['Approver 1', 'cfo@example.com'],
+                ],
+            ),
+            buildControlPolicyWithNetSuiteApprovers(),
+        );
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MULTIPLE_APPROVERS]);
+            await waitForBatchedUpdatesWithAct();
+        });
+        const importPolicyMembersSpy = jest.spyOn(Member, 'importPolicyMembers').mockResolvedValue({
+            titleKey: 'spreadsheet.importSuccessfulTitle',
+            promptKey: 'spreadsheet.importMembersAdded',
+            promptKeyParams: {count: 1},
+        });
+
+        renderImportedMembersPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the spreadsheet is imported
+        fireEvent.press(screen.getByText(IMPORT_BUTTON_TEXT));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the approver header isn't mapped, because NetSuite's next sync would overwrite the approvers, while the
+        // custom field is still imported with the member
+        expect(importPolicyMembersSpy).toHaveBeenCalledWith(
+            expect.objectContaining({id: POLICY_ID}),
+            [{email: 'member@example.com', role: '', customField1: 'EMP-1', customField2: undefined, approvers: undefined}],
+            false,
+            {},
+            expect.any(String),
+        );
+    });
+
+    it('leaves the submit to column unmapped while NetSuite sets the approvers, without the multiple approvers beta', async () => {
+        // Given a workspace whose approvers NetSuite sets, and a spreadsheet whose submit to column isn't mapped yet
+        await seedOnyx(
+            buildSpreadsheet(
+                [CONST.CSV_IMPORT_COLUMNS.EMAIL],
+                [
+                    ['Email', 'member@example.com'],
+                    ['Custom field 1', 'EMP-1'],
+                    ['Submit to', ADMIN_EMAIL],
+                ],
+            ),
+            buildControlPolicyWithNetSuiteApprovers(),
+        );
+        const importPolicyMembersSpy = jest.spyOn(Member, 'importPolicyMembers').mockResolvedValue({
+            titleKey: 'spreadsheet.importSuccessfulTitle',
+            promptKey: 'spreadsheet.importMembersAdded',
+            promptKeyParams: {count: 1},
+        });
+
+        renderImportedMembersPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the spreadsheet is imported
+        fireEvent.press(screen.getByText(IMPORT_BUTTON_TEXT));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the member is imported with the custom field but without an approver, because NetSuite's next sync would
+        // overwrite it
+        expect(importPolicyMembersSpy).toHaveBeenCalledWith(
+            expect.objectContaining({id: POLICY_ID}),
+            [expect.objectContaining({email: 'member@example.com', customField1: 'EMP-1', submitsTo: ''})],
+            false,
+            {},
+            expect.any(String),
+        );
     });
 });
