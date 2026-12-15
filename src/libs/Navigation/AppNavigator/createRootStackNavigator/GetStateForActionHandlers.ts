@@ -700,7 +700,7 @@ function handleReplaceFullscreenUnderRHP(
         }
 
         // Drop consumed deep-link hints before remounting, or React Navigation can replay the old target over the new state.
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- React Navigation has no type for a tab state that mixes the kept mounted tab routes with the keyless rebuilt one; getRehydratedState below accepts it.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Permanent React Navigation type gap: its partial state allows keyless routes only with partial child states, and its full state needs every key, but this tab state keeps the mounted child states of the kept tabs next to the keyless rebuilt route. A key or stale child states would change the remount, so no app type fits; getRehydratedState below accepts it.
         const updatedTabRoute = {...withSanitizedDeepLinkParams(existingTabRoute, undefined), state: tabStateForReplace} as StackNavigationState<ParamListBase>['routes'][number];
         // Save original route so handleRemoveFullscreenUnderRHP can fully restore it on cancel.
         // In the cold-start fallback the tab navigator has no nested state yet, so saving the raw
