@@ -182,6 +182,7 @@ function ApproverSelectionList({
                     initiallyFocusedItemKey={initiallyFocusedApproverKey}
                     shouldShowTextInput={shouldShowTextInput}
                     shouldShowLoadingPlaceholder={shouldShowLoadingPlaceholder}
+                    // Conditional JSX children can be false; treat that as absent so footerContent still renders.
                     footerContent={(children === false ? undefined : children) ?? footerContent}
                     shouldFooterBeInsideList={shouldFooterBeInsideList}
                     addBottomSafeAreaPadding
