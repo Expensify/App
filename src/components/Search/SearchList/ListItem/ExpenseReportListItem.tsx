@@ -295,6 +295,7 @@ function ExpenseReportListItemInner<TItem extends ListItem>({
             ownerBillingGracePeriodEnd,
             openReportSubmitToPopover,
             onSubmitBlock: (submitBlockReason) => showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy),
+            submitBlockTransactions: approvalTransactions,
             currentUserAccountID,
             currentUserLogin,
             activePolicy,

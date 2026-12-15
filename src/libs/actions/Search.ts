@@ -308,6 +308,8 @@ type HandleActionButtonPressParams = {
     amountOwed: OnyxEntry<number>;
     onUndelete?: () => void | Promise<void>;
     onSubmitBlock?: (submitBlockReason: SubmitBlockReason) => void;
+    /** The report's transactions with live Onyx entries over the Search snapshot ones, so the SUBMIT block check sees current holds. Defaults to the item's transactions. */
+    submitBlockTransactions?: Transaction[];
     /** Confirms any unacknowledged report violations before proceeding with the SUBMIT action. */
     confirmSubmitReportViolations: (onProceed: ConfirmSubmitReportViolationsOnProceed) => void | Promise<void>;
     /** Requires approval callers to confirm report violations before proceeding. */
@@ -360,6 +362,7 @@ function handleActionButtonPress({
     amountOwed,
     onUndelete,
     onSubmitBlock,
+    submitBlockTransactions,
     confirmSubmitReportViolations,
     confirmApproveReportViolations,
     currentUserAccountID,
@@ -484,7 +487,7 @@ function handleActionButtonPress({
                 return;
             }
             const submitBlockReason = getSubmitBlockReason(
-                allReportTransactions,
+                submitBlockTransactions ?? allReportTransactions,
                 isCardStatementReportSelector(searchData?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${snapshotReport.reportID}`]),
             );
             if (submitBlockReason) {

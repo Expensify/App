@@ -367,6 +367,7 @@ function ReportListItemHeaderInner<TItem extends ListItem>({
             confirmApproveReportViolations,
             openReportSubmitToPopover,
             onSubmitBlock: (submitBlockReason) => showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy),
+            submitBlockTransactions: approvalTransactions,
             currentUserAccountID,
             currentUserLogin,
             activePolicy,
