@@ -126,7 +126,12 @@ type SubmitReportFunctionParams = {
 };
 
 /** Persist request completion separately from pendingExpenseAction, which also clears on failure. */
-function getActionFeedbackOnyxData(reportID: string, reportActionID: string) {
+function buildActionFeedback(
+    reportID: string,
+    reportActionID: string,
+    requiresServerValidation: boolean,
+    failureActionName: typeof CONST.REPORT.ACTIONS.TYPE.DEW_APPROVE_FAILED | typeof CONST.REPORT.ACTIONS.TYPE.DEW_SUBMIT_FAILED,
+) {
     const key = `${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportID}` as const;
     const previousOutcomes = getReportMetadata(reportID)?.actionFeedback ?? {};
     const settledOutcomes = Object.fromEntries(
@@ -142,7 +147,16 @@ function getActionFeedbackOnyxData(reportID: string, reportActionID: string) {
     ];
     // Some failures (e.g. ADMIN_REQUIRED) skip failureData. Only successData can authorize success.
     const finallyData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_METADATA>> = [{onyxMethod: Onyx.METHOD.MERGE, key, value: {actionFeedback: {[reportActionID]: {isSettled: true}}}}];
-    return {optimisticData, successData, finallyData};
+    const buildAttempt = (): ReportActionAttempt => ({
+        reportID,
+        reportActionID,
+        startedAt: getServerAnchoredDBTime(),
+        requiresServerValidation,
+        previousFailureActionIDs: Object.values(getAllReportActions(reportID))
+            .filter((action) => action.actionName === failureActionName)
+            .map((action) => action.reportActionID),
+    });
+    return {optimisticData, successData, finallyData, buildAttempt};
 }
 
 /**
@@ -540,18 +554,10 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
         optimisticCreatedReportForUnapprovedTransactionsActionID,
     };
 
-    const feedbackData = getActionFeedbackOnyxData(expenseReport.reportID, optimisticApprovedReportAction.reportActionID);
+    const feedbackData = buildActionFeedback(expenseReport.reportID, optimisticApprovedReportAction.reportActionID, isDEWPolicy, CONST.REPORT.ACTIONS.TYPE.DEW_APPROVE_FAILED);
     optimisticData.push(...feedbackData.optimisticData);
     successData.push(...feedbackData.successData);
-    onApproved?.({
-        reportID: expenseReport.reportID,
-        reportActionID: optimisticApprovedReportAction.reportActionID,
-        startedAt: getServerAnchoredDBTime(),
-        requiresServerValidation: isDEWPolicy,
-        previousFailureActionIDs: Object.values(getAllReportActions(expenseReport.reportID))
-            .filter((action) => action.actionName === CONST.REPORT.ACTIONS.TYPE.DEW_APPROVE_FAILED)
-            .map((action) => action.reportActionID),
-    });
+    onApproved?.(feedbackData.buildAttempt());
     if (shouldPlaySuccessSound) {
         playSound(SOUNDS.SUCCESS);
     }
@@ -1426,18 +1432,12 @@ function submitReport({
         ...(shouldResolveAcknowledgedViolations ? {shouldResolveAcknowledgedViolations} : {}),
     };
 
-    const feedbackData = getActionFeedbackOnyxData(expenseReport.reportID, optimisticSubmittedReportAction.reportActionID);
+    const feedbackData = buildActionFeedback(expenseReport.reportID, optimisticSubmittedReportAction.reportActionID, isDEWPolicy, CONST.REPORT.ACTIONS.TYPE.DEW_SUBMIT_FAILED);
     optimisticData.push(...feedbackData.optimisticData);
     successData.push(...feedbackData.successData);
     onSubmitted?.({
-        reportID: expenseReport.reportID,
-        reportActionID: optimisticSubmittedReportAction.reportActionID,
-        startedAt: getServerAnchoredDBTime(),
-        requiresServerValidation: isDEWPolicy,
+        ...feedbackData.buildAttempt(),
         shouldShowMarkAsDoneCopy: shouldShowMarkAsDone({policy, report: expenseReport, isTrackIntentUser, rules}),
-        previousFailureActionIDs: Object.values(getAllReportActions(expenseReport.reportID))
-            .filter((action) => action.actionName === CONST.REPORT.ACTIONS.TYPE.DEW_SUBMIT_FAILED)
-            .map((action) => action.reportActionID),
     });
     API.write(WRITE_COMMANDS.SUBMIT_REPORT, parameters, {
         optimisticData,
