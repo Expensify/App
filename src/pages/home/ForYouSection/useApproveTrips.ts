@@ -29,7 +29,7 @@ type ApproveTrips = {
     approveTrips: () => void;
 };
 
-const noTripsWaiting: TripsWaitingOnApprover = {count: 0, tripRoomID: undefined};
+const emptyTripsWaiting: TripsWaitingOnApprover = {count: 0, tripRoomID: undefined};
 
 /** Counts trips, not bookings, since the user approves a trip's bookings together in its trip room */
 function tripsWaitingOnApproverSelector(allReportNameValuePairs: OnyxCollection<ReportNameValuePairs>, accountID: number | undefined): TripsWaitingOnApprover {
@@ -38,14 +38,14 @@ function tripsWaitingOnApproverSelector(allReportNameValuePairs: OnyxCollection<
 }
 
 // Users without trip approvals select the same value on every write, so Onyx skips the re-render
-const idleSelector = (): TripsWaitingOnApprover => noTripsWaiting;
+const idleSelector = (): TripsWaitingOnApprover => emptyTripsWaiting;
 
 /** Handles the "Approve X trip(s)" row on the "For you" section of the home page. */
 function useApproveTrips(): ApproveTrips {
     const {isBetaEnabled} = usePermissions();
     const isTravelApprovalEnabled = isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL);
     const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
-    const [{count, tripRoomID} = noTripsWaiting] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {
+    const [{count, tripRoomID} = emptyTripsWaiting] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {
         selector: isTravelApprovalEnabled ? (allReportNameValuePairs) => tripsWaitingOnApproverSelector(allReportNameValuePairs, accountID) : idleSelector,
     });
 
