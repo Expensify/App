@@ -287,6 +287,18 @@ type ReportAction<T extends ReportActionName = ReportActionName> = ReportActionB
 /** Record of report actions, indexed by report action ID */
 type ReportActions = Record<string, ReportAction>;
 
+/** The sorted actions, last action and one-transaction thread ID of every report that has actions */
+type SortedReportActionsData = {
+    /** Sorted report actions keyed by report ID */
+    sortedActions: Record<string, ReportAction[]>;
+
+    /** Last report action for each report, keyed by report ID */
+    lastActions: Record<string, ReportAction>;
+
+    /** One-transaction thread report IDs keyed by report ID */
+    transactionThreadIDs: Record<string, string | undefined>;
+};
+
 /** Collection of mock report actions, indexed by reportActions_${reportID} */
 type ReportActionsCollectionDataSet = CollectionDataSet<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>;
 
@@ -312,4 +324,4 @@ type PolicyChangeLogCopyReportActionNames =
     | typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.COPY_TRAVEL;
 
 export default ReportAction;
-export type {ReportActions, Message, OriginalMessage, ReportActionsCollectionDataSet, OldDotReportAction, PolicyChangeLogCopyReportActionNames};
+export type {ReportActions, SortedReportActionsData, Message, OriginalMessage, ReportActionsCollectionDataSet, OldDotReportAction, PolicyChangeLogCopyReportActionNames};
