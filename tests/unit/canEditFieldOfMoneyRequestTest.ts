@@ -1,3 +1,5 @@
+import {outstandingReportsByPolicyIDSelector} from '@hooks/useOutstandingReportsByPolicyID';
+
 import {navigationRef} from '@libs/Navigation/Navigation';
 import {canEditFieldOfMoneyRequest} from '@libs/ReportUtils';
 import type {EditRequestField} from '@libs/ReportUtils';
@@ -11,7 +13,6 @@ import {toCollectionDataSet} from '@src/types/utils/CollectionDataSet';
 
 import type {ValueOf} from 'type-fest';
 
-import {outstandingReportsByPolicyIDSelector} from '@selectors/Report';
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';

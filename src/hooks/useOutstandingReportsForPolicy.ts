@@ -8,9 +8,8 @@ import type {Report} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
-import {outstandingReportsByPolicyIDSelector} from '@selectors/Report';
-
 import useOnyxState from './useOnyxState';
+import {outstandingReportsByPolicyIDSelector} from './useOutstandingReportsByPolicyID';
 
 function useOutstandingReportsForPolicy(policyID: string | undefined): OnyxCollection<Report> {
     return useOnyxState((state) => outstandingReportsByPolicyIDSelector(state[ONYXKEYS.COLLECTION.REPORT])[policyID ?? CONST.DEFAULT_NUMBER_ID], {
