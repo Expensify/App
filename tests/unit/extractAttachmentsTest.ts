@@ -103,7 +103,7 @@ describe('extractAttachments', () => {
     it('lists the images of a whisper only for the account it is whispered to', () => {
         const WHISPER_TARGET_ACCOUNT_ID = 959;
         const report: Report = {reportID: REPORT_ID};
-        const whisper = {
+        const whisper: ReportAction = {
             reportActionID: REPORT_ACTION_ID,
             actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
             created: '2026-11-25 20:25:00.000',
@@ -115,7 +115,7 @@ describe('extractAttachments', () => {
                     whisperedTo: [WHISPER_TARGET_ACCOUNT_ID],
                 },
             ],
-        } as ReportAction;
+        };
 
         // Given a chat whose only message is an image whispered to one account
         // When the attachments are extracted for a given account
