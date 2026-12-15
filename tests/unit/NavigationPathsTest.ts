@@ -12,8 +12,6 @@ import CONST from '@src/CONST';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
-import {deepEqual} from 'fast-equals';
-
 import navigationPathsFixture from './navigationPaths.fixture.json';
 
 type PathClass = 'appOnly' | 'shared' | 'none';
@@ -151,17 +149,13 @@ const routePatterns = Object.keys(config?.screens ?? {})
     .filter((pattern) => pattern !== '*' && !UNCLASSIFIED_ROUTES.has(pattern) && !isNestedDynamicSuffix(pattern) && !rootDynamicSuffixes.includes(pattern));
 
 describe('NavigationPaths', () => {
-    it('keeps the manifest of app-only patterns up to date', () => {
+    it('has an up-to-date manifest, which `npm run generate-navigation-paths-manifest` writes', () => {
         // Given the source and flags of every app-only pattern, which is all the experience router reads
         const appOnly = APP_ONLY_NAVIGATION_PATHS.map(({source, flags}) => ({source, flags}));
 
         // When they are compared with the manifest in the repository
-        const problems = deepEqual(navigationPathsManifest, {appOnly})
-            ? []
-            : ['src/libs/navigationPaths.manifest.json is out of date. Run `npm run generate-navigation-paths-manifest` and commit the file.'];
-
         // Then they match, because the router would otherwise route by an older list than the service worker
-        expect(problems).toEqual([]);
+        expect(navigationPathsManifest).toEqual({appOnly});
     });
 
     it.each([
