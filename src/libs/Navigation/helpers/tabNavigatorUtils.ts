@@ -5,8 +5,9 @@ import NAVIGATORS from '@src/NAVIGATORS';
 import type {NavigationState, PartialState, TabNavigationState} from '@react-navigation/native';
 
 // Partial because a linking-derived root state can still hold a tab route without a key, index or preload list.
-type RootTabState = Partial<Pick<TabNavigationState<TabNavigatorParamList>, 'key' | 'index' | 'preloadedRouteKeys' | 'history'>> & {
-    routes: Array<{name: string; key?: string; state?: NavigationState}>;
+type RootTabState = Partial<Pick<TabNavigationState<TabNavigatorParamList>, 'key' | 'index' | 'preloadedRouteKeys'>> & {
+    history?: NavigationState['history'];
+    routes: Array<{name: string; key?: string; state?: NavigationState | PartialState<NavigationState>}>;
 };
 
 type RootNavigationState = NavigationState | PartialState<NavigationState> | undefined;
@@ -17,7 +18,7 @@ type RootNavigationState = NavigationState | PartialState<NavigationState> | und
  */
 function getTabState(route: {name: string; state?: NavigationState | {routes: Array<{name: string; key?: string}>; index?: number}} | undefined): RootTabState | undefined {
     if (route?.name === NAVIGATORS.TAB_NAVIGATOR && route.state) {
-        return route.state as RootTabState;
+        return route.state;
     }
     return undefined;
 }
@@ -76,9 +77,9 @@ function getReportsTabPreloadTarget(rootState: RootNavigationState): string | un
  * Extracts the inner screen name from a TAB_NAVIGATOR route's params.
  * Returns undefined if the route is not TAB_NAVIGATOR or has no screen param.
  */
-function getTabScreenParam(route: NavigationPartialRoute | {name: string; params?: Record<string, unknown>} | undefined): keyof TabNavigatorParamList | undefined {
-    if (route?.name === NAVIGATORS.TAB_NAVIGATOR && route.params && 'screen' in route.params) {
-        return route.params.screen as keyof TabNavigatorParamList;
+function getTabScreenParam(route: NavigationPartialRoute | {name: string; params?: Record<string, unknown>} | undefined): string | undefined {
+    if (route?.name === NAVIGATORS.TAB_NAVIGATOR && route.params && 'screen' in route.params && typeof route.params.screen === 'string') {
+        return route.params.screen;
     }
     return undefined;
 }

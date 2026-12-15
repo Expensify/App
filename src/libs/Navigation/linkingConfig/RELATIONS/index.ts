@@ -1,3 +1,5 @@
+import ObjectUtils from '@src/types/utils/ObjectUtils';
+
 import DOMAIN_TO_RHP from './DOMAIN_TO_RHP';
 import HOME_TO_RHP from './HOME_TO_RHP';
 import INSIGHTS_TO_RHP from './INSIGHTS_TO_RHP';
@@ -18,15 +20,15 @@ import WORKSPACES_LIST_TO_RHP from './WORKSPACES_LIST_TO_RHP';
  * see the NAVIGATION.md documentation.
  */
 function createInverseRelation<T extends string, K extends string>(relations: Partial<Record<T, K | K[]>>): Record<K, T> {
-    const reversedRelations = {} as Record<K, T>;
+    const reversedEntries: Array<[K, T]> = [];
 
-    for (const [key, values] of Object.entries(relations)) {
-        const valuesWithType = (Array.isArray(values) ? values : [values]) as K[];
-        for (const value of valuesWithType) {
-            reversedRelations[value] = key as T;
+    for (const key of ObjectUtils.typedKeys(relations)) {
+        const values: K | K[] = relations[key] ?? [];
+        for (const value of Array.isArray(values) ? values : [values]) {
+            reversedEntries.push([value, key]);
         }
     }
-    return reversedRelations;
+    return ObjectUtils.typedFromEntries(reversedEntries);
 }
 
 const RHP_TO_SETTINGS = createInverseRelation(SETTINGS_TO_RHP);

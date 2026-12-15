@@ -1,6 +1,7 @@
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import type {RootNavigationState} from '@libs/Navigation/helpers/tabNavigatorUtils';
 import {getFocusedTabRouteName, getTabNavigatorState} from '@libs/Navigation/helpers/tabNavigatorUtils';
+import {isRecord} from '@libs/ObjectUtils';
 import {getPendingSubmitFollowUpAction} from '@libs/telemetry/submitFollowUpAction';
 
 import CONST from '@src/CONST';
@@ -19,7 +20,7 @@ function getSearchTabPreloadTarget(rootState: RootNavigationState): string | und
 
     const tabState = getTabNavigatorState(rootState);
     const spendRoute = tabState?.routes.findLast((route) => route.name === NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
-    const wasSpendShown = !!tabState?.history?.some((record) => record.type === 'route' && record.key === spendRoute?.key);
+    const wasSpendShown = !!tabState?.history?.some((record) => isRecord(record) && record.type === 'route' && record.key === spendRoute?.key);
     if (!tabState?.key || !spendRoute?.key || wasSpendShown || getFocusedTabRouteName(rootState) === NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR) {
         return undefined;
     }

@@ -1,6 +1,6 @@
 import Log from '@libs/Log';
 import navigationRef from '@libs/Navigation/navigationRef';
-import type {NavigationPartialRoute, StackNavigationAction} from '@libs/Navigation/types';
+import type {StackNavigationAction} from '@libs/Navigation/types';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -13,10 +13,11 @@ import {findFocusedRoute} from '@react-navigation/native';
 import getMatchingFullScreenRoute from './getMatchingFullScreenRoute';
 import getStateFromPath from './getStateFromPath';
 import {getMatchingFullScreenRouteParams, shouldChangeToMatchingFullScreen} from './linkTo';
+import type {FullScreenRoute} from './linkTo';
 import {getTabState} from './tabNavigatorUtils';
 
 type CrossTabContext = {
-    matchingFullScreenRoute: NavigationPartialRoute;
+    matchingFullScreenRoute: FullScreenRoute;
     tabState: ReturnType<typeof getTabState>;
     tabNavigatorStateKey: string | undefined;
 };
@@ -39,12 +40,12 @@ function getCrossTabContext(currentState: NavigationState | undefined, route: Ro
 
         const matchingTabNavigatorRoute = getMatchingFullScreenRoute(targetFocusedRoute);
         const matchingTabState = matchingTabNavigatorRoute ? getTabState(matchingTabNavigatorRoute) : undefined;
-        const matchingFullScreenRoute = matchingTabState?.routes?.at(matchingTabState.index ?? 0) as NavigationPartialRoute | undefined;
+        const matchingFullScreenRoute: FullScreenRoute | undefined = matchingTabState?.routes?.at(matchingTabState.index ?? 0);
 
         const tabRoute = currentState.routes.findLast((r) => r.name === NAVIGATORS.TAB_NAVIGATOR);
-        const tabState = tabRoute ? getTabState(tabRoute as NavigationPartialRoute) : undefined;
+        const tabState = tabRoute ? getTabState(tabRoute) : undefined;
         const tabNavigatorStateKey = tabRoute?.state?.key;
-        const currentFullScreenRoute = tabState?.routes?.at(tabState.index ?? 0) as NavigationPartialRoute | undefined;
+        const currentFullScreenRoute: FullScreenRoute | undefined = tabState?.routes?.at(tabState.index ?? 0);
 
         if (!matchingFullScreenRoute || !currentFullScreenRoute) {
             return undefined;
@@ -56,7 +57,7 @@ function getCrossTabContext(currentState: NavigationState | undefined, route: Ro
 
         return {matchingFullScreenRoute, tabState, tabNavigatorStateKey};
     } catch (error) {
-        Log.warn('swapBackgroundTabForRHPTarget: failed to compute cross-tab context', {message: (error as Error)?.message});
+        Log.warn('swapBackgroundTabForRHPTarget: failed to compute cross-tab context', {message: error instanceof Error ? error.message : undefined});
         return undefined;
     }
 }

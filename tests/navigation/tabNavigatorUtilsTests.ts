@@ -53,6 +53,17 @@ describe('getTabScreenParam', () => {
         expect(getTabScreenParam(route)).toBeUndefined();
     });
 
+    it('returns undefined when the screen param is not a string', () => {
+        // Given a TAB_NAVIGATOR route whose screen param holds a value that cannot be a tab name
+        const route = {name: NAVIGATORS.TAB_NAVIGATOR, params: {screen: 1}};
+
+        // When the screen param is read
+        const screen = getTabScreenParam(route);
+
+        // Then no screen name is returned, so callers never compare a non-string to a tab name
+        expect(screen).toBeUndefined();
+    });
+
     it('returns undefined when route is not TAB_NAVIGATOR', () => {
         const route = {name: NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR, params: {screen: 'foo'}};
         expect(getTabScreenParam(route)).toBeUndefined();

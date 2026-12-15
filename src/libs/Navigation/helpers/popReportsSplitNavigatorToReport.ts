@@ -41,7 +41,7 @@ function popReportsSplitNavigatorToReport(targetReportID: string | undefined): v
             typeof route.params === 'object' &&
             route.params !== null &&
             'reportID' in route.params &&
-            (route.params as {reportID?: string}).reportID === targetReportID,
+            route.params.reportID === targetReportID,
     );
     if (targetIndex === -1) {
         return;

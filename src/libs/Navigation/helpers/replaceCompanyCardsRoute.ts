@@ -13,6 +13,8 @@ import stripDynamicRouteSuffixFromPath from './dynamicRoutesUtils/stripDynamicRo
  */
 const replaceCompanyCardsRoute = (route: string): Routes => {
     const strippedPath = stripDynamicRouteSuffixFromPath(route, DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_EXPORT.path);
+    // Trimming a suffix from a Route gives a plain string; nothing at runtime can prove the shorter path is a Route.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     return strippedPath.replaceAll(/\/edit\/export$/g, '') as Routes;
 };
 

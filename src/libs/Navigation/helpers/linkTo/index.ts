@@ -174,6 +174,7 @@ function getMatchingFullScreenRouteParams(matchingFullScreenRoute: FullScreenRou
 }
 
 export {isSwitchingTabsWithinTabNavigator, getActiveScreenInRoute, getMatchingFullScreenRouteParams, shouldChangeToMatchingFullScreen, isNavigatingToReportActionWithinSameReport};
+export type {FullScreenRoute};
 
 export default function linkTo(navigation: NavigationContainerRef<RootNavigatorParamList> | null, path: Route, options?: LinkToOptions) {
     if (!navigation) {
