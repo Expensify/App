@@ -342,9 +342,6 @@ function useSelectionModeReportActions({
         onSelectionModePaymentSelect,
         selectionModeKYCSuccess,
         handleWorkspaceSelected,
-
-        // Data for external use
-        primaryAction,
         kycWallRef,
     };
 }
