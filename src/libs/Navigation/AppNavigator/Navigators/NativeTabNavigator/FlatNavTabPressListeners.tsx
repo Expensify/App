@@ -1,6 +1,7 @@
 /**
  * The presses of the Expenses, Reports and More items of the flat nav native bar. Expenses and Reports open Search on
- * the query the user last left that search with, and More opens the More menu. The router never focuses these
+ * the query the user last left that search with, Reports on the search the user last had open in the Reports section,
+ * and More opens the More menu. The router never focuses these
  * placeholders, see tabRouterOverride, so their own navigation does nothing and the press is the whole tap.
  */
 import {createMoreMenuCardVisibility, startMoreMenuCardExit} from '@components/Navigation/MoreMenu/moreMenuCardMotion';
@@ -10,17 +11,23 @@ import {useSearchSelectionActions} from '@components/Search/SearchContext';
 import useOnyx from '@hooks/useOnyx';
 
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
+import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
+import {getFlatNavSectionIDForSearchKey} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import openSearchFromTabBar from '@libs/Navigation/FlatNavTabBar/openSearchFromTabBar';
-import {navigateToSpendTab, showSpendTabSearchOnMountedSearchPage} from '@libs/SearchNavigationUtils';
-import type {SpendTabSearchKey} from '@libs/SearchNavigationUtils';
+import {getSpendTabSearch, navigateToSpendTab, showSpendTabSearchOnMountedSearchPage} from '@libs/SearchNavigationUtils';
+import type {SpendTabSearch} from '@libs/SearchNavigationUtils';
+import {buildMyReportsSearchQuery} from '@libs/SearchSuggestionUtils';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
-import {lastExpensesSearchQuerySelector, lastReportsSearchQuerySelector} from '@src/selectors/SearchFilters';
+import {lastExpensesSearchQuerySelector, lastMyReportsSearchQuerySelector, lastReportsSearchQuerySelector} from '@src/selectors/SearchFilters';
+import type {FlatNavLastSearchKeyBySection} from '@src/types/onyx';
 
-import {authTokenTypeSelector} from '@selectors/Session';
+import type {OnyxEntry} from 'react-native-onyx';
+
+import {accountIDSelector, authTokenTypeSelector} from '@selectors/Session';
 import React, {useContext, useEffect, useRef, useState} from 'react';
 import {Image} from 'react-native';
 
@@ -29,6 +36,9 @@ import type {NativeTabLayoutProps} from './NativeTabLayout';
 
 import MoreMenuStateContext from './MoreMenuStateContext';
 import {findSearchTabRoute, getSearchTabSearchKey} from './nativeTabItemUtils';
+import RememberedReportsTabPressListener from './RememberedReportsTabPressListener';
+
+const reportsLastSearchKeySelector = (lastSearchKeyBySection: OnyxEntry<FlatNavLastSearchKeyBySection>) => lastSearchKeyBySection?.[FLAT_NAV.SECTION.REPORTS];
 
 /** Items with press listeners of their own below, which close or toggle the More menu themselves, so the listener that only closes it skips them. */
 const FLAT_NAV_PRESS_HANDLED_ROUTE_NAMES = new Set<string>([SCREENS.NATIVE_TAB_ITEM.EXPENSES, SCREENS.NATIVE_TAB_ITEM.REPORTS, SCREENS.NATIVE_TAB_ITEM.MORE]);
@@ -37,6 +47,13 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const [lastExpensesSearchQuery] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: lastExpensesSearchQuerySelector});
     const [lastReportsSearchQuery] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: lastReportsSearchQuerySelector});
+    const [lastMyReportsSearchQuery] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: lastMyReportsSearchQuerySelector});
+    const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
+    const [reportsLastSearchKey] = useOnyx(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {selector: reportsLastSearchKeySelector});
+    // All reports and My reports are listed for every user, so only the other searches of the Reports section need the
+    // sections built to tell whether they can still be opened.
+    const isMyReportsRemembered = reportsLastSearchKey === CONST.SEARCH.SEARCH_KEYS.MY_REPORTS;
+    const rememberedReportsSearchKey = reportsLastSearchKey !== CONST.SEARCH.SEARCH_KEYS.REPORTS && !isMyReportsRemembered ? reportsLastSearchKey : undefined;
     const {clearSelectedTransactions} = useSearchSelectionActions();
     // The menu is mounted only while it is open or closing, so its data is not read the rest of the time.
     const [moreMenuState, setMoreMenuState] = useContext(MoreMenuStateContext);
@@ -56,25 +73,24 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
 
     // A navigation through the search route hands Search its search in the tab route params, which Search takes only in its
     // next render. A tap made before then would navigate Search directly and be overridden by those params, so it waits.
-    const pendingSearchNavigation = useRef<{isPending: boolean; queuedSearchKey?: SpendTabSearchKey}>({isPending: false});
+    const pendingSearchNavigation = useRef<{isPending: boolean; queuedSearch?: {search: SpendTabSearch; lastSearchQuery: string | undefined}}>({isPending: false});
     const getCurrentSearchTabRoute = () => findSearchTabRoute(searchNavigation?.getState());
 
     // Focus and the current search are read at the press, not from the last render, so a quick second tap sees the
     // navigation the first one made.
-    const openSpendTab = (searchKey: SpendTabSearchKey) => {
+    const openSpendTab = (search: SpendTabSearch, lastSearchQuery: string | undefined) => {
         const isSearchFocused = !!searchNavigation?.isFocused();
         // A press made after leaving the pending Search for another tab is not queued, since the queue is replayed only
         // for a user still on Search. It navigates from that tab like any other press.
         if (pendingSearchNavigation.current.isPending && isSearchFocused) {
-            pendingSearchNavigation.current.queuedSearchKey = searchKey;
+            pendingSearchNavigation.current.queuedSearch = {search, lastSearchQuery};
             return;
         }
         const searchTabRoute = getCurrentSearchTabRoute();
         // Search already on this search: the tap is a repeated selection, which the native bar answers by itself.
-        if (isSearchFocused && getSearchTabSearchKey(searchTabRoute) === searchKey) {
+        if (isSearchFocused && getSearchTabSearchKey(searchTabRoute) === search.searchKey) {
             return;
         }
-        const lastSearchQuery = searchKey === CONST.SEARCH.SEARCH_KEYS.REPORTS ? lastReportsSearchQuery : lastExpensesSearchQuery;
         // With the Search page on top of the Search tab the tap only changes its search, as its type tabs do. A tab not
         // mounted yet, or one with another screen on top, is opened through the search route.
         const searchNavigatorState = searchTabRoute?.state;
@@ -86,8 +102,8 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
         openSearchFromTabBar(
             () =>
                 mountedSearchNavigatorState
-                    ? showSpendTabSearchOnMountedSearchPage(searchKey, lastSearchQuery, clearSelectedTransactions, mountedSearchNavigatorState, tabNavigatorStateKeyToFocusSearchIn)
-                    : navigateToSpendTab(searchKey, lastSearchQuery, clearSelectedTransactions),
+                    ? showSpendTabSearchOnMountedSearchPage(search, lastSearchQuery, clearSelectedTransactions, mountedSearchNavigatorState, tabNavigatorStateKeyToFocusSearchIn)
+                    : navigateToSpendTab(search, lastSearchQuery, clearSelectedTransactions),
             isSearchFocused,
             session,
         );
@@ -99,14 +115,14 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
     useEffect(
         () =>
             searchNavigation?.addListener('state', () => {
-                const {isPending, queuedSearchKey} = pendingSearchNavigation.current;
+                const {isPending, queuedSearch} = pendingSearchNavigation.current;
                 if (!isPending) {
                     return;
                 }
                 pendingSearchNavigation.current = {isPending: false};
                 // A user who left Search for another tab in the meantime is not pulled back to it.
-                if (queuedSearchKey && searchNavigation.isFocused()) {
-                    openSpendTab(queuedSearchKey);
+                if (queuedSearch && searchNavigation.isFocused()) {
+                    openSpendTab(queuedSearch.search, queuedSearch.lastSearchQuery);
                 }
             }),
         [searchNavigation, openSpendTab],
@@ -142,16 +158,31 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
     // tap on More closes it as well.
     const otherTabNavigations = state.routes.filter((tabRoute) => !FLAT_NAV_PRESS_HANDLED_ROUTE_NAMES.has(tabRoute.name)).map((tabRoute) => descriptors[tabRoute.key]?.navigation);
 
+    // A press while Search shows a search of the Reports section opens all reports rather than the remembered search,
+    // as the Reports row of the wide layout does.
+    const openReportsSearch = (search: SpendTabSearch, lastSearchQuery: string | undefined) => {
+        closeMoreMenu();
+        const isReportsSectionOnScreen = !!searchNavigation?.isFocused() && getFlatNavSectionIDForSearchKey(getSearchTabSearchKey(getCurrentSearchTabRoute())) === FLAT_NAV.SECTION.REPORTS;
+        if (isReportsSectionOnScreen) {
+            openSpendTab(getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.REPORTS), lastReportsSearchQuery);
+            return;
+        }
+        openSpendTab(search, lastSearchQuery);
+    };
+
+    const openListedReportsSearch = () =>
+        isMyReportsRemembered && accountID
+            ? openReportsSearch({searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, searchQuery: buildMyReportsSearchQuery(accountID)}, lastMyReportsSearchQuery)
+            : openReportsSearch(getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.REPORTS), lastReportsSearchQuery);
+
     useEffect(() => {
         const removeListeners = [
             expensesNavigation?.addListener('tabPress', () => {
                 closeMoreMenu();
-                openSpendTab(CONST.SEARCH.SEARCH_KEYS.EXPENSES);
+                openSpendTab(getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.EXPENSES), lastExpensesSearchQuery);
             }),
-            reportsNavigation?.addListener('tabPress', () => {
-                closeMoreMenu();
-                openSpendTab(CONST.SEARCH.SEARCH_KEYS.REPORTS);
-            }),
+            // A remembered Reports search is resolved and opened by the listener that mounts for it below.
+            rememberedReportsSearchKey ? undefined : reportsNavigation?.addListener('tabPress', openListedReportsSearch),
             moreNavigation?.addListener('tabPress', () => interceptAnonymousUser(() => (moreMenuState === 'open' ? closeMoreMenu() : openMoreMenu()), session)),
             ...otherTabNavigations.map((tabNavigation) => tabNavigation?.addListener('tabPress', closeMoreMenu)),
         ];
@@ -160,7 +191,20 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
                 removeListener?.();
             }
         };
-    }, [expensesNavigation, reportsNavigation, moreNavigation, otherTabNavigations, openSpendTab, closeMoreMenu, openMoreMenu, moreMenuState, session]);
+    }, [
+        expensesNavigation,
+        reportsNavigation,
+        moreNavigation,
+        otherTabNavigations,
+        openSpendTab,
+        openListedReportsSearch,
+        closeMoreMenu,
+        openMoreMenu,
+        moreMenuState,
+        session,
+        lastExpensesSearchQuery,
+        rememberedReportsSearchKey,
+    ]);
 
     // A navigation to another tab that does not come from the bar, such as a deep link, also leaves the menu behind. A tab
     // settling its own nested state, as Search does when it takes its params, does not.
@@ -180,28 +224,36 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
     // goes to that screen rather than to the hidden menu.
     useEffect(() => moreNavigation?.getParent()?.addListener('blur', closeMoreMenu), [moreNavigation, closeMoreMenu]);
 
-    if (moreMenuState === 'closed') {
-        return null;
-    }
-
     // Both selection states of an icon are drawn at one width, so either tells how wide the bar draws the item.
-    const tabBarItemIconWidths = state.routes.flatMap((tabRoute) => {
-        const {tabBarIcon, tabBarItemHidden} = descriptors[tabRoute.key]?.options ?? {};
-        const icon = typeof tabBarIcon === 'function' ? tabBarIcon({focused: false}) : tabBarIcon;
-        const iconWidth = !tabBarItemHidden && icon?.type === 'image' ? Image.resolveAssetSource(icon.source)?.width : undefined;
-        return iconWidth === undefined ? [] : [iconWidth];
-    });
+    const getTabBarItemIconWidths = () =>
+        state.routes.flatMap((tabRoute) => {
+            const {tabBarIcon, tabBarItemHidden} = descriptors[tabRoute.key]?.options ?? {};
+            const icon = typeof tabBarIcon === 'function' ? tabBarIcon({focused: false}) : tabBarIcon;
+            const iconWidth = !tabBarItemHidden && icon?.type === 'image' ? Image.resolveAssetSource(icon.source)?.width : undefined;
+            return iconWidth === undefined ? [] : [iconWidth];
+        });
 
     return (
-        <MoreMenuPopover
-            key={moreMenuOpeningCount}
-            isVisible={moreMenuState === 'open'}
-            onClose={closeMoreMenu}
-            onItemPicked={() => exitMoreMenu('closingAfterPick')}
-            visibility={moreMenuVisibility}
-            focusedTabRouteName={moreMenuFocusedTabRouteName}
-            tabBarItemIconWidths={tabBarItemIconWidths}
-        />
+        <>
+            {!!rememberedReportsSearchKey && !!reportsNavigation && (
+                <RememberedReportsTabPressListener
+                    reportsNavigation={reportsNavigation}
+                    lastSearchKey={rememberedReportsSearchKey}
+                    onPress={openReportsSearch}
+                />
+            )}
+            {moreMenuState !== 'closed' && (
+                <MoreMenuPopover
+                    key={moreMenuOpeningCount}
+                    isVisible={moreMenuState === 'open'}
+                    onClose={closeMoreMenu}
+                    onItemPicked={() => exitMoreMenu('closingAfterPick')}
+                    visibility={moreMenuVisibility}
+                    focusedTabRouteName={moreMenuFocusedTabRouteName}
+                    tabBarItemIconWidths={getTabBarItemIconWidths()}
+                />
+            )}
+        </>
     );
 }
 

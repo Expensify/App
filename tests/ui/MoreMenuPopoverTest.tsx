@@ -26,7 +26,7 @@ import {BackHandler} from 'react-native';
 
 import createMock from '../utils/createMock';
 
-const mockNavigateToSection = jest.fn();
+const mockNavigateToItem = jest.fn();
 const mockNavigateToInsights = jest.fn();
 const mockNavigateToWorkspaces = jest.fn();
 
@@ -36,7 +36,10 @@ jest.mock('@libs/Navigation/FlatNav/useFlatNavSections', () => jest.fn());
 jest.mock('@libs/Navigation/FlatNav/useActiveFlatNavItem', () =>
     jest.fn((sections: unknown, isSearchFocused: boolean) => (isSearchFocused ? {sectionID: 'accounting', itemKey: undefined} : undefined)),
 );
-jest.mock('@libs/Navigation/FlatNav/useFlatNavNavigation', () => () => ({navigateToSection: mockNavigateToSection}));
+jest.mock('@libs/Navigation/FlatNav/useFlatNavNavigation', () => () => ({
+    navigateToItem: mockNavigateToItem,
+    getSectionItemToOpen: (section: {items: unknown[]}) => section.items.at(0),
+}));
 jest.mock('@components/Navigation/NavigationTabBar/useInsightsTabNavigation', () => () => mockNavigateToInsights);
 jest.mock('@hooks/useRestoreWorkspacesTabOnNavigate', () => () => mockNavigateToWorkspaces);
 jest.mock('@hooks/useWorkspacesTabIndicatorStatus', () => () => ({indicatorColor: '#ff0000', status: 'hasPolicyErrors'}));
@@ -249,9 +252,9 @@ describe('MoreMenuPopover', () => {
         getMenuItem(MORE_MENU.ITEM.INSIGHTS).onPress?.(createMock<GestureResponderEvent>({}));
         getMenuItem(MORE_MENU.ITEM.WORKSPACES).onPress?.(createMock<GestureResponderEvent>({}));
 
-        // Then Saved opens its section in Search with the Spend spans, Insights its last dashboard and Workspaces what
+        // Then Saved opens the search its section opens in Search with the Spend spans, Insights its last dashboard and Workspaces what
         // the Workspaces tab restores
-        expect(mockNavigateToSection).toHaveBeenCalledWith(expect.objectContaining({id: FLAT_NAV.SECTION.SAVED}));
+        expect(mockNavigateToItem).toHaveBeenCalledWith(expect.objectContaining({sectionID: FLAT_NAV.SECTION.SAVED}));
         expect(startNavigateToReportsTabSpans).toHaveBeenCalledTimes(1);
         expect(mockNavigateToInsights).toHaveBeenCalledTimes(1);
         expect(mockNavigateToWorkspaces).toHaveBeenCalledTimes(1);
