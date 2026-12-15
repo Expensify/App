@@ -167,7 +167,7 @@ The compiled `index.js` files are real [ECMAScript modules](https://nodejs.org/a
   - name: Generate Version
     uses: $/.github/actions/javascript/bumpVersion
   ```
-  A `$/` action always runs from the workflow's own commit, so you don't need to check out the repo first, and `actions.lock` covers the actions it uses.
+  A `$/` action always runs from the workflow's own commit, even when the job checks out another ref, and `actions.lock` covers the actions it uses. It runs from a separate copy of the repo with no `node_modules`, so bundle every package it imports, and check out the repo first if the action reads files from it.
 
 - You can't use any dynamic values or environment variables in a `uses` statement
 - In general, it is a best practice to minimize any side-effects of each action. Using atomic ("dumb") actions that have a clear and simple purpose will promote reuse and make it easier to understand the workflows that use them.
