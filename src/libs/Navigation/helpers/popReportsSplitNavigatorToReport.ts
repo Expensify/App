@@ -36,12 +36,7 @@ function popReportsSplitNavigatorToReport(targetReportID: string | undefined): v
         return;
     }
     const targetIndex = splitRoutes.findLastIndex(
-        (route) =>
-            route.name === SCREENS.REPORT &&
-            typeof route.params === 'object' &&
-            route.params !== null &&
-            'reportID' in route.params &&
-            route.params.reportID === targetReportID,
+        (route) => route.name === SCREENS.REPORT && typeof route.params === 'object' && route.params !== null && 'reportID' in route.params && route.params.reportID === targetReportID,
     );
     if (targetIndex === -1) {
         return;

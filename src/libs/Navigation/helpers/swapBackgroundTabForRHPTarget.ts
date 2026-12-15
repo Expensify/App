@@ -10,10 +10,11 @@ import type {NavigationState} from '@react-navigation/native';
 
 import {findFocusedRoute} from '@react-navigation/native';
 
+import type {FullScreenRoute} from './linkTo';
+
 import getMatchingFullScreenRoute from './getMatchingFullScreenRoute';
 import getStateFromPath from './getStateFromPath';
 import {getMatchingFullScreenRouteParams, shouldChangeToMatchingFullScreen} from './linkTo';
-import type {FullScreenRoute} from './linkTo';
 import {getTabState} from './tabNavigatorUtils';
 
 type CrossTabContext = {
