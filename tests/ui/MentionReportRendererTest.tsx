@@ -291,6 +291,8 @@ describe('MentionReportRenderer', () => {
 
         // Then the context menu opens
         expect(showContextMenuForReport).toHaveBeenCalledTimes(1);
+        // And it is called with the chat's report ID, not the mentioned room's
+        expect(showContextMenuForReport).toHaveBeenCalledWith(expect.anything(), null, '500', undefined, expect.any(Function), undefined, undefined);
     });
 
     it('omits onLongPress when context menu is disabled so an unmatched mention is not pressable', async () => {
