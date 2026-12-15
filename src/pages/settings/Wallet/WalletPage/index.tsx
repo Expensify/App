@@ -83,7 +83,7 @@ import {getBankLinkedPersonalCards, hasDisplayableAssignedCardsSelector} from '@
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import debounce from 'lodash/debounce';
 import isEmpty from 'lodash/isEmpty';
-import React, {useContext, useEffect, useState} from 'react';
+import {useContext, useEffect, useState} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
