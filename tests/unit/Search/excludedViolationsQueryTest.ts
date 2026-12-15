@@ -34,10 +34,16 @@ describe('excluded violations in Search queries', () => {
 
     it('keys a separate snapshot for each set of excluded violations, whatever order they were picked in', () => {
         // Given the same search without exclusions, with one, and with two in either order
-        const none = buildSearchQueryJSON('type:expense groupBy:violation');
-        const one = buildSearchQueryJSON(`type:expense groupBy:violation excludedViolations:${TAX_RATE_CHANGED}`);
-        const two = buildSearchQueryJSON(`type:expense groupBy:violation excludedViolations:${TAX_RATE_CHANGED},${MISSING_CATEGORY}`);
-        const twoReordered = buildSearchQueryJSON(`type:expense groupBy:violation excludedViolations:${MISSING_CATEGORY},${TAX_RATE_CHANGED}`);
+        const base = 'type:expense groupBy:violation';
+        const queries = [
+            base,
+            `${base} excludedViolations:${TAX_RATE_CHANGED}`,
+            `${base} excludedViolations:${TAX_RATE_CHANGED},${MISSING_CATEGORY}`,
+            `${base} excludedViolations:${MISSING_CATEGORY},${TAX_RATE_CHANGED}`,
+        ];
+
+        // When each query is parsed, which computes the hash that keys its snapshot
+        const [none, one, two, twoReordered] = queries.map((query) => buildSearchQueryJSON(query));
 
         // Then the results of each set are stored apart, and the order doesn't make a new search
         expect(new Set([none?.hash, one?.hash, two?.hash]).size).toBe(3);

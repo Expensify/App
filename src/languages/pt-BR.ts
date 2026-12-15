@@ -1447,6 +1447,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Escolha remetentes para excluir. Os totais em outros gráficos não mudam.',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Escolha os aprovadores para excluir. Os totais nos outros gráficos não mudam.',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Escolha os pagadores para excluir. Os totais em outros gráficos não mudam.',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'Escolha os tipos de violação para excluir. Os totais nos outros gráficos não mudam.',
             },
             excluding: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: 'Excluindo 1 gastador', other: `Excluindo ${count} gastadores`}),
@@ -1456,6 +1457,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: 'Excluindo 1 remetente', other: `Excluindo ${count} remetentes`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: 'Excluindo 1 aprovador', other: `Excluindo ${count} aprovadores`}),
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: 'Excluindo 1 pagador', other: `Excluindo ${count} pagadores`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: ({count}: {count: number}) => ({one: 'Excluindo 1 tipo de violação', other: `Excluindo ${count} tipos de violação`}),
             },
             allExcluded: {
                 [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Todos os gastadores estão excluídos',
@@ -1465,6 +1467,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Todos os remetentes estão excluídos',
                 [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Todos os aprovadores estão excluídos',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Todos os pagadores estão excluídos',
+                [CONST.INSIGHTS.RANKED_ITEMS.VIOLATION_TYPES]: 'Todos os tipos de violação estão excluídos',
             },
             removeAnExclusion: 'Remova uma exclusão para vê-los aqui.',
             editExclusions: 'Editar exclusões',
