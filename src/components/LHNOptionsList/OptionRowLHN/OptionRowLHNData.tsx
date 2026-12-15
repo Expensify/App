@@ -1,5 +1,7 @@
 import type {OptionRowLHNDataProps} from '@components/LHNOptionsList/types';
+import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import {useIsCurrentReportID} from '@hooks/useCurrentReportID';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -13,7 +15,10 @@ import useReportPreviewSenderID from '@hooks/useReportPreviewSenderID';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getPolicyReimburserEmail} from '@libs/PolicyPaymentUtils';
+import {getReportActionHtml} from '@libs/ReportActionMessageUtils';
 import {
+    getChangedApproverActionMessage,
+    getCompanyCardConsentExpiringMessage,
     getIOUReportIDFromReportActionPreview,
     getLastVisibleActionIncludingTransactionThread,
     getLastVisibleAction,
@@ -22,12 +27,17 @@ import {
     isActionableJoinRequest,
     isActionableJoinRequestPendingReportAction,
     isActionableMentionWhisper,
+    getNumberOfMoneyRequests,
     isActionableTrackExpense,
+    isActionOfType,
+    isDeletedAction,
     isInviteOrRemovedAction,
     isMoneyRequestAction,
+    isReportPreviewAction,
 } from '@libs/ReportActionsUtils';
 import {getMentionedReportIDsInReportActions} from '@libs/ReportIDToNameMapUtils';
 import {canUserPerformWriteAction as canUserPerformWriteActionUtil, parseMovedTransactionReportIDs} from '@libs/ReportUtils';
+import {getDescription} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import {getMovedReportID} from '@src/libs/ModifiedExpenseMessage';
@@ -53,6 +63,20 @@ function invoiceReceiverPolicyIDSelector(report: OnyxEntry<Report>): string | un
 
 function invoiceReceiverAccountIDSelector(report: OnyxEntry<Report>): number | undefined {
     return report?.invoiceReceiver && 'accountID' in report.invoiceReceiver ? report.invoiceReceiver.accountID : undefined;
+}
+
+/** IOUTransactionID of the newest expense in an IOU report, whose description a REPORT_PREVIEW row shows as its comment */
+function latestMoneyRequestTransactionIDSelector(reportActions: OnyxEntry<ReportActionsType>): string | undefined {
+    let latestAction: ReportAction | undefined;
+    for (const action of Object.values(reportActions ?? {})) {
+        if (!isMoneyRequestAction(action) || isDeletedAction(action) || !getOriginalMessage(action)?.IOUTransactionID) {
+            continue;
+        }
+        if (!latestAction || action.created > latestAction.created) {
+            latestAction = action;
+        }
+    }
+    return isMoneyRequestAction(latestAction) ? getOriginalMessage(latestAction)?.IOUTransactionID : undefined;
 }
 
 function getActionAccountIDs(action: OnyxEntry<ReportAction>): Array<number | undefined> {
@@ -107,6 +131,24 @@ function getOptionRowAccountIDs({
         currentUserAccountID,
     ]);
     return Array.from(accountIDs).filter((accountID): accountID is number => accountID !== undefined);
+}
+
+/**
+ * HTML of preview messages whose mentions are built from the action's payload IDs rather than stored in its message.
+ * Their accountIDs must be in the scoped accountIDToName map, or the preview shows those users as hidden.
+ */
+function getPayloadMentionHtml(translate: LocalizedTranslate, action: OnyxEntry<ReportAction>): string | undefined {
+    if (
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.TAKE_CONTROL) ||
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REROUTE) ||
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REASSIGN_APPROVER)
+    ) {
+        return getChangedApproverActionMessage(translate, action);
+    }
+    if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONSENT_EXPIRING)) {
+        return getCompanyCardConsentExpiringMessage(translate, action);
+    }
+    return undefined;
 }
 
 function getActionReportIDs(action: OnyxEntry<ReportAction>): Array<string | undefined> {
@@ -212,6 +254,12 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
     const [invoiceReceiverPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(invoiceReceiverPolicyID)}`);
     const [whisperTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(whisperTransactionID)}`);
     const [lastActionTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(lastActionTransactionID)}`);
+    // A REPORT_PREVIEW row shows the description of the IOU report's expense when it has only one, and that expense lives outside this chat
+    const previewIOUReportID = isReportPreviewAction(lastAction) && getNumberOfMoneyRequests(lastAction) === 1 ? getIOUReportIDFromReportActionPreview(lastAction) : undefined;
+    const [previewTransactionID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(previewIOUReportID)}`, {
+        selector: latestMoneyRequestTransactionIDSelector,
+    });
+    const [previewTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(previewTransactionID)}`);
     const [lastActionReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(lastActionReportID ? String(lastActionReportID) : undefined)}`);
     const [movedFromReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getMovedReportID(lastAction, CONST.REPORT.MOVE_TYPE.FROM)}`);
     const [movedToReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getMovedReportID(lastAction, CONST.REPORT.MOVE_TYPE.TO)}`);
@@ -236,6 +284,23 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
         action: parentReportAction,
         chatReport: chatReportForIOU,
     });
+
+    const lastActionOriginalMessage = isMoneyRequestAction(lastAction) ? getOriginalMessage(lastAction) : undefined;
+    const mentionHtml = [
+        fullReport?.lastMessageHtml,
+        fullReport?.reportName,
+        getReportActionHtml(lastAction),
+        getReportActionHtml(ownLastAction),
+        getPayloadMentionHtml(translate, lastAction),
+        getPayloadMentionHtml(translate, ownLastAction),
+        lastAction?.childReportName,
+        ownLastAction?.childReportName,
+        lastActionTransaction ? getDescription(lastActionTransaction) : lastActionOriginalMessage?.comment,
+        previewTransaction ? getDescription(previewTransaction) : undefined,
+    ]
+        .filter(Boolean)
+        .join(' ');
+    const accountIDToName = useMentionedAccountIDToNameMap(mentionHtml || undefined);
 
     const isReportFocused = isOptionFocused && isCurrentReport;
     const hasDraftComment = !!draftComment && !draftComment.match(CONST.REGEX.EMPTY_COMMENT);
@@ -285,6 +350,7 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
                 reportMetadata,
                 hasPendingJoinRequest,
                 lastActionTransaction,
+                accountIDToName,
             }}
         />
     );

@@ -136,6 +136,11 @@ function createTopSearchMenuItem(
     };
 }
 
+/** The query of My reports, the expense reports the user submitted */
+function buildMyReportsSearchQuery(accountID: number) {
+    return buildQueryStringFromFilterFormValues({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, from: [`${accountID}`]});
+}
+
 /**
  * Returns a list of all possible searches in the LHN, along with their query & hash.
  * *NOTE* When rendering the LHN, you should use the "createTypeMenuSections" method, which
@@ -207,6 +212,25 @@ function getSuggestedSearches(
             type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
             icon: 'Document',
             searchQuery: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT}),
+            get searchQueryJSON() {
+                return buildSearchQueryJSON(this.searchQuery);
+            },
+            get hash() {
+                return this.searchQueryJSON?.hash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get similarSearchHash() {
+                return this.searchQueryJSON?.similarSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get recentSearchHash() {
+                return this.searchQueryJSON?.recentSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+        },
+        [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]: {
+            key: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS,
+            translationPath: 'search.tabs.myReports',
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+            icon: 'Document',
+            searchQuery: buildMyReportsSearchQuery(accountID),
             get searchQueryJSON() {
                 return buildSearchQueryJSON(this.searchQuery);
             },
@@ -649,5 +673,5 @@ function isEligibleForStatus(currentQueryJSON: SearchQueryJSON | undefined, repo
     return validStatuses.some((expenseStatus) => expenseStatusActionMapping[expenseStatus](report, transactionItemReportID));
 }
 
-export {SEARCH_TYPE_MENU_ICON_NAMES, expenseStatusActionMapping, getSuggestedSearches, isEligibleForStatus};
+export {SEARCH_TYPE_MENU_ICON_NAMES, buildMyReportsSearchQuery, expenseStatusActionMapping, getSuggestedSearches, isEligibleForStatus};
 export type {SearchTypeMenuItem};

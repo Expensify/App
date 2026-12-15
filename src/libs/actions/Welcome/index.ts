@@ -192,6 +192,7 @@ async function completeOnboardingAfterAccountMerge() {
         Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true}),
         Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {classicRedirect: {completedHybridAppOnboarding: true}}),
     ]);
+    await Onyx.set(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, null);
     if (CONFIG.IS_HYBRID_APP) {
         HybridAppModule.completeOnboarding({status: true});
     }
