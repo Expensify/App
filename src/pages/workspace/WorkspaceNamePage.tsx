@@ -5,6 +5,7 @@ import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWith
 import ScreenWrapper from '@components/ScreenWrapper';
 import TextInput from '@components/TextInput';
 
+import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
 import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -30,6 +31,7 @@ type Props = WithPolicyProps;
 
 function WorkspaceNamePage({policy}: Props) {
     const styles = useThemeStyles();
+    const {inputCallbackRef} = useAutoFocusInput();
     const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
     const {translate} = useLocalize();
 
@@ -90,7 +92,7 @@ function WorkspaceNamePage({policy}: Props) {
                             accessibilityLabel={translate('workspace.common.workspaceName')}
                             defaultValue={policy?.name}
                             spellCheck={false}
-                            autoFocus
+                            ref={inputCallbackRef}
                         />
                     </View>
                 </FormProvider>

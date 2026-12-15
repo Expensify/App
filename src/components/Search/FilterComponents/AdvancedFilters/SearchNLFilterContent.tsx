@@ -8,6 +8,7 @@ import ScrollView from '@components/ScrollView';
 import {useSearchQueryContext} from '@components/Search/SearchContext';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
+import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -25,6 +26,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
 
+import type {ForwardedRef} from 'react';
 import type {StyleProp, ViewStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
@@ -44,11 +46,10 @@ type SearchNLFilterContentProps = {
     /** Size of the submit button */
     size?: Exclude<ValueOf<typeof CONST.BUTTON_SIZE>, typeof CONST.BUTTON_SIZE.SMALL>;
 
-    /** Whether the input takes the focus once it is shown */
-    autoFocus?: boolean;
+    ref?: ForwardedRef<BaseTextInputRef>;
 };
 
-function SearchNLFilterContent({onSuccess, containerStyle, buttonContainerStyle, size = CONST.BUTTON_SIZE.MEDIUM, autoFocus}: SearchNLFilterContentProps) {
+function SearchNLFilterContent({onSuccess, containerStyle, buttonContainerStyle, size = CONST.BUTTON_SIZE.MEDIUM, ref}: SearchNLFilterContentProps) {
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const styles = useThemeStyles();
@@ -134,7 +135,7 @@ function SearchNLFilterContent({onSuccess, containerStyle, buttonContainerStyle,
                         e.preventDefault();
                         handleSubmit();
                     }}
-                    autoFocus={autoFocus}
+                    ref={ref}
                     autoGrowHeight
                     maxAutoGrowHeight={variables.textInputAutoGrowMaxHeight}
                 />

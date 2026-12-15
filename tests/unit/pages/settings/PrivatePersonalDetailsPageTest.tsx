@@ -6,6 +6,7 @@ import InputWrapper from '@components/Form/InputWrapper';
 import useOnyx from '@hooks/useOnyx';
 
 import {setDraftValues} from '@libs/actions/FormActions';
+import TransitionTracker from '@libs/Navigation/TransitionTracker';
 
 import PrivatePersonalDetailsPage from '@pages/settings/Profile/PersonalDetails/PrivatePersonalDetailsPage';
 
@@ -14,14 +15,31 @@ import INPUT_IDS from '@src/types/form/PersonalDetailsForm';
 
 import React from 'react';
 
+import createAddListenerMock from '../../../utils/createAddListenerMock';
+
+let mockFieldToFocus: string | undefined;
+let mockNavigation: ReturnType<typeof createAddListenerMock>;
+
 jest.mock('@hooks/useOnyx', () => jest.fn());
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
 jest.mock('@hooks/useThemeStyles', () => jest.fn(() => ({})));
-jest.mock('@react-navigation/native', () => ({useRoute: () => ({params: {}})}));
+jest.mock('@react-navigation/native', () => ({
+    useRoute: () => ({params: {fieldToFocus: mockFieldToFocus}}),
+    useNavigation: () => mockNavigation,
+    useFocusEffect: (effect: React.EffectCallback) => jest.requireActual<typeof React>('react').useEffect(effect, [effect]),
+}));
+jest.mock('@hooks/useSidePanelState', () => () => ({}));
+jest.mock('@hooks/useIsInLandscapeMode', () => () => false);
+jest.mock('@libs/Accessibility', () => ({useScreenReaderStatus: () => false}));
+jest.mock('@libs/NavigationFocusReturn', () => ({shouldSkipAutoFocusDueToExistingFocus: () => false}));
+jest.mock('@src/SplashScreenStateContext', () => ({useSplashScreenState: () => ({splashScreenState: 'hidden'})}));
 jest.mock('@libs/actions/FormActions', () => ({setDraftValues: jest.fn(), clearDraftValues: jest.fn()}));
 jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn(), goBack: jest.fn()}));
 jest.mock('@components/Form/FormProvider', () => jest.fn(({children}: React.PropsWithChildren) => children));
-jest.mock('@components/Form/InputWrapper', () => jest.fn(() => null));
+jest.mock('@components/Form/InputWrapper', () => {
+    const ReactMock = jest.requireActual<typeof React>('react');
+    return jest.fn(({inputID, ref}: Parameters<typeof InputWrapper>[0]) => ReactMock.createElement('input', {name: inputID, ref}));
+});
 jest.mock(
     '@components/ScreenWrapper',
     () =>
@@ -47,9 +65,11 @@ function getInputProps(inputID: string) {
     return jest.mocked(InputWrapper).mock.calls.findLast(([props]) => props.inputID === inputID)?.[0];
 }
 
-describe('PrivatePersonalDetailsPage state validation', () => {
+describe('PrivatePersonalDetailsPage', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        mockFieldToFocus = undefined;
+        mockNavigation = createAddListenerMock();
         jest.mocked(useOnyx).mockImplementation((key) => {
             if (key === ONYXKEYS.IS_LOADING_APP) {
                 return [false, {status: 'loaded'}];
@@ -59,6 +79,30 @@ describe('PrivatePersonalDetailsPage state validation', () => {
             }
             return [undefined, {status: 'loaded'}];
         });
+    });
+
+    it.each([INPUT_IDS.LEGAL_FIRST_NAME, INPUT_IDS.LEGAL_LAST_NAME, INPUT_IDS.PHONE_NUMBER, INPUT_IDS.ADDRESS_LINE_1])('defers focus on %s until navigation settles', async (field) => {
+        // Given a profile link to a specific field while the parent panel is still opening
+        mockFieldToFocus = field;
+        const focus = jest.fn<void, [unknown]>();
+        const transition = TransitionTracker.startTransition('navigation');
+        try {
+            render(<PrivatePersonalDetailsPage />, {
+                createNodeMock: ({props}) => ({focus: () => focus(props)}),
+            });
+            expect(getInputProps(field)).not.toHaveProperty('autoFocus', true);
+            expect(focus).not.toHaveBeenCalled();
+
+            // When the child screen finishes opening, the parent transition still blocks the keyboard
+            await act(async () => mockNavigation.triggerTransitionEnd());
+            expect(focus).not.toHaveBeenCalled();
+        } finally {
+            await act(async () => TransitionTracker.endTransition(transition));
+        }
+
+        // Then only the requested input receives focus once both transitions finish
+        expect(focus).toHaveBeenCalledTimes(1);
+        expect(focus).toHaveBeenCalledWith(expect.objectContaining({name: field}));
     });
 
     it('clears a foreign state from the selector and draft when switching back to the US', () => {
