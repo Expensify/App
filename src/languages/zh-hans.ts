@@ -8347,6 +8347,8 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                             return '正在同步税率';
                         case 'odooSyncVendors':
                             return '正在同步供应商';
+                        case 'odooSyncJournals':
+                            return '正在同步日记账';
                         case 'odooSyncConnection':
                             return '正在初始化到 Odoo 的连接';
                         case 'countSyncTitle':

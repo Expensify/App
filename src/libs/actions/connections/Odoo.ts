@@ -227,10 +227,10 @@ function updateOdooAccountingMethod(policyID: string, accountingMethod: UpdateOd
 
 function updateOdooTravelInvoicingPayableAccount(
     policyID: string,
-    travelInvoicingPayableAccountID: UpdateOdooTravelInvoicingPayableAccountParams['travelInvoicingPayableAccountID'],
+    travelInvoicingPayableAccountID: UpdateOdooTravelInvoicingPayableAccountParams['travelBillingPayableAccountID'],
     oldTravelInvoicingPayableAccountID?: OdooExport['travelInvoicingPayableAccountID'],
 ) {
-    const parameters: UpdateOdooTravelInvoicingPayableAccountParams = {policyID, travelInvoicingPayableAccountID};
+    const parameters: UpdateOdooTravelInvoicingPayableAccountParams = {policyID, travelBillingPayableAccountID: travelInvoicingPayableAccountID};
     write(
         WRITE_COMMANDS.UPDATE_ODOO_TRAVEL_INVOICING_PAYABLE_ACCOUNT,
         parameters,
@@ -290,10 +290,10 @@ function updateOdooSyncTravelInvoicingSettlements(policyID: string, enabled: boo
 
 function updateOdooTravelInvoicingSettlementsJournal(
     policyID: string,
-    travelInvoicingSettlementsJournalID: UpdateOdooTravelInvoicingSettlementsJournalParams['travelInvoicingSettlementsJournalID'],
+    travelInvoicingSettlementsJournalID: UpdateOdooTravelInvoicingSettlementsJournalParams['travelBillingSettlementsJournalID'],
     oldTravelInvoicingSettlementsJournalID?: OdooSync['travelInvoicingSettlementsJournalID'],
 ) {
-    const parameters: UpdateOdooTravelInvoicingSettlementsJournalParams = {policyID, travelInvoicingSettlementsJournalID};
+    const parameters: UpdateOdooTravelInvoicingSettlementsJournalParams = {policyID, travelBillingSettlementsJournalID: travelInvoicingSettlementsJournalID};
     write(
         WRITE_COMMANDS.UPDATE_ODOO_TRAVEL_INVOICING_SETTLEMENTS_JOURNAL,
         parameters,

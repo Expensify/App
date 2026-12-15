@@ -8659,6 +8659,8 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                             return 'Belastingtarieven synchroniseren';
                         case 'odooSyncVendors':
                             return 'Leveranciers synchroniseren';
+                        case 'odooSyncJournals':
+                            return 'Journaals synchroniseren';
                         case 'odooSyncConnection':
                             return 'Verbinding met Odoo initialiseren';
                         case 'countSyncTitle':

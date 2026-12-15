@@ -9591,6 +9591,8 @@ const translations = {
                             return 'Syncing tax rates';
                         case 'odooSyncVendors':
                             return 'Syncing vendors';
+                        case 'odooSyncJournals':
+                            return 'Syncing journals';
                         case 'odooSyncConnection':
                             return 'Initializing connection to Odoo';
                         case 'countSyncTitle':

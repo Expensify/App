@@ -8843,6 +8843,8 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                             return 'Γίνεται συγχρονισμός φορολογικών συντελεστών';
                         case 'odooSyncVendors':
                             return 'Γίνεται συγχρονισμός προμηθευτών';
+                        case 'odooSyncJournals':
+                            return 'Γίνεται συγχρονισμός ημερολογίων';
                         case 'odooSyncConnection':
                             return 'Γίνεται προετοιμασία σύνδεσης με το Odoo';
                         case 'countSyncTitle':

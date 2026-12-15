@@ -8560,6 +8560,8 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                             return '税率を同期しています';
                         case 'odooSyncVendors':
                             return '取引先を同期しています';
+                        case 'odooSyncJournals':
+                            return '仕訳帳を同期しています';
                         case 'odooSyncConnection':
                             return 'Odoo への接続を初期化しています';
                         case 'countSyncTitle':

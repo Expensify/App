@@ -6344,6 +6344,7 @@ const CONST = {
                 ODOO_SYNC_ANALYTIC_PLANS: 'odooSyncAnalyticPlans',
                 ODOO_SYNC_TAX_RATES: 'odooSyncTaxRates',
                 ODOO_SYNC_VENDORS: 'odooSyncVendors',
+                ODOO_SYNC_JOURNALS: 'odooSyncJournals',
                 ODOO_SYNC_CONNECTION: 'odooSyncConnection',
                 COUNT_SYNC_TITLE: 'countSyncTitle',
                 COUNT_SYNC_CONNECTION: 'countSyncConnection',
