@@ -37,10 +37,6 @@ object ReceiptLighting {
     private const val BLOWN_OUT_LEVEL = 250
     private const val BLOWN_OUT_FADE = 10
 
-    private const val LUMA_RED = 77
-    private const val LUMA_GREEN = 150
-    private const val LUMA_BLUE = 29
-
     private const val GAIN_ONE = 256
     private const val GAIN_SHIFT = 8
 
@@ -76,7 +72,7 @@ object ReceiptLighting {
         forEachRowBand(height) { firstRow, endRow ->
             for (index in firstRow * width until endRow * width) {
                 val pixel = pixels[index]
-                luma[index] = ((pixel shr 16 and 0xFF) * LUMA_RED + (pixel shr 8 and 0xFF) * LUMA_GREEN + (pixel and 0xFF) * LUMA_BLUE) shr GAIN_SHIFT
+                luma[index] = ReceiptMorph.luma(pixel)
             }
             0
         }
