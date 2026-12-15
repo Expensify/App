@@ -458,6 +458,73 @@ describe('useViewportBottomAnchor on web', () => {
         expect(scrollToOffset).toHaveBeenCalledWith({offset: expectedOffset, animated: false});
     });
 
+    it('keeps the end in view when the browser moves the offset back to the end of the taller viewport', () => {
+        // Given a chat at the end while the reader types a multi-line message.
+        jest.mocked(ReactNavigation.useIsFocused).mockReturnValue(true);
+        const state = {scroll: 2300, scrollLength: 180, contentLength: 2480, positionByKey: () => undefined};
+        const scrollToOffset = jest.fn();
+        const legendListRef = {current: createMock<LegendListRef>({getState: () => createMock<ReturnType<LegendListRef['getState']>>(state), scrollToOffset})};
+        let listData = [createMock<ReportAction>({reportActionID: 'older', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT})];
+        const {result, rerender} = renderHook(() => useWebViewportBottomAnchor({legendListRef, listData, listID: 'chat', shouldBeAlignedToTop: false}));
+        act(() => result.current.startViewportAnchor());
+
+        // When the composer grows by a line and the list follows the end.
+        state.scrollLength = 160;
+        act(() => {
+            result.current.preserveViewportBottom(state.scrollLength, jest.fn());
+        });
+        state.scroll = 2320;
+        result.current.deferScrollUntilViewportCorrected(createScrollEvent({offset: 2320, contentHeight: 2480, viewportHeight: 160}));
+
+        // And Chrome on Android moves the offset back to the end of the taller viewport at the next input.
+        state.scroll = 2300;
+        const isClampDeferred = result.current.deferScrollUntilViewportCorrected(createScrollEvent({offset: 2300, contentHeight: 2480, viewportHeight: 160}));
+        state.scroll = 2320;
+        result.current.deferScrollUntilViewportCorrected(createScrollEvent({offset: 2320, contentHeight: 2480, viewportHeight: 160}));
+
+        // Then the list returns to the end instead of staying a line short of it.
+        expect(isClampDeferred).toBe(true);
+        expect(scrollToOffset).toHaveBeenLastCalledWith({offset: 2320, animated: false});
+
+        // When the reader sends the message, which adds to the content while the composer shrinks back.
+        listData = [
+            ...listData,
+            createMock<ReportAction>({reportActionID: 'sent', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}),
+        ];
+        rerender(undefined);
+        Object.assign(state, {scrollLength: 180, contentLength: 2576});
+        act(() => {
+            result.current.preserveViewportBottom(state.scrollLength, jest.fn());
+        });
+
+        // Then the sent message shows above the composer at the new end.
+        expect(scrollToOffset).toHaveBeenLastCalledWith({offset: 2396, animated: false});
+    });
+
+    it('leaves the offset where the reader scrolled after a correction past the end of the taller viewport', () => {
+        // Given a chat that followed its end when the composer grew by a line.
+        jest.mocked(ReactNavigation.useIsFocused).mockReturnValue(true);
+        const state = {scroll: 2300, scrollLength: 180, contentLength: 2480};
+        const scrollToOffset = jest.fn();
+        const legendListRef = {current: createMock<LegendListRef>({getState: () => createMock<ReturnType<LegendListRef['getState']>>(state), scrollToOffset})};
+        const {result} = renderHook(() => useWebViewportBottomAnchor({legendListRef, listData: [], listID: 'chat', shouldBeAlignedToTop: false}));
+        act(() => result.current.startViewportAnchor());
+        state.scrollLength = 160;
+        act(() => {
+            result.current.preserveViewportBottom(state.scrollLength, jest.fn());
+        });
+        result.current.deferScrollUntilViewportCorrected(createScrollEvent({offset: 2320, contentHeight: 2480, viewportHeight: 160}));
+        scrollToOffset.mockClear();
+
+        // When the reader scrolls up, passing through the end of the taller viewport.
+        result.current.deferScrollUntilViewportCorrected(createScrollEvent({offset: 2310, contentHeight: 2480, viewportHeight: 160}));
+        const isPassingEventDeferred = result.current.deferScrollUntilViewportCorrected(createScrollEvent({offset: 2300, contentHeight: 2480, viewportHeight: 160}));
+
+        // Then the list does not pull the reader back to the end.
+        expect(isPassingEventDeferred).toBe(false);
+        expect(scrollToOffset).not.toHaveBeenCalled();
+    });
+
     it('keeps the content at the bottom edge for a reader above the end when the offset moved before the resize', () => {
         // Given a reader 100 pixels above the end with the keyboard open.
         jest.mocked(ReactNavigation.useIsFocused).mockReturnValue(true);

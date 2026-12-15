@@ -38,10 +38,20 @@ type ViewportAnchor = {
     awaitingScroll?: boolean;
 };
 
+/**
+ * A correction that moved the offset past the end of the taller viewport. At the next input, Chrome on Android can move
+ * the offset back to that end without the reader scrolling, which leaves the list short of its end.
+ */
+type ClampedCorrection = {
+    previousMaxOffset: number;
+    offset: number;
+};
+
 function useViewportBottomScrollCorrection({legendListRef, listData, listID}: UseViewportBottomScrollCorrectionParams): Omit<ViewportBottomAnchor, 'renderScrollComponent'> {
     const viewportAnchorRef = useRef<ViewportAnchor | undefined>(undefined);
     const viewportCorrectionTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const deferredScrollEventRef = useRef<ScrollEvent | undefined>(undefined);
+    const clampedCorrectionRef = useRef<ClampedCorrection | undefined>(undefined);
 
     useEffect(
         () => () => {
@@ -50,6 +60,7 @@ function useViewportBottomScrollCorrection({legendListRef, listData, listID}: Us
             viewportCorrectionTimeoutRef.current = undefined;
             deferredScrollEventRef.current = undefined;
             viewportAnchorRef.current = undefined;
+            clampedCorrectionRef.current = undefined;
         },
         [listID],
     );
@@ -92,11 +103,29 @@ function useViewportBottomScrollCorrection({legendListRef, listData, listID}: Us
     const startViewportAnchor = () => {
         const state = legendListRef.current?.getState();
         viewportAnchorRef.current = undefined;
+        clampedCorrectionRef.current = undefined;
         if (state) {
             // A chat that returns from behind a thread is still hidden here. LegendList keeps following the end of the
             // hidden scroller, which has no height, so the offset and the row at the bottom edge read as the top of the chat.
             recordViewportBottom(state.scrollLength, state.scroll + state.scrollLength).isFollowingEnd = state.isFollowingEnd;
         }
+    };
+
+    /** Applies a correction again once when the browser moved the offset back to the end of the taller viewport. */
+    const restoreClampedCorrection = (scrollOffset: number) => {
+        const clampedCorrection = clampedCorrectionRef.current;
+        if (!clampedCorrection) {
+            return false;
+        }
+        const isClampedToPreviousEnd = Math.abs(scrollOffset - clampedCorrection.previousMaxOffset) <= 1;
+        // Any other offset than the corrected one means something else moved the list, such as the reader.
+        if (isClampedToPreviousEnd || Math.abs(scrollOffset - clampedCorrection.offset) > 1) {
+            clampedCorrectionRef.current = undefined;
+        }
+        if (isClampedToPreviousEnd) {
+            legendListRef.current?.scrollToOffset({offset: clampedCorrection.offset, animated: false});
+        }
+        return isClampedToPreviousEnd;
     };
 
     /**
@@ -119,6 +148,9 @@ function useViewportBottomScrollCorrection({legendListRef, listData, listID}: Us
                 return true;
             }
             finishViewportCorrection();
+        }
+        if (matchesViewport && restoreClampedCorrection(contentOffset.y)) {
+            return true;
         }
         if (matchesViewport) {
             recordViewportBottom(viewport.height, bottom);
@@ -152,6 +184,8 @@ function useViewportBottomScrollCorrection({legendListRef, listData, listID}: Us
         const shouldFollowEnd = !isListAtEnd && !!viewport.isFollowingEnd;
         const offset = shouldKeepEnd || shouldFollowEnd ? maxOffset : Math.max(0, Math.min(getAnchoredViewportBottom(viewport) - height, maxOffset));
         const shouldCorrectOffset = offset !== state.scroll;
+        const previousMaxOffset = Math.max(0, state.contentLength - viewport.height);
+        clampedCorrectionRef.current = offset > previousMaxOffset + 1 ? {previousMaxOffset, offset} : undefined;
         // Consecutive keyboard frames can arrive before native scrolling reports the previous correction.
         recordViewportBottom(height, offset + height, shouldCorrectOffset || !!viewport.awaitingScroll);
         if (shouldCorrectOffset) {
