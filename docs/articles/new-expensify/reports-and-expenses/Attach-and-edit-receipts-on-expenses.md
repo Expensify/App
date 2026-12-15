@@ -25,7 +25,7 @@ Anyone who can see an expense can open its receipt. Who can make changes depends
 | **Paid** report | The receipt can't be edited. |
 | Personal expense in a one-on-one or group conversation | Only the member who created the expense can attach or replace the primary receipt or add an additional receipt. |
 
-To reopen an approved or paid report so the receipt can be edited, see [Expense and Report Actions](/articles/new-expensify/reports-and-expenses/Expense-and-Report-Actions).
+To reopen an approved or paid report so the receipt can be edited, [learn how to unapprove or reopen a report](/articles/new-expensify/reports-and-expenses/Expense-and-Report-Actions).
 
 ## How to attach a receipt to an expense
 
@@ -84,7 +84,7 @@ Generated distance and per diem receipts can’t be translated. [Learn how to ch
 
 ## How to rotate or crop a receipt
 
-You can crop  or rotate uploaded or scanned receipt images. Saving the edited image replaces the original receipt image on the expense.
+You can crop or rotate uploaded or scanned receipt images. Saving the edited image replaces the original receipt image on the expense.
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend**.
 2. Select the expense to open it.
@@ -113,7 +113,7 @@ Receipts added to report comments stay with the comment. To include a receipt in
 
 1. Download the receipt from the report comment.
 2. Open the expense.
-3. If there’s no receipt attached, select **+** in the **Receipt** section and choose the downloaded file. If there’s already a receipt, select **Replace** to make the downloaded file the primary receipt, or **Add additional receipt** to keep it as a supporting image in Expensify.
+3. If there's no receipt attached, select **Add a receipt** in the **Receipt** section and choose the downloaded file. If there's already a receipt, select **Replace** to make the downloaded file the primary receipt, or **Add additional receipt** to keep it as a supporting image in Expensify.
 
 ## Can I use the same receipt for multiple expenses?
 
