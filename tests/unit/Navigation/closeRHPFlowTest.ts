@@ -41,7 +41,7 @@ describe('closeRHPFlow', () => {
         // Given an RHP with three screens
         const {navigationRef, dispatch} = buildNavigationRef(3);
 
-        // When closing two RHP flows
+        // When closing two RHP screens
         closeRHPFlow(navigationRef, 2);
 
         // Then the two top RHP screens are popped from the RHP stack, leaving the bottom one
@@ -52,7 +52,7 @@ describe('closeRHPFlow', () => {
         // Given an RHP with two screens
         const {navigationRef, dispatch} = buildNavigationRef(2);
 
-        // When closing more RHP flows than the RHP holds
+        // When closing more RHP screens than the RHP holds
         closeRHPFlow(navigationRef, 3);
 
         // Then the RHP itself is popped from the root stack
