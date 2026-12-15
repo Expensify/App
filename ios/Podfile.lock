@@ -2332,7 +2332,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-skia (2.15.5):
+  - react-native-skia (2.15.7):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -4259,7 +4259,7 @@ SPEC CHECKSUMS:
   react-native-plaid-link-sdk: 267e3ac3419b4a6be3ebf3e647ea01e905914e40
   react-native-quick-base64: 1bbfcdb9cbb818193c39087d6d0767acb08abc87
   react-native-safe-area-context: f54c903d3a8c8ddd602e85d4e5bcfe9944de85bc
-  react-native-skia: 8357184e313e2445a9eecc6c66e93a336ff4776b
+  react-native-skia: e5555b61c7dac011c26de8d91318d45d19c4e60f
   react-native-view-shot: f83971d76a9246e84c5a3b0d0d59ff608c13e2b5
   react-native-wallet: 5afb1e6a3640c74ab153e6f777d4d7ec54a155f5
   react-native-webview: 55736f4d580fbfe0fef21558c3a90793ee38f261
