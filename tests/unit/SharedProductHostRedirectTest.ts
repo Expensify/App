@@ -609,6 +609,29 @@ describe('SharedProductHostRedirect', () => {
             expect(shouldRedirectToSharedProductHost()).toBe(false);
         });
 
+        it('gives the queue and the token request one timeout together', async () => {
+            // Given a queue that goes idle halfway through the timeout and a token request that never answers
+            jest.useFakeTimers();
+            const halfTimeoutMs = CONST.SHARED_PRODUCT_HOST_REDIRECT.TIMEOUT_MS / 2;
+            mockWaitForIdle.mockReturnValue(
+                new Promise((resolve) => {
+                    setTimeout(resolve, halfTimeoutMs);
+                }),
+            );
+            mockGetShortLivedAuthToken.mockReturnValue(new Promise(() => {}));
+
+            // When a signed in page redirects and the rest of the timeout passes
+            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
+            await jest.advanceTimersByTimeAsync(halfTimeoutMs);
+            expect(mockGetShortLivedAuthToken).toHaveBeenCalledTimes(1);
+            await jest.advanceTimersByTimeAsync(halfTimeoutMs);
+
+            // Then it stays once the shared timeout passes, so the token request doesn't get a timeout of its own on top of the wait
+            await expect(redirect).resolves.toBe(false);
+            expect(mockReplace).not.toHaveBeenCalled();
+            expect(shouldRedirectToSharedProductHost()).toBe(false);
+        });
+
         it.each([
             ['the browser went offline', async () => arrangeBrowserOffline()],
             [

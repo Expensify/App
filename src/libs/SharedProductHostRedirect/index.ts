@@ -111,56 +111,48 @@ function markTabAfterFailedTokenRequest(checkedSession: Session) {
     markRedirectInThisTab();
 }
 
-/** Fetches the token only once the queue has gone idle and the live session is still the checked one */
-async function getShortLivedAuthTokenAfterQueue(checkedSession: Session, hasTimedOut: () => boolean, onTokenRequested: () => void): Promise<string | undefined> {
-    await waitForIdle();
-    if (hasTimedOut() || !canLeaveWithToken(checkedSession)) {
-        return undefined;
-    }
-    onTokenRequested();
-    const shortLivedAuthToken = await getShortLivedAuthToken();
-    if (!shortLivedAuthToken && !hasTimedOut()) {
-        markTabAfterFailedTokenRequest(checkedSession);
-    }
-    return shortLivedAuthToken;
-}
-
-/** Resolves to undefined after the timeout, so a slow queue or token request never holds startup */
-function getShortLivedAuthTokenWithTimeout(checkedSession: Session): Promise<string | undefined> {
+/**
+ * Resolves to undefined once the timeout passes, so a slow queue or token request never holds startup.
+ * onTimeout runs only when the timeout wins, and the timer is always cleared.
+ */
+function withTimeout<T>(promise: Promise<T>, onTimeout?: () => void): Promise<T | undefined> {
     let timeoutID: ReturnType<typeof setTimeout> | undefined;
-    let hasTimedOut = false;
-    let hasRequestedToken = false;
     const timeout = new Promise<undefined>((resolve) => {
         timeoutID = setTimeout(() => {
-            hasTimedOut = true;
-
-            // A queue that is still draining is shorter on the next load, so only a slow token request marks the tab
-            if (hasRequestedToken) {
-                markTabAfterFailedTokenRequest(checkedSession);
-            }
-            Log.hmmm('[SharedProductHostRedirect] Staying on this host because the queue or the short-lived token took too long');
+            onTimeout?.();
             resolve(undefined);
         }, CONST.SHARED_PRODUCT_HOST_REDIRECT.TIMEOUT_MS);
     });
-    return Promise.race([
-        getShortLivedAuthTokenAfterQueue(
-            checkedSession,
-            () => hasTimedOut,
-            () => {
-                hasRequestedToken = true;
-            },
-        ),
-        timeout,
-    ]).finally(() => clearTimeout(timeoutID));
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timeoutID));
 }
 
-/** Resolves once the queue has gone idle or the timeout has passed, so a slow queue never holds startup */
-function waitForIdleWithTimeout(): Promise<void> {
-    let timeoutID: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<void>((resolve) => {
-        timeoutID = setTimeout(resolve, CONST.SHARED_PRODUCT_HOST_REDIRECT.TIMEOUT_MS);
+/** Fetches the token once the queue has gone idle and the live session is still the checked one. The queue and the token request share one timeout. */
+function getShortLivedAuthTokenWithTimeout(checkedSession: Session): Promise<string | undefined> {
+    let hasTimedOut = false;
+    let hasRequestedToken = false;
+
+    const getShortLivedAuthTokenAfterQueue = async (): Promise<string | undefined> => {
+        await waitForIdle();
+        if (hasTimedOut || !canLeaveWithToken(checkedSession)) {
+            return undefined;
+        }
+        hasRequestedToken = true;
+        const shortLivedAuthToken = await getShortLivedAuthToken();
+        if (!shortLivedAuthToken && !hasTimedOut) {
+            markTabAfterFailedTokenRequest(checkedSession);
+        }
+        return shortLivedAuthToken;
+    };
+
+    return withTimeout(getShortLivedAuthTokenAfterQueue(), () => {
+        hasTimedOut = true;
+
+        // A queue that is still draining is shorter on the next load, so only a slow token request marks the tab
+        if (hasRequestedToken) {
+            markTabAfterFailedTokenRequest(checkedSession);
+        }
+        Log.hmmm('[SharedProductHostRedirect] Staying on this host because the queue or the short-lived token took too long');
     });
-    return Promise.race([waitForIdle().then(() => undefined), timeout]).finally(() => clearTimeout(timeoutID));
 }
 
 const shouldRedirectToSharedProductHost: ShouldRedirectToSharedProductHost = () => {
@@ -228,7 +220,7 @@ const redirectToSharedProductHost: RedirectToSharedProductHost = async (session)
     if (!isSignedIn || isTransitionLink) {
         // A signed in tab sends its queued requests first, and stays if the App went offline or some are still queued after the wait
         if (isSignedIn) {
-            await waitForIdleWithTimeout();
+            await withTimeout(waitForIdle());
             if (getIsOffline() || hasUnsentRequests()) {
                 return false;
             }
