@@ -1,7 +1,9 @@
 import {getCompanyCardColumnMappings} from '@libs/importSpreadsheetUtils';
+import Navigation from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import type ImportedSpreadsheet from '@src/types/onyx/ImportedSpreadsheet';
 import type {ImportFinalModal, ImportTransactionSettings} from '@src/types/onyx/ImportedSpreadsheet';
 import type {SavedCSVColumnLayoutData} from '@src/types/onyx/SavedCSVColumnLayout';
@@ -112,6 +114,12 @@ function closeImportPage(): Promise<void> {
         // Clear the import settings so the next import starts fresh
         importTransactionSettings: null,
     });
+}
+
+async function startNewPersonalCardImport(): Promise<void> {
+    // A restored upload route may not have mounted the settings screen that normally clears an abandoned draft.
+    await closeImportPage();
+    Navigation.navigate(ROUTES.SETTINGS_WALLET_IMPORT_TRANSACTIONS);
 }
 
 function getImportFailedFinalModal(): ImportFinalModal {
@@ -260,6 +268,7 @@ export {
     setSpreadsheetData,
     setColumnName,
     closeImportPage,
+    startNewPersonalCardImport,
     setContainsHeader,
     setImportTransactionCardName,
     setImportTransactionCurrency,
