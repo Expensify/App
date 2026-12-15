@@ -107,10 +107,10 @@ import type {Unit} from '@src/types/onyx/Policy';
 import type {QuickActionName} from '@src/types/onyx/QuickAction';
 import type ReportAction from '@src/types/onyx/ReportAction';
 import type {OnyxData} from '@src/types/onyx/Request';
-import type {Receipt, ReceiptSource} from '@src/types/onyx/Transaction';
+import type {Receipt} from '@src/types/onyx/Transaction';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import type {OnyxCollection, OnyxEntry, OnyxInputValue, OnyxUpdate} from 'react-native-onyx';
+import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxInputValue, OnyxUpdate} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {fastMerge} from 'expensify-common';
@@ -727,7 +727,7 @@ function getDeleteTrackExpenseInformation({
     const shouldShowDeletedRequestMessage = !isMovingTransactionFromTrackExpense && !!transactionThreadID && !shouldDeleteTransactionThread;
 
     // STEP 3: Update the IOU reportAction.
-    const updatedReportAction = {
+    const updatedReportAction: Record<string, NullishDeep<OnyxTypes.ReportAction>> = {
         [reportAction.reportActionID]: {
             pendingAction: shouldShowDeletedRequestMessage ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
             previousMessage: reportAction.message,
@@ -746,7 +746,7 @@ function getDeleteTrackExpenseInformation({
             errors: undefined,
         },
         ...(actionableWhisperReportActionID && {[actionableWhisperReportActionID]: {originalMessage: {resolution}}}),
-    } as OnyxTypes.ReportActions;
+    };
     let canUserPerformWriteAction = true;
     if (chatReport) {
         canUserPerformWriteAction = !!canUserPerformWriteActionReportUtils(chatReport, isChatReportArchived);
@@ -1849,6 +1849,7 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
         reimbursable,
         created,
         attendees,
+        vendor,
         actionableWhisperReportActionID,
         linkedTrackedExpenseReportAction,
         linkedTrackedExpenseReportID,
@@ -2095,6 +2096,7 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
                       }
                     : {}),
                 shouldDeferAutoSubmit,
+                ...(vendor?.externalID ? {vendorID: vendor.externalID, vendorName: vendor.name ?? ''} : {}),
             };
 
             write = {command: WRITE_COMMANDS.REQUEST_MONEY, parameters, onyxData};
@@ -2669,7 +2671,7 @@ function planTrackExpense(params: CreateTrackExpenseParams): TrackExpensePlan | 
     const isMovingTransactionFromTrackExpense = isMovingTransactionFromTrackExpenseIOUUtils(action);
 
     // Pass an open receipt so the distance expense will show a map with the route optimistically
-    const trackedReceipt = validWaypoints ? {source: ReceiptGeneric as ReceiptSource, state: CONST.IOU.RECEIPT_STATE.OPEN, name: 'receipt-generic.png'} : receipt;
+    const trackedReceipt = validWaypoints ? {source: ReceiptGeneric, state: CONST.IOU.RECEIPT_STATE.OPEN, name: 'receipt-generic.png'} : receipt;
     // The generic distance receipt above carries its own state, so only a real receipt takes the caller's override.
     const trackedReceiptState = validWaypoints ? undefined : receiptState;
     const sanitizedWaypoints = validWaypoints ? stringifyWaypointsForAPI(validWaypoints) : undefined;

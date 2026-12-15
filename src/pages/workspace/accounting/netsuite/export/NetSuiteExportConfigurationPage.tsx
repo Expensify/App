@@ -22,11 +22,14 @@ import goBackFromExportConnection from '@navigation/helpers/goBackFromExportConn
 
 import type {DividerLineItem, MenuItem as MenuItemProps, ToggleItem} from '@pages/workspace/accounting/netsuite/types';
 import {
+    getGuestReportExportSettingName,
+    isGuestReportExportEntityInactive,
     shouldHideExportForeignCurrencyAmount,
+    shouldHideGuestReportExportEntity,
     shouldHideJournalPostingPreference,
+    shouldHideNonReimbursableCreditCardAccount,
     shouldHideNonReimbursableJournalPostingAccount,
     shouldHideProvincialTaxPostingAccountSelect,
-    shouldHideNonReimbursableCreditCardAccount,
     shouldHideReimbursableDefaultVendor,
     shouldHideReimbursableJournalPostingAccount,
     shouldHideTaxPostingAccountSelect,
@@ -45,7 +48,8 @@ import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 import React from 'react';
 import {View} from 'react-native';
 
-type MenuItemWithSubscribedSettings = WithRequiredSentryLabel & Pick<MenuItemProps, 'type' | 'description' | 'title' | 'onPress' | 'shouldHide'> & {subscribedSettings?: string[]};
+type MenuItemWithSubscribedSettings = WithRequiredSentryLabel &
+    Pick<MenuItemProps, 'type' | 'description' | 'title' | 'onPress' | 'shouldHide'> & {subscribedSettings?: string[]; hasError?: boolean};
 
 function NetSuiteExportConfigurationPage({policy}: WithPolicyConnectionsProps) {
     const {translate} = useLocalize();
@@ -131,7 +135,9 @@ function NetSuiteExportConfigurationPage({policy}: WithPolicyConnectionsProps) {
                 ...(!shouldHideNonReimbursableJournalPostingAccount(true, config) ? [CONST.NETSUITE_CONFIG.PAYABLE_ACCT] : []),
                 ...(!shouldHideReimbursableJournalPostingAccount(true, config) ? [CONST.NETSUITE_CONFIG.REIMBURSABLE_PAYABLE_ACCOUNT] : []),
                 ...(!shouldHideJournalPostingPreference(true, config) ? [CONST.NETSUITE_CONFIG.JOURNAL_POSTING_PREFERENCE] : []),
+                ...(!shouldHideGuestReportExportEntity(true, config) ? [getGuestReportExportSettingName(true, config)] : []),
             ],
+            hasError: isGuestReportExportEntityInactive(true, policy),
         },
         {
             type: 'menuitem',
@@ -150,7 +156,9 @@ function NetSuiteExportConfigurationPage({policy}: WithPolicyConnectionsProps) {
                 ...(!shouldHideNonReimbursableJournalPostingAccount(false, config) ? [CONST.NETSUITE_CONFIG.PAYABLE_ACCT] : []),
                 ...(!shouldHideReimbursableJournalPostingAccount(false, config) ? [CONST.NETSUITE_CONFIG.REIMBURSABLE_PAYABLE_ACCOUNT] : []),
                 ...(!shouldHideJournalPostingPreference(false, config) ? [CONST.NETSUITE_CONFIG.JOURNAL_POSTING_PREFERENCE] : []),
+                ...(!shouldHideGuestReportExportEntity(false, config) ? [getGuestReportExportSettingName(false, config)] : []),
             ],
+            hasError: isGuestReportExportEntityInactive(false, policy),
         },
         {
             type: 'menuitem',
@@ -294,7 +302,7 @@ function NetSuiteExportConfigurationPage({policy}: WithPolicyConnectionsProps) {
                                         onPress={item?.onPress}
                                         value={item.title}
                                     >
-                                        {areSettingsInErrorFields(item.subscribedSettings, config?.errorFields) && (
+                                        {(areSettingsInErrorFields(item.subscribedSettings, config?.errorFields) || item.hasError) && (
                                             <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />
                                         )}
                                     </MenuItemField>

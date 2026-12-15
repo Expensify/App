@@ -22,6 +22,7 @@ import trackConciergeResponse from '@libs/ConciergeResponseIndicator';
 import {trackFullstoryEvent} from '@libs/Fullstory/utils';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import HttpUtils from '@libs/HttpUtils';
+import * as SearchNavigation from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
@@ -12269,6 +12270,83 @@ describe('actions/Report', () => {
         });
     });
 
+    describe('leaveRoom navigation from Search', () => {
+        const ROOM_REPORT_ID = '2001';
+        const PARENT_REPORT_ID = '2002';
+        const PARENT_REPORT_ACTION_ID = '3001';
+        // A query without characters that need encoding, so the backTo param round-trips unchanged.
+        const searchRoute = ROUTES.SEARCH_ROOT.getRoute({query: 'trips'});
+        const tripReport = {
+            ...createRandomReport(Number(ROOM_REPORT_ID), CONST.REPORT.CHAT_TYPE.TRIP_ROOM),
+            type: CONST.REPORT.TYPE.CHAT,
+            parentReportID: PARENT_REPORT_ID,
+            parentReportActionID: PARENT_REPORT_ACTION_ID,
+            participants: {
+                [TEST_CURRENT_USER_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+            },
+        };
+
+        beforeEach(async () => {
+            TestHelper.getGlobalFetchMock();
+            jest.spyOn(SearchNavigation, 'default').mockReturnValue(true);
+            jest.mocked(Navigation.getActiveRoute).mockReturnValue(ROUTES.SEARCH_REPORT.getRoute({reportID: ROOM_REPORT_ID, backTo: searchRoute}));
+            jest.mocked(Navigation.dismissModal).mockClear();
+            jest.mocked(Navigation.goBack).mockClear();
+            jest.mocked(Navigation.navigate).mockClear();
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${ROOM_REPORT_ID}`, tripReport);
+            await waitForBatchedUpdates();
+        });
+
+        afterEach(() => {
+            jest.spyOn(SearchNavigation, 'default').mockRestore();
+            jest.mocked(Navigation.getActiveRoute).mockReturnValue('');
+        });
+
+        it('dismisses the trip panel without opening its parent workspace chat', async () => {
+            // Given a trip room opened directly from filtered Search results, with a parent workspace chat.
+            // When the user leaves the trip room.
+            Report.leaveRoom(tripReport, TEST_CURRENT_USER_ACCOUNT_ID, TEST_CONCIERGE_REPORT_ID, TEST_INTRO_SELECTED, undefined, undefined, undefined);
+            await waitForBatchedUpdates();
+
+            // Then Search stays in place and the room is hidden rather than deleted.
+            expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
+            expect(Navigation.goBack).not.toHaveBeenCalled();
+            expect(Navigation.navigate).not.toHaveBeenCalled();
+            TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.LEAVE_ROOM, 1);
+            const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${ROOM_REPORT_ID}` as const);
+            expect(updatedReport?.reportID).toBe(ROOM_REPORT_ID);
+            expect(updatedReport?.participants?.[TEST_CURRENT_USER_ACCOUNT_ID]?.notificationPreference).toBe(CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN);
+        });
+
+        it('keeps the parent report navigation for ordinary Search threads', async () => {
+            // Given an ordinary thread opened from Search rather than a trip room.
+            const threadReport = {...tripReport, chatType: undefined};
+
+            // When the user leaves the thread.
+            Report.leaveRoom(threadReport, TEST_CURRENT_USER_ACCOUNT_ID, TEST_CONCIERGE_REPORT_ID, TEST_INTRO_SELECTED, undefined, undefined, undefined);
+            await waitForBatchedUpdates();
+
+            // Then the parent report opens while preserving the Search back route.
+            expect(Navigation.dismissModal).not.toHaveBeenCalled();
+            expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: PARENT_REPORT_ID, reportActionID: PARENT_REPORT_ACTION_ID, backTo: searchRoute}), {
+                compareParams: false,
+            });
+        });
+
+        it('keeps existing trip navigation outside Search', async () => {
+            // Given a trip room opened from its workspace chat instead of Search.
+            jest.spyOn(SearchNavigation, 'default').mockReturnValue(false);
+
+            // When the user leaves with the workspace chat as their last accessed report.
+            Report.leaveRoom(tripReport, TEST_CURRENT_USER_ACCOUNT_ID, TEST_CONCIERGE_REPORT_ID, TEST_INTRO_SELECTED, undefined, undefined, undefined, false, PARENT_REPORT_ID);
+            await waitForBatchedUpdates();
+
+            // Then the existing navigation returns to that chat rather than dismissing the panel.
+            expect(Navigation.dismissModal).not.toHaveBeenCalled();
+            expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(PARENT_REPORT_ID));
+        });
+    });
+
     describe('leaveRoom dismissModal branch', () => {
         const ROOM_REPORT_ID = '2001';
 
@@ -13686,6 +13764,25 @@ describe('actions/Report', () => {
             expect(result).toBeDefined();
             expect(result?.guidedSetupData).toContain(CONST.ONBOARDING_TASK_TYPE.REVIEW_WORKSPACE_SETTINGS);
             expect(result?.optimisticData.find((update) => update.key === ONYXKEYS.NVP_ONBOARDING)).toBeUndefined();
+        });
+
+        it('should return undefined for a Submit workspace invite whose onboarding is already complete', async () => {
+            // Given a new account created by a Submit workspace invite, which gets the Submit welcome in Concierge from the server
+            // with its invite onboarding already marked complete, so the App must not add the Submit checklist on top of it
+            await setupUserWithConciergeChat();
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+            await waitForBatchedUpdates();
+            const introSelected: OnyxTypes.IntroSelected = {
+                choice: CONST.ONBOARDING_CHOICES.SUBMIT,
+                inviteType: CONST.ONBOARDING_INVITE_TYPES.WORKSPACE,
+                isInviteOnboardingComplete: true,
+            };
+
+            // When the Concierge DM is opened for the first time
+            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, undefined);
+
+            // Then no guided setup data is sent, so no checklist is posted
+            expect(result).toBeUndefined();
         });
 
         it('should complete regular onboarding for first-time pending invite onboarding', async () => {
