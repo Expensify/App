@@ -36,7 +36,7 @@ Flag when the changed code affects a feature gated behind a beta that is not the
 To find these, check the code around the change even when the diff has no beta check:
 
 1. For every function, hook or component whose behavior the PR changes, Grep for its callers.
-2. Check whether each caller runs behind a beta check, or is itself called from code behind one. Go at most two levels up from the changed code.
+2. Check whether each direct caller runs behind a beta check. Go at most one level up from the changed code; do not follow callers of callers.
 
 The comment must name the beta (`CONST.BETAS.*`), point to where that beta's code uses the changed code (`file:line`), and say what changes for users of that beta.
 

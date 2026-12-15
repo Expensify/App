@@ -69,7 +69,7 @@ Use the `/react-native-best-practices` skill when working on performance-sensiti
 
 ### Betas
 
-Many features are gated behind betas (`isBetaEnabled(CONST.BETAS.*)`, `Permissions.canUse*`). When a change reaches code behind a beta the PR isn't about, including callers of the changed code up to two levels, call it out: name the beta, where its code uses the changed code (`file:line`), and what changes for its users. See [BETA-1](.claude/skills/app-coding-standards/rules/beta-1-call-out-affected-betas.md).
+Many features are gated behind betas (`isBetaEnabled(CONST.BETAS.*)`, `Permissions.canUse*`). When a change reaches code behind a beta the PR isn't about, including direct callers of the changed code (at most one level, without following callers of callers), call it out: name the beta, where its code uses the changed code (`file:line`), and what changes for its users. See [BETA-1](.claude/skills/app-coding-standards/rules/beta-1-call-out-affected-betas.md).
 
 ### Memoization
 
