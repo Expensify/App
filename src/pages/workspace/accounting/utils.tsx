@@ -686,6 +686,7 @@ function getAccountingIntegrationData(
                 onAdvancedPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_CAMPFIRE_ADVANCED.getRoute(policyID)),
                 subscribedAdvancedSettings: [
                     CONST.CAMPFIRE_CONFIG.ACCOUNTING_METHOD,
+                    CONST.CAMPFIRE_CONFIG.AUTO_CREATE_VENDOR,
                     CONST.CAMPFIRE_CONFIG.AUTO_SYNC,
                     CONST.CAMPFIRE_CONFIG.SYNC_REIMBURSED_REPORTS,
                     CONST.CAMPFIRE_CONFIG.BILL_PAYMENT_ACCOUNT_ID,
@@ -914,9 +915,12 @@ function getAccountingIntegrationData(
                         key={key}
                     />
                 ),
-                // The Import, Export and Advanced pages are added in later releases.
-                onImportPagePress: () => null,
-                subscribedImportSettings: [],
+                onImportPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_COUNT_IMPORT.getRoute(policyID)),
+                subscribedImportSettings: [
+                    CONST.COUNT_CONFIG.ENABLE_NEW_CATEGORIES,
+                    ...(policy?.connections?.count?.data?.tagGroups?.map((tagGroup) => `${CONST.COUNT_CONFIG.FIELD_MAPPING_PREFIX}${tagGroup.id}`) ?? []),
+                ],
+                // The Export and Advanced pages are added in later releases.
                 onExportPagePress: () => null,
                 subscribedExportSettings: [],
                 onAdvancedPagePress: () => null,

@@ -313,9 +313,8 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
 
     return (
         <NarrowPaneContextProvider>
-            {/* The handle is a sibling of the screens, so their focus traps would otherwise keep Tab from reaching it. A trap tabs
-                through its containers' descendants only, so the handle's parent is the container. */}
-            <FocusTrapExtraContainersContext.Provider value={resizeHandleElement?.parentElement ? [resizeHandleElement.parentElement] : []}>
+            {/* The handle is a sibling of the screens, so their focus traps would otherwise keep Tab from reaching it. */}
+            <FocusTrapExtraContainersContext.Provider value={resizeHandleElement ? [resizeHandleElement] : []}>
                 <NoDropZone>
                     {!shouldUseNarrowLayout && (
                         <RHPOverlay

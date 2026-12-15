@@ -23,6 +23,7 @@ import {clearUberEmployeeError, inviteWorkspaceEmployeesToUber} from '@libs/acti
 import Navigation from '@libs/Navigation/Navigation';
 import OnyxTabNavigator, {TabScreenWithFocusTrapWrapper, TopTab} from '@libs/Navigation/OnyxTabNavigator';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
+import {hasOwnKey} from '@libs/ObjectUtils';
 import {formatMemberForList, getHeaderMessage} from '@libs/OptionsListUtils';
 import type {MemberForList} from '@libs/OptionsListUtils';
 import {isDeletedPolicyEmployee} from '@libs/PolicyUtils';
@@ -39,7 +40,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 
 import type {TupleToUnion, ValueOf} from 'type-fest';
 
@@ -92,33 +92,13 @@ function DynamicEditInviteReceiptPartnerPolicyPage({route}: DynamicEditInviteRec
         return {searchTerm: outstandingSearchTerm, debouncedSearchTerm: outstandingDebouncedSearchTerm, setSearchTerm: setOutstandingSearchTerm};
     };
 
-    const policyWithEmployees = policy as typeof policy & {
-        receiptPartners?: {
-            uber?: {
-                employees?: Record<
-                    string,
-                    {
-                        status?: string;
-                        pendingAction?: PendingAction;
-                        errors?: Record<string, string | null>;
-                    }
-                >;
-            };
-        };
-    };
-    const uberEmployeesByEmail: Record<
-        string,
-        {
-            status?: string;
-            pendingAction?: PendingAction;
-            errors?: Record<string, string | null>;
-        }
-    > = policyWithEmployees?.receiptPartners?.uber?.employees ?? {};
+    const uberEmployeesByEmail = policy?.receiptPartners?.uber?.employees ?? {};
 
     const deriveStatus = (email: string): UberEmployeeStatus => {
-        const status = uberEmployeesByEmail[email]?.status as UberEmployeeStatus;
+        const status = uberEmployeesByEmail[email]?.status;
 
-        return status ?? CONST.POLICY.RECEIPT_PARTNERS.UBER_EMPLOYEE_STATUS.NONE;
+        // A missing or unknown status is treated as not invited
+        return typeof status === 'string' && hasOwnKey(CONST.POLICY.RECEIPT_PARTNERS.UBER_EMPLOYEE_STATUS, status) ? status : CONST.POLICY.RECEIPT_PARTNERS.UBER_EMPLOYEE_STATUS.NONE;
     };
 
     const list: Array<MemberForList & ListItem> = [];
@@ -189,13 +169,13 @@ function DynamicEditInviteReceiptPartnerPolicyPage({route}: DynamicEditInviteRec
             isDisabled: true,
             pendingAction: uberEmployeesByEmail[email]?.pendingAction,
         });
-        const optionWithErrorsAndRightElement = {
+        const optionWithErrorsAndRightElement: MemberForList & ListItem = {
             ...option,
             rightElement,
-            errors: uberEmployeesByEmail[email]?.errors,
+            errors: uberEmployeesByEmail[email]?.errors ?? undefined,
             itemStyle: styles.cursorDefault,
         };
-        list.push(optionWithErrorsAndRightElement as MemberForList & ListItem);
+        list.push(optionWithErrorsAndRightElement);
     }
     const members: Array<MemberForList & ListItem> = sortAlphabetically(list, 'text', localeCompare);
 

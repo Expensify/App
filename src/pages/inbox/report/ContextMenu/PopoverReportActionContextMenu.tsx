@@ -136,10 +136,10 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
     const [isWithoutOverlay, setIsWithoutOverlay] = useState<boolean>(true);
 
     const contentRef = useRef<ComponentRef<typeof View>>(null);
-    const anchorRef = useRef<ComponentRef<typeof View> | HTMLDivElement | null>(null);
+    const anchorRef = useRef<ComponentRef<typeof View> | Element | null>(null);
     const dimensionsEventListener = useRef<EventSubscription | null>(null);
     const contextMenuAnchorRef = useRef<ContextMenuAnchor>(null);
-    const contextMenuTargetNode = useRef<HTMLDivElement | null>(null);
+    const contextMenuTargetNode = useRef<Element | null>(null);
     const contextMenuDimensions = useRef<AnchorDimensions>({
         width: 0,
         height: 0,
@@ -250,9 +250,12 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
         setIsWithoutOverlay(withoutOverlay);
         const {pageX = 0, pageY = 0} = extractPointerEvent(event);
         contextMenuAnchorRef.current = contextMenuAnchor;
-        contextMenuTargetNode.current = event.target as HTMLDivElement;
+        // On web the target is whichever element was pressed (a text span, an image, an icon), not only a div.
+        // Native targets are not DOM elements and native never needs them: the image check cannot match them and the native popover ignores its anchor.
+        const targetElement = typeof Element !== 'undefined' && event.target instanceof Element ? event.target : null;
+        contextMenuTargetNode.current = targetElement;
         if (shouldCloseOnTarget) {
-            anchorRef.current = event.target as HTMLDivElement;
+            anchorRef.current = targetElement;
         } else {
             anchorRef.current = null;
         }

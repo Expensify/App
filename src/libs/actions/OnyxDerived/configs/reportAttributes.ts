@@ -4,10 +4,12 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import computeReportName from '@libs/computeReportName';
 import {convertToFrontendAmountAsInteger, sanitizeCurrencyCode} from '@libs/CurrencyUtils';
+import {getCachedEnvironment} from '@libs/Environment/getEnvironment';
 import {formatPhoneNumberWithCountryCode} from '@libs/LocalePhoneNumber';
 import {translate as translateForLocale} from '@libs/Localize';
 import {getIsOffline} from '@libs/NetworkState';
 import {format, formatToParts} from '@libs/NumberFormatUtils';
+import Permissions from '@libs/Permissions';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {isPolicyFieldListEmpty} from '@libs/PolicyUtils';
 import {getLinkedTransactionID, getOriginalMessage, isActionableCardFraudAlert, isDeletedAction, isReportPreviewAction} from '@libs/ReportActionsUtils';
@@ -23,6 +25,7 @@ import {
     isPolicyExpenseChat,
     isProcessingReport,
     isSupportTicket,
+    isTripRoom,
     getPendingDeleteMemberAccountIDs,
     isValidReport,
 } from '@libs/ReportUtils';
@@ -92,6 +95,8 @@ const hasPolicyRelevantFieldChanged = (prev: Policy | null | undefined, next: Po
         prev.reimbursementChoice !== next.reimbursementChoice ||
         prev.autoReimbursementLimit !== next.autoReimbursementLimit ||
         prev.role !== next.role ||
+        prev.reimburser !== next.reimburser ||
+        prev.achAccount?.reimburser !== next.achAccount?.reimburser ||
         prev.autoReimbursement?.limit !== next.autoReimbursement?.limit
     );
 };
@@ -292,6 +297,9 @@ export default createOnyxDerivedValueConfig({
         ONYXKEYS.CURRENCY_LIST,
         ONYXKEYS.COLLECTION.RULE,
         ONYXKEYS.CARD_LIST,
+        ONYXKEYS.BETAS,
+        ONYXKEYS.BETA_CONFIGURATION,
+        ONYXKEYS.BETA_OVERRIDES,
     ],
     compute: (
         [
@@ -312,6 +320,9 @@ export default createOnyxDerivedValueConfig({
             currencyList,
             rules,
             cardList,
+            betas,
+            betaConfiguration,
+            betaOverrides,
         ],
         {currentValue, sourceValues, triggeredKeys},
     ) => {
@@ -389,7 +400,12 @@ export default createOnyxDerivedValueConfig({
             hasKeyTriggeredCompute(ONYXKEYS.NVP_INTRO_SELECTED, triggeredKeys) ||
             // Amount-bearing report names format with the currency list's decimals/symbols, so names computed before
             // the list arrived (or with a stale list) must all be redone. This loads roughly once per session.
-            hasKeyTriggeredCompute(ONYXKEYS.CURRENCY_LIST, triggeredKeys);
+            hasKeyTriggeredCompute(ONYXKEYS.CURRENCY_LIST, triggeredKeys) ||
+            // The trip Approve badges show only with the TravelApproval beta, so a beta change can add or remove them anywhere
+            hasKeyTriggeredCompute(ONYXKEYS.BETAS, triggeredKeys) ||
+            hasKeyTriggeredCompute(ONYXKEYS.BETA_CONFIGURATION, triggeredKeys) ||
+            hasKeyTriggeredCompute(ONYXKEYS.BETA_OVERRIDES, triggeredKeys);
+        const isTravelApprovalEnabled = Permissions.isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL, betas, betaConfiguration, betaOverrides, getCachedEnvironment());
 
         const policyChangedReportKeys: string[] = [];
         // Reports whose policy change touched only fields that don't feed the report name (type, approvalMode,
@@ -593,6 +609,10 @@ export default createOnyxDerivedValueConfig({
                         if (report?.chatReportID && report.reportID !== report.chatReportID) {
                             parentChatReportIDsToUpdate.add(`${ONYXKEYS.COLLECTION.REPORT}${report.chatReportID}`);
                         }
+                        // A trip room has no chatReportID, its trip preview sits in the workspace chat it points to as its parent
+                        if (isTravelApprovalEnabled && isTripRoom(report) && report?.parentReportID) {
+                            parentChatReportIDsToUpdate.add(`${ONYXKEYS.COLLECTION.REPORT}${report.parentReportID}`);
+                        }
                     }
                     if (parentChatReportIDsToUpdate.size > 0) {
                         dataToIterate.push(...Array.from(parentChatReportIDsToUpdate));
@@ -721,6 +741,8 @@ export default createOnyxDerivedValueConfig({
                     currentUserLogin: session?.email ?? '',
                     isOffline,
                     reportsTransactions,
+                    allReportNameValuePairs: reportNameValuePairs,
+                    isTravelApprovalEnabled,
                 });
 
                 const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`];
