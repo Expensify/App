@@ -1590,6 +1590,7 @@ const translations: TranslationDeepObject<typeof en> = {
         receiptEnhancementsEnabled: 'レシート補正をオンにしました',
         processingReceipt: 'レシートを処理しています...',
         receiptCaptured: 'レシートを取り込みました',
+        autoCaptureHoldStill: 'そのまま動かさないでください。レシートを撮影しています',
         shutter: '写真を撮る',
         gallery: 'ギャラリー',
         deleteReceipt: '領収書を削除',

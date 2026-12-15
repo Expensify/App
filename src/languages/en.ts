@@ -1759,6 +1759,7 @@ const translations = {
         receiptEnhancementsEnabled: 'Receipt enhancements enabled',
         processingReceipt: 'Processing receipt...',
         receiptCaptured: 'Receipt captured',
+        autoCaptureHoldStill: 'Hold still, capturing receipt',
         shutter: 'Take photo',
         gallery: 'Gallery',
         deleteReceipt: 'Delete receipt',

@@ -15,6 +15,8 @@ import CONST from '@src/CONST';
 import type {FileObject} from '@src/types/utils/Attachment';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
+import type {ReactNode} from 'react';
+
 import React from 'react';
 import {View} from 'react-native';
 import {RESULTS} from 'react-native-permissions';
@@ -69,6 +71,9 @@ type ScannerControlsBarProps = {
 
     /** Sentry label for the shutter button. Defaults to the scan label */
     shutterSentryLabel?: SentryLabel;
+
+    /** Drawn over the shutter button, such as the auto-capture ring */
+    children?: ReactNode;
 };
 
 function ScannerControlsBar({
@@ -89,6 +94,7 @@ function ScannerControlsBar({
     toggleReceiptEnhancement,
     gallerySentryLabel,
     shutterSentryLabel = CONST.SENTRY_LABEL.REQUEST_STEP.SCAN.SHUTTER,
+    children,
 }: ScannerControlsBarProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
@@ -172,6 +178,7 @@ function ScannerControlsBar({
                     width={CONST.RECEIPT.SHUTTER_SIZE}
                     height={CONST.RECEIPT.SHUTTER_SIZE}
                 />
+                {children}
             </PressableWithFeedback>
             {hasReceiptEnhancementButton && (
                 <PressableWithFeedback

@@ -1815,6 +1815,7 @@ const SENTRY_LABEL = {
             CHOOSE_FILE: 'Scan-ChooseFile',
             CHOOSE_FILES: 'Scan-ChooseFiles',
             SHUTTER: 'Scan-Shutter',
+            GO_BACK: 'Scan-GoBack',
             MULTI_SCAN_EDUCATIONAL_CONFIRM: 'Scan-MultiScanEducationalConfirm',
         },
         ODOMETER_IMAGE: {
