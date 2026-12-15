@@ -105,8 +105,13 @@ function InsightsViolationRule({policyIDs, violation, style}: InsightsViolationR
                 };
             case INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_COMPANY_CARD:
                 return {label: translate('workspace.rules.individualExpenseRules.requireCompanyCard'), value: undefined};
-            default:
+            case INSIGHTS_VIOLATION_RULE_SETTING.REQUIRE_FIELDS:
                 return {label: translate('workspace.rules.generalTab.requireFieldsForAllExpenses'), value: requiredFieldsList};
+            default: {
+                // TypeScript fails here when a setting has no case above
+                const exhaustiveCheck: never = rule;
+                return exhaustiveCheck;
+            }
         }
     };
     const setting = getSetting();
