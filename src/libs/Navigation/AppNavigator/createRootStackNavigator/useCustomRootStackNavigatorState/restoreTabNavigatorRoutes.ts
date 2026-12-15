@@ -23,8 +23,7 @@ export default function restoreTabNavigatorRoutes(routes: Route[]): Route[] {
             return route;
         }
         for (const tabRoute of preservedState.routes) {
-            // Only a realized state (stale === false) is preserved. A partial state stays on the tab route, and its navigator rehydrates it on mount.
-            if (tabRoute.state?.stale !== false) {
+            if (!tabRoute.state) {
                 continue;
             }
             setPreservedNavigatorState(tabRoute.key, tabRoute.state);
