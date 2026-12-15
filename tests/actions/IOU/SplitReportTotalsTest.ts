@@ -18,6 +18,7 @@ import type {PersonalDetailsList, Policy, PolicyTagLists, Report} from '@src/typ
 import type {Participant as IOUParticipant, SplitExpense} from '@src/types/onyx/IOU';
 import type {Participant} from '@src/types/onyx/Report';
 import type {SplitShares} from '@src/types/onyx/Transaction';
+import type Transaction from '@src/types/onyx/Transaction';
 
 import type {OnyxEntry, OnyxMergeCollectionInput} from 'react-native-onyx';
 
@@ -28,7 +29,7 @@ import currencyList from '../../unit/currencyList.json';
 import createMock from '../../utils/createMock';
 import getOnyxValue from '../../utils/getOnyxValue';
 import getFlaggedTransactionIDs from '../../utils/pendingNewTransactionFlags';
-import {getGlobalFetchMock, formatPhoneNumber, getCurrencyDecimalsLocal, getCurrencySymbolLocal} from '../../utils/TestHelper';
+import {getGlobalFetchMock, formatPhoneNumber, getCurrencyDecimalsLocal, getCurrencySymbolLocal, translateLocal} from '../../utils/TestHelper';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 const topMostReportID = '23423423';
@@ -123,7 +124,6 @@ describe('actions/IOU', () => {
             keys: ONYXKEYS,
             initialKeyStates: {
                 [ONYXKEYS.SESSION]: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
-                [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
                 [ONYXKEYS.CURRENCY_LIST]: currencyList,
             },
         });
@@ -452,6 +452,8 @@ describe('actions/IOU', () => {
                 existingSplitChatReportID?: string;
                 transactionParamOverrides?: Partial<typeof baseTransactionParams>;
                 participantsPolicyTags?: Record<string, PolicyTagLists>;
+                existingTransactionDraft?: Transaction;
+                policyDraft?: Policy;
             } = {},
         ) => ({
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -477,6 +479,29 @@ describe('actions/IOU', () => {
             formatPhoneNumber,
             rules: undefined,
             isVendorMatchingBetaEnabled: false,
+            existingTransactionDraft: overrides.existingTransactionDraft,
+            policyDraft: overrides.policyDraft,
+        });
+
+        it('merges the transaction draft into the optimistic split transaction', () => {
+            // Given a distance transaction draft
+            const existingTransactionDraft: Transaction = {
+                transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
+                amount: 100,
+                currency: CONST.CURRENCY.USD,
+                created: '',
+                merchant: 'test',
+                reportID: '',
+                comment: {},
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
+            };
+
+            // When creating splits and Onyx data with that draft
+            const result = createSplitsAndOnyxData(buildParams({existingTransactionDraft}));
+
+            // Then the optimistic split transaction carries the draft's distance request type
+            const splitTransactionUpdate = result.onyxData.optimisticData?.find((update) => update.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${result.splitData.transactionID}`);
+            expect(splitTransactionUpdate?.value).toEqual(expect.objectContaining({iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE}));
         });
 
         it('returns valid splitData with chatReportID, transactionID, and reportActionID', () => {
@@ -705,6 +730,61 @@ describe('actions/IOU', () => {
 
             expect(recentlyUsedTagsUpdate?.value).toMatchObject({[tagListName]: [tagName]});
         });
+
+        it('creates a submitted expense report when the workspace draft has instant submit enabled', async () => {
+            // Given a workspace expense chat whose workspace only exists as a draft with instant submit and approvals
+            const policyID = 'test_policy_draft_1';
+            const existingExpenseChatID = rand64();
+            await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT, {
+                [`${ONYXKEYS.COLLECTION.REPORT}${existingExpenseChatID}`]: {
+                    reportID: existingExpenseChatID,
+                    type: CONST.REPORT.TYPE.CHAT,
+                    chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                    policyID,
+                    isOwnPolicyExpenseChat: true,
+                    participants: {[RORY_ACCOUNT_ID]: RORY_PARTICIPANT},
+                },
+            });
+            await waitForBatchedUpdates();
+            const policyDraft = createMock<Policy>({
+                id: policyID,
+                type: CONST.POLICY.TYPE.TEAM,
+                autoReporting: true,
+                autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+            });
+
+            // When splitting an expense inside that workspace chat without the ASAP submit beta
+            const result = createSplitsAndOnyxData(
+                buildParams({
+                    existingSplitChatReportID: existingExpenseChatID,
+                    participants: [
+                        {
+                            accountID: CARLOS_ACCOUNT_ID,
+                            login: CARLOS_EMAIL,
+                            isPolicyExpenseChat: true,
+                            isOwnPolicyExpenseChat: true,
+                            policyID,
+                        },
+                    ],
+                    policyDraft,
+                }),
+            );
+
+            // Then the new expense report is submitted right away, because instant submit comes from the draft workspace settings
+            const expenseReportUpdate = result.onyxData.optimisticData?.find(
+                (update) =>
+                    update.key.startsWith(ONYXKEYS.COLLECTION.REPORT) &&
+                    !!update.value &&
+                    typeof update.value === 'object' &&
+                    'type' in update.value &&
+                    update.value.type === CONST.REPORT.TYPE.EXPENSE,
+            );
+            expect(expenseReportUpdate?.value).toMatchObject({
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            });
+        });
     });
 
     describe('Pending new transaction ID registration in updateSplitTransactionsFromSplitExpensesFlow', () => {
@@ -713,6 +793,8 @@ describe('actions/IOU', () => {
 
         function buildBaseParams(overrides: Record<string, unknown> = {}) {
             return {
+                translate: translateLocal,
+                personalDetailsByLogins: {},
                 isVendorMatchingBetaEnabled: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,

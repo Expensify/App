@@ -16,9 +16,11 @@ type TryNewDot = {
          */
         dismissed: boolean;
         /**
-         * Indicates timestamp of an action.
+         * Timestamp of the last classic redirect action, in UTC. The backend writes it as a SQL datetime with no zone (`2026-12-01 08:00:00`, sometimes with `.000`)
+         * and the Classic mobile app writes ISO 8601 (`2026-12-01T08:00:00.000Z`). Read it with `getDaysSinceClassicRedirectTimestamp`, because `new Date()`
+         * reads the SQL format as local time on web and can return an invalid date on Hermes.
          */
-        timestamp: Date;
+        timestamp: string;
 
         /**
          * Indicates if explanation modal on NewDot was dismissed.
@@ -37,16 +39,16 @@ type TryNewDot = {
             /** The reason for dismissal */
             reason: string;
 
-            /** Timestamp when the dismissal occurred */
-            timestamp: Date;
+            /** When the dismissal occurred, in UTC. Parse it with `toDate(timestamp, {timeZone: 'UTC'})`, not `new Date()`, which reads a zone-less datetime as local time. */
+            timestamp: string;
         }>;
     };
     /**
      * This key is added when user is migrated from OldDot to NewDot with nudge migration as part of a cohort.
      */
     nudgeMigration?: {
-        /** Indicates timestamp of an action. */
-        timestamp: Date;
+        /** When the account was added to the nudge migration, in UTC. The App only checks that it is set, so it never parses it. */
+        timestamp: string;
         cohort?: string;
     };
 };

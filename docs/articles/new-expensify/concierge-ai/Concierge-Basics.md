@@ -23,7 +23,7 @@ All rolled into one!
 
 You can chat with Concierge from anywhere in the app:
 
-- **On web:** Click the **Help** icon at the top right corner of the page. 
+- **On web:** Select the **Help** icon at the top right corner of the page. On wide web layouts, drag the Concierge side panel’s left edge to resize it. When **Expand** appears in the panel header, select it to open that conversation in **Inbox**.
 - **On mobile:** Tap your profile icon, then tap **Help** > **Concierge** to navigate to the Concierge chat.
 - **From a report or chat:** Click or tap the **Help** icon in the header of the report you’re viewing. Concierge opens with that report as context (in the side panel on web, in the Concierge chat on mobile), so you can ask it to act on that report without naming it.
 - **From the search bar:** Type your question in the search bar and select **Ask Concierge**. Your message is sent to Concierge immediately.
@@ -35,6 +35,8 @@ You can also contact Concierge by:
 # How to use Concierge AI
 
 Just start chatting—no special commands required. Ask a question, give an instruction, or upload a receipt.
+
+In your Concierge chat, each question opens its own thread, and Concierge replies there. To see earlier messages, select **View chat history**. To ask a new question from a thread, select **New chat**.
 
 Here are a few examples you can type:
 - “How do I change my Workspace settings?”  

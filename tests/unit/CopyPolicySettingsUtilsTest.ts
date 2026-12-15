@@ -11,10 +11,12 @@ import {
     getReceiptPartnersCopySettingsDescription,
     getTimeTrackingCopySettingsDescription,
     hasCurrencyConflictWithAnyTarget,
+    hasTravelEntity,
     isCopyPolicySettingsPartEnabledOnSource,
     isCurrencyBlockedByTargetBA,
     isTargetCompatibleForAccountingPart,
     needsCurrencyForWorkflows,
+    shouldRequireTravelTerms,
     shouldShowCopyPolicySettingsUpgradeStep,
 } from '@libs/CopyPolicySettingsUtils';
 import type {CopyPolicySettingsSourceFeatureContext} from '@libs/CopyPolicySettingsUtils';
@@ -26,6 +28,8 @@ import type {ConnectionName} from '@src/types/onyx/Policy';
 
 import createRandomPolicy from '../utils/collections/policies';
 import {translateLocal} from '../utils/TestHelper';
+
+const TAX_FIELD_ID = 'field_id_TAX';
 
 function makePolicyWithConnection(connectionName: ConnectionName, connectionPayload: Record<string, unknown>): Policy {
     const base = createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE);
@@ -47,6 +51,37 @@ function makePolicyWithCurrency(id: number, outputCurrency: string, hasBankAccou
 describe('CopyPolicySettingsUtils', () => {
     beforeAll(() => IntlStore.load(CONST.LOCALES.EN));
 
+    describe('Travel provisioning', () => {
+        it.each([
+            {travelSettings: {spotnanaEntityID: 'source-entity'}},
+            {travelSettings: {spotnanaCompanyID: 'source-company'}},
+            {travelSettings: {associatedTravelDomainAccountID: '123'}},
+            {isTravelProvisioned: true},
+        ] satisfies Array<Partial<Policy>>)('requires consent for provisioned source %# even before a full policy load', (provisioningMarkers) => {
+            // Given a source with only one provisioning marker cached on the device.
+            const policy = {...createRandomPolicy(0), ...provisioningMarkers};
+
+            // When checking Travel availability and consent for copying or duplication.
+            const hasEntity = hasTravelEntity(policy);
+            const requiresTerms = shouldRequireTravelTerms(policy, ['travel']);
+
+            // Then provisioned sources require consent only when Travel is selected.
+            expect(hasEntity).toBe(true);
+            expect(requiresTerms).toBe(true);
+            expect(shouldRequireTravelTerms(policy, ['overview'])).toBe(false);
+        });
+
+        it.each([undefined, {...createRandomPolicy(0), isTravelProvisioned: false, travelSettings: {}}])('does not require consent for an unprovisioned source %#', (policy) => {
+            // Given a source with no provisioning markers or no cached policy.
+            // When checking consent with Travel selected.
+            const requiresTerms = shouldRequireTravelTerms(policy, ['travel']);
+
+            // Then an unprovisioned source does not need Travel consent.
+            expect(requiresTerms).toBe(false);
+            expect(hasTravelEntity(policy)).toBe(false);
+        });
+    });
+
     describe('getConnectionCompanyID', () => {
         it('returns realmId for QuickBooks Online', () => {
             const policy = makePolicyWithConnection(CONST.POLICY.CONNECTIONS.NAME.QBO, {config: {realmId: 'REALM-123'}});
@@ -56,6 +91,31 @@ describe('CopyPolicySettingsUtils', () => {
         it('returns top-level accountID for NetSuite', () => {
             const policy = makePolicyWithConnection(CONST.POLICY.CONNECTIONS.NAME.NETSUITE, {accountID: 'NS-ACME'});
             expect(getConnectionCompanyID(policy, CONST.POLICY.CONNECTIONS.NAME.NETSUITE)).toBe('NS-ACME');
+        });
+
+        it('returns the database URL and company for Odoo, so the same company ID in another database counts as a different company', () => {
+            // Given two workspaces connected to company 1, each in its own Odoo database
+            const acmePolicy = makePolicyWithConnection(CONST.POLICY.CONNECTIONS.NAME.ODOO, {config: {url: 'https://acme.odoo.com', subsidiaryID: '1'}});
+            const globexPolicy = makePolicyWithConnection(CONST.POLICY.CONNECTIONS.NAME.ODOO, {config: {url: 'https://globex.odoo.com', subsidiaryID: '1'}});
+
+            // When the company IDs are read for the copy and bulk export checks
+            const acmeCompanyID = getConnectionCompanyID(acmePolicy, CONST.POLICY.CONNECTIONS.NAME.ODOO);
+            const globexCompanyID = getConnectionCompanyID(globexPolicy, CONST.POLICY.CONNECTIONS.NAME.ODOO);
+
+            // Then each one includes its database, because Odoo company IDs repeat across databases
+            expect(acmeCompanyID).toBe('https://acme.odoo.com:1');
+            expect(globexCompanyID).not.toBe(acmeCompanyID);
+        });
+
+        it('returns the database URL for Odoo before a company is selected', () => {
+            // Given an Odoo connection whose company hasn't been selected yet
+            const policy = makePolicyWithConnection(CONST.POLICY.CONNECTIONS.NAME.ODOO, {config: {url: 'https://acme.odoo.com'}});
+
+            // When the company ID is read for the copy check
+            const companyID = getConnectionCompanyID(policy, CONST.POLICY.CONNECTIONS.NAME.ODOO);
+
+            // Then the database still identifies it, so Copy workspace settings doesn't treat the connected workspace as unconnected
+            expect(companyID).toBe('https://acme.odoo.com');
         });
 
         it('returns undefined for QuickBooks Online when realmId is an empty string', () => {
@@ -115,6 +175,37 @@ describe('CopyPolicySettingsUtils', () => {
 
             // When the company ID is read
             const companyID = getConnectionCompanyID(policy, CONST.POLICY.CONNECTIONS.NAME.DIGITS);
+
+            // Then there is no company to match on yet
+            expect(companyID).toBeUndefined();
+        });
+
+        it('returns the COUNT workspace ID for COUNT, so two COUNT workspaces count as different companies', () => {
+            // Given two Expensify workspaces, each connected to its own COUNT workspace
+            const acmePolicy = makePolicyWithConnection(CONST.POLICY.CONNECTIONS.NAME.COUNT, {
+                config: {isConfigured: true},
+                data: {workspace: {id: 'COUNT-1', name: 'Acme', currency: 'USD', country: 'US'}},
+            });
+            const globexPolicy = makePolicyWithConnection(CONST.POLICY.CONNECTIONS.NAME.COUNT, {
+                config: {isConfigured: true},
+                data: {workspace: {id: 'COUNT-2', name: 'Globex', currency: 'USD', country: 'US'}},
+            });
+
+            // When the company IDs are read for the copy and bulk export checks
+            const acmeCompanyID = getConnectionCompanyID(acmePolicy, CONST.POLICY.CONNECTIONS.NAME.COUNT);
+            const globexCompanyID = getConnectionCompanyID(globexPolicy, CONST.POLICY.CONNECTIONS.NAME.COUNT);
+
+            // Then each one is its COUNT workspace, so settings aren't copied and reports aren't bulk exported across them
+            expect(acmeCompanyID).toBe('COUNT-1');
+            expect(globexCompanyID).toBe('COUNT-2');
+        });
+
+        it('returns undefined for COUNT before the workspace has synced', () => {
+            // Given a COUNT connection that authorized but has not completed its first sync
+            const policy = makePolicyWithConnection(CONST.POLICY.CONNECTIONS.NAME.COUNT, {config: {isConfigured: false}});
+
+            // When the company ID is read
+            const companyID = getConnectionCompanyID(policy, CONST.POLICY.CONNECTIONS.NAME.COUNT);
 
             // Then there is no company to match on yet
             expect(companyID).toBeUndefined();
@@ -253,6 +344,23 @@ describe('CopyPolicySettingsUtils', () => {
             expect(isCopyPolicySettingsPartEnabledOnSource('codingRules', {...baseContext, codingRulesCount: 0})).toBe(false);
             expect(isCopyPolicySettingsPartEnabledOnSource('codingRules', {...baseContext, isCollectPolicy: true})).toBe(false);
             expect(isCopyPolicySettingsPartEnabledOnSource('codingRules', baseContext)).toBe(true);
+        });
+
+        it.each<NonNullable<Policy['rules']>>([
+            {codingRules: {legacy: {filters: {left: 'merchant', operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, right: 'Coffee'}}}},
+            {approvalRules: [{approver: 'member@example.com', applyWhen: []}]},
+            {expenseRules: [{tax: {[TAX_FIELD_ID]: {externalID: 'VAT'}}, applyWhen: []}]},
+        ])('offers Merchant rules for legacy policy rule groups without rules_ entries: %j', (rules) => {
+            // Given a workspace whose saved rules have not been migrated into rules_.
+            const context = {...baseContext, codingRulesCount: 0, policy: {...createRandomPolicy(0), rules}};
+
+            // When availability is checked for Control and Collect targets.
+            const controlAvailable = isCopyPolicySettingsPartEnabledOnSource('codingRules', context);
+            const collectAvailable = isCopyPolicySettingsPartEnabledOnSource('codingRules', {...context, isCollectPolicy: true});
+
+            // Then legacy groups remain selectable while retaining the existing plan restriction.
+            expect(controlAvailable).toBe(true);
+            expect(collectAvailable).toBe(false);
         });
 
         it('hides travel when the source policy does not have travel enabled', () => {

@@ -101,9 +101,6 @@ type MoneyRequestConfirmationListProps = {
     /** Writes the reimbursable flag from the settings-fields toggle */
     onToggleReimbursable?: (isOn: boolean) => void;
 
-    /** Opens the modal that drops this receipt out of a multi-receipt confirmation */
-    showRemoveExpenseConfirmModal?: () => void;
-
     /** When true, hide the "To:" section */
     shouldHideToSection?: boolean;
 
@@ -112,6 +109,9 @@ type MoneyRequestConfirmationListProps = {
 
     /** Called when the user confirms a valid expense, right before `onConfirm` or `onSendMoney` runs */
     onSubmitWillStart?: () => void;
+
+    /** Whether the discard prompt covers the form, which keeps the inline inputs read-only */
+    isDiscardModalVisible: boolean;
 };
 
 export type {MoneyRequestConfirmationListItem, MoneyRequestConfirmationListProps};

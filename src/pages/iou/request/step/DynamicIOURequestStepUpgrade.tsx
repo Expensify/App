@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
@@ -66,7 +66,7 @@ function DynamicIOURequestStepUpgrade({
 }: DynamicIOURequestStepUpgradeProps) {
     const styles = useThemeStyles();
 
-    const {translate} = useLocalize();
+    const {translate, formatPhoneNumber} = useLocalize();
     const {isOffline} = useNetwork();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
@@ -120,6 +120,9 @@ function DynamicIOURequestStepUpgrade({
     const hasViolations = hasViolationsReportUtils(undefined, transactionViolations, session?.accountID ?? CONST.DEFAULT_NUMBER_ID, session?.email ?? '');
     const ownerAccountID = selectedReport?.ownerAccountID ?? currentUserPersonalDetails.accountID;
 
+    // The lookup gives back partial details, without an accountID when the owner's details are not loaded. createNewReport types its
+    // owner as full personal details, so an honest type needs createNewReport and the optimistic report it builds retyped first.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     const ownerPersonalDetails = getPersonalDetailsForAccountID(ownerAccountID, personalDetails) as PersonalDetails;
 
     const feature = Object.values(CONST.UPGRADE_FEATURE_INTRO_MAPPING)
@@ -287,7 +290,7 @@ function DynamicIOURequestStepUpgrade({
     const participant = transaction?.participants?.[0];
     const adminParticipant =
         isDistanceRateUpgrade && participant?.accountID
-            ? {participant: getParticipantsOption(participant, personalDetails, translate), doesPersonalDetailExist: !!personalDetails?.[participant.accountID]}
+            ? {participant: getParticipantsOption(participant, personalDetails, translate, formatPhoneNumber), doesPersonalDetailExist: !!personalDetails?.[participant.accountID]}
             : undefined;
 
     const getWorkspaceCreationOnyxData = async () => {
@@ -386,12 +389,7 @@ function DynamicIOURequestStepUpgrade({
             offlineIndicatorStyle={styles.mtAuto}
             shouldShowOfflineIndicatorInWideScreen={!isUpgraded && !showConfirmationForm}
         >
-            {(!!isUpgraded || !showConfirmationForm) && (
-                <HeaderWithBackButton
-                    title={translate('common.upgrade')}
-                    onBackButtonPress={() => Navigation.goBack()}
-                />
-            )}
+            {(!!isUpgraded || !showConfirmationForm) && <HeaderWithBackButtonAndTitle title={translate('common.upgrade')} />}
             {!showConfirmationForm && (
                 <ScrollView contentContainerStyle={styles.flexGrow1}>
                     {!!isUpgraded && (

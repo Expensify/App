@@ -8,6 +8,7 @@ import {getSearchColumnTranslationKey, isLabelMatchingSearchValue} from '@libs/S
 
 import CONST from '@src/CONST';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
+import arraysEqual from '@src/utils/arraysEqual';
 
 import type {ComponentRef} from 'react';
 
@@ -105,7 +106,6 @@ function ColumnsSettingsList({
     const isSearching = !!searchValue.trim();
 
     const allCustomColumns = [...groupColumns, ...allColumns];
-    const defaultCustomColumns = new Set([...defaultGroupColumns, ...defaultSelectedColumns]);
 
     const sortColumns = (columnsToSort: ColumnItem[]): ColumnItem[] => {
         const selected = columnsToSort.filter((col) => col.isSelected);
@@ -119,28 +119,29 @@ function ColumnsSettingsList({
         return [...selected, ...unselected];
     };
 
-    const defaultColumns = allCustomColumns.map((columnId) => ({
-        columnId,
-        isSelected: defaultCustomColumns.has(columnId),
-    }));
+    const getColumnsWithSelection = (selectedIds: SearchCustomColumnIds[]) => {
+        const selected = selectedIds.map((columnId) => ({columnId, isSelected: true}));
+        const unselected = allCustomColumns.filter((columnId) => !selectedIds.includes(columnId)).map((columnId) => ({columnId, isSelected: false}));
+        return [...selected, ...unselected];
+    };
+
+    const defaultTypeColumns = defaultSelectedColumns.filter((columnId) => allColumns.includes(columnId));
+    // The defaults keep their given order, so a page can pass the columns its table shows as the defaults.
+    const defaultSelectedColumnIds = [...defaultGroupColumns, ...defaultTypeColumns];
 
     const [columns, setColumns] = useState(() => {
         const currentGroupColumns = currentColumns.filter((columnId) => groupColumns.includes(columnId));
         const currentTypeColumns = currentColumns.filter((columnId) => allColumns.includes(columnId));
 
         if (!currentGroupColumns.length && !currentTypeColumns.length) {
-            return defaultColumns;
+            return getColumnsWithSelection(defaultSelectedColumnIds);
         }
 
         // A search can save columns for only one of the sections, and the table shows the other section's defaults then.
-        const selectedColumnIds = [
+        return getColumnsWithSelection([
             ...(currentGroupColumns.length ? currentGroupColumns : defaultGroupColumns),
-            ...(currentTypeColumns.length ? currentTypeColumns : defaultSelectedColumns.filter((columnId) => allColumns.includes(columnId))),
-        ];
-        const selected = selectedColumnIds.map((columnId) => ({columnId, isSelected: true}));
-        const unselected = allCustomColumns.filter((columnId) => !selectedColumnIds.includes(columnId)).map((columnId) => ({columnId, isSelected: false}));
-
-        return [...selected, ...unselected];
+            ...(currentTypeColumns.length ? currentTypeColumns : defaultTypeColumns),
+        ]);
     });
 
     const selectedColumnIds = columns.filter((col) => col.isSelected).map((col) => col.columnId);
@@ -177,9 +178,8 @@ function ColumnsSettingsList({
     const visibleGroupColumnsList = groupColumnsList.filter((column) => isLabelMatchingSearchValue(column.text, searchValue));
     const shouldShowNoResultsFound = !visibleTypeColumnsList.length && !visibleGroupColumnsList.length;
 
-    const isDefaultState =
-        columns.length === defaultColumns.length &&
-        columns.every((col, index) => col.columnId === defaultColumns.at(index)?.columnId && col.isSelected === defaultColumns.at(index)?.isSelected);
+    // Only the selected columns count, because the unselected ones are listed in alphabetical order whatever their position.
+    const isDefaultState = arraysEqual(selectedColumnIds, defaultSelectedColumnIds);
 
     const onSelectItem = (item: ListItem) => {
         const updatedColumnId = item.keyForList as SearchCustomColumnIds;
@@ -249,7 +249,7 @@ function ColumnsSettingsList({
             onReset();
             return;
         }
-        setColumns(defaultColumns);
+        setColumns(getColumnsWithSelection(defaultSelectedColumnIds));
         setSearchValue('');
     };
 

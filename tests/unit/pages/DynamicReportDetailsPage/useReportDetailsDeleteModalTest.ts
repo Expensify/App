@@ -10,7 +10,7 @@ import useReportDetailsDeleteModal from '@pages/DynamicReportDetailsPage/hooks/u
 import type {ReportDetailsRequestData} from '@pages/DynamicReportDetailsPage/types';
 import {CASES} from '@pages/DynamicReportDetailsPage/types';
 
-import {getNavigationUrlOnMoneyRequestDelete} from '@userActions/IOU/DeleteMoneyRequest';
+import {getNavigationUrlOnMoneyRequestDelete, navigateAwayFromDeletedLastExpenseReport} from '@userActions/IOU/DeleteMoneyRequest';
 import {getNavigationUrlAfterTrackExpenseDelete} from '@userActions/IOU/TrackExpense';
 import {setDeleteTransactionNavigateBackUrl} from '@userActions/Report';
 
@@ -60,6 +60,7 @@ jest.mock('@libs/ReportUtils', () => ({
 }));
 jest.mock('@userActions/IOU/DeleteMoneyRequest', () => ({
     getNavigationUrlOnMoneyRequestDelete: jest.fn(),
+    navigateAwayFromDeletedLastExpenseReport: jest.fn(),
 }));
 jest.mock('@userActions/IOU/TrackExpense', () => ({
     getNavigationUrlAfterTrackExpenseDelete: jest.fn(),
@@ -115,6 +116,7 @@ describe('useReportDetailsDeleteModal', () => {
         });
         jest.mocked(getNavigationUrlOnMoneyRequestDelete).mockReturnValue(undefined);
         jest.mocked(getNavigationUrlAfterTrackExpenseDelete).mockReturnValue(undefined);
+        jest.mocked(navigateAwayFromDeletedLastExpenseReport).mockReturnValue(false);
         setRHPRoutes([{name: SCREENS.RIGHT_MODAL.REPORT_DETAILS}]);
     });
 
@@ -175,6 +177,27 @@ describe('useReportDetailsDeleteModal', () => {
         // Then the RHP stack pops back to the super wide RHP instead of closing it
         expect(mockDispatch).toHaveBeenCalledWith({...StackActions.pop(2), target: RHP_KEY});
         expect(Navigation.dismissModal).not.toHaveBeenCalled();
+    });
+
+    it('should leave a report that is deleted with its last expense instead of going back to it', async () => {
+        // Given the last expense was opened above its report, so the report below is deleted with it
+        jest.mocked(navigateAwayFromDeletedLastExpenseReport).mockReturnValue(true);
+        setRHPRoutes([
+            {name: SCREENS.RIGHT_MODAL.EXPENSE_REPORT, params: {reportID: '10'}},
+            {name: SCREENS.RIGHT_MODAL.SEARCH_REPORT, params: {reportID: REPORT_ID}},
+            {name: SCREENS.RIGHT_MODAL.REPORT_DETAILS},
+        ]);
+        const onDelete = jest.fn();
+        const requestData = buildRequestData({iouReport: {reportID: '10', chatReportID: '20'}});
+
+        // When deletion is confirmed from details
+        await confirmDelete(requestData, onDelete);
+
+        // Then the helper leaves the report, nothing pops back to it, and the delete still runs once
+        expect(navigateAwayFromDeletedLastExpenseReport).toHaveBeenCalledWith(requestData.iouReport, expect.any(Array));
+        expect(mockDispatch).not.toHaveBeenCalled();
+        expect(getNavigationUrlOnMoneyRequestDelete).not.toHaveBeenCalled();
+        expect(onDelete).toHaveBeenCalledTimes(1);
     });
 
     it('should navigate to the track expense URL when the deleted expense is a tracked expense', async () => {

@@ -546,6 +546,18 @@ describe('TransactionPreviewUtils', () => {
             Onyx.clear([ONYXKEYS.SESSION]);
         });
 
+        it('should not read notice violations for an expense outside a group workspace', () => {
+            // Given an expense on a report with no group workspace, where notice violations are never shown
+            const hasNoticeTypeViolationSpy = jest.spyOn(require('@libs/TransactionUtils/violations'), 'hasNoticeTypeViolation');
+
+            // When the preview conditions are built, as they are for every expense preview
+            createTransactionPreviewConditionals(basicProps);
+
+            // Then the notice violation check is skipped, because its result could not change the preview
+            expect(hasNoticeTypeViolationSpy).not.toHaveBeenCalled();
+            hasNoticeTypeViolationSpy.mockRestore();
+        });
+
         it('should determine RBR visibility according to violation and hold conditions', () => {
             const functionArgs = {
                 ...basicProps,
@@ -1071,6 +1083,19 @@ describe('TransactionPreviewUtils', () => {
 
         it('should return false for a clean transaction with no violations', () => {
             expect(transactionHasRBR(basicProps.transaction, [], rbrEmail, rbrAccountID, rbrReport, undefined, rbrPolicy)).toBe(false);
+        });
+
+        it('should not read notice violations for an expense outside a group workspace', () => {
+            // Given an expense with no group workspace, where notice violations never add a red dot
+            const hasNoticeTypeViolationSpy = jest.spyOn(require('@libs/TransactionUtils/violations'), 'hasNoticeTypeViolation');
+
+            // When the red dot is checked, as it is for every expense in a report preview
+            const hasRBR = transactionHasRBR(basicProps.transaction, [], rbrEmail, rbrAccountID, rbrReport, undefined, rbrPolicy);
+
+            // Then the notice violation check is skipped, because its result could not add a red dot
+            expect(hasRBR).toBe(false);
+            expect(hasNoticeTypeViolationSpy).not.toHaveBeenCalled();
+            hasNoticeTypeViolationSpy.mockRestore();
         });
 
         it('should return true for a transaction with violation-type violations', () => {

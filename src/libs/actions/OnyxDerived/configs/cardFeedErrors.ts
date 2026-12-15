@@ -68,24 +68,13 @@ export default createOnyxDerivedValueConfig({
         function addErrorsForPersonalCard(card: Card) {
             // Once the card has gone without a successful sync past the grace period we stop leading the user to it: the
             // time-sensitive task and the RBR are removed. The connection error is a server-set `card.errors` entry, which
-            // is what lights the Account button via `hasPaymentMethodError`, so past the threshold it must not light the
+            // is what lights the Account button via `useHasPaymentMethodError`, so past the threshold it must not light the
             // RBR. This is keyed on the last successful sync rather than `isCardConnectionBroken`, because the server sets
             // the connection error even for scrape statuses that check ignores (e.g. 434). `errorFields` entries are left
             // alone: they are written by a user-initiated action that failed (a manual sync, a reimbursable/start-date
             // update), so they stay actionable no matter how old the connection is. The error itself stays on the card.
             const isPastDismissThreshold = isLastScrapePastDismissThreshold(card);
             const hasCardErrors = (!isPastDismissThreshold && !isEmptyObject(card.errors)) || !isEmptyObject(card.errorFields);
-            const cardErrors = {
-                ...(hasCardErrors
-                    ? {
-                          [card.cardID]: {
-                              errors: card.errors,
-                              errorFields: card.errorFields,
-                              pendingAction: card.pendingAction,
-                          },
-                      }
-                    : {}),
-            } as Record<string, CardErrors>;
 
             const isFeedConnectionBroken = hasCardConnectionIssue(card) && !isPastDismissThreshold;
             // Track personal cards with broken feed connection
@@ -97,7 +86,7 @@ export default createOnyxDerivedValueConfig({
                 // A personal card is fixed from its own details page, which reads the card directly, so there is no
                 // separate capability signal to preserve here. Prompting follows the same grace period.
                 shouldPromptBrokenConnection: isFeedConnectionBroken,
-                hasFeedErrors: !isEmptyObject(cardErrors),
+                hasFeedErrors: hasCardErrors,
                 hasWorkspaceErrors: false,
                 hasFeedConnectionIssue: hasCardConnectionIssue(card),
             };

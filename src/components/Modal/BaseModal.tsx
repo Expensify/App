@@ -6,11 +6,14 @@ import {PressableWithoutFeedback} from '@components/Pressable';
 import RHPResizeHandle from '@components/RHPResizeHandle';
 import ScreenWrapperOfflineIndicatorContext from '@components/ScreenWrapper/ScreenWrapperOfflineIndicatorContext';
 import ScreenWrapperTopInsetHeaderContext from '@components/ScreenWrapper/ScreenWrapperTopInsetHeaderContext';
+import {getTopInsetHeaderContextValue, useTopInsetHeaderRequests} from '@components/ScreenWrapper/useTopInsetHeaderContextValue';
 import ScrollView from '@components/ScrollView';
 
+import useHasVerticalBar from '@hooks/useHasVerticalBar';
 import useKeyboardState from '@hooks/useKeyboardState';
 import useLocalize from '@hooks/useLocalize';
 import usePrevious from '@hooks/usePrevious';
+import useRecordModalForFrameDrops from '@hooks/useRecordModalForFrameDrops';
 import useResizableSingleRHP from '@hooks/useResizableSingleRHP';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
@@ -83,6 +86,7 @@ function BaseModal({
     swipeThreshold = 150,
     swipeDirection,
     shouldPreventScrollOnFocus = false,
+    shouldDeactivateFocusTrapOnOutsideInteraction = true,
     enableEdgeToEdgeBottomSafeAreaPadding,
     shouldApplySidePanelOffset: shouldApplySidePanelOffsetProp,
     hasBackdrop,
@@ -119,6 +123,8 @@ function BaseModal({
     const [modalHeight, setModalHeight] = useState(0);
 
     const insets = useSafeAreaInsets();
+    const hasVerticalBar = useHasVerticalBar();
+    const topInsetHeaderRequests = useTopInsetHeaderRequests();
 
     const shouldCallHideModalOnUnmount = useRef(false);
     const hideModalCallbackRef = useRef<(callHideCallback: boolean) => void>(undefined);
@@ -201,6 +207,8 @@ function BaseModal({
         isVisibleRef.current = isVisible;
     }, [isVisible]);
 
+    useRecordModalForFrameDrops(isVisible, type);
+
     // The covering entry must not outlive the component, whatever path unmounts it.
     useEffect(() => () => setModalCovering(coveringModalID, false), [coveringModalID]);
 
@@ -281,6 +289,7 @@ function BaseModal({
         shouldAddBottomSafeAreaMargin,
         shouldAddTopSafeAreaPadding,
         shouldAddBottomSafeAreaPadding,
+        shouldAddSideSafeAreaPadding,
         hideBackdrop,
     } = StyleUtils.getModalStyles({
         type,
@@ -289,6 +298,7 @@ function BaseModal({
             windowHeight,
             isSmallScreenWidth,
             shouldUseNarrowLayout,
+            isInLandscapeMode,
         },
         popoverAnchorPosition,
         innerContainerStyle,
@@ -307,14 +317,20 @@ function BaseModal({
     // When the `enableEdgeToEdgeBottomSafeAreaPadding` prop is explicitly set, we enable edge-to-edge mode.
     const isUsingEdgeToEdgeMode = enableEdgeToEdgeBottomSafeAreaPadding !== undefined;
 
+    // A modal that pads the top inset itself, instead of a ScreenWrapper inside it, gives the inset to its first header the way
+    // a screen does, so the header sits beside the status ring like the header of the screen the modal opened from.
+    const {isHeaderInTopInset, topInsetHeaderContextValue} = getTopInsetHeaderContextValue(topInsetHeaderRequests, shouldUseModalPaddingStyle && shouldAddTopSafeAreaPadding);
+
     const paddings = StyleUtils.getModalPaddingStyles({
         shouldAddBottomSafeAreaMargin,
         shouldAddTopSafeAreaMargin,
         // enableEdgeToEdgeBottomSafeAreaPadding is used as a temporary solution to disable safe area bottom spacing on modals, to allow edge-to-edge content
         shouldAddBottomSafeAreaPadding: !isUsingEdgeToEdgeMode && (!avoidKeyboard || !keyboardStateContextValue.isKeyboardActive) && shouldAddBottomSafeAreaPadding,
-        shouldAddTopSafeAreaPadding,
+        shouldAddTopSafeAreaPadding: shouldAddTopSafeAreaPadding && !isHeaderInTopInset,
         modalContainerStyle,
         insets,
+        shouldAddSideSafeAreaPadding,
+        hasVerticalBar,
     });
     const modalPaddingStyles = shouldUseModalPaddingStyle ? paddings : {paddingLeft: paddings.paddingLeft, paddingRight: paddings.paddingRight};
 
@@ -389,6 +405,7 @@ function BaseModal({
                         onSwipeComplete={onClose}
                         swipeDirection={swipeDirection}
                         shouldPreventScrollOnFocus={shouldPreventScrollOnFocus}
+                        shouldDeactivateFocusTrapOnOutsideInteraction={shouldDeactivateFocusTrapOnOutsideInteraction}
                         initialFocus={modalInitialFocus}
                         swipeThreshold={swipeThreshold}
                         isVisible={isVisible}
@@ -448,8 +465,8 @@ function BaseModal({
                             <FSClassContext.Provider value={forwardedFSClass}>
                                 <HorizontalSafeAreaContext.Provider value={HORIZONTAL_SAFE_AREA_PLACEMENT.BOX}>
                                     {/* A header in the modal must not take the top inset over from the screen behind it, which keeps its own padding.
-                                        A ScreenWrapper inside the modal provides this context again for its own header. */}
-                                    <ScreenWrapperTopInsetHeaderContext.Provider value={undefined}>
+                                        A ScreenWrapper inside the modal that pads the top inset itself provides this context again for its own header. */}
+                                    <ScreenWrapperTopInsetHeaderContext.Provider value={topInsetHeaderContextValue}>
                                         <ColorSchemeWrapper>{shouldWrapChildrenInScrollView ? <ScrollView>{children}</ScrollView> : children}</ColorSchemeWrapper>
                                     </ScreenWrapperTopInsetHeaderContext.Provider>
                                 </HorizontalSafeAreaContext.Provider>

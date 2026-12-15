@@ -1,5 +1,5 @@
 import FormAlertWithSubmitButton from '@components/FormAlertWithSubmitButton';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
@@ -40,9 +40,9 @@ import getEmptyArray from '@src/types/utils/getEmptyArray';
 import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
-import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type RulePageBaseProps = {
     titleKey: TranslationPaths;
@@ -87,9 +87,7 @@ const getErrorMessage = (translate: LocalizedTranslate, form?: ExpenseRuleForm) 
 };
 
 function RulePageBase({titleKey, testID, hash}: RulePageBaseProps) {
-    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const {translate} = useLocalize();
-    const [expenseRules = getEmptyArray<ExpenseRule>()] = useOnyx(ONYXKEYS.NVP_EXPENSE_RULES);
     const [form] = useOnyx(ONYXKEYS.FORMS.EXPENSE_RULE_FORM);
     // Cannot use useRef because react compiler fails
     const [isSaving, setIsSaving] = useState(false);
@@ -136,14 +134,20 @@ function RulePageBase({titleKey, testID, hash}: RulePageBaseProps) {
             return;
         }
 
-        startWithLoading(() => {
+        startWithLoading(async () => {
             setIsSaving(true);
+            const expenseRules = (await Onyx.get(ONYXKEYS.NVP_EXPENSE_RULES)) ?? getEmptyArray<ExpenseRule>();
 
             const newRule = extractRuleFromForm(form, selectedTaxRate);
             saveExpenseRule(expenseRules, newRule, hash, getKeyForRule, shouldUpdateMatchingTransactions);
 
             Navigation.goBack();
         });
+    };
+
+    const navigateToMerchantToMatch = async () => {
+        const session = await Onyx.get(ONYXKEYS.SESSION);
+        callIfAuthenticated(() => navigateTo(EXPENSE_RULE_INPUT_IDS.MERCHANT, hash), session)();
     };
 
     const hasMerchantToMatchError = shouldShowError && !form?.merchantToMatch;
@@ -159,11 +163,11 @@ function RulePageBase({titleKey, testID, hash}: RulePageBaseProps) {
                 offlineIndicatorStyle={styles.mtAuto}
                 includeSafeAreaPaddingBottom
             >
-                <HeaderWithBackButton title={translate(titleKey)} />
+                <HeaderWithBackButtonAndTitle title={translate(titleKey)} />
                 <ScrollView contentContainerStyle={[styles.flexGrow1]}>
                     <Text style={[styles.textHeadlineH2, styles.reportHorizontalRule, styles.mt4, styles.mb2]}>{translate('expenseRulesPage.addRule.expenseContains')}</Text>
                     <MenuItem.Root
-                        onPress={callIfAuthenticated(() => navigateTo(EXPENSE_RULE_INPUT_IDS.MERCHANT, hash), session)}
+                        onPress={navigateToMerchantToMatch}
                         sentryLabel={CONST.SENTRY_LABEL.SETTINGS_RULES.MERCHANT_TO_MATCH}
                     >
                         <MenuItemField.Row

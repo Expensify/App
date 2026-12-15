@@ -3,7 +3,7 @@ import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView
 import Button from '@components/Button';
 import FixedFooter from '@components/FixedFooter';
 import FormHelpMessage from '@components/FormHelpMessage';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
@@ -28,7 +28,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 import {canMemberWrite, goBackFromInvalidPolicy, isPendingDeletePolicy, shouldHideDynamicExternalWorkflowPeople} from '@libs/PolicyUtils';
-import {isApprovalWorkflowLockedByIntegration, isOptionalOverLimitApprover} from '@libs/WorkflowUtils';
+import {isApprovalWorkflowLockedByIntegration, isOptionalOverLimitApprover, isOverLimitAmountBelowPreviousApprover} from '@libs/WorkflowUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import type {WithPolicyAndFullscreenLoadingProps} from '@pages/workspace/withPolicyAndFullscreenLoading';
@@ -74,11 +74,11 @@ function WorkspaceWorkflowsApprovalsApprovalLimitPage({policy, isLoadingReportDa
     const [hasSubmitted, setHasSubmitted] = useState(false);
 
     const policyID = route.params.policyID;
-    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules(policy);
+    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
     const approverIndex = Number(route.params.approverIndex) || 0;
     const isEditFlow = approvalWorkflow?.action === CONST.APPROVAL_WORKFLOW.ACTION.EDIT;
-    // A newly picked approver gets the same steps as in a new workflow, even while an existing workflow is edited
-    const isEditingApprover = isEditFlow && route.params.isAddingApprover !== 'true';
+    // New and existing workflows both open this page to edit an approver already in them, while the approver picker opens it to finish adding a new one
+    const isEditingApprover = route.params.isAddingApprover !== 'true';
     const currentApprover = removedApprover ?? approvalWorkflow?.approvers?.[approverIndex];
     const currency = policy?.outputCurrency ?? CONST.CURRENCY.USD;
 
@@ -101,7 +101,7 @@ function WorkspaceWorkflowsApprovalsApprovalLimitPage({policy, isLoadingReportDa
     let amountErrorKey: TranslationPaths | undefined;
     if (!hasOverLimitAmount) {
         amountErrorKey = 'workflowsApprovalLimitPage.enterAmountError';
-    } else if (previousOverLimitAmount !== undefined && backendOverLimitAmount < previousOverLimitAmount) {
+    } else if (isOverLimitAmountBelowPreviousApprover(backendOverLimitAmount, previousOverLimitAmount)) {
         amountErrorKey = 'workflowsPage.overLimitAmountBelowPreviousApprover';
     } else if (nextOverLimitAmount !== undefined && backendOverLimitAmount > nextOverLimitAmount) {
         amountErrorKey = 'workflowsPage.overLimitAmountAboveNextApprover';
@@ -141,6 +141,11 @@ function WorkspaceWorkflowsApprovalsApprovalLimitPage({policy, isLoadingReportDa
             // a fresh edit screen that re-derives the workflow from the policy — wiping the unsaved
             // draft (the seeded agent and any in-progress edits). POP_TO returns to the live screen.
             Navigation.goBack(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policyID, firstApprover, approvalWorkflow?.memberEmail), {compareParams: false});
+            return;
+        }
+        // An approver of a new workflow is opened from its summary page, which is still open under this one
+        if (isEditingApprover) {
+            Navigation.goBack(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_NEW.getRoute(policyID));
             return;
         }
         // Mark that we've completed the initial wizard flow before navigating to the summary page
@@ -219,10 +224,7 @@ function WorkspaceWorkflowsApprovalsApprovalLimitPage({policy, isLoadingReportDa
                     onLinkPress={goBackFromInvalidPolicy}
                     addBottomSafeAreaPadding
                 >
-                    <HeaderWithBackButton
-                        title={isEditingApprover ? translate('workflowsPage.approver') : translate('workflowsCreateApprovalsPage.additionalApprover')}
-                        onBackButtonPress={() => Navigation.goBack()}
-                    />
+                    <HeaderWithBackButtonAndTitle title={isEditingApprover ? translate('workflowsPage.approver') : translate('workflowsCreateApprovalsPage.additionalApprover')} />
                     <ScrollView
                         style={styles.flex1}
                         contentContainerStyle={styles.flexGrow1}

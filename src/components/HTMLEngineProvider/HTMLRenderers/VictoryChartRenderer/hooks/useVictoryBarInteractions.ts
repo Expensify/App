@@ -24,7 +24,7 @@ import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import ROUTES from '@src/ROUTES';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 import type {CartesianChartRenderArg} from 'victory-native';
 
 import {useState} from 'react';

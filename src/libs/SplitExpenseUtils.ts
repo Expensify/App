@@ -85,17 +85,18 @@ function getFrozenSplitTransactionIDs({
         const itemPolicy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${itemReport?.policyID}`];
         const isEditable =
             !itemTransaction ||
-            isSplitAction(
-                itemReport,
-                [itemTransaction],
+            isSplitAction({
+                report: itemReport,
+                reportTransactions: [itemTransaction],
                 originalTransaction,
                 currentUserLogin,
                 currentUserAccountID,
                 rules,
-                getLoginByAccountID(itemReport?.ownerAccountID, personalDetails),
-                itemPolicy,
+                reportOwnerLogin: getLoginByAccountID(itemReport?.ownerAccountID, personalDetails),
+                reportManagerLogin: getLoginByAccountID(itemReport?.managerID, personalDetails),
+                policy: itemPolicy,
                 parentReport,
-            );
+            });
         if (isSplitExpenseFrozen(itemReport) || !isEditable) {
             frozenIDs.add(item.transactionID);
         }
@@ -186,7 +187,7 @@ function computeSplitSaveErrorMessage({splitExpenses, transactionDetailsAmount, 
         return translate(errorKey, convertToDisplayString(Math.abs(lessThanDifference), currency));
     }
 
-    if (splitExpenses.find((item) => item.amount === 0)) {
+    if (splitExpenses.some((item) => item.amount === 0)) {
         return translate('iou.splitExpenseZeroAmount');
     }
 

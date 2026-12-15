@@ -37,14 +37,19 @@ import type {OnyxCollection} from 'react-native-onyx';
 import React, {useEffect, useState} from 'react';
 import {Platform, View} from 'react-native';
 
-type BaseFloatingCameraButtonProps = {
-    icon: IconAsset;
-
-    /** Styles applied on top of the button's default styles */
+type FloatingCameraButtonProps = {
+    /** Where the button sits. Without it the button floats over the corner the tab bar leaves free. */
     style?: StyleProp<ViewStyle>;
+
+    /** Styles for the round button itself, for a place that draws it at another size */
+    buttonStyle?: StyleProp<ViewStyle>;
 };
 
-function BaseFloatingCameraButton({icon, style}: BaseFloatingCameraButtonProps) {
+type BaseFloatingCameraButtonProps = FloatingCameraButtonProps & {
+    icon: IconAsset;
+};
+
+function BaseFloatingCameraButton({icon, style, buttonStyle}: BaseFloatingCameraButtonProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const {textLight, success} = useTheme();
     const styles = useThemeStyles();
@@ -109,8 +114,7 @@ function BaseFloatingCameraButton({icon, style}: BaseFloatingCameraButtonProps) 
                 styles.ph0,
                 // Prevent text selection on touch devices (e.g. on long press)
                 canUseTouchScreen() && styles.userSelectNone,
-                styles.floatingCameraButton,
-                style,
+                style ?? styles.floatingCameraButton,
             ]}
             accessibilityLabel={translate('sidebarScreen.fabScanReceiptExplained')}
             onPress={onPress}
@@ -119,7 +123,7 @@ function BaseFloatingCameraButton({icon, style}: BaseFloatingCameraButtonProps) 
             sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.FLOATING_CAMERA_BUTTON}
         >
             <View
-                style={[styles.floatingActionButton, isFloatingButtonGlassAvailable && styles.floatingActionButtonGlass]}
+                style={[styles.floatingActionButton, isFloatingButtonGlassAvailable && styles.floatingActionButtonGlass, buttonStyle]}
                 testID="floating-camera-button-container"
             >
                 <FloatingButtonGlass
@@ -138,3 +142,4 @@ function BaseFloatingCameraButton({icon, style}: BaseFloatingCameraButtonProps) 
 }
 
 export default BaseFloatingCameraButton;
+export type {FloatingCameraButtonProps};
