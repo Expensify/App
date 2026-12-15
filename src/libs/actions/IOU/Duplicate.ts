@@ -934,8 +934,8 @@ type DuplicateExpenseTransactionParams = {
     personalDetailsByLogins: PersonalDetailsByLogin;
     accountIDToName?: Record<string, string>;
 
-    /** Draft of the target workspace, used when the duplicate creates an expense report for a workspace that isn't saved yet. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108337 */
-    policyDraft?: OnyxEntry<OnyxTypes.Policy>;
+    /** Draft of the target workspace, used when the duplicate creates an expense report for a workspace that isn't saved yet. */
+    policyDraft: OnyxEntry<OnyxTypes.Policy>;
 };
 
 function duplicateExpenseTransaction({
@@ -1441,6 +1441,9 @@ type BulkDuplicateExpensesParams = {
     rules: OnyxCollection<OnyxTypes.Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
     personalDetailsByLogins: PersonalDetailsByLogin;
+
+    /** Draft of the target workspace, used when a duplicate creates an expense report for a workspace that isn't saved yet. */
+    policyDraft: OnyxEntry<OnyxTypes.Policy>;
 };
 
 function bulkDuplicateExpenses({
@@ -1472,6 +1475,7 @@ function bulkDuplicateExpenses({
     rules,
     isVendorMatchingBetaEnabled,
     personalDetailsByLogins,
+    policyDraft,
 }: BulkDuplicateExpensesParams) {
     const transactionsToDuplicate = transactionIDs.map((id) => allTransactions[`${ONYXKEYS.COLLECTION.TRANSACTION}${id}`]).filter((t): t is OnyxTypes.Transaction => !!t);
 
@@ -1594,6 +1598,7 @@ function bulkDuplicateExpenses({
             conciergeChat,
             rules,
             accountIDToName,
+            policyDraft,
         });
 
         if (result?.iouReport) {
