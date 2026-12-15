@@ -1,8 +1,10 @@
+import TAB_SCREENS from '@libs/Navigation/AppNavigator/Navigators/TAB_SCREENS';
 import type {NavigationPartialRoute, TabNavigatorParamList} from '@libs/Navigation/types';
 import {hasOwnKey} from '@libs/ObjectUtils';
 
 import NAVIGATORS from '@src/NAVIGATORS';
 import SCREENS from '@src/SCREENS';
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import type {NavigationState, PartialState, TabNavigationState} from '@react-navigation/native';
 
@@ -14,18 +16,11 @@ type RootTabState = Partial<Pick<TabNavigationState<TabNavigatorParamList>, 'key
 
 type RootNavigationState = NavigationState | PartialState<NavigationState> | undefined;
 
-// `satisfies` keeps this list equal to the TAB_NAVIGATOR screens, so a name found here is a real tab screen.
-const TAB_SCREEN_NAMES = {
-    [SCREENS.HOME]: true,
-    [NAVIGATORS.REPORTS_SPLIT_NAVIGATOR]: true,
-    [NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR]: true,
-    [NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR]: true,
-    [NAVIGATORS.WORKSPACE_NAVIGATOR]: true,
-    [SCREENS.INSIGHTS]: true,
-    [SCREENS.NATIVE_TAB_ITEM.EXPENSES]: true,
-    [SCREENS.NATIVE_TAB_ITEM.REPORTS]: true,
-    [SCREENS.NATIVE_TAB_ITEM.MORE]: true,
-} satisfies Record<keyof TabNavigatorParamList, true>;
+// `satisfies` fails the build if a TAB_NAVIGATOR screen is missing, so a name found here is a real tab screen.
+const TAB_SCREEN_NAMES = ObjectUtils.typedFromEntries([...TAB_SCREENS, ...Object.values(SCREENS.NATIVE_TAB_ITEM)].map((screenName) => [screenName, true] as const)) satisfies Record<
+    keyof TabNavigatorParamList,
+    true
+>;
 
 /**
  * Extracts the tab navigator state from a TAB_NAVIGATOR route.
