@@ -6,6 +6,7 @@ import ReportActionsSkeletonView from '@components/ReportActionsSkeletonView';
 
 import useEnvironment from '@hooks/useEnvironment';
 import useInitial from '@hooks/useInitial';
+import useIsFinancialReportOrExpenseThread from '@hooks/useIsFinancialReportOrExpenseThread';
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useLinkedMessageOfflineLoading from '@hooks/useLinkedMessageOfflineLoading';
 import useLocalize from '@hooks/useLocalize';
@@ -75,6 +76,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         shouldShowConciergeWelcome,
         isConciergeHistoryExpanded,
     } = useReportActionsListState();
+    const shouldAlignListToTop = useIsFinancialReportOrExpenseThread(reportID);
 
     const {handleShowPreviousMessages: onShowPreviousMessages} = useReportActionsListActions();
 
@@ -139,33 +141,25 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
     });
     const {listData, reportActionIDToDisplayIndex, unreadMarkerListIndex, focusRequestedReportActionID, draftAutoScrollKey, isDraftPendingCompletion} = reportActionsListData;
 
-    const {
-        listID,
-        listProps,
-        shouldBeAlignedToTop,
-        isFloatingMessageCounterVisible,
-        isActionBadgeAboveViewport,
-        isActionBadgeBelowViewport,
-        scrollToBottomAndMarkReportAsRead,
-        scrollToActionBadgeTarget,
-    } = useReportActionsListProps({
-        reportID,
-        // Hidden surveys still prove that the selected page contains the newest action.
-        sortedVisibleReportActions: visibleActionsWithHiddenSurveys,
-        renderedVisibleReportActions: listData,
-        reportActionIDToDisplayIndex,
-        hasScrolledOverThreshold,
-        markNewestActionAsRead,
-        completeSkippedMarkAsRead,
-        unreadMarkerReportActionID,
-        unreadMarkerReportActionIndex: unreadMarkerListIndex,
-        draftAutoScrollKey,
-        focusRequestedReportActionID,
-        actionBadgeTargetID: reportAttributes?.actionTargetReportActionID,
-        linkedReportActionID,
-        onScrolledOverThresholdChange: setHasScrolledOverThreshold,
-        onLayout: recordTimeToMeasureItemLayout,
-    });
+    const {listID, listProps, isFloatingMessageCounterVisible, isActionBadgeAboveViewport, isActionBadgeBelowViewport, scrollToBottomAndMarkReportAsRead, scrollToActionBadgeTarget} =
+        useReportActionsListProps({
+            reportID,
+            // Hidden surveys still prove that the selected page contains the newest action.
+            sortedVisibleReportActions: visibleActionsWithHiddenSurveys,
+            renderedVisibleReportActions: listData,
+            reportActionIDToDisplayIndex,
+            hasScrolledOverThreshold,
+            markNewestActionAsRead,
+            completeSkippedMarkAsRead,
+            unreadMarkerReportActionID,
+            unreadMarkerReportActionIndex: unreadMarkerListIndex,
+            draftAutoScrollKey,
+            focusRequestedReportActionID,
+            actionBadgeTargetID: reportAttributes?.actionTargetReportActionID,
+            linkedReportActionID,
+            onScrolledOverThresholdChange: setHasScrolledOverThreshold,
+            onLayout: recordTimeToMeasureItemLayout,
+        });
 
     const shouldShowActionBadgePill = !isProduction && (isActionBadgeAboveViewport || isActionBadgeBelowViewport);
 
@@ -272,7 +266,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                     renderScrollComponent={renderActionSheetAwareScrollView}
                     contentContainerStyle={styles.chatContentScrollView}
                     ListHeaderComponent={listHeaderComponent}
-                    ListHeaderComponentStyle={shouldBeAlignedToTop ? styles.flex1 : undefined}
+                    ListHeaderComponentStyle={shouldAlignListToTop ? styles.flex1 : undefined}
                     ListFooterComponent={listFooterComponent}
                     keyboardShouldPersistTaps="handled"
                     // Android scrolls a focused input into view from where it would sit if its row were not flipped by the

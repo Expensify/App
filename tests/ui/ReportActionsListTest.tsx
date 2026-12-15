@@ -189,7 +189,6 @@ jest.mock('@hooks/useReportActionsScrollBehavior', () =>
         scrollToBottomAndMarkReportAsRead: jest.fn(),
         scrollToActionBadgeTarget: jest.fn(),
         flushPendingScrollToBottom: jest.fn(),
-        shouldBeAlignedToTop: false,
         shouldFocusToTopOnMount: false,
         initialScrollKey: undefined,
         shouldAutoscrollToBottom: false,

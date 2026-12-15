@@ -35,9 +35,7 @@ import useReportActionsOpeningPosition from './useReportActionsOpeningPosition';
 
 function useReportActionsScrollBehavior({
     reportID,
-    report,
     transactionThreadReport,
-    parentReportAction,
     sortedVisibleReportActions,
     renderedVisibleReportActions,
     reportActionIDToDisplayIndex,
@@ -71,10 +69,9 @@ function useReportActionsScrollBehavior({
 
     const sortedVisibleReportActionsObjects: OnyxTypes.ReportActions = Object.fromEntries(sortedVisibleReportActions.map((action) => [action.reportActionID, action]));
 
-    const {shouldBeAlignedToTop, shouldFocusToTopOnMount, initialScrollKey, maintainVisibleContentPosition, initialScrollIndex, initialScrollIndexParams, releaseAutoscrollToTop} =
-        useReportActionsOpeningPosition({
-            report,
-            parentReportAction,
+    const {shouldFocusToTopOnMount, initialScrollKey, maintainVisibleContentPosition, initialScrollIndex, initialScrollIndexParams, releaseAutoscrollToTop} = useReportActionsOpeningPosition(
+        {
+            reportID,
             renderedVisibleReportActions,
             reportActionIDToDisplayIndex,
             keyExtractor,
@@ -85,7 +82,8 @@ function useReportActionsScrollBehavior({
             linkedReportActionID,
             sortedVisibleReportActionsObjects,
             hasOnceLoadedReportActions: reportLoadingState?.hasOnceLoadedReportActions,
-        });
+        },
+    );
 
     const [shouldDisablePillTracking, setShouldDisablePillTracking] = useState(!!initialScrollKey);
 
@@ -129,7 +127,6 @@ function useReportActionsScrollBehavior({
             // An empty viewport comes back as {-1, -2}, which would read as "target above", so fall back to the reported items
             return range && range.startIndex >= 0 ? range : undefined;
         },
-        shouldBeAlignedToTop,
     });
 
     const prevIsComposerFullSize = usePrevious(isComposerFullSize);
@@ -224,7 +221,6 @@ function useReportActionsScrollBehavior({
         scrollToBottomAndMarkReportAsRead,
         scrollToActionBadgeTarget,
         flushPendingScrollToBottom,
-        shouldBeAlignedToTop,
         shouldFocusToTopOnMount,
         initialScrollKey,
         maintainVisibleContentPosition,

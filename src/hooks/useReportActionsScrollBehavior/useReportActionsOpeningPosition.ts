@@ -2,6 +2,7 @@
  * Decides where the report-actions list opens (a linked message, the unread marker, the top of an aligned-to-top
  * report, or the newest message) and how the list holds its position while content loads around it.
  */
+import useIsFinancialReportOrExpenseThread from '@hooks/useIsFinancialReportOrExpenseThread';
 import useIsMobileWebLandscape from '@hooks/useIsMobileWebLandscape';
 import usePrevious from '@hooks/usePrevious';
 import useWindowDimensions from '@hooks/useWindowDimensions';
@@ -9,7 +10,6 @@ import useWindowDimensions from '@hooks/useWindowDimensions';
 import Navigation from '@libs/Navigation/Navigation';
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
 import {getIsOffline} from '@libs/NetworkState';
-import {shouldReportAlignToTop} from '@libs/ReportUtils';
 
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
 
@@ -23,8 +23,7 @@ import type {UseReportActionsScrollBehaviorParams, UseReportActionsScrollBehavio
 
 type UseReportActionsOpeningPositionParams = Pick<
     UseReportActionsScrollBehaviorParams,
-    | 'report'
-    | 'parentReportAction'
+    | 'reportID'
     | 'renderedVisibleReportActions'
     | 'reportActionIDToDisplayIndex'
     | 'keyExtractor'
@@ -43,15 +42,14 @@ type UseReportActionsOpeningPositionParams = Pick<
 
 type UseReportActionsOpeningPositionResult = Pick<
     UseReportActionsScrollBehaviorResult,
-    'shouldBeAlignedToTop' | 'shouldFocusToTopOnMount' | 'initialScrollKey' | 'maintainVisibleContentPosition' | 'initialScrollIndex' | 'initialScrollIndexParams'
+    'shouldFocusToTopOnMount' | 'initialScrollKey' | 'maintainVisibleContentPosition' | 'initialScrollIndex' | 'initialScrollIndexParams'
 > & {
     /** Turns off the autoscroll-to-top once the list has rendered its data; call it from the list's onLoad */
     releaseAutoscrollToTop: () => void;
 };
 
 function useReportActionsOpeningPosition({
-    report,
-    parentReportAction,
+    reportID,
     renderedVisibleReportActions,
     reportActionIDToDisplayIndex,
     keyExtractor,
@@ -65,8 +63,7 @@ function useReportActionsOpeningPosition({
 }: UseReportActionsOpeningPositionParams): UseReportActionsOpeningPositionResult {
     const {windowHeight} = useWindowDimensions();
     const isMobileWebLandscape = useIsMobileWebLandscape();
-
-    const shouldBeAlignedToTop = shouldReportAlignToTop(report, parentReportAction);
+    const shouldOpenAtOldestUnread = !useIsFinancialReportOrExpenseThread(reportID);
 
     // A report opened from the "X Replies" link should land on the latest message, which is the opposite of the
     // align-to-top mount that money-request and invoice reports normally get. Multi-expense reports get this from
@@ -75,19 +72,18 @@ function useReportActionsOpeningPosition({
     // back to the top while the user is reading.
     const [shouldScrollToLatestOnOpen] = useState(() => shouldScrollToLatest === 'true');
 
-    // When the report is aligned to the top, only the linked action should drive the initial scroll position and the unread marker must be ignored.
-    // Otherwise, prefer the linked action and fall back to the unread marker.
+    // A direct link takes priority. Only reports that normally open in the conversation fall back to the unread marker.
     let initialScrollKey = linkedReportActionID;
-    if (!shouldBeAlignedToTop && linkedReportActionID === undefined && unreadMarkerReportActionID) {
+    if (shouldOpenAtOldestUnread && linkedReportActionID === undefined && unreadMarkerReportActionID) {
         initialScrollKey = unreadMarkerReportActionID;
     }
 
-    // The CREATED action is the top anchor of an aligned-to-top report; scrolling to it is handled by shouldFocusToTopOnMount instead.
-    if (shouldBeAlignedToTop && initialScrollKey && sortedVisibleReportActionsObjects[initialScrollKey]?.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED) {
+    // Use the usual start-of-report positioning for a link to the CREATED row.
+    if (!shouldOpenAtOldestUnread && initialScrollKey && sortedVisibleReportActionsObjects[initialScrollKey]?.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED) {
         initialScrollKey = undefined;
     }
 
-    const shouldFocusToTopOnMount = shouldBeAlignedToTop && !initialScrollKey && !shouldScrollToLatestOnOpen;
+    const shouldFocusToTopOnMount = !shouldOpenAtOldestUnread && !initialScrollKey && !shouldScrollToLatestOnOpen;
     // While newer messages are still on the server, the bottom isn't the live tail, so keep the view in place and let each newer page load below it.
     // The last page arrives in the same update that turns hasNewerActions off, so the previous value keeps the position for that page too.
     const hadNewerActions = usePrevious(hasNewerActions);
@@ -155,7 +151,6 @@ function useReportActionsOpeningPosition({
     }
 
     return {
-        shouldBeAlignedToTop,
         shouldFocusToTopOnMount,
         initialScrollKey,
         maintainVisibleContentPosition,

@@ -8,7 +8,7 @@ import {ActionListContext} from '@pages/inbox/ActionListContext';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ReportAction} from '@src/types/onyx';
+import type {Report, ReportAction} from '@src/types/onyx';
 
 import type {ReactNode} from 'react';
 
@@ -16,7 +16,7 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 import {makeMutable} from 'react-native-reanimated';
 
-import {createMockReport, getFakeReportAction} from '../utils/ReportTestUtils';
+import {getFakeReportAction} from '../utils/ReportTestUtils';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -147,14 +147,13 @@ jest.mock('@libs/ReportActionsUtils', () => ({
 
 // --- ReportUtils ---
 let mockIsMoneyRequestReport = false;
-let mockIsInvoiceReport = false;
 let mockLastVisibleActionCreated: string | undefined = NEWEST_CREATED;
+const mockInvoiceType = CONST.REPORT.TYPE.INVOICE;
 jest.mock('@libs/ReportUtils', () => ({
     __esModule: true,
     isMoneyRequestReport: () => mockIsMoneyRequestReport,
-    isInvoiceReport: () => mockIsInvoiceReport,
     getReportLastVisibleActionCreated: () => mockLastVisibleActionCreated,
-    shouldReportAlignToTop: () => (mockIsTransactionThread && !mockIsSentMoneyReportAction) || mockIsMoneyRequestReport || mockIsInvoiceReport,
+    isInvoiceReport: (report?: Report) => report?.type === mockInvoiceType,
 }));
 
 // --- Browser ---
@@ -183,9 +182,7 @@ function makeAction(reportActionID: string, overrides: Partial<ReportAction> = {
 function buildParams(overrides: Partial<ScrollParams> = {}): ScrollParams {
     return {
         reportID: REPORT_ID,
-        report: createMockReport({reportID: REPORT_ID}),
         transactionThreadReport: undefined,
-        parentReportAction: undefined,
         sortedVisibleReportActions: [makeAction('1')],
         renderedVisibleReportActions: [makeAction('1')],
         keyExtractor: (item: ReportAction) => item.reportActionID,
@@ -260,7 +257,6 @@ describe('useReportActionsScrollBehavior', () => {
         mockIsSentMoneyReportAction = false;
         mockIsReportPreviewAction = false;
         mockIsMoneyRequestReport = false;
-        mockIsInvoiceReport = false;
         mockLastVisibleActionCreated = NEWEST_CREATED;
         mockIsSafari = false;
         mockScrollOffsetRef.current = 0;
@@ -274,7 +270,6 @@ describe('useReportActionsScrollBehavior', () => {
         it('is not aligned to top for a regular chat report', async () => {
             const {result} = await renderScroll();
 
-            expect(result.current.shouldBeAlignedToTop).toBe(false);
             expect(result.current.shouldFocusToTopOnMount).toBe(false);
             expect(result.current.maintainVisibleContentPosition.disabled).toBe(true);
             expect(result.current.maintainVisibleContentPosition.autoscrollToBottomThreshold).toBeUndefined();
@@ -314,25 +309,27 @@ describe('useReportActionsScrollBehavior', () => {
 
             const {result} = await renderScroll();
 
-            expect(result.current.shouldBeAlignedToTop).toBe(true);
             expect(result.current.shouldFocusToTopOnMount).toBe(true);
             expect(result.current.maintainVisibleContentPosition?.autoscrollToBottomThreshold).toBe(CONST.REPORT.ACTIONS.ACTION_VISIBLE_THRESHOLD);
         });
 
-        it('is aligned to top for a money request report', async () => {
+        it('opens at the top for a money request report', async () => {
             mockIsMoneyRequestReport = true;
 
             const {result} = await renderScroll();
 
-            expect(result.current.shouldBeAlignedToTop).toBe(true);
+            expect(result.current.shouldFocusToTopOnMount).toBe(true);
         });
 
-        it('is aligned to top for an invoice report', async () => {
-            mockIsInvoiceReport = true;
+        it('opens at the top for an invoice report', async () => {
+            // Given the current report is an invoice in Onyx
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.INVOICE});
 
+            // When the list reads its scroll settings
             const {result} = await renderScroll();
 
-            expect(result.current.shouldBeAlignedToTop).toBe(true);
+            // Then the list opens at the beginning of the report
+            expect(result.current.shouldFocusToTopOnMount).toBe(true);
         });
 
         it('positions a linked newest answer at its beginning, including index zero', async () => {
@@ -389,19 +386,19 @@ describe('useReportActionsScrollBehavior', () => {
 
             const {result} = await renderScroll();
 
-            // Still aligned to top so short reports keep their layout, but the mount position is the latest message.
-            expect(result.current.shouldBeAlignedToTop).toBe(true);
             expect(result.current.shouldFocusToTopOnMount).toBe(false);
             expect(result.current.initialScrollIndex).toBeUndefined();
         });
 
         it('does not focus to top for an invoice report opened from the X Replies link', async () => {
-            mockIsInvoiceReport = true;
-            mockRouteParams = {shouldScrollToLatest: 'true'};
+            // Given the current report is an invoice in Onyx
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.INVOICE});
 
+            // When it opens from the X Replies link
+            mockRouteParams = {shouldScrollToLatest: 'true'};
             const {result} = await renderScroll();
 
-            expect(result.current.shouldBeAlignedToTop).toBe(true);
+            // Then it opens at the latest message
             expect(result.current.shouldFocusToTopOnMount).toBe(false);
         });
     });
