@@ -78,6 +78,7 @@ import {canPayOffline} from '@libs/PaymentUtils';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {canAccessPolicyBankAccount} from '@libs/PolicyPaymentUtils';
 import {canCreateReportOnPolicy, canPayViaABA, getConnectedIntegration, hasDynamicExternalWorkflow, isAdminOfCardEnabledPolicy, isSubmitPolicy} from '@libs/PolicyUtils';
+import {getLastComputedReportAttributes} from '@libs/ReportAttributesCache';
 import {getReportName} from '@libs/ReportNameUtils';
 import {getReportAccountingExportActions, isMergeActionForSelectedTransactions} from '@libs/ReportSecondaryActionUtils';
 import {
@@ -1680,13 +1681,8 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 return;
             }
 
-            const [conciergeReportID, introSelected, onboarding, reportAttributes] = await Onyx.multiGet([
-                ONYXKEYS.CONCIERGE_REPORT_ID,
-                ONYXKEYS.NVP_INTRO_SELECTED,
-                ONYXKEYS.NVP_ONBOARDING,
-                ONYXKEYS.DERIVED.REPORT_ATTRIBUTES,
-            ]);
-            const showBankPaySkippedReports = () => bankPaySkippedReports.showSkippedReports(reportAttributes);
+            const [conciergeReportID, introSelected, onboarding] = await Onyx.multiGet([ONYXKEYS.CONCIERGE_REPORT_ID, ONYXKEYS.NVP_INTRO_SELECTED, ONYXKEYS.NVP_ONBOARDING]);
+            const showBankPaySkippedReports = () => bankPaySkippedReports.showSkippedReports(getLastComputedReportAttributes());
             const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
             const isSelfTourViewed = hasSeenTourSelector(onboarding);
             const activeRoute = Navigation.getActiveRoute();
@@ -1998,7 +1994,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         },
                         pendingReportNames,
                         skippedReportNames: [...reportNamesNeedingGlobalReimbursements.values()],
-                        nothingOwedReportNames: bankPaySkippedReports.getSkippedReportNames(reportAttributes),
+                        nothingOwedReportNames: bankPaySkippedReports.getSkippedReportNames(getLastComputedReportAttributes()),
                         hasPaidReports: hasPaidInvoices || (!shouldWaitForResponses && expensePayments.length > 0),
                     });
                 }
