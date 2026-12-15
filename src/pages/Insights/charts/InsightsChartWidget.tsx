@@ -37,6 +37,7 @@ import {buildExclusionsFilterQuery} from '@pages/Insights/insightsExclusions';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
 import DEFAULT_INSIGHTS_FILTERS from '@pages/Insights/insightsFilters';
 import {getInsightsGroupByOptions, getQueryGroupBy, getShownGroupBy, isRunningTotalAvailable, isShowingRunningTotal} from '@pages/Insights/insightsGroupByUtils';
+import type {InsightsHandledByStage} from '@pages/Insights/insightsHandledByStage';
 import {applyInsightsFilters, scopeInsightsDrillDownQuery} from '@pages/Insights/insightsQueries';
 import {doesRangeStartBeforeTracking, getTrackedFrom} from '@pages/Insights/insightsTrackedFrom';
 import useInsightsChartData from '@pages/Insights/useInsightsChartData';
@@ -62,6 +63,7 @@ import InsightsChartMenu from './InsightsChartMenu';
 import InsightsChartSummary, {InsightsChartSummarySkeleton} from './InsightsChartSummary';
 import InsightsDataTable from './InsightsDataTable';
 import InsightsExclusionsNote from './InsightsExclusionsNote';
+import InsightsHandledByTable from './InsightsHandledByTable';
 import {getEfficiencyHeadlineAverage, getEfficiencyHeadlineStages} from './insightsHeadlineValues';
 import InsightsRankingTable from './InsightsRankingTable';
 import InsightsTrackedFromNote from './InsightsTrackedFromNote';
@@ -131,6 +133,9 @@ type InsightsChartWidgetProps = {
     /** Shows the violation stage control in the header of a chart that offers one */
     onViolationStageChange?: (stage: InsightsViolationStage) => void;
 
+    /** Stage a Handled by chart counts, left out by other charts */
+    handledByStage?: InsightsHandledByStage;
+
     /** Last day GetInsights counted expenses through, as a yyyy-MM-dd string, which the chart and its Details panel treat as today so they stop where the data stops */
     asOfDate?: string;
 
@@ -171,6 +176,7 @@ function InsightsChartWidget({
     onGroupByChange,
     violationStage,
     onViolationStageChange,
+    handledByStage,
     asOfDate,
     isWorkspaceControlShown,
     children,
@@ -280,6 +286,7 @@ function InsightsChartWidget({
                 insightsScope={{
                     ...insightsScope,
                     ...(explainViolationStage && {violationStage: explainViolationStage}),
+                    ...(handledByStage && {handledByStage}),
                     ...(excludedItemKeys.length > 0 && {exclusions: {[chart.graphKey]: excludedItemKeys}}),
                 }}
             />
@@ -318,6 +325,7 @@ function InsightsChartWidget({
     }
 
     const canUseMenuActions = !!queryJSON && (state === INSIGHTS_CHART_STATE.READY || (isLoading && canOpenOnSpend));
+    const tableSpec = chart.table;
     const shownMenuActions = canUseMenuActions ? [...menuActions] : [];
     // Exclude stays reachable while the chart has exclusions, even when they leave nothing to show, so they can be removed
     if (rankedItems && (state === INSIGHTS_CHART_STATE.READY || excludedItemKeys.length > 0)) {
@@ -426,18 +434,34 @@ function InsightsChartWidget({
                 )}
                 {(state === INSIGHTS_CHART_STATE.LOADING || state === INSIGHTS_CHART_STATE.READY) &&
                     (view === CONST.SEARCH.VIEW.TABLE ? (
-                        <InsightsRankingTable
-                            title={translate(chart.titleKey)}
-                            data={data}
-                            groupBy={groupBy}
-                            countDimension={countDimension}
-                            rowLimit={chart.limit}
-                            comparison={comparison}
-                            isComparingPreviousPeriod={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD}
-                            queryJSON={queryJSONForSearch}
-                            isLoading={isLoading}
-                            onRowPress={openDetails}
-                        />
+                        !!tableSpec &&
+                        (handledByStage ? (
+                            <InsightsHandledByTable
+                                title={translate(chart.titleKey)}
+                                data={data}
+                                tableSpec={tableSpec}
+                                countDimension={countDimension}
+                                comparison={comparison}
+                                isComparingPreviousPeriod={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD}
+                                stage={handledByStage}
+                                policyIDs={filters.policyIDs}
+                                isLoading={isLoading}
+                            />
+                        ) : (
+                            <InsightsRankingTable
+                                title={translate(chart.titleKey)}
+                                data={data}
+                                groupBy={groupBy}
+                                tableSpec={tableSpec}
+                                countDimension={countDimension}
+                                rowLimit={chart.limit}
+                                comparison={comparison}
+                                isComparingPreviousPeriod={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD}
+                                queryJSON={queryJSONForSearch}
+                                isLoading={isLoading}
+                                onRowPress={openDetails}
+                            />
+                        ))
                     ) : (
                         <View style={cardPaddingBottom}>
                             <SearchChartView
