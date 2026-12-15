@@ -154,7 +154,7 @@ describe('FABPopoverMenu', () => {
             mockIsSafari = false;
         });
 
-        it('runs an item only once the menu has hidden on a narrow layout', () => {
+        it('runs an item without shouldPassMenuHidden only once the menu has hidden on a narrow layout', () => {
             // Given a narrow layout outside Safari, where the menu runs an item only after it hides, so a modal the item opens isn't lost on iOS (#47341)
             mockShouldUseNarrowLayout = true;
 

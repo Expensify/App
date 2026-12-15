@@ -82,7 +82,7 @@ function FABFocusableMenuItem({itemId, isVisible = true, onPress, shouldPassMenu
             }
             shouldCheckActionAllowedOnPress={false}
             role={CONST.ROLE.BUTTON}
-            onPress={onPress ? () => onItemPress(onPress, {shouldCallAfterModalHide: shouldUseNarrowLayout, shouldPassMenuHidden}) : undefined}
+            onPress={onPress ? () => onItemPress(onPress, {shouldPassMenuHidden}) : undefined}
         />
     );
 

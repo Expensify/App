@@ -139,7 +139,8 @@ function FABPopoverMenu({
 
     const onItemPress: FABMenuContextType['onItemPress'] = (onSelected, options) => {
         onClose();
-        const shouldWaitForMenuToHide = options?.shouldCallAfterModalHide && !isSafari();
+        // On a narrow layout an item opens its page or modal only after the menu hides, so iOS shows it (#47341). Safari doesn't wait, so file pickers keep the user gesture (#47991).
+        const shouldWaitForMenuToHide = shouldUseNarrowLayout && !isSafari();
         if (shouldWaitForMenuToHide && options?.shouldPassMenuHidden) {
             const {promise: menuHidden, resolve} = Promise.withResolvers<void>();
             close(resolve);

@@ -3,7 +3,7 @@ import {createContext, useContext} from 'react';
 type FABMenuContextType = {
     focusedIndex: number;
     setFocusedIndex: (index: number) => void;
-    onItemPress: (onSelected: (menuHidden?: Promise<void>) => void | Promise<void>, options?: {shouldCallAfterModalHide?: boolean; shouldPassMenuHidden?: boolean}) => void;
+    onItemPress: (onSelected: (menuHidden?: Promise<void>) => void | Promise<void>, options?: {shouldPassMenuHidden?: boolean}) => void;
     isVisible: boolean;
     registeredItems: readonly string[];
     registerItem: (id: string) => void;
