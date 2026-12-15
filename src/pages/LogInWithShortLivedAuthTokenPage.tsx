@@ -33,7 +33,7 @@ function isDefaultExitTo(exitTo: string | undefined): boolean {
 type LogInWithShortLivedAuthTokenPageProps = PlatformStackScreenProps<PublicScreensParamList, typeof SCREENS.TRANSITION_BETWEEN_APPS>;
 
 function LogInWithShortLivedAuthTokenPage({route}: LogInWithShortLivedAuthTokenPageProps) {
-    const {shortLivedAuthToken = '', shortLivedToken = '', authTokenType, exitTo, error, isSAML = false, email} = route?.params ?? {};
+    const {shortLivedAuthToken = '', shortLivedToken = '', authTokenType, exitTo, error, isSAML = false, email, delegatorEmail} = route?.params ?? {};
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const [authToken] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenSelector});
     const [credentials] = useOnyx(ONYXKEYS.CREDENTIALS);
@@ -62,11 +62,15 @@ function LogInWithShortLivedAuthTokenPage({route}: LogInWithShortLivedAuthTokenP
 
             // The page this tab opened before leaving for the Expensify Classic sign-in page, which only matters when Classic asked for no page in particular
             const rememberedDestination = isSAML ? undefined : takeClassicSignInDestination();
-            const signInDestination = isDefaultExitTo(exitTo) ? rememberedDestination : undefined;
+
+            // A copilot's link names the account to connect to. The signed-in screens read that from the /transition URL, which opening the remembered page would replace.
+            const isLinkNamingDelegator = !!delegatorEmail;
+            const signInDestination = isDefaultExitTo(exitTo) && !isLinkNamingDelegator ? rememberedDestination : undefined;
             if (rememberedDestination && !signInDestination) {
                 // Only the path is logged, the query of a link can carry an access key
-                Log.info("LogInWithShortLivedAuthTokenPage - Not opening the page remembered before the Classic sign-in, the link's exitTo isn't the default one", false, {
+                Log.info('LogInWithShortLivedAuthTokenPage - Not opening the page remembered before the Classic sign-in, the link asks for a page or names an account to connect to', false, {
                     exitTo: exitTo?.split('?').at(0),
+                    isLinkNamingDelegator,
                 });
             }
             const pathAfterSignIn = isSAML ? lastVisitedPath : signInDestination;

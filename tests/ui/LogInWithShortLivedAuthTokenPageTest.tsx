@@ -46,6 +46,7 @@ const REMEMBERED_PATH = '/r/123';
 // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
 const DEFAULT_EXIT_TO = '/' as Route;
 const LINK_EMAIL = 'user@example.com';
+const DELEGATOR_EMAIL = 'owner@example.com';
 
 const RootStack = createPlatformStackNavigator<PublicScreensParamList>();
 
@@ -178,7 +179,28 @@ describe('LogInWithShortLivedAuthTokenPage', () => {
             // Then it signs in as before, and the log says why the remembered page didn't open
             expect(signInWithShortLivedAuthToken).toHaveBeenCalledWith('token', undefined, false, undefined, undefined);
             expect(Navigation.navigate).not.toHaveBeenCalled();
-            expect(logInfoSpy).toHaveBeenCalledWith(expect.stringContaining('Not opening the page remembered before the Classic sign-in'), false, {exitTo: loggedExitTo});
+            expect(logInfoSpy).toHaveBeenCalledWith(expect.stringContaining('Not opening the page remembered before the Classic sign-in'), false, {
+                exitTo: loggedExitTo,
+                isLinkNamingDelegator: false,
+            });
+            logInfoSpy.mockRestore();
+        });
+
+        it('leaves the transition URL in place when the link names an account to connect to as a copilot', async () => {
+            const logInfoSpy = jest.spyOn(Log, 'info');
+
+            // Given a transition link from Classic for a copilot, which asks for the default page and names the account to connect to
+            // When the page handles it
+            renderPage({shortLivedAuthToken: 'token', exitTo: DEFAULT_EXIT_TO, email: LINK_EMAIL, delegatorEmail: DELEGATOR_EMAIL, shouldForceLogin: ''});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it signs in without a navigation, because the signed-in screens read the account to connect to from the /transition URL
+            expect(signInWithShortLivedAuthToken).toHaveBeenCalledWith('token', undefined, false, undefined, undefined);
+            expect(Navigation.navigate).not.toHaveBeenCalled();
+            expect(logInfoSpy).toHaveBeenCalledWith(expect.stringContaining('Not opening the page remembered before the Classic sign-in'), false, {
+                exitTo: DEFAULT_EXIT_TO,
+                isLinkNamingDelegator: true,
+            });
             logInfoSpy.mockRestore();
         });
 
