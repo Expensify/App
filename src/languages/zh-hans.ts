@@ -1097,7 +1097,11 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             emailDeliveryFailure: {title: '我们无法向你发送电子邮件通知', subtitle: '账户'},
             upgradeNetSuiteConnection: {title: '升级您的 NetSuite 连接'},
-            verifyWiseBankAccount: {title: '验证银行账户', subtitle: ({bankAccountLastFour}: {bankAccountLastFour: string}) => `尾号为 ${bankAccountLastFour} 的银行账户`},
+            verifyWiseBankAccount: {
+                title: '验证银行账户',
+                subtitle: ({bankAccountLastFour}: {bankAccountLastFour: string}) => `尾号为 ${bankAccountLastFour} 的银行账户`,
+                directDebitTitle: '授权直接借记',
+            },
         },
         forYouSection: {
             submit: ({count}: {count: number}) => ({
@@ -3443,6 +3447,12 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: '账户已批准', heading: '获批可在全球范围内支付', description: '无论成员身在何处，都能支付给他们。'},
             rejected: {title: '银行账户已被拒绝', heading: '我们的合作伙伴拒绝了你的银行账户', description: '与 Concierge 聊天以获取更多信息。'},
+            directDebitRequired: {
+                headerTitle: '授权直接借记',
+                title: '授权直接借记',
+                subtitle: '我们的支付合作伙伴需要您授权在支付全球报销时从此银行账户扣款。这只需要一分钟左右。',
+                authorizationFailed: '我们无法确认该银行账户的授权。请重试。',
+            },
         },
         wiseSetupRow: {
             inProgress: {message: '全球报销设置进行中。'},
@@ -3463,6 +3473,7 @@ const translations: TranslationDeepObject<typeof en> = {
         wiseGlobalReimbursementsBanner: {title: '向全球付款', subtitle: '在您的美元账户中启用全球报销。'},
         wiseMoreInfoNeeded: '启用全球报销所需的更多信息',
         globalReimbursementsEnabled: '已启用全球报销',
+        wiseDirectDebitRequired: '授权直接借记以启用全球报销',
     },
     addCardToDigitalWallet: {
         title: ({walletName}: {walletName: string}) => `将卡添加到 ${walletName}`,
