@@ -1651,7 +1651,6 @@ export {
     getRemainingSearchGroupCount,
     getRowsCheckedInExcludedGroups,
     getCheckedGroupCount,
-    hasUncheckedRows,
     uncheckRowInGroupEntries,
     recheckRowInGroupEntries,
     recheckRowsOfCheckedGroup,
