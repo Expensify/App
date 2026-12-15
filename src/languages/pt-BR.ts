@@ -816,6 +816,10 @@ const translations: TranslationDeepObject<typeof en> = {
             giveItAnotherTry: 'Tente mais uma vez',
             thankYouForConfirming: 'Agradecemos por confirmar que você realizou a transação. Tente novamente no estabelecimento.',
             ifYouCloseWeWillFreezeCard: 'Se você fechar esta tela, teremos que bloquear seu cartão. Você precisará desbloqueá-lo para usá-lo novamente.',
+            frozenCard: 'Cartão bloqueado',
+            yourCardHasBeenFrozen: 'Seu cartão foi bloqueado',
+            weFrozeYourCard:
+                'Bloqueamos seu cartão para evitar novas cobranças. Entre em contato com o <concierge-link>Concierge</concierge-link> se você suspeitar que os dados do seu cartão foram comprometidos.',
         },
         unsupportedDevice: {
             unsupportedDevice: 'Dispositivo não compatível',
@@ -1015,6 +1019,10 @@ const translations: TranslationDeepObject<typeof en> = {
             isReportDeleted
                 ? `criou este relatório para quaisquer despesas retidas do relatório excluído nº ${reportID}`
                 : `criou este relatório para quaisquer despesas retidas de <a href="${reportUrl}">${reportName}</a>`,
+        createdReportForPartialApproval: (reportUrl: string, reportName: string, reportID: string, isReportDeleted: boolean) =>
+            isReportDeleted
+                ? `criou este relatório para as despesas pendentes de análise do relatório excluído nº ${reportID}`
+                : `criou este relatório para as despesas pendentes de análise de <a href="${reportUrl}">${reportName}</a>`,
     },
     mentionSuggestions: {
         hereAlternateText: 'Notificar todas as pessoas nesta conversa',
@@ -1668,6 +1676,7 @@ const translations: TranslationDeepObject<typeof en> = {
             generic: 'Não foi possível traduzir este recibo. Tente novamente.',
         },
         translationCurrency: ({currency}: {currency: string}) => `Moeda: ${currency}`,
+        translationTotalWithExpenseAmount: ({total, expenseAmount}: {total: string; expenseAmount: string}) => `${total} (${expenseAmount})`,
     },
     quickAction: {
         scanReceipt: 'Digitalizar recibo',
@@ -2793,6 +2802,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 staging: {label: 'Homologação', description: 'Cópia da produção. Usada para a validação final'},
                 qa: {label: 'QA', description: 'Ambiente experimental usado para testes'},
             },
+            confirmServerChangeDescription: 'Mudar para este servidor encerrará sua sessão e você perderá todas as alterações offline.',
             serverPinnedDescription: 'Esta versão sempre se conecta a um único servidor, portanto não é possível alterá-lo aqui.',
             forceOffline: 'Forçar modo offline',
             simulatePoorConnection: 'Simular conexão de internet ruim',
@@ -4056,7 +4066,7 @@ ${amount} para ${merchant} - ${date}`,
         editAvatar: 'Trocar avatar',
         defaultAgentName: (displayName: string) => `Agente de ${displayName}`,
         defaultPrompt:
-            'Classifique todas as despesas de cafeterias como Refeições.\n\nPara cada corrida de aplicativo, defina a descrição como “Viagem do cliente”.\n\nMarque tudo o que eu comprar na loja de eletrônicos como Equipamentos.\n\nSinalize qualquer despesa que estiver sem recibo para que eu possa adicionar um antes de enviar.',
+            'Para cada estadia em hotel, defina a descrição como a cidade que visitei.\n\nPara cada corrida de aplicativo, defina a descrição como "Viagem com cliente".\n\nComente em qualquer refeição acima de US$ 100 perguntando quem participou.\n\nSinalize qualquer despesa que estiver sem recibo para que eu possa adicionar um antes de enviar.',
         copilotNote: 'Este agente será adicionado como Copilot com acesso total à sua conta, para que possa agir em seu nome.',
     },
     editAgentPage: {
@@ -8398,6 +8408,7 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
                 willBeReadyToUse: 'Este cartão estará pronto para uso imediatamente.',
                 willBeReadyToShip: 'Este cartão estará pronto para envio imediatamente.',
                 cardholder: 'Titular do cartão',
+                cardholderName: 'Nome do titular do cartão',
                 cardholderContact: 'Contato do titular do cartão',
                 cardType: 'Tipo de cartão',
                 limit: 'Limite',
@@ -10873,6 +10884,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             enableNewCategoriesDescription: 'Novas contas do Dynamics 365 Business Central estarão disponíveis como categorias.',
         },
         count: {
+            workspace: 'Espaço de trabalho',
             importDescription: 'Escolha quais configurações de codificação importar do COUNT.',
             accountTypesDescription: 'Suas contas de despesa ativas do COUNT serão importadas como categorias.',
             enableNewAccountsTitle: 'Ativar novas contas importadas',
@@ -11773,6 +11785,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                 subtitle: 'Zero despesas. Máximo sossego. Muito bem!',
             },
             staleResults: {title: 'É preciso atualizar', subtitle: 'Esta página está desatualizada, atualize para ver a versão mais recente', buttonText: 'Atualizar'},
+            emptyMissingReceiptResults: {title: 'Nenhum recibo ausente', subtitle: 'Toda despesa em rascunho e pendente do cartão tem um recibo.'},
         },
         columns: 'Colunas',
         editColumns: 'Editar colunas',
@@ -12125,6 +12138,8 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             trips: 'Viagens',
             invoices: 'Faturas',
             monthEndClose: 'Fechamento de fim de mês',
+            exceptions: 'Exceções',
+            missingReceipt: 'Recibo ausente',
         },
         mergeReports: {
             title: 'Mesclar relatórios',
@@ -13862,6 +13877,9 @@ Aqui está um *comprovante de teste* para mostrar como funciona:`,
             cannotSetVacationDelegateForMember: (email: string) => `Você não pode definir um procurador de férias para ${email} porque esta pessoa já é procuradora dos seguintes membros:`,
             reportSuspiciousActivityPrompt: (email: string) =>
                 `Tem certeza? Isso irá bloquear a conta de <strong>${email}</strong>. <br /><br /> Nossa equipe irá então analisar a conta e remover qualquer acesso não autorizado. Para recuperar o acesso, será necessário que trabalhem com a Concierge.`,
+            signOutAllDevicesConfirmation: 'Este membro será desconectado em todos os dispositivos. Será necessário entrar novamente para usar o Expensify.',
+            signOutAllDevicesError: 'Não foi possível desconectar este membro. Tente novamente.',
+            signOutAllDevicesSuccess: 'Este membro foi desconectado em todos os dispositivos.',
             reportSuspiciousActivityConfirmationPrompt: 'Vamos revisar a conta para verificar se é seguro desbloqueá-la e entraremos em contato via Concierge caso haja dúvidas.',
             emptyMembers: {title: 'Nenhum membro neste grupo', subtitle: 'Adicione um membro ou tente mudar o filtro acima.'},
             moveToGroup: 'Mover para grupo',
