@@ -177,8 +177,9 @@ function getDeepestFocusedScreen(route: NavigationRoute | NavigationState | Part
     // Route with params.screen case (initial navigation before sidebar navigator mounts)
     if ('params' in route && isRecord(route.params) && 'screen' in route.params) {
         const params = route.params;
-        if (typeof params.screen === 'string' && params.screen) {
-            return getDeepestFocusedScreen({name: params.screen, params: isRecord(params.params) ? params.params : undefined});
+        if (params.screen) {
+            // A link that repeats `screen` parses it as an array, which names no screen, so no screen is focused.
+            return typeof params.screen === 'string' ? getDeepestFocusedScreen({name: params.screen, params: isRecord(params.params) ? params.params : undefined}) : undefined;
         }
     }
 
@@ -995,7 +996,10 @@ function getReportRouteByID(reportID?: string, routes: NavigationRoute[] = navig
     return null;
 }
 
-function getTopmostSuperWideRHPReportParams(state: NavigationState = navigationRef.getRootState()) {
+/**
+ * Get the report ID from the topmost Super Wide RHP modal in the navigation stack.
+ */
+function getTopmostSuperWideRHPReportID(state: NavigationState = navigationRef.getRootState()): string | undefined {
     if (!state) {
         return;
     }
@@ -1007,15 +1011,7 @@ function getTopmostSuperWideRHPReportParams(state: NavigationState = navigationR
 
     const topmostSuperWideRHP = topmostRightModalNavigator.state?.routes.findLast((route) => SUPER_WIDE_RIGHT_MODALS.has(route.name));
 
-    return getReportParamsFromRoute(topmostSuperWideRHP);
-}
-
-/**
- * Get the report ID from the topmost Super Wide RHP modal in the navigation stack.
- */
-function getTopmostSuperWideRHPReportID(state: NavigationState = navigationRef.getRootState()): string | undefined {
-    const topmostReportParams = getTopmostSuperWideRHPReportParams(state);
-    return topmostReportParams?.reportID;
+    return getReportParamsFromRoute(topmostSuperWideRHP)?.reportID;
 }
 
 /**
@@ -1475,7 +1471,6 @@ export default {
     recoverFromPreMountBuffer,
     removePreInsertedFullscreenIfNeeded,
     getTopmostSearchReportID,
-    getTopmostSuperWideRHPReportParams,
     getTopmostSuperWideRHPReportID,
     getTopmostSearchReportRouteParams,
     navigateBackToLastSuperWideRHPScreen,
