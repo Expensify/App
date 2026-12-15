@@ -116,6 +116,7 @@ function useDistanceSubmission({
     const [selectedParticipantsReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${firstSelectedParticipantReportID}`);
     const iouReportPolicyID = (moneyRequestReportID ? moneyRequestReport?.policyID : undefined) ?? currentChatReport?.policyID ?? selectedParticipantsReport?.policyID;
     const [iouReportPolicyTagList] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${iouReportPolicyID}`);
+    const [iouReportPolicyDraft] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${iouReportPolicyID}`);
     const [reusableDistanceRoutes] = useOnyx(ONYXKEYS.REUSABLE_DISTANCE_ROUTES);
 
     // The expense goes to the chat of `report` when that chat belongs to the participant, otherwise to the participant's workspace chat
@@ -214,6 +215,7 @@ function useDistanceSubmission({
             reusableDistanceRoutes,
             parentChatReportActions,
             participantChatReportActions,
+            policyDraft: iouReportPolicyDraft,
         });
         commitDistanceRequest(distanceRequestPlan, writeBarrier);
         const {chatReportID: distanceChatReportID, transactionID: distanceTransactionID} = distanceRequestPlan;

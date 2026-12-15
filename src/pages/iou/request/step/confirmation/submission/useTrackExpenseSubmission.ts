@@ -25,7 +25,7 @@ import {
 import {getDistanceRequestType, getIsFromGlobalCreate, getRateID, getSelectedRouteDistance, getValidWaypoints} from '@libs/TransactionUtils';
 import hasManualMapDistanceOverride from '@libs/TransactionUtils/hasManualMapDistanceOverride';
 
-import {trackExpense as trackExpenseIOUActions} from '@userActions/IOU/TrackExpense';
+import {commitTrackExpense, planTrackExpense} from '@userActions/IOU/TrackExpense';
 import type {GPSPoint as GpsPoint} from '@userActions/IOU/types/TrackExpenseTransactionParams';
 
 import CONST from '@src/CONST';
@@ -207,9 +207,8 @@ function useTrackExpenseSubmission({
 
             const email = currentUserPersonalDetails.email ?? '';
 
-            const result = trackExpenseIOUActions({
+            const trackExpensePlan = planTrackExpense({
                 getCurrencyDecimals,
-                writeBarrier,
                 report: trackReport,
                 existingIOUReport,
                 existingReportPreviewAction,
@@ -288,8 +287,11 @@ function useTrackExpenseSubmission({
                 reusableDistanceRoutes,
                 shouldDeferAutoSubmit,
             });
-            existingIOUReport = result?.iouReport;
-            existingReportPreviewAction = result?.reportPreviewAction;
+            if (trackExpensePlan) {
+                commitTrackExpense(trackExpensePlan, writeBarrier);
+            }
+            existingIOUReport = trackExpensePlan?.iouReport;
+            existingReportPreviewAction = trackExpensePlan?.reportPreviewAction;
         }
         performPostBatchCleanup({
             transactions,
