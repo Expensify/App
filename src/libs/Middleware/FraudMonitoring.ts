@@ -2,7 +2,9 @@ import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs
 import FraudProtection from '@libs/FraudProtection';
 import {DEVICE_PARTNER_IDS} from '@libs/UserUtils';
 
-import CONST, {FRAUD_PROTECTION_EVENT} from '@src/CONST';
+import CONST, {FRAUD_PROTECTION_ATTRIBUTE, FRAUD_PROTECTION_EVENT} from '@src/CONST';
+
+import {CONST as COMMON_CONST, Str} from 'expensify-common';
 
 import type Middleware from './types';
 
@@ -49,48 +51,103 @@ const createRevokeDeviceSignal: FraudSignalFactory = (requestData) => {
     return {event: FRAUD_PROTECTION_EVENT.REMOVE_DEVICE};
 };
 
-// Some of these commands only take a magic code in some flows, e.g. UpdateDelegateRole after the user has already validated, so the event is only sent when a code was used.
-const getValidateCodeUsedSignal: FraudSignalFactory = (requestData) => {
-    const validateCode = requestData?.validateCode;
-    if (typeof validateCode !== 'string' || !validateCode) {
-        return undefined;
-    }
-    return {event: FRAUD_PROTECTION_EVENT.USE_VALIDATE_CODE};
+const buildValidateCodeReasonAttribute = (reason: string): FraudSignal['attribute'] => ({key: FRAUD_PROTECTION_ATTRIBUTE.VALIDATE_CODE_REASON.KEY, value: reason});
+
+// The reason is always set, so a rule never reads the reason left in the session by an earlier code request
+const createValidateCodeRequestedSignal =
+    (reason: string): FraudSignalFactory =>
+    () => ({event: FRAUD_PROTECTION_EVENT.REQUEST_VALIDATE_CODE, attribute: buildValidateCodeReasonAttribute(reason)});
+
+// Some flows still request a code without a reasonCode, e.g. closing the account
+const getValidateCodeRequestedWithReasonCodeSignal: FraudSignalFactory = (requestData) => {
+    const reasonCode = requestData?.reasonCode;
+    const reason = typeof reasonCode === 'string' && reasonCode ? reasonCode : FRAUD_PROTECTION_ATTRIBUTE.VALIDATE_CODE_REASON.OTHER;
+    return {event: FRAUD_PROTECTION_EVENT.REQUEST_VALIDATE_CODE, attribute: buildValidateCodeReasonAttribute(reason)};
 };
 
+// Some of these commands only take a magic code in some flows, e.g. UpdateDelegateRole after the user has already validated, so the event is only sent when a code was used.
+// The request doesn't say what the code was for, but each command only uses it for one thing.
+const createValidateCodeUsedSignal =
+    (reason: string): FraudSignalFactory =>
+    (requestData) => {
+        const validateCode = requestData?.validateCode;
+        if (typeof validateCode !== 'string' || !validateCode) {
+            return undefined;
+        }
+        return {event: FRAUD_PROTECTION_EVENT.USE_VALIDATE_CODE, attribute: buildValidateCodeReasonAttribute(reason)};
+    };
+
 // The 2FA step of sign in sends the same magic code again with the 2FA code, so only the first step counts as using it.
-const getSignInValidateCodeSignal: FraudSignalFactory = (requestData, responseData) => (requestData?.twoFactorAuthCode ? undefined : getValidateCodeUsedSignal(requestData, responseData));
+const getSignInValidateCodeSignal: FraudSignalFactory = (requestData, responseData) =>
+    requestData?.twoFactorAuthCode ? undefined : createValidateCodeUsedSignal(COMMON_CONST.VALIDATE_CODE_REASONS.SIGN_IN)(requestData, responseData);
 
 // BeginSignIn doesn't send a code to SAML accounts, so the backend tells us whether it sent one.
-const getBeginSignInSignal: FraudSignalFactory = (_, responseData) => (responseData?.validateCodeSent === true ? {event: FRAUD_PROTECTION_EVENT.REQUEST_VALIDATE_CODE} : undefined);
+const getBeginSignInSignal: FraudSignalFactory = (requestData, responseData) =>
+    responseData?.validateCodeSent === true ? createValidateCodeRequestedSignal(COMMON_CONST.VALIDATE_CODE_REASONS.SIGN_IN)(requestData, responseData) : undefined;
+
+// The event doesn't include the login, so Group-IB is told whether it's a phone number, which takeovers often add to receive codes by text
+const createLoginChangedSignal =
+    (event: string): FraudSignalFactory =>
+    (requestData) => {
+        const partnerUserID = requestData?.partnerUserID;
+        if (typeof partnerUserID !== 'string' || !partnerUserID) {
+            return {event};
+        }
+        const loginType = Str.isSMSLogin(partnerUserID) ? FRAUD_PROTECTION_ATTRIBUTE.LOGIN_TYPE.PHONE : FRAUD_PROTECTION_ATTRIBUTE.LOGIN_TYPE.EMAIL;
+        return {event, attribute: {key: FRAUD_PROTECTION_ATTRIBUTE.LOGIN_TYPE.KEY, value: loginType}};
+    };
+
+const getFraudAlertResolvedSignal: FraudSignalFactory = (requestData) => {
+    const isFraud = requestData?.isFraud;
+    if (typeof isFraud !== 'boolean') {
+        return {event: FRAUD_PROTECTION_EVENT.RESOLVE_FRAUD_ALERT};
+    }
+    return {event: FRAUD_PROTECTION_EVENT.RESOLVE_FRAUD_ALERT, attribute: {key: FRAUD_PROTECTION_ATTRIBUTE.IS_FRAUD.KEY, value: isFraud ? 'true' : 'false'}};
+};
 
 // The first step only checks the old device, the device is replaced once the code from the new one is verified.
 const getTwoFactorDeviceReplacedSignal: FraudSignalFactory = (requestData) => (requestData?.step === 'verify_new' ? {event: FRAUD_PROTECTION_EVENT.REPLACE_TWO_FACTOR_DEVICE} : undefined);
 
-const hasPolicyAdmin = (employees: unknown): boolean => {
+const getEmployeeRoles = (employees: unknown): string[] => {
     if (typeof employees !== 'string') {
-        return false;
+        return [];
     }
 
     // A malformed payload must not throw here, because that would fail the API response this middleware passes on.
     try {
         const parsedEmployees: unknown = JSON.parse(employees);
-        return (
-            Array.isArray(parsedEmployees) &&
-            parsedEmployees.some((employee: unknown) => typeof employee === 'object' && employee !== null && 'role' in employee && employee.role === CONST.POLICY.ROLE.ADMIN)
+        if (!Array.isArray(parsedEmployees)) {
+            return [];
+        }
+        return parsedEmployees.flatMap((employee: unknown) =>
+            typeof employee === 'object' && employee !== null && 'role' in employee && typeof employee.role === 'string' ? [employee.role] : [],
         );
     } catch {
-        return false;
+        return [];
     }
 };
 
+const buildPolicyRoleAttribute = (role: string): FraudSignal['attribute'] => ({key: FRAUD_PROTECTION_ATTRIBUTE.POLICY_ROLE.KEY, value: role});
+
+const POLICY_ADMIN_ADDED_SIGNAL: FraudSignal = {event: FRAUD_PROTECTION_EVENT.ADD_POLICY_ADMIN, attribute: buildPolicyRoleAttribute(CONST.POLICY.ROLE.ADMIN)};
+
 // One request can add members and admins together, so it counts as adding an admin when any of them is one, since that's the riskier action.
-const getPolicyMembersAddedSignal: FraudSignalFactory = (requestData) => ({
-    event: hasPolicyAdmin(requestData?.employees) ? FRAUD_PROTECTION_EVENT.ADD_POLICY_ADMIN : FRAUD_PROTECTION_EVENT.ADD_POLICY_MEMBER,
-});
+// Otherwise a request almost always adds members with a single role, so the first one stands for the rest.
+const getPolicyMembersAddedSignal: FraudSignalFactory = (requestData) => {
+    const roles = getEmployeeRoles(requestData?.employees);
+    if (roles.includes(CONST.POLICY.ROLE.ADMIN)) {
+        return POLICY_ADMIN_ADDED_SIGNAL;
+    }
+    const firstRole = roles.at(0);
+    if (!firstRole) {
+        return {event: FRAUD_PROTECTION_EVENT.ADD_POLICY_MEMBER};
+    }
+    return {event: FRAUD_PROTECTION_EVENT.ADD_POLICY_MEMBER, attribute: buildPolicyRoleAttribute(firstRole)};
+};
 
 // Only promotions to admin are tracked, other role changes don't give more access to the workspace.
-const getPolicyAdminPromotedSignal: FraudSignalFactory = (requestData) => (hasPolicyAdmin(requestData?.employees) ? {event: FRAUD_PROTECTION_EVENT.ADD_POLICY_ADMIN} : undefined);
+const getPolicyAdminPromotedSignal: FraudSignalFactory = (requestData) =>
+    getEmployeeRoles(requestData?.employees).includes(CONST.POLICY.ROLE.ADMIN) ? POLICY_ADMIN_ADDED_SIGNAL : undefined;
 
 const fraudSignalFactoryByApiCommand: Record<string, FraudSignalFactory> = {
     [READ_COMMANDS.SIGN_IN_WITH_SUPPORT_AUTH_TOKEN]: () => ({event: FRAUD_PROTECTION_EVENT.START_SUPPORT_SESSION}),
@@ -104,29 +161,29 @@ const fraudSignalFactoryByApiCommand: Record<string, FraudSignalFactory> = {
     [WRITE_COMMANDS.ENABLE_TWO_FACTOR_AUTH]: () => ({event: FRAUD_PROTECTION_EVENT.TOGGLE_TWO_FACTOR_AUTH}),
     [WRITE_COMMANDS.DISABLE_TWO_FACTOR_AUTH]: () => ({event: FRAUD_PROTECTION_EVENT.DISABLE_TWO_FACTOR_AUTH}),
     [WRITE_COMMANDS.REPLACE_TWO_FACTOR_DEVICE]: getTwoFactorDeviceReplacedSignal,
-    [WRITE_COMMANDS.ADD_NEW_CONTACT_METHOD]: () => ({event: FRAUD_PROTECTION_EVENT.ADD_SECONDARY_LOGIN}),
-    [WRITE_COMMANDS.DELETE_CONTACT_METHOD]: () => ({event: FRAUD_PROTECTION_EVENT.REMOVE_SECONDARY_LOGIN}),
+    [WRITE_COMMANDS.ADD_NEW_CONTACT_METHOD]: createLoginChangedSignal(FRAUD_PROTECTION_EVENT.ADD_SECONDARY_LOGIN),
+    [WRITE_COMMANDS.DELETE_CONTACT_METHOD]: createLoginChangedSignal(FRAUD_PROTECTION_EVENT.REMOVE_SECONDARY_LOGIN),
     [WRITE_COMMANDS.REVOKE_DEVICE]: createRevokeDeviceSignal,
-    [WRITE_COMMANDS.SET_CONTACT_METHOD_AS_DEFAULT]: () => ({event: FRAUD_PROTECTION_EVENT.CHANGE_PRIMARY_LOGIN}),
+    [WRITE_COMMANDS.SET_CONTACT_METHOD_AS_DEFAULT]: createLoginChangedSignal(FRAUD_PROTECTION_EVENT.CHANGE_PRIMARY_LOGIN),
     [READ_COMMANDS.BEGIN_SIGNIN]: getBeginSignInSignal,
-    [WRITE_COMMANDS.REQUEST_NEW_VALIDATE_CODE]: () => ({event: FRAUD_PROTECTION_EVENT.REQUEST_VALIDATE_CODE}),
-    [WRITE_COMMANDS.RESEND_VALIDATE_CODE]: () => ({event: FRAUD_PROTECTION_EVENT.REQUEST_VALIDATE_CODE}),
-    [WRITE_COMMANDS.REQUEST_CONTACT_METHOD_VALIDATE_CODE]: () => ({event: FRAUD_PROTECTION_EVENT.REQUEST_VALIDATE_CODE}),
+    [WRITE_COMMANDS.REQUEST_NEW_VALIDATE_CODE]: getValidateCodeRequestedWithReasonCodeSignal,
+    [WRITE_COMMANDS.RESEND_VALIDATE_CODE]: getValidateCodeRequestedWithReasonCodeSignal,
+    [WRITE_COMMANDS.REQUEST_CONTACT_METHOD_VALIDATE_CODE]: createValidateCodeRequestedSignal(FRAUD_PROTECTION_ATTRIBUTE.VALIDATE_CODE_REASON.CONTACT_METHOD),
     [WRITE_COMMANDS.SIGN_IN_USER]: getSignInValidateCodeSignal,
     [WRITE_COMMANDS.SIGN_IN_USER_WITH_LINK]: getSignInValidateCodeSignal,
-    [WRITE_COMMANDS.VALIDATE_SECONDARY_LOGIN]: getValidateCodeUsedSignal,
-    [WRITE_COMMANDS.VERIFY_ADD_SECONDARY_LOGIN_CODE]: getValidateCodeUsedSignal,
-    [WRITE_COMMANDS.UPDATE_DELEGATE_ROLE]: getValidateCodeUsedSignal,
-    [WRITE_COMMANDS.UPDATE_PRIVATE_PERSONAL_DETAILS]: getValidateCodeUsedSignal,
-    [WRITE_COMMANDS.UPDATE_PERSONAL_DETAILS_FOR_WALLET]: getValidateCodeUsedSignal,
-    [WRITE_COMMANDS.SET_PERSONAL_DETAILS_AND_SHIP_EXPENSIFY_CARDS]: getValidateCodeUsedSignal,
-    [WRITE_COMMANDS.APPROVE_DIGITAL_WALLET_CARD_ADDITION]: getValidateCodeUsedSignal,
-    [WRITE_COMMANDS.UNLINK_LOGIN]: getValidateCodeUsedSignal,
-    [WRITE_COMMANDS.VALIDATE_USER_AND_GET_ACCESSIBLE_POLICIES]: getValidateCodeUsedSignal,
-    [SIDE_EFFECT_REQUEST_COMMANDS.MERGE_INTO_ACCOUNT_AND_LOGIN]: getValidateCodeUsedSignal,
+    [WRITE_COMMANDS.VALIDATE_SECONDARY_LOGIN]: createValidateCodeUsedSignal(FRAUD_PROTECTION_ATTRIBUTE.VALIDATE_CODE_REASON.CONTACT_METHOD),
+    [WRITE_COMMANDS.VERIFY_ADD_SECONDARY_LOGIN_CODE]: createValidateCodeUsedSignal(COMMON_CONST.VALIDATE_CODE_REASONS.ADD_CONTACT_METHOD),
+    [WRITE_COMMANDS.UPDATE_DELEGATE_ROLE]: createValidateCodeUsedSignal(COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_DELEGATE),
+    [WRITE_COMMANDS.UPDATE_PRIVATE_PERSONAL_DETAILS]: createValidateCodeUsedSignal(COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_PERSONAL_DETAILS),
+    [WRITE_COMMANDS.UPDATE_PERSONAL_DETAILS_FOR_WALLET]: createValidateCodeUsedSignal(COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_PERSONAL_DETAILS),
+    [WRITE_COMMANDS.SET_PERSONAL_DETAILS_AND_SHIP_EXPENSIFY_CARDS]: createValidateCodeUsedSignal(COMMON_CONST.VALIDATE_CODE_REASONS.SHIP_CARD),
+    [WRITE_COMMANDS.APPROVE_DIGITAL_WALLET_CARD_ADDITION]: createValidateCodeUsedSignal(CONST.EXPENSIFY_CARD.APPROVE_DIGITAL_WALLET_VALIDATE_CODE_REASON),
+    [WRITE_COMMANDS.UNLINK_LOGIN]: createValidateCodeUsedSignal(FRAUD_PROTECTION_ATTRIBUTE.VALIDATE_CODE_REASON.CONTACT_METHOD),
+    [WRITE_COMMANDS.VALIDATE_USER_AND_GET_ACCESSIBLE_POLICIES]: createValidateCodeUsedSignal(COMMON_CONST.VALIDATE_CODE_REASONS.VALIDATE_ACCOUNT),
+    [SIDE_EFFECT_REQUEST_COMMANDS.MERGE_INTO_ACCOUNT_AND_LOGIN]: createValidateCodeUsedSignal(FRAUD_PROTECTION_ATTRIBUTE.VALIDATE_CODE_REASON.MERGE_ACCOUNT),
     [WRITE_COMMANDS.ADD_DELEGATE]: () => ({event: FRAUD_PROTECTION_EVENT.ADD_DELEGATE}),
     [WRITE_COMMANDS.REMOVE_DELEGATE]: () => ({event: FRAUD_PROTECTION_EVENT.REMOVE_DELEGATE}),
-    [WRITE_COMMANDS.RESOLVE_FRAUD_ALERT]: () => ({event: FRAUD_PROTECTION_EVENT.RESOLVE_FRAUD_ALERT}),
+    [WRITE_COMMANDS.RESOLVE_FRAUD_ALERT]: getFraudAlertResolvedSignal,
     [WRITE_COMMANDS.FREEZE_CARD]: () => ({event: FRAUD_PROTECTION_EVENT.FREEZE_CARD}),
     [WRITE_COMMANDS.UNFREEZE_CARD]: () => ({event: FRAUD_PROTECTION_EVENT.UNFREEZE_CARD}),
     [SIDE_EFFECT_REQUEST_COMMANDS.REVEAL_CARD_PIN]: () => ({event: FRAUD_PROTECTION_EVENT.REVEAL_CARD_PIN}),
