@@ -20,7 +20,7 @@ import useWorkspaceAgentsTable from '@hooks/useWorkspaceAgentsTable';
 import useWorkspaceDocumentTitle from '@hooks/useWorkspaceDocumentTitle';
 
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
-import {openWorkspaceAgentsPage} from '@libs/actions/Policy/Member';
+import {openWorkspaceAgentsPage} from '@libs/actions/Policy/Agent';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
