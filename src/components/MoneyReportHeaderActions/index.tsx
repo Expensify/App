@@ -27,7 +27,7 @@ import type {MoneyReportHeaderActionsProps} from './types';
 
 import MoneyReportHeaderSecondaryActions from './MoneyReportHeaderSecondaryActions';
 import MoneyReportHeaderSelectionDropdown from './MoneyReportHeaderSelectionDropdown';
-import ReportHeaderActionFeedback from './ReportHeaderActionFeedback';
+import ReportHeaderPrimaryActionSlot from './ReportHeaderPrimaryActionSlot';
 
 const MORE_MENU_SUBMIT_TO_POPOVER_ANCHOR_ALIGNMENT = {
     horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT,
@@ -114,26 +114,24 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
                         setPrimaryActionWidth(event.nativeEvent.layout.width);
                     }}
                 >
-                    {feedback ? (
-                        <ReportHeaderActionFeedback
-                            key={feedback.id}
-                            reportID={reportID}
-                            minWidth={primaryActionWidth}
-                            feedback={feedback}
-                            hasNextPrimaryAction={!!primaryAction}
-                            backTo={backTo}
-                        />
-                    ) : (
-                        <MoneyReportHeaderPrimaryAction
-                            reportID={reportID}
-                            chatReportID={chatReport?.reportID}
-                            primaryAction={primaryAction}
-                            onExportModalOpen={() => {
-                                triggerExportOrConfirm(CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION);
-                            }}
-                            isDisabled={shouldDisableReportActions}
-                        />
-                    )}
+                    <ReportHeaderPrimaryActionSlot
+                        reportID={reportID}
+                        minWidth={primaryActionWidth}
+                        feedback={feedback}
+                        backTo={backTo}
+                    >
+                        {primaryAction ? (
+                            <MoneyReportHeaderPrimaryAction
+                                reportID={reportID}
+                                chatReportID={chatReport?.reportID}
+                                primaryAction={primaryAction}
+                                onExportModalOpen={() => {
+                                    triggerExportOrConfirm(CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION);
+                                }}
+                                isDisabled={shouldDisableReportActions}
+                            />
+                        ) : null}
+                    </ReportHeaderPrimaryActionSlot>
                 </View>
             )}
             <ReportSubmitToPopoverAnchor

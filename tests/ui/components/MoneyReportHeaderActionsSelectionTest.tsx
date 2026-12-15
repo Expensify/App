@@ -4,7 +4,7 @@ import {render} from '@testing-library/react-native';
 import MoneyReportHeaderActions from '@components/MoneyReportHeaderActions';
 import MoneyReportHeaderSecondaryActions from '@components/MoneyReportHeaderActions/MoneyReportHeaderSecondaryActions';
 import MoneyReportHeaderSelectionDropdown from '@components/MoneyReportHeaderActions/MoneyReportHeaderSelectionDropdown';
-import ReportHeaderActionFeedback from '@components/MoneyReportHeaderActions/ReportHeaderActionFeedback';
+import ReportHeaderPrimaryActionSlot from '@components/MoneyReportHeaderActions/ReportHeaderPrimaryActionSlot';
 import MoneyReportHeaderPrimaryAction from '@components/MoneyReportHeaderPrimaryAction';
 import {ReportSubmitToPopoverAnchor} from '@components/ReportSubmitToPopoverAnchor';
 
@@ -33,7 +33,9 @@ jest.mock('@components/Search/SearchContext', () => ({
 jest.mock('@components/MoneyReportHeaderPrimaryAction', () => jest.fn(() => null));
 jest.mock('@components/MoneyReportHeaderActions/MoneyReportHeaderSecondaryActions', () => jest.fn(() => null));
 jest.mock('@components/MoneyReportHeaderActions/MoneyReportHeaderSelectionDropdown', () => jest.fn(() => null));
-jest.mock('@components/MoneyReportHeaderActions/ReportHeaderActionFeedback', () => jest.fn(() => null));
+jest.mock('@components/MoneyReportHeaderActions/ReportHeaderPrimaryActionSlot', () =>
+    jest.fn(({feedback, children}: {feedback?: PaymentAnimation; children: React.ReactNode}) => (feedback ? null : children)),
+);
 jest.mock('@components/PaymentAnimationsContext', () => ({
     usePaymentAnimationsContext: () => ({feedback: mockFeedback}),
 }));
@@ -157,7 +159,7 @@ describe('MoneyReportHeaderActions single-expense selection', () => {
                 primaryAction={primaryAction}
             />,
         );
-        expect(ReportHeaderActionFeedback).toHaveBeenCalled();
+        expect(jest.mocked(ReportHeaderPrimaryActionSlot).mock.calls.at(-1)?.[0].feedback).toBe(mockFeedback);
         expect(MoneyReportHeaderPrimaryAction).not.toHaveBeenCalled();
         expect(jest.mocked(MoneyReportHeaderSecondaryActions).mock.calls.at(-1)?.[0].primaryAction).toBe(primaryAction);
         // More must keep its compact width while feedback occupies the primary slot, even with no next action

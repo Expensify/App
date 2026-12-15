@@ -1,6 +1,6 @@
 import {act, render, screen} from '@testing-library/react-native';
 
-import ReportHeaderActionFeedback from '@components/MoneyReportHeaderActions/ReportHeaderActionFeedback';
+import ReportHeaderPrimaryActionSlot from '@components/MoneyReportHeaderActions/ReportHeaderPrimaryActionSlot';
 import {PaymentAnimationsProvider, usePaymentAnimationsContext} from '@components/PaymentAnimationsContext';
 import MockText from '@components/Text';
 
@@ -9,6 +9,7 @@ import type usePaymentAnimations from '@hooks/usePaymentAnimations';
 import {clearPendingExpenseAction} from '@userActions/IOU/ReportWorkflow';
 
 import CONST from '@src/CONST';
+import mockOnyxKeys from '@src/ONYXKEYS';
 import type {ReportActions, ReportMetadata} from '@src/types/onyx';
 import type ReportActionAttempt from '@src/types/ReportActionAttempt';
 
@@ -30,7 +31,11 @@ jest.mock('@components/Text', () => ({__esModule: true, default: jest.requireAct
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));
 jest.mock('@hooks/useStyleUtils', () => () => ({getMinimumWidth: (minWidth: number) => ({minWidth})}));
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({ThumbsUp: () => null, Checkmark: () => null, Send: () => null})}));
-jest.mock('@hooks/useOnyx', () => (key: string, options: {selector: (value: unknown) => unknown}) => [options.selector(key.startsWith('reportActions_') ? mockActions : mockMetadata)]);
+jest.mock(
+    '@hooks/useOnyxState',
+    () => (selector: (state: Record<string, unknown>) => unknown) =>
+        selector({[`${mockOnyxKeys.COLLECTION.REPORT_ACTIONS}1`]: mockActions, [`${mockOnyxKeys.COLLECTION.REPORT_METADATA}1`]: mockMetadata}),
+);
 jest.mock('@userActions/IOU/ReportWorkflow', () => ({clearPendingExpenseAction: jest.fn()}));
 jest.mock('react-native-reanimated', () => ({
     __esModule: true,
@@ -51,16 +56,14 @@ function Header({reportID = '1', nextAction = ''}: {reportID?: string; nextActio
     useLayoutEffect(() => {
         animations = context;
     });
-    return context.feedback ? (
-        <ReportHeaderActionFeedback
-            key={context.feedback.id}
+    return (
+        <ReportHeaderPrimaryActionSlot
             reportID={reportID}
             feedback={context.feedback}
             minWidth={100}
-            hasNextPrimaryAction={!!nextAction}
-        />
-    ) : (
-        <MockText>{nextAction}</MockText>
+        >
+            {nextAction ? <MockText>{nextAction}</MockText> : null}
+        </ReportHeaderPrimaryActionSlot>
     );
 }
 
@@ -87,8 +90,12 @@ describe('header-owned report feedback', () => {
         render(<TestHeader nextAction={nextAction} />);
         act(() => animations.startApprovedAnimation());
         expect(screen.getByText('iou.approved')).toBeTruthy();
-        // When its display and exit time elapse
-        act(() => jest.runAllTimers());
+        // When its display and exit time elapse, including the collapse for an empty slot
+        act(() => jest.advanceTimersByTime(CONST.ANIMATION_PAID_BUTTON_HIDE_DELAY * 2 + CONST.ANIMATION_THUMBS_UP_DURATION));
+        if (!nextAction) {
+            expect(screen.getByText('iou.approved')).toBeTruthy();
+            act(() => jest.advanceTimersByTime(CONST.ANIMATION_THUMBS_UP_DURATION));
+        }
         // Then feedback ends without needing a Pay button to mount
         expect(animations.feedback).toBeUndefined();
         expect(screen.queryByText('iou.approved')).toBeNull();
@@ -97,15 +104,17 @@ describe('header-owned report feedback', () => {
         }
     });
 
-    it('shows Payment complete and then the latest action', () => {
-        // Given a payment's optimistic feedback
-        const view = render(<TestHeader nextAction="Pay" />);
+    it('shows the latest action without restarting payment feedback when the slot gains a replacement', () => {
+        // Given a payment result that would collapse the slot if it remained empty
+        const view = render(<TestHeader />);
         act(() => animations.startPaidAnimation('1'));
         expect(screen.getByText('iou.paymentComplete')).toBeTruthy();
-        // When eligibility changes while feedback is visible
+        const visibleDuration = CONST.ANIMATION_PAID_BUTTON_HIDE_DELAY * 2;
+        act(() => jest.advanceTimersByTime(visibleDuration - 1));
+        // When eligibility changes just before the result exits
         view.rerender(<TestHeader nextAction="View" />);
-        act(() => jest.runAllTimers());
-        // Then the latest action replaces the result
+        act(() => jest.advanceTimersByTime(1 + CONST.ANIMATION_PAID_DURATION));
+        // Then the replacement appears at the original deadline, without collapsing the slot
         expect(screen.getByText('View')).toBeTruthy();
         expect(animations.feedback).toBeUndefined();
     });
@@ -125,13 +134,13 @@ describe('header-owned report feedback', () => {
 
     it.each(['approved', 'submitted'] as const)('waits for an explicit successful %s outcome, not initially empty metadata', (type) => {
         // Given server validation starts before optimistic metadata is observed
-        const view = render(<TestHeader />);
+        const view = render(<TestHeader nextAction="View" />);
         act(() => (type === 'approved' ? animations.startApprovedAnimation(attempt) : animations.startSubmittedAnimation(attempt)));
         act(() => jest.advanceTimersByTime(CONST.HOME_TODO_REVIEW_ANIMATION.RESULT_FALLBACK_DURATION));
         expect(screen.getByText('loading')).toBeTruthy();
         // When a fast response completes without a rendered pending state
         mockMetadata = {actionFeedback: {attempt: {isSettled: true, isSuccessful: true}}};
-        view.rerender(<TestHeader />);
+        view.rerender(<TestHeader nextAction="View" />);
         // Then only explicit success authorizes the result
         expect(screen.getByText(type === 'approved' ? 'iou.approved' : 'common.submitted')).toBeTruthy();
         act(() => jest.runAllTimers());
