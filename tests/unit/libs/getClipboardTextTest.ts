@@ -1,54 +1,33 @@
 import getClipboardText from '@libs/Clipboard/getClipboardText';
-import Parser from '@libs/Parser';
-
-jest.mock('@libs/Parser', () => ({
-    __esModule: true,
-    default: {
-        htmlToText: jest.fn(),
-        htmlToMarkdown: jest.fn(),
-    },
-}));
-
-const mockedParser = jest.mocked(Parser);
 
 describe('getClipboardText', () => {
-    const selection = '<a href="https://expensify.com">Expensify</a>';
     const mentionedReportID = '1';
-    const reportIDToName = {[mentionedReportID]: '#general'};
+    const mentionedAccountID = '2';
 
-    beforeEach(() => {
-        jest.clearAllMocks();
+    it('copies a named link as its visible text', () => {
+        // Given a named link, which a plain-text destination must not show as Markdown
+        // When the readable flavor is produced
+        const result = getClipboardText('<a href="https://expensify.com">Expensify</a>');
+
+        // Then the name remains and the URL is not restated as Markdown
+        expect(result).toBe('Expensify');
     });
 
-    // Jest prefers the native module, which keeps Markdown. The web module inserts block breaks
-    // and is covered by formatClipboardContentTest and SelectionScraperTest via requireActual.
-    it('calls Parser.htmlToMarkdown with the selection', () => {
-        mockedParser.htmlToMarkdown.mockReturnValue('[Expensify](https://expensify.com)');
+    it('resolves a report mention to the supplied room name', () => {
+        // Given a room mention whose name the caller already resolved
+        // When the readable flavor is produced
+        const result = getClipboardText('<mention-report reportID="1"></mention-report>', {[mentionedReportID]: '#general'});
 
-        const result = getClipboardText(selection);
-
-        expect(result).toBe('[Expensify](https://expensify.com)');
-        expect(mockedParser.htmlToMarkdown.mock.calls).toContainEqual([selection, {reportIDToName: undefined, accountIDToName: undefined}]);
+        // Then the room name is copied, because the raw tag is not readable
+        expect(result).toBe('#general');
     });
 
-    it('returns the parser output without modification', () => {
-        const expected = 'some parsed text';
-        mockedParser.htmlToMarkdown.mockReturnValue(expected);
+    it('resolves a user mention to the supplied name', () => {
+        // Given a user mention whose name the caller already resolved
+        // When the readable flavor is produced
+        const result = getClipboardText('<mention-user accountID="2"></mention-user>', undefined, {[mentionedAccountID]: 'user2@expensify.com'});
 
-        const result = getClipboardText('<b>test</b>');
-
-        expect(result).toBe(expected);
-        expect(mockedParser.htmlToMarkdown.mock.calls).toContainEqual(['<b>test</b>', {reportIDToName: undefined, accountIDToName: undefined}]);
-    });
-
-    it('forwards the report name map so a report mention resolves instead of rendering as "#Hidden"', () => {
-        // Given a caller that resolved the names of the reports mentioned in the HTML
-        mockedParser.htmlToMarkdown.mockReturnValue('#general');
-
-        // When the clipboard text is produced
-        getClipboardText(selection, reportIDToName);
-
-        // Then the map reaches the parser, which is what turns `<mention-report reportID>` into the room name
-        expect(mockedParser.htmlToMarkdown.mock.calls).toContainEqual([selection, {reportIDToName, accountIDToName: undefined}]);
+        // Then the name is copied instead of the account tag
+        expect(result).toBe('@user2@expensify.com');
     });
 });
