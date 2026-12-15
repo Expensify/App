@@ -366,7 +366,7 @@ function GroupHeader({
     const {markMouseDownOnCopyableText, markTouchStartOnCopyableText, shouldSuppressCopyableTextRowFocus, shouldSuppressCopyableTextRowLongPress, shouldSuppressCopyableTextRowPress} =
         useCopyableTextRowPress();
 
-    useSyncFocus(pressableRef, !!isFocused, {shouldSyncFocus, shouldBlurOnFocusLoss: true});
+    useSyncFocus(pressableRef, !!isFocused, {shouldSyncFocus, shouldHandBackFocusOnRecycle: true});
 
     const pressableStyle = [
         styles.transactionGroupListItemStyle,

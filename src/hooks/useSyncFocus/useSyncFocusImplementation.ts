@@ -17,8 +17,8 @@ type UseSyncFocusOptions = {
     /** Whether the element takes browser focus when its item is focused */
     shouldSyncFocus?: boolean;
 
-    /** Whether a recycled list cell gives up browser focus when its item loses focus */
-    shouldBlurOnFocusLoss?: boolean;
+    /** Whether a recycled list cell hands browser focus to the cell now showing the focused item, or gives it up, when its item loses focus */
+    shouldHandBackFocusOnRecycle?: boolean;
 };
 
 // The opted-in elements whose item is focused. A list can briefly render one item in two cells, so it can't rely on a
@@ -46,7 +46,7 @@ function focusWithSyncGuard(element: ComponentRef<typeof View> | HTMLElement | n
 }
 
 /**
- * Gives browser focus back to a cell showing the focused item, or blurs the cell if none does, in the next frame
+ * Gives browser focus back to a cell showing the focused item, or blurs the cell if none takes it, in the next frame
  * rather than during the commit, so it can't start another render from inside this one. It only acts if the cell still
  * holds focus then: a plain arrow move has already focused the next row, and an element that took focus in the
  * meantime keeps it.
@@ -63,10 +63,13 @@ function scheduleHandBackFocus(unfocusedItemRef: FocusableRef) {
         if (!staleElement) {
             return;
         }
-        const focusedElement = [...focusedElementRefs].find((focusedRef) => focusedRef.current instanceof HTMLElement && focusedRef.current.isConnected)?.current;
-        if (focusedElement) {
-            focusWithSyncGuard(focusedElement);
-            return;
+        // The set also holds the focused rows of lists on screens kept mounted underneath, where focus() does nothing,
+        // so only an element that actually took focus ends the search
+        for (const focusedRef of focusedElementRefs) {
+            focusWithSyncGuard(focusedRef.current);
+            if (!!focusedRef.current && focusedRef.current === document.activeElement) {
+                return;
+            }
         }
         staleElement.blur();
     });
@@ -77,7 +80,7 @@ function scheduleHandBackFocus(unfocusedItemRef: FocusableRef) {
  * When the user navigates through the app using the arrows and then the tab button, the focus on the element and the native focus of the browser differs.
  * To maintain consistency when an element is focused in the app, the focus() method is additionally called on the focused element to eliminate the difference between native browser focus and application focus.
  */
-const useSyncFocusImplementation = (ref: FocusableRef, isFocused: boolean, {shouldSyncFocus = true, shouldBlurOnFocusLoss = false}: UseSyncFocusOptions = {}) => {
+const useSyncFocusImplementation = (ref: FocusableRef, isFocused: boolean, {shouldSyncFocus = true, shouldHandBackFocusOnRecycle = false}: UseSyncFocusOptions = {}) => {
     // this hook can be used outside ScreenWrapperStatusContext (eg. in Popovers). So we to check if the context is present.
     // If we are outside context we don't have to look at transition status
     const contextValue = useContext(ScreenWrapperStatusContext);
@@ -90,7 +93,7 @@ const useSyncFocusImplementation = (ref: FocusableRef, isFocused: boolean, {shou
         }
 
         // A recycled cell would otherwise carry its focus ring onto the next item it shows
-        if (!isFocused && shouldBlurOnFocusLoss && ref.current && ref.current === document.activeElement) {
+        if (!isFocused && shouldHandBackFocusOnRecycle && ref.current && ref.current === document.activeElement) {
             scheduleHandBackFocus(ref);
         }
 
@@ -99,7 +102,7 @@ const useSyncFocusImplementation = (ref: FocusableRef, isFocused: boolean, {shou
         }
 
         focusWithSyncGuard(ref.current);
-        if (!shouldBlurOnFocusLoss) {
+        if (!shouldHandBackFocusOnRecycle) {
             return;
         }
         focusedElementRefs.add(ref);

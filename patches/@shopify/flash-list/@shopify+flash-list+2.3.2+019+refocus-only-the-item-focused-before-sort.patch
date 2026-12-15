@@ -50,13 +50,11 @@ diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/ViewHolderCollec
      const [sortVersion, bumpSortVersion] = useReducer((x) => x + 1, 0);
      const scheduleSortRef = useRef(() => { });
      const shouldHoldSort = useCallback(() => {
-@@ -287,6 +296,13 @@ export const ViewHolderCollection = (props) => {
+@@ -287,6 +296,11 @@ export const ViewHolderCollection = (props) => {
          }
          const onFocusIn = (e) => {
              var _a, _b;
-+            // Moving a focused element fires focusout, and React gives focus back to it after the commit, before this task's
-+            // microtasks run. Such a refocus keeps the key the element took focus with, so an element the list reused
-+            // meanwhile can't stand in for its item.
++            // React's refocus of a moved element keeps the key it took focus with. See details.md.
 +            const isRefocus = e.target === blurredElementRef.current;
 +            if (!isRefocus) {
 +                focusedItemRef.current = { element: e.target, itemKey: getItemKey(e.target) };
@@ -64,7 +62,7 @@ diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/ViewHolderCollec
              // Filter spurious focusins (recycle re-focus, mutation-phase
              // phantoms).
              const focused = findFocusedIndexFromMarker(e.target, containerRef.current);
-@@ -304,8 +320,18 @@ export const ViewHolderCollection = (props) => {
+@@ -304,8 +318,18 @@ export const ViewHolderCollection = (props) => {
              lastFocusTimeRef.current = Date.now();
              maybeDoSortOnFocus();
          };
@@ -84,19 +82,16 @@ diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/ViewHolderCollec
      }, [maybeDoSortOnFocus]);
      useLayoutEffect(() => {
          if (Platform.OS !== "web") {
-@@ -326,6 +352,18 @@ export const ViewHolderCollection = (props) => {
+@@ -326,6 +350,15 @@ export const ViewHolderCollection = (props) => {
          if (Platform.OS !== "web" || !activeElement || !activeElement.isConnected || document.activeElement === activeElement) {
              return;
          }
 +        const focusedItem = focusedItemRef.current;
-+        // Another element took focus after this one was saved, so it keeps it.
++        // Another element in the list took focus after this one was saved, so it keeps it.
 +        if (focusedItem !== null && focusedItem.element !== activeElement) {
 +            return;
 +        }
-+        // The list may have reused the focused element for another item while scrolling. Focusing it again would tell the
-+        // app that item is the one the user focused, so it stays blurred, and the app, which knows the focused item, gives
-+        // focus back. FlashList can't tell this from the app moving focus to the item now in the element, so that loses
-+        // focus too.
++        // The list reused the element for another item while scrolling, so the app gives focus back instead. See details.md.
 +        if (focusedItem !== null && focusedItem.itemKey !== getItemKey(activeElement)) {
 +            return;
 +        }

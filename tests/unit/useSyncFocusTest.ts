@@ -65,11 +65,11 @@ describe('useSyncFocus', () => {
 
     describe('when an element loses focus while it holds browser focus', () => {
         /** A list cell showing a focused item */
-        function renderCell({shouldBlurOnFocusLoss = true}: {shouldBlurOnFocusLoss?: boolean} = {}) {
+        function renderCell({shouldHandBackFocusOnRecycle = true}: {shouldHandBackFocusOnRecycle?: boolean} = {}) {
             const element = document.createElement('button');
             document.body.appendChild(element);
             const ref = {current: element};
-            const {rerender} = renderHook(({isFocused}: {isFocused: boolean}) => useSyncFocus(ref, isFocused, {shouldBlurOnFocusLoss}), {
+            const {rerender} = renderHook(({isFocused}: {isFocused: boolean}) => useSyncFocus(ref, isFocused, {shouldHandBackFocusOnRecycle}), {
                 initialProps: {isFocused: true},
             });
             return {element, setIsFocused: (isFocused: boolean) => rerender({isFocused})};
@@ -84,7 +84,7 @@ describe('useSyncFocus', () => {
 
         it("keeps browser focus when it didn't opt into blurring", () => {
             // Given a focused row that holds browser focus and didn't opt in
-            const cell = renderCell({shouldBlurOnFocusLoss: false});
+            const cell = renderCell({shouldHandBackFocusOnRecycle: false});
 
             // When its item loses focus, and the next frame runs
             cell.setIsFocused(false);
@@ -117,8 +117,8 @@ describe('useSyncFocus', () => {
             row3.addEventListener('blur', (event) => focusTargets.push(event.relatedTarget));
             const {rerender} = renderHook(
                 ({focusedRow}: {focusedRow: number}) => {
-                    useSyncFocus(row3Ref, focusedRow === 3, {shouldBlurOnFocusLoss: true});
-                    useSyncFocus(row4Ref, focusedRow === 4, {shouldBlurOnFocusLoss: true});
+                    useSyncFocus(row3Ref, focusedRow === 3, {shouldHandBackFocusOnRecycle: true});
+                    useSyncFocus(row4Ref, focusedRow === 4, {shouldHandBackFocusOnRecycle: true});
                 },
                 {initialProps: {focusedRow: 3}},
             );
@@ -148,6 +148,52 @@ describe('useSyncFocus', () => {
                 // Then the other cell takes browser focus as a sync, so its focus ring stays and the list ignores it
                 expect(document.activeElement).toBe(visibleCell.element);
                 expect(syncFlagsOnFocus).toEqual([true]);
+            });
+
+            it('blurs when the other cell was removed from the page', () => {
+                // Given two cells showing the focused item, where the stale one took browser focus last
+                const removedCell = renderCell();
+                const staleCell = renderCell();
+
+                // When the other cell leaves the page, the stale cell is reused for another item, and the next frame runs
+                removedCell.element.remove();
+                staleCell.setIsFocused(false);
+                jest.runOnlyPendingTimers();
+
+                // Then browser focus leaves the stale cell, since a removed element can't take it
+                expect(document.activeElement).not.toBe(staleCell.element);
+                expect(document.activeElement).not.toBe(removedCell.element);
+            });
+
+            it('skips a cell that ignores focus, such as one on a screen kept mounted underneath', () => {
+                // Given a hidden cell on another screen that ignores focus, and two cells showing the focused item on this one
+                const hiddenCell = renderCell();
+                hiddenCell.element.focus = jest.fn();
+                const visibleCell = renderCell();
+                const staleCell = renderCell();
+
+                // When the stale cell is reused for another item, and the next frame runs
+                staleCell.setIsFocused(false);
+                jest.runOnlyPendingTimers();
+
+                // Then the visible cell takes browser focus, so the ring doesn't stay on the reused cell
+                expect(document.activeElement).toBe(visibleCell.element);
+            });
+
+            it('blurs when no cell showing the focused item takes focus', () => {
+                // Given a cell on another screen that ignores focus, and a stale cell holding browser focus
+                const hiddenCell = renderCell();
+                const hiddenFocusMock = jest.fn();
+                hiddenCell.element.focus = hiddenFocusMock;
+                const staleCell = renderCell();
+
+                // When the stale cell is reused for another item, and the next frame runs
+                staleCell.setIsFocused(false);
+                jest.runOnlyPendingTimers();
+
+                // Then browser focus leaves the stale cell, so its ring doesn't show on the next item it renders
+                expect(hiddenFocusMock).toHaveBeenCalled();
+                expect(document.activeElement).not.toBe(staleCell.element);
             });
 
             it("doesn't take browser focus back from an element that took it before the next frame", () => {
