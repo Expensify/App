@@ -1652,7 +1652,7 @@ describe('actions/Report', () => {
         expect(apiWriteSpy.mock.calls.filter((call) => call[0] === WRITE_COMMANDS.MARK_AS_UNREAD)).toHaveLength(1);
     });
 
-    describe('markCommentAsUnread with reports passed in', () => {
+    describe('markCommentAsUnread read state', () => {
         const currentUserAccountID = 1;
         const otherUserComment = createMock<OnyxTypes.ReportAction>({
             reportActionID: 'other-user-comment',
@@ -1666,8 +1666,8 @@ describe('actions/Report', () => {
             apiWriteSpy.mockResolvedValue(undefined);
         });
 
-        it('reads the read state from the passed report, not from Onyx', () => {
-            // Given a read chat that the caller holds but that is not in Onyx
+        it('marks a chat unread just before its last visible action and restores the previous read time when the request fails', () => {
+            // Given a read chat whose last visible action is a comment from another user
             const report: OnyxTypes.Report = {
                 reportID: 'passed-report-only',
                 type: CONST.REPORT.TYPE.CHAT,
@@ -1676,7 +1676,7 @@ describe('actions/Report', () => {
                 lastActorAccountID: 2,
             };
 
-            // When the whole chat is marked unread with that report
+            // When the whole chat is marked unread
             Report.markCommentAsUnread({
                 reportID: report.reportID,
                 report,
@@ -1686,7 +1686,7 @@ describe('actions/Report', () => {
                 currentUserAccountID,
             });
 
-            // Then the mark comes from the passed report's last visible action, and a failure restores its read time
+            // Then the read time moves just before that comment, and a failed request restores the previous read time
             expect(apiWriteSpy).toHaveBeenCalledWith(
                 WRITE_COMMANDS.MARK_AS_UNREAD,
                 expect.objectContaining({reportID: report.reportID, lastReadTime: DateUtils.subtractMillisecondsFromDateTime(otherUserComment.created, 1)}),
@@ -1696,8 +1696,8 @@ describe('actions/Report', () => {
             );
         });
 
-        it('rewinds the passed one-transaction thread, not one looked up in Onyx', async () => {
-            // Given an expense report and its read one-transaction thread that the caller holds, with only the thread's actions in Onyx
+        it('also marks the one-transaction thread unread when an expense report is marked unread', async () => {
+            // Given an expense report and its read one-transaction thread, whose newest action is a comment from another user
             const report: OnyxTypes.Report = {
                 reportID: 'passed-expense',
                 type: CONST.REPORT.TYPE.EXPENSE,
@@ -1713,7 +1713,7 @@ describe('actions/Report', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${oneTransactionThreadReport.reportID}`, {[otherUserComment.reportActionID]: otherUserComment});
             await waitForBatchedUpdates();
 
-            // When the expense report is marked unread with that thread
+            // When the expense report is marked unread
             Report.markCommentAsUnread({
                 reportID: report.reportID,
                 report,
