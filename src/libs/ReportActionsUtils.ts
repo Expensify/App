@@ -6445,7 +6445,8 @@ function getIntegrationSyncFailedMessage(translate: LocalizedTranslate, action: 
     if (recurrenceCount && recurrenceCount > 1) {
         message += ` ${translate('report.actions.type.integrationSyncFailedRecurrence', {count: recurrenceCount})}`;
     }
-    return accessibleConnectionsPolicyID ? message : Parser.htmlToText(message);
+    // Callers render HTML or decode it to plain text, so preserve the error's entities until then.
+    return accessibleConnectionsPolicyID ? message : message.replaceAll(/<\/?a\b[^>]*>/g, '');
 }
 
 function getExportFailedMessage(translate: LocalizedTranslate, action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED>, accessibleConnectionsPolicyID?: string): string {

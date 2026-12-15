@@ -3475,7 +3475,7 @@ describe('ReportActionItem', () => {
             const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
             const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED, {
                 label: 'QuickBooks Online',
-                errorMessage: 'Auth token expired',
+                errorMessage: 'Invalid &lt;token&gt; &amp; credentials',
                 recurrenceCount: 3,
             });
             const report = createMock<Report>({reportID: 'sync-failure-room', policyID, type: CONST.REPORT.TYPE.CHAT});
@@ -3496,7 +3496,7 @@ describe('ReportActionItem', () => {
 
             // Then the error and recurrence remain readable without a link to an inaccessible page
             expect(
-                screen.getByText('there was a problem syncing with QuickBooks Online ("Auth token expired"). Please fix the issue in workspace settings. (Repeated 3 times.)'),
+                screen.getByText('there was a problem syncing with QuickBooks Online ("Invalid <token> & credentials"). Please fix the issue in workspace settings. (Repeated 3 times.)'),
             ).toBeOnTheScreen();
             expect(screen.queryAllByRole('link', {name: 'workspace settings'})).toHaveLength(0);
         });

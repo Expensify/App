@@ -635,6 +635,19 @@ describe('ReportAlternateTextUtils', () => {
     });
 
     describe('getReportAlternateText', () => {
+        it('preserves encoded error text in the integration sync failure preview', () => {
+            // Given a sync error whose angle brackets must remain text rather than become HTML tags
+            const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED, {
+                originalMessage: {label: 'QuickBooks Online', source: 'AUTOSYNC', errorMessage: 'Invalid &lt;token&gt; &amp; credentials'},
+            });
+
+            // When the Inbox preview converts the alert to plain text
+            const alternateText = getAlternateText({lastAction});
+
+            // Then it retains the complete error without link markup
+            expect(alternateText).toBe('there was a problem syncing with QuickBooks Online ("Invalid <token> & credentials"). Please fix the issue in workspace settings.');
+        });
+
         it('should prefix a room comment with the actor display name', () => {
             expect(getAlternateText({lastAction: makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT)})).toBe('Alice: Fixture last message');
         });

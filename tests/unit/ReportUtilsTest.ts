@@ -3752,13 +3752,14 @@ describe('ReportUtils', () => {
                     expect(reportName).toBe('rejected');
                 });
 
-                test('should handle integration sync failed action', () => {
+                test('should preserve encoded error text in the integration sync failure thread name', () => {
+                    // Given a sync error with encoded angle brackets and an ampersand
                     const integrationFailedAction: ReportAction = {
                         ...baseParentReportAction,
                         actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED,
                         originalMessage: {
                             label: 'QuickBooks',
-                            errorMessage: 'Sync failed',
+                            errorMessage: 'Invalid &lt;token&gt; &amp; credentials',
                             source: 'quickbooks',
                         },
                     };
@@ -3772,9 +3773,11 @@ describe('ReportUtils', () => {
                     const reportActions = {
                         [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${threadReport.parentReportID}`]: {[integrationFailedAction.reportActionID]: integrationFailedAction},
                     };
+                    // When the thread title is converted from HTML to plain text
                     const reportName = computeReportName(threadReport, undefined, undefined, undefined, undefined, participantsPersonalDetails, reportActions);
 
-                    expect(reportName).toBe(`there was a problem syncing with QuickBooks ("Sync failed"). Please fix the issue in workspace settings.`);
+                    // Then the error is decoded exactly once so the token remains visible
+                    expect(reportName).toBe(`there was a problem syncing with QuickBooks ("Invalid <token> & credentials"). Please fix the issue in workspace settings.`);
                 });
 
                 test('should handle concierge company card connection broken action', () => {

@@ -9661,7 +9661,7 @@ describe('ReportActionsUtils', () => {
             // Given a sync failure with an error and repeated attempts
             const action = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED>>({
                 actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED,
-                originalMessage: {label: 'QuickBooks Online', source: 'AUTOSYNC', errorMessage: 'Auth token expired', recurrenceCount: 3},
+                originalMessage: {label: 'QuickBooks Online', source: 'AUTOSYNC', errorMessage: 'Invalid &lt;token&gt; &amp; credentials', recurrenceCount: 3},
             });
 
             // When formatting for viewers with and without access to Connections
@@ -9673,7 +9673,9 @@ describe('ReportActionsUtils', () => {
             expect(accessibleMessage).toContain(
                 shouldShowOldDotLink ? '#connections' : ROUTES.WORKSPACE_CONNECTIONS.getRoute(testPolicyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.ACCOUNTING),
             );
-            expect(inaccessibleMessage).toBe('there was a problem syncing with QuickBooks Online ("Auth token expired"). Please fix the issue in workspace settings. (Repeated 3 times.)');
+            expect(inaccessibleMessage).toBe(
+                'there was a problem syncing with QuickBooks Online ("Invalid &lt;token&gt; &amp; credentials"). Please fix the issue in workspace settings. (Repeated 3 times.)',
+            );
         });
 
         it('should render message without recurrence text when recurrenceCount is absent', () => {
