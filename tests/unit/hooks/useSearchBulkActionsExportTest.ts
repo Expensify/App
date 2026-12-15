@@ -3333,5 +3333,125 @@ describe('useSearchBulkActions - export options', () => {
             // Then nothing is exported, because the handler re-reads the latest (now empty) selection.
             expect(exportSearchItemsToCSV).not.toHaveBeenCalled();
         });
+
+        it('does not export the settlement CSV when offline', async () => {
+            // Given an eligible settlement selection while the user is offline.
+            mockIsOffline = true;
+            mockCurrentSearchKey = CONST.SEARCH.SEARCH_KEYS.RECONCILIATION;
+            mockCurrentSearchResults = makeExportableSettlementResults();
+            mockSelectedTransactions = {[SETTLEMENT_GROUP_KEY]: makeSelectedTransaction({reportID: undefined})};
+
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: expensifyCardSettlementsQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')).toBeDefined();
+            });
+
+            // When the settlement CSV export option is selected
+            getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')?.onSelected?.();
+
+            // Then the offline modal opens, nothing is exported, and the selection is kept.
+            await waitFor(() => {
+                expect(mockShowDecisionModal).toHaveBeenCalledWith(expect.objectContaining({title: 'common.youAppearToBeOffline', prompt: 'common.offlinePrompt'}));
+            });
+            expect(exportSearchItemsToCSV).not.toHaveBeenCalled();
+            expect(mockClearSelectedTransactions).not.toHaveBeenCalled();
+        });
+
+        it('warns instead of exporting when the selection spans multiple feeds', async () => {
+            // Given two selected settlements from different Expensify Card feeds, which cannot share one export.
+            const secondGroupKey = `${CONST.SEARCH.GROUP_PREFIX}2`;
+            mockCurrentSearchKey = CONST.SEARCH.SEARCH_KEYS.RECONCILIATION;
+            const twoFeedResults = makeExportableSettlementResults();
+            const secondFeedGroup: SearchWithdrawalIDGroup = {
+                entryID: 2,
+                accountNumber: '5678',
+                bankName: CONST.BANK_NAMES.CHASE,
+                debitPosted: '2026-02-01',
+                state: 8,
+                count: 1,
+                total: 200,
+                currency: 'USD',
+                fundID: 2,
+                feedCountry: 'US',
+                canExportStatement: true,
+            };
+            const twoFeedData: SearchResults['data'] = {...twoFeedResults.data, [secondGroupKey]: secondFeedGroup};
+            twoFeedResults.data = twoFeedData;
+            mockCurrentSearchResults = twoFeedResults;
+            mockSelectedTransactions = {
+                [SETTLEMENT_GROUP_KEY]: makeSelectedTransaction({reportID: undefined}),
+                [secondGroupKey]: makeSelectedTransaction({reportID: undefined}),
+            };
+
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: expensifyCardSettlementsQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')).toBeDefined();
+            });
+
+            // When the settlement CSV export option is selected
+            getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')?.onSelected?.();
+
+            // Then the multi-feed alert opens with the settlement title (not the PDF statement title) and nothing is exported.
+            await waitFor(() => {
+                expect(mockShowDecisionModal).toHaveBeenCalledWith(
+                    expect.objectContaining({title: 'export.expensifyCardSettlements', prompt: 'search.expensifyCardStatementPDF.oneFeedAtATime'}),
+                );
+            });
+            expect(exportSearchItemsToCSV).not.toHaveBeenCalled();
+            expect(mockClearSelectedTransactions).not.toHaveBeenCalled();
+        });
+
+        it('clears the selection after a successful settlement CSV export', async () => {
+            // Given an eligible settlement selection and a CSV export that succeeds.
+            mockCurrentSearchKey = CONST.SEARCH.SEARCH_KEYS.RECONCILIATION;
+            mockCurrentSearchResults = makeExportableSettlementResults();
+            mockSelectedTransactions = {[SETTLEMENT_GROUP_KEY]: makeSelectedTransaction({reportID: undefined})};
+
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: expensifyCardSettlementsQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')).toBeDefined();
+            });
+
+            // When the settlement CSV export option is selected
+            getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')?.onSelected?.();
+
+            // Then the export runs and the selection is cleared once it finishes without failing.
+            await waitFor(() => {
+                expect(exportSearchItemsToCSV).toHaveBeenCalled();
+            });
+            await waitFor(() => {
+                expect(mockClearSelectedTransactions).toHaveBeenCalled();
+            });
+            expect(mockShowDecisionModal).not.toHaveBeenCalledWith(expect.objectContaining({title: 'common.downloadFailedTitle'}));
+        });
+
+        it('shows the download error and keeps the selection when the settlement CSV export fails', async () => {
+            // Given a settlement CSV export that invokes its failure callback.
+            jest.mocked(exportSearchItemsToCSV).mockImplementationOnce((_parameters, onDownloadFailed) => {
+                onDownloadFailed();
+                return Promise.resolve();
+            });
+            mockCurrentSearchKey = CONST.SEARCH.SEARCH_KEYS.RECONCILIATION;
+            mockCurrentSearchResults = makeExportableSettlementResults();
+            mockSelectedTransactions = {[SETTLEMENT_GROUP_KEY]: makeSelectedTransaction({reportID: undefined})};
+
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: expensifyCardSettlementsQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')).toBeDefined();
+            });
+
+            // When the settlement CSV export option is selected
+            getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')?.onSelected?.();
+
+            // Then the download error modal opens and the selection is kept so the user can retry.
+            await waitFor(() => {
+                expect(mockShowDecisionModal).toHaveBeenCalledWith(expect.objectContaining({title: 'common.downloadFailedTitle', prompt: 'common.downloadFailedDescription'}));
+            });
+            expect(mockClearSelectedTransactions).not.toHaveBeenCalled();
+        });
     });
 });

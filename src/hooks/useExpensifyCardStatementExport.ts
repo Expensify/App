@@ -11,6 +11,7 @@ import {serializeQueryJSONForBackend} from '@libs/SearchQueryUtils';
 import {useEffect, useRef} from 'react';
 
 import useDecisionModal from './useDecisionModal';
+import useDownloadErrorModals from './useDownloadErrorModals';
 import useExpensifyCardStatementPDFDownloadModal from './useExpensifyCardStatementPDFDownloadModal';
 import useLocalize from './useLocalize';
 import useNetwork from './useNetwork';
@@ -33,6 +34,7 @@ function useExpensifyCardStatementExport({queryJSON, expensifyCardStatementSelec
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const allReportsTransactionsAndViolations = useAllReportsTransactionsAndViolations();
     const {showDecisionModal} = useDecisionModal();
+    const {showOfflineModal, showDownloadErrorModal} = useDownloadErrorModals();
     const {showExpensifyCardStatementPDFDownloadModal, closeExpensifyCardStatementPDFDownloadModal} = useExpensifyCardStatementPDFDownloadModal();
 
     // The menu snapshots its items, so the handlers re-read the latest selection through this ref.
@@ -45,25 +47,9 @@ function useExpensifyCardStatementExport({queryJSON, expensifyCardStatementSelec
     // the latest, so an older export that the user has since replaced cannot close the newer one's modal.
     const expensifyCardStatementRequestIDRef = useRef(0);
 
-    const showOfflineModal = () => {
+    const showExpensifyCardStatementMultiFeedAlert = (title: string) => {
         showDecisionModal({
-            title: translate('common.youAppearToBeOffline'),
-            prompt: translate('common.offlinePrompt'),
-            secondOptionText: translate('common.buttonConfirm'),
-        });
-    };
-
-    const showDownloadErrorModal = () => {
-        showDecisionModal({
-            title: translate('common.downloadFailedTitle'),
-            prompt: translate('common.downloadFailedDescription'),
-            secondOptionText: translate('common.buttonConfirm'),
-        });
-    };
-
-    const showExpensifyCardStatementMultiFeedAlert = () => {
-        showDecisionModal({
-            title: translate('search.expensifyCardStatementPDF.title'),
+            title,
             prompt: translate('search.expensifyCardStatementPDF.oneFeedAtATime'),
             secondOptionText: translate('common.buttonConfirm'),
         });
@@ -81,7 +67,7 @@ function useExpensifyCardStatementExport({queryJSON, expensifyCardStatementSelec
         }
 
         if (selection.hasMultipleFeeds) {
-            showExpensifyCardStatementMultiFeedAlert();
+            showExpensifyCardStatementMultiFeedAlert(translate('search.expensifyCardStatementPDF.title'));
             return;
         }
 
@@ -142,7 +128,7 @@ function useExpensifyCardStatementExport({queryJSON, expensifyCardStatementSelec
         }
         const selection = expensifyCardStatementSelectionRef.current;
         if (selection?.hasMultipleFeeds) {
-            showExpensifyCardStatementMultiFeedAlert();
+            showExpensifyCardStatementMultiFeedAlert(translate('export.expensifyCardSettlements'));
             return;
         }
         const jsonQuery = queryJSON ? serializeQueryJSONForBackend({...queryJSON, searchKey: currentSearchKey}) : (JSON.stringify(queryJSON) ?? '');

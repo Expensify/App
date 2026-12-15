@@ -188,6 +188,7 @@ import useDecisionModal from './useDecisionModal';
 import useDefaultExpensePolicy from './useDefaultExpensePolicy';
 import useDelegateAccountID from './useDelegateAccountID';
 import useDeleteTransactions from './useDeleteTransactions';
+import useDownloadErrorModals from './useDownloadErrorModals';
 import useDuplicateTransactionsAndViolations from './useDuplicateTransactionsAndViolations';
 import useExpensifyCardStatementExport from './useExpensifyCardStatementExport';
 import useHoldRejectEducationalModal from './useHoldRejectEducationalModal';
@@ -535,22 +536,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     });
     const {showWiseQuoteCarouselModal} = useWiseQuoteConfirmModal();
     const {showDecisionModal} = useDecisionModal();
-
-    const showOfflineModal = useCallback(() => {
-        showDecisionModal({
-            title: translate('common.youAppearToBeOffline'),
-            prompt: translate('common.offlinePrompt'),
-            secondOptionText: translate('common.buttonConfirm'),
-        });
-    }, [showDecisionModal, translate]);
-
-    const showDownloadErrorModal = useCallback(() => {
-        showDecisionModal({
-            title: translate('common.downloadFailedTitle'),
-            prompt: translate('common.downloadFailedDescription'),
-            secondOptionText: translate('common.buttonConfirm'),
-        });
-    }, [showDecisionModal, translate]);
+    const {showOfflineModal, showDownloadErrorModal} = useDownloadErrorModals();
 
     const showEmptyReportsDownloadErrorModal = useCallback(
         (count: number) => {
