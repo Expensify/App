@@ -1473,9 +1473,7 @@
 "../../tests/unit/hooks/useSelectedTransactionsActions.test.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	4
 "../../tests/unit/hooks/useSelectionModeReportActions.test.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../tests/unit/hooks/useSplitEffectivePolicy.test.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
-"../../tests/unit/hooks/useSplitParticipants.test.tsx"	"@typescript-eslint/no-deprecated/MoneyRequestAmountInput"	3
 "../../tests/unit/hooks/useSplitParticipants.test.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
-"../../tests/unit/hooks/useSplitParticipants.test.tsx"	"no-restricted-imports"	1
 "../../tests/unit/hooks/useTimeSensitiveAddBankAccount.test.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/hooks/useTimeSensitiveLockedBankAccount.test.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/hooks/useTransactionThreadReportID.test.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	3
