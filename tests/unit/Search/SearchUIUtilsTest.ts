@@ -3176,14 +3176,13 @@ describe('SearchUIUtils', () => {
         it('should list a whisper only for the account it is whispered to', () => {
             const whisperReportID = 'whisperReportID';
             const WHISPER_TARGET_ACCOUNT_ID = 959;
-            const whisperAction = {
+            const whisperAction: OnyxTypes.ReportAction = {
                 actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
                 reportActionID: 'whisperActionID',
                 reportID: whisperReportID,
                 created: '2025-01-01 00:00:00',
                 message: [{type: 'COMMENT', html: 'whisper', text: 'whisper', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
-                originalMessage: {},
-            } as OnyxTypes.ReportAction;
+            };
 
             // Given a chat in the search results whose only action is a comment whispered to one account
             const data: OnyxTypes.SearchResults['data'] = {
