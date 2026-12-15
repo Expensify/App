@@ -112,7 +112,7 @@ describe('getCategoryContextualRules', () => {
         // Then the category reads as one setting, with both requirements in its summary
         expect(rules).toHaveLength(1);
         expect(rules.at(0)?.dynamicRoutePath).toBe(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_RULES_REQUIRE_FIELDS_EDIT.path);
-        // The summary capitalises the first requirement and lowercases the rest, so it reads as one sentence.
+        // The summary capitalizes the first requirement and lowercases the rest, so it reads as one sentence.
         expect(rules.at(0)?.summary).toBe('Require description, require attendees');
     });
 

@@ -12,7 +12,7 @@ import INPUT_IDS from '@src/types/form/RequireFieldsRuleForm';
 import type {Policy, PolicyCategories, PolicyCategory} from '@src/types/onyx';
 import type {GeneratedRuleValues} from '@src/types/onyx/GeneratedRule';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
-import type {RequireFieldActionField} from '@src/types/onyx/RequireFieldRules';
+import type {RequireFieldAction, RequireFieldActionField} from '@src/types/onyx/RequireFieldRules';
 import type Rule from '@src/types/onyx/Rule';
 import type DeepValueOf from '@src/types/utils/DeepValueOf';
 
@@ -569,8 +569,22 @@ function getRequireFieldsRuleDescriptionsForRules(
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
     policyCurrency: string,
 ): string[] {
-    return rules
-        .flatMap(({rule}) => getRequireFieldRuleActions(rule).map((action) => ({action, rule})))
+    const requirementsByField = new Map<RequireFieldActionField, {action: RequireFieldAction; rule: Rule}>();
+
+    for (const {rule} of rules) {
+        for (const action of getRequireFieldRuleActions(rule)) {
+            // Replacing a requirement offline leaves the old rule listed until its delete reaches the server, so a
+            // field can be named twice. The one on its way out is not what the category requires.
+            const isAlreadyDescribedByALiveRule =
+                requirementsByField.has(action.field) && requirementsByField.get(action.field)?.rule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+            if (isAlreadyDescribedByALiveRule) {
+                continue;
+            }
+            requirementsByField.set(action.field, {action, rule});
+        }
+    }
+
+    return [...requirementsByField.values()]
         .sort((first, second) => REQUIRE_FIELD_DESCRIPTION_ORDER.indexOf(first.action.field) - REQUIRE_FIELD_DESCRIPTION_ORDER.indexOf(second.action.field))
         .flatMap(({action, rule}) => {
             const direction = action.value === false ? CONST.FIELD_REQUIREMENTS_DIRECTION.DO_NOT_REQUIRE : CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE;

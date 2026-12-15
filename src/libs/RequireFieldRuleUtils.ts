@@ -131,13 +131,20 @@ function getRequireFieldRuleAmountThreshold(rule: Rule | RequireFieldRule | unde
  * The policy's field requirement rules that apply to a category.
  *
  * A rule that also matches on something else is included, because it applies to the category just as much.
+ * `shouldExcludeRulesPendingDelete` leaves out a rule whose delete is still in flight, for callers that would
+ * otherwise write to a rule the server is about to remove.
  */
-function getCategoryRequireFieldRules(rulesCollection: OnyxCollection<Rule> | undefined, policyID: string | undefined, categoryName: string | undefined): RequireFieldRuleWithID[] {
+function getCategoryRequireFieldRules(
+    rulesCollection: OnyxCollection<Rule> | undefined,
+    policyID: string | undefined,
+    categoryName: string | undefined,
+    shouldExcludeRulesPendingDelete = false,
+): RequireFieldRuleWithID[] {
     if (!categoryName) {
         return [];
     }
 
-    return getPolicyRequireFieldRules(rulesCollection, policyID).filter(({rule}) => getRequireFieldRuleCategories(rule).includes(categoryName));
+    return getPolicyRequireFieldRules(rulesCollection, policyID, shouldExcludeRulesPendingDelete).filter(({rule}) => getRequireFieldRuleCategories(rule).includes(categoryName));
 }
 
 /** Whether a category already spells out any field requirement, which is what makes opening it an edit rather than a create. */
@@ -236,7 +243,9 @@ function buildRequireFieldRuleOnyxData({
         return {};
     }
 
-    const categoryRules = getCategoryRequireFieldRules(rulesCollection, policyID, categoryName);
+    // A rule whose delete is still queued is on its way out, so writing to it would show the requirement coming
+    // back and then losing it again once the delete reaches the server.
+    const categoryRules = getCategoryRequireFieldRules(rulesCollection, policyID, categoryName, true);
     const onyxData: Required<Pick<OnyxData<typeof ONYXKEYS.COLLECTION.RULE>, 'optimisticData' | 'successData' | 'failureData'>> = {
         optimisticData: [],
         successData: [],

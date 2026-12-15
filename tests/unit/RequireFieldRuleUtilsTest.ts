@@ -489,6 +489,29 @@ describe('RequireFieldRuleUtils', () => {
             expect(onyxData.optimisticData?.some((update) => update.key === EXISTING_KEY)).toBe(false);
         });
 
+        it('ignores a rule whose delete is still in flight', () => {
+            // Given a description requirement the admin deleted while offline, which sticks around until the request goes through
+            const deleting = {[EXISTING_KEY]: {...asStoredRule(buildCategoryRule(FIELD.COMMENT)), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}};
+
+            // When the same requirement is added again before the delete reaches the server
+            const onyxData = build(deleting, [{field: FIELD.COMMENT, value: true}]);
+
+            // Then a new rule is written rather than the deleting one being revived, which the queued delete would take away again
+            expect(onyxData.optimisticData?.at(0)?.key).not.toBe(EXISTING_KEY);
+            expect(onyxData.optimisticData?.at(0)?.value).toEqual(expectedRule(FIELD.COMMENT, true, CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD));
+        });
+
+        it('does not delete a rule twice', () => {
+            // Given a requirement whose delete is already queued
+            const deleting = {[EXISTING_KEY]: {...asStoredRule(buildCategoryRule(FIELD.COMMENT)), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}};
+
+            // When it is cleared again
+            const onyxData = build(deleting, [{field: FIELD.COMMENT}]);
+
+            // Then nothing is written, since the rule is already on its way out
+            expect(onyxData.optimisticData).toEqual([]);
+        });
+
         it('writes nothing without a workspace', () => {
             // Given a requirement to write
             // When there is no workspace to scope the rule to
