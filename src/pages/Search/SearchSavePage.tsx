@@ -197,9 +197,9 @@ function SearchSavePage() {
 
     const {currentDefaultSearchQueryFilterKeys, currentSearchQueryJSON} = useSearchQueryContext();
     const {currentSearchResults} = useSearchResultsContext();
-    const queryError = currentSearchQueryJSON ? getSearchQueryError(currentSearchQueryJSON, currentSearchResults?.search) : undefined;
-    const canSave = !!currentSearchQueryJSON && !queryError;
     const shouldReturnTripRooms = useShouldReturnTripRooms(currentSearchQueryJSON?.type);
+    const queryError = currentSearchQueryJSON ? getSearchQueryError(currentSearchQueryJSON, currentSearchResults?.search, shouldReturnTripRooms) : undefined;
+    const canSave = !!currentSearchQueryJSON && !queryError;
 
     const onSaveSearch = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.SEARCH_SAVE_FORM>) => {
         if (!currentSearchQueryJSON) {
