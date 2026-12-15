@@ -1,9 +1,11 @@
-import type {NavigationState, ParamListBase, PartialState, RouteProp, StackNavigationState} from '@react-navigation/native';
+import type {State} from '@libs/Navigation/types';
+
+import type {NavigationState, ParamListBase, RouteProp, StackNavigationState} from '@react-navigation/native';
 
 import {useEffect} from 'react';
 
 // A tab route's nested state is copied in as it is, so it can still be partial when its navigator has not mounted yet.
-const preservedNavigatorStates: Record<string, NavigationState | PartialState<NavigationState>> = {};
+const preservedNavigatorStates: Record<string, State> = {};
 
 // Collects every route key at every level of the navigation tree so that
 // cleanPreservedNavigatorStates doesn't accidentally remove states for navigators
@@ -42,7 +44,7 @@ const clearPreservedNavigatorStates = () => {
 // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
 const getPreservedNavigatorState = <T extends NavigationState = StackNavigationState<ParamListBase>>(key: string): T | undefined => preservedNavigatorStates[key] as T | undefined;
 
-const setPreservedNavigatorState = (key: string, state: NavigationState | PartialState<NavigationState>) => {
+const setPreservedNavigatorState = (key: string, state: State) => {
     preservedNavigatorStates[key] = state;
 };
 
