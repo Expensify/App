@@ -15,7 +15,7 @@ import {openReport, setOptimisticTransactionThread} from '@libs/actions/Report';
 import {clearActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
 import getPlatform from '@libs/getPlatform';
 import {getReportParamsFromRoute} from '@libs/Navigation/helpers/getFocusedReportParams';
-import {isRouteWithBackToParam} from '@libs/Navigation/helpers/getMatchingFullScreenRoute';
+import {isRecord} from '@libs/ObjectUtils';
 import {getExpenseCreationTransactionID, isSentMoneyReportAction} from '@libs/ReportActionsUtils';
 import {findSelfDMReportID, isOneTransactionReport} from '@libs/ReportUtils';
 import {isReportActionEntry} from '@libs/SearchUIUtils';
@@ -265,8 +265,8 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
     // Siblings replace this screen in place via setParams, so backTo must keep pointing at where the user entered the
     // carousel from. Pointing it at the current expense would make Back step to the previous sibling instead of leaving.
     const getBackTo = () => {
-        const currentRoute = navigationRef.getCurrentRoute();
-        return currentRoute && isRouteWithBackToParam(currentRoute) ? currentRoute.params.backTo : undefined;
+        const params = navigationRef.getCurrentRoute()?.params;
+        return isRecord(params) ? params.backTo : undefined;
     };
 
     /**

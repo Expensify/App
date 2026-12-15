@@ -263,4 +263,4 @@ function getMatchingFullScreenRoute(route: NavigationRoute, isDeeplink = false) 
 }
 
 export default getMatchingFullScreenRoute;
-export {getRoutesWithIndex, getTabNavigatorState, isRouteWithBackToParam};
+export {getRoutesWithIndex, getTabNavigatorState};

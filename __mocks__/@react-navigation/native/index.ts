@@ -6,12 +6,15 @@ import createAddListenerMock from '../../../tests/utils/createAddListenerMock';
 
 const isJestEnv = process.env.NODE_ENV === 'test';
 
-// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- require() returns any, and jest.requireActual (which takes a type) only exists under Jest
-const realReactNavigation = isJestEnv ? jest.requireActual<typeof ReactNavigation>('@react-navigation/native') : (require('@react-navigation/native') as typeof ReactNavigation);
+const realReactNavigation = isJestEnv ? jest.requireActual<typeof ReactNavigation>('@react-navigation/native') : undefined;
+if (!realReactNavigation) {
+    // Outside Jest the module still loads, as before, but none of its exports are read
+    require('@react-navigation/native');
+}
 
-const useIsFocused = isJestEnv ? realReactNavigation.useIsFocused : () => true;
-const useTheme = isJestEnv ? realReactNavigation.useTheme : () => ({});
-const useLocale = isJestEnv ? realReactNavigation.useTheme : () => ({});
+const useIsFocused = realReactNavigation ? realReactNavigation.useIsFocused : () => true;
+const useTheme = realReactNavigation ? realReactNavigation.useTheme : () => ({});
+const useLocale = realReactNavigation ? realReactNavigation.useTheme : () => ({});
 
 const {triggerTransitionEnd, addListener} = isJestEnv
     ? createAddListenerMock()
@@ -27,32 +30,32 @@ const navigationMock = {
     addListener,
 };
 
-const useNavigation = isJestEnv ? realReactNavigation.useNavigation : () => navigationMock;
+const useNavigation = realReactNavigation ? realReactNavigation.useNavigation : () => navigationMock;
 
 type NativeNavigationMock = typeof ReactNavigation & {
     triggerTransitionEnd: () => void;
 };
 
-const Link = isJestEnv ? realReactNavigation.Link : () => null;
-const LinkingContext = isJestEnv ? realReactNavigation.LinkingContext : () => null;
-const NavigationContainer = isJestEnv ? realReactNavigation.NavigationContainer : () => null;
-const ServerContainer = isJestEnv ? realReactNavigation.ServerContainer : () => null;
-const DarkTheme = isJestEnv ? realReactNavigation.DarkTheme : {};
-const DefaultTheme = isJestEnv ? realReactNavigation.DefaultTheme : {};
-const ThemeProvider = isJestEnv ? realReactNavigation.ThemeProvider : () => null;
-const useLinkBuilder = isJestEnv ? realReactNavigation.useLinkBuilder : () => null;
-const useLinkProps = isJestEnv ? realReactNavigation.useLinkProps : () => null;
-const useLinkTo = isJestEnv ? realReactNavigation.useLinkTo : () => null;
-const useScrollToTop = isJestEnv ? realReactNavigation.useScrollToTop : () => null;
-const useRoute = isJestEnv ? realReactNavigation.useRoute : () => ({params: {}});
+const Link = realReactNavigation ? realReactNavigation.Link : () => null;
+const LinkingContext = realReactNavigation ? realReactNavigation.LinkingContext : () => null;
+const NavigationContainer = realReactNavigation ? realReactNavigation.NavigationContainer : () => null;
+const ServerContainer = realReactNavigation ? realReactNavigation.ServerContainer : () => null;
+const DarkTheme = realReactNavigation ? realReactNavigation.DarkTheme : {};
+const DefaultTheme = realReactNavigation ? realReactNavigation.DefaultTheme : {};
+const ThemeProvider = realReactNavigation ? realReactNavigation.ThemeProvider : () => null;
+const useLinkBuilder = realReactNavigation ? realReactNavigation.useLinkBuilder : () => null;
+const useLinkProps = realReactNavigation ? realReactNavigation.useLinkProps : () => null;
+const useLinkTo = realReactNavigation ? realReactNavigation.useLinkTo : () => null;
+const useScrollToTop = realReactNavigation ? realReactNavigation.useScrollToTop : () => null;
+const useRoute = realReactNavigation ? realReactNavigation.useRoute : () => ({params: {}});
 // Run callback in useEffect (like real useFocusEffect), not synchronously during render
-const useFocusEffect = isJestEnv
+const useFocusEffect = realReactNavigation
     ? realReactNavigation.useFocusEffect
     : (callback: () => (() => void) | void) => {
           useEffect(() => callback(), [callback]);
       };
 const usePreventRemove = isJestEnv ? jest.fn() : () => {};
-const useNavigationState = isJestEnv ? realReactNavigation.useNavigationState : () => {};
+const useNavigationState = realReactNavigation ? realReactNavigation.useNavigationState : () => {};
 
 export * from '@react-navigation/core';
 export {
