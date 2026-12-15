@@ -898,6 +898,38 @@ describe('actions/Policy', () => {
             expect(duplicate?.areCompanyCardsEnabled).toBe(!shouldCopySettings);
         });
 
+        it.each<{parts: Array<'members'>; isHidden: boolean}>([
+            {parts: [], isHidden: true},
+            {parts: ['members'], isHidden: false},
+        ])('duplicate Submit workspace hides #admins only when members are not copied: $parts', async ({parts, isHidden}) => {
+            // Given a Submit workspace, whose new copies Auth creates with #admins hidden and unpinned until a second admin joins
+            const source: PolicyType = createRandomPolicy(38, CONST.POLICY.TYPE.SUBMIT);
+            const targetPolicyID = Policy.generatePolicyID();
+            mockFetch.pause();
+
+            // When it is duplicated with or without its members
+            Policy.duplicateWorkspace(source, {
+                currentUserAccountID: ESH_ACCOUNT_ID,
+                currentUserEmail: ESH_EMAIL,
+                policyID: source.id,
+                targetPolicyID,
+                policyName: 'Submit duplicate',
+                localCurrency: 'USD',
+                parts,
+                personalDetailsByLogins: {},
+            });
+            await waitForBatchedUpdates();
+
+            // Then a copy without members, where the duplicator is the only admin, starts with #admins hidden and unpinned like Auth makes it,
+            // while a copy with members keeps the default because copied admins make the room visible
+            const duplicate = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${targetPolicyID}`);
+            const adminsChat = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${duplicate?.chatReportIDAdmins}`);
+            expect(adminsChat?.participants?.[ESH_ACCOUNT_ID]?.notificationPreference === CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN).toBe(isHidden);
+            if (isHidden) {
+                expect(adminsChat?.isPinned).toBe(false);
+            }
+        });
+
         it('duplicate workspace retains backend creation defaults before the response', () => {
             // Given a source with defaults that must not leak into an empty selection.
             const source = {...createRandomPolicy(33, CONST.POLICY.TYPE.TEAM), requiresCategory: false, defaultBillable: true, defaultReimbursable: false};

@@ -1,6 +1,7 @@
 import Text from '@components/Text';
 
 import useLocalize from '@hooks/useLocalize';
+import {useMentionedReportIDToNameMap} from '@hooks/useReportIDToNameMap';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {
@@ -49,7 +50,13 @@ function ReportActionMessageContent({action, displayAsGroup, reportID, style, is
     const {translate} = useLocalize();
     const isApprovedOrSubmittedReportAction = isApprovedOrSubmittedReportActionUtils(action);
     const isHoldReportAction = [CONST.REPORT.ACTIONS.TYPE.HOLD, CONST.REPORT.ACTIONS.TYPE.UNHOLD].some((type) => type === action.actionName);
-    const fragments = getReportActionMessageFragments(translate, action, isSupportTicketReport);
+    // A cleared workspace description falls back to the changelog's own message, which is converted to text before it renders,
+    // so the rooms it mentions need names. Other actions pass no HTML, so they don't subscribe to any report.
+    const reportActionMessage = getReportActionMessage(action);
+    const workspaceDescriptionChangeLogHtml =
+        action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DESCRIPTION ? reportActionMessage?.html || reportActionMessage?.text : undefined;
+    const reportIDToName = useMentionedReportIDToNameMap(workspaceDescriptionChangeLogHtml);
+    const fragments = getReportActionMessageFragments(translate, action, isSupportTicketReport, reportIDToName);
 
     const renderReportActionItemFragments = (shouldWrapInText: boolean): ReactElement | ReactElement[] => {
         const reportActionItemFragments = fragments.map((fragment, index) => (
@@ -74,7 +81,7 @@ function ReportActionMessageContent({action, displayAsGroup, reportID, style, is
                 // to decide if the fragment should be from left to right for RTL display names e.g. Arabic for proper
                 // formatting.
                 isFragmentContainingDisplayName={index === 0}
-                moderationDecision={getReportActionMessage(action)?.moderationDecision?.decision}
+                moderationDecision={reportActionMessage?.moderationDecision?.decision}
             />
         ));
 

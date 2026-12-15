@@ -67,7 +67,7 @@ async function setUpTrialUser(accountID: number, trialAgeMs: number, onboarding:
     });
     await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
     await waitForBatchedUpdatesWithAct();
-    return policy.id;
+    return policy;
 }
 
 describe('useTrialPaymentReminder', () => {
@@ -296,18 +296,78 @@ describe('useTrialPaymentReminder', () => {
         expect(setNameValuePair).not.toHaveBeenCalled();
     });
 
+    it('does not re-render when a workspace update leaves the owned paid workspace check unchanged', async () => {
+        // Given an existing user who owns a paid workspace and sees the reminder
+        const ownedPolicy = await setUpTrialUser(ACCOUNT_ID, 2 * DAY_MS + MINUTE_MS, {hasCompletedGuidedSetupFlow: true});
+        const otherPolicy = {...createRandomPolicy(OTHER_ACCOUNT_ID + 100, CONST.POLICY.TYPE.TEAM), ownerAccountID: OTHER_ACCOUNT_ID, pendingAction: null};
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${otherPolicy.id}`, otherPolicy);
+        });
+        await waitForBatchedUpdatesWithAct();
+        let renderCount = 0;
+        const {result} = renderHook(() => {
+            renderCount++;
+            return useTrialPaymentReminder();
+        });
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current.isEligibleToShow).toBe(true);
+        const renderCountAfterMount = renderCount;
+
+        // When workspaces are renamed, one the user owns and one they don't
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${ownedPolicy.id}`, {name: 'Renamed owned workspace'});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${otherPolicy.id}`, {name: 'Renamed other workspace'});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the hook does not re-render, because it only reads whether the user owns an active paid workspace
+        expect(renderCount).toBe(renderCountAfterMount);
+        expect(result.current.isEligibleToShow).toBe(true);
+    });
+
+    it('hides the reminder when the only owned paid workspace is being deleted', async () => {
+        // Given an existing user who owns one paid workspace and sees the reminder
+        const ownedPolicy = await setUpTrialUser(ACCOUNT_ID, 2 * DAY_MS + MINUTE_MS, {hasCompletedGuidedSetupFlow: true});
+        const {result} = renderHook(() => useTrialPaymentReminder());
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current.isEligibleToShow).toBe(true);
+
+        // When that workspace is deleted optimistically
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${ownedPolicy.id}`, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the reminder hides, because the user no longer has an active paid workspace to pay for
+        expect(result.current.isEligibleToShow).toBe(false);
+    });
+
+    it('hides the reminder when the paid workspace belongs to someone else', async () => {
+        // Given a user on a free trial whose only paid workspace is owned by another account
+        const ownedPolicy = await setUpTrialUser(ACCOUNT_ID, 2 * DAY_MS + MINUTE_MS, {hasCompletedGuidedSetupFlow: true});
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${ownedPolicy.id}`, {ownerAccountID: OTHER_ACCOUNT_ID});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the hook mounts
+        const {result} = renderHook(() => useTrialPaymentReminder());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the reminder stays hidden, because only workspace owners pay for the subscription
+        expect(result.current.isEligibleToShow).toBe(false);
+    });
+
     it('stays hidden once the owner archives their only paid workspace', async () => {
         // Given an existing trial user whose reminder shows for their paid workspace
-        const policyID = await setUpTrialUser(ACCOUNT_ID, 2 * DAY_MS + MINUTE_MS, {
-            hasCompletedGuidedSetupFlow: true,
-        });
+        const ownedPolicy = await setUpTrialUser(ACCOUNT_ID, 2 * DAY_MS + MINUTE_MS, {hasCompletedGuidedSetupFlow: true});
         const {result} = renderHook(() => useTrialPaymentReminder());
         await waitForBatchedUpdatesWithAct();
         expect(result.current.isEligibleToShow).toBe(true);
 
         // When they archive that workspace, which keeps it in Onyx with an archivedDate
         await act(async () => {
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {archivedDate: '2026-12-14 00:06:54'});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${ownedPolicy.id}`, {archivedDate: '2026-12-14 00:06:54'});
         });
         await waitForBatchedUpdatesWithAct();
 
