@@ -23,7 +23,7 @@ Receipts work the same way: a workspace admin can attach or replace a receipt on
 
 ## How to edit a single expense
 
-1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Spend > Expenses**. 
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend > Expenses**. 
 2. Select the expense to open it. 
 3. Select the field you want to edit. 
 4. Make your update. 
@@ -50,7 +50,7 @@ Use edit multiple to update the same field across several expenses simultaneousl
 
 ## How to edit multiple expenses on Approved and Paid reports
 
-A Workspace Admin can include expenses from Approved and Paid reports in an **Edit multiple** selection. This is useful when a Category or Tag has been renamed in your accounting system and expenses still coded to the old name have to be recoded before they can export.
+A workspace admin can include expenses from Approved and Paid reports in an **Edit multiple** selection. This is useful when a Category or Tag has been renamed in your accounting system and expenses still coded to the old name have to be recoded before they can export.
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Spend > Expenses**.
 2. Select 2 or more expenses using the checkboxes. The selection can mix expenses on Approved or Paid reports with expenses on Draft or Outstanding reports.
@@ -104,7 +104,7 @@ On Draft and Outstanding reports, you can edit:
  - Date
  - Other fields like Category, Tag and Attendees
 
-On Approved and Paid reports, a Workspace Admin can edit only:
+On Approved and Paid reports, a workspace admin can edit only:
 
  - **Category**
  - **Tag**
@@ -132,11 +132,11 @@ Yes, expenses on Draft and Outstanding reports can still be edited.
 
 ## Can I edit expenses on Approved reports? 
 
-Yes, with limits. A Workspace Admin can update **Category**, **Tag**, **Description**, **Tax**, and **Attendees** on an Approved report, one expense at a time or with **Edit multiple**, without unapproving it. To change **Amount**, **Merchant**, or **Date**, the report submitter will need to ask the approver to unapprove the report first. A Workspace Admin can also attach or replace a receipt on an Approved report without unapproving it.
+Yes, with limits. A workspace admin can update **Category**, **Tag**, **Description**, **Tax**, and **Attendees** on an Approved report, one expense at a time or with **Edit multiple**, without unapproving it. To change **Amount**, **Merchant**, or **Date**, the report submitter will need to ask the approver to unapprove the report first. A workspace admin can also attach or replace a receipt on an Approved report without unapproving it.
 
 ## Can I edit expenses on Paid and Done reports? 
 
-Paid reports work the same way as Approved reports: a Workspace Admin can still update **Category**, **Tag**, **Description**, **Tax**, and **Attendees**, and every other field is locked. Expenses on Done reports are locked and cannot be reopened for editing. 
+Paid reports work the same way as Approved reports: a workspace admin can still update **Category**, **Tag**, **Description**, **Tax**, and **Attendees**, and every other field is locked. Expenses on Done reports are locked and cannot be reopened for editing. 
 
 ## Why are some fields not editable in the Edit multiple panel?
 
@@ -152,7 +152,7 @@ No. The attendees you select replace the ones already on selected expense.
 
 ## Why can't I see the Edit multiple option?
 
-**Edit multiple** appears when you select 2 or more expenses that each still have at least one field you can edit. Expenses on Approved and Paid reports count toward that, as long as you are a Workspace Admin and the coding fields are still editable. It does not appear if you select whole reports instead of individual expenses.
+**Edit multiple** appears when you select 2 or more expenses that each still have at least one field you can edit. Expenses on Approved and Paid reports count toward that, as long as you are a workspace admin and the coding fields are still editable. It does not appear if you select whole reports instead of individual expenses.
 
 ## Why do I see the Edit finalized expenses confirmation?
 
