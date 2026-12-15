@@ -280,7 +280,7 @@ describe('actions/IOU/TrackExpense', () => {
             mockFetch?.pause?.();
 
             // When the expense is tracked
-            const result = trackExpense({
+            const plan = planTrackExpense({
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -313,11 +313,16 @@ describe('actions/IOU/TrackExpense', () => {
                 delegateAccountID: undefined,
                 reportActionsList: undefined,
                 rules: undefined,
+                personalDetailsByLogins: {},
             });
+            if (!plan) {
+                throw new Error('Expected the expense to be planned');
+            }
+            commitTrackExpense(plan);
             await waitForBatchedUpdates();
 
             // Then the tracked expense is a distance request like the draft
-            const trackedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${result?.transactionID}`);
+            const trackedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${plan.transactionID}`);
             expect(trackedTransaction?.iouRequestType).toBe(existingTransactionDraft.iouRequestType);
             expect(trackedTransaction?.comment?.customUnit?.name).toBe(CONST.CUSTOM_UNITS.NAME_DISTANCE);
 

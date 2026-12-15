@@ -158,7 +158,7 @@ describe('useTrackExpenseSubmission', () => {
         await submit(params, true);
 
         // Then the action receives that draft as the transaction draft
-        expect(mockTrackExpenseAction).toHaveBeenCalledWith(expect.objectContaining({existingTransactionDraft: draft}));
+        expect(mockPlanTrackExpense).toHaveBeenCalledWith(expect.objectContaining({existingTransactionDraft: draft}));
     });
 
     it('sends the overridden distance and keeps the waypoints when tracking a map distance expense', async () => {
