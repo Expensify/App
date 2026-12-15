@@ -132,17 +132,15 @@ function WorkspaceWorkflowsApprovalsEditPage({policy, isLoadingReportData = true
         const isDefault =
             approvalWorkflow.isDefault ||
             includesEveryWorkspaceMember(getWorkflowMemberEmails(approvalWorkflow.members), policy?.employeeList, shouldFilterExpensifyTeam(policy?.owner, currentUserLogin));
-        const workflowToValidate = {...approvalWorkflow, isDefault};
-        if (!validateApprovalWorkflow(workflowToValidate)) {
-            return;
-        }
-
-        const approversToSave = await confirmApproversToSave(workflowToValidate.approvers, hasApprovalWorkflowChanged(approvalWorkflow, initialApprovalWorkflow));
+        const approversToSave = await confirmApproversToSave(approvalWorkflow.approvers);
         if (!approversToSave) {
             return;
         }
 
-        const workflowToSave = {...workflowToValidate, approvers: approversToSave};
+        const workflowToSave = {...approvalWorkflow, isDefault, approvers: approversToSave};
+        if (!validateApprovalWorkflow(workflowToSave)) {
+            return;
+        }
 
         suppressDiscardPrompt();
         startWithLoading(() => {
@@ -161,7 +159,7 @@ function WorkspaceWorkflowsApprovalsEditPage({policy, isLoadingReportData = true
             // We need to remove members and approvers that are no longer in the updated workflow
             const memberEmails = new Set(approvalWorkflow.members.map((member) => member.email));
             const membersToRemove = initialApprovalWorkflow.members.filter((initialMember) => !memberEmails.has(initialMember.email));
-            const approversToRemove = initialApprovalWorkflow.approvers.filter((initialApprover) => !approversToSave.some((approver) => approver.email === initialApprover.email));
+            const approversToRemove = initialApprovalWorkflow.approvers.filter((initialApprover) => !workflowToSave.approvers.some((approver) => approver.email === initialApprover.email));
             Navigation.goBack(undefined, {
                 afterTransition: () => {
                     updateApprovalWorkflow(workflowToSave, membersToRemove, approversToRemove, policy);
@@ -207,7 +205,8 @@ function WorkspaceWorkflowsApprovalsEditPage({policy, isLoadingReportData = true
     };
 
     // Every report needs someone to approve it, so a workflow whose steps all have a condition can't be saved
-    const hasAlwaysStep = hasAlwaysApprovalStep(approvalWorkflow?.approvers ?? []);
+    // Simple drops the conditions on save, so it never needs a step that approves every report
+    const hasAlwaysStep = mode === CONST.APPROVAL_WORKFLOW.EDITOR_MODE.SIMPLE || hasAlwaysApprovalStep(approvalWorkflow?.approvers ?? []);
 
     const canWriteApprovals = canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.WORKFLOWS_APPROVALS);
 

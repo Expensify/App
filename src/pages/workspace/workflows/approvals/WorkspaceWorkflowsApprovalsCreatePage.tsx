@@ -94,17 +94,15 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
 
         // A workflow with everyone in it leaves every other workflow empty, so it becomes the default one
         const isDefault = includesEveryWorkspaceMember(getWorkflowMemberEmails(approvalWorkflow.members), policy?.employeeList, shouldFilterExpensifyTeam(policy?.owner, currentUserLogin));
-        const workflowToValidate = {...approvalWorkflow, isDefault};
-        if (!validateApprovalWorkflow(workflowToValidate)) {
-            return;
-        }
-
-        const approversToSave = await confirmApproversToSave(workflowToValidate.approvers, true);
+        const approversToSave = await confirmApproversToSave(approvalWorkflow.approvers);
         if (!approversToSave) {
             return;
         }
 
-        const workflowToCreate = {...workflowToValidate, approvers: approversToSave};
+        const workflowToCreate = {...approvalWorkflow, isDefault, approvers: approversToSave};
+        if (!validateApprovalWorkflow(workflowToCreate)) {
+            return;
+        }
 
         suppressDiscardPrompt();
         startWithLoading(() => {
@@ -118,7 +116,8 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
     };
 
     // Every report needs someone to approve it, so a workflow whose steps all have a condition can't be saved
-    const hasAlwaysStep = hasAlwaysApprovalStep(approvalWorkflow?.approvers ?? []);
+    // Simple drops the conditions on save, so it never needs a step that approves every report
+    const hasAlwaysStep = mode === CONST.APPROVAL_WORKFLOW.EDITOR_MODE.SIMPLE || hasAlwaysApprovalStep(approvalWorkflow?.approvers ?? []);
 
     return (
         <AccessOrNotFoundWrapper

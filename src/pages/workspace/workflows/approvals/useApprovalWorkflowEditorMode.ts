@@ -28,11 +28,11 @@ function useApprovalWorkflowEditorMode(policy: OnyxEntry<Policy>) {
     const [mode, setMode] = useState<ApprovalWorkflowEditorMode>(isControlPolicy(policy) ? CONST.APPROVAL_WORKFLOW.EDITOR_MODE.ADVANCED : CONST.APPROVAL_WORKFLOW.EDITOR_MODE.SIMPLE);
 
     /**
-     * Resolves to the approvers to save. Switching to Simple only hides the conditions, so a change saved from Simple drops them
-     * once the admin agrees, and the save stops with undefined when they don't. Saving without a change keeps them.
+     * Resolves to the approvers to save. Simple shows every step as getting every report, so a save from Simple drops the
+     * conditions once the admin agrees, and the save stops with undefined when they don't.
      */
-    const confirmApproversToSave = async (approvers: Approver[], hasChanges: boolean): Promise<Approver[] | undefined> => {
-        if (mode === CONST.APPROVAL_WORKFLOW.EDITOR_MODE.ADVANCED || !hasChanges || !hasApprovalStepConditions(approvers)) {
+    const confirmApproversToSave = async (approvers: Array<Approver | undefined>): Promise<Array<Approver | undefined> | undefined> => {
+        if (mode === CONST.APPROVAL_WORKFLOW.EDITOR_MODE.ADVANCED || !hasApprovalStepConditions(approvers)) {
             return approvers;
         }
 
@@ -46,7 +46,7 @@ function useApprovalWorkflowEditorMode(policy: OnyxEntry<Policy>) {
         if (result.action !== ModalActions.CONFIRM) {
             return undefined;
         }
-        return approvers.map((approver) => ({...approver, overLimitAmount: undefined}));
+        return approvers.map((approver) => approver && {...approver, overLimitAmount: undefined});
     };
 
     return {mode, setMode, confirmApproversToSave};

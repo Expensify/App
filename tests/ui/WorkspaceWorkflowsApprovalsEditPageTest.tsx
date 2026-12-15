@@ -512,6 +512,21 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
             expect(updateApprovalWorkflow).not.toHaveBeenCalled();
             expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.approvers.at(1)?.overLimitAmount).toBe(10000);
         });
+
+        it('saves from Simple once the admin agrees, even when every step has a condition', async () => {
+            // Given every step only gets the reports over 100.00, while the admin is in Simple where every step gets every report
+            await resumeEditWithApprovers([{...aliceApprover, overLimitAmount: 10000}]);
+            fireEvent.press(screen.getByRole(CONST.ROLE.TAB, {name: new RegExp(translateLocal('workflowsApprovalPanel.simple'))}));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the admin saves and agrees to remove the Advanced settings
+            await saveAndFinishTransition();
+
+            // Then the warning is shown instead of the error about a step for every report, and Alice is saved without her condition
+            expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+            expect(screen.queryByText(translateLocal('workflowsApprovalPanel.alwaysStepRequired'))).not.toBeOnTheScreen();
+            expect(jest.mocked(updateApprovalWorkflow).mock.calls.at(0)?.[0].approvers.at(0)?.overLimitAmount).toBeUndefined();
+        });
     });
 
     describe('approver no longer on the workspace', () => {
