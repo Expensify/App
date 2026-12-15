@@ -421,6 +421,7 @@ function MoneyRequestView({
     const isCancelled = moneyRequestReport?.isCancelledIOU;
     const isChatReportArchived = useReportIsArchived(moneyRequestReport?.chatReportID);
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
+    const parentReportNameValuePairs = reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport?.reportID}`];
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const pendingAction = transaction?.pendingAction;
     const shouldShowPaid = isSettled && transactionReimbursable && !pendingAction;
@@ -773,6 +774,7 @@ function MoneyRequestView({
             getCurrencyDecimals,
             getCurrencySymbol,
             rules,
+            parentReportNameValuePairs,
         });
     };
 
@@ -804,6 +806,7 @@ function MoneyRequestView({
             getCurrencyDecimals,
             getCurrencySymbol,
             rules,
+            parentReportNameValuePairs,
         });
     };
 
@@ -969,7 +972,7 @@ function MoneyRequestView({
                 getCurrencyDecimals,
                 getCurrencySymbol,
                 rules,
-                parentReportNameValuePairs: reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport?.reportID}`],
+                parentReportNameValuePairs,
             });
         });
     };
@@ -1012,7 +1015,7 @@ function MoneyRequestView({
                 getCurrencyDecimals,
                 getCurrencySymbol,
                 rules,
-                parentReportNameValuePairs: reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport?.reportID}`],
+                parentReportNameValuePairs,
             });
         });
     };
@@ -1059,7 +1062,7 @@ function MoneyRequestView({
                 getCurrencyDecimals,
                 getCurrencySymbol,
                 rules,
-                parentReportNameValuePairs: reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport?.reportID}`],
+                parentReportNameValuePairs,
             });
         });
     };
