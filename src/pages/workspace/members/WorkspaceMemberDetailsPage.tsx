@@ -63,6 +63,8 @@ import {
     arePaymentsEnabled,
     canMemberAssignRole,
     canMemberManageMemberWithRole,
+    canChangeMemberTravelAccess,
+    canMemberUseTravel,
     canMemberWrite,
     canReimburserChangeRole,
     canLeaveWorkspace,
@@ -72,6 +74,7 @@ import {
     isPolicyAdmin,
     isPolicyApprover,
     isPolicyOwner,
+    isWorkspaceProvisionedForTravel,
     shouldHideDynamicExternalWorkflowPeople,
     tryNavigateToSubmitWorkspaceUpgrade,
 } from '@libs/PolicyUtils';
@@ -79,6 +82,7 @@ import {getChatHistoryTranslationKey, navigateToChatHistory, shouldShowLocalTime
 import {getChatByParticipants, isApproverOfOutstandingPolicyReports} from '@libs/ReportUtils';
 import shouldRenderTransferOwnerButton from '@libs/shouldRenderTransferOwnerButton';
 import {startSpan} from '@libs/telemetry/activeSpans';
+import {getTravelMemberAccessName} from '@libs/TravelMemberOptionUtils';
 import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
 import {getEffectiveWorkArrangement, getMemberLoginByAccountID, getWorkArrangementLabel, isAccountIDGeneratedFromLogin} from '@libs/WorkArrangementUtils';
 import {getFirstApproverLabel, hasApprovalWorkflowForks, INITIAL_APPROVAL_WORKFLOW, isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
@@ -103,7 +107,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import {authTokenTypeSelector} from '@src/selectors/Session';
-import type {CompanyCardFeed, CompanyCardFeedWithDomainID, Card as MemberCard, PersonalDetails, Report} from '@src/types/onyx';
+import type {CompanyCardFeedWithDomainID, Card as MemberCard, PersonalDetails, Report} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -162,7 +166,7 @@ function AssignedCardRow({card, onSelect}: AssignedCardRowProps) {
                         />
                     ) : (
                         <Icon
-                            src={getCardFeedIcon(card.bank as CompanyCardFeed, illustrations, companyCardFeedIcons)}
+                            src={getCardFeedIcon(card.bank, illustrations, companyCardFeedIcons)}
                             width={variables.cardIconWidth}
                             height={variables.cardIconHeight}
                             additionalStyles={styles.cardIcon}
@@ -229,7 +233,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const memberWorkArrangement = getEffectiveWorkArrangement(member?.hasOfficeWorkArrangement, policy?.commuterExclusions?.isOfficeWorkArrangement);
     const memberOfficeLocation = getMemberOfficeLocation(getAssignableOfficeLocations(policy, translate, localeCompare), member?.officeID);
     const prevMember = usePrevious(member);
-    const details = memberPersonalDetails ?? ({} as PersonalDetails);
+    const details: Partial<PersonalDetails> = memberPersonalDetails ?? {};
     const fallbackIcon = details.fallbackIcon ?? '';
     const memberAvatarSource = details.avatar ?? (memberLogin ? getDefaultAvatarURL({accountID, accountEmail: addSMSDomainIfPhoneNumber(memberLogin)}) : undefined);
     const displayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: details, translate, formatPhoneNumber});
@@ -242,6 +246,19 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const canWriteMembers = canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.MEMBERS);
     const {canWrite: canWriteCategories} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.CATEGORIES);
     const canChangeOfficeLocation = shouldShowOfficeLocation && canWriteMembers;
+    const shouldShowTravelSettings = isWorkspaceProvisionedForTravel(policy?.travelSettings) && isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS);
+
+    // The server doesn't know an accountID the app generated from the member's login, so travel access can't be changed
+    // under it and both profile requests below wait until the real accountID arrives, which runs them again. That ID is in use while an invite is in flight,
+    // while the cached personal details are a placeholder under it (not every flow flags those as optimistic), or when
+    // the route holds it and no personal details are cached, which also covers one generated from a secondary login.
+    // A route accountID that matches no member's email may be a real one whose personal details aren't cached yet, so
+    // it's still requested, and the public profile loads them.
+    const isGeneratedAccountID =
+        member?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD ||
+        (!!memberLogin && isAccountIDGeneratedFromLogin(accountID, memberLogin)) ||
+        (!memberPersonalDetails && !!memberLogin);
+    const canChangeTravelSettings = canChangeMemberTravelAccess(policy, member, isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS)) && !isGeneratedAccountID;
     const canManageSelectedMemberRole = canMemberAssignRole(policy, currentUserLogin, member?.role);
     const canRemoveSelectedMember = canWriteMembers && !isSelectedMemberOwner && !isSelectedMemberCurrentUser && canMemberManageMemberWithRole(policy, currentUserLogin, member?.role);
     const shouldShowLeave = isSelectedMemberCurrentUser && !isPolicyOwner(policy, currentUserAccountID);
@@ -250,7 +267,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const policyOwnerDisplayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: ownerDetails, translate, formatPhoneNumber}) ?? policy?.owner ?? '';
     const {cardList: assignableCards, ...workspaceCards} = getAllCardsForWorkspace(workspaceAccountID, cardList, cardFeeds, expensifyCardSettings);
     const isSMSLogin = Str.isSMSLogin(memberLogin);
-    const phoneNumber = getPhoneNumber(details);
+    const phoneNumber = getPhoneNumber(memberPersonalDetails);
     const memberLoginToCopy = isSMSLogin ? formatPhoneNumber(phoneNumber ?? '') : memberLogin;
     const isReimburser = isPolicyReimburser(policy, memberLogin);
     const isExpensifyCardholder = hasActiveExpensifyCard(policy, memberLogin);
@@ -353,16 +370,6 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         Navigation.navigate(backTo);
     };
 
-    // The server doesn't know an accountID the app generated from the member's login, so both profile requests below
-    // wait until the real accountID arrives, which runs them again. That ID is in use while an invite is in flight,
-    // while the cached personal details are a placeholder under it (not every flow flags those as optimistic), or when
-    // the route holds it and no personal details are cached, which also covers one generated from a secondary login.
-    // A route accountID that matches no member's email may be a real one whose personal details aren't cached yet, so
-    // it's still requested, and the public profile loads them.
-    const isGeneratedAccountID =
-        member?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD ||
-        (!!memberLogin && isAccountIDGeneratedFromLogin(accountID, memberLogin)) ||
-        (!memberPersonalDetails && !!memberLogin);
     useEffect(() => {
         if (isGeneratedAccountID) {
             return;
@@ -741,6 +748,17 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                         {canWriteMembers && <MenuItem.Chevron />}
                                     </MenuItemField.Row>
                                 </MenuItem.Root>
+                            )}
+                            {shouldShowTravelSettings && (
+                                <OfflineWithFeedback pendingAction={member?.pendingFields?.canUseTravel}>
+                                    <MenuItemField
+                                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_TRAVEL_ACCESS}
+                                        name={translate('workspace.moreFeatures.travel.members.travelAccess')}
+                                        onPress={canChangeTravelSettings ? () => Navigation.navigate(ROUTES.WORKSPACE_MEMBER_TRAVEL_ACCESS.getRoute(policyID, accountID)) : undefined}
+                                        testID="member-travel-access-menu-item"
+                                        value={getTravelMemberAccessName(translate, canMemberUseTravel(policy, memberLogin))}
+                                    />
+                                </OfflineWithFeedback>
                             )}
                             {isControlPolicy(policy) && (
                                 <>

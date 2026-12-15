@@ -12,6 +12,7 @@ import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import {getSearchValueForPhoneOrEmail} from '@libs/OptionsListUtils';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
+import moveInitialSelectionToTop, {shouldMoveInitialSelectionToTop} from '@libs/SelectionListOrderUtils';
 import sortAlphabetically from '@libs/sortAlphabetically';
 import tokenizedSearch from '@libs/tokenizedSearch';
 
@@ -36,6 +37,9 @@ import React from 'react';
 type AdminOption = Omit<ListItem, 'accountID' | 'login'> & {
     accountID: number;
     login: string;
+
+    /** The admin's account ID as a string, which is what the saved primary contact is matched against to move it to the top */
+    value: string;
 };
 type DomainAddPrimaryContactPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.DOMAIN.ADD_PRIMARY_CONTACT>;
 
@@ -91,6 +95,7 @@ function DomainAddPrimaryContactPage({route}: DomainAddPrimaryContactPageProps) 
         }
         data.push({
             isSelected,
+            value: String(accountID),
             keyForList: String(accountID),
             accountID,
             login: details?.login ?? '',
@@ -109,7 +114,11 @@ function DomainAddPrimaryContactPage({route}: DomainAddPrimaryContactPageProps) 
 
     const filteredApprovers =
         debouncedSearchTerm !== '' ? tokenizedSearch(data, getSearchValueForPhoneOrEmail(debouncedSearchTerm, countryCode), (option) => [option.text ?? '', option.login ?? '']) : data;
-    const filteredData = sortAlphabetically(filteredApprovers, 'text', localeCompare);
+    const sortedApprovers = sortAlphabetically(filteredApprovers, 'text', localeCompare);
+    // The search input is focused on open, so the keyboard can hide the saved primary contact. It moves to the top when
+    // the full list is long enough, which keeps it first in the search results too.
+    const filteredData =
+        shouldMoveInitialSelectionToTop(data.length) && technicalContactEmailKey ? moveInitialSelectionToTop(sortedApprovers, [technicalContactEmailKey], 0) : sortedApprovers;
 
     return (
         <DomainNotFoundPageWrapper domainAccountID={domainAccountID}>

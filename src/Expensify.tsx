@@ -37,6 +37,7 @@ import './libs/NetworkState';
 import Navigation from './libs/Navigation/Navigation';
 import NavigationRoot from './libs/Navigation/NavigationRoot';
 import PushNotification from './libs/Notification/PushNotification';
+import {shouldRedirectToSharedProductHost} from './libs/SharedProductHostRedirect';
 import {endSpan, getSpan, startSpan} from './libs/telemetry/activeSpans';
 import {startBootsplashMonitor} from './libs/telemetry/bootsplashTelemetry';
 import {scheduleInitialDatabaseSizeMeasurement} from './libs/telemetry/databaseSizeTracker';
@@ -45,6 +46,7 @@ import {cleanupTelemetryTrackers, initializeTelemetryTrackers} from './libs/tele
 import Visibility from './libs/Visibility';
 import ONYXKEYS from './ONYXKEYS';
 import PriorityModeHandler from './PriorityModeHandler';
+import SharedProductHostRedirectHandler from './SharedProductHostRedirectHandler';
 import {useSplashScreenActions, useSplashScreenState} from './SplashScreenStateContext';
 
 Onyx.registerLogger(({level, message, parameters}) => {
@@ -70,6 +72,10 @@ function Expensify() {
     const [isCheckingPublicRoom = true] = useOnyx(ONYXKEYS.RAM_ONLY_IS_CHECKING_PUBLIC_ROOM);
     const [updateRequired] = useOnyx(ONYXKEYS.RAM_ONLY_UPDATE_REQUIRED);
     const [lastVisitedPath] = useOnyx(ONYXKEYS.LAST_VISITED_PATH);
+
+    // Navigation waits while the page may move to the shared host, so the app doesn't show and then leave
+    const [isRedirectingToSharedProductHost, setIsRedirectingToSharedProductHost] = useState(shouldRedirectToSharedProductHost);
+    const stayOnThisHost = useCallback(() => setIsRedirectingToSharedProductHost(false), []);
     useDebugShortcut();
     useSaveMarketingAttribution();
     useRevealFocusedInputAfterRotation();
@@ -310,11 +316,12 @@ function Expensify() {
             <FullstoryUserContextHandler />
             <DeepLinkHandler onInitialUrl={setInitialUrl} />
             <AppleAuthWrapper />
+            {isRedirectingToSharedProductHost && <SharedProductHostRedirectHandler onStay={stayOnThisHost} />}
             {splashScreenState === CONST.BOOT_SPLASH_STATE.HIDDEN && <UnreadIndicatorUpdater />}
             {/* Wait for the initial URL to resolve before mounting NavigationRoot, because its initialState
                 is computed once on mount. In HybridApp, getInitialURL() may never resolve (OldDot native
                 bridge), so we skip this guard to avoid blocking the app. */}
-            {hasAttemptedToOpenPublicRoom && (CONFIG.IS_HYBRID_APP || initialUrl !== undefined) && (
+            {hasAttemptedToOpenPublicRoom && !isRedirectingToSharedProductHost && (CONFIG.IS_HYBRID_APP || initialUrl !== undefined) && (
                 <NavigationRoot
                     onReady={setNavigationReady}
                     authenticated={isAuthenticated}

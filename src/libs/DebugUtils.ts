@@ -209,6 +209,12 @@ function getValidationErrorMessage(error: unknown, translate: LocalizedTranslate
     if (message === 'debug.invalidValue' && isRecord(cause) && typeof cause.expectedValues === 'string') {
         return translate('debug.invalidValue', {expectedValues: cause.expectedValues});
     }
+    if (message === 'debug.missingProperty' && isRecord(cause) && typeof cause.propertyName === 'string') {
+        return translate('debug.missingProperty', {propertyName: cause.propertyName});
+    }
+    if (message === 'debug.invalidProperty' && isRecord(cause) && typeof cause.propertyName === 'string' && typeof cause.expectedType === 'string') {
+        return translate('debug.invalidProperty', {propertyName: cause.propertyName, expectedType: cause.expectedType});
+    }
     return message;
 }
 
@@ -528,6 +534,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
         case 'origin':
         case 'originalID':
         case 'billID':
+        case 'invoiceID':
         case 'conciergeFeedbackForReportActionID':
         case 'submitterUserID':
         case 'submitterPayrollID':
@@ -811,6 +818,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 origin: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 originalID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 billID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                invoiceID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 conciergeFeedbackForReportActionID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 supportTicketCalendarLink: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 reopenedAsReportID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -1249,6 +1257,10 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
             return validateArray(value, 'string');
         case 'bulkEditTagChanges':
             return validateStringRecord(value);
+        case 'bulkEditPolicyID':
+            return validateString(value);
+        case 'bulkEditReportType':
+            return validateConstantEnum(value, CONST.REPORT.TYPE);
         case 'participants':
             return validateArray<ArrayElement<Transaction, 'participants'>>(value, {
                 accountID: 'number',
@@ -1357,6 +1369,8 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                     transactionID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     selectedTransactionIDs: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     bulkEditTagChanges: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    bulkEditPolicyID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    bulkEditReportType: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     tag: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     transactionType: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     isFromGlobalCreate: CONST.RED_BRICK_ROAD_PENDING_ACTION,
