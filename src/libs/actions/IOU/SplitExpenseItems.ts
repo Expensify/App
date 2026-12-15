@@ -344,8 +344,9 @@ function resolveSplitItemReportID({
 }
 
 /**
- * The amount a split's tax is worked out from. Distance tax is reclaimable on only part of the mileage amount,
- * so the rate's claimable percentage applies, the way `DistanceRequestUtils.getTaxableAmount` does it.
+ * The amount a split's tax is worked out from. For distance expenses this uses the rate's reclaimable share when the rate
+ * has one configured, and the full amount when the tax comes from outside the rate (a category, the workspace default or
+ * a manual choice), the way `DistanceRequestUtils.getTaxableAmount` does it.
  */
 function getSplitTaxableAmount(transaction: OnyxEntry<OnyxTypes.Transaction>, policy: OnyxEntry<OnyxTypes.Policy>, customUnit: TransactionCustomUnit | undefined, amount: number): number {
     if (!transaction || !isDistanceRequestTransactionUtils(transaction)) {
