@@ -4234,6 +4234,64 @@ describe('SearchUIUtils', () => {
             expect(feedNameByCardID.get(workspaceFeedCardID)).not.toBe('Deleted feed');
         });
 
+        it('should name an Expensify Card group by the title an admin gave the card', () => {
+            const loadedCardID = 80808080;
+            const unloadedCardID = 80808081;
+            const untitledCardID = 80808082;
+            const travelCardID = 90909090;
+            const cardholderAccountID = 12345;
+            const expensifyCardGroup = {accountID: cardholderAccountID, bank: CONST.EXPENSIFY_CARD.BANK, count: 1, currency: 'USD', total: 10};
+
+            // Given renamed Expensify Cards with and without the card loaded, a card with no title, which Search names after
+            // the bank, and a travel card with a title
+            const data: OnyxTypes.SearchResults['data'] = {
+                personalDetailsList: {[cardholderAccountID]: {accountID: cardholderAccountID, displayName: 'Alexandra Woodward'}},
+                [`${CONST.SEARCH.GROUP_PREFIX}${loadedCardID}` as const]: {...expensifyCardGroup, cardID: loadedCardID, cardName: 'Old name', lastFourPAN: '8782'},
+                [`${CONST.SEARCH.GROUP_PREFIX}${unloadedCardID}` as const]: {...expensifyCardGroup, cardID: unloadedCardID, cardName: 'Virtual - BK', lastFourPAN: '2324'},
+                [`${CONST.SEARCH.GROUP_PREFIX}${untitledCardID}` as const]: {...expensifyCardGroup, cardID: untitledCardID, cardName: CONST.EXPENSIFY_CARD.BANK, lastFourPAN: '6877'},
+                [`${CONST.SEARCH.GROUP_PREFIX}${travelCardID}` as const]: {
+                    ...expensifyCardGroup,
+                    cardID: travelCardID,
+                    cardName: 'Travel billing',
+                    lastFourPAN: '1234',
+                    feedCountry: CONST.TRAVEL.PROGRAM_TRAVEL_US,
+                },
+            };
+            const cardList = createMock<OnyxTypes.CardList>({
+                [loadedCardID]: {cardID: loadedCardID, bank: CONST.EXPENSIFY_CARD.BANK, nameValuePairs: {cardTitle: 'Virtual - AW'}},
+                [travelCardID]: {cardID: travelCardID, bank: CONST.EXPENSIFY_CARD.BANK, nameValuePairs: {cardTitle: 'Trips', feedCountry: CONST.TRAVEL.PROGRAM_TRAVEL_US}},
+            });
+
+            // When the expenses are grouped by card
+            const [sections] = getSectionsByType(
+                SearchUIUtils.getSections({
+                    dateFnsLocale: undefined,
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                    data,
+                    currentAccountID: cardholderAccountID,
+                    currentUserEmail: '',
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                    bankAccountList: {},
+                    approvalRulesByPolicyID: undefined,
+                    groupBy: CONST.SEARCH.GROUP_BY.CARD,
+                    cardList,
+                    conciergeReportID: undefined,
+                    convertToDisplayString,
+                    reportAttributesDerivedValue: undefined,
+                }),
+                (item): item is TransactionCardGroupListItemType => SearchUIUtils.isTransactionGroupListItemType(item) && 'cardID' in item,
+            );
+            const cardNameByCardID = new Map(sections.map((section) => [section.cardID, section.formattedCardName]));
+
+            // Then a loaded card shows its title from the card list, as its card details page does, an unloaded card shows the
+            // title Search sent, a card with no title keeps the cardholder name, and the travel card does not use its title
+            expect(cardNameByCardID.get(loadedCardID)).toBe('Virtual - AW • 8782');
+            expect(cardNameByCardID.get(unloadedCardID)).toBe('Virtual - BK • 2324');
+            expect(cardNameByCardID.get(untitledCardID)).toBe("Alexandra Woodward's card • 6877");
+            expect(cardNameByCardID.get(travelCardID)).not.toContain('Trips');
+        });
+
         it('should return getWithdrawalIDSections result when type is EXPENSE and groupBy is withdrawal-id', () => {
             expect(
                 SearchUIUtils.getSections({
@@ -4933,6 +4991,28 @@ describe('SearchUIUtils', () => {
             };
 
             expect(SearchUIUtils.isTransactionWeekGroupListItemType(weekItem)).toBe(true);
+        });
+
+        const [memberGroup] = transactionMemberGroupListItems;
+        const [cardGroup] = transactionCardGroupListItems;
+        const {transactions: memberTransactions, ...memberRowWithoutTransactions} = memberGroup;
+        const {transactions: cardTransactions, ...cardRowWithoutTransactions} = cardGroup;
+
+        it.each([
+            {row: 'a From group', item: memberGroup, isMemberGroup: true, isCardGroup: false},
+            {row: 'a Card group', item: cardGroup, isMemberGroup: false, isCardGroup: true},
+            {row: 'a From row with no transactions', item: memberRowWithoutTransactions, isMemberGroup: false, isCardGroup: false},
+            {row: 'a Card row with no transactions', item: cardRowWithoutTransactions, isMemberGroup: false, isCardGroup: false},
+        ])('should tell From and Card group rows apart for $row', ({item, isMemberGroup, isCardGroup}) => {
+            // Given a Search row, which the group list item renders as a From or Card header only when the matching guard passes
+
+            // When both guards check the same row, so a guard that also accepts the other grouping fails the row of that grouping
+            const isMember = SearchUIUtils.isTransactionMemberGroupListItemType(item);
+            const isCard = SearchUIUtils.isTransactionCardGroupListItemType(item);
+
+            // Then only the guard for the row's own grouping passes, and neither passes for a row without transactions, because it is not a group row
+            expect(isMember).toBe(isMemberGroup);
+            expect(isCard).toBe(isCardGroup);
         });
 
         it('should return getYearSections result when type is EXPENSE and groupBy is year', () => {
@@ -10883,7 +10963,8 @@ describe('SearchUIUtils', () => {
                 session: undefined,
             }).flatMap((section) => section.menuItems);
 
-            expect(menuItems).toHaveLength(2);
+            // Then My reports is listed too, since this menu is built for the flat nav and omitFlatNavOnlyMenuItems drops it for users without the FlatNav beta
+            expect(menuItems).toHaveLength(3);
             expect(menuItems).toStrictEqual(
                 expect.arrayContaining([
                     expect.objectContaining({
@@ -10893,6 +10974,11 @@ describe('SearchUIUtils', () => {
                     }),
                     expect.objectContaining({
                         translationPath: 'search.tabs.reports',
+                        type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+                        icon: 'Document',
+                    }),
+                    expect.objectContaining({
+                        translationPath: 'search.tabs.myReports',
                         type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
                         icon: 'Document',
                     }),
@@ -12326,7 +12412,7 @@ describe('SearchUIUtils', () => {
                 session: undefined,
             }).flatMap((section) => section.menuItems);
 
-            const expectedQueries = ['type:expense sortBy:date sortOrder:desc', 'type:expense-report sortBy:date sortOrder:desc'];
+            const expectedQueries = ['type:expense sortBy:date sortOrder:desc', 'type:expense-report sortBy:date sortOrder:desc', 'type:expense-report from:0'];
 
             for (const [index, item] of menuItems.entries()) {
                 expect(item.searchQuery).toStrictEqual(expectedQueries.at(index));
@@ -12555,6 +12641,20 @@ describe('SearchUIUtils', () => {
                 expect(getInvoicesSection(sections)).toBeUndefined();
             });
 
+            it('should list My reports right after Reports and drop it for users without the FlatNav beta', () => {
+                // Given a member who cannot send invoices, so My reports is the only search added for the flat nav
+                const sections = createSections({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: false});
+                const getMenuKeys = (menuSections: SearchUIUtils.SearchTypeMenuSection[]) => menuSections.flatMap((section) => section.menuItems.map((item) => item.key));
+                const menuKeys = getMenuKeys(sections);
+
+                // When the menu drops the items added for the flat nav, as it does when the FlatNav beta is off
+                const menuKeysWithoutBeta = getMenuKeys(SearchUIUtils.omitFlatNavOnlyMenuItems(sections));
+
+                // Then My reports sits next to the search it narrows, and without the beta the menu is the same list without it, so the classic Spend menu is unchanged
+                expect(menuKeys.indexOf(CONST.SEARCH.SEARCH_KEYS.MY_REPORTS)).toBe(menuKeys.indexOf(CONST.SEARCH.SEARCH_KEYS.REPORTS) + 1);
+                expect(menuKeysWithoutBeta).toEqual(menuKeys.filter((key) => key !== CONST.SEARCH.SEARCH_KEYS.MY_REPORTS));
+            });
+
             it('should remove the Invoices section for users without the FlatNav beta', () => {
                 // Given an admin of a workspace that sends invoices
                 const sections = createSections({role: CONST.POLICY.ROLE.ADMIN, areInvoicesEnabled: true});
@@ -12670,14 +12770,14 @@ describe('SearchUIUtils', () => {
             // When the menu drops the items behind the flatNav beta, as it does when the beta is off
             const menuKeys = getMenuKeys(SearchUIUtils.omitFlatNavOnlyMenuItems(sections));
 
-            // Then only My expenses is gone
+            // Then only My expenses and My reports are gone
             expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES);
-            expect(menuKeys).toEqual(getMenuKeys(sections).filter((key) => key !== CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES));
+            expect(menuKeys).toEqual(getMenuKeys(sections).filter((key) => key !== CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES && key !== CONST.SEARCH.SEARCH_KEYS.MY_REPORTS));
         });
 
-        it('should leave the menu as it is when there is no My expenses to remove', () => {
-            // Given the menu of a user who only submits
-            const sections = createSections(CONST.POLICY.APPROVAL_MODE.OPTIONAL);
+        it('should leave the menu as it is when there is no flatNav only item to remove', () => {
+            // Given the menu of a user who only submits, already without My reports, the flatNav only item every user has
+            const sections = SearchUIUtils.omitFlatNavOnlyMenuItems(createSections(CONST.POLICY.APPROVAL_MODE.OPTIONAL));
 
             // When the flatNav only items are removed
             // Then the sections are the same objects, so nothing re-renders for nothing
@@ -12691,11 +12791,12 @@ describe('SearchUIUtils', () => {
             // When the flatNav only searches are removed
             const availableSearches = SearchUIUtils.omitFlatNavOnlySuggestedSearches(suggestedSearches);
 
-            // Then My expenses and Invoices are gone and Expenses is untouched
+            // Then My expenses, My reports and Invoices are gone and Expenses is untouched
             expect(availableSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBeUndefined();
+            expect(availableSearches[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]).toBeUndefined();
             expect(availableSearches[CONST.SEARCH.SEARCH_KEYS.INVOICES]).toBeUndefined();
             expect(availableSearches[CONST.SEARCH.SEARCH_KEYS.EXPENSES]?.searchQuery).toBe(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.EXPENSES].searchQuery);
-            expect(Object.keys(availableSearches)).toHaveLength(Object.keys(suggestedSearches).length - 2);
+            expect(Object.keys(availableSearches)).toHaveLength(Object.keys(suggestedSearches).length - 3);
         });
 
         it('should keep My expenses selected after the user changes its sort, like Expenses', () => {
@@ -12706,6 +12807,17 @@ describe('SearchUIUtils', () => {
             const matchesChangedSort = SearchUIUtils.doesSearchItemMatchSort(myExpensesKey, 'date', 'desc', 'amount', 'asc');
 
             // Then it does, as a sort change does not make it another search
+            expect(matchesChangedSort).toBe(true);
+        });
+
+        it('should keep the My reports title after the user changes its sort, like Reports', () => {
+            // Given the My reports search, which is Reports narrowed to the user's own, and a sort that differs from its default
+            const myReportsKey = CONST.SEARCH.SEARCH_KEYS.MY_REPORTS;
+
+            // When we check whether the search still matches the sort the user picked
+            const matchesChangedSort = SearchUIUtils.doesSearchItemMatchSort(myReportsKey, 'date', 'desc', 'amount', 'asc');
+
+            // Then it does, so the chart keeps the "My reports" title instead of switching to the group-by title
             expect(matchesChangedSort).toBe(true);
         });
     });
@@ -14125,6 +14237,78 @@ describe('SearchUIUtils', () => {
 
             const response = SearchUIUtils.getSuggestedSearchesVisibility(adminEmail, cardFeedsByPolicy, policies, undefined);
             expect(response.visibility.statements).toBe(true);
+        });
+    });
+
+    describe('Test isApproveSuggestedByPolicies', () => {
+        const createApprovalPolicy = (overrides: Partial<OnyxTypes.Policy>): OnyxCollection<OnyxTypes.Policy> => ({
+            [`policy_${policyID}`]: {
+                ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+                id: policyID,
+                role: CONST.POLICY.ROLE.USER,
+                owner: 'owner@policy.com',
+                approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                approver: 'someoneelse@policy.com',
+                employeeList: {},
+                ...overrides,
+            },
+        });
+
+        test('Should be true for the approver of a workspace with approvals on', () => {
+            // Given a workspace with approvals on whose approver is the user
+            const policies = createApprovalPolicy({approver: adminEmail});
+
+            // When the workflows are checked for the user
+            const isSuggested = SearchUIUtils.isApproveSuggestedByPolicies(policies, adminEmail);
+
+            // Then the workflow alone lists Needs approval, as it does in the suggested searches
+            expect(isSuggested).toBe(true);
+            expect(SearchUIUtils.getSuggestedSearchesVisibility(adminEmail, {}, policies, undefined, false).visibility.approve).toBe(true);
+        });
+
+        test('Should be true when a member submits or forwards reports to the user', () => {
+            // Given workspaces where the user is not the approver, but a member submits or forwards to them
+            const submitsToPolicies = createApprovalPolicy({employeeList: {'employee@policy.com': {email: 'employee@policy.com', submitsTo: adminEmail}}});
+            const forwardsToPolicies = createApprovalPolicy({employeeList: {'employee@policy.com': {email: 'employee@policy.com', forwardsTo: adminEmail}}});
+
+            // When the workflows are checked for the user
+            // Then both list Needs approval, since those reports reach the user through the workflow
+            expect(SearchUIUtils.isApproveSuggestedByPolicies(submitsToPolicies, adminEmail)).toBe(true);
+            expect(SearchUIUtils.isApproveSuggestedByPolicies(forwardsToPolicies, adminEmail)).toBe(true);
+        });
+
+        test('Should be false for a user outside the approval workflow', () => {
+            // Given a workspace with approvals on where the user neither approves nor receives reports
+            const policies = createApprovalPolicy({employeeList: {'employee@policy.com': {email: 'employee@policy.com', submitsTo: 'someoneelse@policy.com'}}});
+
+            // When the workflows are checked for the user
+            const isSuggested = SearchUIUtils.isApproveSuggestedByPolicies(policies, adminEmail);
+
+            // Then no workflow lists Needs approval, so only a report awaiting the user can
+            expect(isSuggested).toBe(false);
+            expect(SearchUIUtils.getSuggestedSearchesVisibility(adminEmail, {}, policies, undefined, false).visibility.approve).toBe(false);
+        });
+
+        test('Should be false when approvals are optional or the workspace is personal', () => {
+            // Given the user as the approver of a workspace without approvals, and of a personal workspace
+            const optionalApprovalPolicies = createApprovalPolicy({approver: adminEmail, approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL});
+            const personalPolicies = createApprovalPolicy({approver: adminEmail, type: CONST.POLICY.TYPE.PERSONAL});
+
+            // When the workflows are checked for the user
+            // Then neither lists Needs approval, since nothing is submitted for approval there
+            expect(SearchUIUtils.isApproveSuggestedByPolicies(optionalApprovalPolicies, adminEmail)).toBe(false);
+            expect(SearchUIUtils.isApproveSuggestedByPolicies(personalPolicies, adminEmail)).toBe(false);
+        });
+
+        test('Should be false without a user email or policies', () => {
+            // Given a workspace whose approver is the user
+            const policies = createApprovalPolicy({approver: adminEmail});
+
+            // When the user email or the policies are not loaded yet
+            // Then no workflow is matched, and a null policy left by Onyx is skipped
+            expect(SearchUIUtils.isApproveSuggestedByPolicies(policies, undefined)).toBe(false);
+            expect(SearchUIUtils.isApproveSuggestedByPolicies(undefined, adminEmail)).toBe(false);
+            expect(SearchUIUtils.isApproveSuggestedByPolicies({[`policy_${policyID}`]: undefined}, adminEmail)).toBe(false);
         });
     });
 

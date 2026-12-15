@@ -27,7 +27,7 @@ jest.mock('@libs/API', () => ({waitForWrites: jest.fn()}));
 jest.mock('@libs/navigateAfterOnboarding', () => ({
     navigateAfterOnboarding: jest.fn(),
     navigateAfterOnboardingWithMicrotaskQueue: jest.fn(),
-    navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue: jest.fn(),
+    navigateToConciergeAfterSubmitOnboardingWithMicrotaskQueue: jest.fn(),
 }));
 // isReady false means no navigator is mounted, so the onboarding modal counts as closed unless a test opens it.
 jest.mock('@libs/Navigation/navigationRef', () => ({

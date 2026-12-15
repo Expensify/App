@@ -348,7 +348,15 @@
 - PR introducing patch: https://github.com/Expensify/App/pull/109517
 - Removal: drop this patch once the adopted React Native release contains the change from [react-native#58187](https://github.com/react/react-native/pull/58187).
 
-### [react-native+0.88.1+041+text-measure-cache-padding.patch](react-native+0.88.1+041+text-measure-cache-padding.patch)
+### [react-native+0.88.1+041+transform-rich-text-paste.patch](react-native+0.88.1+041+transform-rich-text-paste.patch)
+
+- Reason: Opted-in multiline inputs can convert pasted HTML before the platform commits the edit. Without this, a rich clipboard item pastes as plain text and a Markdown composer loses the link target. The patch adds `acceptsPasteHTML`, a non-coalescing `onPasteHTML` event, and a `completePasteHTML` command. iOS uses `UITextPasteDelegate` on the item the system supplies. Android records the selection with spans and replaces that range when JavaScript returns the converted text. Inputs that do not opt in keep the existing paste path.
+- Upstream PR/issue: none. React Native still inserts the plain representation and has no HTML transform.
+- E/App issue: https://github.com/Expensify/App/issues/104772
+- PR introducing patch: follow-up to https://github.com/Expensify/App/pull/106742
+- Removal: drop this patch once React Native can convert a pasted HTML item before insertion and return the result to the originating view.
+
+### [react-native+0.88.1+042+text-measure-cache-padding.patch](react-native+0.88.1+042+text-measure-cache-padding.patch)
 
 - Reason: `+030` and `+031` make `borderLeftWidth` / `borderRightWidth` (falling back to `borderWidth`) and `paddingLeft` / `paddingRight` of a nested `<Text>` reserve horizontal advance on Android (`ReactInlinePaddingSpan` in `TextLayoutManager.kt`) and iOS (`NSKernAttributeName` / `firstLineHeadIndent` in `RCTAttributedTextUtils.mm`), for spans that draw a background or border. However, `areTextAttributesEquivalentLayoutWise` / `textAttributesHashLayoutWise` in `TextMeasureCache.h` only compares standard text layout attributes (font properties, `allowFontScaling`, `dynamicTypeRamp`, `alignment`, `letterSpacing`, `lineHeight`). When a span gains padding or border width without its text changing, `TextLayoutManager::measure` gets a cache hit and returns the narrower size, causing the last word to wrap and clip or overlap the next message (e.g., a room mention right after "Yes" creates the room). The patch adds resolved `paddingLeft` / `paddingRight` and resolved left / right border widths to the layout-wise equality and hash; for spans that draw a background or border, unset reads as 0 and `borderLeftWidth` / `borderRightWidth` fall back to `borderWidth` (matching `+030`), so equivalent shorthand, per-side, and unset-versus-0 values share a cache entry. The key does not check `drawsCustomBackground` from `+031`: a span that draws no background or border reserves no width, so its padding or border difference only causes an extra cache miss, never a wrong size.
 - Upstream PR/issue: 🛑 (the attributes come from our own `+030` / `+031` patches)

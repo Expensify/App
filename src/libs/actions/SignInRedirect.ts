@@ -15,6 +15,7 @@ import type {RequestsKeptOnSAMLSignOut} from '@src/types/onyx';
 import {isDelegateSessionSelector, isSupportalSessionSelector} from '@selectors/Session';
 import Onyx from 'react-native-onyx';
 
+import {clearCloudflareSession} from './CloudflareSession';
 import {signOutFromOldDotAndRestartSignIn} from './HybridApp';
 import {getAllIncludingOngoing as getAllPersistedRequestsIncludingOngoing} from './PersistedRequests';
 
@@ -139,6 +140,7 @@ function clearStorageAndRedirect(signOutReason: SignOutReason, errorMessage?: st
 
     const clearStartedAt = Date.now();
     const emailAtClearStart = currentSessionEmail;
+    clearCloudflareSession();
     return Onyx.clear(keysToPreserve).then(async () => {
         // Set aside only once the session is gone, otherwise this tab sends them again into the queue the clear empties
         if (requestsKeptOnSAMLSignOut) {
