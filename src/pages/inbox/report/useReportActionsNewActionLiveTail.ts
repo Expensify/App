@@ -42,7 +42,6 @@ type UseReportActionsNewActionLiveTailParams = {
     isOffline: boolean;
     reportScrollManager: ReportScrollManager;
     setIsFloatingMessageCounterVisible: (visible: boolean) => void;
-    setActionIdToHighlight: (actionID: string) => void;
     unreadMarkerReportActionID: string | null;
     hasNewerActions: boolean;
     linkedReportActionID: string | undefined;
@@ -70,7 +69,6 @@ function useReportActionsNewActionLiveTail({
     isOffline,
     reportScrollManager,
     setIsFloatingMessageCounterVisible,
-    setActionIdToHighlight,
     unreadMarkerReportActionID,
     hasNewerActions,
     linkedReportActionID,
@@ -153,9 +151,6 @@ function useReportActionsNewActionLiveTail({
                         setIsFloatingMessageCounterVisible(false);
                         reportScrollManager.scrollToBottom();
                         setIsScrollToBottomEnabled(true);
-                    }
-                    if (action?.reportActionID) {
-                        setActionIdToHighlight(action.reportActionID);
                     }
                 } else {
                     setIsFloatingMessageCounterVisible(false);

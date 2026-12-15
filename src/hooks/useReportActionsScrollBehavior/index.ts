@@ -8,7 +8,6 @@ import usePrevious from '@hooks/usePrevious';
 import useReportScrollManager from '@hooks/useReportScrollManager';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import durationHighlightItem from '@libs/Navigation/helpers/getDurationHighlightItem';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
 import {isReportPreviewAction} from '@libs/ReportActionsUtils';
@@ -69,8 +68,6 @@ function useReportActionsScrollBehavior({
     // The list holds the stable report, which leaves out the last action time
     const [reportLastVisibleAction] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: reportLastVisibleActionCreatedSelector});
     const prevIsLoadingInitialReportActions = usePrevious(reportLoadingState?.isLoadingInitialReportActions);
-
-    const [actionIdToHighlight, setActionIdToHighlight] = useState('');
 
     const lastAction = sortedVisibleReportActions.at(0);
     const lastVisibleActionCreated = getReportLastVisibleActionCreated(reportLastVisibleAction, transactionThreadReport);
@@ -158,7 +155,6 @@ function useReportActionsScrollBehavior({
         isOffline,
         reportScrollManager,
         setIsFloatingMessageCounterVisible,
-        setActionIdToHighlight,
         unreadMarkerReportActionID,
         hasNewerActions,
         linkedReportActionID,
@@ -171,18 +167,6 @@ function useReportActionsScrollBehavior({
         prevIsLoadingInitialReportActions,
         reportLoadingState,
     });
-
-    // Clear the highlighted report action after scrolling and highlighting
-    useEffect(() => {
-        if (actionIdToHighlight === '') {
-            return;
-        }
-        // Time highlight is the same as SearchPage
-        const timer = setTimeout(() => {
-            setActionIdToHighlight('');
-        }, durationHighlightItem);
-        return () => clearTimeout(timer);
-    }, [actionIdToHighlight]);
 
     useReportActionsAutoScroll({
         reportID,

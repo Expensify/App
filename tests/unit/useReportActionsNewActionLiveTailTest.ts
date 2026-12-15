@@ -100,7 +100,6 @@ function buildParams(overrides: Partial<HookParams> = {}): HookParams {
         isOffline: false,
         reportScrollManager,
         setIsFloatingMessageCounterVisible: jest.fn(),
-        setActionIdToHighlight: jest.fn(),
         unreadMarkerReportActionID: null,
         hasNewerActions: true,
         linkedReportActionID: undefined,
