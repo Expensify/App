@@ -92,5 +92,13 @@ function usePersonalDetailsByLogins<TReturn>(logins: Array<string | undefined>, 
     return useSyncExternalStore(subscribe, getSelectedPersonalDetails, getSelectedPersonalDetails);
 }
 
+/**
+ * Returns the whole map of personal details keyed by login.
+ */
+function useAllPersonalDetailsByLogin(): PersonalDetailsByLogin {
+    const {subscribe, getSnapshot} = useContext(PersonalDetailsByLoginContext);
+    return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
 export default usePersonalDetailByLogin;
-export {useGetPersonalDetailsByLogin, usePersonalDetailsByLogins};
+export {useAllPersonalDetailsByLogin, useGetPersonalDetailsByLogin, usePersonalDetailsByLogins};

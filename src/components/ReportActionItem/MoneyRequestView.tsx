@@ -79,7 +79,7 @@ import {
     canCreateCategoryInSitu,
     canShowReimbursableToggleForPolicy,
     canSubmitPerDiemExpenseFromWorkspace,
-    findVendorByID,
+    getVendorDisplayNameOrID,
     getDistanceRateCustomUnitRate,
     getLengthOfTag,
     getPerDiemCustomUnit,
@@ -250,6 +250,7 @@ function MoneyRequestView({
     const [parentReportFromOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`);
     const parentReport = parentReportFromOnyx ?? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`];
     const [iouReportOwnerLogin] = usePersonalDetail(parentReport?.ownerAccountID, loginSelector);
+    const [iouReportManagerLogin] = usePersonalDetail(parentReport?.managerID, loginSelector);
     const [reportPolicyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`);
 
     const [parentReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`);
@@ -445,18 +446,18 @@ function MoneyRequestView({
     const isSplitAvailable =
         moneyRequestReport &&
         transaction &&
-        isSplitAction(
-            moneyRequestReport,
-            [transaction],
+        isSplitAction({
+            report: moneyRequestReport,
+            reportTransactions: [transaction],
             originalTransaction,
-            currentUserPersonalDetails.login ?? '',
-            currentUserPersonalDetails.accountID,
+            currentUserLogin: currentUserPersonalDetails.login ?? '',
+            currentUserAccountID: currentUserPersonalDetails.accountID,
             rules,
-            iouReportOwnerLogin,
+            reportOwnerLogin: iouReportOwnerLogin,
+            reportManagerLogin: iouReportManagerLogin,
             policy,
-            undefined,
-            parentReportActions,
-        );
+            reportActions: parentReportActions,
+        });
 
     const canEditTaxFields = canEdit && !isDistanceRequest;
     const canEditAmount =
@@ -604,16 +605,8 @@ function MoneyRequestView({
     // back to the raw externalID so admins still see a stable identifier for what was assigned — the
     // red INACTIVE_VENDOR violation (from ViolationsUtils, scoped to the active integration) provides
     // the "Vendor no longer valid" indicator separately.
-    const matchedVendorName = findVendorByID(policy, transactionVendor?.externalID)?.name;
-    let transactionVendorName = '';
-    if (matchedVendorName) {
-        transactionVendorName = matchedVendorName;
-    } else if (transactionVendor?.name) {
-        transactionVendorName = transactionVendor.name;
-    } else if (transactionVendor?.externalID) {
-        transactionVendorName = transactionVendor.externalID;
-    }
-    const shouldShowVendor = hasVendorFeature(policy, isVendorMatchingBetaEnabled ?? false) && !(updatedTransaction?.reimbursable ?? !!transactionReimbursable) && !isInvoice;
+    const transactionVendorName = getVendorDisplayNameOrID(policy, transactionVendor);
+    const shouldShowVendor = hasVendorFeature(policy, isVendorMatchingBetaEnabled ?? false) && !isInvoice;
 
     const transactionTripID = transaction?.comment?.tripID;
     const [tripRoomReportID] = useOnyxWithoutSnapshots(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {
@@ -645,7 +638,13 @@ function MoneyRequestView({
     const getPendingFieldAction = (fieldPath: TransactionPendingFieldsKey) => (pendingAction ? undefined : transaction?.pendingFields?.[fieldPath]);
 
     const isTaxEnabled = isTaxTrackingEnabled(isPolicyExpenseChat || isExpenseUnreported, policy, isDistanceRequest, isPerDiemRequest, isTimeRequest);
-    const shouldShowTaxDisabledAlert = !isTaxEnabled && !!transaction?.taxCode && !isTimeRequest && !isPerDiemRequest;
+    const hasTransactionTaxData = !!transaction?.taxCode || !!transaction?.taxValue || !!transaction?.taxAmount;
+    const shouldShowTaxDisabledAlert = !isTaxEnabled && hasTransactionTaxData && !isTimeRequest && !isPerDiemRequest;
+    const hasTaxOutOfPolicyViolation = transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.TAX_OUT_OF_POLICY);
+    // Distance tax is derived from the distance rate, but invalid carried-over tax must still be removable.
+    const shouldShowTaxRemovalAlert = shouldShowTaxDisabledAlert || (isDistanceRequest && hasTransactionTaxData && hasTaxOutOfPolicyViolation);
+    const canRemoveTax = canEdit && shouldShowTaxRemovalAlert;
+    const canPressTaxFields = canEditTaxFields || canRemoveTax;
     const shouldShowTax = isFromMergeTransaction ? !!transaction?.taxName : isTaxEnabled || shouldShowTaxDisabledAlert;
 
     let amountDescription = `${translate('iou.amount')} ${CONST.DOT_SEPARATOR} ${translate(getDetailedExpenseTypeTranslationKey(transaction, transactionCard))}`;
@@ -932,14 +931,18 @@ function MoneyRequestView({
 
     const dateError = getErrorForField('date');
 
-    const showTaxDisabledAlert = () => {
+    const showTaxRemovalAlert = () => {
+        if (!transaction?.transactionID) {
+            return;
+        }
+
         showConfirmModal({
-            title: translate('iou.taxDisabledAlert.title'),
-            prompt: translate('iou.taxDisabledAlert.prompt'),
+            title: isTaxEnabled ? translate('violations.taxOutOfPolicy') : translate('iou.taxDisabledAlert.title'),
+            prompt: isTaxEnabled ? translate('workspace.taxes.deleteTaxConfirmation') : translate('iou.taxDisabledAlert.prompt'),
             confirmText: translate('iou.taxDisabledAlert.confirmText'),
             cancelText: translate('common.cancel'),
         }).then(({action}) => {
-            if (action !== ModalActions.CONFIRM || !canEditTaxFields) {
+            if (action !== ModalActions.CONFIRM || !canRemoveTax) {
                 return;
             }
 
@@ -967,6 +970,7 @@ function MoneyRequestView({
                 getCurrencyDecimals,
                 getCurrencySymbol,
                 rules,
+                parentReportNameValuePairs: reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport?.reportID}`],
             });
         });
     };
@@ -1009,6 +1013,7 @@ function MoneyRequestView({
                 getCurrencyDecimals,
                 getCurrencySymbol,
                 rules,
+                parentReportNameValuePairs: reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport?.reportID}`],
             });
         });
     };
@@ -1055,6 +1060,7 @@ function MoneyRequestView({
                 getCurrencyDecimals,
                 getCurrencySymbol,
                 rules,
+                parentReportNameValuePairs: reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport?.reportID}`],
             });
         });
     };
@@ -1073,7 +1079,12 @@ function MoneyRequestView({
     const categoryCopyValue = decodedCategoryName || undefined;
     const vendorCopyValue = transactionVendorName || undefined;
     const cardCopyValue = cardProgramName;
-    const taxRateValue = hasTaxValueChanged ? taxValue : (transaction?.taxName ?? taxRateTitle ?? fallbackTaxRateTitle ?? '');
+    // Reported distance expenses without a tax code must not inherit a default rate or retain a removed tax name.
+    const shouldUseStoredDistanceTaxValue = isDistanceRequest && !isExpenseUnreported && !taxCode;
+    let taxRateValue = transaction?.taxName ?? taxRateTitle ?? fallbackTaxRateTitle ?? '';
+    if (shouldUseStoredDistanceTaxValue || hasTaxValueChanged) {
+        taxRateValue = taxValue ?? '';
+    }
     const taxRateCopyValue = taxRateValue;
     const taxAmountTitle = formattedTaxAmount ? formattedTaxAmount.toString() : '';
     const taxAmountCopyValue = taxAmountTitle || undefined;
@@ -1224,8 +1235,8 @@ function MoneyRequestView({
             return;
         }
 
-        if (shouldShowTaxDisabledAlert) {
-            showTaxDisabledAlert();
+        if (shouldShowTaxRemovalAlert) {
+            showTaxRemovalAlert();
             return;
         }
 
@@ -1239,8 +1250,8 @@ function MoneyRequestView({
             return;
         }
 
-        if (shouldShowTaxDisabledAlert) {
-            showTaxDisabledAlert();
+        if (shouldShowTaxRemovalAlert) {
+            showTaxRemovalAlert();
             return;
         }
 
@@ -1701,9 +1712,9 @@ function MoneyRequestView({
                             errorText={getErrorForField('tax')}
                             onPress={openTaxRatePage}
                             copyValue={taxRateCopyValue || undefined}
-                            isInteractive={canEditTaxFields}
+                            isInteractive={canPressTaxFields}
                             // A tax that can no longer be picked asks to be cleared first, which the full-page flow handles.
-                            shouldOpenInDropdown={!!policy && !shouldShowTaxDisabledAlert && getEnabledTaxRateCount(taxRates?.taxes ?? {}) > 0}
+                            shouldOpenInDropdown={!!policy && !shouldShowTaxRemovalAlert && getEnabledTaxRateCount(taxRates?.taxes ?? {}) > 0}
                             listHeaderHeight={SELECTION_LIST_POPOVER_HEADER_HEIGHT}
                             renderDropdown={(dropdownProps) => (
                                 <TaxFieldDropdown
@@ -1737,7 +1748,7 @@ function MoneyRequestView({
                                 numberOfLinesValue={2}
                                 onPress={openTaxAmountPage}
                                 copyValue={taxAmountCopyValue}
-                                isInteractive={canEditTaxFields}
+                                isInteractive={canPressTaxFields}
                                 sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.TAX_AMOUNT_FIELD}
                             />
                         </ExpenseFieldContainer>

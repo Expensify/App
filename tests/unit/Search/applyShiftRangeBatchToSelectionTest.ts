@@ -117,7 +117,7 @@ describe('applyShiftRangeBatchToSelection', () => {
                 ]),
             ),
             getGroupCount: (groupKey: string) => (groupKey === groupA ? 2 : 1),
-            canGroupsShareExpenses: true,
+            getSharedGroupKeys: () => [],
         };
 
         // When a range gives back the shared row
@@ -151,7 +151,7 @@ describe('applyShiftRangeBatchToSelection', () => {
                 ]),
             ),
             getGroupCount: (groupKey: string) => (groupKey === groupA ? 2 : 1),
-            canGroupsShareExpenses: true,
+            getSharedGroupKeys: () => [],
         };
 
         // When a range gives back the shared row
@@ -299,7 +299,7 @@ describe('applyShiftRangeBatchToSelection', () => {
                 ]),
                 new Map([[groupB, [shared, own]]]),
             ),
-            canGroupsShareExpenses: true,
+            getSharedGroupKeys: () => [],
         };
 
         // When a range covers the shared row again and gives nothing back

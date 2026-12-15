@@ -1,23 +1,34 @@
 import isTeachersUnitePolicyID from '@libs/isTeachersUnitePolicyID';
 import {canCreateExpensesOnPolicy} from '@libs/PolicyUtils';
-import {getOutstandingReportsForUser, isSelfDM} from '@libs/ReportUtils';
+import {getOutstandingReportsForUser, getOwnerReportsManagerIDs, isSelfDM} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report} from '@src/types/onyx';
+import type {OutstandingReportsByPolicyID} from '@src/types/onyx/Report';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
+import {loginListSelector} from '@selectors/PersonalDetails';
+
 import useMappedPolicies from './useMappedPolicies';
 import useOnyx from './useOnyx';
 import useOutstandingReportsByPolicyID from './useOutstandingReportsByPolicyID';
+import {usePersonalDetailsByIDs} from './usePersonalDetails';
 
 /** Maps a policy to its ID when the report owner can create expenses on it, and to null when they cannot. */
 const createEligiblePolicyIdMapper = (reportOwnerLogin: string | undefined) => (policy: OnyxEntry<Policy>) =>
     policy && canCreateExpensesOnPolicy(policy, reportOwnerLogin) ? policy.id : null;
 
 export {createEligiblePolicyIdMapper};
+
+function useManagerLogins(policyIDs: Array<string | undefined>, outstandingReportsByPolicyID: OnyxEntry<OutstandingReportsByPolicyID>, ownerAccountID: number | undefined) {
+    return usePersonalDetailsByIDs(
+        policyIDs.flatMap((policyID) => getOwnerReportsManagerIDs(outstandingReportsByPolicyID?.[policyID ?? CONST.DEFAULT_NUMBER_ID], ownerAccountID)),
+        loginListSelector,
+    );
+}
 
 /** Whether the outstanding reports of every workspace are listed, instead of those of the selected workspace only */
 function shouldListAllPolicies(selectedPolicyID: string | undefined, personalPolicyID: string | undefined, selectedReport: OnyxEntry<Report>) {
@@ -38,6 +49,10 @@ export default function useOutstandingReports(
     const shouldUseAllPolicies = shouldListAllPolicies(selectedPolicyID, personalPolicyID, selectedReport);
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const eligibleWorkspacePolicyIDs = Object.values(eligiblePoliciesID ?? {}).filter(
+        (policyID): policyID is string => !!policyID && policyID !== personalPolicyID && !isTeachersUnitePolicyID(policyID),
+    );
+    const [managersPersonalDetails] = useManagerLogins(shouldUseAllPolicies ? eligibleWorkspacePolicyIDs : [selectedPolicyID], outstandingReportsByPolicyID, ownerAccountID);
 
     // Early return if no reports are available to prevent useless loop
     if (!outstandingReportsByPolicyID || isEmptyObject(outstandingReportsByPolicyID)) {
@@ -45,17 +60,9 @@ export default function useOutstandingReports(
     }
 
     if (shouldUseAllPolicies) {
-        const result = [];
-        for (const policyID of Object.values(eligiblePoliciesID ?? {})) {
-            // Teachers Unite only supports expenses via split expense, so its reports can never be a move-expense destination.
-            if (!policyID || policyID === personalPolicyID || isTeachersUnitePolicyID(policyID)) {
-                continue;
-            }
-
-            const reports = getOutstandingReportsForUser(policyID, ownerAccountID, rules, reportNameValuePairs, outstandingReportsByPolicyID[policyID] ?? {}, isEditing);
-            result.push(...reports);
-        }
-        return result;
+        return eligibleWorkspacePolicyIDs.flatMap((policyID) =>
+            getOutstandingReportsForUser(policyID, ownerAccountID, rules, managersPersonalDetails, reportNameValuePairs, outstandingReportsByPolicyID[policyID] ?? {}, isEditing),
+        );
     }
 
     if (isTeachersUnitePolicyID(selectedPolicyID)) {
@@ -71,6 +78,7 @@ export default function useOutstandingReports(
         selectedPolicyID,
         ownerAccountID,
         rules,
+        managersPersonalDetails,
         reportNameValuePairs,
         outstandingReportsByPolicyID?.[selectedPolicyID ?? CONST.DEFAULT_NUMBER_ID] ?? {},
         isEditing,
