@@ -113,7 +113,7 @@ function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, 
                         accessibilityRole={CONST.ROLE.BUTTON}
                         accessibilityLabel={translate('workflowsPage.ifReportIsOver', {amount: convertToDisplayString(step?.overLimitAmount, currency)})}
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_CONDITION}
-                        style={styles.alignSelfStart}
+                        style={[styles.renderHTML, styles.flexRow, styles.alignSelfStart]}
                     >
                         <RenderHTML html={translate('workflowsApprovalPanel.ifReportIsOver', {amount: convertToDisplayString(step?.overLimitAmount, currency)})} />
                     </PressableWithFeedback>
