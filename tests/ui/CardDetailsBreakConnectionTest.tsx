@@ -251,7 +251,7 @@ describe('PersonalCardDetailsPage card deletion', () => {
         jest.mocked(Navigation.goBack).mockReset();
     });
 
-    it('passes the stored layout, transactions and reports to the card delete after the confirmation', async () => {
+    it('passes the latest stored layout, transactions and reports to the card delete after the confirmation', async () => {
         // Given a CSV imported personal card with a saved column layout and an expense on an open report, read through the real useOnyx so the stored values reach the page
         const savedColumnLayout = createMock<SavedCSVColumnLayoutData>({name: 'Original upload'});
         const transaction = createMock<Transaction>({transactionID: TRANSACTION_ID, cardID: Number(CARD_ID), reportID: REPORT_ID});
@@ -264,21 +264,22 @@ describe('PersonalCardDetailsPage card deletion', () => {
         });
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, transaction);
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+        const latestColumnLayout = createMock<SavedCSVColumnLayoutData>({name: 'Latest upload'});
         mockShowConfirmModal.mockResolvedValue({action: 'CONFIRM'});
         jest.mocked(Navigation.goBack).mockImplementation((_backToRoute, options) => {
-            options?.afterTransition?.();
+            Onyx.set(ONYXKEYS.NVP_SAVED_CSV_COLUMN_LAYOUT_LIST, {[CARD_ID]: latestColumnLayout}).then(() => options?.afterTransition?.());
         });
         renderPersonalCardDetailsPage();
 
-        // When the user deletes the card and confirms
+        // When the user deletes the card and confirms, and the saved layout changes before the page finishes closing
         jest.mocked(PersonalCardDetailsHeaderMenu).mock.lastCall?.[0].onDeleteCard();
 
-        // Then the delete gets the stored layout, transactions and reports, so it can remove the card's expenses and put them back if the delete fails
+        // Then the delete gets the latest stored layout, transactions and reports, so it can remove the card's expenses and put them back if the delete fails
         await waitFor(() =>
             expect(deletePersonalCard).toHaveBeenCalledWith(
                 expect.objectContaining({
                     cardID: Number(CARD_ID),
-                    savedColumnLayout,
+                    savedColumnLayout: latestColumnLayout,
                     allTransactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`]: expect.objectContaining({transactionID: TRANSACTION_ID})},
                     allReports: {[`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`]: expect.objectContaining({reportID: REPORT_ID})},
                 }),
