@@ -456,7 +456,8 @@
     "@react-native/codegen": "0.88.1",
     "react-native-google-places-autocomplete": {
       "qs": "^6.16.1"
-    }
+    },
+    "tar": "8.1.5"
   },
   "expo": {
     "autolinking": {
