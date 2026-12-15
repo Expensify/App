@@ -752,6 +752,10 @@ const translations: TranslationDeepObject<typeof en> = {
             giveItAnotherTry: 'Κάντε άλλη μια προσπάθεια',
             thankYouForConfirming: 'Σας ευχαριστούμε που επιβεβαιώσατε ότι πραγματοποιήσατε εσείς τη συναλλαγή. Δοκιμάστε ξανά στον έμπορο.',
             ifYouCloseWeWillFreezeCard: 'Αν κλείσετε αυτή την οθόνη, θα πρέπει να παγώσουμε την κάρτα σας. Θα χρειαστεί να την ξεμπλοκάρετε για να τη χρησιμοποιήσετε ξανά.',
+            frozenCard: 'Παγωμένη κάρτα',
+            yourCardHasBeenFrozen: 'Η κάρτα σας έχει παγώσει',
+            weFrozeYourCard:
+                'Παγώσαμε την κάρτα σας για να αποτρέψουμε περαιτέρω χρεώσεις. Επικοινωνήστε με το <concierge-link>Concierge</concierge-link> αν ανησυχείτε ότι τα στοιχεία της κάρτας σας έχουν υποκλαπεί.',
         },
         unsupportedDevice: {
             unsupportedDevice: 'Μη υποστηριζόμενη συσκευή',
@@ -1031,6 +1035,10 @@ const translations: TranslationDeepObject<typeof en> = {
             isReportDeleted
                 ? `δημιούργησε αυτήν την αναφορά για τυχόν δεσμευμένες δαπάνες από τη διαγεγραμμένη αναφορά #${reportID}`
                 : `δημιούργησε αυτήν την αναφορά για όλες τις δεσμευμένες δαπάνες από την αναφορά <a href="${reportUrl}">${reportName}</a>`,
+        createdReportForPartialApproval: (reportUrl: string, reportName: string, reportID: string, isReportDeleted: boolean) =>
+            isReportDeleted
+                ? `δημιούργησε αυτήν την αναφορά για τις δαπάνες που απομένουν προς έλεγχο από τη διαγεγραμμένη αναφορά #${reportID}`
+                : `δημιούργησε αυτήν την αναφορά για τις δαπάνες που απομένουν προς έλεγχο από την αναφορά <a href="${reportUrl}">${reportName}</a>`,
     },
     mentionSuggestions: {
         hereAlternateText: 'Ειδοποιήστε όλους σε αυτή τη συνομιλία',
@@ -1712,6 +1720,7 @@ const translations: TranslationDeepObject<typeof en> = {
             generic: 'Δεν μπορέσαμε να μεταφράσουμε αυτήν την απόδειξη. Δοκιμάστε ξανά.',
         },
         translationCurrency: ({currency}: {currency: string}) => `Νόμισμα: ${currency}`,
+        translationTotalWithExpenseAmount: ({total, expenseAmount}: {total: string; expenseAmount: string}) => `${total} (${expenseAmount})`,
     },
     quickAction: {
         scanReceipt: 'Σαρώστε απόδειξη',
@@ -2853,6 +2862,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 staging: {label: 'Staging', description: 'Αντίγραφο της παραγωγής. Χρησιμοποιείται για τον τελικό έλεγχο'},
                 qa: {label: 'QA', description: 'Πειραματικό περιβάλλον που χρησιμοποιείται για δοκιμές'},
             },
+            confirmServerChangeDescription: 'Η μετάβαση σε αυτόν τον διακομιστή θα σας αποσυνδέσει και θα χάσετε τυχόν αλλαγές που δεν έχουν συγχρονιστεί.',
             serverPinnedDescription: 'Αυτή η έκδοση επικοινωνεί πάντα με έναν διακομιστή, οπότε δεν μπορεί να αλλάξει εδώ.',
             forceOffline: 'Εξαναγκασμός εκτός σύνδεσης',
             simulatePoorConnection: 'Προσομοίωση κακής σύνδεσης στο διαδίκτυο',
@@ -4110,7 +4120,7 @@ ${amount} για ${merchant} - ${date}`,
         editAvatar: 'Επεξεργασία avatar',
         defaultAgentName: (displayName: string) => `Εκπρόσωπος του/της ${displayName}`,
         defaultPrompt:
-            'Καταχωρίστε όλες τις δαπάνες από καφετέριες ως Γεύματα.\n\nΓια κάθε διαδρομή μεταφοράς μέσω εφαρμογής, ορίστε την περιγραφή σε «Ταξίδι πελάτη».\n\nΕτικετάρετε οτιδήποτε αγοράζω από το κατάστημα ηλεκτρονικών ως Εξοπλισμός.\n\nΣημειώστε οποιαδήποτε δαπάνη δεν έχει απόδειξη, ώστε να μπορώ να προσθέσω μία πριν την αποστολή.',
+            'Για κάθε διαμονή σε ξενοδοχείο, ορίστε την περιγραφή στην πόλη που επισκέφθηκα.\n\nΓια κάθε διαδρομή με rideshare, ορίστε την περιγραφή σε «Ταξίδι πελάτη».\n\nΣχολιάστε σε κάθε γεύμα άνω των $100, ζητώντας ποιοι παρευρέθηκαν.\n\nΣημειώστε με ένδειξη οποιοδήποτε έξοδο δεν έχει απόδειξη, ώστε να μπορέσω να την προσθέσω πριν υποβάλω.',
         copilotNote: 'Αυτός ο πράκτορας θα προστεθεί ως πλήρης βοηθός του λογαριασμού σας, ώστε να μπορεί να ενεργεί εκ μέρους σας.',
     },
     editAgentPage: {
@@ -8572,6 +8582,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 willBeReadyToUse: 'Αυτή η κάρτα θα είναι έτοιμη για χρήση αμέσως.',
                 willBeReadyToShip: 'Αυτή η κάρτα θα είναι έτοιμη για αποστολή άμεσα.',
                 cardholder: 'Κάτοχος κάρτας',
+                cardholderName: 'Όνομα κατόχου κάρτας',
                 cardholderContact: 'Στοιχεία επικοινωνίας κατόχου κάρτας',
                 cardType: 'Τύπος κάρτας',
                 limit: 'Όριο',
@@ -11101,6 +11112,7 @@ ${reportName}`,
             enableNewCategoriesDescription: 'Οι νέοι λογαριασμοί Dynamics 365 Business Central θα είναι διαθέσιμοι ως κατηγορίες.',
         },
         count: {
+            workspace: 'Χώρος εργασίας',
             importDescription: 'Επιλέξτε ποιες ρυθμίσεις κωδικοποίησης θα εισαγάγετε από το COUNT.',
             accountTypesDescription: 'Οι ενεργοί λογαριασμοί εξόδων COUNT σας θα εισαχθούν ως κατηγορίες.',
             enableNewAccountsTitle: 'Ενεργοποίηση νεοεισαγόμενων λογαριασμών',
@@ -12004,6 +12016,8 @@ ${reportName}`,
             trips: 'Ταξίδια',
             invoices: 'Τιμολόγια',
             monthEndClose: 'Κλείσιμο μήνα',
+            exceptions: 'Εξαιρέσεις',
+            missingReceipt: 'Απουσιάζει η απόδειξη',
         },
         resultsAreLimited: 'Τα αποτελέσματα αναζήτησης είναι περιορισμένα.',
         viewResults: 'Προβολή αποτελεσμάτων',
@@ -12070,6 +12084,7 @@ ${reportName}`,
                 subtitle: (formattedDate) => `Οι παραβάσεις παρακολουθούνται μόνο από ${formattedDate} και μετά. Δοκιμάστε να προσαρμόσετε τα φίλτρα ημερομηνίας σας.`,
             },
             staleResults: {title: 'Απαιτείται ανανέωση', subtitle: 'Αυτή η σελίδα είναι παρωχημένη, κάντε ανανέωση για να δείτε τα πιο πρόσφατα', buttonText: 'Ανανέωση'},
+            emptyMissingReceiptResults: {title: 'Δεν λείπουν αποδείξεις', subtitle: 'Κάθε πρόχειρη και εκκρεμής δαπάνη κάρτας έχει απόδειξη.'},
         },
         columns: 'Στήλες',
         editColumns: 'Επεξεργασία στηλών',
@@ -14161,6 +14176,9 @@ ${reportName}`,
                 `Δεν μπορείτε να ορίσετε έναν αναπληρωτή αδειών για τον/την ${email} επειδή είναι ήδη αναπληρωτής/τρια για τα παρακάτω μέλη:`,
             reportSuspiciousActivityPrompt: (email: string) =>
                 `Είστε βέβαιοι; Αυτό θα κλειδώσει τον λογαριασμό του/της <strong>${email}</strong>. <br /><br /> Στη συνέχεια, η ομάδα μας θα εξετάσει τον λογαριασμό και θα αφαιρέσει κάθε μη εξουσιοδοτημένη πρόσβαση. Για να ανακτήσουν την πρόσβαση, θα χρειαστεί να συνεργαστούν με το Concierge.`,
+            signOutAllDevicesConfirmation: 'Αυτό το μέλος θα αποσυνδεθεί από όλες τις συσκευές. Θα χρειαστεί να συνδεθεί ξανά για να χρησιμοποιήσει το Expensify.',
+            signOutAllDevicesError: 'Δεν μπορέσαμε να αποσυνδέσουμε αυτό το μέλος. Δοκιμάστε ξανά.',
+            signOutAllDevicesSuccess: 'Αυτό το μέλος αποσυνδέθηκε από όλες τις συσκευές.',
             reportSuspiciousActivityConfirmationPrompt:
                 'Θα εξετάσουμε τον λογαριασμό για να επιβεβαιώσουμε ότι είναι ασφαλές να ξεκλειδωθεί και θα επικοινωνήσουμε μέσω Concierge για τυχόν ερωτήσεις.',
             membersFeatureList: {

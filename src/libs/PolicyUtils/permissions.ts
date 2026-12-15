@@ -444,6 +444,7 @@ export {
     isPolicyOwner,
     canLeaveWorkspace,
     POLICY_ROLE_RANKING,
+    SELECTABLE_ROLES,
     isRoomMemberProtectedByPolicyRole,
     isControlPolicyOnlyRole,
     canMemberRead,
