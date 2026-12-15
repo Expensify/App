@@ -1,6 +1,6 @@
 {
   "name": "new.expensify",
-  "version": "9.5.63-1",
+  "version": "9.5.64-3",
   "author": "Expensify, Inc.",
   "homepage": "https://new.expensify.com",
   "description": "New Expensify is the next generation of Expensify: a reimagination of payments based atop a foundation of chat.",
@@ -210,7 +210,7 @@
     "react-native-nitro-image": "0.15.2",
     "react-native-nitro-modules": "0.37.2",
     "react-native-nitro-sqlite": "10.5.0",
-    "react-native-onyx": "3.0.163",
+    "react-native-onyx": "git+https://github.com/Expensify/react-native-onyx.git#da97756805af4698a2bef86f4c3e393fda32ddb6",
     "react-native-pager-view": "10.0.3",
     "react-native-pdf": "7.0.2",
     "react-native-permissions": "^5.7.0",
@@ -237,7 +237,7 @@
     "react-web-config": "^1.0.0",
     "react-webcam": "^7.1.1",
     "scheduler": "0.27.0",
-    "victory-native": "43.0.1",
+    "victory-native": "44.0.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
@@ -456,7 +456,8 @@
     "@react-native/codegen": "0.88.1",
     "react-native-google-places-autocomplete": {
       "qs": "^6.16.1"
-    }
+    },
+    "tar": "8.1.5"
   },
   "expo": {
     "autolinking": {

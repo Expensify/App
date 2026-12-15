@@ -3,7 +3,7 @@ import Button from '@components/Button';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButtonsInSeparateLine';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -32,7 +32,7 @@ function WorkspaceCompanyCardExpensifyCardPromotionBanner({policy, canWriteCompa
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const StyleUtils = useStyleUtils();
-    const {shouldUseNarrowLayout, isInLandscapeMode} = useResponsiveLayout();
+    const shouldDisplayActionInSeparateLine = useShouldDisplayButtonsInSeparateLine();
     const {canWrite: canWriteMoreFeatures} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.MORE_FEATURES);
     const policyID = policy?.id;
     const areExpensifyCardsEnabled = policy?.areExpensifyCardsEnabled;
@@ -53,7 +53,6 @@ function WorkspaceCompanyCardExpensifyCardPromotionBanner({policy, canWriteCompa
         enableExpensifyCard(policyID, true, true);
     };
 
-    const shouldDisplayActionInSeparateLine = shouldUseNarrowLayout && !isInLandscapeMode;
     const smallScreenStyle = shouldDisplayActionInSeparateLine ? [styles.flex0, styles.mnw100, styles.maxWidth100Percentage, styles.justifyContentCenter] : [];
     const rightComponent = (
         <View
@@ -68,7 +67,7 @@ function WorkspaceCompanyCardExpensifyCardPromotionBanner({policy, canWriteCompa
                 }
                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                 onPress={canUseLearnMore ? handleLearnMore : onReadOnlyAction}
-                style={shouldUseNarrowLayout && !isInLandscapeMode && styles.flex1}
+                style={shouldDisplayActionInSeparateLine && styles.flex1}
                 innerStyles={!canUseLearnMore ? styles.buttonOpacityDisabled : undefined}
                 hoverStyles={!canUseLearnMore ? styles.buttonOpacityDisabled : undefined}
                 accessibilityLabel={`${translate('workspace.moreFeatures.companyCards.expensifyCardBannerLearnMoreButton')}, ${translate('workspace.moreFeatures.companyCards.expensifyCardBannerTitle')}`}
