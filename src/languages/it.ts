@@ -4056,7 +4056,7 @@ ${amount} per ${merchant} - ${date}`,
         editAvatar: 'Cambia avatar',
         defaultAgentName: (displayName: string) => `Agente di ${displayName}`,
         defaultPrompt:
-            'Classifica tutte le spese al bar come Pasti.\n\nPer ogni corsa condivisa, imposta la descrizione su «Viaggio cliente».\n\nTagga qualsiasi cosa compro al negozio di elettronica come Attrezzatura.\n\nContrassegna qualsiasi spesa senza ricevuta così posso aggiungerne una prima di inviarla.',
+            'Per ogni soggiorno in hotel, imposta la descrizione sulla città che ho visitato.\n\nPer ogni corsa rideshare, imposta la descrizione su "Viaggio cliente".\n\nCommenta qualsiasi pasto superiore a 100 $ chiedendo chi ha partecipato.\n\nContrassegna qualsiasi spesa a cui manca una ricevuta così posso aggiungerla prima di inviarla.',
         copilotNote: 'Questo agente verrà aggiunto come Copilot con accesso completo al tuo account, così potrà agire per tuo conto.',
     },
     editAgentPage: {
@@ -13899,6 +13899,9 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
             cannotSetVacationDelegateForMember: (email: string) => `Non puoi impostare un delegato per le vacanze per ${email} perché al momento è il delegato per i seguenti membri:`,
             reportSuspiciousActivityPrompt: (email: string) =>
                 `Sei sicuro? Questo bloccherà l’account di <strong>${email}</strong>. <br /><br /> Il nostro team esaminerà quindi l’account e rimuoverà qualsiasi accesso non autorizzato. Per riottenere l’accesso, dovranno collaborare con Concierge.`,
+            signOutAllDevicesConfirmation: 'Questo membro verrà disconnesso da tutti i dispositivi. Dovrà accedere di nuovo per usare Expensify.',
+            signOutAllDevicesError: 'Non è stato possibile disconnettere questo membro. Riprova.',
+            signOutAllDevicesSuccess: 'Questo membro è stato disconnesso da tutti i dispositivi.',
             reportSuspiciousActivityConfirmationPrompt: 'Esamineremo l’account per verificare che sia sicuro sbloccarlo e ti contatteremo tramite Concierge per qualsiasi domanda.',
             emptyMembers: {title: 'Nessun membro in questo gruppo', subtitle: 'Aggiungi un membro o prova a cambiare il filtro qui sopra.'},
             moveToGroup: 'Sposta nel gruppo',

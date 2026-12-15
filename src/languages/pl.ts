@@ -4147,7 +4147,7 @@ ${amount} dla ${merchant} - ${date}`,
         editAvatar: 'Zmień awatar',
         defaultAgentName: (displayName: string) => `Agent ${displayName}`,
         defaultPrompt:
-            'Skategoryzuj wszystkie wydatki z kawiarni jako Posiłki.\n\nDla każdego przejazdu współdzielonego ustaw opis na „Podróż klienta”.\n\nOznacz wszystko, co kupuję w sklepie elektronicznym, jako Sprzęt.\n\nOznacz jako wymagające uwagi każdy wydatek bez paragonu, żebym mógł dodać go przed wysłaniem.',
+            'Dla każdego pobytu w hotelu ustaw opis na miasto, które odwiedziłem.\n\nDla każdego przejazdu rideshare ustaw opis na „Podróż klienta”.\n\nSkomentuj każdy posiłek powyżej 100 USD, pytając, kto uczestniczył.\n\nOznacz każdą transakcję bez paragonu, żebym mógł dodać jeden przed wysłaniem.',
         copilotNote: 'Ten agent zostanie dodany jako Copilot z pełnym dostępem do Twojego konta, aby mógł działać w Twoim imieniu.',
     },
     editAgentPage: {
@@ -13987,6 +13987,9 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
             cannotSetVacationDelegateForMember: (email: string) => `Nie możesz ustawić zastępstwa urlopowego dla ${email}, ponieważ jest on/ona obecnie zastępcą dla następujących członków:`,
             reportSuspiciousActivityPrompt: (email: string) =>
                 `Czy na pewno? To zablokuje konto użytkownika <strong>${email}</strong>. <br /><br /> Nasz zespół następnie przejrzy konto i usunie wszelki nieautoryzowany dostęp. Aby odzyskać dostęp, będą musieli współpracować z Concierge.`,
+            signOutAllDevicesConfirmation: 'Ten członek zostanie wylogowany ze wszystkich urządzeń. Aby korzystać z Expensify, będzie musiał zalogować się ponownie.',
+            signOutAllDevicesError: 'Nie udało się wylogować tego członka. Spróbuj ponownie.',
+            signOutAllDevicesSuccess: 'Ten członek został wylogowany ze wszystkich urządzeń.',
             reportSuspiciousActivityConfirmationPrompt: 'Przejrzymy konto, aby potwierdzić, że bezpiecznie je odblokować, i skontaktujemy się przez Concierge w razie pytań.',
             emptyMembers: {title: 'Brak członków w tej grupie', subtitle: 'Dodaj członka lub spróbuj zmienić filtr powyżej.'},
             moveToGroup: 'Przenieś do grupy',

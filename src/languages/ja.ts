@@ -4016,7 +4016,7 @@ ${date} の ${merchant} への ${amount}`,
         editAvatar: 'アバターを切り替え',
         defaultAgentName: (displayName: string) => `${displayName} さんの代理人`,
         defaultPrompt:
-            'コーヒーショップでのすべての経費を「食事」に分類します。\n\nすべてのライドシェアの移動について、説明を「顧客訪問」に設定します。\n\n家電量販店での購入はすべて「備品」としてタグ付けします。\n\n領収書がない経費にはフラグを付けて、提出前に追加できるようにします。',
+            'すべてのホテル宿泊について、説明を訪問した都市に設定します。\n\nすべてのライドシェアの移動について、説明を「顧客訪問」に設定します。\n\n100ドルを超えるすべての食事に、誰が参加したかを尋ねるコメントを付けます。\n\n提出前に追加できるよう、領収書がない経費にはフラグを付けます。',
         copilotNote: 'このエージェントは、アカウントへのフルアクセス権を持つCopilotとして追加され、あなたの代わりに操作できるようになります。',
     },
     editAgentPage: {
@@ -13686,6 +13686,9 @@ ${reportName}`,
             cannotSetVacationDelegateForMember: (email: string) => `${email} に休暇代理人を設定できません。現在、このユーザーは次のメンバーの代理人になっています。`,
             reportSuspiciousActivityPrompt: (email: string) =>
                 `本当によろしいですか？これにより、<strong>${email}</strong> さんのアカウントがロックされます。<br /><br />その後、当社のチームがアカウントを確認し、不正アクセスを削除します。アクセスを回復するには、Concierge と連携して対応してもらう必要があります。`,
+            signOutAllDevicesConfirmation: 'このメンバーはすべてのデバイスからログアウトされます。Expensifyを使用するには、再度ログインする必要があります。',
+            signOutAllDevicesError: 'このメンバーをログアウトできませんでした。もう一度お試しください。',
+            signOutAllDevicesSuccess: 'このメンバーはすべてのデバイスからログアウトされました。',
             reportSuspiciousActivityConfirmationPrompt: 'アカウントが安全にロック解除できることを確認するために審査し、質問がある場合はConciergeを通じてご連絡します。',
             emptyMembers: {title: 'このグループにはメンバーがいません', subtitle: 'メンバーを追加するか、上のフィルターを変更してみてください。'},
             moveToGroup: 'グループへ移動',

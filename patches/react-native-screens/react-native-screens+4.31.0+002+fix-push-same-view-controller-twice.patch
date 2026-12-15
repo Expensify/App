@@ -1,9 +1,9 @@
 diff --git a/node_modules/react-native-screens/ios/RNSScreenStack.mm b/node_modules/react-native-screens/ios/RNSScreenStack.mm
-index c233036..6152d42 100644
+index 1f5bdf5..17a2eb3 100644
 --- a/node_modules/react-native-screens/ios/RNSScreenStack.mm
 +++ b/node_modules/react-native-screens/ios/RNSScreenStack.mm
-@@ -175,6 +175,10 @@ @implementation RNSScreenStackView {
-   RNSPercentDrivenInteractiveTransition *_interactionController;
+@@ -265,6 +265,10 @@ @implementation RNSScreenStackView {
+   __weak UIViewController *_destinationOfCancelledPop;
    __weak RNSScreenStackManager *_manager;
    BOOL _updateScheduled;
 +  // Pushed controller that UIKit has not added to `viewControllers` yet.
@@ -13,7 +13,7 @@ index c233036..6152d42 100644
  }
  
  - (instancetype)initWithFrame:(CGRect)frame
-@@ -244,6 +248,10 @@ - (void)navigationController:(UINavigationController *)navigationController
+@@ -334,6 +338,10 @@ - (void)navigationController:(UINavigationController *)navigationController
        willShowViewController:(UIViewController *)viewController
                      animated:(BOOL)animated
  {
@@ -24,7 +24,7 @@ index c233036..6152d42 100644
    if (![viewController.view isKindOfClass:[RNSScreenView class]] ||
        static_cast<RNSScreenView *>(viewController.view).isInvalidated) {
      // if the screen was already deleted by React, its config was already removed
-@@ -578,6 +586,18 @@ - (void)setModalViewControllers:(NSArray<UIViewController *> *)controllers
+@@ -678,6 +686,18 @@ - (void)setModalViewControllers:(NSArray<UIViewController *> *)controllers
  
  - (void)setPushViewControllers:(NSArray<UIViewController *> *)controllers
  {
@@ -43,7 +43,7 @@ index c233036..6152d42 100644
    // when there is no change we return immediately
    if ([_controller.viewControllers isEqualToArray:controllers]) {
      return;
-@@ -663,6 +683,12 @@ - (void)setPushViewControllers:(NSArray<UIViewController *> *)controllers
+@@ -763,6 +783,12 @@ - (void)setPushViewControllers:(NSArray<UIViewController *> *)controllers
  
        [_controller setViewControllers:newControllers animated:NO];
        [_controller pushViewController:top animated:YES];
@@ -56,7 +56,7 @@ index c233036..6152d42 100644
      } else {
        // don't really know what this case could be, but may need to handle it
        // somehow
-@@ -674,6 +700,20 @@ - (void)setPushViewControllers:(NSArray<UIViewController *> *)controllers
+@@ -774,6 +800,20 @@ - (void)setPushViewControllers:(NSArray<UIViewController *> *)controllers
    }
  }
  
@@ -77,7 +77,7 @@ index c233036..6152d42 100644
  - (void)updateContainer
  {
    NSMutableArray<UIViewController *> *pushControllers = [NSMutableArray new];
-@@ -988,6 +1028,10 @@ - (void)navigationController:(UINavigationController *)navigationController
+@@ -1102,6 +1142,10 @@ - (void)navigationController:(UINavigationController *)navigationController
         didShowViewController:(UIViewController *)viewController
                      animated:(BOOL)animated
  {
@@ -88,7 +88,7 @@ index c233036..6152d42 100644
    [self emitOnFinishTransitioningEvent];
    [RNSScreenWindowTraits updateWindowTraits];
    // Because of the bug that caused view to have incorrect dimensions while changing the orientation,
-@@ -1384,6 +1428,16 @@ - (void)prepareForRecycle
+@@ -1498,6 +1542,16 @@ - (void)prepareForRecycle
    [_presentedModals removeAllObjects];
    [_controller willMoveToParentViewController:nil];
    [_controller removeFromParentViewController];
@@ -102,6 +102,6 @@ index c233036..6152d42 100644
 +  }
 +  _pendingPushController = nil;
 +  _updateSkippedForPendingPush = NO;
-   [_controller setViewControllers:@[ [UIViewController new] ]];
- }
- 
+ #if !TARGET_OS_TV
+   // UINavigationController hides its toolbar by default. Restore that state before reuse.
+   [_controller setToolbarHidden:YES animated:NO];

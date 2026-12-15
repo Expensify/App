@@ -4061,7 +4061,7 @@ ${amount} voor ${merchant} - ${date}`,
         editAvatar: 'Profielavatar wisselen',
         defaultAgentName: (displayName: string) => `Agent van ${displayName}`,
         defaultPrompt:
-            'Categoriseer alle uitgaven bij koffiebars als Maaltijden.\n\nStel bij elke deelrit de omschrijving in op „Reiskosten klant”.\n\nLabel alles wat ik bij de elektronicawinkel koop als Materieel.\n\nMarkeer elke uitgave zonder bon, zodat ik er een kan toevoegen voordat ik indien.',
+            'Stel voor elk hotelverblijf de omschrijving in op de stad die ik heb bezocht.\n\nStel voor elke ritdeeldienst de omschrijving in op "Reis voor klant".\n\nPlaats een opmerking bij elke maaltijd boven de $100 met de vraag wie erbij was.\n\nMarkeer elke uitgave zonder bon, zodat ik er een kan toevoegen voordat ik indien.',
         copilotNote: 'Deze agent wordt toegevoegd als Copilot met volledige toegang tot je account, zodat hij namens jou kan handelen.',
     },
     editAgentPage: {
@@ -13864,6 +13864,9 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
                 `Je kunt geen vakantiemandataris instellen voor ${email} omdat die persoon momenteel gedelegeerde is voor de volgende leden:`,
             reportSuspiciousActivityPrompt: (email: string) =>
                 `Weet je het zeker? Hiermee wordt het account van <strong>${email}</strong> vergrendeld. <br /><br /> Ons team zal het account vervolgens beoordelen en ongeautoriseerde toegang verwijderen. Om weer toegang te krijgen, moeten ze samenwerken met Concierge.`,
+            signOutAllDevicesConfirmation: 'Dit lid wordt uitgelogd op alle apparaten. Het lid moet opnieuw inloggen om Expensify te gebruiken.',
+            signOutAllDevicesError: 'We konden dit lid niet uitloggen. Probeer het opnieuw.',
+            signOutAllDevicesSuccess: 'Dit lid is uitgelogd op alle apparaten.',
             reportSuspiciousActivityConfirmationPrompt:
                 'We beoordelen de account om te verifiëren dat het veilig is om deze te ontgrendelen en nemen via Concierge contact op als we vragen hebben.',
             emptyMembers: {title: 'Geen leden in deze groep', subtitle: 'Voeg een lid toe of probeer het filter hierboven te wijzigen.'},

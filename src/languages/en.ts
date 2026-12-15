@@ -4253,7 +4253,7 @@ const translations = {
         editAvatar: 'Edit avatar',
         defaultAgentName: (displayName: string) => `${displayName}'s Agent`,
         defaultPrompt:
-            'Categorize all expenses from coffee shops as Meals.\n\nFor every rideshare trip, set the description to "Client travel."\n\nTag anything I buy at the electronics store as Equipment.\n\nFlag any expense that\'s missing a receipt so I can add one before I submit.',
+            'For every hotel stay, set the description to the city I visited.\n\nFor every rideshare trip, set the description to "Client travel."\n\nComment on any meal over $100 asking who attended.\n\nFlag any expense that\'s missing a receipt so I can add one before I submit.',
         copilotNote: 'This agent will be added as a full copilot of your account, so it can act on your behalf.',
     },
     editAgentPage: {
@@ -14547,6 +14547,9 @@ const translations = {
 
             reportSuspiciousActivityPrompt: (email: string) =>
                 `Are you sure? This will lock <strong>${email}'s</strong> account. <br /><br /> Our team will then review the account and remove any unauthorized access. To regain access, they'll need to work with Concierge.`,
+            signOutAllDevicesConfirmation: 'This will sign out this member on every device. They’ll need to sign in again to use Expensify.',
+            signOutAllDevicesError: 'We couldn’t sign out this member. Please try again.',
+            signOutAllDevicesSuccess: 'This member has been signed out on all devices.',
             reportSuspiciousActivityConfirmationPrompt: 'We’ll review the account to verify it’s safe to unlock and reach out via Concierge with any questions.',
             membersFeatureList: {
                 subtitle: ({domainName}: {domainName: string}) => `<muted-text>Verify your domain for more control over <strong>${domainName}</strong> members in Expensify.</muted-text>`,

@@ -3911,7 +3911,7 @@ ${amount}，商户：${merchant} - 日期：${date}`,
         editAvatar: '切换头像',
         defaultAgentName: (displayName: string) => `${displayName} 的代理人`,
         defaultPrompt:
-            '将所有来自咖啡店的报销分类为“餐饮”。\n\n将每一笔网约车出行的描述设为“客户出行”。\n\n将我在电子产品商店购买的任何项目标记为“设备”。\n\n标记任何缺少收据的报销，这样我可以在提交前补上一张。',
+            '对于每一次酒店住宿，将描述设为我到访的城市。\n\n对于每一笔打车行程，将描述设为“客户差旅”。\n\n在任何超过 100 美元的餐饮报销上留言，询问参与人员。\n\n标记任何缺少收据的报销，以便我在提交前补充。',
         copilotNote: '该代理将作为对你账户拥有完全访问权限的 Copilot 添加，以便代表你执行操作。',
     },
     editAgentPage: {
@@ -13348,6 +13348,9 @@ ${reportName}`,
             cannotSetVacationDelegateForMember: (email: string) => `您无法为 ${email} 设置休假代理人，因为 TA 当前是以下成员的代理人：`,
             reportSuspiciousActivityPrompt: (email: string) =>
                 `你确定要这样做吗？这将锁定 <strong>${email}</strong> 的账户。<br /><br />我们的团队随后会审核该账户并移除任何未经授权的访问。若要重新获得访问权限，他们需要与 Concierge 配合处理。`,
+            signOutAllDevicesConfirmation: '此成员将在所有设备上退出登录。他们需要重新登录才能使用 Expensify。',
+            signOutAllDevicesError: '我们无法让此成员退出登录。请重试。',
+            signOutAllDevicesSuccess: '此成员已在所有设备上退出登录。',
             reportSuspiciousActivityConfirmationPrompt: '我们会审核账户以确认解锁是否安全，如有任何问题将通过 Concierge 与您联系。',
             emptyMembers: {title: '此群组中没有成员', subtitle: '添加成员或尝试更改上方的筛选条件。'},
             moveToGroup: '移至群组',

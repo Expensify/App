@@ -1,8 +1,8 @@
 diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.h b/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.h
-index bc62e29..abad36c 100644
+index 3565e69..97bfb35 100644
 --- a/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.h
 +++ b/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.h
-@@ -135,6 +135,19 @@ NS_ASSUME_NONNULL_BEGIN
+@@ -138,6 +138,19 @@ NS_ASSUME_NONNULL_BEGIN
  
  @property (nonatomic, readwrite) BOOL tabBarItemSelectionHidden;
  
@@ -23,10 +23,10 @@ index bc62e29..abad36c 100644
   * Tell the controller that react provided tabs have changed (count / instances) & the child
   * view controllers need to be updated.
 diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.mm b/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.mm
-index 5ff9656..2431939 100644
+index 51750fe..ebd9d9a 100644
 --- a/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.mm
 +++ b/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.mm
-@@ -89,6 +89,12 @@ @implementation RNSTabBarController {
+@@ -126,6 +126,12 @@ @implementation RNSTabBarController {
    // Set when the selection is shown again together with a tab switch from JS, so it appears on the new tab.
    BOOL _isSelectionRevealDeferred;
  
@@ -39,16 +39,16 @@ index 5ff9656..2431939 100644
    // Views over the items of the tabs native must not select, which take their taps before the tab bar sees them.
    NSMutableArray<UIControl *> *_Nonnull _preventedSelectionTouchViews;
  
-@@ -101,6 +107,8 @@ - (instancetype)init
+@@ -158,6 +164,8 @@ - (instancetype)init
  {
    if (self = [super init]) {
      _preventedSelectionTouchViews = [NSMutableArray new];
 +    _hostedContentViews = [NSMapTable weakToWeakObjectsMapTable];
 +    _hostedContentSnapshotViews = [NSHashTable weakObjectsHashTable];
      _tabScreenControllers = nil;
+     _installedScreenControllers = nil;
      _tabBarAppearanceCoordinator = [RNSTabBarAppearanceCoordinator new];
-     _tabsHostComponentView = nil;
-@@ -193,6 +201,149 @@ - (void)viewDidLayoutSubviews
+@@ -256,6 +264,149 @@ - (void)viewDidLayoutSubviews
    [self updatePreventedSelectionTouchViews];
  }
  
@@ -198,23 +198,23 @@ index 5ff9656..2431939 100644
  // The iOS 26 tab bar starts moving its selection lens to an item on touch down, before it asks whether the tab can be
  // selected, so a tap on a tab with `preventNativeSelection` pulls the lens to it and lets it spring back. A view over
  // each such item, outside the tab bar, takes the tap instead and reports it the way the prevented selection does.
-@@ -466,6 +617,7 @@ - (void)performContainerUpdate
-   [self updateTabBarAppearanceIfNeeded];
+@@ -583,6 +734,7 @@ - (void)performContainerUpdate
    [self updateTabBarA11yIfNeeded];
+   [self updateProminentIdentifierIfNeeded];
    [self updateOrientationIfNeeded];
-+  [self placeHostedContentViewsForSelectedViewController:self.selectedViewController isSelectionChange:NO];
++  [self placeHostedContentViewsForSelectedViewController:[self effectiveSelectedViewController] isSelectionChange:NO];
    [self updatePreventedSelectionTouchViews];
  }
  
-@@ -498,6 +650,7 @@ - (BOOL)updateSelectedViewControllerTo:(nullable UIViewController *)nextSelected
-     return YES;
+@@ -610,6 +762,7 @@ - (BOOL)updateSelectedViewControllerTo:(nullable UIViewController *)nextSelected
+   [self progressNavigationState:screenKey withOrigin:actionOrigin];
+ 
+   if (![self isScreenControllerCurrentlySelected:nextSelectedViewController]) {
++    [self placeHostedContentViewsForSelectedViewController:nextSelectedViewController isSelectionChange:YES];
+     [self applySelectedScreenController:nextSelectedViewController];
    }
  
-+  [self placeHostedContentViewsForSelectedViewController:nextSelectedViewController isSelectionChange:YES];
-   [self setSelectedViewController:nextSelectedViewController];
-   return YES;
- }
-@@ -634,6 +787,7 @@ - (BOOL)tabBarController:(UITabBarController *)tabBarController
+@@ -759,6 +912,7 @@ - (BOOL)tabBarController:(UITabBarController *)tabBarController
    }
  
    _isHandlingExplicitSelectionUpdate = YES;
@@ -223,10 +223,10 @@ index 5ff9656..2431939 100644
  }
  
 diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponentView.mm b/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponentView.mm
-index fa2afb9..11acfa7 100644
+index 95ae86c..061786e 100644
 --- a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponentView.mm
 +++ b/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponentView.mm
-@@ -368,6 +368,14 @@ - (void)mountingTransactionWillMount:(const facebook::react::MountingTransaction
+@@ -407,6 +407,14 @@ - (void)mountingTransactionWillMount:(const facebook::react::MountingTransaction
  {
    _hasModifiedTabsScreensInCurrentTransaction = NO;
    _hasModifiedBottomAccessoryInCurrentTransation = NO;
@@ -242,10 +242,10 @@ index fa2afb9..11acfa7 100644
  }
  
 diff --git a/node_modules/react-native-screens/ios/tabs/screen/RNSTabsScreenComponentView.h b/node_modules/react-native-screens/ios/tabs/screen/RNSTabsScreenComponentView.h
-index f0d3df0..9568223 100644
+index a830aac..c1e1bdf 100644
 --- a/node_modules/react-native-screens/ios/tabs/screen/RNSTabsScreenComponentView.h
 +++ b/node_modules/react-native-screens/ios/tabs/screen/RNSTabsScreenComponentView.h
-@@ -74,6 +74,22 @@ NS_ASSUME_NONNULL_BEGIN
+@@ -79,6 +79,22 @@ NS_ASSUME_NONNULL_BEGIN
   */
  @property (nonatomic, readonly) BOOL interceptsPreventedSelectionTaps;
  
@@ -269,7 +269,7 @@ index f0d3df0..9568223 100644
  
  @property (nonatomic, readonly, nullable) NSString *tabItemTestID;
 diff --git a/node_modules/react-native-screens/ios/tabs/screen/RNSTabsScreenComponentView.mm b/node_modules/react-native-screens/ios/tabs/screen/RNSTabsScreenComponentView.mm
-index ac2ba07..cfad8a2 100644
+index da48bad..85f5bc2 100644
 --- a/node_modules/react-native-screens/ios/tabs/screen/RNSTabsScreenComponentView.mm
 +++ b/node_modules/react-native-screens/ios/tabs/screen/RNSTabsScreenComponentView.mm
 @@ -10,6 +10,7 @@
@@ -280,8 +280,8 @@ index ac2ba07..cfad8a2 100644
  #import <React/RCTImageSource.h>
  #import <React/RCTLog.h>
  #import <react/renderer/components/rnscreens/ComponentDescriptors.h>
-@@ -185,6 +186,22 @@ - (void)createTabBarItem
-   _controller.tabBarItem = tabBarItem;
+@@ -157,6 +158,22 @@ - (nullable RNSTabBarController *)findTabBarController
+   return static_cast<RNSTabBarController *>(_controller.tabBarController);
  }
  
 +- (nullable UIView *)hostedContentView
@@ -300,10 +300,10 @@ index ac2ba07..cfad8a2 100644
 +      [static_cast<RCTViewComponentView *>(view).nativeId isEqualToString:@"RNSTabsHostedContent"];
 +}
 +
- - (void)updateTabBarItem
- {
-   UITabBarItem *tabBarItem = _controller.tabBarItem;
-@@ -362,6 +379,10 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
+ #pragma mark - RNSScrollViewBehaviorOverriding
+ 
+ - (BOOL)shouldOverrideScrollViewContentInsetAdjustmentBehavior
+@@ -340,6 +357,10 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
      _interceptsPreventedSelectionTaps = newComponentProps.interceptsPreventedSelectionTaps;
    }
  
@@ -315,10 +315,10 @@ index ac2ba07..cfad8a2 100644
        oldComponentProps.overrideScrollViewContentInsetAdjustmentBehavior) {
      _overrideScrollViewContentInsetAdjustmentBehavior =
 diff --git a/node_modules/react-native-screens/src/fabric/tabs/TabsScreenIOSNativeComponent.ts b/node_modules/react-native-screens/src/fabric/tabs/TabsScreenIOSNativeComponent.ts
-index 11afd19..e6a2123 100644
+index 465a95e..3e076c5 100644
 --- a/node_modules/react-native-screens/src/fabric/tabs/TabsScreenIOSNativeComponent.ts
 +++ b/node_modules/react-native-screens/src/fabric/tabs/TabsScreenIOSNativeComponent.ts
-@@ -121,6 +121,7 @@ export interface NativeProps extends ViewProps {
+@@ -129,6 +129,7 @@ export interface NativeProps extends ViewProps {
    screenKey: string;
    preventNativeSelection?: CT.WithDefault<boolean, false>;
    interceptsPreventedSelectionTaps?: CT.WithDefault<boolean, false>;

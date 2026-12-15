@@ -52,7 +52,7 @@ function AttendeeField({formattedAmountPerAttendee, isReadOnly, transactionID, a
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const {shouldUseDropdownRows} = useExpenseFormLayout();
     const {translate, localeCompare, formatPhoneNumber} = useLocalize();
-    const {didConfirm, fieldViewRefs} = useConfirmationFields();
+    const {didConfirm, fieldViewRefs, onActiveFieldChange} = useConfirmationFields();
     const errorText = fieldError ? translate(fieldError) : '';
 
     const attendeeSlice = useTransactionSelector(transactionID, attendeeSliceSelector);
@@ -105,6 +105,7 @@ function AttendeeField({formattedAmountPerAttendee, isReadOnly, transactionID, a
                         accessibilityLabel={attendeesAccessibilityLabel}
                         errorText={errorText}
                         onPress={openAttendeePage}
+                        onOpen={onActiveFieldChange}
                         shouldOpenInDropdown={shouldOpenInDropdown}
                         listHeaderHeight={SELECTION_LIST_POPOVER_HEADER_HEIGHT}
                         renderDropdown={(dropdownProps) =>
