@@ -18,11 +18,14 @@ type InsightsChangeBadgeProps = {
     /** Read instead of the default Up or Down label */
     accessibilityLabel?: string;
 
+    /** Draws a rise as good news and a drop as bad news, the other way round unless set */
+    isIncreaseGood?: boolean;
+
     style?: StyleProp<ViewStyle>;
 };
 
 /** Badge showing how a value changed, with an arrow when it went up or down */
-function InsightsChangeBadge({text, isIncrease, accessibilityLabel, style}: InsightsChangeBadgeProps) {
+function InsightsChangeBadge({text, isIncrease, accessibilityLabel, isIncreaseGood = false, style}: InsightsChangeBadgeProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['ArrowUpLong', 'ArrowDownLong']);
@@ -45,8 +48,8 @@ function InsightsChangeBadge({text, isIncrease, accessibilityLabel, style}: Insi
             <Badge
                 text={text}
                 icon={hasChanged ? arrowIcon : undefined}
-                error={isIncrease === true}
-                success={isIncrease === false}
+                error={hasChanged && isIncrease !== isIncreaseGood}
+                success={hasChanged && isIncrease === isIncreaseGood}
                 badgeStyles={styles.ml0}
             />
         </View>
