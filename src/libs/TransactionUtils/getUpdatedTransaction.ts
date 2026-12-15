@@ -10,7 +10,6 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import type {CommuterExclusionData} from '@libs/DistanceRequestUtils';
 import {toLocaleDigit} from '@libs/LocaleDigitUtils';
-import {translateLocal} from '@libs/Localize';
 import {roundToTwoDecimalPlaces} from '@libs/NumberUtils';
 
 import CONST from '@src/CONST';
@@ -26,12 +25,7 @@ import lodashDeepClone from 'lodash/cloneDeep';
 import lodashSet from 'lodash/set';
 
 import {isFailedScanAmountPlaceholder} from './amountUtils';
-import getDistanceInMeters from './getDistanceInMeters';
-// This cycle import is safe because this file was extracted from TransactionUtils/index.ts, which re-exports it.
-// The functions imported here are pure helpers that aren't called at initialization time.
-// eslint-disable-next-line import/no-cycle
 import {
-    getCategoryTaxDetails,
     getCurrency,
     hasAppliedCommuterExclusion,
     hasLocallyKnownDistance,
@@ -40,7 +34,9 @@ import {
     isManualDistanceRequest,
     isOdometerDistanceRequest,
     isScanRequest,
-} from './index';
+} from './fields';
+import getDistanceInMeters from './getDistanceInMeters';
+import {getCategoryTaxDetails} from './tax';
 
 function getClearedPendingFields(transactionChanges: TransactionChanges) {
     return {
@@ -100,8 +96,7 @@ function getDistanceMerchantForTransaction({
 }
 
 /**
- * Build the distance merchant string (e.g. "5.00 mi @ $0.70 / mi") for a recalculated distance, using the
- * imperative locale accessors the optimistic update paths below have to rely on.
+ * Build the distance merchant string (e.g. "5.00 mi @ $0.70 / mi") using the caller's translation function.
  */
 function getRecalculatedDistanceMerchant(
     transaction: OnyxEntry<Transaction>,
@@ -110,6 +105,7 @@ function getRecalculatedDistanceMerchant(
     rate: number | undefined,
     currency: string,
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'],
+    translate: LocaleContextProps['translate'],
     commuterExclusionData?: CommuterExclusionData | null,
 ): string {
     return getDistanceMerchantForTransaction({
@@ -118,7 +114,7 @@ function getRecalculatedDistanceMerchant(
         unit,
         rate,
         currency,
-        translate: translateLocal,
+        translate,
         getCurrencySymbol,
         commuterExclusionData,
     });
@@ -128,6 +124,7 @@ function getRecalculatedDistanceMerchant(
  * Given the edit made to the expense, return an updated transaction object.
  */
 function getUpdatedTransaction({
+    translate,
     transaction,
     transactionChanges,
     isFromExpenseReport,
@@ -140,6 +137,7 @@ function getUpdatedTransaction({
     getCurrencyDecimals,
     rules,
 }: {
+    translate: LocaleContextProps['translate'];
     transaction: Transaction;
     transactionChanges: TransactionChanges;
     isFromExpenseReport: boolean;
@@ -207,10 +205,14 @@ function getUpdatedTransaction({
         const waypointsActuallyChanged = !deepEqual(transactionChanges.waypoints, transaction?.comment?.waypoints);
 
         if (waypointsActuallyChanged && !transactionChanges.routes?.route0?.geometry?.coordinates) {
-            // The waypoints were changed, but there is no route – it is pending from the BE and we should mark the fields as pending
+            // The waypoints were changed, but there is no route – it is pending from the BE and we should mark the fields as pending.
+            // The old route's quantity/routes are cleared too, since they describe a trip that no longer matches the new waypoints.
             updatedTransaction.amount = CONST.IOU.DEFAULT_AMOUNT;
             updatedTransaction.modifiedAmount = CONST.IOU.DEFAULT_AMOUNT;
-            updatedTransaction.modifiedMerchant = translateLocal('iou.fieldPending');
+            updatedTransaction.modifiedMerchant = translate('iou.fieldPending');
+            lodashSet(updatedTransaction, 'comment.customUnit.quantity', null);
+            lodashSet(updatedTransaction, 'comment.customUnit.routeDistanceMeters', null);
+            updatedTransaction.routes = undefined;
         } else if (transactionChanges.routes?.route0?.geometry?.coordinates) {
             const mileageRate = DistanceRequestUtils.getRate({transaction: updatedTransaction, policy, personalPolicyOutputCurrency});
             const {unit, rate} = mileageRate;
@@ -263,6 +265,7 @@ function getUpdatedTransaction({
                 rate,
                 updatedCurrency,
                 getCurrencySymbol,
+                translate,
                 DistanceRequestUtils.getCommuterExclusionDisplayData(commuterExclusionTransactionData?.customUnit, unit),
             );
 
@@ -323,11 +326,12 @@ function getUpdatedTransaction({
             // recalculate the updated amount. Otherwise, recalculate the fields based on the new rate.
             let updatedMileageRate = DistanceRequestUtils.getRate({transaction: updatedTransaction, policy, useTransactionDistanceUnit: false, personalPolicyOutputCurrency});
 
-            // The provided `policy` may not own the new rate, leaving the amount at 0. Fall back to
-            // resolving the rate across every policy the user belongs to.
-            if (!updatedMileageRate.rate && transactionChanges.customUnitRateID) {
+            // The provided `policy` may not own the new rate, leaving the rate unresolved. Fall back to
+            // resolving the rate across every policy the user belongs to. `=== undefined`/`!== undefined`
+            // (not truthiness) because a resolved $0 rate is a valid rate, not a missing one.
+            if (updatedMileageRate.rate === undefined && transactionChanges.customUnitRateID) {
                 const rateFromAnyPolicy = DistanceRequestUtils.getEnabledRateByCustomUnitRateIDFromAnyPolicy(transactionChanges.customUnitRateID, policies);
-                if (rateFromAnyPolicy?.rate) {
+                if (rateFromAnyPolicy?.rate !== undefined) {
                     updatedMileageRate = rateFromAnyPolicy;
 
                     // The fallback rate wasn't known when the distance unit/quantity were set above from the
@@ -374,6 +378,7 @@ function getUpdatedTransaction({
                 rate,
                 updatedCurrency,
                 getCurrencySymbol,
+                translate,
                 DistanceRequestUtils.getCommuterExclusionDisplayData(commuterExclusionTransactionData?.customUnit, unit),
             );
 
@@ -486,6 +491,7 @@ function getUpdatedTransaction({
             rate,
             updatedCurrency,
             getCurrencySymbol,
+            translate,
             DistanceRequestUtils.getCommuterExclusionDisplayData(commuterExclusionTransactionData?.customUnit, unit),
         );
 
@@ -493,7 +499,7 @@ function getUpdatedTransaction({
         // amount by the distance ratio so the optimistic value isn't 0. `modifiedAmount` is `""` for
         // unedited transactions, so coerce via Number() and fall through to `amount`.
         const previousAmount = Number(transaction?.modifiedAmount) || transaction?.amount || 0;
-        const useFallback = !rate && !!previousDistanceInMeters && !!previousAmount && !!distanceInMeters;
+        const useFallback = rate === undefined && !!previousDistanceInMeters && !!previousAmount && !!distanceInMeters;
         if (useFallback) {
             updatedTransaction.modifiedAmount = Math.round(previousAmount * (distanceInMeters / previousDistanceInMeters));
             updatedTransaction.modifiedMerchant = updatedMerchant;
@@ -554,6 +560,7 @@ function getUpdatedTransaction({
                 rate,
                 updatedCurrency,
                 getCurrencySymbol,
+                translate,
                 DistanceRequestUtils.getCommuterExclusionDisplayData(commuterExclusionTransactionData?.customUnit, unit),
             );
 
@@ -584,6 +591,17 @@ function getUpdatedTransaction({
         updatedTransaction.modifiedMerchant = transactionChanges.merchant;
         lodashSet(updatedTransaction, 'comment.customUnit.quantity', transactionChanges.quantity ?? updatedTransaction?.comment?.customUnit?.quantity);
         lodashSet(updatedTransaction, 'comment.customUnit.customUnitRateID', transactionChanges.customUnitRateID ?? updatedTransaction?.comment?.customUnit?.customUnitRateID);
+    }
+
+    // Only Search returns the workspace amount, so an edit that changes the amount, currency or report clears it until the next search
+    if (
+        updatedTransaction.amount !== transaction.amount ||
+        updatedTransaction.modifiedAmount !== transaction.modifiedAmount ||
+        updatedTransaction.currency !== transaction.currency ||
+        updatedTransaction.modifiedCurrency !== transaction.modifiedCurrency ||
+        updatedTransaction.reportID !== transaction.reportID
+    ) {
+        updatedTransaction.policyConvertedAmount = null;
     }
 
     updatedTransaction.pendingFields = {

@@ -4,6 +4,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useParticipantsPolicyTags from '@hooks/useParticipantsPolicyTags';
 import usePermissions from '@hooks/usePermissions';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import useReportTransactions from '@hooks/useReportTransactions';
 
 import Log from '@libs/Log';
@@ -84,7 +85,9 @@ function useSplitSubmission({
     const {transactionViolationsRef} = useSubmissionViolations();
     const reportTransactions = useReportTransactions(report?.reportID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
+    const [existingTransactionDraft] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`);
     const participantsPolicyTags = useParticipantsPolicyTags(selectedParticipants);
 
     const {policyRecentlyUsedCategories, policyRecentlyUsedTags, policyRecentlyUsedCurrencies} = useSubmissionRecentlyUsedData(policyID);
@@ -210,6 +213,8 @@ function useSplitSubmission({
                     formatPhoneNumber,
                     participantsPolicyTags,
                     rules,
+                    personalDetailsByLogins: getPersonalDetailsByLogin(),
+                    existingTransactionDraft,
                 });
                 if (shouldHandleNavigation) {
                     cleanupAfterExpenseCreate({draftTransactionIDs: [CONST.IOU.OPTIMISTIC_TRANSACTION_ID], shouldWaitForUpcomingTransition: true});
@@ -259,6 +264,8 @@ function useSplitSubmission({
                 formatPhoneNumber,
                 participantsPolicyTags,
                 rules,
+                personalDetailsByLogins: getPersonalDetailsByLogin(),
+                existingTransactionDraft,
             });
             if (shouldHandleNavigation) {
                 cleanupAfterExpenseCreate({draftTransactionIDs: [CONST.IOU.OPTIMISTIC_TRANSACTION_ID], shouldWaitForUpcomingTransition: true});

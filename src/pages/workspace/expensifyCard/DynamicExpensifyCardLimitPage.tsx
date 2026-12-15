@@ -1,8 +1,8 @@
-import AmountForm from '@components/AmountForm';
+import AmountFormKeypad from '@components/AmountFormAdapters/AmountFormKeypad';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 
@@ -140,7 +140,7 @@ function DynamicExpensifyCardLimitPage({route}: DynamicExpensifyCardLimitPagePro
                 shouldEnablePickerAvoiding={false}
                 shouldEnableMaxHeight
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('workspace.expensifyCard.cardLimit')}
                     onBackButtonPress={goBack}
                 />
@@ -159,9 +159,8 @@ function DynamicExpensifyCardLimitPage({route}: DynamicExpensifyCardLimitPagePro
                     shouldShowLoadingImmediatelyOnPress={false}
                 >
                     <InputWrapper
-                        InputComponent={AmountForm}
+                        InputComponent={AmountFormKeypad}
                         defaultValue={convertToFrontendAmountAsString(card?.nameValuePairs?.unapprovedExpenseLimit, 0)}
-                        isCurrencyPressable={false}
                         currency={currency}
                         inputID={INPUT_IDS.LIMIT}
                         ref={inputCallbackRef}

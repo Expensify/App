@@ -54,17 +54,18 @@ function useFrozenSplitTransactionIDs({
         const itemPolicy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${itemReport?.policyID}`];
         const isEditable =
             !itemTransaction ||
-            isSplitAction(
-                itemReport,
-                [itemTransaction],
+            isSplitAction({
+                report: itemReport,
+                reportTransactions: [itemTransaction],
                 originalTransaction,
                 currentUserLogin,
                 currentUserAccountID,
                 rules,
-                getLoginByAccountID(itemReport?.ownerAccountID, personalDetails),
-                itemPolicy,
+                reportOwnerLogin: getLoginByAccountID(itemReport?.ownerAccountID, personalDetails),
+                reportManagerLogin: getLoginByAccountID(itemReport?.managerID, personalDetails),
+                policy: itemPolicy,
                 parentReport,
-            );
+            });
         if (isSplitExpenseFrozen(itemReport) || !isEditable) {
             frozenIDs.add(item.transactionID);
         }

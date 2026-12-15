@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TaxPicker from '@components/TaxPicker';
 
@@ -14,11 +14,19 @@ import {transformedTaxRates} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {Route} from '@src/ROUTES';
 
 import React from 'react';
 import {View} from 'react-native';
 
-function SearchEditMultipleTaxPage() {
+import {getBulkEditTaxCodeChange} from './SearchEditMultipleUtils';
+
+type SearchEditMultipleTaxPageProps = {
+    /** Where to return when the page opens from a flow other than Search, whose screen underneath isn't on the stack after a refresh */
+    backPath?: Route;
+};
+
+function SearchEditMultipleTaxPage({backPath}: SearchEditMultipleTaxPageProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const [draftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID}`);
@@ -32,22 +40,8 @@ function SearchEditMultipleTaxPage() {
         : '';
 
     const onSubmit = (taxes: TaxRatesOption) => {
-        const nextTaxCode = taxes.code ?? '';
-        const currentTaxCode = draftTransaction?.taxCode ?? '';
-
-        // If the selected tax rate is the same as the current one, clear it
-        if (nextTaxCode === currentTaxCode) {
-            updateBulkEditDraftTransaction({
-                taxCode: null,
-            });
-            Navigation.goBack();
-            return;
-        }
-
-        updateBulkEditDraftTransaction({
-            taxCode: nextTaxCode,
-        });
-        Navigation.goBack();
+        updateBulkEditDraftTransaction(getBulkEditTaxCodeChange(taxes.code ?? '', draftTransaction?.taxCode ?? ''));
+        Navigation.goBack(backPath);
     };
 
     return (
@@ -56,16 +50,16 @@ function SearchEditMultipleTaxPage() {
             shouldEnableMaxHeight
             testID="SearchEditMultipleTaxPage"
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={policy?.taxRates?.name ?? translate('common.tax')}
-                onBackButtonPress={Navigation.goBack}
+                onBackButtonPress={() => Navigation.goBack(backPath)}
             />
             <View style={[styles.flex1, styles.w100]}>
                 <TaxPicker
                     selectedTaxRate={selectedTaxRate}
                     policyID={policyID}
                     onSubmit={onSubmit}
-                    onDismiss={Navigation.goBack}
+                    onDismiss={() => Navigation.goBack(backPath)}
                     action={CONST.IOU.ACTION.EDIT}
                     iouType={CONST.IOU.TYPE.SUBMIT}
                     allowDeselect

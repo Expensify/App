@@ -2,7 +2,7 @@ import Button from '@components/Button';
 import CollapsibleHeaderOnKeyboard from '@components/CollapsibleHeaderOnKeyboard';
 import FixedFooter from '@components/FixedFooter';
 import FormHelpMessage from '@components/FormHelpMessage';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -110,7 +110,12 @@ function PolicyCommuterExclusionsPage({route}: PolicyCommuterExclusionsPageProps
                 prompt: (
                     <Text>
                         {translate('workspace.distanceRates.commuterExclusions.workspaceAddressRequired.promptStart')}
-                        <TextLink onPress={goToWorkspaceOverview}>{translate('workspace.distanceRates.commuterExclusions.workspaceAddressRequired.linkText')}</TextLink>
+                        <TextLink
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.DISTANCE_RATES.COMMUTER_EXCLUSIONS_WORKSPACE_ADDRESS_LINK}
+                            onPress={goToWorkspaceOverview}
+                        >
+                            {translate('workspace.distanceRates.commuterExclusions.workspaceAddressRequired.linkText')}
+                        </TextLink>
                         {translate('workspace.distanceRates.commuterExclusions.workspaceAddressRequired.promptEnd')}
                     </Text>
                 ),
@@ -287,7 +292,7 @@ function PolicyCommuterExclusionsPage({route}: PolicyCommuterExclusionsPageProps
                 shouldEnableMaxHeight
             >
                 <CollapsibleHeaderOnKeyboard>
-                    <HeaderWithBackButton
+                    <HeaderWithBackButtonAndTitle
                         title={translate('workspace.distanceRates.commuterExclusions.title')}
                         onBackButtonPress={goBackToSettings}
                     />

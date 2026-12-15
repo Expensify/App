@@ -112,7 +112,7 @@ type MoneyRequestAmountInputProps = {
     disabled?: boolean;
     ref?: ForwardedRef<BaseTextInputRef>;
     keyboardType?: KeyboardTypeOptions;
-} & Pick<TextInputWithSymbolProps, 'autoGrowExtraSpace' | 'submitBehavior' | 'shouldUseDefaultLineHeightForPrefix' | 'onFocus' | 'onBlur' | 'symbolTextStyle'>;
+} & Pick<TextInputWithSymbolProps, 'autoGrowExtraSpace' | 'submitBehavior' | 'shouldUseDefaultLineHeightForPrefix' | 'onFocus' | 'onBlur' | 'symbolTextStyle' | 'readOnly'>;
 
 /**
  * @deprecated Use AmountFormField (for inline split rows) or KeypadAmountEditor (for full-screen forms) instead.
@@ -205,7 +205,7 @@ function MoneyRequestAmountInput({
             ref={(newRef) => {
                 if (typeof ref === 'function') {
                     ref(newRef);
-                } else if (ref?.current) {
+                } else if (ref) {
                     // eslint-disable-next-line no-param-reassign
                     ref.current = newRef;
                 }
@@ -227,6 +227,7 @@ function MoneyRequestAmountInput({
             hideSymbol={hideCurrencySymbol}
             isSymbolPressable={isCurrencyPressable}
             symbolTextStyle={props.symbolTextStyle}
+            readOnly={props.readOnly}
             shouldShowBigNumberPad={shouldShowBigNumberPad}
             style={inputStyle}
             autoGrow={autoGrow}

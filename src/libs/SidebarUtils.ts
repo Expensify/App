@@ -67,7 +67,7 @@ import {
     isChatRoom,
     isChatThread,
     isConciergeChatReport,
-    isExpenseReport,
+    isExpenseOrBillReport,
     isExpenseRequest,
     isHiddenForCurrentUser,
     isInvoiceReport,
@@ -152,7 +152,7 @@ type ShouldDisplayReportInLHNParams = {
     isDefaultRoomsBetaEnabled: boolean;
     isBillPayBetaEnabled?: boolean;
     transactionViolations: OnyxCollection<TransactionViolation[]>;
-    draftComment: OnyxEntry<string>;
+    hasDraftComment: boolean;
     transactions: OnyxCollection<Transaction>;
     isOffline: boolean;
     isReportArchived?: boolean;
@@ -173,7 +173,7 @@ function shouldDisplayReportInLHN({
     isDefaultRoomsBetaEnabled,
     isBillPayBetaEnabled = false,
     transactionViolations,
-    draftComment,
+    hasDraftComment,
     transactions,
     isOffline,
     isReportArchived,
@@ -222,7 +222,7 @@ function shouldDisplayReportInLHN({
     const requiresAttention = reportAttributes?.[report?.reportID]?.requiresAttention;
     const isSystemChat = isSystemChatUtil(report);
     const shouldOverrideHidden =
-        !!draftComment ||
+        hasDraftComment ||
         hasErrorsOtherThanFailedReceipt ||
         isFocused ||
         // An anonymous user can only access public rooms, and such a room's notification preference
@@ -248,15 +248,19 @@ function shouldDisplayReportInLHN({
         isBillPayBetaEnabled,
         excludeEmptyChats: true,
         doesReportHaveViolations,
-        draftComment,
+        hasDraftComment,
         includeSelfDM: true,
         isReportArchived,
         requiresAttention,
+        // `requiresAttention` comes from reportAttributes, which already applies the pending-DEW-approve check with the
+        // real metadata. The metadata below is only read before reportAttributes has computed this report.
+        pendingExpenseActionMetadata: undefined,
         derivedIsEmptyReport: reportAttributes?.[report?.reportID]?.isEmpty,
         currentUserLogin,
         currentUserAccountID,
         conciergeReportID,
         hasGuidesEmails,
+        isOffline,
     });
 
     return {shouldDisplay};
@@ -387,7 +391,7 @@ function getReportsToDisplayInLHN({
             isDefaultRoomsBetaEnabled,
             isBillPayBetaEnabled,
             transactionViolations,
-            draftComment: reportDraftComment,
+            hasDraftComment: !!reportDraftComment,
             transactions,
             isOffline,
             isReportArchived,
@@ -494,7 +498,7 @@ function updateReportsToDisplayInLHN({
             isDefaultRoomsBetaEnabled,
             isBillPayBetaEnabled,
             transactionViolations,
-            draftComment: reportDraftComment,
+            hasDraftComment: !!reportDraftComment,
             transactions,
             isOffline,
             isReportArchived,
@@ -775,11 +779,11 @@ function getReasonAndReportActionThatHasRedBrickRoad({
         };
     }
 
-    const {reportAction} = getAllReportActionsErrorsAndReportActionThatRequiresAttention(report, reportActions, transactions, currentUserAccountID, isReportArchived, reports);
-    const errors = reportErrors;
-    const hasErrors = Object.keys(errors).length !== 0;
+    const hasErrors = Object.keys(reportErrors).length !== 0;
 
     if (hasErrors) {
+        // This scans every action of the report and runs for every report, so only do it for the few reports that have errors.
+        const {reportAction} = getAllReportActionsErrorsAndReportActionThatRequiresAttention(report, reportActions, transactions, currentUserAccountID, isReportArchived, reports);
         return {
             reason: CONST.RBR_REASONS.HAS_ERRORS,
             reportAction,
@@ -811,6 +815,7 @@ function getOptionData({
     lastMessageTextFromReport: lastMessageTextFromReportProp,
     card,
     lastAction,
+    lastOriginalAction,
     translate,
     dateFnsLocale,
     convertToDisplayString,
@@ -832,6 +837,7 @@ function getOptionData({
     reportMetadata: reportMetadataParam,
     hasPendingJoinRequest,
     lastActionTransaction,
+    accountIDToName,
 }: {
     report: OnyxEntry<Report>;
     oneTransactionThreadReport: OnyxEntry<Report>;
@@ -845,6 +851,7 @@ function getOptionData({
     reportAttributes: OnyxEntry<ReportAttributes>;
     card: Card | undefined;
     lastAction: ReportAction | undefined;
+    lastOriginalAction: OnyxEntry<ReportAction>;
     translate: LocalizedTranslate;
     dateFnsLocale: DateFnsLocale | undefined;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
@@ -874,6 +881,7 @@ function getOptionData({
 
     /** The transaction of `lastAction`. Pass it from a subscription for the same reason as `reportMetadata`. */
     lastActionTransaction?: OnyxEntry<Transaction>;
+    accountIDToName?: Record<string, string>;
 }): OptionData | undefined {
     // When a user signs out, Onyx is cleared. Due to the lazy rendering with a virtual list, it's possible for
     // this method to be called after the Onyx data has been cleared out. In that case, it's fine to do
@@ -970,9 +978,9 @@ function getOptionData({
     result.isConciergeThread = isChatThread(report) && !!conciergeReportID && report.parentReportID === conciergeReportID;
     result.participants = report.participants;
 
-    const isExpense = isExpenseReport(report);
+    const isExpense = isExpenseOrBillReport(report);
     const hasMultipleParticipants = participantPersonalDetailList.length > 1 || result.isChatRoom || result.isPolicyExpenseChat || isExpense;
-    const subtitle = getChatRoomSubtitle(report, policy, conciergeReportID, translate, rules, false, isReportArchived);
+    const subtitle = getChatRoomSubtitle(report, policy, conciergeReportID, translate, undefined, isReportArchived);
 
     const status = personalDetail?.status ?? '';
 
@@ -1016,6 +1024,7 @@ function getOptionData({
         reportAttributesDerived,
         visibleReportActionsData,
         oneTransactionThreadReportID: reportAttributes?.oneTransactionThreadReportID,
+        lastOriginalAction,
         currentUserAccountID,
         currentUserLogin,
         isTrackIntentUser,
@@ -1028,6 +1037,7 @@ function getOptionData({
         rules,
         bankAccountList,
         lastActionTransaction,
+        accountIDToName,
     });
 
     result.isIOUReportOwner = isIOUOwnedByCurrentUser(result as Report);
@@ -1105,7 +1115,8 @@ function getOptionData({
 function getIsUnreadReportForInboxTab(report: Report, oneTransactionThreadReport: OnyxEntry<Report>, isReportArchived: boolean, derivedIsEmptyReport: boolean | undefined): boolean {
     // isUnread() gates on isEmptyReport, so a chat whose only visible message was deleted never reaches this tab.
     // Comments on a single-expense report land on its hidden transaction thread, so the thread decides if the report is unread too.
-    return isUnread(report, oneTransactionThreadReport, isReportArchived, derivedIsEmptyReport) && getReportNotificationPreference(report) !== CONST.REPORT.NOTIFICATION_PREFERENCE.MUTE;
+    // The muted check comes first because it only reads the report, while isUnread can read the report's actions.
+    return getReportNotificationPreference(report) !== CONST.REPORT.NOTIFICATION_PREFERENCE.MUTE && isUnread(report, oneTransactionThreadReport, isReportArchived, derivedIsEmptyReport);
 }
 
 /** Gets the transaction thread of a single-expense report, which the LHN hides in favor of the report itself. */

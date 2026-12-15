@@ -5,6 +5,7 @@ import useReportIsArchived from '@hooks/useReportIsArchived';
 import {getValidConnectedIntegration, isGroupPolicy, isPreferredExporter} from '@libs/PolicyUtils';
 import type * as PolicyUtils from '@libs/PolicyUtils';
 import {
+    getAllExpensesToHoldIfApplicable,
     getReportPrimaryAction,
     getTransactionThreadPrimaryAction,
     isApproveAction,
@@ -15,10 +16,12 @@ import {
 } from '@libs/ReportPrimaryActionUtils';
 
 import CONST from '@src/CONST';
+import * as ReportActionsUtils from '@src/libs/ReportActionsUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report, ReportAction, Transaction, TransactionViolation} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 import Onyx from 'react-native-onyx';
 
@@ -136,6 +139,145 @@ describe('getPrimaryAction', () => {
         ).toBe(CONST.REPORT.PRIMARY_ACTIONS.SUBMIT);
     });
 
+    it('should not return SUBMIT for an admin when prevent self-approval is on and the report submits to its owner', async () => {
+        // Given an open expense report owned by someone else, who submits to themselves on a policy that prevents self-approval
+        const ownerEmail = 'owner@mail.com';
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: CURRENT_USER_ACCOUNT_ID + 100,
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+        const policy = createMock<Policy>({
+            role: CONST.POLICY.ROLE.ADMIN,
+            autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.IMMEDIATE,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+            preventSelfApproval: true,
+            employeeList: {
+                [ownerEmail]: {email: ownerEmail, submitsTo: ownerEmail},
+                [CURRENT_USER_EMAIL]: {email: CURRENT_USER_EMAIL, role: CONST.POLICY.ROLE.ADMIN, submitsTo: ''},
+            },
+        });
+        const transaction = createMock<Transaction>({
+            reportID: `${REPORT_ID}`,
+        });
+
+        // When the current user, an admin, resolves the primary action
+        const result = getReportPrimaryAction({
+            rules: undefined,
+            currentUserLogin: CURRENT_USER_EMAIL,
+            currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+            report,
+            ownerLogin: ownerEmail,
+            chatReport,
+            reportTransactions: [transaction],
+            violations: {},
+            bankAccountList: {},
+            policy,
+            isChatReportArchived: false,
+        });
+
+        // Then SUBMIT is not offered, because submitting would route the report back to its owner
+        expect(result).not.toBe(CONST.REPORT.PRIMARY_ACTIONS.SUBMIT);
+    });
+
+    it('should return SUBMIT for the submitter when prevent self-approval is on and the report submits to its owner', async () => {
+        // Given an open expense report owned by the current user, who submits to themselves on a policy that prevents self-approval
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+        const policy = createMock<Policy>({
+            role: CONST.POLICY.ROLE.USER,
+            autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.IMMEDIATE,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+            preventSelfApproval: true,
+            employeeList: {
+                [CURRENT_USER_EMAIL]: {email: CURRENT_USER_EMAIL, submitsTo: CURRENT_USER_EMAIL},
+            },
+        });
+        const transaction = createMock<Transaction>({
+            reportID: `${REPORT_ID}`,
+        });
+
+        // When the submitter resolves the primary action
+        const result = getReportPrimaryAction({
+            rules: undefined,
+            currentUserLogin: CURRENT_USER_EMAIL,
+            currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+            report,
+            ownerLogin: CURRENT_USER_EMAIL,
+            chatReport,
+            reportTransactions: [transaction],
+            violations: {},
+            bankAccountList: {},
+            policy,
+            isChatReportArchived: false,
+        });
+
+        // Then SUBMIT is still offered, so the submit button can mount and show itself as disabled
+        expect(result).toBe(CONST.REPORT.PRIMARY_ACTIONS.SUBMIT);
+    });
+
+    it('should not scan approval rules when the submitter resolves SUBMIT', async () => {
+        // Given an open expense report owned by the current user on a policy that prevents self-approval
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+        const policy = createMock<Policy>({
+            id: POLICY_ID,
+            role: CONST.POLICY.ROLE.USER,
+            autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.IMMEDIATE,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+            preventSelfApproval: true,
+            employeeList: {
+                [CURRENT_USER_EMAIL]: {email: CURRENT_USER_EMAIL, submitsTo: CURRENT_USER_EMAIL},
+            },
+        });
+        const transaction = createMock<Transaction>({
+            reportID: `${REPORT_ID}`,
+        });
+
+        // And a rules collection that throws when scanned, because accounts can hold hundreds of thousands of rules
+        const rules = new Proxy(
+            {},
+            {
+                ownKeys: () => {
+                    throw new Error('rules were scanned');
+                },
+            },
+        );
+
+        // When the submitter resolves the primary action
+        const result = getReportPrimaryAction({
+            rules,
+            currentUserLogin: CURRENT_USER_EMAIL,
+            currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+            report,
+            ownerLogin: CURRENT_USER_EMAIL,
+            chatReport,
+            reportTransactions: [transaction],
+            violations: {},
+            bankAccountList: {},
+            policy,
+            isChatReportArchived: false,
+        });
+
+        // Then SUBMIT is offered without touching the rules, since the self-approval guard only applies to non-submitters
+        expect(result).toBe(CONST.REPORT.PRIMARY_ACTIONS.SUBMIT);
+    });
+
     it('should return SUBMIT for expense report when the report is archived but the policy is not', async () => {
         const report = createMock<Report>({
             reportID: REPORT_ID,
@@ -240,6 +382,7 @@ describe('getPrimaryAction', () => {
     });
 
     it('should not return SUBMIT when every transaction is on hold', async () => {
+        // Given an open report the current user owns, where every expense is on hold, so Submit can never be the primary action
         const report = createMock<Report>({
             reportID: REPORT_ID,
             type: CONST.REPORT.TYPE.EXPENSE,
@@ -256,22 +399,69 @@ describe('getPrimaryAction', () => {
             reportID: `${REPORT_ID}`,
             comment: {hold: 'holdID'},
         });
+        const hasPendingDEWSubmitSpy = jest.spyOn(ReportActionsUtils, 'hasPendingDEWSubmit');
 
-        expect(
-            getReportPrimaryAction({
-                rules: undefined,
-                currentUserLogin: CURRENT_USER_EMAIL,
-                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
-                report,
-                ownerLogin: '',
-                chatReport,
-                reportTransactions: [transaction],
-                violations: {},
-                bankAccountList: {},
-                policy,
-                isChatReportArchived: false,
-            }),
-        ).not.toBe(CONST.REPORT.PRIMARY_ACTIONS.SUBMIT);
+        // When the primary action is resolved
+        const result = getReportPrimaryAction({
+            rules: undefined,
+            currentUserLogin: CURRENT_USER_EMAIL,
+            currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+            report,
+            ownerLogin: '',
+            chatReport,
+            reportTransactions: [transaction],
+            violations: {},
+            bankAccountList: {},
+            policy,
+            isChatReportArchived: false,
+        });
+
+        // Then Submit is not the primary action, and isSubmitAction, which loops over the expenses, never runs, so its pending submit check is never reached
+        expect(result).not.toBe(CONST.REPORT.PRIMARY_ACTIONS.SUBMIT);
+        expect(hasPendingDEWSubmitSpy).not.toHaveBeenCalled();
+        hasPendingDEWSubmitSpy.mockRestore();
+    });
+
+    it('does not run the approve check when every transaction is on hold', async () => {
+        // Given a processing report the current user manages, where every expense is on hold, so Approve can never be the primary action
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: CURRENT_USER_ACCOUNT_ID + 1,
+            managerID: CURRENT_USER_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+        const policy = createMock<Policy>({
+            role: CONST.POLICY.ROLE.USER,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+        });
+        const transaction = createMock<Transaction>({
+            reportID: `${REPORT_ID}`,
+            comment: {hold: 'holdID'},
+        });
+        const hasPendingDEWApproveSpy = jest.spyOn(ReportActionsUtils, 'hasPendingDEWApprove');
+
+        // When the primary action is resolved
+        const result = getReportPrimaryAction({
+            rules: undefined,
+            currentUserLogin: CURRENT_USER_EMAIL,
+            currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+            report,
+            ownerLogin: '',
+            chatReport,
+            reportTransactions: [transaction],
+            violations: {},
+            bankAccountList: {},
+            policy,
+            isChatReportArchived: false,
+        });
+
+        // Then Approve is not the primary action, and isApproveAction, which loops over the expenses, never runs, so its pending approval check is never reached
+        expect(result).not.toBe(CONST.REPORT.PRIMARY_ACTIONS.APPROVE);
+        expect(hasPendingDEWApproveSpy).not.toHaveBeenCalled();
+        hasPendingDEWApproveSpy.mockRestore();
     });
 
     it('should return SUBMIT when only some transactions are on hold', async () => {
@@ -1038,6 +1228,51 @@ describe('getPrimaryAction', () => {
         ).toBe(CONST.REPORT.PRIMARY_ACTIONS.PAY);
     });
 
+    it('should not return PAY for an invoice that the receiver pays through its linked bill', async () => {
+        // Given a submitted invoice to the current user, which Auth hides from the receiver because it has a linked bill
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.INVOICE,
+            ownerAccountID: INVOICE_SENDER_ACCOUNT_ID,
+            parentReportID: CHAT_REPORT_ID,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            isHiddenForBillReceiver: true,
+            total: 7,
+        });
+        const parentReport = createMock<Report>({
+            reportID: CHAT_REPORT_ID,
+            invoiceReceiver: {
+                type: CONST.REPORT.INVOICE_RECEIVER_TYPE.INDIVIDUAL,
+                accountID: CURRENT_USER_ACCOUNT_ID,
+            },
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${CHAT_REPORT_ID}`, parentReport);
+        const transaction = createMock<Transaction>({
+            reportID: `${REPORT_ID}`,
+        });
+
+        // When the report header picks its primary action
+        const action = getReportPrimaryAction({
+            rules: undefined,
+            currentUserLogin: CURRENT_USER_EMAIL,
+            currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+            report,
+            ownerLogin: '',
+            chatReport,
+            reportTransactions: [transaction],
+            violations: {},
+            bankAccountList: {},
+            policy: createMock<Policy>({}),
+            invoiceReceiverPolicy: createMock<Policy>({role: CONST.POLICY.ROLE.ADMIN}),
+            isChatReportArchived: false,
+        });
+
+        // Then the header offers no Pay, because the receiver pays the bill as in Classic
+        expect(action).not.toBe(CONST.REPORT.PRIMARY_ACTIONS.PAY);
+    });
+
     it('should not return PAY for zero value invoice report if paid as personal', async () => {
         const report = createMock<Report>({
             reportID: REPORT_ID,
@@ -1114,6 +1349,45 @@ describe('getPrimaryAction', () => {
                 isChatReportArchived: false,
             }),
         ).toBe(CONST.REPORT.PRIMARY_ACTIONS.PAY);
+    });
+
+    it('should run the pay check once for a payable expense report with no held expenses', async () => {
+        // Given a payable expense report with no held expense, so only the Pay check for reports that are not fully held can apply
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+            statusNum: CONST.REPORT.STATUS_NUM.CLOSED,
+            total: -300,
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+        const policy = createMock<Policy>({
+            role: CONST.POLICY.ROLE.ADMIN,
+        });
+        const transaction = createMock<Transaction>({
+            reportID: `${REPORT_ID}`,
+        });
+        const isPayBlockedSpy = jest.spyOn(require('@libs/ReportUtils'), 'isPayBlocked');
+
+        // When the primary action is computed
+        const action = getReportPrimaryAction({
+            rules: undefined,
+            currentUserLogin: CURRENT_USER_EMAIL,
+            currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+            report,
+            ownerLogin: '',
+            chatReport,
+            reportTransactions: [transaction],
+            violations: {},
+            bankAccountList: {},
+            policy,
+            isChatReportArchived: false,
+        });
+
+        // Then Pay is returned after a single pay check, because the check for fully held reports cannot apply to it
+        expect(action).toBe(CONST.REPORT.PRIMARY_ACTIONS.PAY);
+        expect(isPayBlockedSpy).toHaveBeenCalledTimes(1);
+        isPayBlockedSpy.mockRestore();
     });
 
     it('should return PAY for expense report when the report is archived but the policy is not', async () => {
@@ -2464,6 +2738,43 @@ describe('getPrimaryAction', () => {
     });
 });
 
+describe('getAllExpensesToHoldIfApplicable', () => {
+    beforeAll(() => {
+        Onyx.init({
+            keys: ONYXKEYS,
+        });
+    });
+
+    it('matches each IOU action to its own held expense', () => {
+        // Given an open report where every expense is held and an admin can remove the holds, because each IOU action must be matched to its own expense
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+        });
+        const policy = createMock<Policy>({role: CONST.POLICY.ROLE.ADMIN});
+        const buildIOUAction = (reportActionID: string, IOUTransactionID: string) =>
+            createMock<ReportAction>({
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                reportActionID,
+                childType: CONST.REPORT.TYPE.CHAT,
+                message: [{html: 'html'}],
+                originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID},
+            });
+        const firstAction = buildIOUAction('A1', 'T1');
+        const secondAction = buildIOUAction('A2', 'T2');
+        const actionWithoutExpense = buildIOUAction('A3', 'T3');
+        const transactions = [createMock<Transaction>({transactionID: 'T1', comment: {hold: 'H1'}}), createMock<Transaction>({transactionID: 'T2', comment: {hold: 'H2'}})];
+
+        // When collecting the expenses whose hold can be removed
+        const result = getAllExpensesToHoldIfApplicable(report, [firstAction, secondAction, actionWithoutExpense], transactions, policy, CURRENT_USER_ACCOUNT_ID, undefined, '');
+
+        // Then both held expenses are returned and the action with no matching expense is left out
+        expect(result.map((action) => action.reportActionID)).toEqual(['A1', 'A2']);
+    });
+});
+
 describe('isReviewDuplicatesAction', () => {
     beforeAll(() => {
         Onyx.init({
@@ -2552,6 +2863,82 @@ describe('isReviewDuplicatesAction', () => {
                 ],
             }),
         ).toBe(false);
+    });
+
+    const buildNonSubmitterNonApproverScenario = async (
+        stateNum: ValueOf<typeof CONST.REPORT.STATE_NUM>,
+        statusNum: ValueOf<typeof CONST.REPORT.STATUS_NUM>,
+        role: ValueOf<typeof CONST.POLICY.ROLE>,
+    ) => {
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: 999,
+            managerID: 888,
+            stateNum,
+            statusNum,
+        });
+        const TRANSACTION_ID = 'TRANSACTION_ID';
+        const transaction = createMock<Transaction>({transactionID: TRANSACTION_ID});
+        const violations = {
+            [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${TRANSACTION_ID}`]: [createMock<TransactionViolation>({name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION})],
+        };
+        const policy = createMock<Policy>({id: 'POLICY_ID', role});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, transaction);
+        return {report, transaction, violations, policy};
+    };
+
+    it('should return true when a workspace admin who is not the submitter or approver reviews a Draft report', async () => {
+        // Given a workspace admin who is neither the submitter nor the approver of a Draft report with a duplicated expense
+        const {report, transaction, violations, policy} = await buildNonSubmitterNonApproverScenario(CONST.REPORT.STATE_NUM.OPEN, CONST.REPORT.STATUS_NUM.OPEN, CONST.POLICY.ROLE.ADMIN);
+
+        // When the review duplicates action is evaluated
+        const result = isReviewDuplicatesAction(report, undefined, [transaction], CURRENT_USER_EMAIL, CURRENT_USER_ACCOUNT_ID, policy, violations);
+
+        // Then the admin can resolve the duplicate
+        expect(result).toBe(true);
+    });
+
+    it('should return true when a workspace admin who is not the submitter or approver reviews an Outstanding report', async () => {
+        // Given a workspace admin who is neither the submitter nor the approver of an Outstanding report with a duplicated expense
+        const {report, transaction, violations, policy} = await buildNonSubmitterNonApproverScenario(
+            CONST.REPORT.STATE_NUM.SUBMITTED,
+            CONST.REPORT.STATUS_NUM.SUBMITTED,
+            CONST.POLICY.ROLE.ADMIN,
+        );
+
+        // When the review duplicates action is evaluated
+        const result = isReviewDuplicatesAction(report, undefined, [transaction], CURRENT_USER_EMAIL, CURRENT_USER_ACCOUNT_ID, policy, violations);
+
+        // Then the admin can resolve the duplicate
+        expect(result).toBe(true);
+    });
+
+    it('should return false when a non-admin workspace member who is not the submitter or approver reviews a Draft report', async () => {
+        // Given a non-admin workspace member who is neither the submitter nor the approver of a Draft report with a duplicated expense
+        const {report, transaction, violations, policy} = await buildNonSubmitterNonApproverScenario(CONST.REPORT.STATE_NUM.OPEN, CONST.REPORT.STATUS_NUM.OPEN, CONST.POLICY.ROLE.USER);
+
+        // When the review duplicates action is evaluated
+        const result = isReviewDuplicatesAction(report, undefined, [transaction], CURRENT_USER_EMAIL, CURRENT_USER_ACCOUNT_ID, policy, violations);
+
+        // Then the member cannot resolve the duplicate
+        expect(result).toBe(false);
+    });
+
+    it('should return false when a workspace admin who is not the submitter or approver reviews an Approved report', async () => {
+        // Given a workspace admin who is neither the submitter nor the approver of an Approved report with a duplicated expense
+        const {report, transaction, violations, policy} = await buildNonSubmitterNonApproverScenario(
+            CONST.REPORT.STATE_NUM.APPROVED,
+            CONST.REPORT.STATUS_NUM.APPROVED,
+            CONST.POLICY.ROLE.ADMIN,
+        );
+
+        // When the review duplicates action is evaluated
+        const result = isReviewDuplicatesAction(report, undefined, [transaction], CURRENT_USER_EMAIL, CURRENT_USER_ACCOUNT_ID, policy, violations);
+
+        // Then the admin cannot resolve the duplicate, because the report is no longer active
+        expect(result).toBe(false);
     });
 });
 
@@ -2677,6 +3064,46 @@ describe('getTransactionThreadPrimaryAction', () => {
             CONST.REPORT.TRANSACTION_PRIMARY_ACTIONS.REVIEW_DUPLICATES,
         );
     });
+
+    it.each([
+        {isFromReviewDuplicates: false, expectedAction: CONST.REPORT.TRANSACTION_PRIMARY_ACTIONS.REVIEW_DUPLICATES, source: 'the expense'},
+        {isFromReviewDuplicates: true, expectedAction: CONST.REPORT.TRANSACTION_PRIMARY_ACTIONS.KEEP_THIS_ONE, source: 'the duplicates review'},
+    ])(
+        'should return $expectedAction when a workspace admin who is not the submitter or approver views the duplicated expense from $source',
+        async ({isFromReviewDuplicates, expectedAction}) => {
+            // Given a workspace admin who is neither the submitter nor the approver of an expense report with a duplicated expense
+            const report = createMock<Report>({
+                reportID: REPORT_ID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: 999,
+                managerID: 888,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+            const policy = createMock<Policy>({id: 'POLICY_ID', role: CONST.POLICY.ROLE.ADMIN});
+            const TRANSACTION_ID = 'TRANSACTION_ID';
+            const transaction = createMock<Transaction>({transactionID: TRANSACTION_ID});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, transaction);
+            const violation = createMock<TransactionViolation>({name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION});
+
+            // When the transaction thread primary action is evaluated, either from the expense or from the duplicates review
+            const result = getTransactionThreadPrimaryAction(
+                CURRENT_USER_EMAIL,
+                CURRENT_USER_ACCOUNT_ID,
+                createMock<Report>({}),
+                report,
+                undefined,
+                transaction,
+                [violation],
+                policy,
+                isFromReviewDuplicates,
+            );
+
+            // Then the admin gets REVIEW DUPLICATES from the expense and KEEP THIS ONE from the review
+            expect(result).toBe(expectedAction);
+        },
+    );
 
     it('should return MARK AS CASH if has all RTER violations', async () => {
         const report = createMock<Report>({

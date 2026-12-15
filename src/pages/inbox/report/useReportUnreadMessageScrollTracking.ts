@@ -1,6 +1,10 @@
-import CONST from '@src/CONST';
-import type {ViewToken} from '@src/types/utils/ReactNativeCompat';
+import type {ViewableItemsChangedHandler} from '@components/FlashList/types';
 
+import useIsFinancialReportOrExpenseThread from '@hooks/useIsFinancialReportOrExpenseThread';
+
+import CONST from '@src/CONST';
+
+import type {ViewToken} from '@shopify/flash-list';
 import type {RefObject} from 'react';
 import type {NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
 
@@ -33,9 +37,6 @@ type Args = {
     /** Returns the list's visible index range as of now, or undefined before the list has a layout */
     getVisibleIndexRange?: () => {startIndex: number; endIndex: number} | undefined;
 
-    /** Whether the report is aligned to the top. When true, the "Latest messages" pill should never be shown. */
-    shouldBeAlignedToTop?: boolean;
-
     /** If pill tracking should be disabled, used during initial linked message positioning */
     shouldDisablePillTracking?: boolean;
 };
@@ -50,14 +51,15 @@ export default function useReportUnreadMessageScrollTracking({
     isInverted,
     actionBadgeTargetIndex = -1,
     getVisibleIndexRange,
-    shouldBeAlignedToTop = false,
     shouldDisablePillTracking = false,
 }: Args) {
     const [isFloatingMessageCounterVisible, setIsFloatingMessageCounterVisible] = useState(false);
     const [isActionBadgeAboveViewport, setIsActionBadgeAboveViewport] = useState(false);
+    const [isActionBadgeBelowViewport, setIsActionBadgeBelowViewport] = useState(false);
     const isFocused = useIsFocused();
+    const shouldOfferLatestMessagesWhileBrowsing = !useIsFinancialReportOrExpenseThread(reportID);
     const ref = useRef<{
-        previousViewableItems: ViewToken[];
+        previousViewableItems: Array<ViewToken<unknown>>;
         reportID: string;
         unreadMarkerReportActionIndex: number;
         isFocused: boolean;
@@ -103,7 +105,7 @@ export default function useReportUnreadMessageScrollTracking({
             currentVerticalScrollingOffsetRef.current > CONST.REPORT.ACTIONS.ACTION_VISIBLE_THRESHOLD &&
             !isFloatingMessageCounterVisible &&
             !hasUnreadMarkerReportAction &&
-            !shouldBeAlignedToTop
+            shouldOfferLatestMessagesWhileBrowsing
         ) {
             setIsFloatingMessageCounterVisible(true);
         }
@@ -134,9 +136,20 @@ export default function useReportUnreadMessageScrollTracking({
         }
 
         updatePillVisibility();
+
+        // Without a divider, reaching the newest messages must still finish a skipped read.
+        if (
+            event &&
+            ref.current.isFocused &&
+            unreadMarkerReportActionIndex === -1 &&
+            !hasNewerActions &&
+            currentVerticalScrollingOffsetRef.current < CONST.REPORT.ACTIONS.ACTION_VISIBLE_THRESHOLD
+        ) {
+            ref.current.onUnreadActionVisible();
+        }
     };
 
-    const onViewableItemsChanged = ({viewableItems}: {viewableItems: ViewToken[]; changed: ViewToken[]}) => {
+    const onViewableItemsChanged = ({viewableItems}: Parameters<ViewableItemsChangedHandler>[0]) => {
         if (!ref.current.isFocused) {
             return;
         }
@@ -168,17 +181,21 @@ export default function useReportUnreadMessageScrollTracking({
             ref.current.onUnreadActionVisible();
         }
 
-        // Track whether the action badge target is above the viewport (i.e., not visible and at a higher index in the inverted list)
+        // Track whether the action badge target is out of view above or below the viewport
         const badgeTargetIndex = ref.current.actionBadgeTargetIndex;
         if (badgeTargetIndex !== -1) {
-            // In an inverted list, higher indexes are "above" (older messages). The target is above the viewport
-            // when its index is greater than the max visible index.
+            // In an inverted list, higher indexes are "above" (older messages) and lower indexes are "below" (newer messages)
             // FlashList reports a snapshot taken up to 250ms earlier, which can predate the new row's measured layout, so prefer the live range
             const visibleRange = ref.current.getVisibleIndexRange?.();
-            const isAbove = isInverted ? badgeTargetIndex > (visibleRange?.endIndex ?? maxIndex) : badgeTargetIndex < (visibleRange?.startIndex ?? minIndex);
+            const startIndex = visibleRange?.startIndex ?? minIndex;
+            const endIndex = visibleRange?.endIndex ?? maxIndex;
+            const isAbove = isInverted ? badgeTargetIndex > endIndex : badgeTargetIndex < startIndex;
+            const isBelow = isInverted ? badgeTargetIndex < startIndex : badgeTargetIndex > endIndex;
             setIsActionBadgeAboveViewport(isAbove);
+            setIsActionBadgeBelowViewport(isBelow);
         } else {
             setIsActionBadgeAboveViewport(false);
+            setIsActionBadgeBelowViewport(false);
         }
     };
 
@@ -203,6 +220,8 @@ export default function useReportUnreadMessageScrollTracking({
         setIsFloatingMessageCounterVisible,
         isActionBadgeAboveViewport,
         setIsActionBadgeAboveViewport,
+        isActionBadgeBelowViewport,
+        setIsActionBadgeBelowViewport,
         trackVerticalScrolling,
         onViewableItemsChanged,
         updatePillVisibility,

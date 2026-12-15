@@ -1,3 +1,4 @@
+import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
 import type {TableEmptyStateProps} from '@components/Table/TableEmptyStates/TableEmptyState';
 import type {SpendRuleTableItem} from '@components/Tables/WorkspaceSpendRulesTable';
 import WorkspaceSpendRulesTable from '@components/Tables/WorkspaceSpendRulesTable';
@@ -11,6 +12,7 @@ import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useWideConfirmModalStyle from '@hooks/useWideConfirmModalStyle';
 
 import {enableExpensifyCard} from '@libs/actions/Policy/Policy';
 import Navigation from '@libs/Navigation/Navigation';
@@ -19,6 +21,7 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
+import type DeepValueOf from '@src/types/utils/DeepValueOf';
 
 import React from 'react';
 
@@ -30,13 +33,17 @@ type RulesCardRestrictionsTabProps = {
     selectedKeys: string[];
     onSelectionChange: (selectedRowKeys: string[]) => void;
     headerComponent?: React.ReactElement;
+
+    /** The actions the selected rules support, offered in the floating bar the wide layout shows while rows are selected. */
+    bulkActionOptions?: Array<DropdownOption<DeepValueOf<typeof CONST.POLICY.BULK_ACTION_TYPES>>>;
 };
 
-function RulesCardRestrictionsTab({policyID, canWriteRules, selectedKeys, onSelectionChange, headerComponent}: RulesCardRestrictionsTabProps) {
+function RulesCardRestrictionsTab({policyID, canWriteRules, selectedKeys, onSelectionChange, headerComponent, bulkActionOptions}: RulesCardRestrictionsTabProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const wideConfirmModalStyle = useWideConfirmModalStyle();
     const illustrations = useMemoizedLazyIllustrations(['ExpensifyCardCoins', 'ExpensifyCardProtectionIllustration']);
     const {showConfirmModal} = useConfirmModal();
     const policy = usePolicy(policyID);
@@ -56,7 +63,7 @@ function RulesCardRestrictionsTab({policyID, canWriteRules, selectedKeys, onSele
             promptStyles: [styles.mb1],
             shouldShowCancelButton: false,
             confirmText: translate('common.buttonConfirm'),
-            innerContainerStyle: shouldUseNarrowLayout ? undefined : StyleUtils.getWidthStyle(variables.wideConfirmModalWidth),
+            innerContainerStyle: wideConfirmModalStyle,
         });
     };
 
@@ -129,6 +136,7 @@ function RulesCardRestrictionsTab({policyID, canWriteRules, selectedKeys, onSele
             selectedKeys={selectedKeys}
             onRowSelectionChange={onSelectionChange}
             headerComponent={headerComponent}
+            bulkActionOptions={bulkActionOptions}
             emptyState={cardRulesEmptyState}
         />
     );

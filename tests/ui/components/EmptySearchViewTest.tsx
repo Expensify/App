@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -7,8 +7,10 @@ import type {SearchQueryJSON} from '@components/Search/types';
 
 import * as SearchTypeMenuSections from '@hooks/useSearchTypeMenuSections';
 
+import * as MoneyRequest from '@libs/actions/IOU/MoneyRequest';
 import Navigation from '@libs/Navigation/Navigation';
 import {buildQueryStringFromFilterFormValues, buildQueryStringWithResetFilters, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
+import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 
 import EmptySearchView from '@pages/Search/EmptySearchView';
 
@@ -17,7 +19,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {defaultTheme} from '@src/styles/theme';
 import type {Beta, Policy} from '@src/types/onyx';
 
-import React, {useContext, useMemo} from 'react';
+import React, {Profiler, useContext, useMemo} from 'react';
 import Onyx from 'react-native-onyx';
 
 import {translateLocal} from '../../utils/TestHelper';
@@ -172,6 +174,55 @@ describe('EmptySearchView', () => {
             },
         );
 
+        it.each([
+            ['unchanged filters', false, true, 'search.searchResults.emptyMissingReceiptResults.title'],
+            ['edited filters', true, true, 'search.searchResults.emptyResults.title'],
+            ['unchanged filters without the betas', false, false, 'search.searchResults.emptyResults.title'],
+        ] as const)('shows the right copy for the Missing receipt query with %s', async (_, isEdited, hasBetas, expectedTitle) => {
+            // Given the Missing receipt search, whose copy names its default filter values, and a query that keeps or changes one of them.
+            // Without the betas the search doesn't exist, so its query is a plain Expenses search.
+            await Onyx.set(ONYXKEYS.BETAS, hasBetas ? [CONST.BETAS.FLAT_NAV, CONST.BETAS.ACCOUNTING_WORKFLOWS] : []);
+            const missingReceiptSearch = getSuggestedSearches(CURRENT_USER_ACCOUNT_ID)[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT];
+            const defaultQueryJSON = missingReceiptSearch.searchQueryJSON;
+            const queryJSON = buildSearchQueryJSON(isEdited ? missingReceiptSearch.searchQuery.replace('expenseType:card', 'expenseType:cash') : missingReceiptSearch.searchQuery);
+            expect(queryJSON?.similarSearchHash).toBe(defaultQueryJSON?.similarSearchHash);
+            const menuSections = jest.spyOn(SearchTypeMenuSections, 'default').mockReturnValue([
+                {
+                    translationPath: 'search.tabs.accounting',
+                    menuItems: [
+                        {
+                            ...missingReceiptSearch,
+                            emptyState: {
+                                title: 'search.searchResults.emptyMissingReceiptResults.title',
+                                subtitle: 'search.searchResults.emptyMissingReceiptResults.subtitle',
+                                shouldMatchFilterValues: true,
+                            },
+                        },
+                    ],
+                },
+            ]);
+
+            // When the search has no results
+            render(
+                <Wrapper
+                    queryJSON={queryJSON}
+                    defaultQueryJSON={defaultQueryJSON}
+                >
+                    <EmptySearchView
+                        similarSearchHash={queryJSON?.similarSearchHash ?? -1}
+                        type={CONST.SEARCH.DATA_TYPES.EXPENSE}
+                        hasResults
+                        queryJSON={queryJSON}
+                    />
+                </Wrapper>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the copy that names the default filters shows only for the real Missing receipt search with those filters
+            expect(screen.getByText(translateLocal(expectedTitle))).toBeVisible();
+            menuSections.mockRestore();
+        });
+
         it('does not offer reset when the filters match the view default', async () => {
             // Given a view with unchanged default filters
             const queryJSON = buildSearchQueryJSON('type:chat');
@@ -226,6 +277,66 @@ describe('EmptySearchView', () => {
 
     describe('type is Expense', () => {
         const dataType = CONST.SEARCH.DATA_TYPES.EXPENSE;
+
+        it('should not re-render when a draft is written while Search is hidden', async () => {
+            // Given the empty state is rendered on a hidden Search tab inside a Profiler and has settled
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, SESSION);
+            });
+            const onRender = jest.fn();
+            render(
+                <Profiler
+                    id="EmptySearchView"
+                    onRender={onRender}
+                >
+                    <Wrapper>
+                        <EmptySearchView
+                            similarSearchHash={1}
+                            type={dataType}
+                            hasResults={false}
+                            isScreenFocused={false}
+                        />
+                    </Wrapper>
+                </Profiler>,
+            );
+            await waitForBatchedUpdatesWithAct();
+            const renderCountBeforeDraft = onRender.mock.calls.length;
+
+            // When Create expense writes its draft
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}draft1`, {transactionID: 'draft1'});
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the hidden empty state does not re-render
+            expect(renderCountBeforeDraft).toBeGreaterThan(0);
+            expect(onRender).toHaveBeenCalledTimes(renderCountBeforeDraft);
+        });
+
+        it('should pass the current draft IDs when Create expense is pressed', async () => {
+            // Given a signed in user with a draft left from an earlier Create expense flow
+            const startMoneyRequestSpy = jest.spyOn(MoneyRequest, 'startMoneyRequest').mockImplementation(() => {});
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, SESSION);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}draft1`, {transactionID: 'draft1'});
+            });
+            render(
+                <Wrapper>
+                    <EmptySearchView
+                        similarSearchHash={1}
+                        type={dataType}
+                        hasResults={false}
+                    />
+                </Wrapper>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user presses Create expense
+            fireEvent.press(await screen.findByText(translateLocal('iou.createExpense')));
+
+            // Then that draft goes to startMoneyRequest, so starting a new flow still clears it
+            await waitFor(() => expect(startMoneyRequestSpy).toHaveBeenCalledWith(CONST.IOU.TYPE.CREATE, expect.any(String), ['draft1']));
+        });
 
         it('should display correct buttons and subtitle when user has not clicked on "Take a test drive"', async () => {
             // Given user hasn't clicked on "Take a test drive" yet

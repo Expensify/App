@@ -4,7 +4,7 @@
  * stands in for a stat whose amount is still loading.
  */
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
-import SkeletonRect from '@components/SkeletonRect';
+import Skeleton from '@components/Skeleton';
 import ItemListSkeletonView from '@components/Skeletons/ItemListSkeletonView';
 import {BAR_HEIGHT} from '@components/Skeletons/SkeletonTextLine';
 import Text from '@components/Text';
@@ -135,13 +135,13 @@ function SpendStatSkeleton({testID}: SpendStatSkeletonProps) {
                 shouldAnimate
                 renderSkeletonItem={() => (
                     <>
-                        <SkeletonRect
-                            transform={[{translateY: (variables.lineHeightNormal - BAR_HEIGHT) / 2}]}
+                        <Skeleton.Rect
+                            y={(variables.lineHeightNormal - BAR_HEIGHT) / 2}
                             width={SKELETON_LABEL_WIDTH}
                             height={BAR_HEIGHT}
                         />
-                        <SkeletonRect
-                            transform={[{translateY: variables.lineHeightNormal + (variables.lineHeightSizeH2 - BAR_HEIGHT) / 2}]}
+                        <Skeleton.Rect
+                            y={variables.lineHeightNormal + (variables.lineHeightSizeH2 - BAR_HEIGHT) / 2}
                             width={SKELETON_AMOUNT_WIDTH}
                             height={BAR_HEIGHT}
                         />

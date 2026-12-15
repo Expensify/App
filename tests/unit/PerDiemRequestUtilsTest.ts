@@ -1,11 +1,11 @@
 import type {DestinationTreeSection} from '@libs/PerDiemRequestUtils';
-import {getDestinationListSections, getTimeForDisplay} from '@libs/PerDiemRequestUtils';
+import {getDestinationListSections, getSubratesFields, getTimeForDisplay} from '@libs/PerDiemRequestUtils';
 
 import CONST from '@src/CONST';
 import {getCustomUnitID} from '@src/libs/PerDiemRequestUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report, Transaction} from '@src/types/onyx';
-import type {Rate} from '@src/types/onyx/Policy';
+import type {CustomUnit, Rate} from '@src/types/onyx/Policy';
 
 import {de} from 'date-fns/locale/de';
 import Onyx from 'react-native-onyx';
@@ -83,6 +83,29 @@ describe('PerDiemRequestUtils', () => {
         expect(tokenizeSearchResult).toStrictEqual(searchResultList);
     });
 
+    it('offers only unfilled available subrates while retaining existing expense rows', () => {
+        // Given Breakfast is pending deletion and Lunch is the only available subrate
+        const breakfast = {id: 'breakfast', name: 'Breakfast', rate: 1000, quantity: 1};
+        const lunch = {id: 'lunch', name: 'Lunch', rate: 2000, quantity: 1};
+        const customUnit: CustomUnit = {
+            customUnitID: 'per-diem',
+            name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
+            rates: {london: {customUnitRateID: 'london', subRates: [{...breakfast, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}, lunch]}},
+        };
+        const transaction = createRandomTransaction(1);
+        transaction.comment = {...transaction.comment, customUnit: {customUnitID: 'per-diem', customUnitRateID: 'london', subRates: [lunch]}};
+
+        // When confirmation derives the subrate fields
+        const fields = getSubratesFields(customUnit, transaction);
+
+        // Then no extra field is offered just because the deleted subrate remains in Onyx
+        expect(fields).toEqual([lunch]);
+
+        // Given an older draft instead contains Breakfast, its saved row must remain removable and Lunch can still be added
+        transaction.comment.customUnit = {...transaction.comment.customUnit, subRates: [breakfast]};
+        expect(getSubratesFields(customUnit, transaction)).toEqual([breakfast, undefined]);
+    });
+
     describe('getCustomUnitID', () => {
         it('should return the correct custom unit ID', async () => {
             const policy: Policy = {
@@ -113,6 +136,46 @@ describe('PerDiemRequestUtils', () => {
 
             const customUnitID = getCustomUnitID(report, parentReport, policy);
             expect(customUnitID.customUnitID).toBe(CONST.CUSTOM_UNITS.FAKE_P2P_ID);
+        });
+    });
+
+    describe('getSubratesFields', () => {
+        const customUnit: CustomUnit = {
+            customUnitID: 'unit',
+            name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
+            rates: {
+                japan: {
+                    customUnitRateID: 'japan',
+                    name: 'Japan',
+                    subRates: [
+                        {id: 'fullDay', name: 'Full day', rate: 100},
+                        {id: 'breakfast', name: 'Breakfast', rate: 10},
+                    ],
+                },
+            },
+        };
+
+        it('returns one empty subrate row before a destination is picked', () => {
+            // Given a per diem draft that has no destination yet, as the form now opens before one is picked
+            const transaction: Transaction = {...createRandomTransaction(1), comment: {customUnit: {}}};
+
+            // When the subrate rows are computed
+            const fields = getSubratesFields(customUnit, transaction);
+
+            // Then a single empty row is shown, so the user can see the subrate is still to fill in
+            expect(fields).toEqual([undefined]);
+        });
+
+        it('adds an empty row after the picked subrates while the destination has more to pick', () => {
+            // Given a draft with one of the destination's two subrates already picked
+            const pickedSubrate = {id: 'fullDay', name: 'Full day', rate: 100, quantity: 1};
+            const transaction: Transaction = {...createRandomTransaction(1), comment: {customUnit: {customUnitRateID: 'japan', subRates: [pickedSubrate]}}};
+
+            // When the subrate rows are computed
+            const fields = getSubratesFields(customUnit, transaction);
+
+            // Then the picked subrate is followed by one empty row for the next one
+            expect(fields).toEqual([pickedSubrate, undefined]);
         });
     });
 

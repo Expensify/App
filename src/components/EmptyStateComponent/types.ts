@@ -4,16 +4,16 @@ import type {ButtonVariant} from '@styles/utils/types';
 
 import type CONST from '@src/CONST';
 import type IconAsset from '@src/types/utils/IconAsset';
-import type {SentryLabel} from '@src/types/utils/SentryLabel';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ImageStyle} from 'expo-image';
 import type {StyleProp, TextStyle, ViewStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
 type HeaderMedia = IconAsset;
-type EmptyStateButton = {
+type EmptyStateButton = WithRequiredSentryLabel & {
     buttonText?: string;
-    buttonAction?: () => void;
+    buttonAction?: () => void | Promise<void>;
     buttonVariant?: ButtonVariant;
     icon?: IconAsset;
     isDisabled?: boolean;
@@ -21,7 +21,6 @@ type EmptyStateButton = {
     innerStyles?: StyleProp<ViewStyle>;
     hoverStyles?: StyleProp<ViewStyle>;
     dropDownOptions?: Array<DropdownOption<ValueOf<typeof CONST.REPORT.ADD_EXPENSE_OPTIONS>>>;
-    sentryLabel?: SentryLabel;
 };
 
 type EmptyStateComponentProps = {

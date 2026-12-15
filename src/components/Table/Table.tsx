@@ -1,10 +1,8 @@
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import useScrollToFocusedInput from '@components/SelectionList/hooks/useScrollToFocusedInput';
 
-import useKeyboardState from '@hooks/useKeyboardState';
 import useMobileSelectionMenuModal from '@hooks/useMobileSelectionMenuModal';
 import useMobileSelectionMode from '@hooks/useMobileSelectionMode';
-import usePermissions from '@hooks/usePermissions';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useVerticalScrollbarWidth from '@hooks/useVerticalScrollbarWidth';
@@ -12,6 +10,7 @@ import useVerticalScrollbarWidth from '@hooks/useVerticalScrollbarWidth';
 import {turnOffMobileSelectionMode, turnOnMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
 import {canUseCssPositionSticky} from '@libs/DeviceCapabilities';
 import {canMeasureText} from '@libs/measureTextWidth';
+import {hasKey} from '@libs/ObjectUtils';
 
 import CONST from '@src/CONST';
 import type {StoredTableColumnWidths} from '@src/types/onyx/TableColumnWidths';
@@ -82,10 +81,11 @@ function createTableHandle<DataType extends TableData, ColumnKey extends string 
     getProcessedData: () => Array<TableRow<DataType>>,
     tableListMetadata: TableListMetadata,
 ): TableHandle<DataType, ColumnKey, FilterKey> {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the Proxy also forwards FlashList's members, which the type of its tableMethods target cannot express
     return new Proxy(tableMethods, {
         get: (target, property) => {
-            if (property in target) {
-                return target[property as keyof typeof target];
+            if (hasKey(target, property)) {
+                return target[property];
             }
 
             if (property === 'getProcessedData') {
@@ -136,7 +136,10 @@ function createTableHandle<DataType extends TableData, ColumnKey extends string 
                 };
             }
 
-            return listRef.current?.[property as keyof FlashListRef<DataType>];
+            // FlashListRef uses ScrollView as a type, which the Strict API does not provide, so this lookup is untyped.
+            const list = listRef.current;
+            const listValue: unknown = list ? Reflect.get(list, property) : undefined;
+            return listValue;
         },
     }) as TableHandle<DataType, ColumnKey, FilterKey>;
 }
@@ -173,7 +176,6 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
     isItemInSearch,
     initialSortColumn,
     initialSortOrder,
-    narrowLayoutSortColumn,
     children,
     selectionEnabled,
     shouldEnableSelectionInNarrowPaneModal,
@@ -234,8 +236,6 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
         compareItems,
         initialSortColumn,
         initialSortOrder,
-        narrowLayoutSortColumn,
-        shouldUseNarrowTableLayout,
         onSortingChange,
         columnKeys,
     });
@@ -262,8 +262,7 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
     const listRef = useRef<FlashListRef<DataType>>(null);
     // Keeps the table search input visible above the keyboard when it is focused inside the
     // scrolling list (native only; the web variant of the hook is a no-op).
-    const {isKeyboardShown} = useKeyboardState();
-    const {containerRef: listContainerRef, trackScrollOffset, scrollInputIntoView} = useScrollToFocusedInput(listRef, isKeyboardShown);
+    const {containerRef: listContainerRef, trackScrollOffset, scrollInputIntoView} = useScrollToFocusedInput(listRef);
 
     const [tableWidth, setTableWidth] = useState(0);
 
@@ -281,8 +280,7 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
     const isDynamicSizingEnabled = shouldUseDynamicColumns && !shouldUseNarrowTableLayout && canMeasureText();
 
     // The saved layout is applied by the dynamic sizing resolver, so resizing requires it.
-    const {isBetaEnabled} = usePermissions();
-    const isColumnResizingEnabled = isDynamicSizingEnabled && !!columnResizingID && isBetaEnabled(CONST.BETAS.RESIZABLE_TABLE_COLUMNS);
+    const isColumnResizingEnabled = isDynamicSizingEnabled && !!columnResizingID;
 
     // Columns are sized from the full data set rather than the processed one, so the widths stay put while the user
     // searches or filters instead of reflowing on every keystroke.
@@ -427,7 +425,6 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
         activeSorting,
         initialSortColumn,
         initialSortOrder: initialSortOrder ?? CONST.SEARCH.SORT_ORDER.ASC,
-        narrowLayoutSortColumn,
         activeSearchString,
         tableMethods,
         hasActiveFilters,

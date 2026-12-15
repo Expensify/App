@@ -9,7 +9,6 @@ import {updateLastAccessedWorkspace} from '@userActions/Policy/Policy';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 import type * as OnyxTypes from '@src/types/onyx';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {ComponentType} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
@@ -31,6 +30,7 @@ type PolicyRouteName =
     | typeof SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE
     | typeof SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE_MESSAGE
     | typeof SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE_MESSAGE_ROLE
+    | typeof SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE_MESSAGE_CATEGORY_VISIBILITY
     | typeof SCREENS.WORKSPACE.INVITE_MESSAGE_APPROVER
     | typeof SCREENS.WORKSPACE.WORKFLOWS_PAYER
     | typeof SCREENS.WORKSPACE.WORKFLOWS
@@ -40,6 +40,7 @@ type PolicyRouteName =
     | typeof SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER
     | typeof SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER_CHANGE
     | typeof SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVAL_LIMIT
+    | typeof SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_FORK
     | typeof SCREENS.WORKSPACE.WORKFLOWS_AUTO_REPORTING_MONTHLY_OFFSET
     | typeof SCREENS.WORKSPACE.WORKFLOWS_AUTO_REPORTING_WEEKLY_OFFSET
     | typeof SCREENS.WORKSPACE.WORKFLOWS_AUTO_REPORTING_SEMI_MONTHLY_OFFSET
@@ -52,7 +53,9 @@ type PolicyRouteName =
     | typeof SCREENS.WORKSPACE.MEMBER_DETAILS_CATEGORY_VISIBILITY
     | typeof SCREENS.WORKSPACE.MEMBER_WORK_ARRANGEMENT
     | typeof SCREENS.WORKSPACE.MEMBER_OFFICE_LOCATION
+    | typeof SCREENS.WORKSPACE.MEMBER_TRAVEL_ACCESS
     | typeof SCREENS.WORKSPACE.MEMBERS_CHANGE_OFFICE_LOCATION
+    | typeof SCREENS.WORKSPACE.MEMBERS_BULK_CATEGORY_VISIBILITY
     | typeof SCREENS.WORKSPACE.MEMBERS_CHANGE_WORK_ARRANGEMENT
     | typeof SCREENS.WORKSPACE.INVITE_WORK_ARRANGEMENT
     | typeof SCREENS.WORKSPACE.MEMBER_CUSTOM_FIELD
@@ -84,6 +87,7 @@ type PolicyRouteName =
     | typeof SCREENS.WORKSPACE.COMPANY_CARD_ADD_WORK_EMAIL
     | typeof SCREENS.WORKSPACE.COMPANY_CARD_VERIFY_WORK_EMAIL
     | typeof SCREENS.WORKSPACE.ACCOUNTING.CLAIM_OFFER
+    | typeof SCREENS.WORKSPACE.ACCOUNTING.CONNECT
     | typeof SCREENS.WORKSPACE.TIME_TRACKING
     | typeof SCREENS.WORKSPACE.VENDORS
     | typeof SCREENS.WORKSPACE.ACCOUNTING.RILLET_CARD_PROGRAM_ACCOUNT_SELECTOR
@@ -92,6 +96,8 @@ type PolicyRouteName =
     | typeof SCREENS.WORKSPACE.ACCOUNTING.DUALENTRY_CARD_ACCOUNT_CARD_LIST
     | typeof SCREENS.WORKSPACE.ACCOUNTING.CAMPFIRE_CARD_PROGRAM_ACCOUNT_SELECTOR
     | typeof SCREENS.WORKSPACE.ACCOUNTING.CAMPFIRE_CARD_ACCOUNT_CARD_LIST
+    | typeof SCREENS.WORKSPACE.ACCOUNTING.DIGITS_CARD_PROGRAM_ACCOUNT_SELECTOR
+    | typeof SCREENS.WORKSPACE.ACCOUNTING.DIGITS_CARD_ACCOUNT_CARD_LIST
     | typeof SCREENS.WORKSPACE.ACCOUNTING.ZOHO_BOOKS_CARD_PROGRAM_ACCOUNT_SELECTOR
     | typeof SCREENS.WORKSPACE.ACCOUNTING.ZOHO_BOOKS_CARD_ACCOUNT_CARD_LIST
     | typeof SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_CARD_PROGRAM_ACCOUNT_SELECTOR
@@ -115,7 +121,13 @@ type WithPolicyProps = WithPolicyOnyxProps & {
 };
 
 const policyDefaultProps: WithPolicyOnyxProps = {
+    // The 57 files that use withPolicyAndFullscreenLoading get an empty object, not undefined, while the policy is missing.
+    // Typing that empty object truthfully would change the policy prop of every one of those pages.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     policy: {} as OnyxTypes.Policy,
+    // The 57 files that use withPolicyAndFullscreenLoading get an empty draft object, not undefined, while the draft is missing.
+    // Typing that empty object truthfully would change the policyDraft prop of every one of those pages.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     policyDraft: {} as OnyxTypes.Policy,
     isLoadingPolicy: false,
 };
@@ -127,10 +139,10 @@ type WithPolicyImplProps<TProps extends WithPolicyProps> = {
 function WithPolicyImpl<TProps extends WithPolicyProps>({WrappedComponent, ...props}: WithPolicyImplProps<TProps>) {
     const policyID = getPolicyIDFromRoute(props.route as PolicyRoute);
     const [hasLoadedApp] = useOnyx(ONYXKEYS.HAS_LOADED_APP);
-    const [policy, policyResults] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
-    const [policyDraft, policyDraftResults] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${policyID}`);
+    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+    const [policyDraft] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${policyID}`);
 
-    const isLoadingPolicy = !hasLoadedApp || (!!policyID && isLoadingOnyxValue(policyResults, policyDraftResults));
+    const isLoadingPolicy = !hasLoadedApp;
 
     useEffect(() => {
         if (!policyID) {
@@ -141,6 +153,8 @@ function WithPolicyImpl<TProps extends WithPolicyProps>({WrappedComponent, ...pr
 
     return (
         <WrappedComponent
+            // TypeScript cannot prove that Omit<TProps, keyof WithPolicyOnyxProps> plus the three props set below is TProps when TProps is generic
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
             {...(props as unknown as TProps)}
             policy={policy}
             policyDraft={policyDraft}

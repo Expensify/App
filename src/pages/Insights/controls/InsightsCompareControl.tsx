@@ -20,29 +20,51 @@ const COMPARE_NONE = 'none';
 type InsightsCompareControlProps = InsightsControlProps<SearchCompareMode | undefined> & {
     /** Compare mode the dashboard starts from, which Reset returns to */
     defaultValue: SearchCompareMode | undefined;
+
+    /** Shows a remove button on the pill that calls this */
+    onClosePress?: () => void;
 };
 
-function InsightsCompareControl({value, defaultValue, onChange}: InsightsCompareControlProps) {
+type InsightsComparePopupProps = Omit<InsightsCompareControlProps, 'onClosePress'> & Pick<PopoverComponentProps, 'closeOverlay'> & {onBackButtonPress?: () => void};
+
+function useCompareItems(value: SearchCompareMode | undefined) {
     const {translate} = useLocalize();
-    const label = translate('insightsPage.compare.label');
 
     const items: Array<SingleSelectItem<SearchCompareMode | typeof COMPARE_NONE>> = [
         {text: translate('common.none'), value: COMPARE_NONE},
         {text: translate('insightsPage.compare.previousPeriod'), value: CONST.SEARCH.COMPARE.PREVIOUS_PERIOD},
         {text: translate('insightsPage.compare.average'), value: CONST.SEARCH.COMPARE.AVERAGE},
     ];
-    const selectedItem = items.find((item) => item.value === (value ?? COMPARE_NONE));
+    return {label: translate('insightsPage.compare.label'), items, selectedItem: items.find((item) => item.value === (value ?? COMPARE_NONE))};
+}
 
-    const comparePopover = ({closeOverlay}: PopoverComponentProps) => (
+function InsightsComparePopup({value, defaultValue, onChange, closeOverlay, onBackButtonPress}: InsightsComparePopupProps) {
+    const {label, items, selectedItem} = useCompareItems(value);
+
+    return (
         <SingleSelectPopup
             label={label}
             items={items}
             value={selectedItem}
             defaultValue={defaultValue ?? COMPARE_NONE}
             closeOverlay={closeOverlay}
+            onBackButtonPress={onBackButtonPress}
             onChange={(item) => onChange(!item || item.value === COMPARE_NONE ? undefined : item.value)}
             applySentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CONTROL_POPUP_APPLY.COMPARE}
             resetSentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CONTROL_POPUP_RESET.COMPARE}
+        />
+    );
+}
+
+function InsightsCompareControl({value, defaultValue, onChange, onClosePress}: InsightsCompareControlProps) {
+    const {label, selectedItem} = useCompareItems(value);
+
+    const comparePopover = ({closeOverlay}: PopoverComponentProps) => (
+        <InsightsComparePopup
+            value={value}
+            defaultValue={defaultValue}
+            onChange={onChange}
+            closeOverlay={closeOverlay}
         />
     );
 
@@ -54,8 +76,10 @@ function InsightsCompareControl({value, defaultValue, onChange}: InsightsCompare
             sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CONTROL_COMPARE}
             popoverAnchorAlignment={INSIGHTS_CONTROL_ANCHOR_ALIGNMENT}
             PopoverComponent={comparePopover}
+            onClosePress={onClosePress}
         />
     );
 }
 
 export default InsightsCompareControl;
+export {InsightsComparePopup, useCompareItems};

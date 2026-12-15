@@ -19,7 +19,7 @@ import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type {CardFeedWithDomainID, CardFeedWithNumber} from '@src/types/onyx/CardFeeds';
 
-import type {View} from 'react-native';
+import type {HostInstance} from 'react-native';
 
 import React, {useRef} from 'react';
 
@@ -37,7 +37,7 @@ function CardStat({cardRow}: CardStatProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
-    const limitBarRef = useRef<View>(null);
+    const limitBarRef = useRef<HostInstance>(null);
 
     const isExpensifyCard = cardRow.kind === YOUR_SPEND_CARD_KIND.EXPENSIFY;
 

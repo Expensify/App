@@ -1,14 +1,20 @@
 declare module '*.png' {
-    import type {ImageSourcePropType} from 'react-native';
+    import type {ImageRequireSource, ImageURISource} from 'react-native';
 
-    const value: ImageSourcePropType;
+    const value: ImageURISource | ImageRequireSource;
+    export default value;
+}
+
+// Used as a receipt path, not an image source: the bundler gives a URL string on web and a module id on native.
+declare module '@assets/images/receipt-generic.png' {
+    const value: string | number;
     export default value;
 }
 
 declare module '*.jpg' {
-    import type {ImageSourcePropType} from 'react-native';
+    import type {ImageRequireSource, ImageURISource} from 'react-native';
 
-    const value: ImageSourcePropType;
+    const value: ImageURISource | ImageRequireSource;
     export default value;
 }
 

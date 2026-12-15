@@ -8,6 +8,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {Ref} from 'react';
+import type {HostInstance} from 'react-native';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -19,7 +20,7 @@ type RemainingLimitBarProps = {
     tooltipText: string;
 
     /** Lets the stat anchor the same tooltip on the bar when it gets keyboard focus */
-    ref?: Ref<View>;
+    ref?: Ref<HostInstance>;
 };
 
 function RemainingLimitBar({spentFraction, tooltipText, ref}: RemainingLimitBarProps) {

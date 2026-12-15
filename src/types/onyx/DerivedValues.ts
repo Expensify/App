@@ -8,6 +8,7 @@ import type {CardList} from './Card';
 import type {CardFeedWithDomainID} from './CardFeeds';
 import type {Errors} from './OnyxCommon';
 import type Report from './Report';
+import type Rule from './Rule';
 import type Transaction from './Transaction';
 import type TransactionViolations from './TransactionViolation';
 
@@ -16,6 +17,13 @@ import type TransactionViolations from './TransactionViolation';
  */
 type ReportAttributes = {
     reportName: string;
+
+    /**
+     * The report's stored `reportName`, without the display decoration that `reportName` adds, such as the archived suffix.
+     * Only set for chat rooms for now, since room mentions are its only use (`<mention-report>` tags render the stored name).
+     * Set it for other report types when another use needs it.
+     */
+    rawReportName?: string;
     /**
      * Whether the report is empty (has no visible messages).
      */
@@ -49,7 +57,7 @@ type ReportAttributes = {
 };
 
 /** Report names keyed by reportID, the only part of the report attributes that option rows read for reports other than their own */
-type ReportNamesDerivedValue = Record<string, Pick<ReportAttributes, 'reportName'>>;
+type ReportNamesDerivedValue = Record<string, Pick<ReportAttributes, 'reportName' | 'rawReportName'>>;
 
 /**
  * The derived value for report attributes.
@@ -85,6 +93,11 @@ type ReportTransactionsAndViolationsDerivedValue = Record<string, ReportTransact
  * The derived value for report outstanding reports.
  */
 type OutstandingReportsByPolicyIDDerivedValue = Record<string, OnyxCollection<Report>>;
+
+/**
+ * The workspace approval workflow rules, grouped by the policy ID they belong to.
+ */
+type ApprovalRulesByPolicyIDDerivedValue = Record<string, NonNullable<OnyxCollection<Rule>>>;
 
 /**
  * The derived value for visible report actions.
@@ -254,6 +267,7 @@ export type {
     ReportTransactionsAndViolationsDerivedValue,
     ReportTransactionsAndViolations,
     OutstandingReportsByPolicyIDDerivedValue,
+    ApprovalRulesByPolicyIDDerivedValue,
     VisibleReportActionsDerivedValue,
     SortedReportActionsDerivedValue,
     NonPersonalAndWorkspaceCardListDerivedValue,

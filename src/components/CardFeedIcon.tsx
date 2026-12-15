@@ -18,13 +18,13 @@ type CardFeedIconProps = {
     isExpensifyCardFeed?: boolean;
     selectedFeed?: CardFeedWithDomainID | CardFeedWithNumber | undefined;
     iconProps?: Partial<IconProps>;
-    useSkeletonLoader?: boolean;
+    useSkeleton?: boolean;
 
     /** Renders a Plaid institution icon at miniature size, since it ignores the size in `iconProps` */
     isSmall?: boolean;
 };
 
-function CardFeedIcon({iconProps, selectedFeed, isExpensifyCardFeed = false, useSkeletonLoader = false, isSmall = false}: CardFeedIconProps) {
+function CardFeedIcon({iconProps, selectedFeed, isExpensifyCardFeed = false, useSkeleton = false, isSmall = false}: CardFeedIconProps) {
     const {src, ...restIconProps} = iconProps ?? {};
 
     const illustrations = useThemeIllustrations();
@@ -40,7 +40,7 @@ function CardFeedIcon({iconProps, selectedFeed, isExpensifyCardFeed = false, use
         return (
             <PlaidCardFeedIcon
                 plaidUrl={getPlaidInstitutionIconUrl(selectedFeed)}
-                useSkeletonLoader={useSkeletonLoader}
+                useSkeleton={useSkeleton}
                 isSmall={isSmall}
                 {...restIconProps}
             />

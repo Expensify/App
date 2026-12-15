@@ -1,7 +1,7 @@
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
@@ -21,17 +21,27 @@ import React from 'react';
 import {View} from 'react-native';
 
 type RejectReasonFormViewProps = {
-    onSubmit: (values: FormOnyxValues<typeof ONYXKEYS.FORMS.MONEY_REQUEST_REJECT_FORM>) => void;
+    onSubmit: (values: FormOnyxValues<typeof ONYXKEYS.FORMS.MONEY_REQUEST_REJECT_FORM>) => void | Promise<void>;
     validate: (values: FormOnyxValues<typeof ONYXKEYS.FORMS.MONEY_REQUEST_REJECT_FORM>) => Partial<Record<'comment', string | undefined>>;
 
     /** Link to previous page */
     backTo?: Route;
+
+    /** Whether the form can be submitted while offline (defaults to true) */
+    enabledWhenOffline?: boolean;
+
+    /** Shown in the header and on the submit button, defaults to the copy for rejecting an expense */
+    title?: string;
+
+    /** Defaults to the copy for rejecting an expense */
+    description?: string;
 };
 
-function RejectReasonFormView({backTo, validate, onSubmit}: RejectReasonFormViewProps) {
+function RejectReasonFormView({backTo, validate, onSubmit, enabledWhenOffline = true, title, description}: RejectReasonFormViewProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const {inputCallbackRef} = useAutoFocusInput();
+    const pageTitle = title ?? translate('iou.reject.reasonPageTitle');
 
     return (
         <ScreenWrapper
@@ -39,22 +49,22 @@ function RejectReasonFormView({backTo, validate, onSubmit}: RejectReasonFormView
             shouldEnableMaxHeight
             testID="RejectReasonFormView"
         >
-            <HeaderWithBackButton
-                title={translate('iou.reject.reasonPageTitle')}
+            <HeaderWithBackButtonAndTitle
+                title={pageTitle}
                 onBackButtonPress={() => Navigation.goBack(backTo)}
             />
             <FormProvider
                 formID="moneyRejectReasonForm"
-                submitButtonText={translate('iou.reject.reasonPageTitle')}
+                submitButtonText={pageTitle}
                 style={[styles.flexGrow1, styles.ph5]}
                 onSubmit={onSubmit}
                 validate={validate}
-                enabledWhenOffline
+                enabledWhenOffline={enabledWhenOffline}
                 shouldHideFixErrorsAlert
                 buttonVariant={CONST.BUTTON_VARIANT.DANGER}
             >
-                <View style={styles.mb6}>
-                    <Text>{translate('iou.reject.reasonPageDescription')}</Text>
+                <View style={styles.mb5}>
+                    <Text>{description ?? translate('iou.reject.reasonPageDescription')}</Text>
                 </View>
                 <View>
                     <InputWrapper

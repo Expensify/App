@@ -1,7 +1,7 @@
 import useOnyx from '@hooks/useOnyx';
 
 import type {ReservationData} from '@libs/TripReservationUtils';
-import {getReservationsFromTripReport} from '@libs/TripReservationUtils';
+import {getReservationsFromSpotnanaPayload} from '@libs/TripReservationUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -9,7 +9,7 @@ import type {ReportNameValuePairs} from '@src/types/onyx';
 
 import {emailSelector} from '@selectors/Session';
 
-import useTripRoomReports from './useTripRoomReports';
+import useTripRoomReportIDs from './useTripRoomReportIDs';
 
 type UpcomingReservation = ReservationData & {
     reportID: string;
@@ -20,8 +20,18 @@ function isCurrentUserTraveler(reportNameValuePairs: Pick<ReportNameValuePairs, 
 }
 
 function useUpcomingTravelReservations(): UpcomingReservation[] {
-    const tripRoomReports = useTripRoomReports();
-    const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
+    const tripRoomReportIDs = useTripRoomReportIDs();
+    // Opening any report writes its name-value pairs, so Home reads only the trip data of trip rooms to re-render only when a trip changes
+    const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {
+        selector: (allReportNameValuePairs) => {
+            const tripRoomNameValuePairs: Record<string, Pick<ReportNameValuePairs, 'tripData'>> = {};
+            for (const reportID of tripRoomReportIDs) {
+                const key = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`;
+                tripRoomNameValuePairs[key] = {tripData: allReportNameValuePairs?.[key]?.tripData};
+            }
+            return tripRoomNameValuePairs;
+        },
+    });
     const [currentUserEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
 
     if (!currentUserEmail) {
@@ -34,12 +44,12 @@ function useUpcomingTravelReservations(): UpcomingReservation[] {
 
     const upcoming: UpcomingReservation[] = [];
 
-    for (const report of tripRoomReports) {
-        const tripReportNameValuePairs = reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`];
+    for (const reportID of tripRoomReportIDs) {
+        const tripReportNameValuePairs = reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`];
         if (!isCurrentUserTraveler(tripReportNameValuePairs, currentUserEmail)) {
             continue;
         }
-        const reservations = getReservationsFromTripReport(report, tripReportNameValuePairs);
+        const reservations = getReservationsFromSpotnanaPayload(reportID, tripReportNameValuePairs?.tripData?.payload);
         for (const resData of reservations) {
             if (resData.isCancelled) {
                 continue;
@@ -49,7 +59,7 @@ function useUpcomingTravelReservations(): UpcomingReservation[] {
                 continue;
             }
             if (startDate >= now && startDate <= windowEnd) {
-                upcoming.push({...resData, reportID: report.reportID});
+                upcoming.push({...resData, reportID});
             }
         }
     }

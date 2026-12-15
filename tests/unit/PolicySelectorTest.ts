@@ -234,6 +234,34 @@ describe('createMemberCustomFieldsSelector', () => {
         });
     });
 
+    it.each([null, undefined])('skips a %s employee without losing valid member custom fields', (missingEmployee) => {
+        // Given an employee entry missing at runtime despite the employee list's declared type
+        const employeeList: NonNullable<Policy['employeeList']> = {};
+        Reflect.set(employeeList, 'missing@example.com', missingEmployee);
+        employeeList['valid@example.com'] = {employeeUserID: 'U1', employeePayrollID: 'P1'};
+        const policies = {[`${P}1`]: buildPolicy({id: '1', employeeList})};
+
+        // When Search selects custom fields, a missing employee must not prevent later members from being selected
+        const result = createMemberCustomFieldsSelector(['1'])(policies);
+
+        // Then only the valid member remains, with both custom fields preserved
+        expect(result).toEqual({'1': {'valid@example.com': {employeeUserID: 'U1', employeePayrollID: 'P1'}}});
+    });
+
+    it('returns an empty member map when every employee entry is null', () => {
+        // Given a list with no valid employees, which must not produce member placeholders
+        const employeeList: NonNullable<Policy['employeeList']> = {};
+        Reflect.set(employeeList, 'missing@example.com', null);
+        Reflect.set(employeeList, 'other@example.com', null);
+        const policies = {[`${P}1`]: buildPolicy({id: '1', employeeList})};
+
+        // When Search selects custom fields for that policy
+        const result = createMemberCustomFieldsSelector(['1'])(policies);
+
+        // Then the policy remains present with no members rather than throwing
+        expect(result).toEqual({'1': {}});
+    });
+
     it('omits a requested policy that is missing or has no employee list', () => {
         // Given a requested ID with no policy in the collection and one whose policy has no employee list
         // When the selector runs
@@ -550,7 +578,7 @@ describe('createFilteredPoliciesInfoSelector', () => {
         expect(createFilteredPoliciesInfoSelector(userLogin)({})).toEqual({filteredPoliciesCount: 0, firstPolicy: undefined});
     });
 
-    it('reports no workspace when nothing passes the shouldShowPolicy filter', () => {
+    it('reports no workspace when nothing passes the destination filter', () => {
         const policies = {
             [`${P}p1`]: makePolicy({type: CONST.POLICY.TYPE.PERSONAL}),
         };
@@ -599,6 +627,22 @@ describe('createFilteredPoliciesInfoSelector', () => {
 
         expect(result.filteredPoliciesCount).toBe(1);
         expect(result.firstPolicy).toStrictEqual({id: 'p2', ownerAccountID: 2});
+    });
+
+    it('excludes workspaces no flow would pick as a destination', () => {
+        // Given an archived workspace, one pending deletion that has errors, and a regular one
+        const policies = {
+            [`${P}p1`]: makePolicy({id: 'p1', archivedDate: '2024-01-01', ownerAccountID: 1}),
+            [`${P}p2`]: makePolicy({id: 'p2', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, errors: {error: 'Failed'}, ownerAccountID: 2}),
+            [`${P}p3`]: makePolicy({id: 'p3', ownerAccountID: 3}),
+        };
+
+        // When "Submit to my employer" counts the workspaces it can route to
+        const result = createFilteredPoliciesInfoSelector(userLogin)(policies);
+
+        // Then only the regular workspace counts, matching the default workspace every other flow resolves
+        expect(result.filteredPoliciesCount).toBe(1);
+        expect(result.firstPolicy).toStrictEqual({id: 'p3', ownerAccountID: 3});
     });
 });
 
