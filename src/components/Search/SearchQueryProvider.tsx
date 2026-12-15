@@ -8,6 +8,7 @@ import usePreviousDefined from '@hooks/usePreviousDefined';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 
+import useRememberFlatNavSectionSearch from '@libs/Navigation/FlatNav/useRememberFlatNavSectionSearch';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {FLAT_NAV_ONLY_SEARCH_KEYS} from '@libs/SearchKeyUtils';
 import {buildSearchQueryJSON, buildSearchQueryString, getQueryJSONWithoutTripGroupBy, getSearchRootParamsFromRootState} from '@libs/SearchQueryUtils';
@@ -86,7 +87,7 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
     const defaultCardFeedID = defaultCardFeed?.id;
     const {isBetaEnabledOrUnknown} = usePermissions();
     const allSuggestedSearches = getSuggestedSearches(accountID, defaultCardFeedID ?? defaultExpensifyCardID, shouldShowExpensifyCard, activeExpensifyCardFeedID);
-    // Unknown betas keep My expenses, so a My expenses link opened meanwhile doesn't get the Expenses key for good
+    // Unknown betas keep the flatNav-only searches, so a My expenses or My reports link opened meanwhile doesn't get the Expenses or Reports key for good
     const isFlatNavEnabled = isBetaEnabledOrUnknown(CONST.BETAS.FLAT_NAV);
     let suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>> = allSuggestedSearches;
     if (isFlatNavEnabled === false) {
@@ -100,13 +101,15 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
     const currentSearchHash = currentSearchQueryJSON?.hash ?? -1;
     const currentSimilarSearchHash = currentSearchQueryJSON?.similarSearchHash ?? -1;
 
-    const {currentSearchKey, currentDefaultSearchQueryJSON, getSearchKeyForQuery} = useSearchKeyParam(currentSearchQueryJSON, suggestedSearches, {
+    const {currentSearchKey, currentDefaultSearchQueryJSON, getSearchKeyForQuery, isSearchKeyConfirmed} = useSearchKeyParam(currentSearchQueryJSON, suggestedSearches, {
         // A false role may still be stale. A My expenses link keeps its key, but a plain query isn't resolved to it, as that would show a tab for a search the user may not have.
         shouldResolveMyExpensesFromQuery: isSubmitterAndApproverUser !== false,
     });
     const currentDefaultSearchQueryFilterKeys = new Set(currentDefaultSearchQueryJSON?.flatFilters.map((filter) => filter.key));
 
     const [shouldResetSearchQuery, setShouldResetSearchQuery] = useState(false);
+
+    useRememberFlatNavSectionSearch(currentSearchKey, isSearchKeyConfirmed);
 
     const queryValue: SearchQueryContextValue = {
         currentSearchHash,

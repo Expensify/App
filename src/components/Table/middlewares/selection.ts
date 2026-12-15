@@ -71,7 +71,7 @@ type SelectionState<DataType extends TableData> = {
     /** The data with each row's selected flag applied */
     rows: Array<TableRow<DataType>>;
 
-    /** Where each row sits in `rows`, so a selection change can find the rows it touches */
+    /** Where each row sits in `rows`, so a selection change can find the rows it touches. A shared key maps to its first row */
     indexByKey: Map<string, number>;
 
     /** Whether two rows share a key. A key then maps to several rows, so a selection change can't be applied to just one of them */
@@ -96,8 +96,11 @@ function getSelectionState<DataType extends TableData>(data: DataType[], selecte
         const indexByKey = new Map<string, number>();
         let hasDuplicateKeys = false;
         const rows = data.map((item, index) => {
-            hasDuplicateKeys = hasDuplicateKeys || indexByKey.has(item.keyForList);
-            indexByKey.set(item.keyForList, index);
+            if (indexByKey.has(item.keyForList)) {
+                hasDuplicateKeys = true;
+            } else {
+                indexByKey.set(item.keyForList, index);
+            }
             if (!item.disabled && !item.isSelectionDisabled) {
                 selectableKeys.push(item.keyForList);
             }
@@ -154,11 +157,17 @@ export default function useSelection<DataType extends TableData>({
     const selectionUsesNarrowLayout = shouldEnableSelectionInNarrowPaneModal ? isSmallScreenWidth : shouldUseNarrowLayout;
     const isFocused = useIsFocused();
 
-    const {selectableKeys, selectedKeySet, rows: tableRowData} = getSelectionState(data, selectedKeys);
+    const {selectableKeys, selectedKeySet, rows: tableRowData, indexByKey} = getSelectionState(data, selectedKeys);
+
+    const findRow = (keyForList: string) => {
+        const index = indexByKey.get(keyForList);
+        return index === undefined ? undefined : data.at(index);
+    };
 
     const rangeApi = useShiftRangeSelection<DataType>({
         items: data,
         getItemKey: (item) => item.keyForList,
+        keyIndex: indexByKey,
         isItemSelected: (item) => selectedKeySet.has(item.keyForList),
         isDisabledItem: (item) => !!item.disabled || !!item.isSelectionDisabled,
         onApplyRange: (batch) => onRowSelectionChange?.(applyShiftRangeBatchToKeySet(batch, selectedKeys, (item) => item.keyForList)),
@@ -233,9 +242,9 @@ export default function useSelection<DataType extends TableData>({
         clearSelectionIfAny();
     }, [currentFilters, activeSearchString, clearSelection, shouldPreserveSelectionOnSearchAndFilter]);
 
-    // When the table unmounts, clear the selection. Should only run on unmount
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    useEffect(() => () => onRowSelectionChange?.([]), []);
+    // When the table unmounts, clear the selection through the owner's latest callback rather than the one the table mounted with
+    const clearSelectionOnUnmount = useEffectEvent(clearSelection);
+    useEffect(() => () => clearSelectionOnUnmount(), []);
 
     /**
      * When the select all checkbox is toggled, select or deselect all of the
@@ -257,7 +266,7 @@ export default function useSelection<DataType extends TableData>({
      * on or off
      */
     const handleSingleRowSelection = (keyForList: string) => {
-        const item = data.find((row) => row.keyForList === keyForList);
+        const item = findRow(keyForList);
         if (!item || item.disabled || item.isSelectionDisabled) {
             return;
         }
@@ -274,7 +283,7 @@ export default function useSelection<DataType extends TableData>({
 
     // The hook rejects disabled targets itself.
     const handleMultipleRowSelection = (keyForList: string) => {
-        const item = data.find((row) => row.keyForList === keyForList);
+        const item = findRow(keyForList);
         if (!item) {
             return;
         }

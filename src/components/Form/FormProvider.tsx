@@ -11,6 +11,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePressLoading from '@hooks/usePressLoading';
 
 import {isSafari} from '@libs/Browser';
+import ComposerFocusManager from '@libs/ComposerFocusManager';
 import {getLatestErrorMessage} from '@libs/ErrorUtils';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {CancelHandle} from '@libs/Navigation/TransitionTracker';
@@ -27,7 +28,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import KeyboardUtils from '@src/utils/keyboard';
 
 import type {ForwardedRef, ReactNode, RefObject} from 'react';
-import type {StyleProp, TextInputSubmitEditingEvent, ViewStyle} from 'react-native';
+import type {NativeScrollEvent, NativeSyntheticEvent, StyleProp, TextInputSubmitEditingEvent, ViewStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
 import {deepEqual} from 'fast-equals';
@@ -108,7 +109,7 @@ type FormProviderProps<TFormID extends OnyxFormKey = OnyxFormKey> = FormProps<TF
     shouldSubmitButtonStickToBottom?: boolean;
 
     /** Fires at most once per frame during scrolling. */
-    onScroll?: () => void;
+    onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
 
     /** Use stricter HTML-like tag validation (e.g. blocks <✓>, <123>). */
     shouldUseStrictHtmlTagValidation?: boolean;
@@ -556,6 +557,10 @@ function FormProvider({
                         blurTransitionHandle.current?.cancel();
                         blurTransitionHandle.current = TransitionTracker.runAfterTransitions({
                             callback: () => {
+                                // A delayed blur must not change the shared layout after navigation or after focus moves to another input.
+                                if (!isFocusedRef.current || ComposerFocusManager.getActiveInput()) {
+                                    return;
+                                }
                                 setIsBlurred(true);
                             },
                             waitForUpcomingTransition: true,

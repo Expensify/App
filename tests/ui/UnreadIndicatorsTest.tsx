@@ -881,6 +881,7 @@ describe('Unread Indicators', () => {
         // When the user track an expense on the self DM
         const participant = {login: USER_A_EMAIL, accountID: USER_A_ACCOUNT_ID};
         trackExpense({
+            personalDetailsByLogins: {},
             isDraftChatReport: false,
             conciergeChat: undefined,
             getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,

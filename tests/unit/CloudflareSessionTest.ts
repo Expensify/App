@@ -6,7 +6,9 @@ import type * as PendingAuthFlowStorageModule from '@libs/CloudflareAccess/Pendi
 import type * as SessionCleanupModule from '@libs/SessionCleanup';
 
 import type * as SessionActionsModule from '@userActions/CloudflareSession';
+import type * as CloudflareSessionStorageModule from '@userActions/CloudflareSessionStorage/index.ts';
 
+import CONST from '@src/CONST';
 import type * as OnyxKeysModule from '@src/ONYXKEYS';
 import type CloudflareSession from '@src/types/onyx/CloudflareSession';
 
@@ -28,6 +30,8 @@ jest.mock('@libs/CloudflareAccess/Config', () => ({
     isQAAuthConfigured: jest.fn(() => true),
 }));
 
+jest.mock('@userActions/CloudflareSessionStorage', () => jest.requireActual<typeof CloudflareSessionStorageModule>('@userActions/CloudflareSessionStorage/index.ts'));
+
 jest.mock('@libs/CloudflareAccess/OAuthClient', () => ({
     __esModule: true,
     // Keep the real OAuthError class. The terminal/transient split hangs on instanceof
@@ -37,10 +41,12 @@ jest.mock('@libs/CloudflareAccess/OAuthClient', () => ({
     refreshTokens: jest.fn(),
 }));
 
+const mockLogAlert = jest.fn();
+
 // Log ships its lines to the server, so a real warn enqueues an API request that flushes into a later test
 jest.mock('@libs/Log', () => ({
     __esModule: true,
-    default: {alert: jest.fn(), warn: jest.fn(), info: jest.fn(), hmmm: jest.fn()},
+    default: {alert: mockLogAlert, warn: jest.fn(), info: jest.fn(), hmmm: jest.fn()},
 }));
 
 jest.mock('@libs/CloudflareAccess/generatePKCE', () => ({
@@ -55,6 +61,7 @@ const SESSION_B: CloudflareSession = {accessToken: 'oauth:access-b', refreshToke
 const PAIR_1: PKCEPair = {codeVerifier: 'verifier-1', codeChallenge: 'challenge-1'};
 const PAIR_2: PKCEPair = {codeVerifier: 'verifier-2', codeChallenge: 'challenge-2'};
 const OAUTH_STATE = 'test-state';
+const SESSION_STORAGE_KEY = CONST.LOCAL_STORAGE_KEYS.QA_AUTH_SESSION;
 
 let Onyx: typeof OnyxDefault;
 let ONYXKEYS: typeof OnyxKeysModule.default;
@@ -63,6 +70,7 @@ let oAuthClient: typeof OAuthClientModule;
 let pkce: typeof PKCEModule;
 let pendingAuthFlowStorage: typeof PendingAuthFlowStorageModule;
 let sessionCleanup: typeof SessionCleanupModule;
+let sessionStorage: typeof CloudflareSessionStorageModule;
 let assignSpy: jest.Mock;
 let restoreNavigation: () => void;
 let realURL: string;
@@ -88,26 +96,49 @@ beforeEach(() => {
     jest.mocked(pkce.generateState).mockReturnValue(OAUTH_STATE);
     pendingAuthFlowStorage = require<typeof PendingAuthFlowStorageModule>('@libs/CloudflareAccess/PendingAuthFlowStorage');
     sessionCleanup = require<typeof SessionCleanupModule>('@libs/SessionCleanup');
+    mockLogAlert.mockClear();
+    sessionStorage = require<typeof CloudflareSessionStorageModule>('@userActions/CloudflareSessionStorage');
     SessionActions = require<typeof SessionActionsModule>('@userActions/CloudflareSession');
 });
+
+/** jsdom's Storage methods are not spy-able, so a failing storage replaces the whole object */
+function replaceLocalStorage(storage: Partial<Storage>) {
+    Object.defineProperty(window, 'localStorage', {value: storage, writable: true, configurable: true});
+}
 
 afterEach(() => {
     restoreNavigation();
     setDocumentURL(realURL);
-    Object.defineProperty(window, 'localStorage', {value: realLocalStorage, writable: true, configurable: true});
+    replaceLocalStorage(realLocalStorage);
     // jsdom ships no Web Locks, so the lock test installs one. Every other test must see it absent again
     Object.defineProperty(navigator, 'locks', {value: undefined, writable: true, configurable: true});
 });
 
-async function seedSession(session: CloudflareSession | null) {
-    await Onyx.set(ONYXKEYS.CLOUDFLARE_SESSION, session);
-    await waitForBatchedUpdates();
+/** Writes straight to storage, the way another tab's save reaches this one */
+function seedSession(session: CloudflareSession | null) {
+    if (session) {
+        window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+    } else {
+        window.localStorage.removeItem(SESSION_STORAGE_KEY);
+    }
+}
+
+/** Writes fail, reads still see what was stored */
+function makeSavesFail() {
+    const storage = window.localStorage;
+    replaceLocalStorage({
+        getItem: (key: string) => storage.getItem(key),
+        removeItem: (key: string) => storage.removeItem(key),
+        setItem: () => {
+            throw new Error('QuotaExceededError');
+        },
+    });
 }
 
 describe('refreshCloudflareSession', () => {
     it('is single-flight: concurrent callers share one refreshTokens call', async () => {
         // Given a stored session and a refresh request that has not resolved yet
-        await seedSession(SESSION_A);
+        seedSession(SESSION_A);
         const refreshDeferred = Promise.withResolvers<CloudflareSession>();
         jest.mocked(oAuthClient.refreshTokens).mockReturnValue(refreshDeferred.promise);
 
@@ -118,49 +149,17 @@ describe('refreshCloudflareSession', () => {
         // so two parallel refreshes would spend the same token and one of them would be rejected
         expect(second).toBe(first);
 
-        // Then both callers observe the single rotation and the rotated pair becomes the cached session
+        // Then both callers observe the single rotation and the rotated pair is the stored session
         refreshDeferred.resolve(SESSION_B);
         await expect(first).resolves.toBe('refreshed');
         await expect(second).resolves.toBe('refreshed');
         expect(oAuthClient.refreshTokens).toHaveBeenCalledTimes(1);
-        expect(SessionActions.getCloudflareSession()).toEqual(SESSION_B);
-    });
-
-    it('joins the in-flight refresh before the staleness shortcut, so late callers cannot race ahead of persistence', async () => {
-        // Given a refresh whose rotation already resolved but whose Onyx persist is still pending
-        await seedSession(SESSION_A);
-        jest.mocked(oAuthClient.refreshTokens).mockResolvedValue(SESSION_B);
-        const persistDeferred = Promise.withResolvers<void>();
-        const setSpy = jest.spyOn(Onyx, 'set').mockReturnValue(persistDeferred.promise);
-
-        const inFlight = SessionActions.refreshCloudflareSession(SESSION_A.accessToken);
-        // The rotation resolved and the cache updated, but Onyx.set is still pending
-        await waitForBatchedUpdates();
-
-        // When a late caller arrives now. The cache already holds SESSION_B, so the staleness shortcut WOULD match
-        // Then the join must win anyway: resolving via the shortcut would let the caller proceed before the
-        // rotated single-use pair is safely persisted, and a reload at that moment would lose it
-        const lateCaller = SessionActions.refreshCloudflareSession(SESSION_A.accessToken);
-        expect(lateCaller).toBe(inFlight);
-
-        let isSettled = false;
-        inFlight.then(() => {
-            isSettled = true;
-            return undefined;
-        });
-        await waitForBatchedUpdates();
-        // Not before the rotated pair is persisted
-        expect(isSettled).toBe(false);
-
-        persistDeferred.resolve();
-        await expect(inFlight).resolves.toBe('refreshed');
-        expect(oAuthClient.refreshTokens).toHaveBeenCalledTimes(1);
-        setSpy.mockRestore();
+        expect(sessionStorage.readCloudflareSession()).toEqual(SESSION_B);
     });
 
     it('skips with no network call when the token was already rotated and no refresh is in flight', async () => {
         // Given a store already holding a newer pair. Another context rotated while this caller held the old token
-        await seedSession(SESSION_B);
+        seedSession(SESSION_B);
         // When the caller submits the outdated token, Then it resolves skipped-newer-token with no network
         // call: the caller should retry with the newer token rather than needlessly spend a refresh token
         await expect(SessionActions.refreshCloudflareSession(SESSION_A.accessToken)).resolves.toBe('skipped-newer-token');
@@ -170,7 +169,7 @@ describe('refreshCloudflareSession', () => {
     it.each(['invalid_grant', 'invalid_response'])('keeps the session and resolves reauth-required on the terminal %s', async (code) => {
         // Given a stored session whose refresh the server rejects with a terminal OAuth error (each
         // parametrized code means this refresh token can never succeed again)
-        await seedSession(SESSION_A);
+        seedSession(SESSION_A);
         jest.mocked(oAuthClient.refreshTokens).mockRejectedValue(new oAuthClient.OAuthError(code));
 
         // When the refresh runs, Then it resolves reauth-required rather than rejecting: only a fresh
@@ -178,38 +177,36 @@ describe('refreshCloudflareSession', () => {
         await expect(SessionActions.refreshCloudflareSession(SESSION_A.accessToken)).resolves.toBe('reauth-required');
         // Then the session is deliberately not cleared: the store is shared across tabs and recovery is by
         // replacement. A deletion here could destroy a working rotation another tab persisted moments earlier
-        expect(SessionActions.getCloudflareSession()).toEqual(SESSION_A);
+        expect(sessionStorage.readCloudflareSession()).toEqual(SESSION_A);
     });
 
     it('rethrows transient failures and keeps the session', async () => {
         // Given a stored session and a refresh that fails at the network level
-        await seedSession(SESSION_A);
+        seedSession(SESSION_A);
         const transientError = new TypeError('Failed to fetch');
         jest.mocked(oAuthClient.refreshTokens).mockRejectedValue(transientError);
 
         // When the refresh runs, Then the error propagates so callers can retry, and the session stays
         // alive: a network blip says nothing about the token, so it must not force a re-auth
         await expect(SessionActions.refreshCloudflareSession(SESSION_A.accessToken)).rejects.toBe(transientError);
-        expect(SessionActions.getCloudflareSession()).toEqual(SESSION_A);
+        expect(sessionStorage.readCloudflareSession()).toEqual(SESSION_A);
     });
 
-    it('reports the rotation as refreshed when it succeeded but Onyx.set rejected', async () => {
-        // Given a rotation that succeeds while the persist rejects
-        await seedSession(SESSION_A);
+    it('reports the rotation as refreshed and alerts when the rotated pair cannot be saved', async () => {
+        // Given a rotation that succeeds while every storage write fails
+        seedSession(SESSION_A);
         jest.mocked(oAuthClient.refreshTokens).mockResolvedValue(SESSION_B);
-        const setSpy = jest.spyOn(Onyx, 'set').mockRejectedValue(new Error('Storage is full'));
+        makeSavesFail();
 
-        // When the refresh runs, Then it still reports success: the old token is already spent, so the
-        // rotated pair in the cache is the only usable credential
+        // When the refresh runs
+        // Then it reports success and alerts: the pair is lost, so the tester has to sign in again
         await expect(SessionActions.refreshCloudflareSession(SESSION_A.accessToken)).resolves.toBe('refreshed');
-        expect(SessionActions.getCloudflareSession()).toEqual(SESSION_B);
-
-        setSpy.mockRestore();
+        expect(mockLogAlert).toHaveBeenCalledWith(expect.stringContaining('Failed to save the Cloudflare session'), {message: 'QuotaExceededError'});
     });
 
     it('resolves reauth-required without a network call when there is no session', async () => {
         // Given an empty store: there is no refresh token to spend
-        await seedSession(null);
+        seedSession(null);
         // When a refresh is requested, Then it resolves reauth-required without touching the network,
         // because the authorize round trip is the only path that can produce a session from nothing
         await expect(SessionActions.refreshCloudflareSession(SESSION_A.accessToken)).resolves.toBe('reauth-required');
@@ -218,25 +215,24 @@ describe('refreshCloudflareSession', () => {
 
     it('leaves the session another tab already rotated alone when the token this one submitted is rejected', async () => {
         // Given a stored session and this tab's refresh still in flight
-        await seedSession(SESSION_A);
+        seedSession(SESSION_A);
         const refreshDeferred = Promise.withResolvers<CloudflareSession>();
         jest.mocked(oAuthClient.refreshTokens).mockReturnValue(refreshDeferred.promise);
 
         const refresh = SessionActions.refreshCloudflareSession(SESSION_A.accessToken);
-        // When the other tab wins the rotation race (its new pair reaches this tab through Onyx) and the
-        // server then rejects the token this tab submitted as already spent
-        await seedSession(SESSION_B);
+        // When the other tab rotates first and the server rejects the token this tab submitted
+        seedSession(SESSION_B);
         refreshDeferred.reject(new oAuthClient.OAuthError('invalid_grant'));
 
         // Then the rejection is terminal only for the spent token: clearing here would destroy the pair the
         // other tab just persisted, so the caller is told to retry with the newer token instead
         await expect(refresh).resolves.toBe('skipped-newer-token');
-        expect(SessionActions.getCloudflareSession()).toEqual(SESSION_B);
+        expect(sessionStorage.readCloudflareSession()).toEqual(SESSION_B);
     });
 
     it('re-reads the session after acquiring the cross-tab lock, so the tab that waited cannot spend a rotated token', async () => {
         // Given a Web Lock held by another tab, so this tab's refresh queues behind it
-        await seedSession(SESSION_A);
+        seedSession(SESSION_A);
         const lockDeferred = Promise.withResolvers<void>();
         Object.defineProperty(navigator, 'locks', {
             value: {request: (_name: string, callback: () => Promise<unknown>) => lockDeferred.promise.then(callback)},
@@ -246,7 +242,7 @@ describe('refreshCloudflareSession', () => {
 
         const refresh = SessionActions.refreshCloudflareSession(SESSION_A.accessToken);
         // When, while this call is queued behind the other tab's lock, that tab rotates and persists
-        await seedSession(SESSION_B);
+        seedSession(SESSION_B);
         lockDeferred.resolve();
 
         await expect(refresh).resolves.toBe('skipped-newer-token');
@@ -257,39 +253,54 @@ describe('refreshCloudflareSession', () => {
 
     it('does not persist a rotation that resolves after the session was dropped', async () => {
         // Given a stored session and a refresh that will still be in flight when the session is dropped
-        await seedSession(SESSION_A);
+        seedSession(SESSION_A);
         const refreshDeferred = Promise.withResolvers<CloudflareSession>();
         jest.mocked(oAuthClient.refreshTokens).mockReturnValue(refreshDeferred.promise);
 
         // When the session is dropped, bumping the generation, before the rotation resolves
         const refresh = SessionActions.refreshCloudflareSession(SESSION_A.accessToken);
-        await SessionActions.clearCloudflareSession();
+        SessionActions.clearCloudflareSession();
         refreshDeferred.resolve(SESSION_B);
 
         // Then the late result must be dropped, so a session deliberately thrown away is never resurrected
         await expect(refresh).resolves.toBe('reauth-required');
-        // Then the cache is written before Onyx, so a null cache is proof the rotated pair never reached the store
-        expect(SessionActions.getCloudflareSession()).toBeNull();
+        expect(sessionStorage.readCloudflareSession()).toBeNull();
     });
 
     it('requires reauth when the submitted token is rejected after an Expensify sign-out', async () => {
         // Given a stored session and a refresh still in flight when the user signs out of Expensify
-        await seedSession(SESSION_A);
+        seedSession(SESSION_A);
         const refreshDeferred = Promise.withResolvers<CloudflareSession>();
         jest.mocked(oAuthClient.refreshTokens).mockReturnValue(refreshDeferred.promise);
 
-        // When sign-out runs its cleanup and clears Onyx, as the app does, before the server rejects the token
+        // When sign-out runs its cleanup, which removes the stored session, before the server rejects the token
         const refresh = SessionActions.refreshCloudflareSession(SESSION_A.accessToken);
         sessionCleanup.runSessionCleanupCallbacks();
-        await Onyx.clear();
-        await waitForBatchedUpdates();
         refreshDeferred.reject(new oAuthClient.OAuthError('invalid_grant'));
 
         // Then the caller learns it must sign in again. The cleared session also no longer holds the submitted
         // token, which reads like another tab's rotation, so without the sign-out bump the caller would be told
         // to retry with a newer token that does not exist
         await expect(refresh).resolves.toBe('reauth-required');
-        expect(SessionActions.getCloudflareSession()).toBeNull();
+        expect(sessionStorage.readCloudflareSession()).toBeNull();
+    });
+
+    it('removes a session this tab renewed after another tab signed out', async () => {
+        // Given a stored session and a refresh in flight in this tab
+        seedSession(SESSION_A);
+        const refreshDeferred = Promise.withResolvers<CloudflareSession>();
+        jest.mocked(oAuthClient.refreshTokens).mockReturnValue(refreshDeferred.promise);
+        const refresh = SessionActions.refreshCloudflareSession(SESSION_A.accessToken);
+
+        // When another tab signs out and removes the session, and this tab's refresh saves the renewed pair
+        // before this tab learns of the sign-out and runs its cleanup
+        seedSession(null);
+        refreshDeferred.resolve(SESSION_B);
+        await expect(refresh).resolves.toBe('refreshed');
+        sessionCleanup.runSessionCleanupCallbacks();
+
+        // Then the renewed session is gone too, so it does not outlive the sign-out
+        expect(sessionStorage.readCloudflareSession()).toBeNull();
     });
 });
 
@@ -360,18 +371,7 @@ describe('redirectToCloudflareSignIn', () => {
     it('refuses to navigate when the flow record cannot be stored', async () => {
         jest.mocked(pkce.generatePKCEPair).mockResolvedValue(PAIR_1);
         // Given valid key material (mocked above) but a localStorage whose writes fail
-        // (jsdom's Storage methods are not spy-able, so the whole object is swapped out)
-        Object.defineProperty(window, 'localStorage', {
-            value: {
-                getItem: () => null,
-                removeItem: () => {},
-                setItem: () => {
-                    throw new Error('QuotaExceededError');
-                },
-            },
-            writable: true,
-            configurable: true,
-        });
+        makeSavesFail();
 
         // When the redirect begins, Then it must reject and stay on the page: navigating away without a
         // stored verifier would strand the flow with no way to exchange the code that comes back
@@ -386,7 +386,7 @@ describe('redirectToCloudflareSignIn', () => {
 
         // When the session is dropped, invalidating the flow, before the key material arrives
         const redirect = SessionActions.redirectToCloudflareSignIn('http://localhost/settings/troubleshoot');
-        await SessionActions.clearCloudflareSession();
+        SessionActions.clearCloudflareSession();
         pkceDeferred.resolve(PAIR_1);
 
         // Then it must reject without navigating or storing anything: dropping the session cannot cancel the
@@ -459,14 +459,9 @@ describe('redirectToCloudflareSignIn', () => {
         expect(pendingAuthFlowStorage.consumePendingAuthFlow(OAUTH_STATE)).toMatchObject({codeVerifier: PAIR_2.codeVerifier});
     });
 
-    it.each<{trigger: string; reset: () => Promise<void>}>([
+    it.each<{trigger: string; reset: () => void}>([
         {trigger: 'Clear session', reset: () => SessionActions.clearCloudflareSession()},
-        {
-            trigger: 'an Expensify sign-out',
-            reset: async () => {
-                sessionCleanup.runSessionCleanupCallbacks();
-            },
-        },
+        {trigger: 'an Expensify sign-out', reset: () => sessionCleanup.runSessionCleanupCallbacks()},
     ])('keeps a round trip still waiting on its callback through $trigger', async ({reset}) => {
         // Given a round trip whose navigation to the Authorize screen has been requested
         jest.mocked(pkce.generatePKCEPair).mockResolvedValue(PAIR_1);
@@ -474,7 +469,7 @@ describe('redirectToCloudflareSignIn', () => {
         await waitForBatchedUpdates();
 
         // When the session is reset before the callback arrives
-        await reset();
+        reset();
 
         // Then the record is still there, for another tab that may still be on the consent page
         expect(pendingAuthFlowStorage.consumePendingAuthFlow(OAUTH_STATE)).toMatchObject({codeVerifier: PAIR_1.codeVerifier});
@@ -482,31 +477,16 @@ describe('redirectToCloudflareSignIn', () => {
 });
 
 describe('exchangeCodeForCloudflareSession', () => {
-    it('caches the session before persistence but resolves only after Onyx.set completed', async () => {
-        // Given an exchange that succeeds while the Onyx persist is held open
+    it('saves the exchanged session to storage', async () => {
+        // Given an exchange the server accepts
         jest.mocked(oAuthClient.exchangeCode).mockResolvedValue(SESSION_A);
-        const persistDeferred = Promise.withResolvers<void>();
-        const setSpy = jest.spyOn(Onyx, 'set').mockReturnValue(persistDeferred.promise);
 
         // When the redirect completion runs
-        const completion = SessionActions.exchangeCodeForCloudflareSession({code: 'auth-code-1', codeVerifier: PAIR_1.codeVerifier});
-        let isSettled = false;
-        completion.then(() => {
-            isSettled = true;
-            return undefined;
-        });
-        await waitForBatchedUpdates();
+        await SessionActions.exchangeCodeForCloudflareSession({code: 'auth-code-1', codeVerifier: PAIR_1.codeVerifier});
 
-        // Then the session is cached before the disk write settles. Requests fired during this boot need the
-        // token before disk I/O finishes. The promise still waits for the write to actually complete
+        // Then the session is in storage, so the next requests carry it
         expect(oAuthClient.exchangeCode).toHaveBeenCalledWith({code: 'auth-code-1', codeVerifier: PAIR_1.codeVerifier});
-        expect(SessionActions.getCloudflareSession()).toEqual(SESSION_A);
-        expect(isSettled).toBe(false);
-
-        persistDeferred.resolve();
-        await completion;
-        expect(setSpy).toHaveBeenCalledWith(ONYXKEYS.CLOUDFLARE_SESSION, SESSION_A);
-        setSpy.mockRestore();
+        expect(sessionStorage.readCloudflareSession()).toEqual(SESSION_A);
     });
 
     it('is single-flight: a joiner shares the exchange instead of burning the single-use code twice', async () => {
@@ -528,16 +508,16 @@ describe('exchangeCodeForCloudflareSession', () => {
         expect(SessionActions.getPendingCloudflareCodeExchange()).toBeNull();
     });
 
-    it('resolves and keeps the usable session in cache when the exchange succeeded but Onyx.set rejected', async () => {
-        // Given an exchange that succeeds while the Onyx persist rejects
+    it('resolves and alerts when the exchange succeeded but the session cannot be saved', async () => {
+        // Given an exchange that succeeds while every storage write fails
         jest.mocked(oAuthClient.exchangeCode).mockResolvedValue(SESSION_A);
-        const setSpy = jest.spyOn(Onyx, 'set').mockRejectedValue(new Error('QuotaExceededError'));
+        makeSavesFail();
 
-        // When the completion runs, Then it still resolves
+        // When the completion runs
+        // Then it resolves without recording an exchange error, which would block the only way back to a session
         await expect(SessionActions.exchangeCodeForCloudflareSession({code: 'auth-code-1', codeVerifier: PAIR_1.codeVerifier})).resolves.toBeUndefined();
-        // Then a failed persist is not a failed sign-in. The cache keeps the usable session and a reload self-heals
-        expect(SessionActions.getCloudflareSession()).toEqual(SESSION_A);
-        setSpy.mockRestore();
+        expect(SessionActions.getCloudflareCodeExchangeError()).toBeUndefined();
+        expect(mockLogAlert).toHaveBeenCalledWith(expect.stringContaining('Failed to save the Cloudflare session'), {message: 'QuotaExceededError'});
     });
 
     it.each<{outcome: string; settle: (exchange: PromiseWithResolvers<CloudflareSession>) => void}>([
@@ -550,13 +530,13 @@ describe('exchangeCodeForCloudflareSession', () => {
         const completion = SessionActions.exchangeCodeForCloudflareSession({code: 'auth-code-1', codeVerifier: PAIR_1.codeVerifier});
 
         // When the session is cleared and the exchange settles afterwards
-        await SessionActions.clearCloudflareSession();
+        SessionActions.clearCloudflareSession();
         settle(exchangeDeferred);
         await Promise.allSettled([completion]);
 
         // Then neither outcome survives the clear. A late session would silently undo it, and a late failure
         // would make the next probe report that failure instead of redirecting
-        expect(SessionActions.getCloudflareSession()).toBeNull();
+        expect(sessionStorage.readCloudflareSession()).toBeNull();
         expect(SessionActions.getCloudflareCodeExchangeError()).toBeUndefined();
     });
 
@@ -567,37 +547,31 @@ describe('exchangeCodeForCloudflareSession', () => {
     });
 
     it('propagates an exchange failure and leaves the session empty', async () => {
-        // Given an empty store (Onyx storage outlives jest.resetModules, so an earlier test's persisted
-        // session would hydrate here) and an exchange the server rejects
-        await seedSession(null);
+        // Given an empty store and an exchange the server rejects
+        seedSession(null);
         const exchangeError = new oAuthClient.OAuthError('invalid_grant');
         jest.mocked(oAuthClient.exchangeCode).mockRejectedValue(exchangeError);
 
         // When the completion runs, Then the failure must reach the caller. Only a fresh authorize round
         // trip can recover, and nothing is cached or left pending, because a failed exchange produced no session
         await expect(SessionActions.exchangeCodeForCloudflareSession({code: 'bad-code', codeVerifier: PAIR_1.codeVerifier})).rejects.toMatchObject({code: 'invalid_grant'});
-        expect(SessionActions.getCloudflareSession()).toBeNull();
+        expect(sessionStorage.readCloudflareSession()).toBeNull();
         expect(SessionActions.getPendingCloudflareCodeExchange()).toBeNull();
         // Then the failure outlives the cleared handle, so a reader arriving after the exchange settled still
         // learns this page load's callback failed, rather than starting a round trip into the same failure
         expect(SessionActions.getCloudflareCodeExchangeError()).toBe(exchangeError.message);
     });
 
-    it.each<{trigger: string; reset: () => Promise<void>}>([
+    it.each<{trigger: string; reset: () => void}>([
         {trigger: 'Clear session', reset: () => SessionActions.clearCloudflareSession()},
-        {
-            trigger: 'an Expensify sign-out',
-            reset: async () => {
-                sessionCleanup.runSessionCleanupCallbacks();
-            },
-        },
+        {trigger: 'an Expensify sign-out', reset: () => sessionCleanup.runSessionCleanupCallbacks()},
     ])('forgets a recorded exchange failure on $trigger', async ({reset}) => {
         // Given an exchange the server rejected, so this page load has a recorded failure
         jest.mocked(oAuthClient.exchangeCode).mockRejectedValue(new oAuthClient.OAuthError('invalid_grant'));
         await expect(SessionActions.exchangeCodeForCloudflareSession({code: 'bad-code', codeVerifier: PAIR_1.codeVerifier})).rejects.toThrow();
 
         // When the session is reset
-        await reset();
+        reset();
 
         // Then the failure is gone with the session.
         // While a failure is recorded, the probe reports it instead of redirecting unasked
@@ -605,25 +579,18 @@ describe('exchangeCodeForCloudflareSession', () => {
     });
 });
 
-describe('builds without QA auth configured', () => {
-    it('subscribes to nothing and still resolves hydration, so no caller can hang', async () => {
-        // Given a build where QA auth is not configured
-        jest.resetModules();
-        const config = require<typeof ConfigModule>('@libs/CloudflareAccess/Config');
-        jest.mocked(config.isQAAuthConfigured).mockReturnValue(false);
-        const onyx = require<{default: typeof OnyxDefault}>('react-native-onyx').default;
-        const connectSpy = jest.spyOn(onyx, 'connectWithoutView');
+describe('isSessionNearExpiry', () => {
+    it.each([
+        {when: 'with less than a minute left', expiresIn: 30_000, isNearExpiry: true},
+        {when: 'already expired', expiresIn: -1_000, isNearExpiry: true},
+        {when: 'with more than a minute left', expiresIn: 5 * 60_000, isNearExpiry: false},
+    ])('is $isNearExpiry for a session $when', ({expiresIn, isNearExpiry}) => {
+        // Given a session expiring at this point
+        const session = {...SESSION_A, expiresAt: Date.now() + expiresIn};
 
-        // When the actions module is imported
-        const sessionActions = require<typeof SessionActionsModule>('@userActions/CloudflareSession');
-
-        // Then nothing subscribed to the QA session key, so apps without QA auth configured pay no cost for the feature
-        const connectedKeys = connectSpy.mock.calls.map(([connection]) => connection.key);
-        expect(connectedKeys).not.toContain(ONYXKEYS.CLOUDFLARE_SESSION);
-        expect(sessionActions.getCloudflareSession()).toBeNull();
-        // Then hydration still resolves even though no subscription will ever fire, so no caller can hang on it
-        await expect(sessionActions.waitForCloudflareSessionHydration()).resolves.toBeUndefined();
-        connectSpy.mockRestore();
+        // When the caller checks whether to renew before sending
+        // Then a session inside the last minute counts as near expiry, so it is renewed before a request can carry a dead token
+        expect(SessionActions.isSessionNearExpiry(session)).toBe(isNearExpiry);
     });
 });
 
