@@ -86,7 +86,6 @@ let reportRankingCache = new WeakMap<WeakKey, ReportRankingEntry>();
 let contactConcatCache = new WeakMap<WeakKey, ContactConcatEntry>();
 let contactRankingCache = new WeakMap<WeakKey, ContactRankingEntry>();
 
-/** Drops everything that was remembered. */
 function clearSearchTextCache() {
     reportConcatCache = new WeakMap();
     reportRankingCache = new WeakMap();
