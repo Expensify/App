@@ -2002,6 +2002,7 @@ function getUpdatedMoneyRequestReportData(
             }
             updatedMoneyRequestReport.unheldReimbursableTotal = nextUnheldReimbursableTotal;
         }
+
         // Preserve the server's formatting when no formula input changed, and avoid baking an indeterminate total into the title.
         const hasFormulaInputChanges = transactionChanges && Object.keys(transactionChanges).some((key) => !NON_FORMULA_TRANSACTION_FIELDS.has(key));
         if (hasFormulaInputChanges && !isTotalIndeterminate) {
