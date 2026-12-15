@@ -255,7 +255,6 @@ describe('useSelection middleware', () => {
                 ({onRowSelectionChange}: {onRowSelectionChange: (keys: string[]) => void}) =>
                     useSelection<TestItem>({
                         data,
-                        originalSelectableCount: data.length,
                         selectedKeys: ['1'],
                         currentFilters: {},
                         activeSearchString: '',
