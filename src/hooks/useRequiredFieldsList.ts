@@ -1,10 +1,8 @@
-import {openPolicyTagsPage} from '@libs/actions/Policy/Tag';
 import {getTagListLabel, getTagLists, hasPerTagListRequired} from '@libs/PolicyUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 
-import {useEffect} from 'react';
-
+import useLoadPolicyTags from './useLoadPolicyTags';
 import useLocalize from './useLocalize';
 import useOnyxState from './useOnyxState';
 
@@ -37,14 +35,9 @@ function useRequiredFieldsList(policyID: string | undefined): string {
         return [policy?.requiresCategory && translate('common.category'), ...requiredTagLabels].filter(Boolean).join(', ');
     });
 
-    useEffect(() => {
-        if (!policyID) {
-            return;
-        }
-        // The list names the required tag lists, and only the Tags pages fetch them, so it would otherwise read
-        // stale until Tags is opened.
-        openPolicyTagsPage(policyID);
-    }, [policyID]);
+    // The list names the required tag lists, and only the Tags pages fetch them, so it would otherwise read
+    // stale until Tags is opened.
+    useLoadPolicyTags(policyID);
 
     return requiredFieldsList;
 }
