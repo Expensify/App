@@ -1005,6 +1005,10 @@ const translations: TranslationDeepObject<typeof en> = {
             isReportDeleted
                 ? `削除されたレポート #${reportID} に保留されていた経費のためにこのレポートを作成しました`
                 : `<a href="${reportUrl}">${reportName}</a> の保留中経費すべてに対してこのレポートを作成しました`,
+        createdReportForPartialApproval: (reportUrl: string, reportName: string, reportID: string, isReportDeleted: boolean) =>
+            isReportDeleted
+                ? `削除されたレポート #${reportID} の未審査の経費のためにこのレポートを作成しました`
+                : `<a href="${reportUrl}">${reportName}</a> の未審査の経費のためにこのレポートを作成しました`,
     },
     mentionSuggestions: {
         hereAlternateText: 'この会話の全員に通知',
@@ -1370,6 +1374,11 @@ const translations: TranslationDeepObject<typeof en> = {
             farAbove: '大幅に上回る',
             farBelow: '大幅に下回る',
             average: '平均',
+            flaggedExpenseCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+                one: (count: number) => `${formattedCount ?? count} 件のフラグ付き経費`,
+                other: (count: number) => `${formattedCount ?? count} 件のフラグ付き経費`,
+            }),
+            violationRate: (percentage: string) => `違反率：${percentage}`,
         },
         generatingAIInsights: 'AI インサイトを生成しています…',
         generatingAIInsightsSubtitle: '1 分もかからないはずです',
@@ -1441,6 +1450,33 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             removeAnExclusion: '除外を解除すると、ここに表示されます。',
             editExclusions: '除外設定を編集',
+        },
+        handledBy: {
+            title: '誰が作業を行いますか',
+            stageLabel: 'ステージ',
+            stage: {
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE]: '承認する',
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT]: '送信',
+            },
+            sourceColumn: '完了者',
+            averageTimeColumn: '平均時間',
+            averageHoursColumn: '平均時間',
+            source: {
+                [CONST.INSIGHTS.HANDLED_BY_SOURCE.PEOPLE]: 'メンバー',
+                [CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT]: 'AI エージェント',
+                [CONST.INSIGHTS.HANDLED_BY_SOURCE.RULES]: 'ルール',
+            },
+            agentSetup: {
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE]: 'レポートを数日ではなく数分で承認できるカスタムエージェントを設定しましょう。',
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT]: 'レポートの準備ができ次第自動で提出するカスタムエージェントを設定します。',
+            },
+            ruleSetup: {
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE]: '承認ワークフローを自動化して効率化するルールを作成します。',
+                [CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT]: 'ルールを作成して、申請ワークフローを自動的に効率化しましょう。',
+            },
+            setUp: 'セットアップ',
+            create: '作成',
+            lessThanHours: (formattedHours: string) => `<${formattedHours} 時間`,
         },
     },
     allSettingsScreen: {
@@ -1714,6 +1750,10 @@ const translations: TranslationDeepObject<typeof en> = {
         movedTransactionToAnotherReport: 'この経費を別のレポートに移動しました',
         movedTransactionFrom: (reportUrl: string, reportName: string) => `この経費を<a href="${reportUrl}">${reportName}</a>から移動しました`,
         movedTransactionFromAnotherReport: 'この経費を別のレポートから移動しました',
+        mergedReports: ({reportNames}: {reportNames: string}) => ({
+            one: `${reportNames} をこのレポートに統合しました`,
+            other: (count: number) => `${count} 件のレポートをこのレポートに統合しました: ${reportNames}`,
+        }),
         unreportedTransaction: (reportUrl: string) => `この経費をあなたの<a href="${reportUrl}">個人スペース</a>に移動しました`,
         movedAction: (shouldHideMovedReportUrl: boolean, movedReportUrl: string, newParentReportUrl: string, toPolicyName: string) => {
             if (shouldHideMovedReportUrl) {
@@ -2173,8 +2213,14 @@ const translations: TranslationDeepObject<typeof en> = {
             },
         },
         rejectReport: {
-            title: 'レポートを却下',
-            description: 'このレポートを承認しない理由を説明してください:',
+            title: () => ({
+                one: 'レポートを却下',
+                other: 'レポートを却下',
+            }),
+            description: () => ({
+                one: 'このレポートを承認しない理由を説明してください:',
+                other: 'これらのレポートを承認しない理由を説明してください:',
+            }),
             rejectReason: '却理由',
             selectTarget: 'このレポートを差し戻して再確認してもらうメンバーを選択してください：',
             lastApprover: '最終承認者',
@@ -2301,6 +2347,13 @@ const translations: TranslationDeepObject<typeof en> = {
         successABAFile: 'ABA ファイルが生成されました！自動的にダウンロードされない場合は、下のボタンを使用してください。',
         reportsWithNothingToPayViaABA: '1 つ以上のレポートに支払う金額がないため、ABA ファイルには含まれていません。',
         reportsLeftOutOfABAFile: '1 つ以上のレポートが ABA ファイルに含まれていませんでした。時間をおいて、もう一度お試しください。',
+        editMultipleDescription: '変更はすべての経費に適用され、これまでに設定されている値を上書きします。',
+        updatedExpenses: () => ({
+            one: '1件の経費を更新しました',
+            other: (count: number) => `${count}件の経費を更新しました`,
+        }),
+        payViaABADifferentWorkspaces: '同じワークスペース内のレポートにのみ支払いできます。',
+        nothingToPayViaABA: '選択されたレポートには支払うものがないため、ABA ファイルは作成されませんでした。',
     },
     transactionMerge: {
         listPage: {
@@ -4248,7 +4301,7 @@ ${date} の ${merchant} への ${amount}`,
             subtitle: (workEmail: string | undefined) =>
                 `${workEmail} を追加できませんでした。後で「設定」からもう一度お試しいただくか、ガイダンスについて Concierge にチャットでお問い合わせください。`,
             validatedPublicDomainSubtitle: (workEmail: string | undefined) =>
-                `${workEmail} を追加できませんでした。これらのアカウントを統合するには、${workEmail} としてログインし、「アカウント」＞「セキュリティ」＞「アカウントの統合」に進んで処理を完了してください。`,
+                `${workEmail} でサインインし、「アカウント」＞「セキュリティ」＞「アカウントの統合」からこのアカウントを統合してください。`,
             workAccountClosedSubtitle:
                 'このメールアドレスに関連付けられている業務用アカウントは停止されています。再有効化するには会社の管理者にご連絡いただくか、別のメールアドレスでサインアップしてください。',
             domainControlledSubtitle: (workEmail: string | undefined) => `${workEmail} は既存のExpensifyアカウントのドメイン管理ログインです。`,
@@ -5597,6 +5650,11 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             hotelBlockCard:
                 'Expensify では、このようなグループ旅行の予約と管理を直接行えることをご存じでしたか？次回は面倒を省くために、ぜひ <a href="https://help.expensify.com/travel/hubs/event-management/">Travel Events</a> ツールをお試しください。',
         },
+        memberAccessDisabledModal: {
+            title: 'お客様のアカウントでは「トラベル」がオフになっています',
+            message: 'ワークスペースの管理者により、あなたの Expensify Travel は無効にされています。利用できるようにするには、管理者に連絡してください。',
+            adminMessage: 'このワークスペースでは、あなたの Expensify Travel はオフになっています。メンバー ＞ Travel アクセス からオンにできます。',
+        },
         defaultWorkspaceTravelDisabled: {
             title: 'まだ旅行を予約できません',
             message:
@@ -5642,6 +5700,7 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             categories: 'カテゴリ',
             vendors: '仕入先',
             noVendorsFound: '取引先が見つかりません',
+            noVendorsFoundDescription: '会計ソフトウェアで取引先を追加して、接続を再同期してください。',
             tags: 'タグ',
             customField1: 'カスタムフィールド1',
             customField2: 'カスタムフィールド2',
@@ -6598,6 +6657,13 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             noAccountsFound: 'アカウントが見つかりません',
             noAccountsFoundDescription: 'NetSuite にアカウントを追加して、接続をもう一度同期してください',
             noVendorsFoundDescription: 'NetSuite に仕入先を追加して、接続をもう一度同期してください',
+            exportGuestReportsTo: 'ゲストロールのレポートのエクスポート先',
+            matchEmail: 'メールアドレスで照合',
+            inactiveGuestEntity: '無効なレコード',
+            inactiveGuestEmployeeDescription: 'この従業員は NetSuite で無効になっています。別の従業員を選択するか、メールアドレスで照合に切り替えてください。',
+            inactiveGuestVendorDescription: 'この仕入先は NetSuite で無効になっています。別の仕入先を選択するか、メールアドレスで照合に切り替えてください。',
+            noEmployeesFound: '従業員が見つかりません',
+            noEmployeesFoundDescription: 'NetSuite に従業員を追加して、接続をもう一度同期してください',
             noItemsFound: '請求書項目が見つかりません',
             noItemsFoundDescription: 'NetSuite で請求書アイテムを追加し、接続をもう一度同期してください',
             noSubsidiariesFound: '子会社が見つかりません',
@@ -7390,6 +7456,8 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             csvColumnLimit: '限度額',
             noCardFeedsAvailable: '利用できるカードフィードがありません',
             noCardFeedsAvailableDescription: 'このワークスペースで利用できるカードフィードはありません。',
+            addCardFeed: 'カードフィードを追加',
+            shareCardFeedPrompt: 'このカードフィードと取引を、このワークスペースの管理者と共有することを確認してください。',
         },
         categories: {
             deleteCategories: 'カテゴリを削除',
@@ -7476,6 +7544,9 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
                 title: '整理',
                 subtitle: '支出をグループ化して分析し、支払ったすべての税金を記録します。',
             },
+            configureSection: {
+                title: '設定',
+            },
             distanceRates: {
                 title: '距離単価',
                 subtitle: 'レートを追加、更新し、適用します。',
@@ -7510,6 +7581,7 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
                         subtitle: 'このワークスペースのカテゴリ、タグ、レポートフィールドを Expensify Travel にプッシュして、出張者が予約時にそれらに回答できるようにします。',
                     },
                 },
+                members: {offDescription: '出張を予約できません', onDescription: '出張の手配ができます', travelAccess: '出張アクセス'},
                 travelBilling: {
                     travelBookingSection: {
                         title: '出張予約',
@@ -7731,6 +7803,9 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
                 title: '時間',
                 subtitle: '時間追跡用の請求可能な時間単価を設定します。',
                 defaultHourlyRate: 'デフォルトの時給率',
+            },
+            hr: {
+                subtitle: '人事ツールを接続して、従業員の承認を同期させましょう。',
             },
             vendors: {
                 title: 'ベンダー',
@@ -8217,6 +8292,7 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 willBeReadyToUse: 'このカードはすぐに利用できるようになります。',
                 willBeReadyToShip: 'このカードはすぐに発送できる状態になります。',
                 cardholder: 'カード名義人',
+                cardholderContact: 'カード名義人の連絡先',
                 cardType: 'カードの種類',
                 limit: '上限',
                 limitType: '上限の種類',
@@ -8793,6 +8869,9 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 NO: 'ノルウェー',
                 SE: 'スウェーデン',
                 ZA: '南アフリカ',
+                CH: 'スイス',
+                DK: 'デンマーク',
+                PL: 'ポーランド',
             },
             governmentRateCountryGeneric: 'お住まいの国',
             governmentRateSourceCountry: '距離レートのソース国',
@@ -8817,6 +8896,9 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                     NO: '州税率',
                     SE: 'Skatteverket',
                     ZA: 'SARS',
+                    CH: 'スイス連邦税務局（ESTV）',
+                    DK: 'デンマーク税務庁（Skattestyrelsen）',
+                    PL: 'ポーランドインフラ省',
                     AT: 'BMF',
                     BE: 'FPS BOSA',
                     FI: 'ベーロ',
@@ -8845,6 +8927,8 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                     AT: '年間3万kmまでは非課税です。それを超える分については手当が課税対象になります',
                     NL: '自転車や徒歩を含むすべての交通手段を、1つの料金でカバーします',
                     NO: '1kmあたり最大3.50ノルウェークローネまでは非課税です。残りは課税対象の給与になります',
+                    DK: '年間20,000 kmまでは非課税です。それを超える分には、より低い非課税レートが適用されます',
+                    PL: '排気量900 cm³超の自動車の上限額です。それ以下のエンジンには、より低い上限額が適用されます',
                 },
                 governmentRateIndexedQuarterly: (date: string) => `四半期ごとに連動します。こちらは${date}時点の金利です`,
                 governmentRatePerSwedishMil: (amount: string) => `Skatteverket は、スウェーデン・マイル（10km）ごとに公表しています：車の場合は 1 マイルあたり ${amount} です`,
@@ -9342,6 +9426,7 @@ ${reportName}`,
         },
         payAndDowngrade: {
             title: '支払いとダウングレード',
+            payAndCloseAccount: '支払ってアカウントを閉じる',
             headline: '最終の支払い',
             description1: (formattedAmount: string) => `このサブスクリプションの最終請求額は<strong>${formattedAmount}</strong>です`,
             description2: (date: string) => `${date} の内訳は以下のとおりです：`,
@@ -9459,6 +9544,77 @@ ${reportName}`,
                 title: '必要なルールが見つかりませんか？エージェントを追加してください',
                 subtitle: '複雑なルールを追加し、カスタムエージェントで手動承認を減らしましょう。',
                 cta: 'お試しください',
+            },
+            quickbooksOnlineRulesImport: {
+                title: 'QuickBooks Online のルールをインポート',
+                instructionsTitle: 'QuickBooks Online からルールをエクスポートする',
+                instructionsSteps:
+                    '<ol><li>QuickBooks Online で、「会計」＞「ルール」を開きます。</li><li>「新しいルール」の横にある矢印を選択し、「ルールをエクスポート」を選択します。</li><li>ファイルを保存してから、ここにアップロードします。</li></ol>',
+                bankAccountNote: '1 つの銀行口座に対する QuickBooks Online のルールは、このワークスペース内のすべての経費に適用されます。',
+                invalidFile: 'このファイルは QuickBooks Online のルールエクスポートではありません。QuickBooks Online からルールをエクスポートして、そのファイルをアップロードしてください。',
+                rulesFound: ({count}: {count: number}) => ({
+                    one: 'ファイル内で 1 件のルールが見つかりました。',
+                    other: `ファイル内に ${count} 件のルールが見つかりました。`,
+                }),
+                rulesToImport: ({count}: {count: number}) => ({
+                    one: '1 個のルールがインポートされます',
+                    other: `${count} 件のルールがインポートされます`,
+                }),
+                rulesWillOverrideExisting: ({count}: {count: number}) => ({
+                    one: '1 件のルールが上にある既存のルールを上書きします',
+                    other: `${count} 件のルールが上にある既存のルールを上書きします`,
+                }),
+                rulesNotImportable: ({count}: {count: number}) => ({
+                    one: '1件のルールをインポートできません',
+                    other: `${count} 件のルールをインポートできません`,
+                }),
+                rulesAlreadyInWorkspace: ({count}: {count: number}) => ({
+                    one: 'ルールが1件すでに存在します',
+                    other: `すでに${count}件のルールが存在します`,
+                }),
+                fieldMappingTitle: 'フィールドの対応方法',
+                payee: '支払先',
+                memo: 'メモ',
+                class: 'クラス',
+                customer: '顧客',
+                location: '場所',
+                tagListTag: ({tagListName}: {tagListName: string}) => `${tagListName}タグ`,
+                rulesImported: ({count}: {count: number}) => ({
+                    one: '1 件のルールをインポートしました。',
+                    other: `${count} 件のルールをインポートしました。`,
+                }),
+                rulesSkipped: ({count}: {count: number}) => ({
+                    one: '1 件のルールをスキップしました。Expensify のルールはこの条件またはアクションに対応していません。',
+                    other: `${count} 個のルールをスキップしました。Expensify のルールは、これらの条件やアクションに対応していません。`,
+                }),
+                rulesSkippedForReportFields: ({count}: {count: number}) => ({
+                    one: '1 件のルールをスキップしました。このワークスペースでレポート項目になっている値のみを設定します。',
+                    other: `${count} 件のルールをスキップしました。これらは、このワークスペースのレポート項目になっている値だけを設定します。`,
+                }),
+                rulesImportedWithoutSomeSettings: ({count}: {count: number}) => ({
+                    one: '1件のルールが一部の設定を除いてインポートされました。',
+                    other: `一部の設定を除いて、${count} 個のルールがインポートされました。`,
+                }),
+                rulesOverrideExisting: ({count}: {count: number}) => ({
+                    one: '1 件のルールが、QuickBooks Online で上にある既存のルールを上書きします。順序を保つには、インポートしたルールを削除してから、もう一度インポートしてください。',
+                    other: `${count} 件のルールが、QuickBooks Online で上にある既存のルールを上書きします。順序を保つには、インポートしたルールを削除してから、もう一度インポートしてください。`,
+                }),
+                rulesAlreadyExist: ({count}: {count: number}) => ({
+                    one: 'ルールがすでに1件存在します。',
+                    other: `すでに ${count} 個のルールが存在します。`,
+                }),
+                classNotSetOnRules: ({count}: {count: number}) => ({
+                    one: '1 件のルールにクラスが設定されていません。このワークスペースでは、クラスはレポート項目として扱われます。',
+                    other: `${count} 個のルールにクラスが設定されていません。クラスはこのワークスペースのレポート項目（フィールド）です。`,
+                }),
+                customerNotSetOnRules: ({count}: {count: number}) => ({
+                    one: '1件のルールで顧客が設定されていません。このワークスペースでは、顧客はレポート項目です。',
+                    other: `${count} 件のルールで顧客が設定されていません。このワークスペースでは、顧客はレポート項目です。`,
+                }),
+                locationNotSetOnRules: ({count}: {count: number}) => ({
+                    one: '1 件のルールで所在地が未設定です。所在地はこのワークスペースのレポート項目です。',
+                    other: `${count} 個のルールで場所が設定されていません。このワークスペースでは、場所はレポート項目です。`,
+                }),
             },
             merchantRules: {
                 title: '加盟店',
@@ -11299,6 +11455,8 @@ ${reportName}`,
                 : `${member} さんの承認ワークフローを変更し、${previousLimit} を超えるレポートを転送しないようにしました`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `${member} さんの承認ワークフローを、${limit} を超えるレポートを転送するように変更しました（以前は ${previousLimit}）。`,
+        updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
+            canUseTravel ? `${displayName} さん向けの出張予約を有効にしました` : `${displayName} さんの出張予約をオフにしました`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `${displayName}さんの勤務形態を${newArrangement}（以前は${oldArrangement}）に変更しました`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>
@@ -11611,7 +11769,7 @@ ${reportName}`,
             groupBy: {
                 [CONST.SEARCH.GROUP_BY.FROM]: '差出人',
                 [CONST.SEARCH.GROUP_BY.CARD]: 'カード',
-                [CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID]: '出金ID',
+                [CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID]: '出金 ID',
                 [CONST.SEARCH.GROUP_BY.CATEGORY]: 'カテゴリ',
                 [CONST.SEARCH.GROUP_BY.MERCHANT]: '加盟店',
                 [CONST.SEARCH.GROUP_BY.TAG]: 'タグ',
@@ -11622,8 +11780,9 @@ ${reportName}`,
                 [CONST.SEARCH.GROUP_BY.QUARTER]: '四半期',
                 [CONST.SEARCH.GROUP_BY.APPROVER]: '承認者',
                 [CONST.SEARCH.GROUP_BY.VIOLATION]: '違反',
-                [CONST.SEARCH.GROUP_BY.PAID_BY]: '支払元',
-                [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: 'ワークフローの段階',
+                [CONST.SEARCH.GROUP_BY.PAID_BY]: '支払者',
+                [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: 'ワークフローステージ',
+                [CONST.SEARCH.GROUP_BY.HANDLED_BY]: '担当者',
             },
             feed: 'フィード',
             withdrawalType: {
@@ -11702,9 +11861,10 @@ ${reportName}`,
             [CONST.SEARCH.GROUP_BY.YEAR]: '年数',
             [CONST.SEARCH.GROUP_BY.QUARTER]: '四半期',
             [CONST.SEARCH.GROUP_BY.APPROVER]: '承認者',
-            [CONST.SEARCH.GROUP_BY.VIOLATION]: '違反',
+            [CONST.SEARCH.GROUP_BY.VIOLATION]: '違反事項',
             [CONST.SEARCH.GROUP_BY.PAID_BY]: '支払者',
             [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: 'ワークフローの段階',
+            [CONST.SEARCH.GROUP_BY.HANDLED_BY]: '担当者',
         },
         workflowStages: {
             [CONST.SEARCH.WORKFLOW_STAGES.CREATED_SUBMITTED]: '提出済み',
@@ -11777,7 +11937,6 @@ ${reportName}`,
             myReports: '自分のレポート',
             expenses: '経費',
             myExpenses: '自分の経費',
-            allExpenses: 'すべての経費',
             submit: '下書き',
             approve: '承認が必要',
             pay: '支払いの準備完了',
