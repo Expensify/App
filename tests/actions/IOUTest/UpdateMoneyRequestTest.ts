@@ -2618,6 +2618,76 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
         });
     });
 
+    describe('iouReportTransactions param', () => {
+        it('should ask to fix issues when the passed list holds a blocking expense that Onyx does not', async () => {
+            // Given an open report where Onyx only holds the edited expense, and a second expense with a SmartScan failure that exists only in the passed list
+            const parentReportID = 'parentNextStep1';
+            const transactionThreadReportID = 'threadNextStep1';
+            const policyID = '41';
+            const editedTransactionID = 'txnNextStepEdited';
+            const otherTransactionID = 'txnNextStepOther';
+
+            const parentReport: Report = {
+                ...createRandomReport(1, undefined),
+                reportID: parentReportID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                policyID,
+                ownerAccountID: RORY_ACCOUNT_ID,
+            };
+            const transactionThreadReport: Report = {
+                ...createRandomReport(2, undefined),
+                reportID: transactionThreadReportID,
+                parentReportID,
+                type: CONST.REPORT.TYPE.CHAT,
+            };
+            const editedTransaction: Transaction = {...createRandomTransaction(3), transactionID: editedTransactionID, reportID: parentReportID, merchant: 'Old Merchant'};
+            const otherTransaction: Transaction = {...createRandomTransaction(4), transactionID: otherTransactionID, reportID: parentReportID};
+            const fakePolicy: Policy = createRandomPolicy(Number(policyID));
+            const smartscanFailedViolation: TransactionViolation = {name: CONST.VIOLATIONS.SMARTSCAN_FAILED, type: CONST.VIOLATION_TYPES.WARNING, showInReview: true};
+
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, parentReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`, transactionThreadReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${editedTransactionID}`, editedTransaction);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, fakePolicy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${otherTransactionID}`, [smartscanFailedViolation]);
+            await waitForBatchedUpdates();
+
+            // When the merchant is edited and the caller passes both expenses of the report
+            updateMoneyRequestMerchant({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                rules: undefined,
+                transactionID: editedTransactionID,
+                transaction: editedTransaction,
+                transactionThreadReport,
+                parentReport,
+                iouReportOwnerLogin: undefined,
+                iouReportTransactions: [editedTransaction, otherTransaction],
+                value: 'New Merchant',
+                reportPolicyTags: undefined,
+                policy: fakePolicy,
+                policyTagList: {},
+                policyCategories: {},
+                currentUserAccountIDParam: RORY_ACCOUNT_ID,
+                currentUserEmailParam: RORY_EMAIL,
+                isASAPSubmitBetaEnabled: false,
+                isOffline: false,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                violations: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the next step asks to fix the issues, because the other expense in the passed list blocks submission and the Onyx fallback would not see it
+            const reportAfter = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`);
+            expect(reportAfter?.nextStep?.messageKey).toBe(CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_FIX_ISSUES);
+        });
+    });
+
     describe('isOffline param', () => {
         it.each([
             ['push', false],
