@@ -8,7 +8,7 @@ import type {OnyxCollection} from 'react-native-onyx';
 
 /**
  * Returns whether the workspace has a US Expensify Card program set up for USD settlement syncing.
- * Checks only US, CURRENT, and legacy root settings so UK/EU-only workspaces do not see the US section.
+ * Checks US, CURRENT, and legacy root settings only.
  */
 function hasUSExpensifyCardProgram(areExpensifyCardsEnabled: boolean | undefined, allCardSettings: OnyxCollection<ExpensifyCardSettings>): boolean {
     if (!areExpensifyCardsEnabled) {
