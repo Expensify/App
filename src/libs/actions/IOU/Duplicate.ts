@@ -1146,8 +1146,8 @@ type DuplicateReportParams = {
     personalDetailsByLogins: PersonalDetailsByLogin;
     accountIDToName?: Record<string, string>;
 
-    /** Draft of the target workspace, used when a duplicate creates an expense report for a workspace that isn't saved yet. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108337 */
-    policyDraft?: OnyxEntry<OnyxTypes.Policy>;
+    /** Draft of the target workspace, used when a duplicate creates an expense report for a workspace that isn't saved yet. */
+    policyDraft: OnyxEntry<OnyxTypes.Policy>;
 };
 
 /**
@@ -1630,6 +1630,9 @@ type BulkDuplicateReportsParams = {
     allTransactions: OnyxCollection<OnyxTypes.Transaction>;
     searchData: SearchResultDataType | undefined;
     allPolicies: OnyxCollection<OnyxTypes.Policy>;
+
+    /** Drafts of workspaces that aren't saved yet, used when a duplicate creates an expense report for one of them. */
+    allPolicyDrafts: OnyxCollection<OnyxTypes.Policy>;
     allPolicyCategories: OnyxCollection<OnyxTypes.PolicyCategories>;
     allPolicyTags: OnyxCollection<OnyxTypes.PolicyTagLists>;
     defaultExpensePolicy: OnyxEntry<OnyxTypes.Policy>;
@@ -1664,6 +1667,7 @@ async function bulkDuplicateReports({
     allTransactions,
     searchData,
     allPolicies,
+    allPolicyDrafts,
     allPolicyCategories,
     allPolicyTags,
     defaultExpensePolicy,
@@ -1790,6 +1794,7 @@ async function bulkDuplicateReports({
             conciergeChat,
             rules,
             accountIDToName,
+            policyDraft: allPolicyDrafts?.[`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${targetPolicy?.id}`],
         });
 
         hasDuplicatedReport = true;

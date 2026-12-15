@@ -3714,6 +3714,7 @@ describe('actions/Duplicate', () => {
             participantsPolicyTags: {},
             conciergeChat: undefined,
             rules: undefined,
+            policyDraft: undefined,
             ...overrides,
         });
 
@@ -5374,6 +5375,7 @@ describe('actions/Duplicate', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             conciergeChat: undefined,
             rules: undefined,
+            allPolicyDrafts: {},
             ...overrides,
         });
 

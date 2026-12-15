@@ -57,17 +57,19 @@ function useBulkDuplicateReportAction({selectedReports, allReports, allTransacti
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
 
     const duplicateSelectedReports = async () => {
-        const [quickAction, policyRecentlyUsedCurrencies, onboarding, recentWaypoints, allPolicyCategories, allPolicyTags, introSelected, conciergeChat, rules] = await Onyx.multiGet([
-            ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
-            ONYXKEYS.RECENTLY_USED_CURRENCIES,
-            ONYXKEYS.NVP_ONBOARDING,
-            ONYXKEYS.NVP_RECENT_WAYPOINTS,
-            ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
-            ONYXKEYS.COLLECTION.POLICY_TAGS,
-            ONYXKEYS.NVP_INTRO_SELECTED,
-            `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
-            ONYXKEYS.COLLECTION.RULE,
-        ]);
+        const [quickAction, policyRecentlyUsedCurrencies, onboarding, recentWaypoints, allPolicyCategories, allPolicyTags, introSelected, conciergeChat, rules, allPolicyDrafts] =
+            await Onyx.multiGet([
+                ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
+                ONYXKEYS.RECENTLY_USED_CURRENCIES,
+                ONYXKEYS.NVP_ONBOARDING,
+                ONYXKEYS.NVP_RECENT_WAYPOINTS,
+                ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
+                ONYXKEYS.COLLECTION.POLICY_TAGS,
+                ONYXKEYS.NVP_INTRO_SELECTED,
+                `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
+                ONYXKEYS.COLLECTION.RULE,
+                ONYXKEYS.COLLECTION.POLICY_DRAFTS,
+            ]);
 
         bulkDuplicateReports({
             isVendorMatchingBetaEnabled,
@@ -76,6 +78,7 @@ function useBulkDuplicateReportAction({selectedReports, allReports, allTransacti
             allReports: allReports ?? {},
             searchData,
             allPolicies,
+            allPolicyDrafts,
             allTransactions,
             allPolicyCategories,
             allPolicyTags,
