@@ -28,11 +28,15 @@ import usePermissions from './usePermissions';
  * `scheduleInitialSubscriberNotification`), which is why this is a one-time `connectWithoutView`: `Onyx.get` and `Onyx.multiGet`
  * read the cache right away and would not wait.
  */
-function getSavedSearchesAfterPendingWrites(): Promise<OnyxEntry<SaveSearch>> {
+function getSavedSearchesAfterPendingWrites(savedSearchID: string): Promise<OnyxEntry<SaveSearch>> {
     return new Promise((resolve) => {
         const connection = Onyx.connectWithoutView({
             key: ONYXKEYS.SAVED_SEARCHES,
             callback: (savedSearches) => {
+                if (isSavedSearchOpenable(savedSearches?.[savedSearchID])) {
+                    return;
+                }
+
                 connection.unsubscribe();
                 resolve(savedSearches);
             },
@@ -65,7 +69,7 @@ export default function useDeleteSavedSearch() {
             }
 
             // Saved's empty state opens a saved search that can still be opened, so it must see this one pending delete first
-            const [savedSearches, searchFilters] = await Promise.all([getSavedSearchesAfterPendingWrites(), Onyx.get(ONYXKEYS.SEARCH_FILTERS)]);
+            const [savedSearches, searchFilters] = await Promise.all([getSavedSearchesAfterPendingWrites(savedSearchID), Onyx.get(ONYXKEYS.SEARCH_FILTERS)]);
             // With no saved search left to open, flat nav keeps Saved visible and shows its empty state instead of sending the user to
             // Expenses. Without flat nav, the Spend menu hides Saved when it is empty, so the user goes to Expenses as before.
             const hasSavedSearchLeft = Object.entries(savedSearches ?? {}).some(([id, savedSearch]) => id !== savedSearchID && isSavedSearchOpenable(savedSearch));

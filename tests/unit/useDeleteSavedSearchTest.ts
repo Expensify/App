@@ -58,6 +58,10 @@ describe('useDeleteSavedSearch', () => {
 
     beforeEach(async () => {
         mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
+        // Deleting marks the search pending delete without waiting, like the optimistic data of API.write
+        jest.mocked(deleteSavedSearch).mockImplementation((savedSearchID: string) => {
+            Onyx.merge(ONYXKEYS.SAVED_SEARCHES, {[savedSearchID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}});
+        });
         await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.FLAT_NAV]);
         await Onyx.merge(ONYXKEYS.SEARCH_FILTERS, {[CONST.SEARCH.SEARCH_KEYS.EXPENSES]: {query: LAST_EXPENSES_QUERY, timestamp: '2026-01-01 00:00:00'}});
         await Onyx.set(ONYXKEYS.SAVED_SEARCHES, {
@@ -133,9 +137,6 @@ describe('useDeleteSavedSearch', () => {
     it('opens the Saved empty state only once the saved search is marked pending delete', async () => {
         // Given the open saved search is the only one, and deleting it applies its optimistic data without waiting, as API.write does
         await Onyx.set(ONYXKEYS.SAVED_SEARCHES, {[OPEN_SAVED_SEARCH_ID]: {name: 'Open', query: 'type:expense'}});
-        jest.mocked(deleteSavedSearch).mockImplementation((savedSearchID: string) => {
-            Onyx.merge(ONYXKEYS.SAVED_SEARCHES, {[savedSearchID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}});
-        });
         // A subscriber that is already connected, like the Saved empty state, holds what it was last told when the navigation happens
         let subscribedSavedSearches: OnyxEntry<SaveSearch>;
         const connection = Onyx.connectWithoutView({
