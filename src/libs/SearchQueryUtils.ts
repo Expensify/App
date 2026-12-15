@@ -1753,7 +1753,7 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
     const filtersString: string[] = [];
 
     if (options?.sortBy) {
-        filtersString.push(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_BY}:${options.sortBy}`);
+        filtersString.push(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_BY}:${sanitizeSearchValue(options.sortBy)}`);
     }
     if (options?.sortOrder) {
         filtersString.push(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_ORDER}:${options.sortOrder}`);

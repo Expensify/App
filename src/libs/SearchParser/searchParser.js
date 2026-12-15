@@ -633,6 +633,10 @@ function peg$parse(input, options) {
       if (key === "groupBy" && !Object.hasOwn(GROUP_BY_DEFAULT_SORT, value)) {
         return null;
       }
+      // A sort needs one column, so a list such as `sortBy:total,date` keeps the default sort.
+      if (key === "sortBy" && Array.isArray(value)) {
+        return null;
+      }
       updateDefaultValues(key, value);
       return {...buildFilter(op, key, value), isDefault: true};
     };

@@ -2242,3 +2242,18 @@ describe('search parser - keyword values', () => {
         expect(result).toMatchObject(expected);
     });
 });
+
+describe('search parser - sortBy list', () => {
+    test.each([
+        {query: 'type:expense-report sortBy:total,date', expected: {sortBy: 'date', sortOrder: 'desc'}},
+        {query: 'type:expense-report sortBy:reportField-a,-b', expected: {sortBy: 'date', sortOrder: 'desc'}},
+        {query: 'type:expense groupBy:merchant sortBy:total,date', expected: {sortBy: 'groupMerchant', sortOrder: 'asc'}},
+    ])('keeps the default sort for $query', ({query, expected}) => {
+        // Given a sortBy typed as a list, as an unquoted report field name with a comma reads
+        // When the query is parsed
+        const result: unknown = parse(query);
+
+        // Then the search keeps its default sort, since a sort needs one column
+        expect(result).toMatchObject(expected);
+    });
+});
