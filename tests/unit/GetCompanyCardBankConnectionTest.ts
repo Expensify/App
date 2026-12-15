@@ -80,4 +80,21 @@ describe('openBankConnectionURLInWindow', () => {
         expect(parsedURL.searchParams.get('isNewDot')).toBe('true');
         expect(parsedURL.searchParams.get('scrapeMinDate')).toBe('');
     });
+
+    it('closes the window when the re-authentication ends without a token', async () => {
+        // Given a re-authentication in progress that signs the user out
+        jest.mocked(waitForReauthentication).mockImplementationOnce(() => {
+            jest.mocked(NetworkStore.getAuthToken).mockReturnValue(null);
+            return Promise.resolve();
+        });
+        const closeWindow = jest.fn();
+        const bankWindow = {closed: false, close: closeWindow, location: {href: 'about:blank'}};
+
+        // When the blank window is sent to the bank
+        await openBankConnectionURLInWindow(bankWindow, 'https://www.expensify.com/partners/banks/capitalone/oauth_callback.php?authToken=expired-token');
+
+        // Then the window closes instead of opening the bank callback with no token
+        expect(closeWindow).toHaveBeenCalled();
+        expect(bankWindow.location.href).toBe('about:blank');
+    });
 });
