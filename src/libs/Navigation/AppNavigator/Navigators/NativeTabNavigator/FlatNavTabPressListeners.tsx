@@ -177,10 +177,32 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
 
     const openAllReportsSearch = () => openReportsSearch(getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.REPORTS), lastReportsSearchQuery);
 
+    // Counts the presses of the bar. Native can hand JS several presses in one batch while JS is busy, and the read below
+    // finishes only after all of them, so a Reports press that a later press followed doesn't pull the user back to Search.
+    const barPressCount = useRef(0);
+    const countBarPress = (onPress: () => void) => () => {
+        barPressCount.current += 1;
+        onPress();
+    };
+
     // A remembered My reports the user can no longer see opens all reports
-    const openListedReportsSearch = async () => {
+    const openListedReportsSearch = async (isLatestBarPress: () => boolean) => {
         // With the Reports section on screen the press opens all reports whatever the role, so the role isn't read
-        if (!isMyReportsKeyRemembered || !accountID || getIsReportsSectionOnScreen() || !(await readIsMyReportsListed())) {
+        if (!isMyReportsKeyRemembered || !accountID || getIsReportsSectionOnScreen()) {
+            openAllReportsSearch();
+            return;
+        }
+        // A failed read opens all reports, as the user would otherwise be left on the tab they pressed from
+        let isMyReportsListed = false;
+        try {
+            isMyReportsListed = await readIsMyReportsListed();
+        } catch (error) {
+            Log.warn('[FlatNavTabPressListeners] Failed to read whether My reports is listed', {error});
+        }
+        if (!isLatestBarPress()) {
+            return;
+        }
+        if (!isMyReportsListed) {
             openAllReportsSearch();
             return;
         }
@@ -189,21 +211,32 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
 
     useEffect(() => {
         const removeListeners = [
-            expensesNavigation?.addListener('tabPress', () => {
-                closeMoreMenu();
-                openSpendTab(getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.EXPENSES), lastExpensesSearchQuery);
-            }),
+            expensesNavigation?.addListener(
+                'tabPress',
+                countBarPress(() => {
+                    closeMoreMenu();
+                    openSpendTab(getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.EXPENSES), lastExpensesSearchQuery);
+                }),
+            ),
             // A remembered Reports search is resolved and opened by the listener that mounts for it below.
             rememberedReportsSearchKey
                 ? undefined
-                : reportsNavigation?.addListener('tabPress', () => {
-                      openListedReportsSearch().catch((error: unknown) => {
-                          Log.warn('[FlatNavTabPressListeners] Failed to read whether My reports is listed', {error});
-                          openAllReportsSearch();
-                      });
-                  }),
-            moreNavigation?.addListener('tabPress', () => interceptAnonymousUser(() => (moreMenuState === 'open' ? closeMoreMenu() : openMoreMenu()), session)),
-            ...otherTabNavigations.map((tabNavigation) => tabNavigation?.addListener('tabPress', closeMoreMenu)),
+                : reportsNavigation?.addListener(
+                      'tabPress',
+                      countBarPress(() => {
+                          const pressCount = barPressCount.current;
+                          const isLatestBarPress = () => barPressCount.current === pressCount;
+                          // A navigation that throws after the read is only logged, as falling back would navigate a second time
+                          openListedReportsSearch(isLatestBarPress).catch((error: unknown) => {
+                              Log.warn('[FlatNavTabPressListeners] Failed to open the Reports search', {error});
+                          });
+                      }),
+                  ),
+            moreNavigation?.addListener(
+                'tabPress',
+                countBarPress(() => interceptAnonymousUser(() => (moreMenuState === 'open' ? closeMoreMenu() : openMoreMenu()), session)),
+            ),
+            ...otherTabNavigations.map((tabNavigation) => tabNavigation?.addListener('tabPress', countBarPress(closeMoreMenu))),
         ];
         return () => {
             for (const removeListener of removeListeners) {
@@ -217,7 +250,7 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
         otherTabNavigations,
         openSpendTab,
         openListedReportsSearch,
-        openAllReportsSearch,
+        countBarPress,
         closeMoreMenu,
         openMoreMenu,
         moreMenuState,

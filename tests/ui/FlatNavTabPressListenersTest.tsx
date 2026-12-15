@@ -295,6 +295,23 @@ describe('FlatNavTabPressListeners', () => {
         expect(useFlatNavSectionRows).not.toHaveBeenCalled();
     });
 
+    it('opens all reports when reading whether My reports is listed fails', async () => {
+        // Given Home focused and a remembered My reports, while the role read fails
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, email: USER_EMAIL});
+        await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
+        await renderListeners(SCREENS.HOME);
+        const multiGetSpy = jest.spyOn(Onyx, 'multiGet').mockRejectedValueOnce(new Error('read failed'));
+
+        // When the user presses Reports
+        press(SCREENS.NATIVE_TAB_ITEM.REPORTS);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then all reports open once, so a failed read still takes the user to the Reports section rather than leaving them on Home
+        expect(navigateToSpendTab).toHaveBeenCalledTimes(1);
+        expect(navigateToSpendTab).toHaveBeenCalledWith(expect.objectContaining({searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS}), LAST_REPORTS_QUERY, expect.any(Function));
+        multiGetSpy.mockRestore();
+    });
+
     it('keeps opening the remembered My reports while the policies may still lack their members', async () => {
         // Given Home focused and a remembered My reports, while the cached policies show no dual role and OpenSearchPage hasn't returned yet, so the role may still be stale
         await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, email: USER_EMAIL});
@@ -310,6 +327,25 @@ describe('FlatNavTabPressListeners', () => {
 
         // Then My reports opens, so an unconfirmed role loss doesn't replace the remembered search with all reports for good
         expect(navigateToSpendTab).toHaveBeenCalledWith(expect.objectContaining({searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS}), undefined, expect.any(Function));
+    });
+
+    it('stays on the tab pressed after Reports when native hands JS both presses at once', async () => {
+        // Given Home focused and a remembered My reports the user can open, so a Reports press waits for the role read
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, email: USER_EMAIL});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}1`, DUAL_ROLE_POLICY);
+        await Onyx.set(ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, true);
+        await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
+        await renderListeners(SCREENS.HOME);
+
+        // When the user taps Reports and then Home while JS is busy, and native delivers both presses in one batch before the read finishes
+        act(() => {
+            pressListeners.get(SCREENS.NATIVE_TAB_ITEM.REPORTS)?.();
+            pressListeners.get(SCREENS.HOME)?.();
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the user stays on Home, the later press, instead of being pulled back to Search when the read of the first press finishes
+        expect(navigateToSpendTab).not.toHaveBeenCalled();
     });
 
     it('opens all reports when Reports is pressed while Search shows the search the Reports section remembers', async () => {
