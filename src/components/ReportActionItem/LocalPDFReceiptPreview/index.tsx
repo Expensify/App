@@ -73,7 +73,7 @@ function LocalPDFReceiptPreview({sourceURL, shouldUseFullHeight, onLoadFailure, 
     const fallbackHeightStyle = shouldUseFullHeight ? {aspectRatio: 1} : styles.h100;
     const heightStyle = pageAspectRatio !== undefined ? {aspectRatio: pageAspectRatio} : fallbackHeightStyle;
 
-    return (
+    const preview = (
         <View
             style={[styles.w100, heightStyle, styles.overflowHidden]}
             onLayout={(e) => {
@@ -108,6 +108,9 @@ function LocalPDFReceiptPreview({sourceURL, shouldUseFullHeight, onLoadFailure, 
             )}
         </View>
     );
+
+    // Show the top of the page like remote thumbnails. maxHeight only clamps in fixed-height parents.
+    return <View style={[styles.w100, shouldUseFullHeight ? styles.mh100 : styles.h100, styles.overflowHidden]}>{preview}</View>;
 }
 
 export default LocalPDFReceiptPreview;
