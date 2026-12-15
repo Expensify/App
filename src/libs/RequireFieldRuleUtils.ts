@@ -254,6 +254,14 @@ function buildRequireFieldRuleOnyxData({
 
     for (const change of changes) {
         const existing = categoryRules.find(({rule}) => getRequireFieldRuleFields(rule).includes(change.field));
+
+        // A rule shared with other categories cannot be rewritten for this one without deciding what the others
+        // keep, which is the server's call. Writing nothing leaves the row stale until the response lands, where
+        // guessing would change a category the admin never opened.
+        if (existing && getRequireFieldRuleCategories(existing.rule).length > 1) {
+            continue;
+        }
+
         const existingKey = existing ? (`${ONYXKEYS.COLLECTION.RULE}${existing.ruleID}` as const) : undefined;
         // A rule still pending add was made up by an earlier write of ours that the server has not answered yet, so
         // it holds no ID the server knows. Settling one would write it back after that earlier write removed it.

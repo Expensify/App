@@ -549,6 +549,35 @@ describe('RequireFieldRuleUtils', () => {
             expect(onyxData.failureData).toEqual([{onyxMethod: 'set', key: EXISTING_KEY, value: null}]);
         });
 
+        it('writes nothing for a rule the category shares with another one', () => {
+            // Given one rule covering both Car and Travel, which the engine reads as an OR over the two
+            const shared = {
+                [EXISTING_KEY]: asStoredRule({...buildCategoryRule(FIELD.COMMENT), filters: {left: CATEGORY, operator: EQUAL_TO, right: ['Car', 'Travel']}}),
+            };
+
+            // When only Car's requirement is saved
+            const onyxData = build(shared, [{field: FIELD.COMMENT, value: true}]);
+
+            // Then nothing is written, since rewriting the rule for Car would take the requirement off Travel, and
+            // what the others keep is the server's call
+            expect(onyxData.optimisticData).toEqual([]);
+            expect(onyxData.successData).toEqual([]);
+            expect(onyxData.failureData).toEqual([]);
+        });
+
+        it('writes nothing when clearing a requirement the category shares with another one', () => {
+            // Given one rule covering both Car and Travel
+            const shared = {
+                [EXISTING_KEY]: asStoredRule({...buildCategoryRule(FIELD.COMMENT), filters: {left: CATEGORY, operator: EQUAL_TO, right: ['Car', 'Travel']}}),
+            };
+
+            // When Car's requirement is cleared
+            const onyxData = build(shared, [{field: FIELD.COMMENT}]);
+
+            // Then the rule is left alone, rather than struck through on a category the admin never opened
+            expect(onyxData.optimisticData).toEqual([]);
+        });
+
         it('writes nothing without a workspace', () => {
             // Given a requirement to write
             // When there is no workspace to scope the rule to
