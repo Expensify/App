@@ -8,6 +8,8 @@ import oldRoutes from '@libs/Navigation/linkingConfig/OldRoutes';
 import {APP_ONLY_NAVIGATION_PATHS, SHARED_NAVIGATION_PATHS, SIGN_OUT_NAVIGATION_PATHS} from '@libs/NavigationPaths';
 import navigationPathsManifest from '@libs/navigationPaths.manifest.json';
 
+import getNavigationPathsManifest from '@scripts/utils/getNavigationPathsManifest';
+
 import CONST from '@src/CONST';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
@@ -150,12 +152,12 @@ const routePatterns = Object.keys(config?.screens ?? {})
 
 describe('NavigationPaths', () => {
     it('has an up-to-date manifest, which `npm run generate-navigation-paths-manifest` writes', () => {
-        // Given the source and flags of every app-only pattern, which is all the experience router reads
-        const appOnly = APP_ONLY_NAVIGATION_PATHS.map(({source, flags}) => ({source, flags}));
+        // Given the manifest built from the current app-only patterns
+        const currentManifest = getNavigationPathsManifest();
 
-        // When they are compared with the manifest in the repository
+        // When it is compared with the manifest in the repository
         // Then they match, because the router would otherwise route by an older list than the service worker
-        expect(navigationPathsManifest).toEqual({appOnly});
+        expect(navigationPathsManifest).toEqual(currentManifest);
     });
 
     it('has no global or sticky patterns', () => {

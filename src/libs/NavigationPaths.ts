@@ -2,6 +2,7 @@
  * Classifies navigations on the host that serves both New Expensify and Expensify Classic. Each pattern is tested against the pathname and query.
  * It does not register routes: those live in `ROUTES.ts` and the linking config, and a test checks that each of them has a class here.
  *
+ * The service worker bundles this file, so it may only import modules that are safe in a worker (no `window` or `document`).
  * The experience router reads the app-only patterns from `navigationPaths.manifest.json`, which is generated from this file.
  * After changing `APP_ONLY_NAVIGATION_PATHS`, run `npm run generate-navigation-paths-manifest` and commit the manifest.
  *

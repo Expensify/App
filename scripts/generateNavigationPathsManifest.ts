@@ -6,16 +6,14 @@
  *
  * Usage: npm run generate-navigation-paths-manifest
  */
-import {APP_ONLY_NAVIGATION_PATHS} from '@libs/NavigationPaths';
-
 import fs from 'fs';
 import path from 'path';
 
+import getNavigationPathsManifest from './utils/getNavigationPathsManifest';
+
 const MANIFEST_FILE = path.join(__dirname, '..', 'src', 'libs', 'navigationPaths.manifest.json');
 
-const manifest = {
-    appOnly: APP_ONLY_NAVIGATION_PATHS.map(({source, flags}) => ({source, flags})),
-};
+const manifest = getNavigationPathsManifest();
 
 fs.writeFileSync(MANIFEST_FILE, `${JSON.stringify(manifest, null, 4)}\n`);
 console.log(`Wrote ${manifest.appOnly.length} app-only patterns to ${path.relative(process.cwd(), MANIFEST_FILE)}`);
