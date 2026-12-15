@@ -6,8 +6,6 @@ import {reportIsEmptySelector, reportNamesByIDsSelector, reportNameSelector} fro
 
 import useOnyxState from './useOnyxState';
 
-const isSameReference = <T>(a: T, b: T) => a === b;
-
 /**
  * Returns the attributes of every report, computed from the live Onyx state. The map keeps its reference until a
  * change touches one of its reports, so it is compared by reference: a deep compare would walk every report.
@@ -16,7 +14,7 @@ const isSameReference = <T>(a: T, b: T) => a === b;
  */
 function useReportAttributes(enabled = true): ReportAttributesDerivedValue['reports'] | undefined {
     return useOnyxState((state) => (enabled ? getReportAttributes(state).reports : undefined), {
-        selectorEquality: isSameReference,
+        selectorEquality: (a, b) => a === b,
         shouldUseLiveData: true,
     });
 }
