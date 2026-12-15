@@ -16,11 +16,8 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 import type Transaction from '@src/types/onyx/Transaction';
 
-import type {StyleProp, ViewStyle} from 'react-native';
-
 import {PortalProvider} from '@gorhom/portal';
 import React from 'react';
-import {StyleSheet} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createRandomTransaction from '../utils/collections/transaction';
@@ -290,8 +287,7 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
         expect(screen.queryByTestId('TransactionItemRowRBR')).not.toBeOnTheScreen();
 
         // And: The expense moved fine, so a skipped scan must not dim the row the way a pending action does
-        const row = screen.getByTestId('transaction-item-row');
-        expect(StyleSheet.flatten(row.props.style as StyleProp<ViewStyle>).opacity).not.toBe(0.5);
+        expect(screen.getByTestId('transaction-item-row')).not.toHaveStyle({opacity: 0.5});
     });
 
     it('should replace the scan message with a newer transaction error', async () => {
