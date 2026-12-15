@@ -7505,6 +7505,41 @@ describe('actions/Report', () => {
             }
         });
 
+        it('posts the expense explanation in the thread of the live IOU action when a deleted one comes first', async () => {
+            // Given an expense moved out of the report and back, so a deleted IOU action with its own thread comes before the live one
+            const transaction = createDistanceTransaction();
+            const iouActionFields = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                actorAccountID: 1,
+                originalMessage: {IOUTransactionID: transaction.transactionID, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
+            } as const;
+            const deletedIOUAction: OnyxTypes.ReportAction = {
+                ...iouActionFields,
+                reportActionID: 'deletedDistanceIOUAction',
+                created: '2026-03-14 00:00:00.000',
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: '', text: '', deleted: '2026-03-14 01:00:00.000'}],
+                childReportID: 'deletedDistanceThread',
+            };
+            const liveIOUAction: OnyxTypes.ReportAction = {
+                ...iouActionFields,
+                reportActionID: 'liveDistanceIOUAction',
+                created: '2026-03-15 00:00:00.000',
+                childReportID: 'liveDistanceThread',
+            };
+
+            // When the move needs an expense explanation
+            const {threadMap} = await changeWorkspace({
+                transactions: [transaction],
+                reportActions: {[deletedIOUAction.reportActionID]: deletedIOUAction, [liveIOUAction.reportActionID]: liveIOUAction},
+            });
+
+            // Then the explanation goes to the live action's thread, which the expense shows, and nothing is added to the deleted one
+            const entry = threadMap[transaction.transactionID];
+            const liveThreadActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}liveDistanceThread`);
+            expect(liveThreadActions?.[entry.modifiedExpenseReportActionID]?.actionName).toBe(CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE);
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}deletedDistanceThread`)).toBeUndefined();
+        });
+
         it.each(['USD', 'EUR'])('preserves pending deletion when repricing into a %s report', async (outputCurrency) => {
             // Given deletion tombstones before an active expense, including an ordinary expense in the destination currency
             const deletedDistance = {
