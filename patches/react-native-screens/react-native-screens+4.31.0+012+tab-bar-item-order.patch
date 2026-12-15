@@ -1,5 +1,31 @@
+diff --git a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/helpers/PropIconResolver.kt b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/helpers/PropIconResolver.kt
+index 8c60d23..bdb6114 100644
+--- a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/helpers/PropIconResolver.kt
++++ b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/helpers/PropIconResolver.kt
+@@ -25,7 +25,11 @@ internal sealed interface IconResolution {
+  * deduplicates unchanged sources ([IconResolution.Unchanged]) to avoid needless reloads/flicker,
+  * and drops stale async results so a slow load cannot clobber a newer source.
+  */
+-internal class PropIconResolver {
++internal class PropIconResolver(
++    // Loads the drawable of an image uri. The tab bar passes a loader that completes right away, inside [resolve],
++    // for an image it has loaded before. With the default one every image uri resolves asynchronously.
++    private val loadImageFromUri: (Context, String, (Drawable?) -> Unit) -> Unit = ::loadImage,
++) {
+     private var lastDrawableName: String? = null
+     private var lastImageUri: String? = null
+     private var lastEmittedDrawableName: String? = null
+@@ -60,7 +64,7 @@ internal class PropIconResolver {
+             drawableIconResourceName != null ->
+                 onResult(IconResolution.Resolved(getSystemDrawableResource(context, drawableIconResourceName)))
+             imageIconUri != null ->
+-                loadImage(context, imageIconUri) { drawable ->
++                loadImageFromUri(context, imageIconUri) { drawable ->
+                     if (imageIconUri == lastImageUri && lastDrawableName == null) {
+                         onResult(IconResolution.Resolved(drawable))
+                     }
 diff --git a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/container/TabsContainer.kt b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/container/TabsContainer.kt
-index a2b93b0..b536d07 100644
+index de39735..7f2fe20 100644
 --- a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/container/TabsContainer.kt
 +++ b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/container/TabsContainer.kt
 @@ -8,6 +8,7 @@ import android.graphics.drawable.ColorDrawable
@@ -20,7 +46,7 @@ index a2b93b0..b536d07 100644
  import com.google.android.material.navigation.NavigationBarItemView
 @@ -168,6 +170,16 @@ class TabsContainer internal constructor(
  
-     private var interfaceInsetsChangeListener: SafeAreaView? = null
+     private val interfaceInsetsChangeListeners = mutableListOf<SafeAreaView>()
  
 +    /** Screen keys in the order their items take in the tab bar. Empty keeps the order of the React children. */
 +    internal var tabBarItemOrder: List<String> by Delegates.observable(emptyList()) { _, oldValue, newValue ->
@@ -35,7 +61,7 @@ index a2b93b0..b536d07 100644
      internal var tabBarHidden: Boolean by Delegates.observable(false) { _, oldValue, newValue ->
          if (newValue != oldValue) {
              updateInterfaceInsets()
-@@ -464,6 +476,44 @@ class TabsContainer internal constructor(
+@@ -475,6 +487,44 @@ class TabsContainer internal constructor(
          performPreSelectedTabUpdateActions()
          performSelectedTabUpdateIfNeeded()
          performPostSelectedTabUpdateActions()
@@ -80,7 +106,7 @@ index a2b93b0..b536d07 100644
      }
  
      private fun performPreSelectedTabUpdateActions() {
-@@ -542,19 +592,48 @@ class TabsContainer internal constructor(
+@@ -553,20 +603,49 @@ class TabsContainer internal constructor(
  
      private fun updateNavigationMenuStructure() {
          val menu = bottomNavigationView.menu
@@ -115,6 +141,7 @@ index a2b93b0..b536d07 100644
 +            }
 +            getFragmentForScreenKey(navState.selectedScreenKey)?.let { menu.findItem(it.menuItemId)?.isChecked = true }
 +        }
+         appearanceCoordinator.invalidateRebuiltMenuItems()
 +        isNavigationMenuRebuilt = true
 +    }
 +
@@ -133,7 +160,7 @@ index a2b93b0..b536d07 100644
  
      private fun updateBottomNavigationViewAppearance() {
 diff --git a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/host/TabsHost.kt b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/host/TabsHost.kt
-index 3df9215..04706b6 100644
+index 5cdda69..39dbfcc 100644
 --- a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/host/TabsHost.kt
 +++ b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/host/TabsHost.kt
 @@ -51,6 +51,8 @@ class TabsHost(
@@ -162,7 +189,7 @@ index 74ca04a..e16c983 100644
          }
      }
 diff --git a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/host/TabsHostViewManager.kt b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/host/TabsHostViewManager.kt
-index 7342e3c..856a054 100644
+index bf32336..4752851 100644
 --- a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/host/TabsHostViewManager.kt
 +++ b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/host/TabsHostViewManager.kt
 @@ -2,6 +2,7 @@ package com.swmansion.rnscreens.gamma.tabs.host
@@ -173,7 +200,7 @@ index 7342e3c..856a054 100644
  import com.facebook.react.bridge.ReadableMap
  import com.facebook.react.module.annotations.ReactModule
  import com.facebook.react.uimanager.ThemedReactContext
-@@ -117,6 +118,13 @@ class TabsHostViewManager :
+@@ -118,6 +119,13 @@ class TabsHostViewManager :
          view.tabBarHidden = value
      }
  
@@ -187,99 +214,59 @@ index 7342e3c..856a054 100644
      override fun setNativeContainerBackgroundColor(
          view: TabsHost,
          value: Int?,
-diff --git a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/screen/TabsScreen.kt b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/screen/TabsScreen.kt
-index ba33fe8..e49a196 100644
---- a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/screen/TabsScreen.kt
-+++ b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/screen/TabsScreen.kt
-@@ -90,6 +90,10 @@ class TabsScreen(
-         }
-     }
- 
-+    /** The uris of the latest icons, so an icon that loads after a newer one does not replace it. */
-+    internal var iconUri: String? = null
-+    internal var selectedIconUri: String? = null
-+
-     var icon: Drawable? by Delegates.observable(null) { _, oldValue, newValue ->
-         updateMenuItemAttributesIfNeeded(oldValue, newValue)
-     }
-diff --git a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/screen/TabsScreenViewManager.kt b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/screen/TabsScreenViewManager.kt
-index 54c5021..bdb6047 100644
---- a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/screen/TabsScreenViewManager.kt
-+++ b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/screen/TabsScreenViewManager.kt
-@@ -1,6 +1,11 @@
+diff --git a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/screen/TabsScreenIcon.kt b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/screen/TabsScreenIcon.kt
+index 912a096..8914775 100644
+--- a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/screen/TabsScreenIcon.kt
++++ b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/screen/TabsScreenIcon.kt
+@@ -1,12 +1,39 @@
  package com.swmansion.rnscreens.gamma.tabs.screen
  
  import android.content.Context
 +import android.graphics.Bitmap
 +import android.graphics.drawable.BitmapDrawable
-+import android.graphics.drawable.Drawable
+ import android.graphics.drawable.Drawable
 +import android.util.LruCache
 +import androidx.core.graphics.drawable.toDrawable
- import com.facebook.react.bridge.ReadableMap
- import com.facebook.react.module.annotations.ReactModule
- import com.facebook.react.uimanager.ThemedReactContext
-@@ -22,6 +27,8 @@ import com.swmansion.rnscreens.gamma.tabs.screen.event.TabsScreenWillAppearEvent
- import com.swmansion.rnscreens.gamma.tabs.screen.event.TabsScreenWillDisappearEvent
- import com.swmansion.rnscreens.utils.RNSLog
+ import com.swmansion.rnscreens.gamma.helpers.IconResolution
+ import com.swmansion.rnscreens.gamma.helpers.NoTintDrawable
+ import com.swmansion.rnscreens.gamma.helpers.PropIconResolver
++import com.swmansion.rnscreens.gamma.helpers.loadImage
+ import kotlin.properties.Delegates
  
 +private val loadedIconBitmaps = LruCache<String, Bitmap>(64)
 +
- @ReactModule(name = TabsScreenViewManager.REACT_CLASS)
- class TabsScreenViewManager :
-     ViewGroupManager<TabsScreen>(),
-@@ -135,14 +142,37 @@ class TabsScreenViewManager :
-         view.selectedDrawableIconResourceName = value
-     }
- 
-+    /**
-+     * A tab that takes another place in the tab bar takes the icon of the tab that was there, in the same update that
-+     * moves it. A decode lands only on a later frame, which would show the tab under its old icon until then, so an
-+     * icon loaded before is set right away.
-+     */
-+    private fun loadIcon(
-+        view: TabsScreen,
-+        uri: String,
-+        onLoaded: (Drawable) -> Unit,
-+    ) {
-+        loadedIconBitmaps.get(uri)?.let {
-+            onLoaded(it.toDrawable(view.resources))
-+            return
-+        }
-+        loadImage(view.context, uri) { drawable ->
-+            if (drawable != null) {
-+                (drawable as? BitmapDrawable)?.bitmap?.let { loadedIconBitmaps.put(uri, it) }
-+                onLoaded(drawable)
-+            }
-+        }
++/**
++ * A tab that takes another place in the tab bar takes the icon of the tab that was there, in the same update that
++ * moves it. A decode lands only on a later frame, which would show the tab under its old icon until then, so the
++ * bitmap of an icon loaded before is kept, for every tab, and such an icon resolves right away.
++ */
++private fun loadIcon(
++    context: Context,
++    uri: String,
++    onComplete: (Drawable?) -> Unit,
++) {
++    loadedIconBitmaps.get(uri)?.let {
++        onComplete(it.toDrawable(context.resources))
++        return
 +    }
++    loadImage(context, uri) { drawable ->
++        (drawable as? BitmapDrawable)?.bitmap?.let { loadedIconBitmaps.put(uri, it) }
++        onComplete(drawable)
++    }
++}
 +
-     override fun setImageIconResource(
-         view: TabsScreen,
-         value: ReadableMap?,
-     ) {
-         val uri = value?.getString("uri")
-+        view.iconUri = uri
-         if (uri != null) {
--            loadImage(view.context, uri) { drawable ->
--                if (drawable != null) {
-+            loadIcon(view, uri) { drawable ->
-+                if (view.iconUri == uri) {
-                     view.icon = drawable
-                 }
-             }
-@@ -154,9 +184,10 @@ class TabsScreenViewManager :
-         value: ReadableMap?,
-     ) {
-         val uri = value?.getString("uri")
-+        view.selectedIconUri = uri
-         if (uri != null) {
--            loadImage(view.context, uri) { drawable ->
--                if (drawable != null) {
-+            loadIcon(view, uri) { drawable ->
-+                if (view.selectedIconUri == uri) {
-                     view.selectedIcon = drawable
-                 }
-             }
+ /**
+  * Single icon slot (normal or selected) of a tab bar item. Props stage here and may arrive
+  * in any order within a single update batch; resolution runs once per transaction via
+@@ -37,7 +64,7 @@ internal class TabsScreenIcon(
+     private var isInvalidated = false
+ 
+     // Handles source precedence (drawable name wins over uri), dedup, and stale async image drops.
+-    private val resolver = PropIconResolver()
++    private val resolver = PropIconResolver(::loadIcon)
+ 
+     // Kept unwrapped so a tint-only change re-wraps without reloading.
+     private var rawDrawable: Drawable? = null
 diff --git a/node_modules/react-native-screens/src/fabric/tabs/TabsHostAndroidNativeComponent.ts b/node_modules/react-native-screens/src/fabric/tabs/TabsHostAndroidNativeComponent.ts
 index 138da4d..023ce74 100644
 --- a/node_modules/react-native-screens/src/fabric/tabs/TabsHostAndroidNativeComponent.ts
