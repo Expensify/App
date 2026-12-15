@@ -1609,6 +1609,9 @@ describe('MoneyRequestReportPreview', () => {
             });
             await setSingleExpenseTableView();
             await renderAndPopulateCarousel();
+            // An earlier test may have spied on it already, and that spy keeps counting
+            const setOptimisticThreadSpy = jest.spyOn(ReportActions, 'setOptimisticTransactionThread');
+            setOptimisticThreadSpy.mockClear();
 
             // When the lone expense is pressed
             const {transactionDisplayAmount} = getTransactionDisplayAmountAndMetadataText(mockTransaction);
@@ -1616,9 +1619,10 @@ describe('MoneyRequestReportPreview', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then the report actions are fetched before anything opens, because a sent-money report's thread is its pay
-            // message rather than the expense
+            // message rather than the expense, and the expense's thread isn't set up before it's known to open
             expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: mockIOUReport.reportID}));
             expect(navigateSpy).not.toHaveBeenCalled();
+            expect(setOptimisticThreadSpy).not.toHaveBeenCalled();
 
             // When the actions load and show the report is a sent-money one
             jest.spyOn(ReportActionUtils, 'getAllReportActions').mockReturnValue({
@@ -1641,9 +1645,11 @@ describe('MoneyRequestReportPreview', () => {
             });
             await settleCascade();
 
-            // Then only the report opens, the same as when the actions were already loaded
+            // Then only the report opens, the same as when the actions were already loaded, and no thread is set up for
+            // an expense that won't open
             expect(navigateSpy).toHaveBeenCalledTimes(1);
             expect(navigateSpy).toHaveBeenCalledWith(ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: mockIOUReport.reportID, backTo: ''}));
+            expect(setOptimisticThreadSpy).not.toHaveBeenCalled();
         });
 
         it('takes the carousel over from another screen when opening a single-expense report', async () => {

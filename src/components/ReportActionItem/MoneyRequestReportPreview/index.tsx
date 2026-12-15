@@ -390,19 +390,17 @@ function MoneyRequestReportPreview({
         // and no report preview in the chat subscribes to it. The stored flag is passed as-is so openReport keeps its own fallback when the NVP has no flag.
         const shouldFetchIOUReportActions = !isIOUActionLoaded && !!iouReportID && !isOffline;
         const hasCompletedGuidedSetupFlow = shouldFetchIOUReportActions ? (await Onyx.get(ONYXKEYS.NVP_ONBOARDING))?.hasCompletedGuidedSetupFlow : undefined;
-        const childReportID = resolveChildReportID(transaction, conciergeChat, personalDetails);
+        // A lone expense gets here only in the table view, where a sent-money report still opens itself. Only an IOU report
+        // can be a sent-money report, and only its pay action shows that, so leave the expense's thread unresolved, because
+        // resolving it can create a thread. The press then waits for the report actions to load below, or opens the report offline.
+        const shouldWaitForSentMoneyCheck = !isIOUActionLoaded && !!iouReportID && transactions.length <= 1 && isIOUReport(iouReport);
+        const childReportID = shouldWaitForSentMoneyCheck ? undefined : resolveChildReportID(transaction, conciergeChat, personalDetails);
         const fullPolicySnapshot = policyID && fullPolicySnapshotLastModified ? {policyID, lastModified: fullPolicySnapshotLastModified} : undefined;
         if (childReportID) {
             if (!isIOUActionLoaded && iouReportID) {
                 if (isOffline) {
                     openReportFromPreview();
                     return;
-                }
-                // A lone expense gets here only in the table view, where a sent-money report still opens itself. Only an
-                // IOU report can be one, and only its pay action tells, so the press waits for the actions there.
-                const shouldWaitForSentMoneyCheck = transactions.length <= 1 && isIOUReport(iouReport);
-                if (shouldWaitForSentMoneyCheck) {
-                    pendingExpenseTransactionRef.current = {transaction, originRoute: routeAtPress, conciergeChat};
                 }
                 openReport({
                     reportID: iouReportID,
@@ -413,9 +411,6 @@ function MoneyRequestReportPreview({
                     hasReportActions: !!hasIOUReportActions,
                     fullPolicySnapshot,
                 });
-                if (shouldWaitForSentMoneyCheck) {
-                    return;
-                }
             }
             navigateToExpense(childReportID, routeAtPress);
             return;
@@ -447,11 +442,16 @@ function MoneyRequestReportPreview({
             pendingExpenseTransactionRef.current = null;
             return;
         }
-        const pendingTransaction = pendingPress.transaction;
-        const childReportID = resolveChildReportID(pendingTransaction, pendingPress.conciergeChat, getAllPersonalDetails());
-        // The press may have come before the report actions loaded, which is when a sent-money report looks like any
-        // other single-expense report
-        if (childReportID && !isExpenseShownByReport()) {
+        // The press may have come before the report actions loaded, when a sent-money report looks like any other
+        // single-expense report. Check whether the report opens instead before resolving the expense's thread,
+        // because resolving it can create a thread that never opens.
+        if (isExpenseShownByReport()) {
+            pendingExpenseTransactionRef.current = null;
+            openReportFromPreview();
+            return;
+        }
+        const childReportID = resolveChildReportID(pendingPress.transaction, pendingPress.conciergeChat, getAllPersonalDetails());
+        if (childReportID) {
             pendingExpenseTransactionRef.current = null;
             navigateToExpense(childReportID, pendingPress.originRoute);
             return;
