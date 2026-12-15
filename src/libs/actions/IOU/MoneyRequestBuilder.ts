@@ -16,6 +16,7 @@ import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
 import {getDistanceRateCustomUnit, getReimbursementChoice, hasDependentTags, isGroupPolicy} from '@libs/PolicyUtils';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import {getOriginalMessage, getReportActionHtml, getReportActionText, isReportPreviewAction} from '@libs/ReportActionsUtils';
+import {getReportTransactions} from '@libs/ReportTransactions';
 import type {OptimisticChatReport, OptimisticCreatedReportAction, OptimisticIOUReportAction, ReportStateAndStatus} from '@libs/ReportUtils';
 import {
     buildOptimisticAddCommentReportAction,
@@ -32,7 +33,6 @@ import {
     getNewestOutstandingReportForUser,
     getOutstandingChildRequest,
     getReimbursableTotal,
-    getReportTransactions,
     getUnheldReimbursableTotal,
     hasViolations as hasViolationsReportUtils,
     isDeprecatedGroupDM,
@@ -1673,10 +1673,8 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
             // Preserve merchant from transactionParams (splitExpense.merchant) before merge
             const preservedMerchant = merchant || optimisticTransaction.merchant;
             const {merchant: omittedMerchant, ...existingTransactionWithoutMerchant} = existingTransaction;
-            optimisticTransaction = fastMerge(existingTransactionWithoutMerchant, optimisticTransaction, false) as OnyxTypes.Transaction;
-
             // Explicitly set merchant from splitExpense to ensure it's not overwritten
-            optimisticTransaction.merchant = preservedMerchant;
+            optimisticTransaction = Object.assign(fastMerge(existingTransactionWithoutMerchant, optimisticTransaction, false), {merchant: preservedMerchant});
         } else {
             optimisticTransaction = fastMerge(existingTransaction, optimisticTransaction, false);
         }
