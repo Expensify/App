@@ -35,9 +35,11 @@ import type {DerivedSourceValues} from './actions/OnyxDerived/types';
 import {hasKeyTriggeredCompute} from './actions/OnyxDerived/utils';
 import computeReportName from './computeReportName';
 import {convertToDisplayStringForLocale, convertToDisplayStringWithoutCurrencyForLocale} from './CurrencyUtils';
+import {getCachedEnvironment} from './Environment/getEnvironment';
 import {formatPhoneNumberWithCountryCode} from './LocalePhoneNumber';
 import {translate as translateForLocale} from './Localize';
 import {getIsOffline} from './NetworkState';
+import Permissions from './Permissions';
 import {getLoginByAccountID} from './PersonalDetailsUtils';
 import {isPolicyFieldListEmpty} from './PolicyUtils';
 import {getLinkedTransactionID, getOriginalMessage, isDeletedAction, isReportPreviewAction} from './ReportActionsUtils';
@@ -53,6 +55,7 @@ import {
     isPolicyExpenseChat,
     isProcessingReport,
     isSupportTicket,
+    isTripRoom,
     getPendingDeleteMemberAccountIDs,
     isValidReport,
 } from './ReportUtils';
@@ -290,6 +293,9 @@ const REPORT_ATTRIBUTES_DEPENDENCIES = [
     ONYXKEYS.CURRENCY_LIST,
     ONYXKEYS.COLLECTION.RULE,
     ONYXKEYS.CARD_LIST,
+    ONYXKEYS.BETAS,
+    ONYXKEYS.BETA_CONFIGURATION,
+    ONYXKEYS.BETA_OVERRIDES,
 ] as const;
 
 type ReportAttributesDependencies = typeof REPORT_ATTRIBUTES_DEPENDENCIES;
@@ -356,6 +362,9 @@ function computeReportAttributes(
         currencyList,
         rules,
         cardList,
+        betas,
+        betaConfiguration,
+        betaOverrides,
     ]: ReportAttributesDependencyValues,
     {currentValue, sourceValues, triggeredKeys}: ReportAttributesComputeContext,
 ): ReportAttributesDerivedValue {
@@ -405,7 +414,12 @@ function computeReportAttributes(
         hasKeyTriggeredCompute(ONYXKEYS.NVP_INTRO_SELECTED, triggeredKeys) ||
         // Amount-bearing report names format with the currency list's decimals/symbols, so names computed before
         // the list arrived (or with a stale list) must all be redone. This loads roughly once per session.
-        hasKeyTriggeredCompute(ONYXKEYS.CURRENCY_LIST, triggeredKeys);
+        hasKeyTriggeredCompute(ONYXKEYS.CURRENCY_LIST, triggeredKeys) ||
+        // The trip Approve badges show only with the TravelApproval beta, so a beta change can add or remove them anywhere
+        hasKeyTriggeredCompute(ONYXKEYS.BETAS, triggeredKeys) ||
+        hasKeyTriggeredCompute(ONYXKEYS.BETA_CONFIGURATION, triggeredKeys) ||
+        hasKeyTriggeredCompute(ONYXKEYS.BETA_OVERRIDES, triggeredKeys);
+    const isTravelApprovalEnabled = Permissions.isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL, betas, betaConfiguration, betaOverrides, getCachedEnvironment());
 
     // Use a full scan when there are no cached attributes to update.
     const shouldUseIncrementalUpdates = !!currentValue?.reports && Object.keys(currentValue.reports).length > 0 && !needsFullRecompute;
@@ -544,6 +558,10 @@ function computeReportAttributes(
             const report = reports[reportKey];
             if (report?.chatReportID && report.reportID !== report.chatReportID) {
                 parentChatReportKeys.add(`${ONYXKEYS.COLLECTION.REPORT}${report.chatReportID}`);
+            }
+            // A trip room has no chatReportID, its trip preview sits in the workspace chat it points to as its parent
+            if (isTravelApprovalEnabled && isTripRoom(report) && report?.parentReportID) {
+                parentChatReportKeys.add(`${ONYXKEYS.COLLECTION.REPORT}${report.parentReportID}`);
             }
         }
         for (const reportKey of cardChangedReportKeys) {
@@ -687,6 +705,8 @@ function computeReportAttributes(
             currentUserLogin: session?.email ?? '',
             isOffline,
             reportsTransactions,
+            allReportNameValuePairs: reportNameValuePairs,
+            isTravelApprovalEnabled,
         });
 
         const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`];

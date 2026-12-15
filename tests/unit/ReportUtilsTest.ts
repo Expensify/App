@@ -283,6 +283,8 @@ import {
     shouldShowMarkAsDone,
     sortIconsByName,
     sortOutstandingReportsBySelected,
+    getMentionedReportIDsInDescriptions,
+    getPolicyDescriptionText,
     temporary_getMoneyRequestOptions,
     updateReportPreview,
 } from '@libs/ReportUtils';
@@ -16609,6 +16611,104 @@ describe('ReportUtils', () => {
                 }),
             ).toBeNull();
             expect(getReason({...waitingInvoice, type: CONST.REPORT.TYPE.EXPENSE})).toBeNull();
+        });
+
+        describe('trip approvals', () => {
+            const tripRoom: Report = {reportID: '50001', type: CONST.REPORT.TYPE.CHAT, chatType: CONST.REPORT.CHAT_TYPE.TRIP_ROOM, parentReportID: '50000', hasOutstandingChildRequest: true};
+            const workspaceChat: Report = {
+                reportID: '50000',
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                participants: {[currentUserAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
+            };
+            const tripPreview: ReportAction = {
+                reportActionID: '60001',
+                actionName: CONST.REPORT.ACTIONS.TYPE.TRIP_PREVIEW,
+                created: '2026-12-01 00:00:00.000',
+                originalMessage: {linkedReportID: tripRoom.reportID},
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: '', text: ''}],
+            };
+            const buildNameValuePairs = (status: ValueOf<typeof CONST.TRAVEL.BOOKING_APPROVAL.STATUS>): OnyxCollection<ReportNameValuePairs> => ({
+                [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${tripRoom.reportID}`]: {
+                    tripData: {
+                        tripID: 'trip',
+                        bookingApprovalState: {
+                            flight: {status, approvalType: CONST.TRAVEL.BOOKING_APPROVAL.TYPE.HARD, approvalID: 'approval', approverAccountIDs: [currentUserAccountID]},
+                        },
+                    },
+                },
+            });
+            const getReason = (report: Report, reports: OnyxCollection<Report>, status: ValueOf<typeof CONST.TRAVEL.BOOKING_APPROVAL.STATUS>, isTravelApprovalEnabled = true) =>
+                getReasonAndReportActionThatRequiresAttention({
+                    optionOrReport: report,
+                    currentUserLogin: currentUserEmail,
+                    currentUserAccountID,
+                    transactionViolations: undefined,
+                    reportMetadata: undefined,
+                    isReportArchived: false,
+                    allReportActions: {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${workspaceChat.reportID}`]: {[tripPreview.reportActionID]: tripPreview}},
+                    reports,
+                    reportsTransactions: {},
+                    allReportNameValuePairs: buildNameValuePairs(status),
+                    isTravelApprovalEnabled,
+                });
+
+            it('gives the trip room the Approve badge when the approver is not in the workspace chat', () => {
+                // Given an approver who only has the trip room, with a booking waiting on them
+                const reports = {[`${ONYXKEYS.COLLECTION.REPORT}${tripRoom.reportID}`]: tripRoom};
+
+                // When the Inbox checks the trip room
+                // Then it asks them to Approve, since the room is the only place they can see the trip
+                expect(getReason(tripRoom, reports, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING)?.actionBadge).toBe(CONST.REPORT.ACTION_BADGE.APPROVE);
+
+                // And the badge clears once the booking is decided, and stays off without the TravelApproval beta
+                expect(getReason(tripRoom, reports, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED)).toBeNull();
+                expect(getReason(tripRoom, reports, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING, false)).toBeNull();
+            });
+
+            it('gives the trip room the Approve badge when the workspace chat is loaded but the approver is not in it', () => {
+                // Given an approver who opened the trip room, which loads the traveler's workspace chat without them in it
+                const reports = {
+                    [`${ONYXKEYS.COLLECTION.REPORT}${tripRoom.reportID}`]: tripRoom,
+                    [`${ONYXKEYS.COLLECTION.REPORT}${workspaceChat.reportID}`]: {...workspaceChat, participants: {}},
+                };
+
+                // When the Inbox checks both rooms
+                // Then the trip room asks them to Approve, and the workspace chat they aren't in gets no badge
+                expect(getReason(tripRoom, reports, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING)?.actionBadge).toBe(CONST.REPORT.ACTION_BADGE.APPROVE);
+                expect(getReason({...workspaceChat, participants: {}}, reports, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING)).toBeNull();
+            });
+
+            it('gives the trip room the Approve badge after the approver leaves the workspace chat', () => {
+                // Given an approver who left the workspace chat, which keeps only its name in Onyx
+                const reports = {
+                    [`${ONYXKEYS.COLLECTION.REPORT}${tripRoom.reportID}`]: tripRoom,
+                    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- leaveRoom keeps only the reportName at the report key
+                    [`${ONYXKEYS.COLLECTION.REPORT}${workspaceChat.reportID}`]: {reportName: 'Workspace chat'} as Report,
+                };
+
+                // When the Inbox checks the trip room
+                // Then it still asks them to Approve, since the workspace chat no longer shows them the trip
+                expect(getReason(tripRoom, reports, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING)?.actionBadge).toBe(CONST.REPORT.ACTION_BADGE.APPROVE);
+            });
+
+            it('gives the workspace chat the Approve badge when the approver is in it', () => {
+                // Given an approver who is in the traveler's workspace chat, which holds the trip preview
+                const reports = {
+                    [`${ONYXKEYS.COLLECTION.REPORT}${tripRoom.reportID}`]: tripRoom,
+                    [`${ONYXKEYS.COLLECTION.REPORT}${workspaceChat.reportID}`]: workspaceChat,
+                };
+
+                // When the Inbox checks both rooms
+                // Then the workspace chat asks them to Approve through the trip preview, and the trip room gets no badge
+                const chatReason = getReason(workspaceChat, reports, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING);
+                expect(chatReason?.actionBadge).toBe(CONST.REPORT.ACTION_BADGE.APPROVE);
+                expect(chatReason?.reportAction?.reportActionID).toBe(tripPreview.reportActionID);
+                expect(getReason(tripRoom, reports, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING)).toBeNull();
+
+                // And the workspace chat's badge clears once the booking is decided
+                expect(getReason(workspaceChat, reports, CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED)).toBeNull();
+            });
         });
 
         describe('card fraud alert', () => {
@@ -36082,5 +36182,61 @@ describe('getReportFieldOptionExternalID', () => {
         // When looking it up
         // Then no ID comes back, instead of the ID of some other option
         expect(getReportFieldOptionExternalID(field, 'Location B')).toBe('');
+    });
+});
+
+describe('getMentionedReportIDsInDescriptions', () => {
+    const roomDescription = JSON.stringify({
+        html: '<mention-report reportID="11"></mention-report> <mention-report reportID="12"></mention-report> <mention-report reportID="11"></mention-report>',
+    });
+    const workspace: Policy = {...createRandomPolicy(1), description: '<mention-report reportID="13"></mention-report>'};
+
+    it('returns the rooms a JSON room description mentions by reportID, once each, for a chat room', () => {
+        // Given a room stored with a JSON description, as the server sends it, in a workspace whose description mentions another room
+        const report: Report = {...createRandomReport(1, CONST.REPORT.CHAT_TYPE.POLICY_ROOM), description: roomDescription};
+
+        // When reading the rooms the descriptions mention
+        // Then only the room description counts, because a chat room shows its own description, and each room is looked up once
+        expect(getMentionedReportIDsInDescriptions(report, workspace)).toEqual(['11', '12']);
+    });
+
+    it('returns the rooms the workspace description mentions for a workspace chat', () => {
+        // Given a workspace chat, which shows the workspace description, even if it carries a description of its own
+        const report: Report = {...createRandomReport(1, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT), description: roomDescription};
+
+        // When reading the rooms the descriptions mention
+        // Then only the workspace description counts
+        expect(getMentionedReportIDsInDescriptions(report, workspace)).toEqual(['13']);
+    });
+
+    it('returns nothing for chats that show no description', () => {
+        // Given a DM, which shows neither description
+        const report: Report = {...createRandomReport(1), description: roomDescription};
+
+        // When reading the rooms the descriptions mention
+        // Then nothing is looked up, so its LHN row subscribes to no extra rooms
+        expect(getMentionedReportIDsInDescriptions(report, workspace)).toEqual([]);
+    });
+
+    it('returns nothing for descriptions without a room mention by reportID', () => {
+        // Given a plain description that names a room in the client form
+        const report: Report = {...createRandomReport(1, CONST.REPORT.CHAT_TYPE.POLICY_ROOM), description: 'hello <mention-report>#admins</mention-report>'};
+
+        // When reading the rooms the descriptions mention
+        // Then nothing is looked up, so LHN rows skip parsing the description
+        expect(getMentionedReportIDsInDescriptions(report, workspace)).toEqual([]);
+    });
+});
+
+describe('getPolicyDescriptionText', () => {
+    it('shows the name of a room the workspace description mentions by reportID', () => {
+        // Given a workspace description that mentions a room by reportID, and the name of that room
+        const workspaceWithMention: Policy = {...createRandomPolicy(1), description: 'Ask in <mention-report reportID="42"></mention-report>'};
+
+        // When converting the description to the text the header shows
+        const text = getPolicyDescriptionText(workspaceWithMention, {'42': '#announce'});
+
+        // Then the room shows by name instead of as a hidden room
+        expect(text).toBe('Ask in #announce');
     });
 });
