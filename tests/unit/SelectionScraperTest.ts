@@ -250,6 +250,25 @@ describe('SelectionScraper', () => {
         expect(SelectionScraper.getCurrentSelection()).toBe('<div><math><mtext><span></span></mtext></math></div>');
     });
 
+    it('keeps the line break between a message header and its body', () => {
+        // Given a report action row whose timestamp line and body line are each a single-child div under a data-testid ancestor
+        createFixture(
+            `<div data-testid="report-actions-list">` +
+                `<div><div id="timestamp">Sep 10, 2026 at 4:42 PM</div></div>` +
+                `<div><div id="body">added nischay.extension@gmail.com as a member</div></div>` +
+                `</div>`,
+        );
+
+        // When the selection starts in the timestamp and ends in the body
+        selectText(getTextNode('timestamp'), 0, getTextNode('body'), 'added nischay.extension@gmail.com as a member'.length);
+
+        const selectionHTML = SelectionScraper.getCurrentSelection();
+
+        // Then the two lines stay separate instead of merging into "PMadded"
+        expect(selectionHTML).toBe('<div><div>Sep 10, 2026 at 4:42 PM</div><div>added nischay.extension@gmail.com as a member</div></div>');
+        expect(getClipboardText(selectionHTML)).toBe('Sep 10, 2026 at 4:42 PM\nadded nischay.extension@gmail.com as a member');
+    });
+
     it('strips copied content when the row wrapper carries the selection-scraper hidden marker', () => {
         selectFixture(
             `<div data-${CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT}="true"><div data-testid="text-fragment">first</div></div>` +

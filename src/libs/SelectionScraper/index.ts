@@ -3,7 +3,7 @@ import CONST from '@src/CONST';
 import type {ChildNode} from 'domhandler';
 
 import render from 'dom-serializer';
-import {DataNode, Element} from 'domhandler';
+import {DataNode, Element, isText} from 'domhandler';
 import {Str} from 'expensify-common';
 import {parseDocument} from 'htmlparser2';
 
@@ -360,7 +360,7 @@ const getHTMLOfSelection = (): string => {
  * Clears all attributes from dom elements
  * @param dom - dom htmlparser2 dom representation
  */
-const replaceNodes = (dom: ChildNode, isChildOfEditorElement: boolean): ChildNode => {
+const replaceNodes = (dom: ChildNode, isChildOfEditorElement: boolean, isInsideMarkdownElement: boolean): ChildNode => {
     // Encoding HTML chars '< >' in the text, because any HTML will be removed in stripHTML method.
     if (dom.type.toString() === 'text' && dom instanceof DataNode) {
         const clonedDom = dom.cloneNode();
@@ -384,10 +384,11 @@ const replaceNodes = (dom: ChildNode, isChildOfEditorElement: boolean): ChildNod
             // A pressable row can render as a <button> on web. Keep it block-level so the HTML flavor matches what Safari
             // already ships and `htmlToMarkdown` still emits a break between messages.
             clonedDom.name = 'div';
-        } else if (dom.name === 'div' && dom.children.length === 1 && isChildOfEditorElement && child) {
-            // We are excluding divs that are children of our editor element and have only one child to prevent
-            // additional newlines from being added in the HTML to Markdown conversion process.
-            return replaceNodes(child, isChildOfEditorElement);
+        } else if (dom.name === 'div' && dom.children.length === 1 && isChildOfEditorElement && child && (!isText(child) || isInsideMarkdownElement)) {
+            // Unwrapping a single-child wrapper avoids an extra newline in the HTML to Markdown conversion.
+            // A text-only div outside a Markdown element is itself the line boundary, so unwrapping it would merge
+            // that line into the next one, e.g. a message timestamp and its body would copy as one run-on line.
+            return replaceNodes(child, isChildOfEditorElement, isInsideMarkdownElement);
         }
 
         // We need to preserve href attribute in order to copy links.
@@ -395,7 +396,9 @@ const replaceNodes = (dom: ChildNode, isChildOfEditorElement: boolean): ChildNod
             clonedDom.attribs.href = dom.attribs.href;
         }
 
-        const transformedChildren = dom.children.map((c) => replaceNodes(c, isChildOfEditorElement || !!dom.attribs?.[tagAttribute]));
+        const isEditorChild = isChildOfEditorElement || !!dom.attribs?.[tagAttribute];
+        const isMarkdownElement = markdownElements.has(clonedDom.name);
+        const transformedChildren = dom.children.map((c) => replaceNodes(c, isEditorChild, isMarkdownElement));
         installTransformedChildren(clonedDom, transformedChildren);
         return clonedDom;
     }
@@ -411,7 +414,7 @@ const getCurrentSelection: GetCurrentSelection = () => {
     const domRepresentation = parsedDom.cloneNode();
     installTransformedChildren(
         domRepresentation,
-        parsedDom.children.map((item) => replaceNodes(item, false)),
+        parsedDom.children.map((item) => replaceNodes(item, false, false)),
     );
 
     // Newline characters need to be removed here because the HTML could contain both newlines and <br> tags, and when
