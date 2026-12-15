@@ -383,11 +383,11 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
         }
 
         if (didChangeCategory && originalCategoryName) {
-            deleteRequireFieldsRule(policyData, originalCategoryName, isVendorMatchingBetaEnabled, getReviewWorkspaceSettingsTaskCompletion());
+            deleteRequireFieldsRule(policyData, originalCategoryName, isVendorMatchingBetaEnabled, getReviewWorkspaceSettingsTaskCompletion(), rules);
             // Old category is fully removed; clearedFields belonged to that rule, not the new category.
-            saveRequireFieldsRule(policyData, formToSave, isVendorMatchingBetaEnabled, touchedFields);
+            saveRequireFieldsRule(policyData, formToSave, isVendorMatchingBetaEnabled, touchedFields, undefined, undefined, rules);
         } else {
-            saveRequireFieldsRule(policyData, formToSave, isVendorMatchingBetaEnabled, touchedFields, clearedFields, getReviewWorkspaceSettingsTaskCompletion());
+            saveRequireFieldsRule(policyData, formToSave, isVendorMatchingBetaEnabled, touchedFields, clearedFields, getReviewWorkspaceSettingsTaskCompletion(), rules);
         }
 
         clearDraftRequireFieldsRule();
@@ -428,7 +428,7 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
     const {deleteIconButtonProps} = useRuleDeleteHeaderProps({
         canDelete: canWriteRules && isEditing && categoryHasAnyRequireFieldRule(rules, policyID, categoryName) && !isRuleBeingDeleted,
         onDelete: () => {
-            deleteRequireFieldsRule(policyData, categoryName ?? '', isVendorMatchingBetaEnabled, getReviewWorkspaceSettingsTaskCompletion());
+            deleteRequireFieldsRule(policyData, categoryName ?? '', isVendorMatchingBetaEnabled, getReviewWorkspaceSettingsTaskCompletion(), rules);
             return true;
         },
         sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.RULES.REQUIRE_FIELDS_RULE_DELETE,

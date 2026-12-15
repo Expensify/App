@@ -260,6 +260,7 @@ function applyRequireFieldsReceiptSettings(
     touchedFields?: Set<RequireFieldsRuleSettingFieldKey>,
     clearedFields?: Set<RequireFieldsRuleSettingFieldKey>,
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
+    rules?: OnyxCollection<Rule>,
 ) {
     const receiptSetting = effectiveForm[INPUT_IDS.RECEIPT_SETTING];
     const itemizedReceiptSetting = effectiveForm[INPUT_IDS.ITEMIZED_RECEIPT_SETTING];
@@ -284,7 +285,7 @@ function applyRequireFieldsReceiptSettings(
     }
 
     if (isReceiptOverrideValue(receiptTarget) && isReceiptOverrideValue(itemizedTarget)) {
-        setPolicyCategoryReceiptsAndItemizedReceiptRequired(policyData, categoryName, receiptTarget, itemizedTarget, isVendorMatchingBetaEnabled, reviewWorkspaceSettingsTaskData);
+        setPolicyCategoryReceiptsAndItemizedReceiptRequired(policyData, categoryName, receiptTarget, itemizedTarget, isVendorMatchingBetaEnabled, reviewWorkspaceSettingsTaskData, rules);
         return;
     }
 
@@ -292,12 +293,12 @@ function applyRequireFieldsReceiptSettings(
     let remainingTaskData = reviewWorkspaceSettingsTaskData;
 
     if (isReceiptOverrideValue(receiptTarget)) {
-        setPolicyCategoryReceiptsRequired(policyData, categoryName, receiptTarget, isVendorMatchingBetaEnabled, remainingTaskData);
+        setPolicyCategoryReceiptsRequired(policyData, categoryName, receiptTarget, isVendorMatchingBetaEnabled, remainingTaskData, rules);
         remainingTaskData = {};
     }
 
     if (isReceiptOverrideValue(itemizedTarget)) {
-        setPolicyCategoryItemizedReceiptsRequired(policyData, categoryName, itemizedTarget, isVendorMatchingBetaEnabled, remainingTaskData);
+        setPolicyCategoryItemizedReceiptsRequired(policyData, categoryName, itemizedTarget, isVendorMatchingBetaEnabled, remainingTaskData, rules);
     }
 }
 
@@ -308,6 +309,7 @@ function saveRequireFieldsRule(
     touchedFields?: Set<RequireFieldsRuleSettingFieldKey>,
     clearedFields?: Set<RequireFieldsRuleSettingFieldKey>,
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
+    rules?: OnyxCollection<Rule>,
 ) {
     const categoryName = form[INPUT_IDS.CATEGORY];
     if (!categoryName || !policyData.policy?.id) {
@@ -322,7 +324,7 @@ function saveRequireFieldsRule(
     let remainingTaskData = reviewWorkspaceSettingsTaskData;
 
     if (hasClearedRequireFieldsSetting(category, INPUT_IDS.DESCRIPTION_SETTING, clearedFields)) {
-        setPolicyCategoryDescriptionRequired(policyData.policy.id, categoryName, false, policyCategories, remainingTaskData);
+        setPolicyCategoryDescriptionRequired(policyData.policy.id, categoryName, false, policyCategories, remainingTaskData, rules);
         remainingTaskData = {};
     } else if (!clearedFields?.has(INPUT_IDS.DESCRIPTION_SETTING) && effectiveForm[INPUT_IDS.DESCRIPTION_SETTING] !== initialForm[INPUT_IDS.DESCRIPTION_SETTING]) {
         setPolicyCategoryDescriptionRequired(
@@ -331,12 +333,13 @@ function saveRequireFieldsRule(
             effectiveForm[INPUT_IDS.DESCRIPTION_SETTING] === CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE,
             policyCategories,
             remainingTaskData,
+            rules,
         );
         remainingTaskData = {};
     }
 
     if (hasClearedRequireFieldsSetting(category, INPUT_IDS.ATTENDEES_SETTING, clearedFields)) {
-        setPolicyCategoryAttendeesRequired(policyData.policy.id, categoryName, false, policyCategories, remainingTaskData);
+        setPolicyCategoryAttendeesRequired(policyData.policy.id, categoryName, false, policyCategories, remainingTaskData, rules);
         remainingTaskData = {};
     } else if (!clearedFields?.has(INPUT_IDS.ATTENDEES_SETTING) && effectiveForm[INPUT_IDS.ATTENDEES_SETTING] !== initialForm[INPUT_IDS.ATTENDEES_SETTING]) {
         setPolicyCategoryAttendeesRequired(
@@ -345,22 +348,34 @@ function saveRequireFieldsRule(
             effectiveForm[INPUT_IDS.ATTENDEES_SETTING] === CONST.FIELD_REQUIREMENTS_DIRECTION.REQUIRE,
             policyCategories,
             remainingTaskData,
+            rules,
         );
         remainingTaskData = {};
     }
 
     if (hasClearedRequireFieldsSetting(category, INPUT_IDS.RECEIPT_SETTING, clearedFields)) {
-        removePolicyCategoryReceiptsRequired(policyData, categoryName, isVendorMatchingBetaEnabled, remainingTaskData);
+        removePolicyCategoryReceiptsRequired(policyData, categoryName, isVendorMatchingBetaEnabled, remainingTaskData, rules);
         remainingTaskData = {};
     }
 
     if (hasClearedRequireFieldsSetting(category, INPUT_IDS.ITEMIZED_RECEIPT_SETTING, clearedFields)) {
-        removePolicyCategoryItemizedReceiptsRequired(policyData, categoryName, isVendorMatchingBetaEnabled, remainingTaskData);
+        removePolicyCategoryItemizedReceiptsRequired(policyData, categoryName, isVendorMatchingBetaEnabled, remainingTaskData, rules);
         remainingTaskData = {};
     }
 
     if (hasReceiptSettingsChanged(category, effectiveForm, initialForm, touchedFields, clearedFields)) {
-        applyRequireFieldsReceiptSettings(policyData, categoryName, category, effectiveForm, initialForm, isVendorMatchingBetaEnabled, touchedFields, clearedFields, remainingTaskData);
+        applyRequireFieldsReceiptSettings(
+            policyData,
+            categoryName,
+            category,
+            effectiveForm,
+            initialForm,
+            isVendorMatchingBetaEnabled,
+            touchedFields,
+            clearedFields,
+            remainingTaskData,
+            rules,
+        );
     }
 }
 
@@ -369,6 +384,7 @@ function deleteRequireFieldsRule(
     categoryName: string,
     isVendorMatchingBetaEnabled: boolean | undefined,
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
+    rules?: OnyxCollection<Rule>,
 ) {
     if (!categoryName || !policyData.policy?.id) {
         return;
@@ -386,22 +402,22 @@ function deleteRequireFieldsRule(
     let remainingTaskData = reviewWorkspaceSettingsTaskData;
 
     if (isDescriptionRequiredForCategory(category)) {
-        setPolicyCategoryDescriptionRequired(policyID, categoryName, false, policyCategories, remainingTaskData);
+        setPolicyCategoryDescriptionRequired(policyID, categoryName, false, policyCategories, remainingTaskData, rules);
         remainingTaskData = {};
     }
 
     if (isAttendeesRequiredForCategory(category)) {
-        setPolicyCategoryAttendeesRequired(policyID, categoryName, false, policyCategories, remainingTaskData);
+        setPolicyCategoryAttendeesRequired(policyID, categoryName, false, policyCategories, remainingTaskData, rules);
         remainingTaskData = {};
     }
 
     if (isReceiptRequireOverrideForCategory(category) || isReceiptWaivedForCategory(category)) {
-        removePolicyCategoryReceiptsRequired(policyData, categoryName, isVendorMatchingBetaEnabled, remainingTaskData);
+        removePolicyCategoryReceiptsRequired(policyData, categoryName, isVendorMatchingBetaEnabled, remainingTaskData, rules);
         remainingTaskData = {};
     }
 
     if (isItemizedReceiptRequireOverrideForCategory(category) || isItemizedReceiptWaivedForCategory(category)) {
-        removePolicyCategoryItemizedReceiptsRequired(policyData, categoryName, isVendorMatchingBetaEnabled, remainingTaskData);
+        removePolicyCategoryItemizedReceiptsRequired(policyData, categoryName, isVendorMatchingBetaEnabled, remainingTaskData, rules);
     }
 }
 

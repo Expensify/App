@@ -6,6 +6,7 @@ import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelec
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import usePolicyData from '@hooks/usePolicyData';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -20,6 +21,7 @@ import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import {removePolicyCategoryReceiptsRequired, setPolicyCategoryReceiptsAndItemizedReceiptRequired, setPolicyCategoryReceiptsRequired} from '@userActions/Policy/Category';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
@@ -53,6 +55,7 @@ function DynamicCategoryRequireReceiptsOverPage({
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
     const {convertToDisplayString} = useCurrencyListActions();
     const policyData = usePolicyData(policyID);
+    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const {policy, categories: policyCategories} = policyData;
     const isAlwaysSelected = policyCategories?.[categoryName]?.maxAmountNoReceipt === 0;
     const isNeverSelected = policyCategories?.[categoryName]?.maxAmountNoReceipt === CONST.DISABLED_MAX_EXPENSE_VALUE;
@@ -93,7 +96,7 @@ function DynamicCategoryRequireReceiptsOverPage({
 
     const saveAndGoBack = () => {
         if (selectedOptionKey === CONST.POLICY.REQUIRE_RECEIPTS_OVER_OPTIONS.DEFAULT) {
-            removePolicyCategoryReceiptsRequired(policyData, categoryName, isVendorMatchingBetaEnabled);
+            removePolicyCategoryReceiptsRequired(policyData, categoryName, isVendorMatchingBetaEnabled, undefined, rules);
         } else if (selectedOptionKey === CONST.POLICY.REQUIRE_RECEIPTS_OVER_OPTIONS.NEVER) {
             if (policyCategories?.[categoryName]?.maxAmountNoItemizedReceipt !== CONST.DISABLED_MAX_EXPENSE_VALUE) {
                 setPolicyCategoryReceiptsAndItemizedReceiptRequired(
@@ -104,10 +107,10 @@ function DynamicCategoryRequireReceiptsOverPage({
                     isVendorMatchingBetaEnabled,
                 );
             } else {
-                setPolicyCategoryReceiptsRequired(policyData, categoryName, CONST.DISABLED_MAX_EXPENSE_VALUE, isVendorMatchingBetaEnabled);
+                setPolicyCategoryReceiptsRequired(policyData, categoryName, CONST.DISABLED_MAX_EXPENSE_VALUE, isVendorMatchingBetaEnabled, undefined, rules);
             }
         } else {
-            setPolicyCategoryReceiptsRequired(policyData, categoryName, 0, isVendorMatchingBetaEnabled);
+            setPolicyCategoryReceiptsRequired(policyData, categoryName, 0, isVendorMatchingBetaEnabled, undefined, rules);
         }
         Navigation.setNavigationActionToMicrotaskQueue(() => Navigation.goBack(categorySettingsBackPath));
     };

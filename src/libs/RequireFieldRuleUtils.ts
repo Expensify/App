@@ -8,16 +8,22 @@
  */
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {OnyxData} from '@src/types/onyx/Request';
 import type {RequireFieldAction, RequireFieldActionField, RequireFieldRule} from '@src/types/onyx/RequireFieldRules';
 import type Rule from '@src/types/onyx/Rule';
+import type {RuleFilterNode} from '@src/types/onyx/RuleFilters';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
+import Onyx from 'react-native-onyx';
+
 import type {RuleAction, RuleActionsByIndex} from './RuleUtils';
 
-import {convertToBackendAmount} from './CurrencyUtils';
-import {fromIndexMap, getRuleFilterLeaves, isRequireFieldRule} from './RuleUtils';
-import {parseAmountFilterValue} from './SearchAmountFilterUtils';
+import {convertToBackendAmount, convertToFrontendAmountAsString} from './CurrencyUtils';
+import {getMicroSecondOnyxErrorWithTranslationKey} from './ErrorUtils';
+import {rand64} from './NumberUtils';
+import {fromIndexMap, getRuleFilterLeaves, isRequireFieldRule, toIndexMap} from './RuleUtils';
+import {formatAmountFilterValue, parseAmountFilterValue} from './SearchAmountFilterUtils';
 
 type RequireFieldRuleWithID = {
     /** The rule's ID, i.e. the `rules_` key suffix */
@@ -165,7 +171,132 @@ function getRequireFieldRuleCategoryGroups(rulesCollection: OnyxCollection<Rule>
     return [...groups].map(([categoryName, rules]) => ({categoryName, rules}));
 }
 
+/**
+ * A change to one of a category's field requirements, as the legacy per-category commands express it.
+ *
+ * Leaving `value` out drops the requirement, which is what clearing a setting does.
+ */
+type RequireFieldRuleChange = {
+    /** The expense field whose requirement is changing. */
+    field: RequireFieldActionField;
+
+    /** Whether the field becomes required (`true`) or waived (`false`). Omitted to drop the requirement. */
+    value?: boolean;
+
+    /** The amount in cents the requirement starts from. Only the receipt fields carry one. */
+    amountThreshold?: number;
+};
+
+/**
+ * The filter tree a field requirement rule carries: the category on its own, or the category and the amount the
+ * requirement starts from.
+ */
+function buildRequireFieldRuleFilters(categoryName: string, amountThreshold: number | undefined, policyCurrency: string): RuleFilterNode {
+    const categoryFilter = {left: CONDITION.CATEGORY, operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, right: categoryName};
+
+    if (amountThreshold === undefined) {
+        return categoryFilter;
+    }
+
+    return {
+        left: categoryFilter,
+        operator: CONST.SEARCH.SYNTAX_OPERATORS.AND,
+        right: {
+            left: CONDITION.AMOUNT,
+            operator: CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN_OR_EQUAL_TO,
+            right: formatAmountFilterValue(convertToFrontendAmountAsString(amountThreshold, CONST.DEFAULT_CURRENCY_DECIMALS), policyCurrency),
+        },
+    };
+}
+
+/**
+ * The Onyx writes that keep the rules collection in step with a per-category command while it is in flight.
+ *
+ * The category commands only write `policyCategories_`, so without this the rules the field requirement rows are
+ * built from stay at their old values until the server answers, and an offline edit shows nothing at all.
+ *
+ * A requirement the category does not have yet has no rule to write to, so it goes under an ID of our own. The
+ * server assigns its own and returns it on the same response, which is why the success data drops ours rather than
+ * clearing its pending state.
+ */
+function buildRequireFieldRuleOnyxData({
+    rulesCollection,
+    policyID,
+    categoryName,
+    policyCurrency,
+    changes,
+}: {
+    rulesCollection: OnyxCollection<Rule> | undefined;
+    policyID: string | undefined;
+    categoryName: string;
+    policyCurrency: string;
+    changes: RequireFieldRuleChange[];
+}): OnyxData<typeof ONYXKEYS.COLLECTION.RULE> {
+    if (!policyID) {
+        return {};
+    }
+
+    const categoryRules = getCategoryRequireFieldRules(rulesCollection, policyID, categoryName);
+    const onyxData: Required<Pick<OnyxData<typeof ONYXKEYS.COLLECTION.RULE>, 'optimisticData' | 'successData' | 'failureData'>> = {
+        optimisticData: [],
+        successData: [],
+        failureData: [],
+    };
+
+    for (const change of changes) {
+        const existing = categoryRules.find(({rule}) => getRequireFieldRuleFields(rule).includes(change.field));
+        const existingKey = existing ? (`${ONYXKEYS.COLLECTION.RULE}${existing.ruleID}` as const) : undefined;
+
+        if (change.value === undefined) {
+            if (!existingKey) {
+                continue;
+            }
+
+            onyxData.optimisticData.push({onyxMethod: Onyx.METHOD.MERGE, key: existingKey, value: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, errors: null}});
+            onyxData.successData.push({onyxMethod: Onyx.METHOD.SET, key: existingKey, value: null});
+            onyxData.failureData.push({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: existingKey,
+                value: {pendingAction: null, errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
+            });
+            continue;
+        }
+
+        const ruleKey = existingKey ?? (`${ONYXKEYS.COLLECTION.RULE}${rand64()}` as const);
+        const optimisticRule: Rule = {
+            scope: CONST.RULES.SCOPE.POLICY,
+            scopeID: policyID,
+            created: existing?.rule.created ?? new Date().toISOString(),
+            triggers: toIndexMap([CONST.RULES.TRIGGERS.CREATE_TRANSACTION, CONST.RULES.TRIGGERS.UPDATE_TRANSACTION]),
+            actions: toIndexMap([{name: CONST.RULES.ACTIONS.REQUIRE_FIELD, field: change.field, value: change.value}]),
+            filters: buildRequireFieldRuleFilters(categoryName, change.amountThreshold, policyCurrency),
+            pendingAction: existing ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+        };
+
+        // SET rather than MERGE: a requirement that changes field or threshold would otherwise keep the old action alongside the new one.
+        onyxData.optimisticData.push({onyxMethod: Onyx.METHOD.SET, key: ruleKey, value: {...optimisticRule, errors: null}});
+
+        if (existing) {
+            onyxData.successData.push({onyxMethod: Onyx.METHOD.MERGE, key: ruleKey, value: {pendingAction: null, errors: null}});
+            onyxData.failureData.push({
+                onyxMethod: Onyx.METHOD.SET,
+                key: ruleKey,
+                value: {...existing.rule, pendingAction: null, errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
+            });
+            continue;
+        }
+
+        // The rule the server made is already in the same response under its own ID, and the error belongs on the
+        // category the command failed to write, so either way ours has nothing left to show.
+        onyxData.successData.push({onyxMethod: Onyx.METHOD.SET, key: ruleKey, value: null});
+        onyxData.failureData.push({onyxMethod: Onyx.METHOD.SET, key: ruleKey, value: null});
+    }
+
+    return onyxData;
+}
+
 export {
+    buildRequireFieldRuleOnyxData,
     categoryHasAnyRequireFieldRule,
     getCategoryRequireFieldRules,
     getPolicyRequireFieldRules,
@@ -176,4 +307,4 @@ export {
     getRequireFieldRuleFields,
 };
 
-export type {RequireFieldRuleCategoryGroup, RequireFieldRuleWithID};
+export type {RequireFieldRuleCategoryGroup, RequireFieldRuleChange, RequireFieldRuleWithID};

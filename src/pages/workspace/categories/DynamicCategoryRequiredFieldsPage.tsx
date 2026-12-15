@@ -41,6 +41,7 @@ function DynamicCategoryRequiredFieldsPage({
     const categorySettingsBackPath = useDynamicBackPath(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_REQUIRED_FIELDS.path);
     const {translate} = useLocalize();
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
+    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
     const decodedCategoryName = getDecodedCategoryName(categoryName);
 
@@ -85,7 +86,7 @@ function DynamicCategoryRequiredFieldsPage({
                                     accessibilityLabel={translate('workspace.rules.categoryRules.requireDescription')}
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.REQUIRE_DESCRIPTION_SWITCH}
                                     onToggle={() => {
-                                        setPolicyCategoryDescriptionRequired(policyID, categoryName, !areCommentsRequired, policyCategories);
+                                        setPolicyCategoryDescriptionRequired(policyID, categoryName, !areCommentsRequired, policyCategories, undefined, rules);
                                     }}
                                 />
                             </View>
@@ -107,7 +108,7 @@ function DynamicCategoryRequiredFieldsPage({
                                         accessibilityLabel={translate('workspace.rules.categoryRules.requireAttendees')}
                                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.REQUIRE_ATTENDEES_SWITCH}
                                         onToggle={() => {
-                                            setPolicyCategoryAttendeesRequired(policyID, categoryName, !areAttendeesRequired, policyCategories);
+                                            setPolicyCategoryAttendeesRequired(policyID, categoryName, !areAttendeesRequired, policyCategories, undefined, rules);
                                         }}
                                     />
                                 </View>

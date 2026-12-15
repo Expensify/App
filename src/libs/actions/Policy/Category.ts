@@ -43,19 +43,22 @@ import {isOptionEnabled} from '@libs/OptionsListUtils';
 // eslint-disable-next-line no-restricted-imports - required categories only apply to Collect and Control, which are the paid group plans
 import {goBackWhenEnableFeature, isPaidGroupPolicy, removePendingFieldsFromCustomUnit} from '@libs/PolicyUtils';
 import {pushTransactionAutoSelectionsOnyxData, pushTransactionViolationsOnyxData} from '@libs/ReportUtils';
+import {buildRequireFieldRuleOnyxData} from '@libs/RequireFieldRuleUtils';
+import type {RequireFieldRuleChange} from '@libs/RequireFieldRuleUtils';
 
 import type {OnboardingTaskCompletionOnyxData} from '@userActions/Task';
 import {getFinishOnboardingTaskOnyxData, withReviewWorkspaceSettingsTaskData} from '@userActions/Task';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, PolicyCategories, PolicyCategory, PolicyEmployee, PolicyEmployeeList, Report, ReportAction} from '@src/types/onyx';
+import type {Policy, PolicyCategories, PolicyCategory, PolicyEmployee, PolicyEmployeeList, Report, ReportAction, Rule} from '@src/types/onyx';
 import type {ImportFinalModal} from '@src/types/onyx/ImportedSpreadsheet';
 import type {ApprovalRule, CustomUnit, MccGroup} from '@src/types/onyx/Policy';
 import type {PolicyCategoryExpenseLimitType} from '@src/types/onyx/PolicyCategory';
 import type {OnyxData} from '@src/types/onyx/Request';
+import type {RequireFieldActionField} from '@src/types/onyx/RequireFieldRules';
 
-import type {NullishDeep, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
+import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 import type {PartialDeep} from 'type-fest';
 
 import lodashCloneDeep from 'lodash/cloneDeep';
@@ -282,12 +285,43 @@ function setWorkspaceCategoryEnabled({
     API.write(WRITE_COMMANDS.SET_WORKSPACE_CATEGORIES_ENABLED, parameters, withReviewWorkspaceSettingsTaskData(onyxData, reviewWorkspaceSettingsTaskData));
 }
 
+/**
+ * The rule change a receipt amount stands for. The sentinel the legacy commands use for "never require" is the
+ * waive, and any other amount is the threshold the requirement starts from.
+ */
+function buildReceiptRequireFieldRuleChange(field: RequireFieldActionField, maxAmount: number): RequireFieldRuleChange {
+    if (maxAmount === CONST.DISABLED_MAX_EXPENSE_VALUE) {
+        return {field, value: false};
+    }
+
+    return {field, value: true, amountThreshold: maxAmount};
+}
+
+/**
+ * Adds the rule writes that keep the rules collection in step with a per-category command.
+ *
+ * The field requirement rows are built from the rules, so a command that only wrote `policyCategories_` would
+ * leave them at their old values until the server answered.
+ */
+function withRequireFieldRuleOnyxData(
+    onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES>,
+    ruleOnyxData: OnyxData<typeof ONYXKEYS.COLLECTION.RULE>,
+): OnyxData<typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES | typeof ONYXKEYS.COLLECTION.RULE> {
+    return {
+        ...onyxData,
+        optimisticData: [...(onyxData.optimisticData ?? []), ...(ruleOnyxData.optimisticData ?? [])],
+        successData: [...(onyxData.successData ?? []), ...(ruleOnyxData.successData ?? [])],
+        failureData: [...(onyxData.failureData ?? []), ...(ruleOnyxData.failureData ?? [])],
+    };
+}
+
 function setPolicyCategoryDescriptionRequired(
     policyID: string,
     categoryName: string,
     areCommentsRequired: boolean,
     policyCategories: PolicyCategories = {},
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
+    rules?: OnyxCollection<Rule>,
 ) {
     const policyCategoryToUpdate = policyCategories?.[categoryName];
     const originalAreCommentsRequired = policyCategoryToUpdate?.areCommentsRequired;
@@ -358,7 +392,19 @@ function setPolicyCategoryDescriptionRequired(
         completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.SET_POLICY_CATEGORY_DESCRIPTION_REQUIRED, parameters, withReviewWorkspaceSettingsTaskData(onyxData, reviewWorkspaceSettingsTaskData));
+    const requireFieldRuleOnyxData = buildRequireFieldRuleOnyxData({
+        rulesCollection: rules,
+        policyID,
+        categoryName,
+        policyCurrency: CONST.CURRENCY.USD,
+        changes: [{field: CONST.RULES.REQUIRE_FIELD.FIELD.COMMENT, value: areCommentsRequired || undefined}],
+    });
+
+    API.write(
+        WRITE_COMMANDS.SET_POLICY_CATEGORY_DESCRIPTION_REQUIRED,
+        parameters,
+        withReviewWorkspaceSettingsTaskData(withRequireFieldRuleOnyxData(onyxData, requireFieldRuleOnyxData), reviewWorkspaceSettingsTaskData),
+    );
 }
 
 function setPolicyCategoryReceiptsRequired(
@@ -367,6 +413,7 @@ function setPolicyCategoryReceiptsRequired(
     maxAmountNoReceipt: number,
     isVendorMatchingBetaEnabled: boolean | undefined,
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
+    rules?: OnyxCollection<Rule>,
 ) {
     const policyID = policyData.policy?.id;
     const originalMaxAmountNoReceipt = policyData.categories[categoryName]?.maxAmountNoReceipt;
@@ -430,7 +477,19 @@ function setPolicyCategoryReceiptsRequired(
         completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.SET_POLICY_CATEGORY_RECEIPTS_REQUIRED, parameters, withReviewWorkspaceSettingsTaskData(onyxData, reviewWorkspaceSettingsTaskData));
+    const requireFieldRuleOnyxData = buildRequireFieldRuleOnyxData({
+        rulesCollection: rules,
+        policyID,
+        categoryName,
+        policyCurrency: policyData.policy?.outputCurrency ?? CONST.CURRENCY.USD,
+        changes: [buildReceiptRequireFieldRuleChange(CONST.RULES.REQUIRE_FIELD.FIELD.RECEIPT, maxAmountNoReceipt)],
+    });
+
+    API.write(
+        WRITE_COMMANDS.SET_POLICY_CATEGORY_RECEIPTS_REQUIRED,
+        parameters,
+        withReviewWorkspaceSettingsTaskData(withRequireFieldRuleOnyxData(onyxData, requireFieldRuleOnyxData), reviewWorkspaceSettingsTaskData),
+    );
 }
 
 function removePolicyCategoryReceiptsRequired(
@@ -438,6 +497,7 @@ function removePolicyCategoryReceiptsRequired(
     categoryName: string,
     isVendorMatchingBetaEnabled: boolean | undefined,
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
+    rules?: OnyxCollection<Rule>,
 ) {
     const policyID = policyData.policy?.id;
     const originalMaxAmountNoReceipt = policyData.categories[categoryName]?.maxAmountNoReceipt;
@@ -500,7 +560,19 @@ function removePolicyCategoryReceiptsRequired(
         completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.REMOVE_POLICY_CATEGORY_RECEIPTS_REQUIRED, parameters, withReviewWorkspaceSettingsTaskData(onyxData, reviewWorkspaceSettingsTaskData));
+    const requireFieldRuleOnyxData = buildRequireFieldRuleOnyxData({
+        rulesCollection: rules,
+        policyID,
+        categoryName,
+        policyCurrency: policyData.policy?.outputCurrency ?? CONST.CURRENCY.USD,
+        changes: [{field: CONST.RULES.REQUIRE_FIELD.FIELD.RECEIPT}],
+    });
+
+    API.write(
+        WRITE_COMMANDS.REMOVE_POLICY_CATEGORY_RECEIPTS_REQUIRED,
+        parameters,
+        withReviewWorkspaceSettingsTaskData(withRequireFieldRuleOnyxData(onyxData, requireFieldRuleOnyxData), reviewWorkspaceSettingsTaskData),
+    );
 }
 
 function setPolicyCategoryItemizedReceiptsRequired(
@@ -509,6 +581,7 @@ function setPolicyCategoryItemizedReceiptsRequired(
     maxAmountNoItemizedReceipt: number,
     isVendorMatchingBetaEnabled: boolean | undefined,
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
+    rules?: OnyxCollection<Rule>,
 ) {
     const policyID = policyData.policy?.id;
     const originalMaxAmountNoItemizedReceipt = policyData.categories[categoryName]?.maxAmountNoItemizedReceipt;
@@ -572,7 +645,19 @@ function setPolicyCategoryItemizedReceiptsRequired(
         completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.SET_POLICY_CATEGORY_ITEMIZED_RECEIPTS_REQUIRED, parameters, withReviewWorkspaceSettingsTaskData(onyxData, reviewWorkspaceSettingsTaskData));
+    const requireFieldRuleOnyxData = buildRequireFieldRuleOnyxData({
+        rulesCollection: rules,
+        policyID,
+        categoryName,
+        policyCurrency: policyData.policy?.outputCurrency ?? CONST.CURRENCY.USD,
+        changes: [buildReceiptRequireFieldRuleChange(CONST.RULES.REQUIRE_FIELD.FIELD.ITEMIZED_RECEIPT, maxAmountNoItemizedReceipt)],
+    });
+
+    API.write(
+        WRITE_COMMANDS.SET_POLICY_CATEGORY_ITEMIZED_RECEIPTS_REQUIRED,
+        parameters,
+        withReviewWorkspaceSettingsTaskData(withRequireFieldRuleOnyxData(onyxData, requireFieldRuleOnyxData), reviewWorkspaceSettingsTaskData),
+    );
 }
 
 function removePolicyCategoryItemizedReceiptsRequired(
@@ -580,6 +665,7 @@ function removePolicyCategoryItemizedReceiptsRequired(
     categoryName: string,
     isVendorMatchingBetaEnabled: boolean | undefined,
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
+    rules?: OnyxCollection<Rule>,
 ) {
     const policyID = policyData.policy?.id;
     const originalMaxAmountNoItemizedReceipt = policyData.categories[categoryName]?.maxAmountNoItemizedReceipt;
@@ -642,7 +728,19 @@ function removePolicyCategoryItemizedReceiptsRequired(
         completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.REMOVE_POLICY_CATEGORY_ITEMIZED_RECEIPTS_REQUIRED, parameters, withReviewWorkspaceSettingsTaskData(onyxData, reviewWorkspaceSettingsTaskData));
+    const requireFieldRuleOnyxData = buildRequireFieldRuleOnyxData({
+        rulesCollection: rules,
+        policyID,
+        categoryName,
+        policyCurrency: policyData.policy?.outputCurrency ?? CONST.CURRENCY.USD,
+        changes: [{field: CONST.RULES.REQUIRE_FIELD.FIELD.ITEMIZED_RECEIPT}],
+    });
+
+    API.write(
+        WRITE_COMMANDS.REMOVE_POLICY_CATEGORY_ITEMIZED_RECEIPTS_REQUIRED,
+        parameters,
+        withReviewWorkspaceSettingsTaskData(withRequireFieldRuleOnyxData(onyxData, requireFieldRuleOnyxData), reviewWorkspaceSettingsTaskData),
+    );
 }
 
 function setPolicyCategoryReceiptsAndItemizedReceiptRequired(
@@ -652,6 +750,7 @@ function setPolicyCategoryReceiptsAndItemizedReceiptRequired(
     maxAmountNoItemizedReceipt: number,
     isVendorMatchingBetaEnabled: boolean | undefined,
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
+    rules?: OnyxCollection<Rule>,
 ) {
     const policyID = policyData.policy?.id;
     const originalMaxAmountNoReceipt = policyData.categories[categoryName]?.maxAmountNoReceipt;
@@ -723,7 +822,22 @@ function setPolicyCategoryReceiptsAndItemizedReceiptRequired(
         completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.SET_POLICY_CATEGORY_RECEIPTS_AND_ITEMIZED_RECEIPT_REQUIRED, parameters, withReviewWorkspaceSettingsTaskData(onyxData, reviewWorkspaceSettingsTaskData));
+    const requireFieldRuleOnyxData = buildRequireFieldRuleOnyxData({
+        rulesCollection: rules,
+        policyID,
+        categoryName,
+        policyCurrency: policyData.policy?.outputCurrency ?? CONST.CURRENCY.USD,
+        changes: [
+            buildReceiptRequireFieldRuleChange(CONST.RULES.REQUIRE_FIELD.FIELD.RECEIPT, maxAmountNoReceipt),
+            buildReceiptRequireFieldRuleChange(CONST.RULES.REQUIRE_FIELD.FIELD.ITEMIZED_RECEIPT, maxAmountNoItemizedReceipt),
+        ],
+    });
+
+    API.write(
+        WRITE_COMMANDS.SET_POLICY_CATEGORY_RECEIPTS_AND_ITEMIZED_RECEIPT_REQUIRED,
+        parameters,
+        withReviewWorkspaceSettingsTaskData(withRequireFieldRuleOnyxData(onyxData, requireFieldRuleOnyxData), reviewWorkspaceSettingsTaskData),
+    );
 }
 
 function createPolicyCategory({
@@ -2059,6 +2173,7 @@ function setPolicyCategoryAttendeesRequired(
     areAttendeesRequired: boolean,
     policyCategories: PolicyCategories = {},
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
+    rules?: OnyxCollection<Rule>,
 ) {
     const policyCategoryToUpdate = policyCategories?.[categoryName];
     const originalAreAttendeesRequired = policyCategoryToUpdate?.areAttendeesRequired;
@@ -2129,7 +2244,19 @@ function setPolicyCategoryAttendeesRequired(
         completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.SET_POLICY_CATEGORY_ATTENDEES_REQUIRED, parameters, withReviewWorkspaceSettingsTaskData(onyxData, reviewWorkspaceSettingsTaskData));
+    const requireFieldRuleOnyxData = buildRequireFieldRuleOnyxData({
+        rulesCollection: rules,
+        policyID,
+        categoryName,
+        policyCurrency: CONST.CURRENCY.USD,
+        changes: [{field: CONST.RULES.REQUIRE_FIELD.FIELD.ATTENDEES, value: areAttendeesRequired || undefined}],
+    });
+
+    API.write(
+        WRITE_COMMANDS.SET_POLICY_CATEGORY_ATTENDEES_REQUIRED,
+        parameters,
+        withReviewWorkspaceSettingsTaskData(withRequireFieldRuleOnyxData(onyxData, requireFieldRuleOnyxData), reviewWorkspaceSettingsTaskData),
+    );
 }
 
 export {
