@@ -94,6 +94,10 @@ const createOwnedPaidAdminPolicyIDsSelector =
             .filter((policy) => isPolicyAdmin(policy) && !isArchivedOrPendingDeletePolicy(policy))
             .map((policy) => policy.id);
 
+/** Whether any workspace collects deposit account details, which is what makes the collect flow relevant. */
+const isCollectingDepositAccountsSelector = (policies: OnyxCollection<Policy>): boolean =>
+    Object.values(policies ?? {}).some((policy) => !!policy?.isCollectDepositAccountsEnabled && !isArchivedOrPendingDeletePolicy(policy));
+
 /**
  * Whether any collecting workspace would have to pay this country from abroad, which means wire details.
  * One account has to serve every collecting workspace, so a single one banking elsewhere settles it.
@@ -868,6 +872,7 @@ export {
     policyPaymentAttributionSelector,
     createAdminPoliciesSelector,
     isAdminForPolicyByIDSelector,
+    isCollectingDepositAccountsSelector,
     createIsInternationalCountrySelector,
     createIsSubmitterAndApproverSelector,
     groupByPolicyAccountIDPoliciesSelector,

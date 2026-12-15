@@ -1,4 +1,3 @@
-import useIsDefaultWorkspaceCollectingDepositAccounts from '@hooks/useIsDefaultWorkspaceCollectingDepositAccounts';
 import useOnyx from '@hooks/useOnyx';
 
 import BankAccountModel from '@libs/models/BankAccount';
@@ -9,6 +8,8 @@ import type {BankAccountList} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
+import {isCollectingDepositAccountsSelector} from '@selectors/Policy';
+
 const hasDepositAccountSelector = (bankAccountList: OnyxEntry<BankAccountList>): boolean =>
     Object.values(bankAccountList ?? {}).some((bankAccountJSON) => {
         const bankAccount = new BankAccountModel(bankAccountJSON);
@@ -18,7 +19,7 @@ const hasDepositAccountSelector = (bankAccountList: OnyxEntry<BankAccountList>):
 
 function useTimeSensitiveAddDepositAccount() {
     const [hasDepositAccount = false] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: hasDepositAccountSelector});
-    const isCollectingDepositAccounts = useIsDefaultWorkspaceCollectingDepositAccounts();
+    const [isCollectingDepositAccounts = false] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: isCollectingDepositAccountsSelector});
 
     return {shouldShowAddDepositAccount: !hasDepositAccount && isCollectingDepositAccounts};
 }
