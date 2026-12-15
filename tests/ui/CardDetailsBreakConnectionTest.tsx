@@ -87,7 +87,12 @@ jest.mock('@pages/workspace/AccessOrNotFoundWrapper', () => jest.fn(({children}:
 jest.mock('@pages/workspace/companyCards/utils', () => ({getExportMenuItem: () => undefined}));
 jest.mock('@selectors/Card', () => ({companyCardCustomNamesSelector: jest.fn()}));
 jest.mock('@userActions/Card', () => ({clearCardErrorField: jest.fn(), deletePersonalCard: jest.fn(), syncCard: jest.fn(), unassignCard: jest.fn()}));
-jest.mock('@userActions/CompanyCards', () => ({clearCompanyCardErrorField: jest.fn(), unassignWorkspaceCompanyCard: jest.fn(), updateWorkspaceCompanyCard: jest.fn()}));
+jest.mock('@userActions/CompanyCards', () => ({
+    clearCompanyCardErrorField: jest.fn(),
+    openPolicyCompanyCardDetailsPage: jest.fn(),
+    unassignWorkspaceCompanyCard: jest.fn(),
+    updateWorkspaceCompanyCard: jest.fn(),
+}));
 
 type PersonalCardDetailsPageProps = ComponentProps<typeof PersonalCardDetailsPage>;
 type DynamicWorkspaceCompanyCardDetailsPageProps = ComponentProps<typeof DynamicWorkspaceCompanyCardDetailsPage>;
