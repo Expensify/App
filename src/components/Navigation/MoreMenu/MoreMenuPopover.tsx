@@ -36,6 +36,7 @@ import openSearchFromTabBar from '@libs/Navigation/FlatNavTabBar/openSearchFromT
 import getMoreMenuAreaSideInsets from '@libs/Navigation/MoreMenu/getMoreMenuAreaSideInsets';
 import getMoreMenuItems from '@libs/Navigation/MoreMenu/getMoreMenuItems';
 import type {MoreMenuItem} from '@libs/Navigation/MoreMenu/getMoreMenuItems';
+import isVerticalBarOnLeft from '@libs/Navigation/MoreMenu/isVerticalBarOnLeft';
 import MORE_MENU from '@libs/Navigation/MoreMenu/MORE_MENU';
 
 import type {ThemeColors} from '@styles/theme/types';
@@ -218,7 +219,7 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName, t
                 <NativeDrivenAnimated.View
                     style={[
                         styles.moreMenuCard(hasVerticalBar ? bottomInset : 0, tabBarHorizontalInset, cardLeftInset, cardRightInset, areaSideInsets.left, areaSideInsets.right),
-                        styles.moreMenuCardTransformOrigin(verticalBarEdge === 'leading'),
+                        styles.moreMenuCardTransformOrigin(isVerticalBarOnLeft(verticalBarEdge)),
                         isFloatingButtonGlassAvailable && styles.moreMenuCardGlass,
                         styles.p2,
                         cardStyle,

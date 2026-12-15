@@ -7496,8 +7496,8 @@ const dynamicStyles = (theme: ThemeColors) =>
                 boxShadow: theme.shadow,
             }) satisfies ViewStyle,
 
-        // The More menu card grows out of the More item and shrinks back into it. More ends a horizontal bar on the right, and
-        // sits at the bottom of a vertical bar, which is on the left when the bar is on the leading edge.
+        // The More menu card grows out of the More item and shrinks back into it. More ends a horizontal bar on the right and a
+        // vertical bar at the bottom, so the card grows from its bottom left corner only when the vertical bar is on the left.
         moreMenuCardTransformOrigin: (isMoreItemOnLeft: boolean) =>
             ({
                 transformOrigin: isMoreItemOnLeft ? 'bottom left' : 'bottom right',
