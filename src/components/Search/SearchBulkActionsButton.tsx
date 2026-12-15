@@ -22,6 +22,7 @@ import useVerifyAccountAndResume from '@hooks/useVerifyAccountAndResume';
 import {handleBulkPayItemSelected} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
 import {isExpenseReport} from '@libs/ReportUtils';
+import {isGroupEntry} from '@libs/SearchUIUtils';
 import shouldPopoverUseScrollView from '@libs/shouldPopoverUseScrollView';
 
 import CONST from '@src/CONST';
@@ -36,7 +37,7 @@ import type {BulkPaySelectionData, SearchQueryJSON, SelectedTransactions} from '
 
 import BulkDuplicateHandler from './BulkDuplicateHandler';
 import BulkDuplicateReportHandler from './BulkDuplicateReportHandler';
-import useSharedGroupUnion from './hooks/useSharedGroupUnion';
+import useSharedGroupUnion, {SHARED_GROUP_UNION_STATUS} from './hooks/useSharedGroupUnion';
 import {useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from './SearchContext';
 import {getRowsCheckedInExcludedGroups, mergeRowsIntoPartlyLoadedGroups} from './selectionBuilders';
 
@@ -113,23 +114,20 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
             return reportIDs.size;
         }
         return Object.keys(transactionsToCount).reduce((count, key) => {
-            if (key.startsWith(CONST.SEARCH.GROUP_PREFIX)) {
-                const group = searchData?.[key as keyof typeof searchData] as
-                    | {
-                          count?: number;
-                          isCashBack?: boolean;
-                      }
-                    | undefined;
-                return count + (group?.isCashBack ? cashBackCount : (group?.count ?? 0));
+            if (isGroupEntry(key)) {
+                const group = searchData?.[key];
+                // Only a withdrawal group carries isCashBack, and the search group types share no field that tells them apart
+                const isCashBack = !!group && 'isCashBack' in group && !!group.isCashBack;
+                return count + (isCashBack ? cashBackCount : (group?.count ?? 0));
             }
             return count + 1;
         }, 0);
     };
     // Groups that share an expense add up to more expenses than they hold, so their count is the server's answer for the groups' union, which the footer asks for.
-    const {sharedGroupUnion, answer: sharedGroupAnswer, hasFailed: hasSharedGroupUnionFailed} = useSharedGroupUnion();
-    // Offline, or once the request has failed, no answer is coming, so the bar says how many groups are selected rather than a count it can't know.
-    const shouldShowSelectedGroupCount = !!sharedGroupUnion && !sharedGroupAnswer && (isOffline || hasSharedGroupUnionFailed);
-    const isSharedGroupCountLoading = !!sharedGroupUnion && !sharedGroupAnswer && !shouldShowSelectedGroupCount;
+    const {sharedGroupUnion, answer: sharedGroupAnswer, status: sharedGroupUnionStatus} = useSharedGroupUnion();
+    // With no answer coming, the bar says how many groups are selected rather than a count it can't know.
+    const shouldShowSelectedGroupCount = sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.UNAVAILABLE;
+    const isSharedGroupCountLoading = sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.LOADING;
     const {selectedItemsCount, excludedItemsCount} = {
         selectedItemsCount:
             sharedGroupUnion && sharedGroupAnswer
@@ -194,7 +192,7 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
     if (shouldShowAllMatchingItemsSelected) {
         selectionButtonText = translate('search.exportAll.allMatchingItemsSelected');
     } else if (shouldShowSelectedGroupCount) {
-        selectionButtonText = translate('search.groupsSelected', {count: sharedGroupUnion.groupCount});
+        selectionButtonText = translate('search.groupsSelected', {count: sharedGroupUnion?.groupCount ?? 0});
     }
 
     return (
