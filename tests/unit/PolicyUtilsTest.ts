@@ -8907,25 +8907,14 @@ describe('PolicyUtils', () => {
                 expect(isVendorFeatureAvailable).toBe(true);
             });
 
-            it('is true for a Business Central workspace with the beta', () => {
-                // Given a configured Business Central workspace
+            it.each([true, false])('is true for a Business Central workspace with the beta set to %s', (betaEnabled) => {
+                // Given a configured Business Central workspace and one without vendor matching
                 const policies = {[businessCentralKey]: businessCentralPolicy, [plainKey]: plainPolicy};
 
-                // When the vendor feature is checked across the workspaces with the vendorMatching beta
-                const isVendorFeatureAvailable = hasVendorFeatureOnAnyPolicy(policies, true);
+                // When Search checks vendor availability with the beta enabled or disabled
+                const isVendorFeatureAvailable = hasVendorFeatureOnAnyPolicy(policies, betaEnabled);
 
-                // Then the feature is available
-                expect(isVendorFeatureAvailable).toBe(true);
-            });
-
-            it('is true for a Business Central workspace without the beta', () => {
-                // Given only a configured Business Central workspace
-                const policies = {[businessCentralKey]: businessCentralPolicy};
-
-                // When the vendor feature is checked across the workspaces without the vendorMatching beta
-                const isVendorFeatureAvailable = hasVendorFeatureOnAnyPolicy(policies, false);
-
-                // Then the feature is available because Business Central no longer depends on the beta
+                // Then Business Central makes the feature available regardless of beta enrollment
                 expect(isVendorFeatureAvailable).toBe(true);
             });
 
