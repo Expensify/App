@@ -249,9 +249,9 @@
 "src/libs/Clipboard/index.ts"	19
 "src/libs/CloudflareAccess/captureAuthCallbackURL/index.ts"	5
 "src/libs/CloudflareAccess/Config/index.ts"	1
+"src/libs/CloudflareAccess/getLocalStorage.ts"	2
 "src/libs/CloudflareAccess/getWebCrypto/index.ts"	2
 "src/libs/CloudflareAccess/OAuthClient.ts"	1
-"src/libs/CloudflareAccess/PendingAuthFlowStorage.ts"	2
 "src/libs/ConciergeResponseIndicator/index.ts"	5
 "src/libs/ControlSelection/index.ts"	4
 "src/libs/DateUtils.ts"	1
