@@ -1,11 +1,14 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
+import {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 import FocusableMenuItem from '@components/FocusableMenuItem';
 import type {MenuItemProps} from '@components/MenuItem';
 import {createMoreMenuCardVisibility} from '@components/Navigation/MoreMenu/moreMenuCardMotion';
 import MoreMenuPopover from '@components/Navigation/MoreMenu/MoreMenuPopover';
 
 import {willAlertModalBecomeVisible} from '@libs/actions/Modal';
+import type * as NativeTabBarOptions from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeTabBarOptions';
+import type {GetTopTabBarFrame} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeTabBarOptions/types';
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import {FLAT_NAV_SECTION_DEFINITIONS} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import type {FlatNavSavedSearchItem, FlatNavSection} from '@libs/Navigation/FlatNav/types';
@@ -13,6 +16,8 @@ import useFlatNavSections from '@libs/Navigation/FlatNav/useFlatNavSections';
 import MORE_MENU from '@libs/Navigation/MoreMenu/MORE_MENU';
 import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 import {startNavigateToReportsTabSpans} from '@libs/telemetry/startTabNavigationSpans';
+
+import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -45,6 +50,13 @@ jest.mock('@hooks/useRestoreWorkspacesTabOnNavigate', () => () => mockNavigateTo
 jest.mock('@hooks/useWorkspacesTabIndicatorStatus', () => () => ({indicatorColor: '#ff0000', status: 'hasPolicyErrors'}));
 jest.mock('@libs/telemetry/startTabNavigationSpans', () => ({startNavigateToReportsTabSpans: jest.fn()}));
 jest.mock('@libs/actions/Modal', () => ({willAlertModalBecomeVisible: jest.fn()}));
+
+// The bar is at the bottom of the window unless a test puts it at the top, where iPadOS draws it.
+const mockGetTopTabBarFrame = jest.fn<TopTabBarFrame | undefined, []>();
+jest.mock('@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeTabBarOptions', () => ({
+    ...jest.requireActual<typeof NativeTabBarOptions>('@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeTabBarOptions'),
+    getTopTabBarFrame: () => mockGetTopTabBarFrame(),
+}));
 
 // The keyboard shortcut manager listens for real key events, which the test renderer never dispatches, so the menu's
 // active handlers are captured by key to be invoked directly.
@@ -85,6 +97,8 @@ const SECTIONS: FlatNavSection[] = FLAT_NAV_SECTION_DEFINITIONS.filter((definiti
     badgeText: id === FLAT_NAV.SECTION.ACCOUNTING ? '3' : undefined,
 }));
 
+type TopTabBarFrame = NonNullable<ReturnType<GetTopTabBarFrame>>;
+
 const ROW_SENTRY_LABELS = CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.MORE_MENU;
 
 /** The rows in the order the card draws them, keyed by the More menu entry each one opens. */
@@ -95,6 +109,9 @@ const ROW_KEYS = {
     [ROW_SENTRY_LABELS.INSIGHTS]: MORE_MENU.ITEM.INSIGHTS,
     [ROW_SENTRY_LABELS.WORKSPACES]: MORE_MENU.ITEM.WORKSPACES,
 } as Record<string, string>;
+
+/** How small the card is before it comes in, which depends on whether it is drawn as glass. */
+const HIDDEN_CARD_SCALE = isFloatingButtonGlassAvailable ? variables.moreMenuCardGlassHiddenScale : variables.moreMenuCardHiddenScale;
 
 const onClose = jest.fn();
 const onItemPicked = jest.fn();
@@ -142,6 +159,7 @@ function getMenuItem(key: string) {
 describe('MoreMenuPopover', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        mockGetTopTabBarFrame.mockReturnValue(undefined);
         jest.mocked(useFlatNavSections).mockReturnValue(SECTIONS);
         mockShortcutHandlers.clear();
         mockFocusedIndex = -1;
@@ -281,6 +299,76 @@ describe('MoreMenuPopover', () => {
         expect(screen.getByTestId('MoreMenuCard', {includeHiddenElements: true})).toHaveProp('pointerEvents', 'none');
         // And screen readers no longer reach its rows, which would otherwise tap the screen under the fading card
         expect(screen.getByTestId('MoreMenuCard', {includeHiddenElements: true})).toHaveProp('importantForAccessibility', 'no-hide-descendants');
+    });
+
+    it('leaves a tab bar at the top of the window out of the area that closes it', () => {
+        // Given the menu open over Home on an iPad, whose bar floats at the top of the window, 286 from each side and down to 76
+        mockGetTopTabBarFrame.mockReturnValue({left: 286, right: 286, bottom: 76});
+        renderMenu(true, SCREENS.HOME);
+
+        // When the area that takes the outside tap is laid out
+        const backdrops = screen.getAllByLabelText('modal.backdropLabel');
+
+        // Then it is one part under the bar and one on each side of it, so a tap on the bar reaches the bar, which opens the tab
+        expect(backdrops).toHaveLength(3);
+        expect(backdrops.at(0)).toHaveStyle({top: 76, left: 0, right: 0, bottom: 0});
+        expect(backdrops.at(1)).toHaveStyle({top: 0, left: 0, width: 286, height: 76});
+        expect(backdrops.at(2)).toHaveStyle({top: 0, right: 0, width: 286, height: 76});
+
+        // When the user taps each part
+        for (const backdrop of backdrops) {
+            fireEvent(backdrop, 'pressIn');
+        }
+
+        // Then every one of them closes the menu
+        expect(onClose).toHaveBeenCalledTimes(3);
+    });
+
+    it('hangs the card from a tab bar at the top of the window', () => {
+        // Given an iPad, whose bar floats at the top of the window, 286 from each side and down to 76
+        mockGetTopTabBarFrame.mockReturnValue({left: 286, right: 286, bottom: 76});
+
+        // When the menu opens over Home
+        render(
+            <MoreMenuPopover
+                isVisible
+                onClose={onClose}
+                onItemPicked={onItemPicked}
+                visibility={createMoreMenuCardVisibility()}
+                focusedTabRouteName={SCREENS.HOME}
+                tabBarItemIconWidths={[]}
+            />,
+        );
+
+        // Then the area starts the card at its top and reaches the bottom of the window, since no bar is there
+        expect(screen.getByTestId('MoreMenuArea')).toHaveStyle({justifyContent: 'flex-start', bottom: 0});
+        // And the card is as wide as the bar and starts under it
+        const card = screen.getByTestId('MoreMenuCardSurface');
+        expect(card).toHaveStyle({marginTop: 76 + variables.moreMenuCardGap, marginLeft: 286, marginRight: 286});
+        // And it grows out of the More item above its top right corner, coming down from the bar
+        expect(card).toHaveStyle({transformOrigin: 'top right', transform: [{translateY: -variables.moreMenuCardHiddenOffset}, {scale: HIDDEN_CARD_SCALE}]});
+    });
+
+    it('brings the card up from a tab bar at the bottom of the window', () => {
+        // Given a phone, whose bar is at the bottom of the window
+        // When the menu opens over Home
+        render(
+            <MoreMenuPopover
+                isVisible
+                onClose={onClose}
+                onItemPicked={onItemPicked}
+                visibility={createMoreMenuCardVisibility()}
+                focusedTabRouteName={SCREENS.HOME}
+                tabBarItemIconWidths={[]}
+            />,
+        );
+
+        // Then the card sits at the bottom of its area and grows out of the More item under its bottom right corner, coming up from the bar
+        expect(screen.getByTestId('MoreMenuArea')).toHaveStyle({justifyContent: 'flex-end'});
+        expect(screen.getByTestId('MoreMenuCardSurface')).toHaveStyle({
+            transformOrigin: 'bottom right',
+            transform: [{translateY: variables.moreMenuCardHiddenOffset}, {scale: HIDDEN_CARD_SCALE}],
+        });
     });
 
     it('closes on Android back while open, and leaves the press to the screen while closing', () => {

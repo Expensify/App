@@ -19,12 +19,17 @@ import {isLiquidGlassAvailable} from 'expo-glass-effect';
 import {Platform} from 'react-native';
 
 import type NativeTabBarOptionsParams from './types';
-import type {GetTabBarHorizontalInset} from './types';
+import type {GetTabBarHorizontalInset, GetTopTabBarFrame} from './types';
 
 const isTabletDevice = isTablet();
 
+const getIOSVersion = () => Number.parseInt(String(Platform.Version), 10);
+
 /** First iOS version with the liquid glass tab bar. */
 const LIQUID_GLASS_IOS_VERSION = 26;
+
+/** First iPadOS version that draws the tab bar floating at the top of the window. */
+const IPAD_FLOATING_TAB_BAR_IOS_VERSION = 18;
 
 /** UITabBar sits above the home indicator inset, so the floating buttons clear both. */
 const getFloatingButtonsBottom = (bottomInset: number) => variables.iosNativeTabBarFloatingButtonsBottom + bottomInset;
@@ -45,6 +50,19 @@ const getTabBarHorizontalInset: GetTabBarHorizontalInset = ({windowWidth, isInLa
     const barWidth = 2 * variables.iosNativeTabBarLandscapePadding + itemsWidth + (itemCount - 1) * variables.iosNativeTabBarLandscapeItemSpacing;
     // Items too wide for the window leave the bar the room it has in portrait.
     return Math.max(variables.iosNativeTabBarEdgeInset, (windowWidth - barWidth) / 2);
+};
+
+/**
+ * iPadOS 18 and later draws the bar of an iPad floating at the top of the window, right under the safe area inset, in the
+ * middle and only as wide as its items. UIKit gives every item showing an image alone the same width.
+ */
+const getTopTabBarFrame: GetTopTabBarFrame = ({windowWidth, topInset, itemCount}) => {
+    if (!isTabletDevice || getIOSVersion() < IPAD_FLOATING_TAB_BAR_IOS_VERSION || itemCount === 0) {
+        return undefined;
+    }
+    const barWidth = itemCount * variables.iPadFloatingTabBarItemWidth + 2 * variables.iPadFloatingTabBarPadding;
+    const sideInset = Math.max(0, (windowWidth - barWidth) / 2);
+    return {left: sideInset, right: sideInset, bottom: topInset + variables.iPadFloatingTabBarHeight};
 };
 
 const TAB_ICON_LAYOUT: TabIconLayout = {
@@ -86,7 +104,7 @@ function useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotCo
     const {isInLandscapeMode} = useResponsiveLayout();
     // Only the iOS 26 bar ignores the title colors, so only it gets the labels drawn into the icons. The classic bar of
     // iOS 18 and below squeezes every tab image into a small slot in landscape, which would shrink a drawn label.
-    const shouldDrawLabels = Number.parseInt(String(Platform.Version), 10) >= LIQUID_GLASS_IOS_VERSION;
+    const shouldDrawLabels = getIOSVersion() >= LIQUID_GLASS_IOS_VERSION;
     // A column has the height for a stacked tab whatever the orientation.
     const isInline = isInLandscapeMode && !isTabBarVertical;
     // The classic bar and the column squeeze an icon widened by the More chevron, so the chevron goes over the glyph's corner there.
@@ -153,4 +171,4 @@ function useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotCo
 }
 
 export default useNativeTabBarOptions;
-export {getFloatingButtonsBottom, getTabBarTop, getTabBarHorizontalInset};
+export {getFloatingButtonsBottom, getTabBarTop, getTabBarHorizontalInset, getTopTabBarFrame};

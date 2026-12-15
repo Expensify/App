@@ -1,0 +1,89 @@
+diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.mm b/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.mm
+index a5c947f..ba2ca6a 100644
+--- a/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.mm
++++ b/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.mm
+@@ -362,17 +362,21 @@ - (void)updatePreventedSelectionTouchViews
+   if (!hasInterceptedTab && _preventedSelectionTouchViews.count == 0) {
+     return;
+   }
+-  BOOL isTabBarShown = hasInterceptedTab && self.isViewLoaded && !self.tabBar.hidden && self.tabBar.alpha > 0 && self.tabBar.window != nil;
++  BOOL canShowTabBar = hasInterceptedTab && self.isViewLoaded;
+ #if !TARGET_OS_TV
+   if (@available(iOS 18.0, *)) {
+     // The bar hidden through the controller keeps `hidden` off on the bar itself.
+-    isTabBarShown = isTabBarShown && !self.isTabBarHidden;
++    canShowTabBar = canShowTabBar && !self.isTabBarHidden;
+   }
+ #endif // !TARGET_OS_TV
+-  if (isTabBarShown) {
+-    // The controller lays out before the tab bar does, so the bar is laid out first to read the frames it ends on.
+-    [self.tabBar layoutIfNeeded];
+-    tabButtons = [self tabButtonsIn:self.tabBar];
++  if (canShowTabBar && self.tabBar.window != nil) {
++    if (!self.tabBar.hidden && self.tabBar.alpha > 0) {
++      // The controller lays out before the tab bar does, so the bar is laid out first to read the frames it ends on.
++      [self.tabBar layoutIfNeeded];
++      tabButtons = [self tabButtonsIn:self.tabBar];
++    }
++  } else if (canShowTabBar) {
++    tabButtons = [self floatingTabBarItemViews];
+   }
+   if (tabButtons.count != viewControllers.count) {
+     tabButtons = @[];
+@@ -438,6 +442,56 @@ - (void)didTapPreventedSelectionTouchView:(UIControl *)touchView
+   [self onDidPreventUserFromSelectingViewControllerWithKey:[self screenKeyForViewController:viewControllers[touchView.tag]]];
+ }
+ 
++// On iPadOS 18 and later the controller draws a floating bar in place of `tabBar`, which is then outside the window.
++// Its items are the cells of a private collection view, one per tab in the order of the tabs. Empty when the bar is not
++// shown, or when it is built another way, which keeps its taps.
++- (NSArray<UIView *> *)floatingTabBarItemViews
++{
++  UICollectionView *collectionView = [self floatingTabBarCollectionViewIn:self.view];
++  if (collectionView == nil || collectionView.window == nil) {
++    return @[];
++  }
++  for (UIView *view = collectionView; view != nil && view != self.view; view = view.superview) {
++    if (view.hidden || view.alpha <= 0) {
++      return @[];
++    }
++  }
++  // The controller lays out before the bar does, so the bar is laid out first to read the frames it ends on.
++  [collectionView.superview layoutIfNeeded];
++  [collectionView layoutIfNeeded];
++  NSMutableArray<UIView *> *itemViews = [NSMutableArray new];
++  for (NSInteger section = 0; section < collectionView.numberOfSections; section++) {
++    for (NSInteger item = 0; item < [collectionView numberOfItemsInSection:section]; item++) {
++      UICollectionViewCell *cell = [collectionView cellForItemAtIndexPath:[NSIndexPath indexPathForItem:item
++                                                                                              inSection:section]];
++      if (cell == nil) {
++        return @[];
++      }
++      [itemViews addObject:cell];
++    }
++  }
++  return itemViews;
++}
++
++- (nullable UICollectionView *)floatingTabBarCollectionViewIn:(UIView *)view
++{
++  UIView *contentView = self.selectedViewController.viewIfLoaded;
++  for (UIView *subview in view.subviews) {
++    if (subview == contentView || [_preventedSelectionTouchViews containsObject:subview]) {
++      continue;
++    }
++    if ([subview isKindOfClass:UICollectionView.class] &&
++        [NSStringFromClass(subview.class) hasPrefix:@"_UIFloatingTabBar"]) {
++      return static_cast<UICollectionView *>(subview);
++    }
++    UICollectionView *collectionView = [self floatingTabBarCollectionViewIn:subview];
++    if (collectionView != nil) {
++      return collectionView;
++    }
++  }
++  return nil;
++}
++
+ // The private item views of the iOS 26 tab bar, left to right. The bar draws them twice, once under the selection lens,
+ // so they are read from the first view that has any. Empty on a tab bar built another way, which keeps its taps.
+ - (NSArray<UIView *> *)tabButtonsIn:(UIView *)view
