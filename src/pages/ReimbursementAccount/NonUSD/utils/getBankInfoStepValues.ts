@@ -1,7 +1,8 @@
+import {buildSubStepValues, getSavedValue} from '@pages/ReimbursementAccount/utils/getSubStepValues';
+
 import type {ReimbursementAccountForm} from '@src/types/form';
 import INPUT_IDS from '@src/types/form/ReimbursementAccountForm';
 import type {ReimbursementAccount} from '@src/types/onyx';
-import type {ACHData, Corpay} from '@src/types/onyx/ReimbursementAccount';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -17,52 +18,26 @@ function getBankInfoStepValues<TProps extends keyof ReimbursementAccountForm>(
     reimbursementAccountDraft: OnyxEntry<ReimbursementAccountForm>,
     reimbursementAccount: OnyxEntry<ReimbursementAccount>,
 ): SubStepValues<TProps> {
-    return Object.entries(inputKeys).reduce((acc, [, value]) => {
+    return buildSubStepValues(inputKeys, (value) => {
         switch (value) {
             case INPUT_IDS.ADDITIONAL_DATA.ROUTING_CODE:
-                acc[value] = (reimbursementAccountDraft?.[value] ??
-                    reimbursementAccount?.achData?.[INPUT_IDS.BANK_INFO_STEP.ROUTING_NUMBER as keyof ACHData] ??
-                    '') as ReimbursementAccountForm[TProps];
-                break;
+                return reimbursementAccountDraft?.[value] ?? reimbursementAccount?.achData?.[INPUT_IDS.BANK_INFO_STEP.ROUTING_NUMBER] ?? '';
             case INPUT_IDS.ADDITIONAL_DATA.CORPAY.SWIFT_BIC_CODE:
-                acc[value] = (reimbursementAccountDraft?.[value] ??
-                    reimbursementAccount?.achData?.[INPUT_IDS.BANK_INFO_STEP.ROUTING_NUMBER as keyof ACHData] ??
-                    '') as ReimbursementAccountForm[TProps];
-                break;
+                return reimbursementAccountDraft?.[value] ?? reimbursementAccount?.achData?.[INPUT_IDS.BANK_INFO_STEP.ROUTING_NUMBER] ?? '';
             case INPUT_IDS.ADDITIONAL_DATA.ACCOUNT_HOLDER_NAME:
-                acc[value] = (reimbursementAccountDraft?.[value] ??
-                    reimbursementAccount?.achData?.[INPUT_IDS.ADDITIONAL_DATA.ADDRESS_NAME as keyof ACHData] ??
-                    '') as ReimbursementAccountForm[TProps];
-                break;
+                return reimbursementAccountDraft?.[value] ?? reimbursementAccount?.achData?.[INPUT_IDS.ADDITIONAL_DATA.ADDRESS_NAME] ?? '';
             case INPUT_IDS.ADDITIONAL_DATA.ACCOUNT_HOLDER_ADDRESS_1:
-                acc[value] = (reimbursementAccountDraft?.[value] ??
-                    reimbursementAccount?.achData?.[INPUT_IDS.ADDITIONAL_DATA.ADDRESS_STREET as keyof ACHData] ??
-                    '') as ReimbursementAccountForm[TProps];
-                break;
+                return reimbursementAccountDraft?.[value] ?? reimbursementAccount?.achData?.[INPUT_IDS.ADDITIONAL_DATA.ADDRESS_STREET] ?? '';
             case INPUT_IDS.ADDITIONAL_DATA.ACCOUNT_HOLDER_CITY:
-                acc[value] = (reimbursementAccountDraft?.[value] ??
-                    reimbursementAccount?.achData?.[INPUT_IDS.ADDITIONAL_DATA.ADDRESS_CITY as keyof ACHData] ??
-                    '') as ReimbursementAccountForm[TProps];
-                break;
+                return reimbursementAccountDraft?.[value] ?? reimbursementAccount?.achData?.[INPUT_IDS.ADDITIONAL_DATA.ADDRESS_CITY] ?? '';
             case INPUT_IDS.ADDITIONAL_DATA.ACCOUNT_HOLDER_REGION:
-                acc[value] = (reimbursementAccountDraft?.[value] ??
-                    reimbursementAccount?.achData?.[INPUT_IDS.ADDITIONAL_DATA.ADDRESS_STATE as keyof ACHData] ??
-                    '') as ReimbursementAccountForm[TProps];
-                break;
+                return reimbursementAccountDraft?.[value] ?? reimbursementAccount?.achData?.[INPUT_IDS.ADDITIONAL_DATA.ADDRESS_STATE] ?? '';
             case INPUT_IDS.ADDITIONAL_DATA.ACCOUNT_HOLDER_POSTAL:
-                acc[value] = (reimbursementAccountDraft?.[value] ??
-                    reimbursementAccount?.achData?.[INPUT_IDS.ADDITIONAL_DATA.ADDRESS_ZIP_CODE as keyof ACHData] ??
-                    '') as ReimbursementAccountForm[TProps];
-                break;
+                return reimbursementAccountDraft?.[value] ?? reimbursementAccount?.achData?.[INPUT_IDS.ADDITIONAL_DATA.ADDRESS_ZIP_CODE] ?? '';
             default:
-                acc[value] = (reimbursementAccountDraft?.[value] ??
-                    reimbursementAccount?.achData?.[value as keyof ACHData] ??
-                    reimbursementAccount?.achData?.corpay?.[value as keyof Corpay] ??
-                    '') as ReimbursementAccountForm[TProps];
-                break;
+                return reimbursementAccountDraft?.[value] ?? getSavedValue(reimbursementAccount, value) ?? '';
         }
-        return acc;
-    }, {} as SubStepValues<TProps>);
+    });
 }
 
 export {getBankInfoStepValues};
