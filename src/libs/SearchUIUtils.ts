@@ -2699,7 +2699,7 @@ function getTripSections(
             const tripData = data[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${trip.reportID}`]?.tripData;
             // Opening the room overwrites the snapshot's report total with the room's own 0, so read the fare the backend computes it from
             const totalFare = tripData?.payload?.tripPaymentInfo?.totalFare;
-            const approverAccountID = getTripApproverAccountID(tripData);
+            const approverAccountID = getTripApproverAccountID(tripData, currentAccountID);
             const approver = approverAccountID ? data.personalDetailsList?.[approverAccountID] : undefined;
 
             return {

@@ -103,7 +103,12 @@ function getEarliestOutstandingBooking(tripData: TripRoomData, now: Date = new D
 }
 
 /** The approver Spend shows for a trip: who its next outstanding booking waits on, else who decided, else who was asked */
-function getTripApproverAccountID(tripData: TripRoomData, now: Date = new Date()): number | undefined {
+function getTripApproverAccountID(tripData: TripRoomData, currentAccountID: number | undefined, now: Date = new Date()): number | undefined {
+    // A booking can wait on several approvers, so show the user when one waits on them, the same check that gives them Review
+    if (currentAccountID && canApproveAnyBooking(tripData, currentAccountID, now)) {
+        return currentAccountID;
+    }
+
     const bookings = Object.values(tripData?.bookingApprovalState ?? {});
 
     // A booking without a deadline still waits on its approver, so it comes before the ones already decided

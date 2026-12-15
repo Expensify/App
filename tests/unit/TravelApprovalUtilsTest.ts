@@ -147,16 +147,20 @@ describe('TravelApprovalUtils', () => {
 
             // When we pick the approver Spend shows for each trip
             // Then the trip waiting on someone shows them, since that's who has to act
-            expect(getTripApproverAccountID(waitingTrip, NOW)).toBe(APPROVER_ACCOUNT_ID);
+            expect(getTripApproverAccountID(waitingTrip, undefined, NOW)).toBe(APPROVER_ACCOUNT_ID);
 
             // And a decided trip shows who decided, and an undecided one past its deadline shows who was asked
             expect(
-                getTripApproverAccountID(buildTripData({[HOTEL_PNR_ID]: buildBooking({status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED, decidedByAccountID: OTHER_ACCOUNT_ID})}), NOW),
+                getTripApproverAccountID(
+                    buildTripData({[HOTEL_PNR_ID]: buildBooking({status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED, decidedByAccountID: OTHER_ACCOUNT_ID})}),
+                    undefined,
+                    NOW,
+                ),
             ).toBe(OTHER_ACCOUNT_ID);
-            expect(getTripApproverAccountID(buildTripData({[HOTEL_PNR_ID]: buildBooking({deadline: {iso8601: '2026-12-10T09:00:00', zoneId: 'Europe/Oslo'}})}), NOW)).toBe(
+            expect(getTripApproverAccountID(buildTripData({[HOTEL_PNR_ID]: buildBooking({deadline: {iso8601: '2026-12-10T09:00:00', zoneId: 'Europe/Oslo'}})}), undefined, NOW)).toBe(
                 APPROVER_ACCOUNT_ID,
             );
-            expect(getTripApproverAccountID(undefined, NOW)).toBeUndefined();
+            expect(getTripApproverAccountID(undefined, undefined, NOW)).toBeUndefined();
         });
 
         it('shows who an outstanding booking waits on even when it has no deadline', () => {
@@ -169,7 +173,18 @@ describe('TravelApprovalUtils', () => {
             // When we pick the approver Spend shows for the trip
             // Then it's the flight's approver, the same person the row offers Review to
             expect(canApproveAnyBooking(tripData, APPROVER_ACCOUNT_ID, NOW)).toBe(true);
-            expect(getTripApproverAccountID(tripData, NOW)).toBe(APPROVER_ACCOUNT_ID);
+            expect(getTripApproverAccountID(tripData, undefined, NOW)).toBe(APPROVER_ACCOUNT_ID);
+        });
+
+        it('shows the user when a booking waits on them along with other approvers', () => {
+            // Given an outstanding booking any of two approvers can decide, with the user second
+            const tripData = buildTripData({[HOTEL_PNR_ID]: buildBooking({approverAccountIDs: [OTHER_ACCOUNT_ID, APPROVER_ACCOUNT_ID]})});
+
+            // When each of them, and someone else, looks at the trip in Spend
+            // Then each approver sees themselves, matching the Review they get, and anyone else sees the first approver
+            expect(getTripApproverAccountID(tripData, APPROVER_ACCOUNT_ID, NOW)).toBe(APPROVER_ACCOUNT_ID);
+            expect(getTripApproverAccountID(tripData, OTHER_ACCOUNT_ID, NOW)).toBe(OTHER_ACCOUNT_ID);
+            expect(getTripApproverAccountID(tripData, 999, NOW)).toBe(OTHER_ACCOUNT_ID);
         });
     });
 
