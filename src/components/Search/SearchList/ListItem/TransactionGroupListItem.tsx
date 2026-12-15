@@ -81,7 +81,7 @@ import YearListItemHeader from './YearListItemHeader';
 /**
  * Refreshes a report row's actions from live Onyx data. Only report rows have actions, so only they mount it.
  */
-function LiveReportListItemHeader({report, ...props}: ReportListItemHeaderProps<SearchListItem>) {
+function LiveReportListItemHeader({report, ...props}: ReportListItemHeaderProps) {
     const {currentSearchResults} = useSearchResultsContext();
     const reportID = report.reportID;
     const snapshotActions = reportID ? Object.values(currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`] ?? {}) : [];
@@ -442,6 +442,7 @@ function TransactionGroupListItemImpl({
             // Only Insights charts group by these, so Search never lists their groups
             [CONST.SEARCH.GROUP_BY.PAID_BY]: null,
             [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: null,
+            [CONST.SEARCH.GROUP_BY.HANDLED_BY]: null,
         };
 
         if (searchType === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) {
