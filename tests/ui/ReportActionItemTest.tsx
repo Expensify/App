@@ -3469,6 +3469,38 @@ describe('ReportActionItem', () => {
             expect(screen.queryAllByRole('link', {name: 'workspace settings'})).toHaveLength(0);
         });
 
+        it.each([false, true])('keeps sync failures readable without a settings link for People Admins (Classic: %s)', async (isClassicPreferred) => {
+            // Given a workspace admin who can open Connections in their preferred app
+            const policyID = 'sync-failure-policy';
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED, {
+                label: 'QuickBooks Online',
+                errorMessage: 'Auth token expired',
+                recurrenceCount: 3,
+            });
+            const report = createMock<Report>({reportID: 'sync-failure-room', policyID, type: CONST.REPORT.TYPE.CHAT});
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, {accountID: ACTOR_ACCOUNT_ID, email: actorEmail});
+                await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {classicRedirect: {dismissed: isClassicPreferred}});
+                await Onyx.merge(policyKey, {id: policyID, type: CONST.POLICY.TYPE.CORPORATE, role: CONST.POLICY.ROLE.ADMIN});
+            });
+            renderItemWithAction(action, false, report);
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.queryAllByRole('link', {name: 'workspace settings'}).length).toBeGreaterThan(0);
+
+            // When their role changes to People Admin, Connections is no longer accessible
+            await act(async () => {
+                await Onyx.merge(policyKey, {role: CONST.POLICY.ROLE.PEOPLE_ADMIN});
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the error and recurrence remain readable without a link to an inaccessible page
+            expect(
+                screen.getByText('there was a problem syncing with QuickBooks Online ("Auth token expired"). Please fix the issue in workspace settings. (Repeated 3 times.)'),
+            ).toBeOnTheScreen();
+            expect(screen.queryAllByRole('link', {name: 'workspace settings'})).toHaveLength(0);
+        });
+
         it('lets an admin choose among failed reports from different chats', async () => {
             // Given a manual retry alert with failures across chats and a cached policy that still has Auto Sync enabled
             const policyID = 'manual-export-policy';

@@ -6431,21 +6431,21 @@ function wasMessageReceivedWhileOffline(
     return !wasByCurrentUser && wasCreatedOffline && !(action.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD || action.isOptimisticAction);
 }
 
-function getIntegrationSyncFailedMessage(translate: LocalizedTranslate, action: OnyxEntry<ReportAction>, policyID?: string, shouldShowOldDotLink = false): string {
+function getIntegrationSyncFailedMessage(translate: LocalizedTranslate, action: OnyxEntry<ReportAction>, accessibleConnectionsPolicyID?: string, shouldShowOldDotLink = false): string {
     const {label, errorMessage, recurrenceCount} = (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED) ? getOriginalMessage(action) : undefined) ?? {
         label: '',
         errorMessage: '',
     };
 
-    const param = encodeURIComponent(`{"policyID": "${policyID}"}`);
+    const param = encodeURIComponent(`{"policyID": "${accessibleConnectionsPolicyID}"}`);
     const workspaceAccountingLink = shouldShowOldDotLink
         ? `${oldDotEnvironmentURL}/policy?param=${param}#connections`
-        : `${environmentURL}/${ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.ACCOUNTING)}`;
+        : `${environmentURL}/${ROUTES.WORKSPACE_CONNECTIONS.getRoute(accessibleConnectionsPolicyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.ACCOUNTING)}`;
     let message = translate('report.actions.type.integrationSyncFailed', label, errorMessage, workspaceAccountingLink);
     if (recurrenceCount && recurrenceCount > 1) {
         message += ` ${translate('report.actions.type.integrationSyncFailedRecurrence', {count: recurrenceCount})}`;
     }
-    return message;
+    return accessibleConnectionsPolicyID ? message : Parser.htmlToText(message);
 }
 
 function getExportFailedMessage(translate: LocalizedTranslate, action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED>, accessibleConnectionsPolicyID?: string): string {

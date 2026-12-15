@@ -9657,6 +9657,25 @@ describe('ReportActionsUtils', () => {
     describe('getIntegrationSyncFailedMessage', () => {
         const testPolicyID = 'test-policy-123';
 
+        it.each([false, true])('only includes settings links when Connections is accessible (Classic: %s)', (shouldShowOldDotLink) => {
+            // Given a sync failure with an error and repeated attempts
+            const action = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED>>({
+                actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED,
+                originalMessage: {label: 'QuickBooks Online', source: 'AUTOSYNC', errorMessage: 'Auth token expired', recurrenceCount: 3},
+            });
+
+            // When formatting for viewers with and without access to Connections
+            const accessibleMessage = getIntegrationSyncFailedMessage(translateLocal, action, testPolicyID, shouldShowOldDotLink);
+            const inaccessibleMessage = getIntegrationSyncFailedMessage(translateLocal, action, undefined, shouldShowOldDotLink);
+
+            // Then authorized admins keep their preferred destination and everyone else receives readable text
+            expect(accessibleMessage).toContain('<a href=');
+            expect(accessibleMessage).toContain(
+                shouldShowOldDotLink ? '#connections' : ROUTES.WORKSPACE_CONNECTIONS.getRoute(testPolicyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.ACCOUNTING),
+            );
+            expect(inaccessibleMessage).toBe('there was a problem syncing with QuickBooks Online ("Auth token expired"). Please fix the issue in workspace settings. (Repeated 3 times.)');
+        });
+
         it('should render message without recurrence text when recurrenceCount is absent', () => {
             const action = {
                 actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED,

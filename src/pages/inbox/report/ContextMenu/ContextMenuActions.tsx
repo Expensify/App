@@ -1571,7 +1571,8 @@ const ContextMenuActions: ContextMenuAction[] = [
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.REOPENED) {
                     setClipboardMessage(translate('iou.reopened'));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED)) {
-                    setClipboardMessage(getIntegrationSyncFailedMessage(translate, reportAction, report?.policyID, isTryNewDotNVPDismissed));
+                    const accessibleConnectionsPolicyID = canOpenWorkspaceConnections(policy, currentUserPersonalDetails?.login) ? policy?.id : undefined;
+                    setClipboardMessage(getIntegrationSyncFailedMessage(translate, reportAction, accessibleConnectionsPolicyID, isTryNewDotNVPDismissed));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED)) {
                     const accessibleConnectionsPolicyID = canOpenWorkspaceConnections(policy, currentUserPersonalDetails?.login) ? policy?.id : undefined;
                     setClipboardMessage(getExportFailedMessage(translate, reportAction, accessibleConnectionsPolicyID));
