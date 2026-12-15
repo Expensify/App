@@ -5,7 +5,7 @@ import useLastWorkspaceNumber from '@hooks/useLastWorkspaceNumber';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
-import {usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 
 import {generateDefaultWorkspaceName} from '@libs/actions/Policy/Policy';
 import type {WriteReadyBarrier} from '@libs/API';
@@ -25,7 +25,7 @@ import {
 import {getDistanceRequestType, getIsFromGlobalCreate, getRateID, getSelectedRouteDistance, getValidWaypoints} from '@libs/TransactionUtils';
 import hasManualMapDistanceOverride from '@libs/TransactionUtils/hasManualMapDistanceOverride';
 
-import {trackExpense as trackExpenseIOUActions} from '@userActions/IOU/TrackExpense';
+import {commitTrackExpense, planTrackExpense} from '@userActions/IOU/TrackExpense';
 import type {GPSPoint as GpsPoint} from '@userActions/IOU/types/TrackExpenseTransactionParams';
 
 import CONST from '@src/CONST';
@@ -116,7 +116,7 @@ function useTrackExpenseSubmission({
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
     const lastWorkspaceNumber = useLastWorkspaceNumber();
     const activePolicy = useActivePolicy();
-    const employeePersonalDetails = usePersonalDetailsByLogins(Object.keys(policy?.employeeList ?? {}));
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const {introSelected, isLookingAroundUser} = useSubmissionOnboardingIntent();
     const delegateAccountID = useDelegateAccountID();
     const {submitWithGpsPoint} = useGpsCapture();
@@ -207,9 +207,8 @@ function useTrackExpenseSubmission({
 
             const email = currentUserPersonalDetails.email ?? '';
 
-            const result = trackExpenseIOUActions({
+            const trackExpensePlan = planTrackExpense({
                 getCurrencyDecimals,
-                writeBarrier,
                 report: trackReport,
                 existingIOUReport,
                 existingReportPreviewAction,
@@ -285,12 +284,15 @@ function useTrackExpenseSubmission({
                 currentUserLocalCurrency: currentUserPersonalDetails.localCurrencyCode ?? CONST.CURRENCY.USD,
                 delegateAccountID,
                 rules,
-                personalDetailsByLogins: employeePersonalDetails,
+                personalDetailsByLogins: getPersonalDetailsByLogin(),
                 reusableDistanceRoutes,
                 shouldDeferAutoSubmit,
             });
-            existingIOUReport = result?.iouReport;
-            existingReportPreviewAction = result?.reportPreviewAction;
+            if (trackExpensePlan) {
+                commitTrackExpense(trackExpensePlan, writeBarrier);
+            }
+            existingIOUReport = trackExpensePlan?.iouReport;
+            existingReportPreviewAction = trackExpensePlan?.reportPreviewAction;
         }
         performPostBatchCleanup({
             transactions,

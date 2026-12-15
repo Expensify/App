@@ -1381,6 +1381,11 @@ const translations: TranslationDeepObject<typeof en> = {
             farAbove: 'Ver boven',
             farBelow: 'Ver onder',
             average: 'het gemiddelde',
+            flaggedExpenseCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+                one: (count: number) => `${formattedCount ?? count} gemarkeerde uitgave`,
+                other: (count: number) => `${formattedCount ?? count} gemarkeerde uitgaven`,
+            }),
+            violationRate: (percentage: string) => `${percentage} overtredingspercentage`,
         },
         generatingAIInsights: 'AI-inzichten genereren...',
         generatingAIInsightsSubtitle: 'Dit duurt niet langer dan een minuut',
@@ -1729,6 +1734,10 @@ const translations: TranslationDeepObject<typeof en> = {
         movedTransactionToAnotherReport: 'heeft deze uitgave naar een ander rapport verplaatst',
         movedTransactionFrom: (reportUrl: string, reportName: string) => `heeft deze uitgave verplaatst van <a href="${reportUrl}">${reportName}</a>`,
         movedTransactionFromAnotherReport: 'heeft deze uitgave van een ander rapport verplaatst',
+        mergedReports: ({reportNames}: {reportNames: string}) => ({
+            one: `heeft ${reportNames} samengevoegd met dit rapport`,
+            other: (count: number) => `heeft ${count} rapporten samengevoegd met dit rapport: ${reportNames}`,
+        }),
         unreportedTransaction: (reportUrl: string) => `heeft deze uitgave verplaatst naar je <a href="${reportUrl}">persoonlijke ruimte</a>`,
         movedAction: (shouldHideMovedReportUrl: boolean, movedReportUrl: string, newParentReportUrl: string, toPolicyName: string) => {
             if (shouldHideMovedReportUrl) {
@@ -5647,6 +5656,11 @@ ${amount} voor ${merchant} - ${date}`,
             hotelBlockCard:
                 'Wist je dat je groepsreizen zoals deze direct in Expensify kunt boeken en beheren? Bespaar jezelf de moeite de volgende keer en probeer onze tool <a href="https://help.expensify.com/travel/hubs/event-management/">Reisevenementen</a> eens uit.',
         },
+        memberAccessDisabledModal: {
+            title: 'Reizen is voor jou uitgeschakeld',
+            message: 'Je workspacebeheerder heeft Expensify Travel voor jou uitgeschakeld. Neem contact op met je beheerder om weer toegang te krijgen.',
+            adminMessage: 'Expensify Travel is voor jou uitgeschakeld in deze werkruimte. Je kunt het inschakelen via Leden > Toegang tot Travel.',
+        },
         defaultWorkspaceTravelDisabled: {
             title: 'Je kunt nog geen reizen boeken',
             message:
@@ -7484,6 +7498,8 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             csvColumnLimit: 'Limiet',
             noCardFeedsAvailable: 'Geen kaartfeeds beschikbaar',
             noCardFeedsAvailableDescription: 'Er zijn geen kaartfeeds beschikbaar voor deze workspace.',
+            addCardFeed: 'Kaartfeed toevoegen',
+            shareCardFeedPrompt: 'Bevestig dat je deze kaartfeed en transacties wilt delen met de beheerders van deze werkruimte.',
         },
         categories: {
             deleteCategories: 'Categorieën verwijderen',
@@ -7570,6 +7586,9 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
                 title: 'Organiseren',
                 subtitle: 'Groepeer en analyseer uitgaven, leg elke betaalde belasting vast.',
             },
+            configureSection: {
+                title: 'Configureren',
+            },
             distanceRates: {
                 title: 'Kilometertarieven',
                 subtitle: 'Tarieven toevoegen, bijwerken en afdwingen.',
@@ -7608,6 +7627,7 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
                         subtitle: 'Push de categorieën, tags en rapportvelden van deze workspace naar Expensify Travel zodat reizigers ze bij het boeken invullen.',
                     },
                 },
+                members: {offDescription: 'Kan geen reis boeken', onDescription: 'Kan reizen boeken', travelAccess: 'Toegang tot reizen'},
                 travelBilling: {
                     travelBookingSection: {
                         title: 'Reisboeking',
@@ -7833,6 +7853,9 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
                 title: 'Tijd',
                 subtitle: 'Stel een factureerbaar uurtarief in voor tijdregistratie.',
                 defaultHourlyRate: 'Standaard uurtarief',
+            },
+            hr: {
+                subtitle: 'Verbind HR-tools en houd goedkeuringen van werknemers gesynchroniseerd.',
             },
             vendors: {
                 title: 'Leveranciers',
@@ -8317,6 +8340,7 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                 willBeReadyToUse: 'Deze kaart is direct klaar voor gebruik.',
                 willBeReadyToShip: 'Deze kaart is meteen klaar om verzonden te worden.',
                 cardholder: 'Kaarthouder',
+                cardholderContact: 'Contactgegevens kaarthouder',
                 cardType: 'Kaarttype',
                 limit: 'Limiet',
                 limitType: 'Limiettype',
@@ -9451,6 +9475,7 @@ Vereis onkostendetails zoals bonnen en beschrijvingen, stel limieten en standaar
         },
         payAndDowngrade: {
             title: 'Betalen en downgraden',
+            payAndCloseAccount: 'Betalen en account sluiten',
             headline: 'Uw laatste betaling',
             description1: (formattedAmount: string) => `Je laatste factuur voor dit abonnement bedraagt <strong>${formattedAmount}</strong>`,
             description2: (date: string) => `Bekijk hieronder je uitsplitsing voor ${date}:`,
@@ -11455,6 +11480,8 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                 : `heeft de goedkeuringsworkflow voor ${member} gewijzigd zodat rapporten boven ${previousLimit} niet meer worden doorgestuurd`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `heeft de goedkeuringsworkflow voor ${member} gewijzigd om rapporten boven ${limit} door te sturen (voorheen ${previousLimit})`,
+        updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
+            canUseTravel ? `heeft reisboekingen ingeschakeld voor ${displayName}` : `heeft reisreserveringen uitgezet voor ${displayName}`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `heeft de werkregeling van ${displayName} gewijzigd naar ${newArrangement} (voorheen ${oldArrangement})`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>
@@ -11943,7 +11970,6 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             myReports: 'Mijn rapporten',
             expenses: 'Declaraties',
             myExpenses: 'Mijn declaraties',
-            allExpenses: 'Alle declaraties',
             submit: 'Concepten',
             approve: 'Moet worden goedgekeurd',
             pay: 'Klaar om te betalen',

@@ -96,6 +96,7 @@ const SAVED_ITEM: FlatNavSavedSearchItem = {
 const ALL_KEYS = [
     SEARCH_KEYS.EXPENSES,
     SEARCH_KEYS.REPORTS,
+    SEARCH_KEYS.MY_REPORTS,
     SEARCH_KEYS.SUBMIT,
     SEARCH_KEYS.APPROVE,
     SEARCH_KEYS.PAY,
@@ -161,11 +162,12 @@ function getOpenedSection() {
 }
 
 function getItemLabel(key: TestSearchKey) {
-    return translateLocal(key === SEARCH_KEYS.REPORTS ? 'search.tabs.myReports' : suggestedSearches[key].translationPath);
+    return translateLocal(suggestedSearches[key].translationPath);
 }
 
 const EXPENSES = () => translateLocal('search.tabs.expenses');
 const REPORTS = () => translateLocal('common.reports');
+const MY_REPORTS = () => translateLocal('search.tabs.myReports');
 const ACCOUNTING = () => translateLocal('search.tabs.accounting');
 const TRAVEL = () => translateLocal('search.tabs.travel');
 const SAVED = () => translateLocal('search.savedSearchesMenuItemTitle');
@@ -317,7 +319,34 @@ describe('FlatNavSpendSections', () => {
             ).toBeNull();
         });
 
-        it('should list All expenses and My expenses under Expenses and mark My expenses while it is open', async () => {
+        it('should select only the Reports row while all reports are open', async () => {
+            // Given the current search is all reports, which the Reports row opens and no item lists
+            mockCurrentSearchKey = SEARCH_KEYS.REPORTS;
+
+            // When the rows render on the Search page
+            await renderSections();
+
+            // Then Reports is the only selected row, and its subnav offers My reports without selecting it
+            expect(screen.getAllByRole(CONST.ROLE.TAB, {selected: true}).map((row) => getAccessibilityLabel(row.props))).toEqual([REPORTS()]);
+            expect(getRow(MY_REPORTS())).not.toBeSelected();
+        });
+
+        it('should select My reports under Reports while the reports of the user are open', async () => {
+            // Given the current search is My reports, the first item of Reports
+            mockCurrentSearchKey = SEARCH_KEYS.MY_REPORTS;
+            await renderSections();
+
+            // When the Reports row is pressed
+            fireEvent.press(getRow(REPORTS()));
+
+            // Then both rows were selected, and the press opens the section, since its row leads to all reports instead
+            expect(getRow(REPORTS())).toBeSelected();
+            expect(getRow(MY_REPORTS())).toBeSelected();
+            expect(navigateToFlatNavSection).toHaveBeenCalledTimes(1);
+            expect(getOpenedSection()).toMatchObject({id: FLAT_NAV.SECTION.REPORTS, rowItem: {key: SEARCH_KEYS.REPORTS}});
+        });
+
+        it('should list only My expenses under Expenses and mark it while it is open', async () => {
             // Given a user who has My expenses, with that search open
             jest.mocked(useSearchTypeMenuSectionsForNavigation).mockReturnValue([
                 {
@@ -330,11 +359,28 @@ describe('FlatNavSpendSections', () => {
             // When the bar renders
             await renderSections();
 
-            // Then Expenses is the selected section, its subnav lists both searches, and only My expenses is selected in it
+            // Then Expenses is the selected section, its subnav lists only My expenses, selected, and no All expenses item
             expect(getRow(EXPENSES())).toBeSelected();
-            expect(getRow(translateLocal('search.tabs.allExpenses'))).toBeOnTheScreen();
-            expect(getRow(translateLocal('search.tabs.allExpenses'))).not.toBeSelected();
             expect(getRow(translateLocal('search.tabs.myExpenses'))).toBeSelected();
+            expect(screen.getAllByRole(CONST.ROLE.TAB, {selected: true}).map((row) => getAccessibilityLabel(row.props))).toEqual([EXPENSES(), translateLocal('search.tabs.myExpenses')]);
+        });
+
+        it('should select only the Expenses row while all expenses are open', async () => {
+            // Given a user who has My expenses, on all expenses, which the Expenses row opens and no item lists
+            jest.mocked(useSearchTypeMenuSectionsForNavigation).mockReturnValue([
+                {
+                    translationPath: 'search.tabs.expenseReports',
+                    menuItems: [suggestedSearches[SEARCH_KEYS.EXPENSES], suggestedSearches[SEARCH_KEYS.MY_EXPENSES], suggestedSearches[SEARCH_KEYS.REPORTS]],
+                },
+            ]);
+            mockCurrentSearchKey = SEARCH_KEYS.EXPENSES;
+
+            // When the bar renders
+            await renderSections();
+
+            // Then Expenses is the only selected row, and its subnav offers My expenses without selecting it
+            expect(screen.getAllByRole(CONST.ROLE.TAB, {selected: true}).map((row) => getAccessibilityLabel(row.props))).toEqual([EXPENSES()]);
+            expect(getRow(translateLocal('search.tabs.myExpenses'))).not.toBeSelected();
         });
 
         it('should list no subnav under Expenses for a user without My expenses', async () => {
@@ -347,7 +393,7 @@ describe('FlatNavSpendSections', () => {
             // When the bar renders
             await renderSections();
 
-            // Then Expenses lists a single search, which its row already opens
+            // Then Expenses lists no search, since its row already opens all expenses
             expect(getRow(EXPENSES())).toBeSelected();
             expect(querySubnav()).toBeNull();
         });
@@ -583,7 +629,7 @@ describe('FlatNavSpendSections', () => {
         });
 
         it('should do nothing when the section default is already open', async () => {
-            // Given the user is on My reports, the default of Reports
+            // Given the user is on all reports, which the Reports row opens
             mockCurrentSearchKey = SEARCH_KEYS.REPORTS;
             await renderSections();
 
@@ -667,7 +713,7 @@ describe('FlatNavSpendSections', () => {
         });
 
         it('should follow the search the preload was built with after the stored last search changes', async () => {
-            // Given a preload built with My reports, and a stored last search that was cleared since, as creating a report does
+            // Given a preload built with all reports, and a stored last search that was cleared since, as creating a report does
             setIdlePreloadedSearchTabRoute('search-1', suggestedSearches[SEARCH_KEYS.REPORTS].searchQuery);
             await Onyx.set(ONYXKEYS.REPORT_NAVIGATION_LAST_SEARCH_QUERY, {});
             await renderSections({isSearchSelected: false});
@@ -678,7 +724,7 @@ describe('FlatNavSpendSections', () => {
             fireEvent(getRow(EXPENSES()), 'hoverOut');
             fireEvent(getRow(REPORTS()), 'hoverIn');
 
-            // Then only Reports unfreezes the tab, because the preloaded screen still holds My reports
+            // Then only Reports unfreezes the tab, because the preloaded screen still holds all reports
             expect(isHoveredOnExpenses).toBe(false);
             expect(getIsSearchTabHovered()).toBe(true);
         });

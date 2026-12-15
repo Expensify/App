@@ -84,7 +84,7 @@ import {getMoneyRequestParticipantsFromReport} from './MoneyRequest';
 import {computePerDiemExpenseAmount, submitPerDiemExpense} from './PerDiem';
 import signalExpenseAddedGrowl from './signalExpenseAddedGrowl';
 import {commitDistanceRequest, planDistanceRequest} from './Split';
-import {commitRequestMoney, planRequestMoney, trackExpense} from './TrackExpense';
+import {commitRequestMoney, commitTrackExpense, planRequestMoney, planTrackExpense} from './TrackExpense';
 
 // Captures the date and the time of day from a per diem date saved by Expensify Classic, like 2026-07-31T05:30:00.000+02:00
 const CLASSIC_PER_DIEM_DATE_REGEX = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2}).*$/;
@@ -1069,7 +1069,12 @@ function duplicateExpenseTransaction({
             reportActionsList: undefined,
             rules,
         };
-        return trackExpense(trackExpenseParams);
+        const trackExpensePlan = planTrackExpense(trackExpenseParams);
+        if (!trackExpensePlan) {
+            return undefined;
+        }
+        commitTrackExpense(trackExpensePlan);
+        return {iouReport: trackExpensePlan.iouReport, transactionID: trackExpensePlan.transactionID};
     }
 
     params.policyParams = {

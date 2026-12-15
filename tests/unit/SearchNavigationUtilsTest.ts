@@ -269,7 +269,7 @@ describe('SearchNavigationUtils', () => {
 
         it('should do nothing when the section has no item', () => {
             // Given an empty section
-            const section: FlatNavSection = {id: FLAT_NAV.SECTION.EXPENSES, translationPath: 'search.tabs.expenses', iconName: 'ReceiptMultiple', items: []};
+            const section: FlatNavSection = {id: FLAT_NAV.SECTION.TRAVEL, translationPath: 'search.tabs.travel', iconName: 'LuggageWithLines', items: []};
 
             // When we navigate to it
             navigateToFlatNavSection(section, undefined, clearSelectedTransactions);
@@ -303,7 +303,7 @@ describe('SearchNavigationUtils', () => {
 
         it('should give no route when the section has no item', () => {
             // Given an empty section
-            const section: FlatNavSection = {id: FLAT_NAV.SECTION.EXPENSES, translationPath: 'search.tabs.expenses', iconName: 'ReceiptMultiple', items: []};
+            const section: FlatNavSection = {id: FLAT_NAV.SECTION.TRAVEL, translationPath: 'search.tabs.travel', iconName: 'LuggageWithLines', items: []};
 
             // When we ask for its route
             // Then there is none, so the row is not a link to nowhere
