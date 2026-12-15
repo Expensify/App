@@ -35,7 +35,7 @@ jest.mock('@components/PDFThumbnail', () => {
     return {Document: MockDocument, Thumbnail: MockThumbnail};
 });
 
-// usePDFWorkerTest covers the download; a failed status reports once, like the hook.
+// usePDFWorkerTest covers the download.
 const mockPDFWorker = {status: 'ready'};
 jest.mock('@hooks/usePDFWorker', () => {
     const {useEffect} = jest.requireActual<typeof React>('react');

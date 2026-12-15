@@ -8,8 +8,8 @@ import {pdfjs} from 'react-pdf';
 
 type PDFWorkerStatus = 'loading' | 'ready' | 'failed';
 
-/** A stalled download must fail, or every PDF and attachment validation waits for it forever. */
-const WORKER_DOWNLOAD_TIMEOUT_MS = 30 * 1000;
+/** Caps the whole download: long enough for the ~320 KB worker on a 2G link, but a stalled one still fails instead of blocking every PDF. */
+const WORKER_DOWNLOAD_TIMEOUT_MS = 120 * 1000;
 
 let isWorkerLoaded = false;
 let pendingLoad: Promise<void> | undefined;

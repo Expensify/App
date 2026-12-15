@@ -25,7 +25,7 @@ jest.mock('@userActions/CanvasSize', () => ({
     retrieveMaxCanvasHeight: jest.fn(),
     retrieveMaxCanvasWidth: jest.fn(),
 }));
-// LocalPDFReceiptPreview imports the web variant.
+// Jest resolves the native PDFThumbnail; LocalPDFReceiptPreview needs the web one.
 jest.mock('@components/PDFThumbnail', () => jest.requireActual<Record<string, unknown>>('@components/PDFThumbnail/index.tsx'));
 jest.mock('@components/PDFThumbnail/PDFThumbnailError', () => {
     const {Text: MockText} = jest.requireActual<{Text: ComponentType<{children: ReactNode}>}>('react-native');

@@ -10,9 +10,10 @@ type HeicConverter = {
     isHeic: (file: File) => Promise<boolean>;
 };
 
-const getHeicConverter = () => {
+const getHeicConverter = async (): Promise<HeicConverter> => {
     // Use the CSP variant to ensure the library is loaded in a secure context. See https://github.com/hoppergee/heic-to?tab=readme-ov-file#cotent-security-policy
-    return import('heic-to/csp').then(({heicTo, isHeic}: HeicConverter) => ({heicTo, isHeic}));
+    const {heicTo, isHeic}: HeicConverter = await import('heic-to/csp');
+    return {heicTo, isHeic};
 };
 
 /**

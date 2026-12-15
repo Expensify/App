@@ -610,17 +610,17 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
                         deferred: true,
                     }),
                     new RspackPreloadPlugin({
-                        rel: 'preload',
-                        as: 'font',
-                        fileWhitelist: [/^(?!.*seguiemj).*\.(woff2|ttf)$/],
-                        htmlPlugin: HtmlPlugin,
-                    }),
-                    new RspackPreloadPlugin({
                         rel: 'prefetch',
                         as: 'fetch',
                         fileWhitelist: [/\.lottie$/],
                         htmlPlugin: HtmlPlugin,
                         deferred: true,
+                    }),
+                    new RspackPreloadPlugin({
+                        rel: 'preload',
+                        as: 'font',
+                        fileWhitelist: [/^(?!.*seguiemj).*\.(woff2|ttf)$/],
+                        htmlPlugin: HtmlPlugin,
                     }),
                     new rspack.ProvidePlugin({process: 'process/browser'}),
                     new ModuleInitTimingPlugin(),
