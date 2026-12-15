@@ -522,6 +522,12 @@ const DYNAMIC_ROUTES = {
         getRoute: (transactionID: string, holdReportID: string | undefined) => getUrlWithParams('hold-reason', {transactionID, holdReportID}),
         queryParams: ['transactionID', 'holdReportID'],
     },
+    MONEY_REQUEST_ADD_RECEIPT_PAGE: {
+        path: 'add-receipt-page',
+        entryScreens: [SCREENS.MONEY_REQUEST.STEP_CONFIRMATION, SCREENS.MONEY_REQUEST.CREATE],
+        getRoute: (transactionID: string) => getUrlWithParams('add-receipt-page', {transactionID}),
+        queryParams: ['transactionID'],
+    },
     MONEY_REQUEST_RECEIPT_VIEW: {
         path: 'receipt-view',
         entryScreens: [SCREENS.MONEY_REQUEST.CREATE, SCREENS.MONEY_REQUEST.DYNAMIC_STEP_SCAN],
@@ -786,7 +792,7 @@ const DYNAMIC_ROUTES = {
     },
     POLICY_ACCOUNTING_CERTINIA_EXPORT: {
         path: 'certinia/export',
-        entryScreens: [SCREENS.WORKSPACE.ACCOUNTING.ROOT, SCREENS.WORKSPACE.CONNECTIONS_ACCOUNTING],
+        entryScreens: [SCREENS.WORKSPACE.ACCOUNTING.ROOT, SCREENS.WORKSPACE.CONNECTIONS_ACCOUNTING, SCREENS.WORKSPACE.VENDORS, SCREENS.WORKSPACE.VENDOR_DETAILS],
     },
     POLICY_ACCOUNTING_CERTINIA_PREFERRED_EXPORTER: {
         path: 'certinia-preferred-exporter/select',
@@ -824,6 +830,10 @@ const DYNAMIC_ROUTES = {
         path: 'vendor/select',
         entryScreens: [SCREENS.WORKSPACE.ACCOUNTING.DYNAMIC_NETSUITE_EXPORT_EXPENSES],
     },
+    POLICY_ACCOUNTING_NETSUITE_EXPORT_EXPENSES_GUEST_ENTITY_SELECT: {
+        path: 'guest-entity/select',
+        entryScreens: [SCREENS.WORKSPACE.ACCOUNTING.DYNAMIC_NETSUITE_EXPORT_EXPENSES],
+    },
     POLICY_ACCOUNTING_NETSUITE_EXPORT_EXPENSES_PAYABLE_ACCOUNT_SELECT: {
         path: 'payable-account/select',
         entryScreens: [SCREENS.WORKSPACE.ACCOUNTING.DYNAMIC_NETSUITE_EXPORT_EXPENSES],
@@ -838,7 +848,13 @@ const DYNAMIC_ROUTES = {
     },
     POLICY_ACCOUNTING_NETSUITE_EXPORT: {
         path: 'connections/netsuite/export',
-        entryScreens: [SCREENS.WORKSPACE.ACCOUNTING.ROOT, SCREENS.WORKSPACE.CONNECTIONS_ACCOUNTING, SCREENS.WORKSPACE.DYNAMIC_COMPANY_CARD_EXPORT],
+        entryScreens: [
+            SCREENS.WORKSPACE.ACCOUNTING.ROOT,
+            SCREENS.WORKSPACE.CONNECTIONS_ACCOUNTING,
+            SCREENS.WORKSPACE.DYNAMIC_COMPANY_CARD_EXPORT,
+            SCREENS.WORKSPACE.VENDORS,
+            SCREENS.WORKSPACE.VENDOR_DETAILS,
+        ],
     },
     POLICY_ACCOUNTING_NETSUITE_RECEIVABLE_ACCOUNT_SELECT: {
         path: 'receivable-account/select',
@@ -891,7 +907,13 @@ const DYNAMIC_ROUTES = {
     },
     POLICY_ACCOUNTING_QUICKBOOKS_ONLINE_EXPORT: {
         path: 'quickbooks-online/export',
-        entryScreens: [SCREENS.WORKSPACE.ACCOUNTING.ROOT, SCREENS.WORKSPACE.CONNECTIONS_ACCOUNTING, SCREENS.WORKSPACE.DYNAMIC_COMPANY_CARD_EXPORT],
+        entryScreens: [
+            SCREENS.WORKSPACE.ACCOUNTING.ROOT,
+            SCREENS.WORKSPACE.CONNECTIONS_ACCOUNTING,
+            SCREENS.WORKSPACE.DYNAMIC_COMPANY_CARD_EXPORT,
+            SCREENS.WORKSPACE.VENDORS,
+            SCREENS.WORKSPACE.VENDOR_DETAILS,
+        ],
     },
     POLICY_ACCOUNTING_QUICKBOOKS_ONLINE_COMPANY_CARD_EXPENSE_ACCOUNT: {
         path: 'company-card-expense-account',
@@ -907,7 +929,13 @@ const DYNAMIC_ROUTES = {
     },
     POLICY_ACCOUNTING_QUICKBOOKS_DESKTOP_EXPORT: {
         path: 'quickbooks-desktop/export',
-        entryScreens: [SCREENS.WORKSPACE.ACCOUNTING.ROOT, SCREENS.WORKSPACE.CONNECTIONS_ACCOUNTING, SCREENS.WORKSPACE.DYNAMIC_COMPANY_CARD_EXPORT],
+        entryScreens: [
+            SCREENS.WORKSPACE.ACCOUNTING.ROOT,
+            SCREENS.WORKSPACE.CONNECTIONS_ACCOUNTING,
+            SCREENS.WORKSPACE.DYNAMIC_COMPANY_CARD_EXPORT,
+            SCREENS.WORKSPACE.VENDORS,
+            SCREENS.WORKSPACE.VENDOR_DETAILS,
+        ],
     },
     POLICY_ACCOUNTING_QUICKBOOKS_DESKTOP_COMPANY_CARD_EXPENSE_ACCOUNT: {
         path: 'qbd-company-card-expense-account',
@@ -997,7 +1025,13 @@ const DYNAMIC_ROUTES = {
     },
     POLICY_ACCOUNTING_XERO_EXPORT: {
         path: 'xero/export',
-        entryScreens: [SCREENS.WORKSPACE.ACCOUNTING.ROOT, SCREENS.WORKSPACE.CONNECTIONS_ACCOUNTING, SCREENS.WORKSPACE.DYNAMIC_COMPANY_CARD_EXPORT],
+        entryScreens: [
+            SCREENS.WORKSPACE.ACCOUNTING.ROOT,
+            SCREENS.WORKSPACE.CONNECTIONS_ACCOUNTING,
+            SCREENS.WORKSPACE.DYNAMIC_COMPANY_CARD_EXPORT,
+            SCREENS.WORKSPACE.VENDORS,
+            SCREENS.WORKSPACE.VENDOR_DETAILS,
+        ],
     },
     POLICY_ACCOUNTING_XERO_PREFERRED_EXPORTER_SELECT: {
         path: 'xero-preferred-exporter/select',
@@ -1319,7 +1353,13 @@ const DYNAMIC_ROUTES = {
     },
     POLICY_ACCOUNTING_SAGE_INTACCT_EXPORT: {
         path: 'sage-intacct/export',
-        entryScreens: [SCREENS.WORKSPACE.ACCOUNTING.ROOT, SCREENS.WORKSPACE.CONNECTIONS_ACCOUNTING, SCREENS.WORKSPACE.DYNAMIC_COMPANY_CARD_EXPORT],
+        entryScreens: [
+            SCREENS.WORKSPACE.ACCOUNTING.ROOT,
+            SCREENS.WORKSPACE.CONNECTIONS_ACCOUNTING,
+            SCREENS.WORKSPACE.DYNAMIC_COMPANY_CARD_EXPORT,
+            SCREENS.WORKSPACE.VENDORS,
+            SCREENS.WORKSPACE.VENDOR_DETAILS,
+        ],
     },
     WORKSPACE_OVERVIEW_PLAN: {
         path: 'plan',
@@ -1365,7 +1405,7 @@ const DYNAMIC_ROUTES = {
     },
     WORKSPACE_PAY_AND_DOWNGRADE: {
         path: 'pay-and-downgrade',
-        entryScreens: [SCREENS.WORKSPACES_LIST, SCREENS.WORKSPACE.PROFILE],
+        entryScreens: [SCREENS.WORKSPACES_LIST, SCREENS.WORKSPACE.PROFILE, SCREENS.SETTINGS.CLOSE],
     },
     WORKSPACE_DOWNGRADE: {
         path: 'downgrade',
@@ -2314,6 +2354,29 @@ const DYNAMIC_ROUTES = {
         getRoute: (action: IOUAction, iouType: IOUType, transactionID: string, reportID: string | undefined) => getUrlWithParams('taxRate', {action, iouType, transactionID, reportID}),
         queryParams: ['action', 'iouType', 'transactionID', 'reportID'],
     },
+    MONEY_REQUEST_STEP_EDIT_MULTIPLE: {
+        path: 'edit-multiple',
+        entryScreens: [SCREENS.MONEY_REQUEST.STEP_CONFIRMATION],
+    },
+    MONEY_REQUEST_STEP_EDIT_MULTIPLE_CATEGORY: {
+        path: 'edit-multiple-category',
+        entryScreens: [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE],
+    },
+    MONEY_REQUEST_STEP_EDIT_MULTIPLE_TAG: {
+        path: 'edit-multiple-tag',
+        entryScreens: [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE],
+        // `tagListIndex` is stringified explicitly because the first tag list has index 0, which `getUrlWithParams` would drop as falsy.
+        getRoute: (tagListIndex: number) => getUrlWithParams('edit-multiple-tag', {tagListIndex: String(tagListIndex)}),
+        queryParams: ['tagListIndex'],
+    },
+    MONEY_REQUEST_STEP_EDIT_MULTIPLE_TAX: {
+        path: 'edit-multiple-tax',
+        entryScreens: [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE],
+    },
+    MONEY_REQUEST_STEP_EDIT_MULTIPLE_ATTENDEES: {
+        path: 'edit-multiple-attendees',
+        entryScreens: [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE],
+    },
     MONEY_REQUEST_STEP_TAX_AMOUNT: {
         path: 'taxAmount',
         entryScreens: [
@@ -2841,6 +2904,15 @@ const ROUTES = {
         },
     },
     SETTINGS_BANK_ACCOUNT_PURPOSE: 'settings/wallet/bank-account-purpose',
+    SETTINGS_ADD_ABA_BANK_ACCOUNT: {
+        route: 'settings/wallet/add-aba-bank-account/:subPage?',
+        getRoute: (subPage?: ValueOf<typeof CONST.ABA_DEPOSIT_ACCOUNT.SUB_PAGE_NAMES>) => {
+            if (!subPage) {
+                return 'settings/wallet/add-aba-bank-account' as const;
+            }
+            return `settings/wallet/add-aba-bank-account/${subPage}` as const;
+        },
+    },
     SETTINGS_ENABLE_PAYMENTS: {
         route: 'settings/wallet/enable-payments/:page?/:subPage?/:action?',
         getRoute: ({page, subPage, action}: {page?: EnablePaymentsPageType; subPage?: EnablePaymentsSubPageType; action?: 'edit'} = {}) => {
@@ -4151,6 +4223,10 @@ const ROUTES = {
         route: 'workspaces/:policyID/members/:accountID/office-location',
         getRoute: (policyID: string, accountID: number) => `workspaces/${policyID}/members/${accountID}/office-location` as const,
     },
+    WORKSPACE_MEMBER_TRAVEL_ACCESS: {
+        route: 'workspaces/:policyID/members/:accountID/travel-access',
+        getRoute: (policyID: string, accountID: number) => `workspaces/${policyID}/members/${accountID}/travel-access` as const,
+    },
     WORKSPACE_CUSTOM_FIELDS: {
         route: 'workspaces/:policyID/members/:accountID/:customFieldType',
         getRoute: (policyID: string, accountID: number, customFieldType: CustomFieldType) => `/workspaces/${policyID}/members/${accountID}/${customFieldType}` as const,
@@ -4281,11 +4357,13 @@ const ROUTES = {
     },
     WORKSPACE_COMPANY_CARD_ADD_WORK_EMAIL: {
         route: 'workspaces/:policyID/company-cards/:feed/work-email',
-        getRoute: (policyID: string, feed: CompanyCardFeedWithDomainID) => `workspaces/${policyID}/company-cards/${encodeURIComponent(feed)}/work-email` as const,
+        /** `feedID` is the id of a feed from another workspace (`${fundID}_${feed}`) */
+        getRoute: (policyID: string, feedID: string) => `workspaces/${policyID}/company-cards/${encodeURIComponent(feedID)}/work-email` as const,
     },
     WORKSPACE_COMPANY_CARD_VERIFY_WORK_EMAIL: {
         route: 'workspaces/:policyID/company-cards/:feed/verify-work-email',
-        getRoute: (policyID: string, feed: CompanyCardFeedWithDomainID) => `workspaces/${policyID}/company-cards/${encodeURIComponent(feed)}/verify-work-email` as const,
+        /** `feedID` is the id of a feed from another workspace (`${fundID}_${feed}`) */
+        getRoute: (policyID: string, feedID: string) => `workspaces/${policyID}/company-cards/${encodeURIComponent(feedID)}/verify-work-email` as const,
     },
     WORKSPACE_COMPANY_CARD_EDIT_TRANSACTION_START_DATE: {
         route: 'workspaces/:policyID/company-cards/:feed/:cardID/edit/transaction-start-date',
@@ -4695,6 +4773,18 @@ const ROUTES = {
     RULES_MERCHANT_IMPORTED: {
         route: 'workspaces/:policyID/rules/merchant-rules/imported',
         getRoute: (policyID: string) => `workspaces/${policyID}/rules/merchant-rules/imported` as const,
+    },
+    RULES_QUICKBOOKS_ONLINE_IMPORT: {
+        route: 'workspaces/:policyID/rules/quickbooks-online-rules/import',
+        getRoute: (policyID: string) => `workspaces/${policyID}/rules/quickbooks-online-rules/import` as const,
+    },
+    RULES_QUICKBOOKS_ONLINE_IMPORT_UPLOAD: {
+        route: 'workspaces/:policyID/rules/quickbooks-online-rules/import/upload',
+        getRoute: (policyID: string) => `workspaces/${policyID}/rules/quickbooks-online-rules/import/upload` as const,
+    },
+    RULES_QUICKBOOKS_ONLINE_IMPORTED: {
+        route: 'workspaces/:policyID/rules/quickbooks-online-rules/imported',
+        getRoute: (policyID: string) => `workspaces/${policyID}/rules/quickbooks-online-rules/imported` as const,
     },
     RULES_SPEND_NEW: {
         route: 'workspaces/:policyID/rules/spend-rules/new',
@@ -5928,6 +6018,38 @@ const ROUTES = {
     POLICY_ACCOUNTING_ODOO_IMPORT: {
         route: 'workspaces/:policyID/accounting/odoo/import',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/import` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_EXPORT: {
+        route: 'workspaces/:policyID/accounting/odoo/export',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/export` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_PREFERRED_EXPORTER: {
+        route: 'workspaces/:policyID/accounting/odoo/export/preferred-exporter',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/export/preferred-exporter` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_VENDOR_BILL_DATE: {
+        route: 'workspaces/:policyID/accounting/odoo/export/vendor-bill-date',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/export/vendor-bill-date` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_DEFAULT_COMPANY_CARD_VENDOR: {
+        route: 'workspaces/:policyID/accounting/odoo/export/default-company-card-vendor',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/export/default-company-card-vendor` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_COMPANY_CARD_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/odoo/export/company-card-account',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/export/company-card-account` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_OAUTH: {
+        route: 'workspaces/:policyID/accounting/count/oauth',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/oauth` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_EXISTING_CONNECTIONS: {
+        route: 'workspaces/:policyID/accounting/count/existing-connections',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/existing-connections` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_IMPORT: {
+        route: 'workspaces/:policyID/accounting/count/import',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/import` as const,
     },
     POLICY_ACCOUNTING_BUSINESS_CENTRAL_COMPANY_SELECTOR: {
         route: 'workspaces/:policyID/accounting/business-central/company-selector',

@@ -27,6 +27,7 @@ import useStrictPolicyRules from '@hooks/useStrictPolicyRules';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 import useTransactionThreadReport from '@hooks/useTransactionThreadReport';
 
+import {isBillReport} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getTotalAmountForIOUReportPreviewButton, isEveryReportTransactionSelected} from '@libs/MoneyRequestReportUtils';
 import {getSecondaryReportActions} from '@libs/ReportSecondaryActionUtils';
@@ -194,7 +195,8 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
 
     const hasSubmitAction = primaryAction === CONST.REPORT.PRIMARY_ACTIONS.SUBMIT || computedSecondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT);
     const hasApproveAction = primaryAction === CONST.REPORT.PRIMARY_ACTIONS.APPROVE || computedSecondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.APPROVE);
-    const hasPayAction = primaryAction === CONST.REPORT.PRIMARY_ACTIONS.PAY || computedSecondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.PAY);
+    // BillPaymentButton in the header pays a bill, so the selection menu leaves Pay out.
+    const hasPayAction = !isBillReport(moneyRequestReport) && (primaryAction === CONST.REPORT.PRIMARY_ACTIONS.PAY || computedSecondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.PAY));
     const hasUnapproveAction = computedSecondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE);
 
     const canAllowSettlement = hasUpdatedTotal(moneyRequestReport, policy);
@@ -301,7 +303,8 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
                       icon: expensifyIcons.Send,
                       value: CONST.REPORT.PRIMARY_ACTIONS.SUBMIT,
                       sentryLabel: CONST.SENTRY_LABEL.REPORT.MONEY_REPORT_HEADER_SELECTION_MENU.SUBMIT,
-                      onSelected: () => handleSubmitReport(true),
+                      shouldPassMenuHidden: true,
+                      onSelected: (menuHidden?: Promise<void>) => handleSubmitReport(true, menuHidden),
                   },
               ]
             : []),
@@ -316,8 +319,9 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
                       backButtonText: shouldShowApproveSubMenu ? approveButtonText : undefined,
                       subMenuItems: shouldShowApproveSubMenu ? approveSubMenuItems : undefined,
                       subMenuHeaderText: shouldShowApproveSubMenu ? approveSubMenuHeaderText : undefined,
+                      shouldPassMenuHidden: true,
                       // Only reached when there is no submenu; otherwise PopoverMenu opens the submenu instead.
-                      onSelected: () => confirmApproval(true),
+                      onSelected: (menuHidden?: Promise<void>) => confirmApproval(true, menuHidden),
                   },
               ]
             : []),
@@ -334,7 +338,15 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
                   },
               ]
             : []),
-        ...(hasUnapproveAction ? [{...lifecycleActions[CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE], onSelected: () => handleUnapproveReport(true)}] : []),
+        ...(hasUnapproveAction
+            ? [
+                  {
+                      ...lifecycleActions[CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE],
+                      shouldPassMenuHidden: true,
+                      onSelected: (menuHidden?: Promise<void>) => handleUnapproveReport(true, menuHidden),
+                  },
+              ]
+            : []),
     ];
 
     const mappedOptions = originalSelectedTransactionsOptions.map((option) => {

@@ -5,6 +5,7 @@ import {isInvoiceReport, isMoneyRequestReport} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import {getStableReportSelector} from '@src/selectors/Report';
 
 import {useRoute} from '@react-navigation/native';
 import React from 'react';
@@ -19,7 +20,8 @@ import ReportActionsLoadingSkeleton from './report/ReportActionsLoadingSkeleton'
 function ReportActions() {
     const route = useRoute<ReportScreenNavigationProps['route']>();
     const reportIDFromRoute = getNonEmptyStringOnyxID(route.params?.reportID);
-    const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportIDFromRoute}`);
+    // None of the report surfaces below read the read and last message fields, which change on every send and read
+    const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportIDFromRoute}`, {selector: getStableReportSelector});
 
     if (!report) {
         return (

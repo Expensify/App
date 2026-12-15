@@ -56,6 +56,13 @@ function useUpdateFilterQuery(queryJSON: SearchQueryJSON | undefined) {
             updatedFilterFormValues.has = [...(updatedFilterFormValues.has ?? []), ...VIOLATION_HAS_VALUES];
         }
 
+        // The group currency only sets the currency of the group totals, so it goes with the grouping, whether the grouping was cleared
+        // or the new type can't be grouped and building the query drops it.
+        const isGrouped = !!updatedFilterFormValues.groupBy && isFilterSupported(CONST.SEARCH.SYNTAX_ROOT_KEYS.GROUP_BY, updatedFilterFormValues.type ?? CONST.SEARCH.DATA_TYPES.EXPENSE);
+        if (!!currentValues.groupBy && !isGrouped) {
+            updatedFilterFormValues.groupCurrency = undefined;
+        }
+
         if (updatedFilterFormValues.groupBy !== currentValues.groupBy) {
             updatedFilterFormValues.columns = [];
         }
