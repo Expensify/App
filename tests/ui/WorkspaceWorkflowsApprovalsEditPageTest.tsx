@@ -1,6 +1,7 @@
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import FormHelpMessage from '@components/FormHelpMessage';
 import HTMLEngineProvider from '@components/HTMLEngineProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
@@ -149,7 +150,7 @@ const renderEditPage = (route = mockRoute) =>
             <Stack.Navigator>
                 <Stack.Screen name={SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_EDIT}>
                     {() => (
-                        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, HTMLEngineProvider]}>
+                        <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider, HTMLEngineProvider]}>
                             <WorkspaceWorkflowsApprovalsEditPage
                                 // @ts-expect-error - route type from navigator
                                 route={route}
@@ -251,9 +252,10 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
         expect(emails).toContain(ALICE_EMAIL);
     });
 
-    it('makes the workflow the default one when it is saved with everyone in it', async () => {
+    it('makes the workflow the default one when it is saved with every visible member despite hidden staff', async () => {
         // Given Bob approves Carol's workflow while the default workflow routes Alice and Bob to Alice
         const bobEmail = 'bob@example.com';
+        const staffEmail = 'guide@team.expensify.com';
         const bobAccountID = 2;
         const carolEmail = 'carol@example.com';
         const carolAccountID = 3;
@@ -263,6 +265,7 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
                 employeeList: {
                     [bobEmail]: {email: bobEmail, submitsTo: ALICE_EMAIL},
                     [carolEmail]: {email: carolEmail, submitsTo: bobEmail},
+                    [staffEmail]: {email: staffEmail, submitsTo: ALICE_EMAIL},
                 },
             });
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
@@ -299,7 +302,12 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
         // Then Bob becomes the default approver, so Bob's workflow is the only one left and it is the default one
         await waitFor(async () => expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`))?.approver).toBe(bobEmail));
         const policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`);
-        const {approvalWorkflows} = convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails: {}, localeCompare: (a: string, b: string) => a.localeCompare(b)});
+        const {approvalWorkflows} = convertPolicyEmployeesToApprovalWorkflows({
+            policy,
+            personalDetails: {},
+            localeCompare: (a: string, b: string) => a.localeCompare(b),
+            currentUserLogin: ALICE_EMAIL,
+        });
         expect(approvalWorkflows).toHaveLength(1);
         expect(approvalWorkflows.at(0)?.isDefault).toBe(true);
         expect(approvalWorkflows.at(0)?.approvers.map((approver) => approver.email)).toEqual([bobEmail]);

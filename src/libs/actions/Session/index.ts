@@ -1,7 +1,8 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
+import {clearCloudflareSession} from '@libs/actions/CloudflareSession';
 import {getFreshMarketingAttribution} from '@libs/actions/MarketingAttribution';
-import * as PersistedRequests from '@libs/actions/PersistedRequests';
+import {clear as clearPersistedRequests, getOngoingRequest} from '@libs/actions/PersistedRequests';
 import getAdvertisingConsentParams from '@libs/AdvertisingConsent';
 import * as API from '@libs/API';
 import type {
@@ -61,7 +62,7 @@ import Timers from '@libs/Timers';
 
 import {hideContextMenu} from '@pages/inbox/report/ContextMenu/ReportActionContextMenu';
 
-import {KEYS_TO_PRESERVE, openApp} from '@userActions/App';
+import {KEYS_TO_PRESERVE, openApp, openAppWithRefreshID} from '@userActions/App';
 import {clearCachedAttachments} from '@userActions/Attachment';
 import clearOnyxAndSeedFullReconnect from '@userActions/clearOnyxAndSeedFullReconnect';
 import {clearOnyxForDelegateTransition} from '@userActions/Delegate';
@@ -99,6 +100,7 @@ import Onyx from 'react-native-onyx';
 
 import pkg from '../../../../package.json';
 import clearCache from './clearCache';
+import resolveSignInWithLinkConflict from './resolveSignInWithLinkConflict';
 import updateSessionAuthTokens from './updateSessionAuthTokens';
 
 const INVALID_TOKEN = 'pizza';
@@ -579,6 +581,7 @@ function signOutAndRedirectToSignIn(
                 // Clear the Onyx DB of stale data that might be present from a previous session
                 // of the customer account
                 logReceiptQueueSnapshot('signOut', CONST.SIGN_OUT_REASON.SUPPORTAL_RESTORE);
+                clearCloudflareSession();
                 Onyx.clear(KEYS_TO_PRESERVE_SUPPORTAL).then(() => {
                     Onyx.multiSet(onyxSetParams).then(() => {
                         buildOldDotURL(CONST.OLDDOT_URLS.SUPPORTAL_RESTORE_STASHED_LOGIN).then((oldDotURL) => {
@@ -604,6 +607,7 @@ function signOutAndRedirectToSignIn(
                 // Seed LAST_FULL_RECONNECT_TIME so subscribeToFullReconnect doesn't fire a duplicate
                 // ReconnectApp once the openApp() below lands NVP_RECONNECT_APP_IF_FULL_RECONNECT_BEFORE.
                 logReceiptQueueSnapshot('signOut', CONST.SIGN_OUT_REASON.STASHED_SESSION_RESTORE);
+                clearCloudflareSession();
                 clearOnyxAndSeedFullReconnect(KEYS_TO_PRESERVE_SUPPORTAL).then(() => {
                     Onyx.multiSet(onyxSetParams).then(() => {
                         Onyx.set(ONYXKEYS.STASHED_CREDENTIALS, {});
@@ -1331,7 +1335,16 @@ function signInWithValidateCode(
             params.authToken = storedAuthToken;
         }
 
-        API.write(WRITE_COMMANDS.SIGN_IN_USER_WITH_LINK, params, {optimisticData, successData, failureData});
+        // Applied here since API.write skips optimistic data when the conflict resolver drops the request
+        Onyx.update(optimisticData);
+        API.write(
+            WRITE_COMMANDS.SIGN_IN_USER_WITH_LINK,
+            params,
+            {successData, failureData},
+            {
+                checkAndFixConflictingRequest: (persistedRequests) => resolveSignInWithLinkConflict(persistedRequests, getOngoingRequest(), params),
+            },
+        );
     });
 }
 
@@ -1425,7 +1438,7 @@ function cleanupSession() {
     Welcome.resetAllChecks();
     MainQueue.clear();
     HttpUtils.cancelPendingRequests();
-    PersistedRequests.clear();
+    clearPersistedRequests();
     SessionUtils.resetDidUserLogInDuringSession();
     resetNavigationState();
     clearCache().then(() => {
@@ -1697,6 +1710,12 @@ function updateAuthToken(authToken?: string, encryptedAuthToken?: string) {
 
 function openAppAndWaitForWrites() {
     return openApp().then(() => API.waitForWrites(WRITE_COMMANDS.OPEN_APP));
+}
+
+/** Resolves with the refresh ID that the OpenApp it sends writes only when it succeeds. */
+function openAppAndWaitForRefreshID() {
+    const {appDataRefreshID, request} = openAppWithRefreshID();
+    return request.then(() => API.waitForWrites(WRITE_COMMANDS.OPEN_APP)).then(() => appDataRefreshID);
 }
 
 function updateAuthTokenAndOpenApp(authToken?: string, encryptedAuthToken?: string) {
@@ -1974,7 +1993,11 @@ function addWorkEmail(workEmail: string, addWorkEmailTaskReport?: OnyxEntry<Repo
         }
 
         let errorTranslationKey: TranslationPaths | undefined;
-        if (response?.message?.includes(CONST.MERGE_ACCOUNT_2FA_ERROR)) {
+        if (
+            response?.message?.includes(CONST.MERGE_ACCOUNT_2FA_ERROR) ||
+            response?.title === CONST.WORK_DOMAIN_REQUIRES_2FA_ERROR ||
+            response?.message === CONST.WORK_DOMAIN_REQUIRES_2FA_ERROR
+        ) {
             errorTranslationKey = 'onboarding.workEmail2FAError';
         } else if (response?.message?.includes(CONST.MERGE_ACCOUNT_SINGLE_SIGN_ON_ERROR)) {
             errorTranslationKey = 'onboarding.singleSignOnError';
@@ -1988,17 +2011,35 @@ function addWorkEmail(workEmail: string, addWorkEmailTaskReport?: OnyxEntry<Repo
         }
 
         // When the work email is a domain-controlled login for an existing account, surface a specific subtitle in the blocking screen instead of the generic one.
+        let blockedTranslationKey: TranslationPaths = 'onboarding.mergeBlockScreen.subtitle';
         if (response?.message === CONST.WORK_DOMAIN_CONTROLLED_ERROR || response?.title === CONST.WORK_DOMAIN_CONTROLLED_ERROR) {
-            Onyx.merge(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.domainControlledSubtitle');
+            blockedTranslationKey = 'onboarding.mergeBlockScreen.domainControlledSubtitle';
         }
-        if (addWorkEmailTaskReport && response?.message === CONST.WORK_EMAIL_VALIDATED_PUBLIC_DOMAIN_ERROR) {
-            Onyx.merge(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle');
+        if (response?.message === CONST.WORK_EMAIL_VALIDATED_PUBLIC_DOMAIN_ERROR) {
+            blockedTranslationKey = 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle';
         }
+        Onyx.merge(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, blockedTranslationKey);
         Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {isMergingAccountBlocked: true});
     });
 }
 
-function MergeIntoAccountAndLogin(workEmail: string | undefined, validateCode: string, accountID: number | undefined, completedTaskReportActionID?: string) {
+/** Preserves security-specific errors when an existing work account cannot be merged. */
+function getBlockedMergeErrorTranslationKey(message: string | undefined): TranslationPaths {
+    if (message?.includes(CONST.MERGE_ACCOUNT_2FA_ERROR)) {
+        return 'onboarding.workEmail2FAError';
+    }
+    if (message?.includes(CONST.MERGE_ACCOUNT_SINGLE_SIGN_ON_ERROR)) {
+        return 'onboarding.singleSignOnError';
+    }
+    return 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle';
+}
+
+function MergeIntoAccountAndLogin(
+    workEmail: string | undefined,
+    validateCode: string,
+    accountID: number | undefined,
+    completedTaskReportActionID?: string,
+): Promise<{didMerge: boolean; shouldRedirectToClassicAfterMerge: boolean; conciergeReportID: string | undefined; destinationAccountID?: number; appDataRefreshID?: string}> {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY | typeof ONYXKEYS.ACCOUNT>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -2020,13 +2061,6 @@ function MergeIntoAccountAndLogin(workEmail: string | undefined, validateCode: s
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY,
             value: null,
-        },
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: ONYXKEYS.NVP_ONBOARDING,
-            value: {
-                isMergeAccountStepCompleted: true,
-            },
         },
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -2064,6 +2098,7 @@ function MergeIntoAccountAndLogin(workEmail: string | undefined, validateCode: s
             if (response?.message === CONST.MERGE_ACCOUNT_INVALID_CODE_ERROR || response?.title === CONST.MERGE_ACCOUNT_INVALID_CODE_ERROR) {
                 Onyx.merge(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'contacts.genericFailureMessages.validateSecondaryLogin');
             } else {
+                Onyx.merge(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, getBlockedMergeErrorTranslationKey(response?.message));
                 Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {isMergingAccountBlocked: true});
             }
             return {didMerge: false, shouldRedirectToClassicAfterMerge: false, conciergeReportID: undefined};
@@ -2071,12 +2106,28 @@ function MergeIntoAccountAndLogin(workEmail: string | undefined, validateCode: s
 
         const responseOnyxData = response?.onyxData as Array<{key: string; value?: unknown}> | undefined;
         const onboardingUpdate = responseOnyxData?.find((update) => update.key === ONYXKEYS.NVP_ONBOARDING);
+        // The backend can block a merge through onyxData without returning EXP_ERROR.
+        if (
+            onboardingUpdate?.value &&
+            typeof onboardingUpdate.value === 'object' &&
+            'isMergingAccountBlocked' in onboardingUpdate.value &&
+            onboardingUpdate.value.isMergingAccountBlocked === true
+        ) {
+            Onyx.merge(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, getBlockedMergeErrorTranslationKey(response?.message));
+            return {didMerge: false, shouldRedirectToClassicAfterMerge: false, conciergeReportID: undefined};
+        }
+        if (response?.jsonCode !== CONST.JSON_CODE.SUCCESS) {
+            return {didMerge: false, shouldRedirectToClassicAfterMerge: false, conciergeReportID: undefined};
+        }
         const shouldRedirectToClassicAfterMerge =
             !!onboardingUpdate?.value && typeof onboardingUpdate.value === 'object' && 'shouldRedirectToClassicAfterMerge' in onboardingUpdate.value
                 ? onboardingUpdate.value.shouldRedirectToClassicAfterMerge === true
                 : false;
         const conciergeReportUpdate = responseOnyxData?.find((update) => update.key === ONYXKEYS.CONCIERGE_REPORT_ID);
         const conciergeReportID = typeof conciergeReportUpdate?.value === 'string' ? conciergeReportUpdate.value : undefined;
+        const destinationSession = responseOnyxData?.findLast((update) => update.key === ONYXKEYS.SESSION)?.value;
+        const responseAccountID = destinationSession && typeof destinationSession === 'object' && 'accountID' in destinationSession ? destinationSession.accountID : undefined;
+        const destinationAccountID = typeof responseAccountID === 'number' && Number.isSafeInteger(responseAccountID) && responseAccountID > 0 ? responseAccountID : undefined;
 
         if (!response?.authToken || !response?.encryptedAuthToken) {
             return {didMerge: false, shouldRedirectToClassicAfterMerge: false, conciergeReportID: undefined};
@@ -2086,9 +2137,14 @@ function MergeIntoAccountAndLogin(workEmail: string | undefined, validateCode: s
         // Switch to the work account's token before letting the queue finish.
         // For more information see the slack discussion: https://expensify.slack.com/archives/C08CZDJFJ77/p1742838796040369
         updateAuthToken(response.authToken, response.encryptedAuthToken);
+        // Callers wait for the returned refresh ID before using the work account's data, because a failed OpenApp doesn't write it.
         return SequentialQueue.waitForIdle()
-            .then(openAppAndWaitForWrites)
-            .then(() => ({didMerge: true, shouldRedirectToClassicAfterMerge, conciergeReportID}));
+            .then(openAppAndWaitForRefreshID)
+            .then(async (appDataRefreshID) => {
+                // Do not let the source account advance onboarding while destination initialization is in flight.
+                await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {isMergeAccountStepCompleted: true});
+                return {didMerge: true, shouldRedirectToClassicAfterMerge, conciergeReportID, destinationAccountID, appDataRefreshID};
+            });
     });
 }
 

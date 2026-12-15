@@ -1,6 +1,7 @@
 import useBulkDuplicateReportAction from '@hooks/useBulkDuplicateReportAction';
 
 import type {Report, Transaction} from '@src/types/onyx';
+import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
@@ -12,7 +13,7 @@ type BulkDuplicateReportHandlerProps = {
     selectedReports: SelectedReports[];
     allReports: OnyxCollection<Report> | undefined;
     allTransactions: OnyxCollection<Transaction>;
-    searchData: Record<string, unknown> | undefined;
+    searchData: SearchResultDataType | undefined;
     onHandlerReady: (handler: () => void | Promise<void>) => void;
 };
 
