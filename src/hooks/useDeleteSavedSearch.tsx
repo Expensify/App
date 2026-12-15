@@ -69,9 +69,9 @@ export default function useDeleteSavedSearch() {
             // With no saved search left to open, flat nav keeps Saved visible and shows its empty state instead of sending the user to
             // Expenses. Without flat nav, the Spend menu hides Saved when it is empty, so the user goes to Expenses as before.
             const hasSavedSearchLeft = Object.entries(savedSearches ?? {}).some(([id, savedSearch]) => id !== savedSearchID && isSavedSearchOpenable(savedSearch));
-            // Replacing, so Back does not return to the search that no longer exists
             // Same check as the empty state, so the two never disagree while betas are still loading
             if (!hasSavedSearchLeft && isBetaEnabledOrUnknown(CONST.BETAS.FLAT_NAV) !== false) {
+                // Replacing, so Back does not return to the search that no longer exists
                 Navigation.navigate(ROUTES.SEARCH_SAVED, {forceReplace: true});
                 return;
             }
