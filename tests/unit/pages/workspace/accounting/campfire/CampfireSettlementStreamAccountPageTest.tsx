@@ -73,7 +73,7 @@ jest.mock('@hooks/useLazyAsset', () => ({
 
 jest.mock('@hooks/useSelectionListSearch', () => ({
     __esModule: true,
-    default: (data: unknown[]) => ({filteredData: data, textInputOptions: {}}),
+    default: (data: unknown[]) => ({filteredData: data, textInputOptions: {}, pinnedValues: []}),
 }));
 
 jest.mock('@libs/Navigation/Navigation', () => ({
@@ -160,6 +160,26 @@ describe('CampfireSettlementStreamAccountPage', () => {
         // Then it replaces the card account, with the old one passed along for rollback
         expect(updateCampfireSettlementStreamCardAccount).toHaveBeenCalledWith(POLICY_ID, CONST.CAMPFIRE_SETTLEMENT_STREAM.GBP, GBP_BANK_ACCOUNT.id, GBP_CARD_ACCOUNT.id);
         expect(updateCampfireSettlementStreamBankAccount).not.toHaveBeenCalled();
+    });
+
+    it('lets admins correct reversed accounts only while syncing is off', () => {
+        // Given the only two eligible GBP accounts are assigned to the wrong sides of a disabled stream
+        const stream = {bankAccountID: GBP_CARD_ACCOUNT.id, cardAccountID: GBP_BANK_ACCOUNT.id, enabled: false};
+        const bankPicker = renderPicker(CONST.CURRENCY.GBP, CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID, stream);
+
+        // When the admin clears the settlement bank account
+        bankPicker.onSelectRow(getOption(bankPicker, ''));
+
+        // Then the picker saves an empty ID and the released account is available for the card
+        expect(updateCampfireSettlementStreamBankAccount).toHaveBeenCalledWith(POLICY_ID, CONST.CAMPFIRE_SETTLEMENT_STREAM.GBP, '', GBP_CARD_ACCOUNT.id);
+        const cardPicker = renderPicker(CONST.CURRENCY.GBP, CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, {...stream, bankAccountID: ''});
+        expect(cardPicker.data.some((item) => item.keyForList === GBP_CARD_ACCOUNT.id)).toBe(true);
+
+        // When the admin opens the picker while syncing is on
+        const enabledPicker = renderPicker(CONST.CURRENCY.GBP, CONST.CAMPFIRE_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID, {...stream, enabled: true});
+
+        // Then clearing is unavailable because a live stream needs both accounts
+        expect(enabledPicker.data.some((item) => item.keyForList === '')).toBe(false);
     });
 
     it('blocks a link to a currency or setting that is not part of a settlement stream', () => {

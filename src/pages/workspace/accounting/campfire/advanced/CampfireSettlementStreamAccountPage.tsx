@@ -23,6 +23,7 @@ import {
     isCampfireSettlementStreamCurrency,
 } from '@libs/CampfireUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
+import {withClearRow} from '@libs/ListUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
@@ -75,7 +76,7 @@ function CampfireSettlementStreamAccountPage({
     const isStreamAvailable = !!streamCurrency && isCampfireSettlementStreamAvailable(policy?.areExpensifyCardsEnabled, allCardSettings, stream, streamCurrency);
     const feedbackKey = streamKey && accountSetting ? getCampfireSettlementStreamFeedbackKey(streamKey, accountSetting) : undefined;
 
-    const data: AccountListItem[] =
+    const accountOptions: AccountListItem[] =
         streamCurrency && accountSetting
             ? getCampfireSettlementStreamAccountOptions(accountSetting, streamCurrency, campfireConfig, campfireData).map((account) => ({
                   value: account.id,
@@ -84,7 +85,13 @@ function CampfireSettlementStreamAccountPage({
                   isSelected: selectedAccountID === account.id,
               }))
             : [];
-    const {filteredData, textInputOptions} = useSelectionListSearch(data);
+    const {filteredData, textInputOptions, pinnedValues} = useSelectionListSearch(accountOptions);
+
+    // With only two eligible accounts, admins must clear one before they can swap them. An enabled stream needs both accounts.
+    const canClearAccount = accountSetting && selectedAccountID && !stream?.enabled;
+    const firstValue = filteredData.at(0)?.value;
+    const isSelectionPinnedToTop = firstValue !== undefined && pinnedValues.includes(firstValue);
+    const data = canClearAccount ? withClearRow(filteredData, {value: '', text: translate('common.none'), keyForList: ''}, isSelectionPinnedToTop) : filteredData;
 
     const title = isBankAccountSetting ? 'workspace.campfire.settlementStream.bankAccount.label' : 'workspace.campfire.settlementStream.cardAccount.label';
     const description = isBankAccountSetting ? 'workspace.campfire.settlementStream.bankAccount.description' : 'workspace.campfire.settlementStream.cardAccount.description';
@@ -125,7 +132,7 @@ function CampfireSettlementStreamAccountPage({
             shouldBeBlocked={!isStreamAvailable || !accountSetting}
             displayName="CampfireSettlementStreamAccountPage"
             headerTitleAlreadyTranslated={streamCurrency ? translate(title, streamCurrency) : ''}
-            data={filteredData}
+            data={data}
             textInputOptions={textInputOptions}
             headerContent={headerContent}
             listEmptyContent={listEmptyContent}
