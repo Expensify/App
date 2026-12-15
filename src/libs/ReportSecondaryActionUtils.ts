@@ -1215,7 +1215,7 @@ function getSecondaryReportActions({
     cardList: OnyxEntry<CardList>;
     areStrictPolicyRulesEnabled?: boolean;
     isSingleExpenseTableViewEnabled?: boolean;
-    /** What `useDeleteTransactions` decided for the single expense, so Split stays in the menu when Delete won't open Edit splits */
+    /** What `useDeleteTransactions` decided for the single expense, so Split stays in the menu when Delete won't open Edit splits. Leave it out when the expense has no other splits */
     isDeleteRedirectedToEditSplits?: boolean;
 }): Array<ValueOf<typeof CONST.REPORT.SECONDARY_ACTIONS>> {
     const options: Array<ValueOf<typeof CONST.REPORT.SECONDARY_ACTIONS>> = [];
@@ -1337,7 +1337,7 @@ function getSecondaryReportActions({
             parentReport,
             reportActions,
         }) &&
-        // Split is only hidden when Delete opens Edit splits, otherwise the menu would have no way to edit the splits
+        // Split stays when every other split is frozen, because Delete can't open Edit splits then and the menu would have no way to edit the splits
         (!isDeleteRedirectedToEditSplits ||
             !shouldShowEditSplitInDeleteAction(
                 report,
@@ -1526,7 +1526,7 @@ function getSecondaryTransactionThreadActions({
     isRestrictedToPreferredPolicy?: boolean;
     rules: OnyxCollection<Rule>;
     cardList: OnyxEntry<CardList>;
-    /** What `useDeleteTransactions` decided for this expense, so Split stays in the menu when Delete won't open Edit splits */
+    /** What `useDeleteTransactions` decided for this expense, so Split stays in the menu when Delete won't open Edit splits. Leave it out when the expense has no other splits */
     isDeleteRedirectedToEditSplits?: boolean;
 }): Array<ValueOf<typeof CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS>> {
     const options: Array<ValueOf<typeof CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS>> = [];
@@ -1564,7 +1564,7 @@ function getSecondaryTransactionThreadActions({
             parentReport: grandParentReport,
             reportActions: parentReportActionsList,
         }) &&
-        // Split is only hidden when Delete opens Edit splits, otherwise the menu would have no way to edit the splits
+        // Split stays when every other split is frozen, because Delete can't open Edit splits then and the menu would have no way to edit the splits
         (!isDeleteRedirectedToEditSplits ||
             !shouldShowEditSplitInDeleteAction(
                 parentReport,

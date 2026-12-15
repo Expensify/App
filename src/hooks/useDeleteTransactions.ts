@@ -133,7 +133,8 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
 
         const originalTransaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.comment?.originalTransactionID}`];
         const isSelfDMSplit = isSelfDM(report) || (!!selfDMReportID && transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID);
-        const childTransactions = getChildTransactions(allTransactions, originalTransaction?.transactionID);
+        // The original expense isn't loaded until this split's report is opened, so find the splits by the ID this split has for it
+        const childTransactions = getChildTransactions(allTransactions, transaction.comment?.originalTransactionID);
         const hasMultipleSplits = childTransactions.length > 1;
         if (!shouldRedirectDeleteToSplitExpenseEdit(transaction, originalTransaction, isSelfDMSplit) || (!hasMultipleSplits && isPerDiemRequestTransactionUtils(originalTransaction))) {
             return undefined;
@@ -319,7 +320,11 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
                 return (currentReport?.statusNum ?? 0) < CONST.REPORT.STATUS_NUM.SUBMITTED;
             });
 
-            if (!hasEditableSplitExpensesLeft) {
+            // A per diem split deleted on its own only gets here when every other split is frozen. A frozen split can still be on a draft
+            // report, for example when it has an error, and then it would get the deleted amount
+            const isPerDiemSplitDeletedAlone = transactionIDs.length === 1 && isPerDiemRequestTransactionUtils(childTransactions.at(0));
+
+            if (!hasEditableSplitExpensesLeft || isPerDiemSplitDeletedAlone) {
                 nonSplitTransactions.push(...splitTransactionsByOriginalTransactionID[transactionID]);
                 continue;
             }

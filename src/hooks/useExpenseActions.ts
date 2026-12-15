@@ -105,8 +105,8 @@ type UseExpenseActionsReturn = {
     isDuplicateReportActive: boolean;
     wasDuplicateReportTriggeredRef: React.RefObject<boolean>;
 
-    /** Whether Delete opens Edit splits for this expense. Unlike the Delete label, it doesn't depend on who created the expense */
-    isDeleteRedirectedToEditSplits: boolean;
+    /** Whether Delete opens Edit splits for this expense, or undefined when it has no other splits. Unlike the Delete label, it doesn't depend on who created the expense */
+    isDeleteRedirectedToEditSplits: boolean | undefined;
 };
 
 function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplicateReset}: UseExpenseActionsParams): UseExpenseActionsReturn {
@@ -405,7 +405,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                     personalPolicy?.outputCurrency,
                     getCurrencyDecimals,
                     getCurrencySymbol,
-                    {navigateToEditSplitExpense: isPerDiemRequest(originalTransaction) && !isDeleteRedirectedToEditSplits},
+                    {navigateToEditSplitExpense: isPerDiemRequest(transaction) && !isDeleteRedirectedToEditSplits},
                 );
             },
         },
@@ -749,7 +749,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
         handleOptionsMenuHide,
         isDuplicateReportActive,
         wasDuplicateReportTriggeredRef,
-        isDeleteRedirectedToEditSplits,
+        isDeleteRedirectedToEditSplits: hasMultipleSplits ? isDeleteRedirectedToEditSplits : undefined,
     };
 }
 

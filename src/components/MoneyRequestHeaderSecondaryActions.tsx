@@ -72,6 +72,7 @@ import {
 import getShouldPopoverUseScrollView from '@libs/shouldPopoverUseScrollView';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {
+    getChildTransactions,
     getOriginalTransactionWithSplitInfo,
     hasCustomUnitOutOfPolicyViolation as hasCustomUnitOutOfPolicyViolationTransactionUtils,
     isDistanceRequest,
@@ -271,11 +272,17 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
     const shouldDuplicateCloseModalOnSelect = isDistanceExpenseUnsupportedForDuplicating || hasCustomUnitOutOfPolicyViolation || isPerDiemRequestOnNonDefaultWorkspace;
     const {isExpenseSplit} = getOriginalTransactionWithSplitInfo(transaction, originalTransaction);
     const hasMultipleSplits = useHasMultipleSplitChildren(transaction?.comment?.originalTransactionID);
+    // Delete counts the splits in self DM too when it looks for other splits, but hasMultipleSplits leaves them out
+    const [hasOtherSplits] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {
+        selector: (transactions) => getChildTransactions(transactions, transaction?.comment?.originalTransactionID).length > 1,
+    });
     const isReportOpen = isOpenReport(parentReport);
     const shouldShowSplitIndicator = isExpenseSplit && (hasMultipleSplits || isReportOpen);
     // `!!` around the call tells React Compiler this is a plain boolean. It goes into getSecondaryTransactionThreadActions below,
     // and without it the compiler assumes that call could change it and stops caching it
     const shouldShowEditSplitOnDeleteAction = !!(transaction?.transactionID && shouldOpenSplitExpenseEditFlowOnDelete([transaction.transactionID]));
+    // When every other split is frozen, Delete deletes this per diem split directly, so Split takes the place of Edit splits
+    const isEditSplitsSkippedOnDelete = hasOtherSplits && isPerDiemRequest(transaction) && !shouldShowEditSplitOnDeleteAction;
     const isReportSubmitter = isCurrentUserSubmitter(chatIOUReport);
     const targetPolicyTags = duplicateTargetPolicyTags ?? {};
 
@@ -417,7 +424,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
             isRestrictedToPreferredPolicy,
             rules,
             cardList,
-            isDeleteRedirectedToEditSplits: shouldShowEditSplitOnDeleteAction,
+            isDeleteRedirectedToEditSplits: hasOtherSplits ? shouldShowEditSplitOnDeleteAction : undefined,
         });
     })();
 
@@ -520,7 +527,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
             },
         },
         [CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.SPLIT]: {
-            text: shouldShowSplitIndicator ? translate('iou.editSplits') : translate('iou.split'),
+            text: shouldShowSplitIndicator || isEditSplitsSkippedOnDelete ? translate('iou.editSplits') : translate('iou.split'),
             icon: expensifyIcons.ArrowSplit,
             value: CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.SPLIT,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.SPLIT,
@@ -536,7 +543,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
                     getCurrencyDecimals,
                     getCurrencySymbol,
                     {
-                        navigateToEditSplitExpense: isPerDiemRequest(originalTransaction) && !shouldShowEditSplitOnDeleteAction,
+                        navigateToEditSplitExpense: isEditSplitsSkippedOnDelete,
                     },
                 );
             },
