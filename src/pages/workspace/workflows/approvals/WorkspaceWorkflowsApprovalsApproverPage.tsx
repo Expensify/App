@@ -33,6 +33,7 @@ import {
     convertApprovalWorkflowRulesToWorkflows,
     convertPolicyEmployeesToApprovalWorkflows,
     getUnsafeLegacyMemberWorkflowFirstApprovers,
+    hasApprovalWorkflowForks,
     hasMemberApprovalWorkflowChanges,
     isApprovalWorkflowLockedByIntegration,
 } from '@libs/WorkflowUtils';
@@ -100,7 +101,9 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
     const visibleSelectedApprover = removingApprover ?? currentApprover;
     const visibleSelectedApproverEmail = isMemberFirstApprover ? (selectedEmail ?? visibleSelectedApprover?.email) : visibleSelectedApprover?.email;
     const memberEmailToMove = approvalWorkflow?.memberWorkflow?.member.email;
-    const eligibleWorkflows = approvalWorkflows.filter((workflow) => workflow.isDefault || workflow.members.some((member) => member.email !== memberEmailToMove));
+    const eligibleWorkflows = approvalWorkflows.filter(
+        (workflow) => !hasApprovalWorkflowForks(workflow) && (workflow.isDefault || workflow.members.some((member) => member.email !== memberEmailToMove)),
+    );
     const matchingWorkflows = eligibleWorkflows.filter((workflow) => workflow.approvers.at(0)?.email === (choosingApprover?.email ?? visibleSelectedApproverEmail));
 
     // An approver who left the workspace isn't on employeeList, so they get their own selected row the admin can tap

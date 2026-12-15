@@ -21,6 +21,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Policy} from '@src/types/onyx';
+import type ApprovalWorkflow from '@src/types/onyx/ApprovalWorkflow';
 import type {PersonalDetailsList} from '@src/types/onyx/PersonalDetails';
 import type {PolicyEmployeeList} from '@src/types/onyx/PolicyEmployee';
 
@@ -491,6 +492,60 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         // Then a new chain cannot clear onward routing still needed by other members
         expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toEqual(draft);
         expect(ChooseMemberApprovalWorkflow).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        {isDefault: false, safeCount: 0},
+        {isDefault: true, safeCount: 0},
+        {isDefault: true, safeCount: 1},
+        {isDefault: false, safeCount: 2},
+    ])('excludes forked destinations before resolving safe matches (default: $isDefault, safe: $safeCount)', async ({isDefault, safeCount}) => {
+        // Given a shared or empty default workflow whose employee routing forks, plus any safe destinations
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MULTIPLE_APPROVERS]);
+        const forkedWorkflow: ApprovalWorkflow = {
+            members: isDefault ? [] : [{email: ERIN_EMAIL, displayName: 'erin'}],
+            approvers: [{email: BOB_EMAIL, displayName: 'bob', forkBranches: [{over: 100000, approvers: [{email: ADMIN_EMAIL, displayName: 'admin'}]}]}],
+            isDefault,
+        };
+        const safeWorkflows: ApprovalWorkflow[] = [ERIN_EMAIL, ADMIN_EMAIL].slice(0, safeCount).map((email) => ({
+            members: [{email, displayName: email}],
+            approvers: [
+                {email: BOB_EMAIL, displayName: 'bob'},
+                {email, displayName: email, overLimitAmount: 100000},
+            ],
+            isDefault: false,
+        }));
+        const actualConverter = jest.requireActual<typeof WorkflowUtils>('@libs/WorkflowUtils').convertApprovalWorkflowRulesToWorkflows;
+        jest.mocked(convertApprovalWorkflowRulesToWorkflows).mockImplementation((params) => ({
+            ...actualConverter(params),
+            approvalWorkflows: [forkedWorkflow, ...safeWorkflows],
+        }));
+        await startMemberPreview();
+        await renderPage(0, SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER);
+
+        // When Bob is confirmed, fork exclusion applies before both direct matching and chooser selection
+        await tapRow(BOB_EMAIL);
+        await confirmMemberSelection();
+
+        // Then forked workflows cannot be joined, while ordinary over-limit chains remain available
+        if (safeCount > 1) {
+            const chooser = jest.mocked(ChooseMemberApprovalWorkflow).mock.lastCall?.[0];
+            expect(chooser?.matches).toEqual(safeWorkflows);
+            await act(async () => chooser?.onSelect(safeWorkflows[0]));
+            await waitForBatchedUpdatesWithAct();
+        } else {
+            expect(ChooseMemberApprovalWorkflow).not.toHaveBeenCalled();
+        }
+        const draft = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
+        expect(draft?.memberWorkflow?.isConfirmed).toBe(true);
+        expect(draft?.memberWorkflow?.destination).toEqual(safeWorkflows.at(0));
+        expect(draft?.isDefault).toBe(false);
+        if (safeCount === 0) {
+            expect(draft?.approvers.map((approver) => approver?.email)).toEqual([BOB_EMAIL]);
+            expect(draft?.members.map((member) => member.email)).toEqual([DAVE_EMAIL]);
+        } else {
+            expect(draft?.approvers).toEqual(safeWorkflows.at(0)?.approvers);
+        }
     });
 
     it.each([false, true])('joins an empty default workflow with its full chain (another matching workflow: %s)', async (hasSharedMatch) => {
