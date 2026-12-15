@@ -11682,7 +11682,7 @@ ${reportName}`,
         savedSearchesMenuItemTitle: 'Guardadas',
         savedSearchesEmptyState: {
             title: 'No hay vistas guardadas',
-            subtitle: 'Guardadas mantiene las búsquedas y vistas que más usas a un clic de distancia. Filtra tus gastos o informes y luego haz clic en Guardar para añadir esa vista aquí.',
+            subtitle: 'Filtra tus gastos o informes y luego guarda la vista para encontrarla aquí.',
             goToExpenses: 'Ir a gastos',
         },
         mySavedSearch: 'Mis gastos',

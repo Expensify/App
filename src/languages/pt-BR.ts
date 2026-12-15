@@ -11670,8 +11670,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         savedSearchesMenuItemTitle: 'Salvo',
         savedSearchesEmptyState: {
             title: 'Nenhuma visualização salva',
-            subtitle:
-                'Salvos mantém as pesquisas e visualizações que você mais usa a um clique de distância. Filtre suas despesas ou relatórios e clique em Salvar para adicionar essa visualização aqui.',
+            subtitle: 'Filtre suas despesas ou relatórios e salve a visualização para encontrá-la aqui.',
             goToExpenses: 'Ir para despesas',
         },
         mySavedSearch: 'Minhas despesas',

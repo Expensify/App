@@ -11752,8 +11752,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         savedSearchesMenuItemTitle: 'Gespeichert',
         savedSearchesEmptyState: {
             title: 'Keine gespeicherten Ansichten',
-            subtitle:
-                'Unter „Gespeichert“ sind die Suchen und Ansichten, die du am häufigsten nutzt, nur einen Klick entfernt. Filtere deine Ausgaben oder Berichte und klicke dann auf „Speichern“, um diese Ansicht hier hinzuzufügen.',
+            subtitle: 'Filtere deine Ausgaben oder Berichte und speichere dann die Ansicht, um sie hier zu finden.',
             goToExpenses: 'Zu den Ausgaben',
         },
         mySavedSearch: 'Meine Ausgaben',

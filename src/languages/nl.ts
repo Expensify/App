@@ -11664,8 +11664,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         savedSearchesMenuItemTitle: 'Opgeslagen',
         savedSearchesEmptyState: {
             title: 'Geen opgeslagen weergaven',
-            subtitle:
-                'Opgeslagen houdt de zoekopdrachten en weergaven die je het meest gebruikt op één klik afstand. Filter je uitgaven of rapporten en klik daarna op Opslaan om die weergave hier toe te voegen.',
+            subtitle: 'Filter je uitgaven of rapporten en sla daarna de weergave op om die hier terug te vinden.',
             goToExpenses: 'Ga naar uitgaven',
         },
         mySavedSearch: 'Mijn uitgaven',

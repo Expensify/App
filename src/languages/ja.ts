@@ -11508,7 +11508,7 @@ ${reportName}`,
         savedSearchesMenuItemTitle: '保存済み',
         savedSearchesEmptyState: {
             title: '保存済みのビューはありません',
-            subtitle: '保存済みでは、よく使う検索やビューにワンクリックでアクセスできます。経費やレポートを絞り込み、［保存］をクリックすると、そのビューがここに追加されます。',
+            subtitle: '経費やレポートを絞り込み、ビューを保存すると、ここに表示されます。',
             goToExpenses: '経費に移動',
         },
         mySavedSearch: '自分の経費',

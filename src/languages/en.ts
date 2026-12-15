@@ -12187,7 +12187,7 @@ const translations = {
         savedSearchesMenuItemTitle: 'Saved',
         savedSearchesEmptyState: {
             title: 'No saved views',
-            subtitle: 'Saved keeps the searches & views you use most one click away. Filter your expenses or reports, then click Save to add that view here.',
+            subtitle: 'Filter your expenses or reports, then save the view to find it here.',
             goToExpenses: 'Go to expenses',
         },
         mySavedSearch: 'My expenses',

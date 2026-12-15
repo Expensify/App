@@ -11690,7 +11690,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
         savedSearchesMenuItemTitle: 'Salvato',
         savedSearchesEmptyState: {
             title: 'Nessuna vista salvata',
-            subtitle: 'Salvato tiene le ricerche e le viste che usi di più a portata di clic. Filtra le tue spese o i tuoi report, quindi fai clic su Salva per aggiungere quella vista qui.',
+            subtitle: 'Filtra le tue spese o i tuoi report, quindi salva la vista per trovarla qui.',
             goToExpenses: 'Vai alle spese',
         },
         mySavedSearch: 'Le mie spese',

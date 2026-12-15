@@ -11779,8 +11779,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         savedSearchesMenuItemTitle: 'Enregistré',
         savedSearchesEmptyState: {
             title: 'Aucune vue enregistrée',
-            subtitle:
-                'Enregistré garde les recherches et les vues que vous utilisez le plus à portée de clic. Filtrez vos dépenses ou vos notes de frais, puis cliquez sur Enregistrer pour ajouter cette vue ici.',
+            subtitle: 'Filtrez vos dépenses ou vos notes de frais, puis enregistrez la vue pour la retrouver ici.',
             goToExpenses: 'Aller aux dépenses',
         },
         mySavedSearch: 'Mes dépenses',

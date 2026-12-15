@@ -11206,7 +11206,7 @@ ${reportName}`,
         savedSearchesMenuItemTitle: '已保存',
         savedSearchesEmptyState: {
             title: '没有已保存的视图',
-            subtitle: '“已保存”让你最常用的搜索和视图一键可达。筛选你的报销或报告，然后点击“保存”即可将该视图添加到这里。',
+            subtitle: '筛选你的报销或报告，然后保存该视图，即可在这里找到它。',
             goToExpenses: '前往报销',
         },
         mySavedSearch: '我的报销费用',

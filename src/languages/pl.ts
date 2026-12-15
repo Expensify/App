@@ -11749,8 +11749,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         savedSearchesMenuItemTitle: 'Zapisano',
         savedSearchesEmptyState: {
             title: 'Brak zapisanych widoków',
-            subtitle:
-                'Zapisane trzyma najczęściej używane wyszukiwania i widoki na jedno kliknięcie. Przefiltruj wydatki lub raporty, a następnie kliknij Zapisz, aby dodać ten widok tutaj.',
+            subtitle: 'Przefiltruj wydatki lub raporty, a następnie zapisz widok, aby znaleźć go tutaj.',
             goToExpenses: 'Przejdź do wydatków',
         },
         mySavedSearch: 'Moje wydatki',
