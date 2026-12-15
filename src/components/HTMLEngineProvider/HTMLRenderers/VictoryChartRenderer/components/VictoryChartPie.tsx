@@ -19,15 +19,20 @@ import {scaleLabelItem} from '@components/HTMLEngineProvider/HTMLRenderers/Victo
 
 import useTheme from '@hooks/useTheme';
 
-import type {TNode} from '@native-html/render';
+import type {TNode, TRenderEngine} from '@native-html/render';
 
-import {HTMLContentModel, useAmbientTRenderEngine} from '@native-html/render';
+import {HTMLContentModel} from '@native-html/render';
 import React from 'react';
 import {Pie} from 'victory-native';
 
 import VictoryChartPieLabel from './VictoryChartPieLabel';
 
-type VictoryChartPieProps = {tnode: TNode};
+type VictoryChartPieProps = {
+    tnode: TNode;
+
+    /** The ambient HTML render engine, read outside of the chart canvas where its context is not available */
+    renderEngine: TRenderEngine;
+};
 
 // Victory Chart's 0° angle is equivalent to 270° in Victory Native
 const START_ANGLE = 270;
@@ -45,11 +50,10 @@ const LEFT_COLUMN_TOP_PADDING = 24;
 // the very bottom of a column, or a long label in a column's text, rendering flush against the edge.
 const EDGE_PADDING = 32;
 
-function VictoryChartPie({tnode}: VictoryChartPieProps) {
+function VictoryChartPie({tnode, renderEngine}: VictoryChartPieProps) {
     const {data, chartContainerStyles, chartContentStyles, pixelScale} = useVictoryChartContext();
     const theme = useTheme();
     const typefaces = useChartTypefaces();
-    const renderEngine = useAmbientTRenderEngine();
     const labelComponentNode = parseComponent(tnode.attributes.labelcomponent, renderEngine, 'victorylabel', HTMLContentModel.textual);
     const rawBaseLabelItem = labelComponentNode ? parseVictoryLabelNode(labelComponentNode).labelItems?.at(0) : undefined;
     // All pie geometry is parsed from raw pixel attributes, so it must follow the context's pixel

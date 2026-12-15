@@ -1,4 +1,10 @@
-import {clearBulkEditDraftTransaction, initBulkEditDraftTransaction, updateBulkEditDraftTransaction, updateMultipleMoneyRequests} from '@libs/actions/IOU/BulkEdit';
+import {
+    clearBulkEditDraftTransaction,
+    initBulkEditDraftTransaction,
+    updateBulkEditDraftTransaction,
+    updateMultipleDraftMoneyRequests,
+    updateMultipleMoneyRequests,
+} from '@libs/actions/IOU/BulkEdit';
 import * as TransactionUtils from '@libs/TransactionUtils/getUpdatedTransaction';
 
 import CONST from '@src/CONST';
@@ -3973,6 +3979,19 @@ describe('actions/IOU/BulkEdit', () => {
             });
         });
 
+        it('stores the workspace the caller passes so the pickers can list its categories', async () => {
+            // Given expenses that are still being created, so their workspace can't be read from a report
+            const testTransactionIDs = ['transaction1', 'transaction2'];
+
+            // When the bulk edit starts with the workspace the confirmation page is sending them to
+            initBulkEditDraftTransaction(testTransactionIDs, 'policy1');
+            await waitForBatchedUpdates();
+
+            // Then the draft keeps that workspace for the category, tag and tax pickers
+            const draftTransaction = await getOnyxValue(draftKey);
+            expect(draftTransaction?.bulkEditPolicyID).toBe('policy1');
+        });
+
         it('clears the bulk edit draft transaction', async () => {
             await Onyx.set(draftKey, {transactionID: CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID, amount: 1000});
             await waitForBatchedUpdates();
@@ -3982,6 +4001,120 @@ describe('actions/IOU/BulkEdit', () => {
 
             const draftTransaction = await getOnyxValue(draftKey);
             expect(draftTransaction).toBeUndefined();
+        });
+    });
+
+    describe('updateMultipleDraftMoneyRequests', () => {
+        const getDraft = (transactionID: string) => getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`);
+
+        const createScanDraft = (transactionID: string, merchant: string): Transaction => ({
+            ...createRandomTransaction(Number(transactionID)),
+            transactionID,
+            merchant,
+            category: '',
+            comment: {},
+            receipt: {source: `${transactionID}.jpg`, state: CONST.IOU.RECEIPT_STATE.SCAN_READY},
+        });
+
+        it('applies only the fields the user set to every expense', async () => {
+            // Given two scanned expenses waiting on the confirmation page, each with its own merchant
+            const cafeTransaction = createScanDraft('1', 'Cafe');
+            const taxiTransaction = createScanDraft('2', 'Taxi');
+            const transactions = [cafeTransaction, taxiTransaction];
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}1`, cafeTransaction);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}2`, taxiTransaction);
+
+            // When the user bulk sets only a category and a description
+            updateMultipleDraftMoneyRequests({
+                transactions,
+                changes: {category: 'Meals', comment: 'Client trip'},
+                policy: undefined,
+                policyTags: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+            await waitForBatchedUpdates();
+
+            // Then both expenses get the two values and keep their own merchant
+            const [firstDraft, secondDraft] = await Promise.all([getDraft('1'), getDraft('2')]);
+            expect(firstDraft).toMatchObject({category: 'Meals', comment: {comment: 'Client trip'}, merchant: 'Cafe', hasUserEdits: true});
+            expect(secondDraft).toMatchObject({category: 'Meals', comment: {comment: 'Client trip'}, merchant: 'Taxi', hasUserEdits: true});
+        });
+
+        it('keeps a bulk merchant from being replaced by SmartScan', async () => {
+            // Given a scanned expense whose receipt hasn't been read yet
+            const transaction = createScanDraft('3', '');
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}3`, transaction);
+
+            // When the user bulk sets a merchant
+            updateMultipleDraftMoneyRequests({
+                transactions: [transaction],
+                changes: {merchant: 'Hotel'},
+                policy: undefined,
+                policyTags: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the merchant is marked as the user's and the receipt is no longer waiting on SmartScan to fill it
+            const draft = await getDraft('3');
+            expect(draft).toMatchObject({merchant: 'Hotel', isMerchantSet: true, receipt: {state: CONST.IOU.RECEIPT_STATE.OPEN}});
+        });
+
+        const taxPolicy = {
+            ...createRandomPolicy(1),
+            outputCurrency: CONST.CURRENCY.USD,
+            taxRates: {
+                name: 'Tax',
+                defaultExternalID: 'DOMESTIC',
+                foreignTaxDefault: 'FOREIGN',
+                defaultValue: '10%',
+                foreignTaxDefaultValue: '20%',
+                taxes: {
+                    DOMESTIC: {name: 'Domestic', value: '10%'},
+                    FOREIGN: {name: 'Foreign', value: '20%'},
+                    REDUCED: {name: 'Reduced', value: '5%'},
+                },
+            },
+        } as Policy;
+
+        it('moves a draft on the default tax rate to the default for the new currency when only the currency changes', async () => {
+            // Given a $100 expense on the workspace's default rate, which holds the tax for USD
+            const transaction: Transaction = {...createScanDraft('4', 'Cafe'), amount: 10000, currency: CONST.CURRENCY.USD, taxCode: 'DOMESTIC', taxValue: '10%', taxAmount: 909};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}4`, transaction);
+
+            // When the user bulk sets only the currency to EUR
+            updateMultipleDraftMoneyRequests({
+                transactions: [transaction],
+                changes: {currency: CONST.CURRENCY.EUR},
+                policy: taxPolicy,
+                policyTags: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the expense takes the workspace's foreign currency default and its tax is worked out at that rate
+            const draft = await getDraft('4');
+            expect(draft).toMatchObject({currency: CONST.CURRENCY.EUR, taxCode: 'FOREIGN', taxValue: '20%', taxAmount: 1667});
+        });
+
+        it('keeps a tax rate the user picked when only the currency changes', async () => {
+            // Given a $100 expense on a rate the user chose, not the workspace default
+            const transaction: Transaction = {...createScanDraft('5', 'Cafe'), amount: 10000, currency: CONST.CURRENCY.USD, taxCode: 'REDUCED', taxValue: '5%', taxAmount: 476};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}5`, transaction);
+
+            // When the user bulk sets only the currency to EUR
+            updateMultipleDraftMoneyRequests({
+                transactions: [transaction],
+                changes: {currency: CONST.CURRENCY.EUR},
+                policy: taxPolicy,
+                policyTags: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the chosen rate stays
+            const draft = await getDraft('5');
+            expect(draft).toMatchObject({currency: CONST.CURRENCY.EUR, taxCode: 'REDUCED', taxValue: '5%', taxAmount: 476});
         });
     });
 });
