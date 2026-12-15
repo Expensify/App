@@ -3548,23 +3548,35 @@ describe('ReportActionItem', () => {
             expect(navigate).not.toHaveBeenCalled();
 
             const searchInput = screen.getByLabelText(translateLocal('common.search'));
-            fireEvent.changeText(searchInput, '出張');
-            await waitFor(() => expect(screen.queryByText(invoiceReportLabel)).toBeNull());
-            expect(screen.getByText(expenseReportLabel)).toBeOnTheScreen();
-            fireEvent.changeText(searchInput, '789');
-            expect(await screen.findByText(uncachedReportLabel)).toBeOnTheScreen();
-            fireEvent.changeText(searchInput, 'trip & meals');
-            expect(await screen.findByText(invoiceReportLabel)).toBeOnTheScreen();
-            expect(screen.queryByText(uncachedReportLabel)).toBeNull();
-            fireEvent.changeText(searchInput, '456');
-            fireEvent.press(await screen.findByText(invoiceReportLabel));
-            // The test renderer does not finish the modal's exit animation.
-            act(() => onModalDidClose());
-            await waitFor(() => expect(navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('456')));
-            expect(navigate).toHaveBeenCalledTimes(1);
-            unmount();
-            navigate.mockRestore();
-            isTopmostRouteModalScreen.mockRestore();
+            // Advance the search debounce explicitly so CI load cannot delay filtering past the assertions.
+            jest.useFakeTimers();
+            const search = async (value: string) => {
+                fireEvent.changeText(searchInput, value);
+                await act(async () => {
+                    jest.advanceTimersByTime(CONST.TIMING.SEARCH_OPTION_LIST_DEBOUNCE_TIME);
+                });
+            };
+            try {
+                await search('出張');
+                expect(screen.queryByText(invoiceReportLabel)).toBeNull();
+                expect(screen.getByText(expenseReportLabel)).toBeOnTheScreen();
+                await search('789');
+                expect(screen.getByText(uncachedReportLabel)).toBeOnTheScreen();
+                await search('trip & meals');
+                expect(screen.getByText(invoiceReportLabel)).toBeOnTheScreen();
+                expect(screen.queryByText(uncachedReportLabel)).toBeNull();
+                await search('456');
+                fireEvent.press(screen.getByText(invoiceReportLabel));
+                // The test renderer does not finish the modal's exit animation.
+                act(() => onModalDidClose());
+                await waitFor(() => expect(navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('456')));
+                expect(navigate).toHaveBeenCalledTimes(1);
+            } finally {
+                unmount();
+                jest.useRealTimers();
+                navigate.mockRestore();
+                isTopmostRouteModalScreen.mockRestore();
+            }
         });
 
         it.each([CONST.REPORT.TYPE.CHAT, CONST.REPORT.TYPE.SUPPORT_TICKET])('shows the appropriate mention invite options for %s', async (type) => {
