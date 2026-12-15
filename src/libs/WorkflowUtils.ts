@@ -144,6 +144,14 @@ function buildEmptyApprovalStep(overLimitAmount: number | undefined): Approver |
     return overLimitAmount === undefined ? undefined : {email: '', displayName: '', overLimitAmount};
 }
 
+/**
+ * Whether the step at this index can only get the reports over an amount. Without rules every member submits to the first
+ * approver, whatever the report total. The default workflow's first approver is also the workspace's default approver, so it gets every report too.
+ */
+function canApprovalStepHaveCondition(stepIndex: number, shouldUseApprovalWorkflowRules: boolean, isDefaultWorkflow: boolean): boolean {
+    return stepIndex > 0 || (shouldUseApprovalWorkflowRules && !isDefaultWorkflow);
+}
+
 /** Whether a step gets every report, so every report has someone to approve it. A workflow with no steps yet starts with one that does. */
 function hasAlwaysApprovalStep(approvers: Array<Approver | undefined>): boolean {
     return approvers.length === 0 || approvers.some((approver) => !isOptionalOverLimitApprover(approver));
@@ -2269,6 +2277,16 @@ function getApproverChainKey(chain: Approver[]): string {
     );
 }
 
+/** Whether the workflow's members or steps differ from the ones it started with. A workflow that started from nothing has none of either. */
+function hasApprovalWorkflowChanged(
+    workflow: Pick<ApprovalWorkflowOnyx, 'members' | 'approvers'>,
+    initialWorkflow: Pick<ApprovalWorkflowOnyx, 'members' | 'approvers'> | undefined,
+): boolean {
+    const getMemberEmailsKey = (members: Member[]) => getWorkflowMemberEmails(members).sort().join(',');
+    const getStepsKey = (approvers: Array<Approver | undefined>) => getApproverChainKey(approvers.filter((approver): approver is Approver => !!approver));
+    return getStepsKey(workflow.approvers) !== getStepsKey(initialWorkflow?.approvers ?? []) || getMemberEmailsKey(workflow.members) !== getMemberEmailsKey(initialWorkflow?.members ?? []);
+}
+
 /**
  * True when the policy's default workflow has rules of its own, meaning at least one rule declares itself part
  * of it through `isDefaultApprovalWorkflow`.
@@ -2932,6 +2950,7 @@ export {
     getApprovalsUpgradeRoute,
     buildApproverChainFromRules,
     getApproverChainKey,
+    hasApprovalWorkflowChanged,
     buildApprovalWorkflowRules,
     buildApprovalWorkflowRulesForSave,
     calculateApprovers,
@@ -2976,6 +2995,7 @@ export {
     isEmptyApprovalStep,
     buildEmptyApprovalStep,
     hasAlwaysApprovalStep,
+    canApprovalStepHaveCondition,
     hasApprovalStepConditions,
     isOverLimitAmountBelowPreviousApprover,
     INITIAL_APPROVAL_WORKFLOW,

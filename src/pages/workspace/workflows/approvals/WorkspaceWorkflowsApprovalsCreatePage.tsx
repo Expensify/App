@@ -7,6 +7,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 
 import useApprovalWorkflows from '@hooks/useApprovalWorkflows';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePressLoading from '@hooks/usePressLoading';
@@ -18,7 +19,14 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 import {canMemberWrite, goBackFromInvalidPolicy, isControlPolicy, isPendingDeletePolicy, shouldHideDynamicExternalWorkflowPeople} from '@libs/PolicyUtils';
 import {shouldFilterExpensifyTeam} from '@libs/PolicyUtils/expensifyTeam';
-import {getWorkflowMemberEmails, hasAlwaysApprovalStep, includesEveryWorkspaceMember, isApprovalWorkflowLockedByIntegration, isEmptyApprovalStep} from '@libs/WorkflowUtils';
+import {
+    getWorkflowMemberEmails,
+    hasAlwaysApprovalStep,
+    hasApprovalWorkflowChanged,
+    includesEveryWorkspaceMember,
+    isApprovalWorkflowLockedByIntegration,
+    isEmptyApprovalStep,
+} from '@libs/WorkflowUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import withPolicyAndFullscreenLoading from '@pages/workspace/withPolicyAndFullscreenLoading';
@@ -35,7 +43,7 @@ import type {ComponentRef} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import type {ScrollView} from 'react-native';
 
-import React, {useRef} from 'react';
+import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import ApprovalWorkflowEditor from './ApprovalWorkflowEditor';
@@ -62,6 +70,12 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
     const {isLoading, startWithLoading} = usePressLoading();
     const isControlWorkspace = isControlPolicy(policy);
     const {mode, setMode, confirmApproversToSave} = useApprovalWorkflowEditorMode(policy);
+    // Entry points such as a member's profile open the page with members already picked, so only changes after that count
+    const [initialApprovalWorkflow] = useState(approvalWorkflow);
+    const {suppressDiscardPrompt} = useDiscardChangesConfirmation({
+        getHasUnsavedChanges: () => !!approvalWorkflow && hasApprovalWorkflowChanged(approvalWorkflow, initialApprovalWorkflow),
+        shouldPromptWhenUnfocused: true,
+    });
 
     const shouldShowNotFoundView =
         (isEmptyObject(policy) && !isLoadingReportData) ||
@@ -92,6 +106,7 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
 
         const workflowToCreate = {...workflowToValidate, approvers: approversToSave};
 
+        suppressDiscardPrompt();
         startWithLoading(() => {
             if (shouldUseApprovalWorkflowRules) {
                 createApprovalWorkflowRules({approvalWorkflow: workflowToCreate, policy, addExpenseApprovalsTaskReport, rules: rulesCollection});

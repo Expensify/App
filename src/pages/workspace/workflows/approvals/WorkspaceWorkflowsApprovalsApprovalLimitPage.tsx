@@ -9,12 +9,15 @@ import ScrollView from '@components/ScrollView';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
 import type {ListItem} from '@components/SelectionList/ListItem/types';
 import Text from '@components/Text';
+import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 
+import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useShouldUseApprovalWorkflowRules from '@hooks/useShouldUseApprovalWorkflowRules';
+import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {convertToBackendAmount, convertToFrontendAmountAsString} from '@libs/CurrencyUtils';
@@ -22,7 +25,13 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 import {canMemberWrite, goBackFromInvalidPolicy, isPendingDeletePolicy, shouldHideDynamicExternalWorkflowPeople} from '@libs/PolicyUtils';
-import {isApprovalWorkflowLockedByIntegration, isEmptyApprovalStep, isOptionalOverLimitApprover, isOverLimitAmountBelowPreviousApprover} from '@libs/WorkflowUtils';
+import {
+    canApprovalStepHaveCondition,
+    isApprovalWorkflowLockedByIntegration,
+    isEmptyApprovalStep,
+    isOptionalOverLimitApprover,
+    isOverLimitAmountBelowPreviousApprover,
+} from '@libs/WorkflowUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import type {WithPolicyAndFullscreenLoadingProps} from '@pages/workspace/withPolicyAndFullscreenLoading';
@@ -50,15 +59,14 @@ type WorkspaceWorkflowsApprovalsApprovalLimitPageProps = WithPolicyAndFullscreen
 
 function WorkspaceWorkflowsApprovalsApprovalLimitPage({policy, isLoadingReportData = true, route}: WorkspaceWorkflowsApprovalsApprovalLimitPageProps) {
     const styles = useThemeStyles();
+    const theme = useTheme();
+    const {inputCallbackRef} = useAutoFocusInput();
     const {translate, formatPhoneNumber} = useLocalize();
     const [approvalWorkflow] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW);
     const {getCurrencyDecimals, convertToDisplayString} = useCurrencyListActions();
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
-    // Adding a condition means the admin wants the step to only get some reports, so that's what the page starts with
-    const [editedCondition, setEditedCondition] = useState<ApproverCondition | undefined>(
-        route.params.isAddingCondition === 'true' ? CONST.APPROVAL_WORKFLOW.APPROVER_CONDITION.OVER_AMOUNT : undefined,
-    );
+    const [editedCondition, setEditedCondition] = useState<ApproverCondition>();
     const [editedOverLimitAmount, setEditedOverLimitAmount] = useState<string>();
     const [hasSubmitted, setHasSubmitted] = useState(false);
 
@@ -69,7 +77,10 @@ function WorkspaceWorkflowsApprovalsApprovalLimitPage({policy, isLoadingReportDa
     const approver = isEmptyApprovalStep(step) ? undefined : step;
     const currency = policy?.outputCurrency ?? CONST.CURRENCY.USD;
 
-    const condition = editedCondition ?? (isOptionalOverLimitApprover(step) ? CONST.APPROVAL_WORKFLOW.APPROVER_CONDITION.OVER_AMOUNT : CONST.APPROVAL_WORKFLOW.APPROVER_CONDITION.ALWAYS);
+    // Adding a condition means the admin wants the step to only get some reports, so that's what the page starts with
+    const condition =
+        editedCondition ??
+        (isAddingCondition || isOptionalOverLimitApprover(step) ? CONST.APPROVAL_WORKFLOW.APPROVER_CONDITION.OVER_AMOUNT : CONST.APPROVAL_WORKFLOW.APPROVER_CONDITION.ALWAYS);
     const isOverAmountCondition = condition === CONST.APPROVAL_WORKFLOW.APPROVER_CONDITION.OVER_AMOUNT;
 
     const defaultOverLimitAmount = step?.overLimitAmount;
@@ -92,9 +103,7 @@ function WorkspaceWorkflowsApprovalsApprovalLimitPage({policy, isLoadingReportDa
     const amountError = hasSubmitted && amountErrorKey ? translate(amountErrorKey) : undefined;
     const canWriteApprovals = canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.WORKFLOWS_APPROVALS);
 
-    // Without rules every member submits to the first approver, whatever the report total, so the first step can't have a condition.
-    // The default workflow's first approver is also the workspace's default approver, so it gets every report too.
-    const canStepHaveCondition = approverIndex > 0 || (shouldUseApprovalWorkflowRules && !approvalWorkflow?.isDefault);
+    const canStepHaveCondition = canApprovalStepHaveCondition(approverIndex, shouldUseApprovalWorkflowRules, !!approvalWorkflow?.isDefault);
 
     const shouldShowNotFoundView =
         (isEmptyObject(policy) && !isLoadingReportData) ||
@@ -180,7 +189,8 @@ function WorkspaceWorkflowsApprovalsApprovalLimitPage({policy, isLoadingReportDa
                         keyboardShouldPersistTaps="handled"
                     >
                         <Text
-                            variant="textStrong"
+                            variant="text"
+                            color={theme.textSupporting}
                             style={[styles.mh5, styles.mv3]}
                         >
                             {approver
@@ -204,8 +214,10 @@ function WorkspaceWorkflowsApprovalsApprovalLimitPage({policy, isLoadingReportDa
                                     onInputChange={handleAmountChange}
                                     errorText={amountError}
                                     onSubmitEditing={saveCondition}
-                                    // Only when the admin asked for a condition, so opening a step's condition doesn't bring up the keyboard
+                                    // Only when the admin asked for a condition, so opening a step's condition doesn't bring up the keyboard.
+                                    // Adding one focuses after the page has slid in, since focusing while it moves makes the slide jerky.
                                     autoFocus={!!editedCondition}
+                                    ref={isAddingCondition ? (ref) => inputCallbackRef(isTextInputRef(ref) ? ref : null) : undefined}
                                 />
                                 {!amountError && hasOverLimitAmount && (
                                     <FormHelpMessage

@@ -15,7 +15,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
 import {isControlPolicy} from '@libs/PolicyUtils';
-import {getNonMemberApproverError, isEmptyApprovalStep} from '@libs/WorkflowUtils';
+import {canApprovalStepHaveCondition, getNonMemberApproverError, isEmptyApprovalStep} from '@libs/WorkflowUtils';
 
 import {callIfAuthenticated} from '@userActions/Session';
 import {addApprovalWorkflowStep} from '@userActions/Workflow';
@@ -60,7 +60,7 @@ type ApprovalWorkflowEditorProps = {
 };
 
 function ApprovalWorkflowEditor({approvalWorkflow, policy, policyID, mode, onModeChange, ref}: ApprovalWorkflowEditorProps) {
-    const icons = useMemoizedLazyExpensifyIcons(['Plus']);
+    const icons = useMemoizedLazyExpensifyIcons(['Gear', 'Plus', 'Workflows']);
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber} = useLocalize();
     const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
@@ -151,11 +151,13 @@ function ApprovalWorkflowEditor({approvalWorkflow, policy, policyID, mode, onMod
         {
             key: CONST.APPROVAL_WORKFLOW.EDITOR_MODE.SIMPLE,
             title: translate('workflowsApprovalPanel.simple'),
+            icon: icons.Workflows,
             sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_MODE.SIMPLE,
         },
         {
             key: CONST.APPROVAL_WORKFLOW.EDITOR_MODE.ADVANCED,
             title: translate('workflowsApprovalPanel.advanced'),
+            icon: icons.Gear,
             sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_MODE.ADVANCED,
         },
     ];
@@ -207,9 +209,7 @@ function ApprovalWorkflowEditor({approvalWorkflow, policy, policyID, mode, onMod
                                 approvalWorkflow={approvalWorkflow}
                                 stepIndex={stepIndex}
                                 isAdvancedMode={isAdvancedMode}
-                                // Without rules every member submits to the first approver, whatever the report total. The default
-                                // workflow's first approver is also the workspace's default approver, so it gets every report too.
-                                canHaveCondition={stepIndex > 0 || (shouldUseApprovalWorkflowRules && !approvalWorkflow.isDefault)}
+                                canHaveCondition={canApprovalStepHaveCondition(stepIndex, shouldUseApprovalWorkflowRules, !!approvalWorkflow.isDefault)}
                                 policyID={policyID}
                                 currency={currency}
                                 errorText={errorText}
@@ -232,9 +232,9 @@ function ApprovalWorkflowEditor({approvalWorkflow, policy, policyID, mode, onMod
                         <Button
                             onPress={callIfAuthenticated(addStep, session)}
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_ADDITIONAL_APPROVER}
+                            style={styles.alignSelfCenter}
                             size={CONST.BUTTON_SIZE.LARGE}
-                            innerStyles={[styles.outlinedButton, styles.borderRadiusComponentLarge]}
-                            hoverStyles={styles.outlinedButtonHovered}
+                            innerStyles={styles.buttonMedium}
                         >
                             <Button.Icon src={icons.Plus} />
                             <Button.Text>{translate('workflowsApprovalPanel.addStep')}</Button.Text>

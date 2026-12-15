@@ -9,6 +9,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 
 import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -26,9 +27,9 @@ import {filterRulesForPolicy, getApprovalWorkflowRulesForPolicy} from '@libs/Rul
 import {
     convertApprovalWorkflowRulesToWorkflows,
     convertPolicyEmployeesToApprovalWorkflows,
-    getApproverChainKey,
     getWorkflowMemberEmails,
     hasAlwaysApprovalStep,
+    hasApprovalWorkflowChanged,
     hasApprovalWorkflowForks,
     includesEveryWorkspaceMember,
     isApprovalWorkflowLockedByIntegration,
@@ -86,6 +87,10 @@ function WorkspaceWorkflowsApprovalsEditPage({policy, isLoadingReportData = true
     const isDeleting = useRef(false);
     const {isLoading, startWithLoading} = usePressLoading();
     const {mode, setMode, confirmApproversToSave} = useApprovalWorkflowEditorMode(policy);
+    const {suppressDiscardPrompt} = useDiscardChangesConfirmation({
+        getHasUnsavedChanges: () => !!approvalWorkflow && !!initialApprovalWorkflow && hasApprovalWorkflowChanged(approvalWorkflow, initialApprovalWorkflow),
+        shouldPromptWhenUnfocused: true,
+    });
 
     const getApprovalWorkflowData = () => {
         if (!policy || !personalDetails) {
@@ -132,17 +137,14 @@ function WorkspaceWorkflowsApprovalsEditPage({policy, isLoadingReportData = true
             return;
         }
 
-        const getMemberEmailsKey = (members: ApprovalWorkflow['members']) => getWorkflowMemberEmails(members).sort().join(',');
-        const hasChanges =
-            getApproverChainKey(workflowToValidate.approvers) !== getApproverChainKey(initialApprovalWorkflow.approvers) ||
-            getMemberEmailsKey(approvalWorkflow.members) !== getMemberEmailsKey(initialApprovalWorkflow.members);
-        const approversToSave = await confirmApproversToSave(workflowToValidate.approvers, hasChanges);
+        const approversToSave = await confirmApproversToSave(workflowToValidate.approvers, hasApprovalWorkflowChanged(approvalWorkflow, initialApprovalWorkflow));
         if (!approversToSave) {
             return;
         }
 
         const workflowToSave = {...workflowToValidate, approvers: approversToSave};
 
+        suppressDiscardPrompt();
         startWithLoading(() => {
             // Pop just this screen rather than the whole RHP stack, so entry points that pushed the editor on top of
             // another screen (e.g. a member's profile) return there instead of being torn down with it.
@@ -175,6 +177,7 @@ function WorkspaceWorkflowsApprovalsEditPage({policy, isLoadingReportData = true
 
         // Mark as deleting to prevent the useEffect from clearing the workflow and causing a blink
         isDeleting.current = true;
+        suppressDiscardPrompt();
         Navigation.goBack(undefined, {
             afterTransition: () => {
                 // Remove the approval workflow using the initial data as it could be already edited

@@ -10,6 +10,7 @@ import {
     buildApprovalWorkflowRules,
     buildApprovalWorkflowRulesForSave,
     calculateApprovers,
+    canApprovalStepHaveCondition,
     convertApprovalWorkflowRulesToWorkflows,
     convertApprovalWorkflowToPolicyEmployees,
     convertPolicyEmployeesToApprovalWorkflows,
@@ -33,6 +34,7 @@ import {
     hasMultiLevelApprovalWorkflow,
     getRulesSubmitterToWorkflowKey,
     groupApprovalWorkflowRulesBySubmitter,
+    hasApprovalWorkflowChanged,
     hasApprovalWorkflowForks,
     hasApprovalWorkflowRules,
     hasApprovalWorkflowWithNonMemberApprover,
@@ -1204,6 +1206,56 @@ describe('WorkflowUtils', () => {
 
             expect(result).toHaveLength(2);
             expect(result.map((m) => m.email)).toEqual(['1@example.com', '2@example.com']);
+        });
+    });
+
+    describe('canApprovalStepHaveCondition', () => {
+        it('lets the first step have a condition only with rules and outside the default workflow', () => {
+            // Given the first step, where without rules every member submits whatever the report total
+            // When the workflow uses rules and isn't the default one
+            // Then only that case lets the first step get just the larger reports
+            expect(canApprovalStepHaveCondition(0, true, false)).toBe(true);
+            expect(canApprovalStepHaveCondition(0, false, false)).toBe(false);
+            expect(canApprovalStepHaveCondition(0, true, true)).toBe(false);
+        });
+
+        it('always lets a later step have a condition', () => {
+            // Given a step after the first one
+            // When checking it with or without rules
+            // Then it can always have a condition, since reports reach it from the step before
+            expect(canApprovalStepHaveCondition(1, false, true)).toBe(true);
+        });
+    });
+
+    describe('hasApprovalWorkflowChanged', () => {
+        const member: Member = {email: 'member@example.com', displayName: 'Member'};
+        const approver: Approver = {email: 'approver@example.com', displayName: 'Approver'};
+
+        it('ignores the order of members and the empty steps', () => {
+            // Given a workflow whose members were picked in another order and that has an unfilled step slot
+            const otherMember: Member = {email: 'other@example.com', displayName: 'Other'};
+            const initialWorkflow = {members: [member, otherMember], approvers: [approver]};
+
+            // When comparing it with the one it started from
+            // Then it hasn't changed, so closing it doesn't ask to discard anything
+            expect(hasApprovalWorkflowChanged({members: [otherMember, member], approvers: [approver, undefined]}, initialWorkflow)).toBe(false);
+        });
+
+        it('sees a new condition as a change', () => {
+            // Given a workflow whose step now only gets the reports over an amount
+            const initialWorkflow = {members: [member], approvers: [approver]};
+
+            // When comparing it with the one it started from
+            // Then it has changed, so closing it asks to discard
+            expect(hasApprovalWorkflowChanged({members: [member], approvers: [{...approver, overLimitAmount: 10000}]}, initialWorkflow)).toBe(true);
+        });
+
+        it('compares a workflow that started from nothing with an empty one', () => {
+            // Given a new workflow opened by a direct link, which had no draft when it opened
+            // When a member is picked
+            // Then it has changed, while a workflow with nothing picked hasn't
+            expect(hasApprovalWorkflowChanged({members: [member], approvers: []}, undefined)).toBe(true);
+            expect(hasApprovalWorkflowChanged({members: [], approvers: []}, undefined)).toBe(false);
         });
     });
 
