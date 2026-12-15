@@ -371,6 +371,7 @@ import {
 } from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
+import getOnyxValue from '../utils/getOnyxValue';
 import * as LHNTestUtils from '../utils/LHNTestUtils';
 import {fakePersonalDetails} from '../utils/LHNTestUtils';
 import {
@@ -1117,6 +1118,39 @@ describe('ReportUtils', () => {
                     validateEmailLink: expect.stringContaining('/onboarding/work-email-validation?isJoinWorkspaceTask=true'),
                 }),
             );
+        });
+
+        it.each([
+            {wasInvited: false, isIncremental: false, shouldClearGuidance: true},
+            {wasInvited: true, isIncremental: false, shouldClearGuidance: false},
+            {wasInvited: false, isIncremental: true, shouldClearGuidance: false},
+        ])('clears blocked guidance only after successful onboarding completion: $wasInvited / $isIncremental', async ({wasInvited, isIncremental, shouldClearGuidance}) => {
+            // Given persisted merge guidance that must survive pending or failed completion
+            const guidanceKey = 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle';
+            await Onyx.set(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, guidanceKey);
+
+            // When preparing completion or incremental task updates
+            const result = prepareOnboardingOnyxData({
+                introSelected: undefined,
+                engagementChoice: CONST.ONBOARDING_CHOICES.LOOKING_AROUND,
+                onboardingMessage: {message: '', tasks: []},
+                companySize: undefined,
+                conciergeChat: conciergeChatReport,
+                delegateAccountID: undefined,
+                wasInvited,
+                isIncremental,
+            });
+            expect(result).toBeDefined();
+
+            // Then only confirmed completion removes guidance; pending and failed requests retain it
+            const guidanceUpdates = (updates: ReadonlyArray<{key: string}> | undefined) =>
+                updates?.filter((update) => update.key === ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY);
+            expect(guidanceUpdates(result?.optimisticData)).toEqual([]);
+            expect(guidanceUpdates(result?.failureData)).toEqual([]);
+            expect(guidanceUpdates(result?.successData)).toHaveLength(shouldClearGuidance ? 1 : 0);
+            const completionUpdates = result?.successData.filter((update) => update.key === ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY) ?? [];
+            await Onyx.update(completionUpdates);
+            expect(await getOnyxValue(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY)).toBe(shouldClearGuidance ? undefined : guidanceKey);
         });
 
         it('persists and rolls back only incremental join-workspace task IDs', () => {
@@ -13244,6 +13278,28 @@ describe('ReportUtils', () => {
                 expect(result.adminsChatData.isPinned).toBe(false);
             });
 
+            it('should not pin and should hide the #admins room for a Submit workspace', () => {
+                // Given a Submit workspace created with the Employer choice, which the server keeps #admins hidden for until a second member joins
+
+                // When the optimistic workspace chats are built
+                const result = buildOptimisticWorkspaceChats(policyID, policyName, 909, ownerEmail, undefined, false, CONST.ONBOARDING_CHOICES.EMPLOYER, CONST.POLICY.TYPE.SUBMIT);
+
+                // Then #admins is neither pinned nor visible, so it doesn't appear in the LHN before the server response
+                expect(result.adminsChatData.isPinned).toBe(false);
+                expect(result.adminsChatData.participants?.[909]?.notificationPreference).toBe(CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN);
+            });
+
+            it('should pin and show the #admins room for a Team workspace', () => {
+                // Given a Team workspace created with the Employer choice
+
+                // When the optimistic workspace chats are built
+                const result = buildOptimisticWorkspaceChats(policyID, policyName, 909, ownerEmail, undefined, false, CONST.ONBOARDING_CHOICES.EMPLOYER, CONST.POLICY.TYPE.TEAM);
+
+                // Then #admins keeps its default pinned and visible state
+                expect(result.adminsChatData.isPinned).toBe(true);
+                expect(result.adminsChatData.participants?.[909]?.notificationPreference).toBe(CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS);
+            });
+
             it('should pin the #admins room when the flows that do not go through CreatePolicy omit the flag', () => {
                 const result = buildOptimisticWorkspaceChats(policyID, policyName, 909, ownerEmail);
 
@@ -15735,6 +15791,56 @@ describe('ReportUtils', () => {
 
                 // Then the transitional fallback still sees the forward
                 expect(result).toBe(false);
+            });
+        });
+
+        describe('reports that are not processing', () => {
+            /** A rules collection that counts how many times the approval rule scan enumerates it. */
+            function createScanCountingRules() {
+                const scan = {count: 0};
+                const scanCountingRules = new Proxy<NonNullable<OnyxCollection<Rule>>>(
+                    {},
+                    {
+                        ownKeys: (target) => {
+                            scan.count++;
+                            return Reflect.ownKeys(target);
+                        },
+                    },
+                );
+                return {scanCountingRules, scan};
+            }
+
+            it.each([
+                ['open', CONST.REPORT.STATE_NUM.OPEN, CONST.REPORT.STATUS_NUM.OPEN],
+                ['approved', CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.APPROVED],
+                ['reimbursed', CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.REIMBURSED],
+                ['closed', CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.CLOSED],
+            ])('returns false for a report that is %s without scanning the approval rules', async (_state, stateNum, statusNum) => {
+                // Given a report whose owner submits to its manager, which would be awaiting first level approval if it were processing
+                await setUpApprovalChain();
+                const report: Report = {...buildProcessingReport(), stateNum, statusNum};
+                const {scanCountingRules, scan} = createScanCountingRules();
+
+                // When the first level approval check runs
+                const result = isAwaitingFirstLevelApproval(report, scanCountingRules, REPORT_OWNER_EMAIL, FIRST_APPROVER_EMAIL);
+
+                // Then it is false, and the approval rules are never scanned, because only a processing report waits on an approver
+                expect(result).toBe(false);
+                expect(scan.count).toBe(0);
+            });
+
+            it('still scans the approval rules for a processing report', async () => {
+                // Given the same report while it is processing
+                await setUpApprovalChain();
+                const report = buildProcessingReport();
+                const {scanCountingRules, scan} = createScanCountingRules();
+
+                // When the first level approval check runs
+                const result = isAwaitingFirstLevelApproval(report, scanCountingRules, REPORT_OWNER_EMAIL, FIRST_APPROVER_EMAIL);
+
+                // Then the approver is resolved through the rules and matches the manager
+                expect(result).toBe(true);
+                expect(scan.count).toBeGreaterThan(0);
             });
         });
     });
@@ -23626,6 +23732,88 @@ describe('ReportUtils', () => {
 
             // Then the report name should be the default expense report name
             expect(expenseReport.reportName).toBe(CONST.REPORT.DEFAULT_EXPENSE_REPORT_NAME);
+        });
+
+        it('should create a submitted report when the draft policy has instant submit enabled', () => {
+            // Given a draft workspace with instant submit and approvals, and no saved workspace with the same ID
+            const policyID = '202';
+            const policyDraft: Policy = {
+                ...createRandomPolicy(Number(policyID)),
+                id: policyID,
+                type: CONST.POLICY.TYPE.TEAM,
+                autoReporting: true,
+                autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+            };
+
+            // When an expense report is built for that workspace without the ASAP submit beta
+            const expenseReport = buildOptimisticExpenseReport({
+                rules: undefined,
+                chatReportID: undefined,
+                policyID,
+                policyDraft,
+                payeeAccountID: 1,
+                total: 100,
+                currency: CONST.CURRENCY.USD,
+                isASAPSubmitBetaEnabled: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+
+            // Then the report is submitted right away, because instant submit comes from the draft workspace settings
+            expect(expenseReport.stateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
+            expect(expenseReport.statusNum).toBe(CONST.REPORT.STATUS_NUM.SUBMITTED);
+        });
+
+        it('should create an open report when neither a saved nor a draft policy exists', () => {
+            // Given a workspace ID with no saved workspace and no draft workspace
+            const policyID = '203';
+
+            // When an expense report is built for that workspace without the ASAP submit beta
+            const expenseReport = buildOptimisticExpenseReport({
+                rules: undefined,
+                chatReportID: undefined,
+                policyID,
+                payeeAccountID: 1,
+                total: 100,
+                currency: CONST.CURRENCY.USD,
+                isASAPSubmitBetaEnabled: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+
+            // Then the report stays open, because there are no workspace settings that would submit it
+            expect(expenseReport.stateNum).toBe(CONST.REPORT.STATE_NUM.OPEN);
+            expect(expenseReport.statusNum).toBe(CONST.REPORT.STATUS_NUM.OPEN);
+        });
+
+        it('should use the given draft policy over the stored draft policy for the same workspace', async () => {
+            // Given a stored draft workspace without instant submit
+            const policyID = '204';
+            const storedPolicyDraft: Policy = {
+                ...createRandomPolicy(Number(policyID)),
+                id: policyID,
+                type: CONST.POLICY.TYPE.TEAM,
+                autoReporting: false,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${policyID}`, storedPolicyDraft);
+            await waitForBatchedUpdates();
+
+            // When an expense report is built with a given draft of the same workspace that has instant submit enabled
+            const expenseReport = buildOptimisticExpenseReport({
+                rules: undefined,
+                chatReportID: undefined,
+                policyID,
+                policyDraft: {...storedPolicyDraft, autoReporting: true, autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT},
+                payeeAccountID: 1,
+                total: 100,
+                currency: CONST.CURRENCY.USD,
+                isASAPSubmitBetaEnabled: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+
+            // Then the report is submitted right away, because the given draft's instant submit setting is the one applied
+            expect(expenseReport.stateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
+            expect(expenseReport.statusNum).toBe(CONST.REPORT.STATUS_NUM.SUBMITTED);
         });
 
         it('should set the manager from the passed personal details by login', async () => {
@@ -33304,6 +33492,81 @@ describe('ReportUtils', () => {
 
             expect(hasSmartscanError([splitAction], chatReport, allTransactions, currentUserAccountID)).toBe(false);
             expect(getReportActionWithSmartscanError([splitAction], chatReport, allTransactions, currentUserAccountID)).toBeUndefined();
+        });
+
+        it('does not read the actions of a settled expense report linked from a preview', async () => {
+            // Given a preview of a reimbursed expense report whose expense is missing its merchant
+            const settledExpenseReport: Report = {...expenseReport, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED};
+            const transactionMissingMerchant: Transaction = {...transaction, merchant: '', modifiedMerchant: ''};
+            // isSettled reads the report from the Onyx store, so the settled status has to be saved there
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, settledExpenseReport);
+            await waitForBatchedUpdates();
+            const reportsCollection = {[`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`]: settledExpenseReport};
+            const allTransactions = {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transactionMissingMerchant};
+            const getAllReportActionsSpy = jest.spyOn(ReportActionsUtils, 'getAllReportActions');
+
+            // When the chat looks for a smartscan error
+            const result = getReportActionWithSmartscanError([reportPreviewAction], chatReport, allTransactions, currentUserAccountID, reportsCollection);
+
+            // Then there is no error, and the settled report's actions are never read, because a settled report never shows the error
+            expect(result).toBeUndefined();
+            expect(getAllReportActionsSpy).not.toHaveBeenCalled();
+
+            getAllReportActionsSpy.mockRestore();
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, expenseReport);
+            await waitForBatchedUpdates();
+        });
+
+        it('reads the actions of an unsettled expense report linked from a preview once when it has a smartscan error', async () => {
+            // Given a preview of an open expense report whose expense is missing its merchant
+            const transactionMissingMerchant: Transaction = {...transaction, merchant: '', modifiedMerchant: ''};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, expenseReport);
+            await waitForBatchedUpdates();
+            const reportsCollection = {[`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`]: expenseReport};
+            const allTransactions = {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transactionMissingMerchant};
+            const getAllReportActionsSpy = jest.spyOn(ReportActionsUtils, 'getAllReportActions');
+
+            // When the chat collects the errors of its actions
+            const {errors, reportAction} = getAllReportActionsErrorsAndReportActionThatRequiresAttention(
+                chatReport,
+                {[reportPreviewAction.reportActionID]: reportPreviewAction},
+                allTransactions,
+                currentUserAccountID,
+                false,
+                reportsCollection,
+            );
+
+            // Then the smartscan error points at the preview, and the expense report's actions are read only once
+            expect(errors.smartscan).toBeDefined();
+            expect(reportAction?.reportActionID).toBe(reportPreviewAction.reportActionID);
+            expect(getAllReportActionsSpy).toHaveBeenCalledTimes(1);
+            expect(getAllReportActionsSpy).toHaveBeenCalledWith(expenseReportID);
+
+            getAllReportActionsSpy.mockRestore();
+        });
+
+        it('reports no smartscan error for an archived chat without looking for one', () => {
+            // Given an archived chat with a preview of an expense report that is missing its merchant
+            const transactionMissingMerchant: Transaction = {...transaction, merchant: '', modifiedMerchant: ''};
+            const reportsCollection = {[`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`]: expenseReport};
+            const allTransactions = {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transactionMissingMerchant};
+            const getAllReportActionsSpy = jest.spyOn(ReportActionsUtils, 'getAllReportActions');
+
+            // When the archived chat collects the errors of its actions
+            const {errors} = getAllReportActionsErrorsAndReportActionThatRequiresAttention(
+                chatReport,
+                {[reportPreviewAction.reportActionID]: reportPreviewAction},
+                allTransactions,
+                currentUserAccountID,
+                true,
+                reportsCollection,
+            );
+
+            // Then archived chats never show the smartscan error, so the expense report's actions are not read
+            expect(errors.smartscan).toBeUndefined();
+            expect(getAllReportActionsSpy).not.toHaveBeenCalled();
+
+            getAllReportActionsSpy.mockRestore();
         });
     });
 
