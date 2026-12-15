@@ -60,6 +60,7 @@ import {
     getMccGroupCategoryMessage,
     getModerationFlagState,
     getOneTransactionThreadReportID,
+    getMergedReportsMessage,
     getOriginalMessage,
     getOverLimitForwardsToUpdateMessage,
     getPolicyChangeLogMaxExpenseAgeMessage,
@@ -80,6 +81,7 @@ import {
     getPolicyWorkArrangementMessage,
     getUpdatedCommuterExclusionsMessage,
     getUpdatedMemberWorkArrangementMessage,
+    getUpdatedMemberTravelAccessMessage,
     getUpdatedCardFeedLiabilityMessage,
     getUpdatedCardFeedReimbursableMessage,
     getUpdatedCardFeedStatementPeriodMessage,
@@ -113,6 +115,8 @@ type TakeControlOriginalMessageFixture = NonNullable<TakeControlAction['original
 type ConciergeAutoSelectDistanceRateAction = ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.CONCIERGE_AUTO_SELECT_DISTANCE_RATE>;
 
 type AddCustomUnitRateAction = ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CUSTOM_UNIT_RATE>;
+
+type UpdateFeatureEnabledAction = ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_FEATURE_ENABLED>;
 
 type LegacyReportActionFields = {
     message?: string;
@@ -1721,6 +1725,19 @@ describe('ReportActionsUtils', () => {
             ]);
         });
 
+        it('says a Mark as exported queued offline already marked the report', () => {
+            // Given a Mark as exported to Odoo made offline, so its action is still pending
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.ODOO, []);
+            action.pendingAction = CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD;
+            Object.assign(action, {originalMessage: {...ReportActionsUtils.getOriginalMessage(action), markedManually: true}});
+
+            // When the export message is formatted
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then it says the report was marked as exported, because marking doesn't start an export in Odoo
+            expect(fragments).toEqual([{text: `marked this report as manually exported to ${CONST.EXPORT_LABELS.ODOO}.`, url: ''}]);
+        });
+
         it.each([CONST.EXPORT_LABELS.INTACCT, CONST.EXPORT_LABELS.SAGE_INTACCT, CONST.EXPORT_LABELS.QBD])('does not link ID-based %s company card export records', (label) => {
             const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, buildExportedToIntegrationAction(label, ['SI-123', 'SI-456']));
 
@@ -2161,6 +2178,32 @@ describe('ReportActionsUtils', () => {
 
             // Then it should render the same text as a log without tax details
             expect(message).toBe('added "Cars & Vans (Petrol/Hybrid) - Up to 1400cc" rate of £0.55/mile, valid from September 1, 2026');
+        });
+    });
+
+    describe('getWorkspaceFeatureEnabledMessage', () => {
+        function buildUpdateFeatureEnabledAction(featureName: string, enabled: boolean): UpdateFeatureEnabledAction {
+            return {
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_FEATURE_ENABLED,
+                reportActionID: 'update-feature-enabled-1',
+                created: '2026-12-10 12:00:00.000',
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: '', html: ''}],
+                originalMessage: {featureName, enabled},
+            };
+        }
+
+        it.each(['consolidated travel billing', 'travel invoicing'])('should name Consolidated Travel Billing when the log calls the feature "%s"', (featureName) => {
+            // Given workspace history entries that turned the travel billing feature on and off
+            const enabledAction = buildUpdateFeatureEnabledAction(featureName, true);
+            const disabledAction = buildUpdateFeatureEnabledAction(featureName, false);
+
+            // When building their messages
+            const enabledMessage = ReportActionsUtils.getWorkspaceFeatureEnabledMessage(translateLocal, enabledAction);
+            const disabledMessage = ReportActionsUtils.getWorkspaceFeatureEnabledMessage(translateLocal, disabledAction);
+
+            // Then both use the product name, whichever name the log has
+            expect(enabledMessage).toBe('enabled Consolidated Travel Billing');
+            expect(disabledMessage).toBe('disabled Consolidated Travel Billing');
         });
     });
 
@@ -2928,6 +2971,21 @@ describe('ReportActionsUtils', () => {
                 reportActionID: '1',
                 created: '1',
             };
+            expect(ReportActionsUtils.isDeletedAction(reportAction)).toBe(false);
+        });
+
+        it('should return false for a MERGED_REPORTS action whose message is an empty array', () => {
+            // Given a merged reports action as OpenReport returns it, with no message fragments
+            const reportAction: ReportAction = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS,
+                originalMessage: {sourceReports: [{reportID: '1', reportName: 'Taxi'}], movedTransactionCount: 1},
+                message: [],
+                reportActionID: '1',
+                created: '1',
+            };
+
+            // When it is checked for deletion
+            // Then it is not deleted, because its text comes from originalMessage and the history must keep showing it
             expect(ReportActionsUtils.isDeletedAction(reportAction)).toBe(false);
         });
 
@@ -4895,6 +4953,16 @@ describe('ReportActionsUtils', () => {
     });
 
     describe('getCreatedReportForUnapprovedTransactionsMessage', () => {
+        it('should describe the unapproved expenses after partial approval', () => {
+            // Given a report split because only selected expenses were approved
+            // When the new report's system message is built
+            const result = getCreatedReportForUnapprovedTransactionsMessage('123456', 'Original Report', false, translateLocal, true);
+
+            // Then the submitter sees why the remaining expenses need review
+            expect(result).toContain('expenses left for review');
+            expect(result).not.toContain('held expenses');
+        });
+
         it('should return the correct message with a valid report ID and report name when report is not deleted', () => {
             const reportID = '67890';
             const reportName = 'Original Report';
@@ -6715,6 +6783,58 @@ describe('ReportActionsUtils', () => {
         });
     });
 
+    describe('getUpdatedMemberTravelAccessMessage', () => {
+        const buildAction = (originalMessage: Record<string, unknown>, actionName: ReportAction['actionName'] = CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_TRAVEL_ACCESS) =>
+            ({
+                actionName,
+                reportActionID: '1',
+                created: '',
+                originalMessage,
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: 'fallback message', html: 'fallback message'}],
+            }) as ReportAction;
+
+        it('falls back to the report action text for another action type or a malformed message', () => {
+            // Given actions this message doesn't apply to, or whose new value isn't a boolean
+            const otherAction = buildAction({name: 'Member One', newValue: true}, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUTO_HARVESTING);
+            const malformedAction = buildAction({name: 'Member One', newValue: 'on'});
+
+            // When the message is built
+            // Then it falls back to the text the server sent
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, otherAction)).toBe(ReportActionsUtils.getReportActionText(otherAction));
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, malformedAction)).toBe(ReportActionsUtils.getReportActionText(malformedAction));
+        });
+
+        it('names the member, falling back to their formatted email', () => {
+            // Given a member turned off by name, and another turned on with only a phone login
+            const email = '+919383833920@expensify.sms';
+            const turnedOff = buildAction({name: 'Member One', newValue: false, oldValue: true});
+            const turnedOn = buildAction({email, newValue: true, oldValue: false});
+
+            // When the messages are built
+            // Then each says whether travel booking was turned on or off for that member
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, turnedOff)).toBe(
+                translateLocal('workspaceActions.updatedMemberTravelAccess', {displayName: 'Member One', canUseTravel: false}),
+            );
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, turnedOn)).toBe(
+                translateLocal('workspaceActions.updatedMemberTravelAccess', {displayName: formatPhoneNumber(email), canUseTravel: true}),
+            );
+        });
+
+        it('uses the email when the name is empty, and the server text when neither is sent', () => {
+            // Given one action with an empty name and an email, and one with neither
+            const email = 'member@example.com';
+            const emptyName = buildAction({name: '', email, newValue: false, oldValue: true});
+            const noMember = buildAction({newValue: true, oldValue: false});
+
+            // When the messages are built
+            // Then the empty name falls back to the email, and an action naming no member keeps the server's text
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, emptyName)).toBe(
+                translateLocal('workspaceActions.updatedMemberTravelAccess', {displayName: formatPhoneNumber(email), canUseTravel: false}),
+            );
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, noMember)).toBe(ReportActionsUtils.getReportActionText(noMember));
+        });
+    });
+
     describe('getUpdatedMemberWorkArrangementMessage', () => {
         const buildAction = (originalMessage: Record<string, unknown>, actionName: ReportAction['actionName'] = CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_WORK_ARRANGEMENT) =>
             ({
@@ -8505,6 +8625,35 @@ describe('ReportActionsUtils', () => {
     });
 
     describe('getCategoryTaxRateMessage', () => {
+        it.each<[unknown, string]>([
+            [0, 'changed the "0" category default tax rate to "Tax Rate 1 (5%)" (previously "Tax Exempt (0%)")'],
+            [6000, 'changed the "6000" category default tax rate to "Tax Rate 1 (5%)" (previously "Tax Exempt (0%)")'],
+            ['Food &amp; Drink', 'changed the "Food & Drink" category default tax rate to "Tax Rate 1 (5%)" (previously "Tax Exempt (0%)")'],
+            [{}, 'Existing category tax message'],
+            [null, 'Existing category tax message'],
+            [Infinity, 'Existing category tax message'],
+        ])('handles category audit name %p', (categoryName, expected) => {
+            // Given a historical tax update with a numeric, encoded, or unsupported category name
+            const action = createMock<ReportAction>({
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY_TAX_RATE,
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: 'Existing category tax message'}],
+                originalMessage: {
+                    // @ts-expect-error - Historical category names can violate the declared string type.
+                    categoryName,
+                    oldTaxName: 'Tax Exempt',
+                    oldTaxPercentage: '0%',
+                    newTaxName: 'Tax Rate 1',
+                    newTaxPercentage: '5%',
+                },
+            });
+
+            // When formatting the tax update
+            const actual = getCategoryTaxRateMessage(translateLocal, action);
+
+            // Then valid names are readable and unsupported names preserve the stored message
+            expect(actual).toBe(expected);
+        });
+
         it('should render the changed-tax-rate message with both name and percentage on each side', () => {
             const action = {
                 actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY_TAX_RATE,
@@ -10015,6 +10164,80 @@ describe('ReportActionsUtils', () => {
     });
 
     describe('getWorkspaceCategoryUpdateMessage', () => {
+        describe.each(['originalMessage', 'message'] as const)('category renames using %s', (messageField) => {
+            function buildRenameAction(oldName: unknown, newName: unknown, categoryName?: unknown): ReportAction {
+                const originalMessage = {oldName, newName, categoryName};
+                return createMock<ReportAction>({
+                    actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME,
+                    message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: 'Existing category rename message'}],
+                    [messageField]: {...originalMessage, text: 'Existing category rename message'},
+                });
+            }
+
+            it.each([
+                [6000, 'Marketing', '6000', 'Marketing'],
+                ['Advertising', 7000, 'Advertising', '7000'],
+                [0, 6000, '0', '6000'],
+                [6000, 0, '6000', '0'],
+                ['Food &amp; Drink', 'Meals &amp; Travel', 'Food & Drink', 'Meals & Travel'],
+                ['006000', '007000', '006000', '007000'],
+            ])('renders supported names %p and %p', (oldName, newName, expectedOldName, expectedNewName) => {
+                // Given a historical rename with numeric or encoded category names
+                const action = buildRenameAction(oldName, newName);
+
+                // When formatting the audit message
+                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+
+                // Then numeric names and HTML entities remain readable without losing leading zeroes in strings
+                expect(actual).toBe(`renamed the category "${expectedOldName}" to "${expectedNewName}"`);
+            });
+
+            it.each([{}, [], true, false, null, undefined, '', NaN, Infinity])('falls back for unsupported name %p', (name) => {
+                // Given an unsupported value in either rename field
+                const actions = [buildRenameAction(name, 'Marketing'), buildRenameAction('Advertising', name)];
+
+                // When formatting each audit message
+                const messages = actions.map((action) => ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action));
+
+                // Then the existing text is preserved instead of decoding malformed values
+                expect(messages).toEqual(['Existing category rename message', 'Existing category rename message']);
+            });
+
+            it('ignores an unrelated malformed categoryName on rename actions', () => {
+                // Given a rename with valid names but an unused malformed categoryName
+                const action = buildRenameAction('Advertising', 'Marketing', {});
+
+                // When formatting the audit message
+                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+
+                // Then the unused field does not prevent the rename from rendering
+                expect(actual).toBe('renamed the category "Advertising" to "Marketing"');
+            });
+        });
+
+        it.each([
+            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CATEGORY, 0, 'added the category "0"'],
+            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_CATEGORY, 6000, 'removed the category "6000"'],
+            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY, 6000, 'enabled the category "6000"'],
+            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CATEGORY, {}, 'Existing category message'],
+            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_CATEGORY, true, 'Existing category message'],
+            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY, [], 'Existing category message'],
+        ])('handles %s with categoryName %p', (actionName, categoryName, expected) => {
+            // Given a category action whose name would otherwise reach the eager decoder unchecked
+            const action = createMock<ReportAction>({
+                actionName,
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: 'Existing category message'}],
+                // @ts-expect-error - Historical category names can violate the declared string type.
+                originalMessage: {categoryName, updatedField: 'enabled', oldValue: false},
+            });
+
+            // When formatting the audit message
+            const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+
+            // Then numeric names are supported and malformed names preserve the existing text
+            expect(actual).toBe(expected);
+        });
+
         function buildUpdateCategoryAction(originalMessage: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY>['originalMessage']) {
             const action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY> = {
                 reportActionID: '1',
@@ -10095,6 +10318,51 @@ describe('ReportActionsUtils', () => {
                 }
                 await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
                 await waitForBatchedUpdates();
+            });
+
+            it.each<[unknown[], string]>([
+                [[0], 'set everyone to only see the "0" category'],
+                [[6000, 'Food &amp; Drink'], 'set everyone to only see the "6000" and "Food & Drink" categories'],
+                [[{}], 'Existing category visibility message'],
+                [['Meals', null], 'Existing category visibility message'],
+                [[Infinity], 'Existing category visibility message'],
+            ])('handles category audit names %p', (categoryNames, expected) => {
+                // Given a restriction whose historical category names may not be strings
+                const action = buildSetCategoryVisibilityAction({
+                    // @ts-expect-error - Historical category names can violate the declared string array type.
+                    categoryNames,
+                    accountIDs: [],
+                    hadRestriction: false,
+                });
+                action.message = [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: 'Existing category visibility message'}];
+
+                // When formatting the restriction in the chat and at the top of its thread
+                const chatMessage = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+                const threadMessage = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, true);
+
+                // Then malformed entries preserve the stored message rather than claiming the restriction was cleared
+                expect(chatMessage).toBe(expected);
+                expect(threadMessage).toBe(expected);
+            });
+
+            it('normalizes numeric names in the full category list shown in a thread', () => {
+                // Given a long restriction containing zero alongside ordinary category names
+                const action = buildSetCategoryVisibilityAction({
+                    // @ts-expect-error - Historical category names can violate the declared string array type.
+                    categoryNames: [0, ...MANY_CATEGORY_NAMES],
+                    accountIDs: [],
+                    hadRestriction: false,
+                });
+
+                // When formatting the restriction at the top of its thread
+                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, true);
+
+                // Then the count and full list retain the numeric category instead of crashing or dropping it
+                expect(actual).toBe(
+                    `set everyone to only see 15 categories\nCategories: "0", ${MANY_CATEGORY_NAMES.slice(0, -1)
+                        .map((name) => `"${name}"`)
+                        .join(', ')}, and "Category 14"`,
+                );
             });
 
             it('says the admin set a member to see only the listed categories when they had no restriction', () => {
@@ -10676,6 +10944,54 @@ describe('ReportActionsUtils', () => {
                 // Then it is hidden as before, so the new rule only brings back previews that have something to say
                 expect(result).toBe(false);
             });
+        });
+    });
+
+    describe('getMergedReportsMessage', () => {
+        const buildMergedReportsAction = (sourceReports: Array<{reportID: string; reportName: string}>): ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS> => ({
+            reportActionID: '1',
+            actionName: CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS,
+            created: '2025-01-01 00:00:00',
+            originalMessage: {sourceReports, movedTransactionCount: 3},
+        });
+
+        it('names the single merged report', () => {
+            // Given an action for a merge of one report
+            const action = buildMergedReportsAction([{reportID: '1', reportName: 'Taxi'}]);
+
+            // When the message is built
+            const message = getMergedReportsMessage(translateLocal, action);
+
+            // Then it names that report, since the merge deleted it and there is nothing to link to
+            expect(message).toBe('merged Taxi into this report');
+        });
+
+        it('counts and lists several merged reports', () => {
+            // Given an action for a merge of two reports
+            const action = buildMergedReportsAction([
+                {reportID: '1', reportName: 'Lunch with client'},
+                {reportID: '2', reportName: 'Taxi'},
+            ]);
+
+            // When the message is built
+            const message = getMergedReportsMessage(translateLocal, action);
+
+            // Then it gives the count and lists every report name, so the history shows where the expenses came from
+            expect(message).toBe('merged 2 reports into this report: Lunch with client, Taxi');
+        });
+
+        it('names a merged report without a name as New Report', () => {
+            // Given an action from the server for a merge of a report whose stored name is empty
+            const action = buildMergedReportsAction([
+                {reportID: '1', reportName: ''},
+                {reportID: '2', reportName: 'Taxi'},
+            ]);
+
+            // When the message is built
+            const message = getMergedReportsMessage(translateLocal, action);
+
+            // Then the unnamed report shows as New Report like it does elsewhere, so the list never has a blank name
+            expect(message).toBe(`merged 2 reports into this report: ${CONST.REPORT.DEFAULT_EXPENSE_REPORT_NAME}, Taxi`);
         });
     });
 

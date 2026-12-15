@@ -55,7 +55,7 @@ function QuickCreationActionsBar() {
     const {getCurrencyDecimals} = useCurrencyListActions();
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const {isBetaEnabled} = usePermissions();
-    const blockIfDefaultWorkspaceLacksTravel = useDefaultWorkspaceTravelGuard({shouldRequireCompletedSetup: false});
+    const blockIfTravelUnavailable = useDefaultWorkspaceTravelGuard({shouldRequireCompletedSetup: false});
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
     // A new report has no expenses yet, so it can't have violations.
     const hasViolations = false;
@@ -115,7 +115,7 @@ function QuickCreationActionsBar() {
 
     const handleBookTravel = () =>
         interceptAnonymousUser(() => {
-            if (blockIfDefaultWorkspaceLacksTravel()) {
+            if (blockIfTravelUnavailable()) {
                 return;
             }
 

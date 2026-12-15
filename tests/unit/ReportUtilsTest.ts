@@ -145,6 +145,7 @@ import {
     getOriginalReportID,
     getOutstandingChildRequest,
     getOutstandingReportsForUser,
+    getOwnerReportsManagerIDs,
     getParentNavigationSubtitle,
     getParentReport,
     getParsedComment,
@@ -160,8 +161,11 @@ import {
     getPolicyName,
     getReasonAndReportActionThatRequiresAttention,
     getReimbursableTotal,
+    getQueuedPaymentPayeeAccountID,
     getReimbursementDeQueuedOrCanceledActionMessage,
     getReimbursementQueuedActionMessage,
+    getReimbursementQueuedMessage,
+    getReimbursementQueuedMessageKey,
     getReportActionWithSmartscanError,
     getReportDescription,
     getReportFieldMaps,
@@ -176,6 +180,7 @@ import {
     getReportPreviewMessage,
     getReportPreviewMessageForCopy,
     getReportPreviewReportActionMessage,
+    getReportStatusColorStyle,
     getReportStatusTranslation,
     getReportSubtitlePrefix,
     getRouteFromLink,
@@ -286,6 +291,8 @@ import {buildOptimisticTransaction} from '@libs/TransactionUtils';
 import {generateAccountID} from '@libs/UserUtils';
 import ViolationsUtils from '@libs/Violations/ViolationsUtils';
 
+import type {ThemeColors} from '@styles/theme/types';
+
 import {createDraftTransactionAndNavigateToParticipantSelector, getAddExpenseDropdownOptions} from '@userActions/IOU/StartExpenseFlows';
 
 import CONST from '@src/CONST';
@@ -362,6 +369,7 @@ import {
 } from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
+import getOnyxValue from '../utils/getOnyxValue';
 import * as LHNTestUtils from '../utils/LHNTestUtils';
 import {fakePersonalDetails} from '../utils/LHNTestUtils';
 import {
@@ -1108,6 +1116,39 @@ describe('ReportUtils', () => {
                     validateEmailLink: expect.stringContaining('/onboarding/work-email-validation?isJoinWorkspaceTask=true'),
                 }),
             );
+        });
+
+        it.each([
+            {wasInvited: false, isIncremental: false, shouldClearGuidance: true},
+            {wasInvited: true, isIncremental: false, shouldClearGuidance: false},
+            {wasInvited: false, isIncremental: true, shouldClearGuidance: false},
+        ])('clears blocked guidance only after successful onboarding completion: $wasInvited / $isIncremental', async ({wasInvited, isIncremental, shouldClearGuidance}) => {
+            // Given persisted merge guidance that must survive pending or failed completion
+            const guidanceKey = 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle';
+            await Onyx.set(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, guidanceKey);
+
+            // When preparing completion or incremental task updates
+            const result = prepareOnboardingOnyxData({
+                introSelected: undefined,
+                engagementChoice: CONST.ONBOARDING_CHOICES.LOOKING_AROUND,
+                onboardingMessage: {message: '', tasks: []},
+                companySize: undefined,
+                conciergeChat: conciergeChatReport,
+                delegateAccountID: undefined,
+                wasInvited,
+                isIncremental,
+            });
+            expect(result).toBeDefined();
+
+            // Then only confirmed completion removes guidance; pending and failed requests retain it
+            const guidanceUpdates = (updates: ReadonlyArray<{key: string}> | undefined) =>
+                updates?.filter((update) => update.key === ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY);
+            expect(guidanceUpdates(result?.optimisticData)).toEqual([]);
+            expect(guidanceUpdates(result?.failureData)).toEqual([]);
+            expect(guidanceUpdates(result?.successData)).toHaveLength(shouldClearGuidance ? 1 : 0);
+            const completionUpdates = result?.successData.filter((update) => update.key === ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY) ?? [];
+            await Onyx.update(completionUpdates);
+            expect(await getOnyxValue(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY)).toBe(shouldClearGuidance ? undefined : guidanceKey);
         });
 
         it('persists and rolls back only incremental join-workspace task IDs', () => {
@@ -4633,6 +4674,91 @@ describe('ReportUtils', () => {
             // Then an invoice asks its sender for a bank account, because an invoice sender can't be paid into a personal one
             expect(result).toBe(expected);
         });
+
+        it('returns the vendor bank account message for bills paid by bank account', () => {
+            // Given a bill, which pays the vendor who sent its invoice
+            const bill = createMock<Report>({
+                reportID: '780062',
+                type: CONST.REPORT.TYPE.BILL,
+            });
+
+            // When the queued payment message is chosen
+            // Then the bill asks the vendor for a bank account, because a vendor can't receive payment in a personal one
+            expect(getReimbursementQueuedMessageKey(bill, CONST.IOU.PAYMENT_TYPE.VBBA)).toBe('iou.waitingOnVendorBankAccount');
+        });
+
+        it('uses the unnamed vendor message when a bill has no vendor account ID', () => {
+            // Given a bill without a vendor account ID, for which the payee name lookup returns Hidden
+            const bill = createMock<Report>({type: CONST.REPORT.TYPE.BILL});
+
+            // When the app formats the queued bank payment message
+            const message = getReimbursementQueuedMessage(translateLocal, bill, CONST.IOU.PAYMENT_TYPE.VBBA, translateLocal('common.hidden'));
+
+            // Then the message refers to the vendor without a name
+            expect(message).toBe(translateLocal('iou.waitingOnVendorBankAccount'));
+        });
+    });
+
+    describe('getQueuedPaymentPayeeAccountID', () => {
+        it('returns the vendor of a bill, nobody for a bill without a vendor, and the owner of other reports', () => {
+            // Given a bill with a vendor, a bill without one, and an expense report
+            const bill = createMock<Report>({reportID: '780063', type: CONST.REPORT.TYPE.BILL, ownerAccountID: 1, billSenderAccountID: 2});
+            const unlinkedBill = createMock<Report>({reportID: '780064', type: CONST.REPORT.TYPE.BILL, ownerAccountID: 1});
+            const expenseReport = createMock<Report>({reportID: '780065', type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: 1, billSenderAccountID: 2});
+
+            // When the app finds who must add a bank account for a queued payment
+            // Then a bill names its vendor and never its owner, who is the payer, and other reports name their owner
+            expect(getQueuedPaymentPayeeAccountID(bill)).toBe(2);
+            expect(getQueuedPaymentPayeeAccountID(unlinkedBill)).toBeUndefined();
+            expect(getQueuedPaymentPayeeAccountID(expenseReport)).toBe(1);
+        });
+
+        it('names the vendor in the queued payment message of a bill', () => {
+            // Given an approved bill whose payment waits because its vendor has no deposit account
+            const vendorAccountID = 780066;
+            const bill = createMock<Report>({reportID: '780067', type: CONST.REPORT.TYPE.BILL, ownerAccountID: currentUserAccountID, billSenderAccountID: vendorAccountID});
+            const queuedAction = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_QUEUED>>({
+                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_QUEUED,
+                originalMessage: {paymentType: CONST.IOU.PAYMENT_TYPE.VBBA},
+            });
+
+            // When the bill shows the queued payment
+            const message = getReimbursementQueuedActionMessage({
+                reportAction: queuedAction,
+                report: bill,
+                translate: translateLocal,
+                formatPhoneNumber,
+                personalDetails: {
+                    [currentUserAccountID]: {accountID: currentUserAccountID, displayName: 'Bill Owner'},
+                    [vendorAccountID]: {accountID: vendorAccountID, displayName: 'Vendor'},
+                },
+            });
+
+            // Then it waits for the vendor, who receives the payment, not for the bill's owner
+            expect(message).toBe(translateLocal('iou.waitingOnVendorBankAccount', 'Vendor'));
+        });
+
+        it('does not name the payer in the queued payment message of a bill without a vendor', () => {
+            // Given a bill that has no vendor, so only its owner, who pays it, is known
+            const bill = createMock<Report>({reportID: '780068', type: CONST.REPORT.TYPE.BILL, ownerAccountID: currentUserAccountID});
+            const queuedAction = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_QUEUED>>({
+                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_QUEUED,
+                originalMessage: {paymentType: CONST.IOU.PAYMENT_TYPE.VBBA},
+            });
+
+            // When the bill shows the queued payment
+            const message = getReimbursementQueuedActionMessage({
+                reportAction: queuedAction,
+                report: bill,
+                translate: translateLocal,
+                formatPhoneNumber,
+                personalDetails: {[currentUserAccountID]: {accountID: currentUserAccountID, displayName: 'Bill Owner'}},
+            });
+
+            // Then it waits for the vendor without a name, instead of naming the owner or leaving a blank name
+            expect(message).toBe(translateLocal('iou.waitingOnVendorBankAccount'));
+            expect(message).not.toContain('Bill Owner');
+        });
     });
 
     describe('getReimbursementDeQueuedOrCanceledActionMessage', () => {
@@ -7208,6 +7334,7 @@ describe('ReportUtils', () => {
             const chatReport: Report = {reportID: '1'};
             const reportPreviewReportActionID = '8';
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: chatReport.reportID,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -11546,6 +11673,7 @@ describe('ReportUtils', () => {
 
         it('should return true when the report has outstanding violations', async () => {
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: '212',
                 policyID: '123',
@@ -11948,6 +12076,7 @@ describe('ReportUtils', () => {
 
         it('should return false when the report is the single transaction thread', async () => {
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: '212',
                 policyID: '123',
@@ -12847,6 +12976,7 @@ describe('ReportUtils', () => {
         it('should not return HAS_IOU_VIOLATIONS for a settled (reimbursed) expense request with violations', async () => {
             const expenseReport: Report = {
                 ...buildOptimisticExpenseReport({
+                    personalDetailsByLogins: {},
                     rules: undefined,
                     chatReportID: '212',
                     policyID: '123',
@@ -13144,6 +13274,28 @@ describe('ReportUtils', () => {
                 const result = buildOptimisticWorkspaceChats(policyID, policyName, 909, ownerEmail, undefined, false, CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE);
 
                 expect(result.adminsChatData.isPinned).toBe(false);
+            });
+
+            it('should not pin and should hide the #admins room for a Submit workspace', () => {
+                // Given a Submit workspace created with the Employer choice, which the server keeps #admins hidden for until a second member joins
+
+                // When the optimistic workspace chats are built
+                const result = buildOptimisticWorkspaceChats(policyID, policyName, 909, ownerEmail, undefined, false, CONST.ONBOARDING_CHOICES.EMPLOYER, CONST.POLICY.TYPE.SUBMIT);
+
+                // Then #admins is neither pinned nor visible, so it doesn't appear in the LHN before the server response
+                expect(result.adminsChatData.isPinned).toBe(false);
+                expect(result.adminsChatData.participants?.[909]?.notificationPreference).toBe(CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN);
+            });
+
+            it('should pin and show the #admins room for a Team workspace', () => {
+                // Given a Team workspace created with the Employer choice
+
+                // When the optimistic workspace chats are built
+                const result = buildOptimisticWorkspaceChats(policyID, policyName, 909, ownerEmail, undefined, false, CONST.ONBOARDING_CHOICES.EMPLOYER, CONST.POLICY.TYPE.TEAM);
+
+                // Then #admins keeps its default pinned and visible state
+                expect(result.adminsChatData.isPinned).toBe(true);
+                expect(result.adminsChatData.participants?.[909]?.notificationPreference).toBe(CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS);
             });
 
             it('should pin the #admins room when the flows that do not go through CreatePolicy omit the flag', () => {
@@ -15639,6 +15791,56 @@ describe('ReportUtils', () => {
                 expect(result).toBe(false);
             });
         });
+
+        describe('reports that are not processing', () => {
+            /** A rules collection that counts how many times the approval rule scan enumerates it. */
+            function createScanCountingRules() {
+                const scan = {count: 0};
+                const scanCountingRules = new Proxy<NonNullable<OnyxCollection<Rule>>>(
+                    {},
+                    {
+                        ownKeys: (target) => {
+                            scan.count++;
+                            return Reflect.ownKeys(target);
+                        },
+                    },
+                );
+                return {scanCountingRules, scan};
+            }
+
+            it.each([
+                ['open', CONST.REPORT.STATE_NUM.OPEN, CONST.REPORT.STATUS_NUM.OPEN],
+                ['approved', CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.APPROVED],
+                ['reimbursed', CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.REIMBURSED],
+                ['closed', CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.CLOSED],
+            ])('returns false for a report that is %s without scanning the approval rules', async (_state, stateNum, statusNum) => {
+                // Given a report whose owner submits to its manager, which would be awaiting first level approval if it were processing
+                await setUpApprovalChain();
+                const report: Report = {...buildProcessingReport(), stateNum, statusNum};
+                const {scanCountingRules, scan} = createScanCountingRules();
+
+                // When the first level approval check runs
+                const result = isAwaitingFirstLevelApproval(report, scanCountingRules, REPORT_OWNER_EMAIL, FIRST_APPROVER_EMAIL);
+
+                // Then it is false, and the approval rules are never scanned, because only a processing report waits on an approver
+                expect(result).toBe(false);
+                expect(scan.count).toBe(0);
+            });
+
+            it('still scans the approval rules for a processing report', async () => {
+                // Given the same report while it is processing
+                await setUpApprovalChain();
+                const report = buildProcessingReport();
+                const {scanCountingRules, scan} = createScanCountingRules();
+
+                // When the first level approval check runs
+                const result = isAwaitingFirstLevelApproval(report, scanCountingRules, REPORT_OWNER_EMAIL, FIRST_APPROVER_EMAIL);
+
+                // Then the approver is resolved through the rules and matches the manager
+                expect(result).toBe(true);
+                expect(scan.count).toBeGreaterThan(0);
+            });
+        });
     });
 
     describe('isReportOutstanding', () => {
@@ -15661,7 +15863,7 @@ describe('ReportUtils', () => {
                     login: currentUserEmail,
                 },
             });
-            expect(isReportOutstanding(report, policy.id, undefined, {})).toBe(true);
+            expect(isReportOutstanding(report, policy.id, undefined, currentUserEmail, {})).toBe(true);
         });
         it('should return false for submitted reports if we specify it', () => {
             const report: Report = {
@@ -15671,7 +15873,7 @@ describe('ReportUtils', () => {
                 stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
                 statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
             };
-            expect(isReportOutstanding(report, policy.id, undefined, {}, false)).toBe(false);
+            expect(isReportOutstanding(report, policy.id, undefined, undefined, {}, false)).toBe(false);
         });
         it('should return true for submitted reports if top most report ID is processing', async () => {
             const report: Report = {
@@ -15700,7 +15902,7 @@ describe('ReportUtils', () => {
                 },
             });
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${activeReport.reportID}`, activeReport);
-            expect(isReportOutstanding(report, policy.id, undefined, {})).toBe(true);
+            expect(isReportOutstanding(report, policy.id, undefined, currentUserEmail, {})).toBe(true);
         });
         it('should return false for archived report', async () => {
             const report: Report = {
@@ -15712,7 +15914,7 @@ describe('ReportUtils', () => {
             };
 
             const reportNameValuePair = {private_isArchived: '2024-01-01 00:00:00.000'};
-            expect(isReportOutstanding(report, policy.id, undefined, reportNameValuePair)).toBe(false);
+            expect(isReportOutstanding(report, policy.id, undefined, undefined, reportNameValuePair)).toBe(false);
         });
 
         it('should keep returning false for an open bill once bills count as expense reports', () => {
@@ -15729,8 +15931,8 @@ describe('ReportUtils', () => {
 
             // When it's checked if each report is outstanding
             // Then only the expense report is offered as a report to add expenses to, because a bill's expenses come only from the vendor's invoice
-            expect(isReportOutstanding(expenseReport, policy.id, undefined, {})).toBe(true);
-            expect(isReportOutstanding(bill, policy.id, undefined, {})).toBe(false);
+            expect(isReportOutstanding(expenseReport, policy.id, undefined, undefined, {})).toBe(true);
+            expect(isReportOutstanding(bill, policy.id, undefined, undefined, {})).toBe(false);
         });
     });
 
@@ -15761,7 +15963,7 @@ describe('ReportUtils', () => {
                 [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${archivedReport.reportID}`]: {private_isArchived: '2024-01-01 00:00:00.000'},
             };
 
-            const result = getOutstandingReportsForUser(policy.id, currentUserAccountID, undefined, reportNameValuePairs, reports);
+            const result = getOutstandingReportsForUser(policy.id, currentUserAccountID, undefined, undefined, reportNameValuePairs, reports);
             expect(result).toEqual([activeReport]);
         });
 
@@ -15780,11 +15982,38 @@ describe('ReportUtils', () => {
             getCurrentRouteSpy.mockClear();
 
             // When the current user's outstanding reports are listed
-            const result = getOutstandingReportsForUser(policy.id, currentUserAccountID, undefined, {}, reports);
+            const result = getOutstandingReportsForUser(policy.id, currentUserAccountID, undefined, undefined, {}, reports);
 
             // Then the report is left out before the outstanding check reads the current route, which it does for an open report like this one
             expect(result).toEqual([]);
             expect(getCurrentRouteSpy).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('getOwnerReportsManagerIDs', () => {
+        it("should return the managerIDs of the owner's reports only", () => {
+            // Given a workspace with a report the current user owns and a report another member owns, each with a different manager
+            const ownReport: Report = {...createRandomReport(1, undefined), ownerAccountID: currentUserAccountID, managerID: 10};
+            const otherMemberReport: Report = {...createRandomReport(2, undefined), ownerAccountID: currentUserAccountID + 1, managerID: 20};
+            const reports = {
+                [`${ONYXKEYS.COLLECTION.REPORT}${ownReport.reportID}`]: ownReport,
+                [`${ONYXKEYS.COLLECTION.REPORT}${otherMemberReport.reportID}`]: otherMemberReport,
+            };
+
+            // When the managerIDs of the current user's reports are collected
+            const result = getOwnerReportsManagerIDs(reports, currentUserAccountID);
+
+            // Then only the manager of the current user's report is returned, because only the owner's reports can be a destination for their expense
+            expect(result).toEqual([10]);
+        });
+
+        it('should return an empty list when there are no reports', () => {
+            // Given the outstanding reports of a workspace are not loaded yet
+            // When the managerIDs of the current user's reports are collected
+            const result = getOwnerReportsManagerIDs(undefined, currentUserAccountID);
+
+            // Then no managerIDs are returned instead of throwing on the missing collection
+            expect(result).toEqual([]);
         });
     });
 
@@ -20974,6 +21203,20 @@ describe('ReportUtils', () => {
             expect(result).toBe(mockTranslate('common.done'));
         });
 
+        it('should return "Done" for a submitted and closed bill', () => {
+            // Given a bill whose payment was canceled on a policy with approvals turned off, which leaves it submitted and closed
+            const stateNum = CONST.REPORT.STATE_NUM.SUBMITTED;
+            const statusNum = CONST.REPORT.STATUS_NUM.CLOSED;
+
+            // When App translates the report status of the bill and of an expense report in the same state
+            const billStatus = getReportStatusTranslation({stateNum, statusNum, reportType: CONST.REPORT.TYPE.BILL, translate: mockTranslate});
+            const expenseReportStatus = getReportStatusTranslation({stateNum, statusNum, reportType: CONST.REPORT.TYPE.EXPENSE, translate: mockTranslate});
+
+            // Then only the bill shows Done, because only bills reach this state
+            expect(billStatus).toBe(mockTranslate('common.done'));
+            expect(expenseReportStatus).toBe('');
+        });
+
         it('should return "Approved" for state 2, status 3', () => {
             const result = getReportStatusTranslation({stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED, translate: mockTranslate});
             expect(result).toBe(mockTranslate('iou.approved'));
@@ -21013,6 +21256,22 @@ describe('ReportUtils', () => {
                 mockTranslate('iou.deleted'),
             );
             expect(getReportStatusTranslation({stateNum: undefined, statusNum: undefined, isDeleted: true, translate: mockTranslate})).toBe(mockTranslate('iou.deleted'));
+        });
+    });
+
+    describe('getReportStatusColorStyle', () => {
+        it('uses the closed badge style for a submitted and closed bill', () => {
+            // Given a bill whose payment was canceled on a policy with approvals turned off
+            const closedStyle = {backgroundColor: 'closed-background', textColor: 'closed-text'};
+            const theme = createMock<ThemeColors>({reportStatusBadge: {closed: closedStyle}});
+
+            // When the status badge style is resolved for the bill and for an expense report in the same state
+            const billStyle = getReportStatusColorStyle(theme, CONST.REPORT.STATE_NUM.SUBMITTED, CONST.REPORT.STATUS_NUM.CLOSED, false, CONST.REPORT.TYPE.BILL);
+            const expenseReportStyle = getReportStatusColorStyle(theme, CONST.REPORT.STATE_NUM.SUBMITTED, CONST.REPORT.STATUS_NUM.CLOSED, false, CONST.REPORT.TYPE.EXPENSE);
+
+            // Then only the bill's badge looks like other closed reports
+            expect(billStyle).toBe(closedStyle);
+            expect(expenseReportStyle).toBeUndefined();
         });
     });
 
@@ -23358,6 +23617,7 @@ describe('ReportUtils', () => {
             const total = 100;
             const currency = CONST.CURRENCY.USD;
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID,
                 policyID: undefined,
@@ -23378,6 +23638,7 @@ describe('ReportUtils', () => {
             // When the report is built while Spanish is the loaded locale
             await IntlStore.load(CONST.LOCALES.ES).then(waitForBatchedUpdates);
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID,
                 policyID: undefined,
@@ -23417,6 +23678,7 @@ describe('ReportUtils', () => {
             const total = 100;
             const currency = CONST.CURRENCY.USD;
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID,
                 policyID,
@@ -23455,6 +23717,7 @@ describe('ReportUtils', () => {
             const total = 100;
             const currency = CONST.CURRENCY.USD;
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID,
                 policyID,
@@ -23467,6 +23730,119 @@ describe('ReportUtils', () => {
 
             // Then the report name should be the default expense report name
             expect(expenseReport.reportName).toBe(CONST.REPORT.DEFAULT_EXPENSE_REPORT_NAME);
+        });
+
+        it('should create a submitted report when the draft policy has instant submit enabled', () => {
+            // Given a draft workspace with instant submit and approvals, and no saved workspace with the same ID
+            const policyID = '202';
+            const policyDraft: Policy = {
+                ...createRandomPolicy(Number(policyID)),
+                id: policyID,
+                type: CONST.POLICY.TYPE.TEAM,
+                autoReporting: true,
+                autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+            };
+
+            // When an expense report is built for that workspace without the ASAP submit beta
+            const expenseReport = buildOptimisticExpenseReport({
+                rules: undefined,
+                chatReportID: undefined,
+                policyID,
+                policyDraft,
+                payeeAccountID: 1,
+                total: 100,
+                currency: CONST.CURRENCY.USD,
+                isASAPSubmitBetaEnabled: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+
+            // Then the report is submitted right away, because instant submit comes from the draft workspace settings
+            expect(expenseReport.stateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
+            expect(expenseReport.statusNum).toBe(CONST.REPORT.STATUS_NUM.SUBMITTED);
+        });
+
+        it('should create an open report when neither a saved nor a draft policy exists', () => {
+            // Given a workspace ID with no saved workspace and no draft workspace
+            const policyID = '203';
+
+            // When an expense report is built for that workspace without the ASAP submit beta
+            const expenseReport = buildOptimisticExpenseReport({
+                rules: undefined,
+                chatReportID: undefined,
+                policyID,
+                payeeAccountID: 1,
+                total: 100,
+                currency: CONST.CURRENCY.USD,
+                isASAPSubmitBetaEnabled: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+
+            // Then the report stays open, because there are no workspace settings that would submit it
+            expect(expenseReport.stateNum).toBe(CONST.REPORT.STATE_NUM.OPEN);
+            expect(expenseReport.statusNum).toBe(CONST.REPORT.STATUS_NUM.OPEN);
+        });
+
+        it('should use the given draft policy over the stored draft policy for the same workspace', async () => {
+            // Given a stored draft workspace without instant submit
+            const policyID = '204';
+            const storedPolicyDraft: Policy = {
+                ...createRandomPolicy(Number(policyID)),
+                id: policyID,
+                type: CONST.POLICY.TYPE.TEAM,
+                autoReporting: false,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${policyID}`, storedPolicyDraft);
+            await waitForBatchedUpdates();
+
+            // When an expense report is built with a given draft of the same workspace that has instant submit enabled
+            const expenseReport = buildOptimisticExpenseReport({
+                rules: undefined,
+                chatReportID: undefined,
+                policyID,
+                policyDraft: {...storedPolicyDraft, autoReporting: true, autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT},
+                payeeAccountID: 1,
+                total: 100,
+                currency: CONST.CURRENCY.USD,
+                isASAPSubmitBetaEnabled: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+
+            // Then the report is submitted right away, because the given draft's instant submit setting is the one applied
+            expect(expenseReport.stateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
+            expect(expenseReport.statusNum).toBe(CONST.REPORT.STATUS_NUM.SUBMITTED);
+        });
+
+        it('should set the manager from the passed personal details by login', async () => {
+            // Given a workspace whose approver is not in the personal details store
+            const policyID = '202';
+            const approverLogin = 'approver@test.com';
+            const approverAccountID = 555;
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
+                ...createRandomPolicy(Number(policyID)),
+                id: policyID,
+                type: CONST.POLICY.TYPE.TEAM,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                approver: approverLogin,
+            });
+            await waitForBatchedUpdates();
+
+            // When the expense report is built with the personal details by login
+            const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {[approverLogin]: {accountID: approverAccountID, login: approverLogin}},
+                rules: undefined,
+                chatReportID: '3',
+                policyID,
+                payeeAccountID: 1,
+                total: 100,
+                currency: CONST.CURRENCY.USD,
+                isASAPSubmitBetaEnabled: true,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+
+            // Then its manager is the approver's account, found in the passed personal details rather than the store
+            expect(expenseReport.managerID).toBe(approverAccountID);
         });
     });
 
@@ -23537,7 +23913,7 @@ describe('ReportUtils', () => {
             (action) => {
                 // Given a cleared chat link and reports from different owners and workflow states
                 // When the action uses the builder's automatic fallback
-                const candidate = getMoneyRequestReportCandidate(undefined, action, olderReport.policyID, currentUserAccountID, undefined, undefined, reports);
+                const candidate = getMoneyRequestReportCandidate(undefined, action, olderReport.policyID, currentUserAccountID, undefined, undefined, undefined, reports);
 
                 // Then only the current member's newest open report is selected
                 expect(candidate).toBe(newerReport);
@@ -23558,7 +23934,7 @@ describe('ReportUtils', () => {
         it('preserves a linked candidate rather than replacing it with the newest report', () => {
             // Given a chat linked to an older report despite a newer report being available
             // When resolving the automatic candidate
-            const candidate = getMoneyRequestReportCandidate(olderReport, CONST.IOU.ACTION.CREATE, olderReport.policyID, currentUserAccountID, undefined, undefined, reports);
+            const candidate = getMoneyRequestReportCandidate(olderReport, CONST.IOU.ACTION.CREATE, olderReport.policyID, currentUserAccountID, undefined, undefined, undefined, reports);
 
             // Then the linked report takes precedence, matching the builder
             expect(candidate).toBe(olderReport);
@@ -23569,7 +23945,7 @@ describe('ReportUtils', () => {
             const candidate = {...olderReport, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE};
 
             // When resolving an absent chat candidate and the explicitly chosen default
-            const absentCandidate = getMoneyRequestReportCandidate(undefined, CONST.IOU.ACTION.EDIT, olderReport.policyID, currentUserAccountID, undefined, undefined, reports);
+            const absentCandidate = getMoneyRequestReportCandidate(undefined, CONST.IOU.ACTION.EDIT, olderReport.policyID, currentUserAccountID, undefined, undefined, undefined, reports);
             const defaultReport = getDefaultMoneyRequestReport(candidate, undefined, false, false, undefined, CONST.IOU.ACTION.EDIT);
 
             // Then editing neither automatically selects a fallback nor runs the builder's checks
@@ -28082,6 +28458,15 @@ describe('ReportUtils', () => {
         it('should not indicate a missing payment method once the report is settled', async () => {
             await setUpReportWaitingOnPayment({statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED});
 
+            expect(getIndicatedMissingPaymentMethod(CONST.WALLET.TIER_NAME.SILVER, reportID, queuedAction, {})).toBeUndefined();
+        });
+
+        it('should not indicate a missing payment method to the owner of a bill', async () => {
+            // Given a bill that the current user owns, whose payment waits on the vendor
+            await setUpReportWaitingOnPayment({type: CONST.REPORT.TYPE.BILL});
+
+            // When the queued payment checks what the current user must add
+            // Then it asks for nothing, because the bill's owner pays the vendor and receives no payment
             expect(getIndicatedMissingPaymentMethod(CONST.WALLET.TIER_NAME.SILVER, reportID, queuedAction, {})).toBeUndefined();
         });
     });
@@ -33106,6 +33491,81 @@ describe('ReportUtils', () => {
             expect(hasSmartscanError([splitAction], chatReport, allTransactions, currentUserAccountID)).toBe(false);
             expect(getReportActionWithSmartscanError([splitAction], chatReport, allTransactions, currentUserAccountID)).toBeUndefined();
         });
+
+        it('does not read the actions of a settled expense report linked from a preview', async () => {
+            // Given a preview of a reimbursed expense report whose expense is missing its merchant
+            const settledExpenseReport: Report = {...expenseReport, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED};
+            const transactionMissingMerchant: Transaction = {...transaction, merchant: '', modifiedMerchant: ''};
+            // isSettled reads the report from the Onyx store, so the settled status has to be saved there
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, settledExpenseReport);
+            await waitForBatchedUpdates();
+            const reportsCollection = {[`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`]: settledExpenseReport};
+            const allTransactions = {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transactionMissingMerchant};
+            const getAllReportActionsSpy = jest.spyOn(ReportActionsUtils, 'getAllReportActions');
+
+            // When the chat looks for a smartscan error
+            const result = getReportActionWithSmartscanError([reportPreviewAction], chatReport, allTransactions, currentUserAccountID, reportsCollection);
+
+            // Then there is no error, and the settled report's actions are never read, because a settled report never shows the error
+            expect(result).toBeUndefined();
+            expect(getAllReportActionsSpy).not.toHaveBeenCalled();
+
+            getAllReportActionsSpy.mockRestore();
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, expenseReport);
+            await waitForBatchedUpdates();
+        });
+
+        it('reads the actions of an unsettled expense report linked from a preview once when it has a smartscan error', async () => {
+            // Given a preview of an open expense report whose expense is missing its merchant
+            const transactionMissingMerchant: Transaction = {...transaction, merchant: '', modifiedMerchant: ''};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, expenseReport);
+            await waitForBatchedUpdates();
+            const reportsCollection = {[`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`]: expenseReport};
+            const allTransactions = {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transactionMissingMerchant};
+            const getAllReportActionsSpy = jest.spyOn(ReportActionsUtils, 'getAllReportActions');
+
+            // When the chat collects the errors of its actions
+            const {errors, reportAction} = getAllReportActionsErrorsAndReportActionThatRequiresAttention(
+                chatReport,
+                {[reportPreviewAction.reportActionID]: reportPreviewAction},
+                allTransactions,
+                currentUserAccountID,
+                false,
+                reportsCollection,
+            );
+
+            // Then the smartscan error points at the preview, and the expense report's actions are read only once
+            expect(errors.smartscan).toBeDefined();
+            expect(reportAction?.reportActionID).toBe(reportPreviewAction.reportActionID);
+            expect(getAllReportActionsSpy).toHaveBeenCalledTimes(1);
+            expect(getAllReportActionsSpy).toHaveBeenCalledWith(expenseReportID);
+
+            getAllReportActionsSpy.mockRestore();
+        });
+
+        it('reports no smartscan error for an archived chat without looking for one', () => {
+            // Given an archived chat with a preview of an expense report that is missing its merchant
+            const transactionMissingMerchant: Transaction = {...transaction, merchant: '', modifiedMerchant: ''};
+            const reportsCollection = {[`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`]: expenseReport};
+            const allTransactions = {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transactionMissingMerchant};
+            const getAllReportActionsSpy = jest.spyOn(ReportActionsUtils, 'getAllReportActions');
+
+            // When the archived chat collects the errors of its actions
+            const {errors} = getAllReportActionsErrorsAndReportActionThatRequiresAttention(
+                chatReport,
+                {[reportPreviewAction.reportActionID]: reportPreviewAction},
+                allTransactions,
+                currentUserAccountID,
+                true,
+                reportsCollection,
+            );
+
+            // Then archived chats never show the smartscan error, so the expense report's actions are not read
+            expect(errors.smartscan).toBeUndefined();
+            expect(getAllReportActionsSpy).not.toHaveBeenCalled();
+
+            getAllReportActionsSpy.mockRestore();
+        });
     });
 
     describe('getEffectiveReportErrors', () => {
@@ -33191,6 +33651,7 @@ describe('ReportUtils', () => {
 
         const buildExpenseReport = () =>
             buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -33264,6 +33725,7 @@ describe('ReportUtils', () => {
         it('forwards currentUserAccountID to the optimistic transaction thread participants', () => {
             const chatReport: Report = {reportID: '8001'};
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: chatReport.reportID,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -33302,6 +33764,7 @@ describe('ReportUtils', () => {
         it('skips creating a transaction thread when shouldGenerateTransactionThreadReport is false', () => {
             const chatReport: Report = {reportID: '8002'};
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: chatReport.reportID,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -33724,6 +34187,7 @@ describe('ReportUtils', () => {
 
         const buildExpenseReportForAutoReimbursement = () =>
             buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: '1',
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -33760,6 +34224,7 @@ describe('ReportUtils', () => {
     describe('isGroupPolicyExpenseReport', () => {
         it('returns true when report is an expense report and policy type is a group type', () => {
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: '1',
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -33776,6 +34241,7 @@ describe('ReportUtils', () => {
 
         it('returns false when report is an expense report but policy type is not a group type', () => {
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: '1',
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
