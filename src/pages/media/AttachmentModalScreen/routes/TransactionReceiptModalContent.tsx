@@ -114,6 +114,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.parentReportID)}`);
     const [parentReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(report?.parentReportID)}`);
     const policy = usePolicy(report?.policyID);
     const delegateAccountID = useDelegateAccountID();
@@ -217,9 +218,12 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
         reportAction: parentReportAction,
         fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
         transaction,
+        report: parentReport,
         rules,
         reportNameValuePairs: undefined,
         reportActions: parentReportActions,
+        // Only a report move reads moveExpenseParams, and this checks the receipt
+        moveExpenseParams: undefined,
     };
     const canEditReceipt = canEditFieldOfMoneyRequest(receiptFieldParams);
     const transactionThread = resolveTransactionThreadReport(transaction, transactionThreadReport, report, parentReportAction);

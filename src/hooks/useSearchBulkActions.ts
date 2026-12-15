@@ -2758,6 +2758,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
         const canMoveExpenses = canMoveSelectedTransactions && !isExpenseReportType;
 
+        console.log('can move expenses?', canMoveSelectedTransactions, isExpenseReportType);
         const moveExpensesOption: DropdownOption<SearchHeaderOptionValue> = {
             text: translate('iou.moveExpenses'),
             icon: expensifyIcons.DocumentMerge,

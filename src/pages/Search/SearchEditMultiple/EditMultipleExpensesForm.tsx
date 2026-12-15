@@ -166,6 +166,8 @@ function EditMultipleExpensesForm({
                 reportNameValuePairs,
                 reportActions,
                 rules,
+                // Bulk edit never moves the expense, the only check that reads moveExpenseParams
+                moveExpenseParams: undefined,
             });
         });
 

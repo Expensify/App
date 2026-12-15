@@ -298,6 +298,8 @@ function updateMultipleMoneyRequests({
                 reportNameValuePairs,
                 reportActions: transactionReportActions,
                 rules,
+                // Bulk edit never moves the expense, the only check that reads moveExpenseParams
+                moveExpenseParams: undefined,
             });
         };
 

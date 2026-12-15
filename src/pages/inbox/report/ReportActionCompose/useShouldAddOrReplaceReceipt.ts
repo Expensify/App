@@ -74,6 +74,8 @@ function useShouldAddOrReplaceReceipt(reportID: string) {
             rules: state[ONYXKEYS.COLLECTION.RULE],
             reportNameValuePairs: getReportNameValuePairsCollection(moneyRequestReportID, state[nameValuePairsKey]),
             reportActions: isSingleTransactionView ? rawReportActions : parentReportActions,
+            // Only a report move reads moveExpenseParams, and this checks the receipt
+            moveExpenseParams: undefined,
         });
     });
     const shouldAddOrReplaceReceipt = (isTransactionThreadView || isSingleTransactionView) && canEditReceipt;

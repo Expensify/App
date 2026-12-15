@@ -145,6 +145,7 @@ describe('getSecondaryAction', () => {
 
         // When the More menu actions are computed
         const actions = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: MANAGER_EMAIL,
             currentUserAccountID: MANAGER_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -204,6 +205,7 @@ describe('getSecondaryAction', () => {
 
         // When the caller opens the report menu.
         const actions = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: MANAGER_EMAIL,
             currentUserAccountID: MANAGER_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -248,6 +250,7 @@ describe('getSecondaryAction', () => {
 
         // When the caller opens the report menu
         const actions = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: MANAGER_EMAIL,
             currentUserAccountID: MANAGER_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -283,6 +286,7 @@ describe('getSecondaryAction', () => {
         ];
         expect(
             getSecondaryReportActions({
+                outstandingReportManagersPersonalDetails: undefined,
                 currentUserLogin: EMPLOYEE_EMAIL,
                 currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
                 submitterLogin: '',
@@ -310,6 +314,7 @@ describe('getSecondaryAction', () => {
         const transactionWithoutReceipt = createMock<Transaction>({});
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -334,6 +339,7 @@ describe('getSecondaryAction', () => {
         const policy = createMock<Policy>({});
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -358,6 +364,7 @@ describe('getSecondaryAction', () => {
         const policy = createMock<Policy>({});
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -411,6 +418,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: ADMIN_EMAIL,
             currentUserAccountID: ADMIN_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -459,6 +467,7 @@ describe('getSecondaryAction', () => {
 
         // When the admin opens the report menu
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: ADMIN_EMAIL,
             currentUserAccountID: ADMIN_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -522,6 +531,7 @@ describe('getSecondaryAction', () => {
         await waitForBatchedUpdates();
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: ADMIN_EMAIL,
             currentUserAccountID: ADMIN_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -585,6 +595,7 @@ describe('getSecondaryAction', () => {
         await waitForBatchedUpdates();
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: paymentsAdminEmail,
             currentUserAccountID: paymentsAdminAccountID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -641,6 +652,7 @@ describe('getSecondaryAction', () => {
         await waitForBatchedUpdates();
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: memberEmail,
             currentUserAccountID: memberAccountID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -698,6 +710,7 @@ describe('getSecondaryAction', () => {
         await waitForBatchedUpdates();
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: managerEmail,
             currentUserAccountID: managerAccountID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -775,6 +788,7 @@ describe('getSecondaryAction', () => {
             await waitForBatchedUpdates();
 
             return getSecondaryReportActions({
+                outstandingReportManagersPersonalDetails: undefined,
                 currentUserLogin: ADMIN_EMAIL,
                 currentUserAccountID: ADMIN_ACCOUNT_ID,
                 submitterLogin: EMPLOYEE_EMAIL,
@@ -896,6 +910,7 @@ describe('getSecondaryAction', () => {
         await waitForBatchedUpdates();
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -926,6 +941,7 @@ describe('getSecondaryAction', () => {
         const policy = createMock<Policy>({});
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -962,6 +978,7 @@ describe('getSecondaryAction', () => {
         const policy = createMock<Policy>({});
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: APPROVER_EMAIL,
             currentUserAccountID: APPROVER_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -992,6 +1009,7 @@ describe('getSecondaryAction', () => {
         const policy = createMock<Policy>({});
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: APPROVER_EMAIL,
             currentUserAccountID: APPROVER_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -1022,6 +1040,7 @@ describe('getSecondaryAction', () => {
         const policy = createMock<Policy>({});
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -1065,6 +1084,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -1103,6 +1123,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -1148,6 +1169,7 @@ describe('getSecondaryAction', () => {
 
         // When the secondary actions are resolved
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -1196,6 +1218,7 @@ describe('getSecondaryAction', () => {
 
         // When the secondary actions are resolved
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -1271,6 +1294,7 @@ describe('getSecondaryAction', () => {
 
             // When the secondary actions are resolved, enumerating the approval rules would fail the test
             const result = getSecondaryReportActions({
+                outstandingReportManagersPersonalDetails: undefined,
                 currentUserLogin,
                 currentUserAccountID,
                 submitterLogin: ownerLogin,
@@ -1314,6 +1338,7 @@ describe('getSecondaryAction', () => {
 
         // When the secondary actions are resolved
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -1356,6 +1381,7 @@ describe('getSecondaryAction', () => {
 
         // When the secondary actions are resolved
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -1396,6 +1422,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -1439,6 +1466,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -1486,6 +1514,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -1533,6 +1562,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: SUBMITTER_EMAIL,
@@ -1578,6 +1608,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: SUBMITTER_EMAIL,
@@ -1633,6 +1664,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: SUBMITTER_EMAIL,
@@ -1677,6 +1709,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -1718,6 +1751,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -1759,6 +1793,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -1796,6 +1831,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -1841,6 +1877,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -1893,6 +1930,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -1929,6 +1967,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -1981,6 +2020,7 @@ describe('getSecondaryAction', () => {
         jest.spyOn(ReportUtils, 'isHoldCreator').mockReturnValue(true);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -2020,6 +2060,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -2064,6 +2105,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -2114,6 +2156,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -2159,6 +2202,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -2203,6 +2247,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -2260,6 +2305,7 @@ describe('getSecondaryAction', () => {
 
         // When the approver opens the report's secondary actions
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -2305,6 +2351,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -2352,6 +2399,7 @@ describe('getSecondaryAction', () => {
 
         // When getting secondary report actions
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -2401,6 +2449,7 @@ describe('getSecondaryAction', () => {
 
         // When getting secondary report actions while DEW approval is pending
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -2450,6 +2499,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -2500,6 +2550,7 @@ describe('getSecondaryAction', () => {
 
         // When the assigned approver opens the secondary actions
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: APPROVER_EMAIL,
             currentUserAccountID: APPROVER_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -2547,6 +2598,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -2592,6 +2644,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -2634,6 +2687,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -2676,6 +2730,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -2715,6 +2770,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -2745,6 +2801,7 @@ describe('getSecondaryAction', () => {
         const policy = createMock<Policy>({approver: EMPLOYEE_EMAIL});
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -2778,6 +2835,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -2810,6 +2868,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -2842,6 +2901,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -2875,6 +2935,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -2908,6 +2969,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -2942,6 +3004,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -2978,6 +3041,7 @@ describe('getSecondaryAction', () => {
 
         // When the secondary actions are calculated for the manager
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -3015,6 +3079,7 @@ describe('getSecondaryAction', () => {
 
         // When getting secondary report actions
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -3053,6 +3118,7 @@ describe('getSecondaryAction', () => {
 
         // When getting secondary report actions
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -3089,6 +3155,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -3179,6 +3246,7 @@ describe('getSecondaryAction', () => {
         };
 
         const resultWithoutArchive = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             ...baseArgs,
             policy: createMock<Policy>(policyData),
             rules: undefined,
@@ -3188,6 +3256,7 @@ describe('getSecondaryAction', () => {
         expect(resultWithoutArchive.includes(action)).toBe(true);
 
         const resultWithArchive = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             ...baseArgs,
             policy: createMock<Policy>({...policyData, archivedDate: '2026-08-01 00:00:00'}),
             rules: undefined,
@@ -3228,6 +3297,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -3285,6 +3355,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[ACTION_ID]: reportAction});
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -3342,6 +3413,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[ACTION_ID]: reportAction});
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -3398,6 +3470,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[ACTION_ID]: reportAction});
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -3454,6 +3527,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[ACTION_ID]: reportAction});
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -3503,6 +3577,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[ACTION_ID]: reportAction});
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -3555,6 +3630,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[ACTION_ID]: reportAction});
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -3611,6 +3687,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[ACTION_ID]: reportAction});
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -3665,6 +3742,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[ACTION_ID]: reportAction});
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -3711,6 +3789,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[ACTION_ID]: reportAction});
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: SENDER_EMAIL,
             currentUserAccountID: SENDER_ACCOUNT_ID,
             submitterLogin: '',
@@ -3753,6 +3832,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[ACTION_ID]: reportAction});
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: RECEIVER_EMAIL,
             currentUserAccountID: RECEIVER_ACCOUNT_ID,
             submitterLogin: '',
@@ -3795,6 +3875,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[ACTION_ID]: reportAction});
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: SENDER_EMAIL,
             currentUserAccountID: SENDER_ACCOUNT_ID,
             submitterLogin: '',
@@ -3837,6 +3918,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[ACTION_ID]: reportAction});
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: SENDER_EMAIL,
             currentUserAccountID: SENDER_ACCOUNT_ID,
             submitterLogin: '',
@@ -3870,6 +3952,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: undefined,
@@ -3904,6 +3987,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: undefined,
@@ -3938,6 +4022,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: undefined,
@@ -3973,6 +4058,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: undefined,
@@ -4014,6 +4100,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: undefined,
@@ -4053,6 +4140,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: undefined,
@@ -4094,6 +4182,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: undefined,
@@ -4129,6 +4218,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -4164,6 +4254,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -4200,6 +4291,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -4239,6 +4331,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -4274,6 +4367,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -4342,6 +4436,7 @@ describe('getSecondaryAction', () => {
             await waitForBatchedUpdates();
 
             return getSecondaryReportActions({
+                outstandingReportManagersPersonalDetails: undefined,
                 currentUserLogin: EMPLOYEE_EMAIL,
                 currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
                 submitterLogin: EMPLOYEE_EMAIL,
@@ -4529,6 +4624,7 @@ describe('getSecondaryAction', () => {
         });
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -4567,6 +4663,7 @@ describe('getSecondaryAction', () => {
         jest.spyOn(ReportUtils, 'isAwaitingFirstLevelApproval').mockReturnValueOnce(true);
         jest.spyOn(ReportActionsUtils, 'getOneTransactionThreadReportID').mockReturnValueOnce(originalMessageR14932.IOUTransactionID);
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -4603,6 +4700,7 @@ describe('getSecondaryAction', () => {
 
         // When the secondary actions are built
         getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -4642,6 +4740,7 @@ describe('getSecondaryAction', () => {
         jest.spyOn(ReportUtils, 'canHoldUnholdReportAction').mockReturnValueOnce({canHoldRequest: false, canUnholdRequest: false});
         jest.spyOn(ReportActionsUtils, 'getOneTransactionThreadReportID').mockReturnValueOnce(originalMessageR14932.IOUTransactionID);
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -4705,6 +4804,7 @@ describe('getSecondaryAction', () => {
 
         // When building the report's secondary actions with the manager login
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -4748,6 +4848,7 @@ describe('getSecondaryAction', () => {
         jest.spyOn(ReportUtils, 'isActionCreator').mockReturnValue(true);
         jest.spyOn(ReportActionsUtils, 'getOneTransactionThreadReportID').mockReturnValueOnce(originalMessageR14932.IOUTransactionID);
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: undefined,
@@ -4796,6 +4897,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -4845,6 +4947,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -4909,6 +5012,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -4973,6 +5077,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -5037,6 +5142,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -5068,6 +5174,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -5133,6 +5240,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: undefined,
@@ -5202,6 +5310,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: ADMIN_EMAIL,
             currentUserAccountID: ADMIN_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
@@ -5239,6 +5348,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
         const result = getSecondaryTransactionThreadActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
@@ -5286,6 +5396,7 @@ describe('getSecondaryAction', () => {
         const policy = createMock<Policy>({});
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -5336,6 +5447,7 @@ describe('getSecondaryAction', () => {
         const policy = createMock<Policy>({});
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -5401,6 +5513,7 @@ describe('getSecondaryAction', () => {
         const policy = createMock<Policy>({});
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -5451,6 +5564,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -5506,6 +5620,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -5552,6 +5667,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -5594,6 +5710,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -5651,6 +5768,7 @@ describe('getSecondaryAction', () => {
 
         // Then it should return false since the unreported card expense is imported with deleting disabled
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -5699,6 +5817,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -5734,6 +5853,7 @@ describe('getSecondaryAction', () => {
         jest.spyOn(ReportUtils, 'isHoldCreator').mockReturnValue(false);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -5773,6 +5893,7 @@ describe('getSecondaryAction', () => {
         jest.spyOn(ReportUtils, 'isHoldCreator').mockReturnValue(false);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -5822,6 +5943,7 @@ describe('getSecondaryAction', () => {
         const policy = createMock<Policy>({});
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -5858,6 +5980,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -5922,6 +6045,7 @@ describe('getSecondaryAction', () => {
         const policy = createMock<Policy>({});
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -5968,6 +6092,7 @@ describe('getSecondaryAction', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -6017,6 +6142,7 @@ describe('getSecondaryAction', () => {
         const policy = createMock<Policy>({});
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -6058,6 +6184,7 @@ describe('getSecondaryAction', () => {
         jest.spyOn(ReportUtils, 'canUserPerformWriteAction').mockReturnValue(true);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -6101,6 +6228,7 @@ describe('getSecondaryAction', () => {
         jest.spyOn(ReportUtils, 'canUserPerformWriteAction').mockReturnValue(true);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -6137,6 +6265,7 @@ describe('getSecondaryAction', () => {
 
         // When building the secondary actions for the report
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -6580,6 +6709,7 @@ describe('getReportAccountingExportActions', () => {
         jest.spyOn(ReportUtils, 'isHoldCreator').mockReturnValue(false);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -6613,6 +6743,7 @@ describe('getSecondaryTransactionThreadActions', () => {
 
         // When building the thread's secondary actions
         const result = getSecondaryTransactionThreadActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
@@ -6655,6 +6786,7 @@ describe('getSecondaryTransactionThreadActions', () => {
         const result = [CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.VIEW_DETAILS];
         expect(
             getSecondaryTransactionThreadActions({
+                outstandingReportManagersPersonalDetails: undefined,
                 currentUserLogin: EMPLOYEE_EMAIL,
                 currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
                 parentReport: report,
@@ -6689,6 +6821,7 @@ describe('getSecondaryTransactionThreadActions', () => {
         jest.spyOn(ReportUtils, 'canHoldUnholdReportAction').mockReturnValueOnce({canHoldRequest: true, canUnholdRequest: true});
         jest.spyOn(ReportUtils, 'isAwaitingFirstLevelApproval').mockReturnValueOnce(true);
         const result = getSecondaryTransactionThreadActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
@@ -6721,6 +6854,7 @@ describe('getSecondaryTransactionThreadActions', () => {
 
         // When the transaction thread's secondary actions are built
         getSecondaryTransactionThreadActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
@@ -6784,6 +6918,7 @@ describe('getSecondaryTransactionThreadActions', () => {
 
         // When building the expense's secondary actions with the parent report's manager login
         const result = getSecondaryTransactionThreadActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
@@ -6818,6 +6953,7 @@ describe('getSecondaryTransactionThreadActions', () => {
 
         jest.spyOn(ReportUtils, 'isHoldCreator').mockReturnValue(false);
         const result = getSecondaryTransactionThreadActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
@@ -6837,6 +6973,7 @@ describe('getSecondaryTransactionThreadActions', () => {
         // Do not show if admin is the holder
         jest.spyOn(ReportUtils, 'isHoldCreator').mockReturnValue(true);
         const result2 = getSecondaryTransactionThreadActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
@@ -6868,6 +7005,7 @@ describe('getSecondaryTransactionThreadActions', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
         const result = getSecondaryTransactionThreadActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
@@ -6931,6 +7069,7 @@ describe('getSecondaryTransactionThreadActions', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
         const result = getSecondaryTransactionThreadActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
@@ -7012,6 +7151,7 @@ describe('getSecondaryTransactionThreadActions', () => {
 
         // When building the thread's secondary actions
         const result = getSecondaryTransactionThreadActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
@@ -7071,6 +7211,7 @@ describe('getSecondaryTransactionThreadActions', () => {
         await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
 
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -7124,6 +7265,7 @@ describe('getSecondaryTransactionThreadActions', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
         const result = getSecondaryTransactionThreadActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
@@ -7189,6 +7331,7 @@ describe('getSecondaryTransactionThreadActions', () => {
 
         // When the secondary transaction-thread actions are computed
         const result = getSecondaryTransactionThreadActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
@@ -7239,6 +7382,7 @@ describe('getSecondaryTransactionThreadActions', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
         const result = getSecondaryTransactionThreadActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
@@ -7290,6 +7434,7 @@ describe('getSecondaryTransactionThreadActions', () => {
 
         // When the secondary actions for the transaction thread are computed
         const result = getSecondaryTransactionThreadActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
@@ -7345,6 +7490,7 @@ describe('getSecondaryTransactionThreadActions', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
         const result = getSecondaryTransactionThreadActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
@@ -7378,6 +7524,7 @@ describe('getSecondaryTransactionThreadActions', () => {
         const policy = createMock<Policy>({});
 
         const result = getSecondaryTransactionThreadActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: selfDMReport,
@@ -7412,6 +7559,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             });
 
             return getSecondaryTransactionThreadActions({
+                outstandingReportManagersPersonalDetails: undefined,
                 currentUserLogin: EMPLOYEE_EMAIL,
                 currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
                 parentReport: createMock<Report>({chatType: CONST.REPORT.CHAT_TYPE.SELF_DM}),
@@ -7484,6 +7632,7 @@ describe('getSecondaryTransactionThreadActions', () => {
         const policy = createMock<Policy>({});
 
         const result = getSecondaryTransactionThreadActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: transactionThreadReport,
@@ -7518,6 +7667,7 @@ describe('getSecondaryTransactionThreadActions', () => {
         const policy = createMock<Policy>({});
 
         const result = getSecondaryTransactionThreadActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: nonExpenseReport,
@@ -7553,6 +7703,7 @@ describe('getSecondaryTransactionThreadActions', () => {
         jest.spyOn(ReportUtils, 'canUserPerformWriteAction').mockReturnValue(true);
 
         const result = getSecondaryTransactionThreadActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport,
@@ -7593,6 +7744,7 @@ describe('getSecondaryTransactionThreadActions', () => {
         jest.spyOn(ReportUtils, 'canUserPerformWriteAction').mockReturnValue(true);
 
         const result = getSecondaryTransactionThreadActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport,
@@ -7742,6 +7894,7 @@ describe('getSecondaryTransactionThreadActions', () => {
 
                 const getThreadActions = (parentReportActions: ReportAction[]) =>
                     getSecondaryTransactionThreadActions({
+                        outstandingReportManagersPersonalDetails: undefined,
                         currentUserLogin: EMPLOYEE_EMAIL,
                         currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
                         parentReport: submittedReport,
@@ -7811,6 +7964,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             jest.spyOn(ReportUtils, 'isMoneyRequestReportEligibleForMerge').mockReturnValue(true);
 
             const result = getSecondaryReportActions({
+                outstandingReportManagersPersonalDetails: undefined,
                 currentUserLogin: EMPLOYEE_EMAIL,
                 currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
                 submitterLogin: '',
@@ -7870,6 +8024,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             jest.spyOn(ReportUtils, 'isMoneyRequestReportEligibleForMerge').mockReturnValue(true);
 
             const result = getSecondaryReportActions({
+                outstandingReportManagersPersonalDetails: undefined,
                 currentUserLogin: EMPLOYEE_EMAIL,
                 currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
                 submitterLogin: '',
@@ -7904,6 +8059,7 @@ describe('getSecondaryTransactionThreadActions', () => {
 
             // When the secondary actions are resolved
             getSecondaryReportActions({
+                outstandingReportManagersPersonalDetails: undefined,
                 currentUserLogin: EMPLOYEE_EMAIL,
                 currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
                 submitterLogin: '',

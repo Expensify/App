@@ -111,10 +111,11 @@ function getPrimaryAction(report: Report) {
 function getSecondaryActions(report: Report) {
     const transaction = createTransaction(report);
     return getSecondaryReportActions({
+        outstandingReportManagersPersonalDetails: undefined,
         currentUserLogin: email,
         currentUserAccountID: accountID,
         submitterLogin: email,
-        managerLogin: undefined,
+        managerLogin: email,
         report,
         chatReport: undefined,
         reportTransactions: [transaction],
@@ -133,11 +134,12 @@ function getSecondaryActions(report: Report) {
 function getTransactionThreadActions(report: Report) {
     const iouAction = createIOUAction(report);
     return getSecondaryTransactionThreadActions({
+        outstandingReportManagersPersonalDetails: undefined,
         currentUserLogin: email,
         currentUserAccountID: accountID,
         parentReport: report,
         parentReportOwnerLogin: email,
-        parentReportManagerLogin: undefined,
+        parentReportManagerLogin: email,
         parentReportActions: {[iouAction.reportActionID]: iouAction},
         reportTransaction: createTransaction(report),
         reportAction: iouAction,
@@ -426,6 +428,7 @@ describe('Bill Pay', () => {
 
         // When the member opens the More menu
         const actions = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: email,
             currentUserAccountID: accountID,
             submitterLogin: 'owner@example.com',
@@ -458,6 +461,7 @@ describe('Bill Pay', () => {
         const memberPolicy: Policy = {...policy, role: CONST.POLICY.ROLE.USER, reimburser: 'reimburser@example.com'};
         const getMemberActions = (report: Report) =>
             getSecondaryReportActions({
+                outstandingReportManagersPersonalDetails: undefined,
                 currentUserLogin: email,
                 currentUserAccountID: accountID,
                 submitterLogin: email,
@@ -488,6 +492,7 @@ describe('Bill Pay', () => {
         const paymentsOffPolicy: Policy = {...policy, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO};
         const getActions = (currentPolicy: Policy) =>
             getSecondaryReportActions({
+                outstandingReportManagersPersonalDetails: undefined,
                 currentUserLogin: email,
                 currentUserAccountID: accountID,
                 submitterLogin: email,
@@ -589,6 +594,7 @@ describe('Bill Pay', () => {
         expect(isReportOutstanding(bill, policy.id, undefined, undefined, undefined)).toBe(false);
         expect(
             canEditFieldOfMoneyRequest({
+                moveExpenseParams: {reportManagerLogin: email, outstandingReportsByPolicyID: undefined, outstandingReportManagersPersonalDetails: undefined},
                 reportAction: createIOUAction(bill),
                 fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
                 transaction: billTransaction,
