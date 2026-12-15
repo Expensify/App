@@ -139,7 +139,7 @@ export default function () {
         ],
         // Derived values are recomputed by every tab, a write counter only means something in the tab that owns it,
         // and a loading flag or running save left behind by a closed tab would never be cleared in the others.
-        // The rest describe what one tab has on screen, or what it has selected or filled in for an action it has not saved yet.
+        // The rest describe what one tab has on screen or has searched for, or what it has selected or filled in for an action it has not saved yet.
         ramOnlyKeysExcludedFromSync: [
             ONYXKEYS.RAM_ONLY_IS_SIDEBAR_LOADED,
             ONYXKEYS.RAM_ONLY_MOBILE_SELECTION_MODE,
@@ -152,6 +152,13 @@ export default function () {
             ONYXKEYS.COLLECTION.RAM_ONLY_ISSUE_NEW_EXPENSIFY_CARD,
             ONYXKEYS.RAM_ONLY_IS_PRODUCT_MARKETING_WINDOW_COVERED,
             ONYXKEYS.RAM_ONLY_HOME_TODO_REVIEW,
+            ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS,
+            ONYXKEYS.RAM_ONLY_ENABLE_GLOBAL_REIMBURSEMENTS_MODAL,
+            ONYXKEYS.RAM_ONLY_MEMBERS_NEED_CATEGORY_MODAL,
+            ONYXKEYS.RAM_ONLY_SEARCH_RESULT_REPORT_IDS,
+            ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_TAG_FILTERS_RESULTS,
+            ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_TAG_FILTERS_PAGINATION,
+            ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_USER_FILTERS_STATE,
             ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_ROW_FOCUS,
             ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS,
             ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID,
