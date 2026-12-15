@@ -132,12 +132,12 @@ async function toggleGroup(result: RenderedSelection['result'], group: Transacti
     });
 }
 
-async function toggleRow(result: RenderedSelection['result'], row: TransactionListItemType | undefined) {
+async function toggleRow(result: RenderedSelection['result'], row: TransactionListItemType | undefined, shiftKey?: boolean) {
     if (!row) {
         throw new Error('Expected the group to list the row');
     }
     await act(async () => {
-        result.current.toggle(row);
+        result.current.toggle(row, undefined, shiftKey);
         await waitForBatchedUpdatesWithAct();
     });
 }
@@ -435,10 +435,7 @@ describe('Selecting violation groups that share an expense', () => {
         expect(result.current.selectedTransactions.X).toBeUndefined();
 
         // When a shift+click on Y checks the range from X to Y
-        await act(async () => {
-            result.current.toggle(receiptRequiredGroup.transactions.at(1) as TransactionListItemType, undefined, true);
-            await waitForBatchedUpdatesWithAct();
-        });
+        await toggleRow(result, receiptRequiredGroup.transactions.at(1), true);
 
         // Then X is checked and Missing category no longer leaves it out, as when X itself is clicked, so the export takes X in
         expect(result.current.selectedTransactions.X?.isSelected).toBe(true);
@@ -454,7 +451,7 @@ describe('Selecting violation groups that share an expense', () => {
         // When X's amount is edited and the results refresh
         buildGroups({isMissingCategoryLoaded: false, isReceiptRequiredLoaded: true});
         const [editedX] = receiptRequiredGroup.transactions;
-        receiptRequiredGroup = {...receiptRequiredGroup, transactions: [{...editedX, amount: -9000, convertedAmount: -9000, groupAmount: -9000} as TransactionListItemType]};
+        receiptRequiredGroup = {...receiptRequiredGroup, transactions: [{...editedX, amount: -9000, convertedAmount: -9000, groupAmount: -9000}]};
         rerender({});
         await act(async () => waitForBatchedUpdatesWithAct());
 
