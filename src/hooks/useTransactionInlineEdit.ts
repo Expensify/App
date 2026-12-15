@@ -9,11 +9,11 @@ import {
     editTransactionDescriptionInline,
     editTransactionMerchantInline,
     editTransactionTagInline,
+    getTransactionEditParentReportAction,
     resolveTransactionEditPermissions,
 } from '@libs/actions/TransactionInlineEdit';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getDistanceRateCustomUnitRate} from '@libs/PolicyUtils';
-import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
 import {applyRules, doesNeedRules, getReportNameValuePairsCollection, isTrackExpenseReportNew} from '@libs/ReportUtils';
 import showInlineEditError from '@libs/showInlineEditError';
 import {isDistanceRequest, isExpenseUnreported, isPerDiemRequest} from '@libs/TransactionUtils';
@@ -123,16 +123,10 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
     const [liveSelfDMReport] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(selfDMReportID)}`);
     const parentReportForAction = isUnreported ? (liveSelfDMReport ?? selfDMReport) : (effectiveParentReport ?? liveParentReport);
 
-    const linkedReportActionID = linkedReportAction?.reportActionID;
-
     // Use original Onyx here because the useOnyx wrapper can read the partial Search snapshot report actions, which may miss
     // the workflow (submitted/forwarded) actions that canEditMoneyRequest needs to evaluate for the submitter.
     const [parentReportActions] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(effectiveParentReportID)}`);
-    const resolvedParentReportAction = linkedReportActionID
-        ? parentReportActions?.[linkedReportActionID]
-        : getIOUActionForTransactionID(Object.values(parentReportActions ?? {}), transactionID);
-
-    const parentReportAction = resolvedParentReportAction ?? linkedReportAction;
+    const parentReportAction = getTransactionEditParentReportAction(transactionID, parentReportActions, linkedReportAction?.reportActionID) ?? linkedReportAction;
 
     const transactionThreadReportID = linkedReportAction?.childReportID ?? parentReportAction?.childReportID ?? transaction?.transactionThreadReportID;
 

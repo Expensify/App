@@ -4,7 +4,7 @@
  */
 import {useSearchResultsContext} from '@components/Search/SearchContext';
 
-import {resolveTransactionEditPermissions} from '@libs/actions/TransactionInlineEdit';
+import {getTransactionEditParentReportAction, resolveTransactionEditPermissions} from '@libs/actions/TransactionInlineEdit';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
 import {applyRules, doesNeedRules, getReportNameValuePairsCollection} from '@libs/ReportUtils';
@@ -39,16 +39,15 @@ function useHasEditableExpense() {
         const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- deliberately live, as in the rows: the snapshot can miss the workflow actions and hold only part of the policy, which the edit permissions need
         const [liveReportActions, livePolicy] = await Onyx.multiGet([reportActionsKey, policyKey]);
-        const reportActions = liveReportActions ?? {};
+        // The row links the money request action it finds among the snapshot's report actions.
         const linkedReportAction = getIOUActionForTransactionID(Object.values(snapshotData?.[reportActionsKey] ?? {}), transactionID);
-        const reportAction =
-            (linkedReportAction ? reportActions[linkedReportAction.reportActionID] : getIOUActionForTransactionID(Object.values(reportActions), transactionID)) ?? linkedReportAction;
-        const threadReportID = getNonEmptyStringOnyxID(reportAction?.childReportID ?? snapshotTransaction.transactionThreadReportID);
+        const parentReportAction = getTransactionEditParentReportAction(transactionID, liveReportActions, linkedReportAction?.reportActionID) ?? linkedReportAction;
+        const threadReportID = getNonEmptyStringOnyxID(linkedReportAction?.childReportID ?? parentReportAction?.childReportID ?? snapshotTransaction.transactionThreadReportID);
         const permissions = resolveTransactionEditPermissions({
             transaction: snapshotTransaction,
-            parentReportAction: reportAction,
+            parentReportAction,
             parentReport: report,
-            parentReportActions: reportActions,
+            parentReportActions: liveReportActions,
             policy: livePolicy ?? snapshotData?.[policyKey],
             transactionThreadReport: snapshotData?.[`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`],
             transactionThreadNVP: snapshotData?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${threadReportID}`],
