@@ -1414,7 +1414,6 @@ function getTopmostSearchReportRouteParams(state = navigationRef.getRootState())
     const nestedRoutes = lastRoute.state?.routes ?? [];
     const lastSearchReport = [...nestedRoutes].reverse().find((route) => route.name === SCREENS.RIGHT_MODAL.SEARCH_REPORT);
 
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- React Navigation types nested navigator state without its param list; these are the SEARCH_REPORT screen's own params, and `backTo` is a route string no runtime check can prove
     return lastSearchReport?.params as RightModalNavigatorParamList[typeof SCREENS.RIGHT_MODAL.SEARCH_REPORT] | undefined;
 }
 
