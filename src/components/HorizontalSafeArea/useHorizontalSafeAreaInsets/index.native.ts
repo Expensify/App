@@ -7,8 +7,8 @@ import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
 import {useContext} from 'react';
 
 /**
- * The side insets HorizontalSafeArea would keep a view out of, for a view that can't be wrapped in one, like an absolute
- * header over a navigator. None where an ancestor already keeps out of them.
+ * The side safe area insets, for a view that can't be wrapped in HorizontalSafeArea, like an absolutely positioned header.
+ * Zero where a parent already applies them.
  */
 function useHorizontalSafeAreaInsets(): HorizontalSafeAreaReach {
     const {left, right} = useSafeAreaInsets();

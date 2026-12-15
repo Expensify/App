@@ -30,7 +30,7 @@ const ScreenAndWindowInsetsContext = createContext<ScreenAndWindowInsets | null>
 
 type SideInsets = Pick<EdgeInsets, 'left' | 'right'>;
 
-/** The side insets UIKit gives the screens of the navigation stack, all of them the same, kept for the screens presented over them. */
+/** The side insets of the screens in the navigation stack, the same for all of them. Screens presented as native modals read them. */
 let navigationStackSideInsets: SideInsets = {left: 0, right: 0};
 const navigationStackSideInsetsListeners = new Set<() => void>();
 
@@ -104,10 +104,8 @@ function WindowSafeAreaInsets({children, shouldKeepScreenSideInsets = false}: Wi
 }
 
 /**
- * Gives a screen presented as a native modal over the whole window, like onboarding, the side insets of the stack's
- * screens under it, which cover the vertical bar in Split View, where the window and the modal have none. The modal then
- * leaves room for its own bar there, like the screens do. Only for a screen that draws that bar, so such a screen wraps
- * itself in it, rather than ScreenLayout wrapping every modal screen.
+ * Gives a screen presented as a native modal, like onboarding, the side insets of the screens in the navigation stack.
+ * In Split View only those get the vertical bar's inset, so the modal would have no room for its own bar.
  */
 function NavigationStackSideSafeAreaInsets({children}: ChildrenProps) {
     const insets = useContext(SafeAreaInsetsContext);
@@ -117,7 +115,7 @@ function NavigationStackSideSafeAreaInsets({children}: ChildrenProps) {
         return children;
     }
 
-    // The larger of the two: outside Split View the modal's own insets already leave room for the bar.
+    // Outside Split View the modal's own insets already include the bar, so the larger of the two is used.
     const modalInsets = {...insets, left: Math.max(insets.left, navigationStackInsets.left), right: Math.max(insets.right, navigationStackInsets.right)};
     return <SafeAreaInsetsContext.Provider value={modalInsets}>{children}</SafeAreaInsetsContext.Provider>;
 }

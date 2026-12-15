@@ -23,12 +23,12 @@ type OnboardingSafeAreaInsetsProps = ChildrenProps & {
     isCenteredCard: boolean;
 };
 
-/** A centered card is clear of the screen edges, so nothing in it keeps out of the safe area. */
+/** A centered card doesn't touch the screen edges, so its content needs no safe area insets. */
 const CARD_SAFE_AREA_INSETS: EdgeInsets = {top: 0, right: 0, bottom: 0, left: 0};
 
 /**
- * Gives a centered card no insets and leaves full screen onboarding the screen's. Rendered for both, so the steps aren't
- * remounted when the window grows or shrinks past the card's breakpoint, like a foldable phone's does.
+ * Removes the safe area insets inside a centered card. Rendered for full screen onboarding too, so the steps aren't
+ * remounted when onboarding changes between the two, like when a foldable phone is unfolded.
  */
 function OnboardingSafeAreaInsets({children, isCenteredCard}: OnboardingSafeAreaInsetsProps) {
     const screenInsets = useContext(SafeAreaInsetsContext);
@@ -38,13 +38,10 @@ function OnboardingSafeAreaInsets({children, isCenteredCard}: OnboardingSafeArea
 function OnboardingModalNavigatorContentWrapper({children, onboardingIsMediumOrLargerScreenWidth}: OnboardingModalNavigatorContentWrapperProps) {
     const styles = useThemeStyles();
 
-    // Onboarding is a screen presented as a native modal, not a Modal component. It covers the bars of the screens under
-    // it and is remounted when its own bar is shown or hidden, so it has a vertical bar of its own, like a modal. UIKit
-    // gives it no vertical bar inset in Split View, so it takes the side insets of the screens in the navigation stack,
-    // which leave room for the bar. A centered card has no side insets, so it gets no bar and its header keeps its own
-    // back button.
-    // No HorizontalSafeArea here: each step keeps out of the horizontal safe area itself, so a step slides in and out
-    // across the whole width.
+    // On a foldable iPhone onboarding draws its own vertical bar, like a modal, as changing the screen's native bar would
+    // remount it. In Split View it takes the side insets of the screens under it to leave room for that bar.
+    // There is no HorizontalSafeArea here, so a step slides across the whole width. The steps and the sticky header
+    // apply the horizontal safe area themselves.
     return (
         <OnboardingHeaderProvider>
             <NavigationStackSideSafeAreaInsets>

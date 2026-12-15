@@ -3,12 +3,12 @@ import {createContext} from 'react';
 type ModalVerticalBarContextType = {
     /**
      * Shows a header's back button in the vertical bar. Same ID on each call keeps the header's place. Returns cleanup.
-     * Undefined while the modal has no room for its bar, so headers keep their own button.
+     * Undefined when the modal has no room for its bar. Headers then keep their own button.
      */
     addBackButton?: (headerID: string, onPress: () => void) => () => void;
 };
 
-/** Set by a modal, or a screen presented as one like onboarding, as it covers the screen's bar; undefined elsewhere. */
+/** Provided in a modal and in onboarding, which both cover the screen's bar. Undefined elsewhere. */
 const ModalVerticalBarContext = createContext<ModalVerticalBarContextType | undefined>(undefined);
 
 export default ModalVerticalBarContext;

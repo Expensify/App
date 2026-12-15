@@ -61,7 +61,7 @@ function RegisteredOnboardingHeader({
     const isFocused = useIsFocused();
     const screenWrapperStatus = useContext(ScreenWrapperStatusContext);
     const shouldEnableMaxHeight = shouldEnableMaxHeightProp ?? screenWrapperStatus?.shouldEnableMaxHeight ?? false;
-    // With room in onboarding's own vertical bar, OnboardingStickyHeader puts the back button there.
+    // A foldable iPhone shows the back button in its vertical bar when the bar has room.
     const hasVerticalBarForBackButton = !!useContext(ModalVerticalBarContext)?.addBackButton;
     const onBackButtonPressRef = useRef(onBackButtonPress);
     const onCloseButtonPressRef = useRef(onCloseButtonPress);
@@ -113,8 +113,7 @@ function RegisteredOnboardingHeader({
     // On web, ScreenWrapper's FocusTrapForScreen traps keyboard Tab navigation within the screen, so an interactive
     // header must be rendered inside the screen flow for keyboard focus.
     if (Platform.OS !== 'web') {
-        // The room is for the sticky header, which has nothing to show when the back button is in the vertical bar, so
-        // only a gap as wide as the side margins stays above the content.
+        // With the back button in the vertical bar and no close button the sticky header is empty, so a gap is enough.
         if (hasVerticalBarForBackButton && !shouldShowCloseButton) {
             return <View style={styles.pt5} />;
         }
@@ -184,14 +183,13 @@ function OnboardingHeaderProvider({children}: {children: React.ReactNode}) {
 function OnboardingStickyHeader() {
     const styles = useThemeStyles();
     const {paddingTop} = useSafeAreaPaddings();
-    // The header sits over the steps, which each keep out of the horizontal safe area, so it keeps out of it too.
+    // The header is outside the steps, which apply the horizontal safe area themselves, so it applies it too.
     const {left: paddingLeft, right: paddingRight} = useHorizontalSafeAreaInsets();
     const viewportOffsetTop = useViewportOffsetTop();
     const {onBackButtonPress, onCloseButtonPress, shouldShowBackButton, shouldShowCloseButton, shouldCollapseOnKeyboard, shouldEnableMaxHeight, isHeaderFocused} =
         useContext(OnboardingHeaderStateContext);
-    // The vertical bar of a foldable iPhone has the back button instead. Added here, as this header always holds the
-    // back button of the screen shown, so the bar hands it from screen to screen without a gap. Like the header's own
-    // button, a press waits for the step's transition to end, so a quick second tap can't go back a step further.
+    // A foldable iPhone shows the back button in its vertical bar. Single execution keeps a quick second tap from going
+    // back two steps.
     const {singleExecution} = useSingleExecution();
     const isBackButtonInVerticalBar = useVerticalBarBackButton(
         singleExecution(() => onBackButtonPress?.()),

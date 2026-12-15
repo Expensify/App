@@ -38,8 +38,7 @@ function keepOutOfHorizontalSafeArea(routeName: string, screen: React.ReactEleme
 function screenLayoutWrapper({navigation, ...rest}: ScreenLayoutArgs<ParamListBase, string, PlatformSpecificNavigationOptions, string>) {
     // The type cast is needed because useNavigationBuilder hardcodes the Navigation generic to `string`.
     const transitionAwareNavigation = navigation as unknown as TransitionAwareNavigation;
-    // Only screens in the navigation stack get the vertical bar's inset from UIKit, so only they report it for the screens
-    // presented over them as modals.
+    // Only screens in the navigation stack get the inset of a foldable iPhone's vertical bar, which modal screens read.
     const isInNavigationStack = !rest.options.presentation || rest.options.presentation === Presentation.CARD;
     return (
         <ScreenSafeAreaInsets isInNavigationStack={isInNavigationStack}>

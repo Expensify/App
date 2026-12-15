@@ -76,8 +76,8 @@ describe('ScreenSafeAreaInsets', () => {
     });
 
     it('gives a screen presented as a modal over the whole window the side insets of the screens in the navigation stack', () => {
-        // Given the app in the left half of Split View on a foldable iPhone, where the window has no left inset while UIKit gives
-        // the screens in the navigation stack the width of the vertical bar
+        // Given the app in the left half of Split View on a foldable iPhone, where only the screens in the navigation stack
+        // get the vertical bar's inset
         const windowInsets: EdgeInsets = {top: 0, right: 0, bottom: 34, left: 0};
         mockScreenInsets = {top: 0, right: 0, bottom: 34, left: 84};
         render(
@@ -87,7 +87,7 @@ describe('ScreenSafeAreaInsets', () => {
         );
         const onReadInModalScreen = jest.fn<void, [EdgeInsets | null]>();
 
-        // When a screen is presented over it as a native modal, like onboarding, which UIKit gives only the window's insets
+        // When a screen is presented as a native modal, like onboarding, with only the window's insets
         mockScreenInsets = windowInsets;
         render(
             <SafeAreaInsetsContext.Provider value={windowInsets}>
@@ -99,7 +99,7 @@ describe('ScreenSafeAreaInsets', () => {
             </SafeAreaInsetsContext.Provider>,
         );
 
-        // Then the modal screen leaves room for its bar like the stack's screens do, and its own insets don't replace theirs
+        // Then the modal screen gets the stack's left inset, and its own insets don't overwrite the stack's
         expect(onReadInModalScreen).toHaveBeenLastCalledWith({...windowInsets, left: 84});
     });
 });

@@ -10,10 +10,10 @@ import React, {useContext, useEffect} from 'react';
 // eslint-disable-next-line no-restricted-imports -- The test sets the insets of the screen in the library's own context, which the wrapper overrides.
 import {SafeAreaInsetsContext} from 'react-native-safe-area-context';
 
-// Jest resolves the bar to the file for platforms that have none, so the tests ask for the one a foldable iPhone uses.
+// Jest picks the file for platforms without a vertical bar, so the tests use the iOS one.
 jest.mock('@components/Modal/ModalVerticalBar', () => jest.requireActual<Record<string, unknown>>('@components/Modal/ModalVerticalBar/index.ios'));
 jest.mock('@hooks/useHasVerticalBar', () => () => true);
-// Reads the insets of the nearest provider, like the library does on a device, as the mocked library always returns none.
+// The mocked library always returns zero insets, so this reads them from the nearest provider, like on a device.
 jest.mock('@hooks/useSafeAreaInsets', () => () => {
     const {useContext: mockUseContext} = jest.requireActual<typeof React>('react');
     const {SafeAreaInsetsContext: MockSafeAreaInsetsContext} = require<{SafeAreaInsetsContext: React.Context<EdgeInsets | null>}>('react-native-safe-area-context');
@@ -30,7 +30,7 @@ function Step({onMount}: {onMount: () => void}) {
     return null;
 }
 
-/** Stands in for a header in a step, which reads whether onboarding's vertical bar takes its back button. */
+/** Reports what a header in a step reads from onboarding's vertical bar. */
 function Header({onRead}: {onRead: (modalVerticalBar: React.ContextType<typeof ModalVerticalBarContext>) => void}) {
     onRead(useContext(ModalVerticalBarContext));
     return null;
@@ -53,7 +53,7 @@ describe('OnboardingModalNavigatorContentWrapper', () => {
             </OnboardingModalNavigatorContentWrapper>,
         );
 
-        // Then the steps were mounted only once, as a remount would lose what the user typed into the step shown
+        // Then the steps were mounted only once, as a remount would clear what the user typed
         expect(onMount).toHaveBeenCalledTimes(1);
     });
 
@@ -70,7 +70,7 @@ describe('OnboardingModalNavigatorContentWrapper', () => {
             </SafeAreaInsetsContext.Provider>,
         );
 
-        // Then onboarding's own bar takes the header's back button, as onboarding covers the bars of the screens under it
+        // Then the header can put its back button in onboarding's own bar
         expect(onRead.mock.lastCall?.[0]?.addBackButton).toBeInstanceOf(Function);
     });
 
@@ -87,8 +87,7 @@ describe('OnboardingModalNavigatorContentWrapper', () => {
             </SafeAreaInsetsContext.Provider>,
         );
 
-        // Then the header is still told it is in a modal, so it leaves the bar of the screen alone, but it gets no bar
-        // to put its button in and keeps its own
+        // Then the header still knows it is in a modal, but gets no bar for its button and keeps its own
         expect(onRead).toHaveBeenLastCalledWith({addBackButton: undefined});
     });
 });

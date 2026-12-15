@@ -10,7 +10,7 @@ jest.mock('@libs/isTablet', () => ({
     default: () => false,
 }));
 
-/** Jest resolves the hook to the native file, the one the onboarding modal's layout comes from on a phone or a tablet. */
+/** Reads the flag from the native file of the hook, which Jest picks. */
 function getOnboardingIsMediumOrLargerScreenWidth(windowWidth: number, windowHeight: number): boolean {
     jest.mocked(useWindowDimensions).mockReturnValue({windowWidth, windowHeight});
     const {result} = renderHook(() => jest.requireActual<{default: typeof useResponsiveLayout}>('@hooks/useResponsiveLayout').default());
@@ -26,7 +26,7 @@ describe('useResponsiveLayout onboardingIsMediumOrLargerScreenWidth on native', 
     });
 
     it('is false on a phone in landscape', () => {
-        // Given a phone window that is wider than the breakpoint but short, which is the landscape layout's window
+        // Given a phone in landscape, whose window is wider than the breakpoint but short
         // When the layout is read
         // Then onboarding still fills the screen, as a centered modal would not fit its height
         expect(getOnboardingIsMediumOrLargerScreenWidth(932, 430)).toBe(false);

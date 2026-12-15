@@ -21,8 +21,8 @@ const useVerticalBarBackButton: UseVerticalBarBackButton = (goBack, shouldShowBa
     const screenNavigation = useContext(NavigationContext);
     const hasVerticalBar = useHasVerticalBar();
     const {accessibilityLabel, arrowImageName, tintColor} = useVerticalBarBackButtonAppearance();
-    // A modal covers the screen and its bars, so a header in a modal puts its button in the modal's own bar. So does a
-    // header in a screen that is presented as a modal and has such a bar, like onboarding.
+    // A modal covers the screen and its bars, so a header in a modal puts its button in the modal's own bar. Onboarding
+    // is a screen presented as a modal and provides the same context.
     const modalVerticalBar = useContext(ModalVerticalBarContext);
     const isInModal = !useContext(ModalContext).default || !!modalVerticalBar;
     // The side panel is not a screen with a bar of its own, so a header in it keeps its button.

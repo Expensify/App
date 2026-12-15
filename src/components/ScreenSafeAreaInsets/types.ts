@@ -1,7 +1,7 @@
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
 
 type ScreenSafeAreaInsetsProps = ChildrenProps & {
-    /** Whether the screen is in the navigation stack, rather than presented over it as a native modal, like onboarding. Defaults to true. */
+    /** Whether the screen is in the navigation stack, not presented as a native modal. Defaults to true. */
     isInNavigationStack?: boolean;
 };
 

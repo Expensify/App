@@ -13,7 +13,7 @@ function WindowSafeAreaInsets({children}: WindowSafeAreaInsetsProps) {
     return children;
 }
 
-/** Elsewhere every screen has the window's insets, so a screen presented as a modal already has the side insets of the screens under it. */
+/** Elsewhere a screen presented as a modal has the same insets as the screens under it. */
 function NavigationStackSideSafeAreaInsets({children}: ChildrenProps) {
     return children;
 }

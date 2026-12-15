@@ -23,11 +23,11 @@ function renderInPlacement(placement?: HorizontalSafeAreaPlacement) {
 
 describe('useHorizontalSafeAreaInsets on native', () => {
     it('returns the side insets outside any view that keeps out of them', () => {
-        // Given a view that no HorizontalSafeArea wraps, like a header over a navigator whose screens inset themselves
+        // Given a view outside any HorizontalSafeArea, like a header positioned over a navigator
         // When it reads the insets
         const {result} = renderInPlacement();
 
-        // Then it gets the side insets, so it can keep its content out of the vertical bar on its own
+        // Then it gets the side insets, so it can apply them itself
         expect(result.current).toEqual({left: 84, right: 0});
     });
 

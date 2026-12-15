@@ -330,8 +330,7 @@ describe('useVerticalBarBackButton', () => {
     });
 
     it("shows the back button of a header in a modal screen with a bar of its own in that bar, leaving the screen's own bar alone", () => {
-        // Given a header outside any modal component, in a modal screen like onboarding that has a bar of its own, as a
-        // change to that screen's own bar would remount the screen
+        // Given a header in a screen presented as a modal that has its own vertical bar, like onboarding
         const rootScreen = createNavigation();
         const addBackButton = jest.fn<() => void, [string, () => void]>(() => jest.fn());
         const onRender = jest.fn<void, [boolean]>();
@@ -345,14 +344,14 @@ describe('useVerticalBarBackButton', () => {
             />,
         );
 
-        // Then the button went to the bar of its own and the screen's own bar was never changed
+        // Then the button is in that bar, and the screen's native bar is unchanged, as a change would remount the screen
         expect(addBackButton).toHaveBeenCalledTimes(1);
         expect(rootScreen.setOptions).not.toHaveBeenCalled();
         expect(onRender).toHaveBeenLastCalledWith(true);
     });
 
     it("keeps the header's own back button in a modal screen whose bar has no room, leaving the screen's own bar alone", () => {
-        // Given a header in a modal screen with a bar of its own that has no room, as in Split View
+        // Given a header in a screen presented as a modal whose vertical bar has no room, like onboarding's centered card
         const rootScreen = createNavigation();
         const onRender = jest.fn<void, [boolean]>();
 
@@ -365,7 +364,7 @@ describe('useVerticalBarBackButton', () => {
             />,
         );
 
-        // Then the header keeps its own button and the screen's own bar was never changed
+        // Then the header keeps its own button and the screen's native bar is unchanged
         expect(rootScreen.setOptions).not.toHaveBeenCalled();
         expect(onRender).toHaveBeenLastCalledWith(false);
     });

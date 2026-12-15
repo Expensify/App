@@ -42,9 +42,8 @@ export default function useResponsiveLayout(): ResponsiveLayoutResult {
     const isExtraSmallScreenWidth = windowWidth <= variables.extraSmallMobileResponsiveWidthBreakpoint;
     const isSmallScreen = true;
 
-    // Native takes the window's width into consideration too, except in landscape mode. A tablet-sized window, like a
-    // small tablet's or an unfolded foldable phone's in portrait, has room for a centered modal even when it is narrower
-    // than the breakpoint.
+    // Native takes the window's width into consideration too, except in landscape mode. A tablet-sized window, like an
+    // unfolded foldable phone's in portrait, fits a centered modal even below the breakpoint.
     const onboardingIsMediumOrLargerScreenWidth = !isInLandscapeMode && (windowWidth > variables.mobileResponsiveWidthBreakpoint || isTabletSizedWindow(windowWidth, windowHeight));
 
     // Note: activeModalType refers to our react-native-reanimated component wrapper, not react-navigation's modal stack navigators.

@@ -112,7 +112,7 @@ function OnboardingModalNavigator() {
                 onClick={handleOuterClick}
                 // Lets FullStory exclude clicks outside the modal from the dead-click metric; the flow intentionally can't be skipped.
                 dataSet={{sentryLabel: CONST.SENTRY_LABEL.ONBOARDING.OUTER_AREA}}
-                // On a window smaller than the card, the backdrop still shows around it.
+                // Keeps the backdrop visible around the card on a window smaller than the card.
                 style={[styles.onboardingNavigatorOuterView, onboardingIsMediumOrLargerScreenWidth && styles.p8]}
             >
                 <FocusTrapForScreens>

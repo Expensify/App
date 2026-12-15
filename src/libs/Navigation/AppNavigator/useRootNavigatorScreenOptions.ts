@@ -47,8 +47,8 @@ const useRootNavigatorScreenOptions = () => {
     const onboardingEnter: EnterAnimation = onboardingIsMediumOrLargerScreenWidth ? {kind: 'fade'} : {kind: 'slide-from-width'};
     const rhpEnter: EnterAnimation = shouldUseNarrowLayout ? {kind: 'slide-from-width'} : {kind: 'slide-and-fade', distancePx: CONST.MODAL.RHP_ENTER_OFFSET_PX_WEB};
 
-    // A centered modal leaves the screen around it in view. Web dims that screen with the modal's Overlay, which native lacks,
-    // so on native the modal screen's own background dims it.
+    // Web dims the screen behind a centered modal with the modal's Overlay. Native has no Overlay, so the modal screen's
+    // own background dims it.
     const dimmedBackdropNativeOptions: PlatformStackNavigationOptions['native'] = {
         contentStyle: StyleUtils.getBackgroundColorWithOpacityStyle(theme.overlay, variables.overlayOpacity),
     };
@@ -94,7 +94,7 @@ const useRootNavigatorScreenOptions = () => {
         basicModalNavigator,
         onboardingModalNavigator: {
             ...basicModalNavigator,
-            // Onboarding is a centered modal where the window has room for one, and fills the screen elsewhere.
+            // Onboarding is a centered card only where the window has room for one. Elsewhere it fills the screen.
             native: onboardingIsMediumOrLargerScreenWidth ? {...dimmedBackdropNativeOptions, animation: InternalPlatformAnimations.FADE} : undefined,
         },
         centeredModalNavigator: {
