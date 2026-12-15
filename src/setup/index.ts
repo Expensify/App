@@ -5,6 +5,7 @@ import registerMiddlewares from '@libs/Middleware/register';
 import {startMainQueue} from '@libs/Network';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import registerReportActionsPagination from '@libs/registerReportActionsPagination';
+import {endSpan, getSpan, startSpan} from '@libs/telemetry/activeSpans';
 
 import {setDeviceID} from '@userActions/Device';
 import {restoreHomeTodoReview} from '@userActions/HomeTodoReview';
@@ -31,6 +32,21 @@ export default function () {
     telemetry();
 
     toSortedPolyfill.shim();
+
+    startSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.ONYX_READY, {
+        name: CONST.TELEMETRY.SPAN_BOOTSPLASH.ONYX_READY,
+        op: CONST.TELEMETRY.SPAN_BOOTSPLASH.ONYX_READY,
+        parentSpan: getSpan(CONST.TELEMETRY.SPAN_APP_STARTUP),
+    });
+
+    // connectWithoutView: Onyx exposes no public init promise. Any key works, because the first callback only arrives once init has loaded the database.
+    const onyxReadyConnection = Onyx.connectWithoutView({
+        key: ONYXKEYS.LAST_MEASURED_DATABASE_SIZE,
+        callback: () => {
+            onyxReadyConnection.unsubscribe();
+            endSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.ONYX_READY);
+        },
+    });
 
     /*
      * Initialize the Onyx store when the app loads for the first time.

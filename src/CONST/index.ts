@@ -3265,6 +3265,7 @@ const CONST = {
             ROOT: 'BootsplashVisible',
             ONYX: 'BootsplashVisibleOnyx',
             ONYX_MIGRATIONS: 'BootsplashVisibleOnyxMigrations',
+            ONYX_READY: 'BootsplashVisibleOnyxReady',
             PUBLIC_ROOM_CHECK: 'BootsplashVisiblePublicRoomCheck',
             PUBLIC_ROOM_API: 'BootsplashVisiblePublicRoomAPI',
             NAVIGATION: 'BootsplashVisibleNavigation',
