@@ -18,6 +18,7 @@ function resolveLayoutSpacing(shouldUseNarrowLayout: boolean) {
     const cardGap = layoutSpacing.cardGap[size];
 
     return {
+        shouldUseNarrowLayout,
         values: {cardPadding, pageGutter, cardGap},
         cardPadding: {padding: cardPadding},
         cardPaddingHorizontal: {paddingHorizontal: cardPadding},
@@ -28,7 +29,9 @@ function resolveLayoutSpacing(shouldUseNarrowLayout: boolean) {
         cardGapBottom: {marginBottom: cardGap},
         pageGutter: {paddingHorizontal: pageGutter},
         pageGutterMargin: {marginHorizontal: pageGutter},
+        pageGutterMarginLeft: {marginLeft: pageGutter},
         pageGutterEdgeToEdge: {marginHorizontal: -pageGutter},
+        pageGutterEdgeToEdgeLeft: {marginLeft: -pageGutter},
         pageGutterRight: {paddingRight: pageGutter},
     };
 }

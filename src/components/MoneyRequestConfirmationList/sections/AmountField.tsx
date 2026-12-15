@@ -1,7 +1,8 @@
+import AmountFormField from '@components/AmountFormField';
+import type {AmountFormFieldRef} from '@components/AmountFormField/types';
 import DropdownFieldRow from '@components/DropdownFieldRow';
 import MenuItem from '@components/MenuItem';
 import {useConfirmationFields} from '@components/MoneyRequestConfirmationFields/context';
-import NumberWithSymbolForm from '@components/NumberWithSymbolForm';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -44,7 +45,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {useIsFocused, useNavigation} from '@react-navigation/native';
 import {authTokenTypeSelector} from '@selectors/Session';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import AutomaticFieldHint from './AutomaticFieldHint';
@@ -110,6 +111,7 @@ function AmountField({
     const {splitDraftTransaction, baseTransaction} = useSplitDraftBaseTransaction(transactionID);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const amountInputRef = useRef<BaseTextInputRef | null>(null);
+    const amountFormRef = useRef<AmountFormFieldRef | null>(null);
     const currencyButtonRef = useRef<ComponentRef<typeof View>>(null);
     const focusTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -152,6 +154,20 @@ function AmountField({
         (!transactionSlice?.isAmountSet && (transactionSlice?.iouRequestType === CONST.IOU.REQUEST_TYPE.MANUAL || canEnterScanFieldsManually)) ||
         !!transactionSlice?.isFailedScanAmountPlaceholder;
     const transactionAmount = shouldShowEmptyAmount ? '' : convertToFrontendAmountAsString(amount, decimals);
+
+    // The field keeps its own value while mounted, so an amount saved from another page, like bulk edit, has to be pushed into it.
+    // The amount the user typed comes back formatted ("43" as "43.00"), so equal numbers are left as typed.
+    const syncAmountFromDraft = useEffectEvent(() => {
+        const fieldAmount = amountFormRef.current?.getNumber() ?? '';
+        const isSameAmount = transactionAmount === '' || fieldAmount === '' ? transactionAmount === fieldAmount : Number(transactionAmount) === Number(fieldAmount);
+        if (isAmountInputFocused || isSameAmount) {
+            return;
+        }
+        amountFormRef.current?.updateNumber(transactionAmount);
+    });
+    useEffect(() => {
+        syncAmountFromDraft();
+    }, [transactionAmount]);
     // The hint says SmartScan will fill this in. It goes once the user takes the field over, by focusing it or by
     // entering any of the three fields.
     const shouldShowAutomaticHint = canEnterScanFieldsManually && !isAmountInputFocused && !hasAnyManuallyEnteredScanField(transactionSlice);
@@ -379,35 +395,44 @@ function AmountField({
                     style={[styles.mh4, styles.mv2, styles.flexRow, styles.gap2]}
                 >
                     <View style={styles.flex1}>
-                        <NumberWithSymbolForm
+                        <AmountFormField
                             key={transactionID}
-                            ref={amountInputRef}
-                            displayAsTextInput
-                            autoFocus={false}
+                            ref={amountFormRef}
                             value={transactionAmount}
-                            decimals={decimals}
-                            currency={effectiveCurrency}
-                            symbol={getLocalizedCurrencySymbol(preferredLocale, effectiveCurrency) ?? ''}
-                            label={translate('iou.amount')}
-                            errorText={amountFieldErrorText}
                             onInputChange={handleAmountChange}
-                            allowNegativeInput={allowNegative}
-                            shouldShowFlipButton={shouldShowAmountButtons}
-                            shouldShowCurrencyButton={shouldShowAmountButtons}
-                            shouldShowBigNumberPad={false}
-                            onCurrencyButtonPress={showCurrencyPicker}
-                            currencyButtonRef={currencyButtonRef}
-                            onFocus={() => {
-                                setIsAmountInputFocused(true);
-                            }}
-                            onBlur={() => {
-                                setIsAmountInputFocused(false);
-                            }}
-                            leadingRightHandSideComponent={shouldShowAutomaticHint ? <AutomaticFieldHint /> : undefined}
-                            shouldUseBorderlessButtons
-                            disabled={isAmountFieldDisabled}
-                            readOnly={isDiscardModalVisible}
-                        />
+                            decimals={decimals}
+                            allowNegative={allowNegative}
+                            errorText={amountFieldErrorText}
+                        >
+                            <AmountFormField.Input
+                                ref={amountInputRef}
+                                label={translate('iou.amount')}
+                                accessibilityLabel={translate('iou.amount')}
+                                prefixCharacter={getLocalizedCurrencySymbol(preferredLocale, effectiveCurrency) ?? ''}
+                                submitBehavior="blurAndSubmit"
+                                readOnly={isDiscardModalVisible}
+                                onFocus={() => {
+                                    setIsAmountInputFocused(true);
+                                }}
+                                onBlur={() => {
+                                    setIsAmountInputFocused(false);
+                                }}
+                            >
+                                {shouldShowAmountButtons ? (
+                                    <>
+                                        <AmountFormField.SignFlipButton shouldUseBorderlessStyle />
+                                        <AmountFormField.CurrencyPickerButton
+                                            ref={currencyButtonRef}
+                                            currency={effectiveCurrency}
+                                            onPress={showCurrencyPicker}
+                                            shouldUseBorderlessStyle
+                                        />
+                                    </>
+                                ) : (
+                                    <AutomaticFieldHint />
+                                )}
+                            </AmountFormField.Input>
+                        </AmountFormField>
                     </View>
                     {amountTrailingAction}
                 </View>

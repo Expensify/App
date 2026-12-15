@@ -1,0 +1,316 @@
+diff --git a/node_modules/@legendapp/list/react-native.js b/node_modules/@legendapp/list/react-native.js
+index b401a93..283781b 100644
+--- a/node_modules/@legendapp/list/react-native.js
++++ b/node_modules/@legendapp/list/react-native.js
+@@ -551,6 +551,7 @@ function cancelImperativeScroll(state) {
+ }
+ 
+ // src/core/clampScrollOffset.ts
++var ANDROID_SHRINK_CLAMP_EPSILON = 0.1;
+ function getContentInsetTop(ctx) {
+   var _a3, _b, _c, _d;
+   const state = ctx.state;
+@@ -563,6 +564,20 @@ function getContentInsetTop(ctx) {
+ function getScrollRangeEnd(ctx, contentSize = getContentSize(ctx)) {
+   return Math.max(0 - getContentInsetTop(ctx), contentSize - ctx.state.scrollLength);
+ }
++function getAdjustAfterAndroidShrinkClamp(ctx, positionDiff) {
++  const state = ctx.state;
++  if (Platform.OS !== "android") {
++    return positionDiff;
++  }
++  const maxScroll = getScrollRangeEnd(ctx);
++  if (state.scroll <= maxScroll + ANDROID_SHRINK_CLAMP_EPSILON) {
++    return positionDiff;
++  }
++  const targetScroll = Math.max(0, Math.min(state.scroll + positionDiff, maxScroll));
++  state.scroll = maxScroll;
++  state.scrollPending = maxScroll;
++  return targetScroll - maxScroll;
++}
+ function clampScrollOffset(ctx, offset, scrollTarget) {
+   var _a3;
+   const state = ctx.state;
+@@ -2097,14 +2112,8 @@ function prepareMVCP(ctx, dataChanged, adjustmentSource) {
+         }
+         positionDiff = endOffset - state.scroll;
+       }
+-      if (Platform.OS === "android" && !dataChanged && scrollTarget === void 0) {
+-        const maxScroll = getScrollRangeEnd(ctx);
+-        if (state.scroll > maxScroll + MVCP_POSITION_EPSILON) {
+-          const targetScroll = Math.max(0, Math.min(state.scroll + positionDiff, maxScroll));
+-          state.scroll = maxScroll;
+-          state.scrollPending = maxScroll;
+-          positionDiff = targetScroll - maxScroll;
+-        }
++      if (!dataChanged && scrollTarget === void 0) {
++        positionDiff = getAdjustAfterAndroidShrinkClamp(ctx, positionDiff);
+       }
+       if (shouldQueueNativeMVCPAdjust(dataChanged, state, positionDiff, prevTotalSize, prevScroll, scrollTarget)) {
+         state.pendingNativeMVCPAdjust = {
+@@ -6978,7 +6987,7 @@ function shouldAdjustForHeaderSizeChange(ctx, previousHeaderSize, nextHeaderSize
+   const sizeDiff = nextHeaderSize - previousHeaderSize;
+   const leadingPadding = props.horizontal ? props.stylePaddingLeft : props.stylePaddingTop;
+   const previousHeaderEnd = (leadingPadding || 0) + previousHeaderSize;
+-  return Platform.OS === "web" && props.maintainVisibleContentPosition.size && didContainersLayout && didFinishInitialScroll && !scrollingTo && scroll >= previousHeaderEnd - SCROLL_ADJUST_EPSILON && Math.abs(sizeDiff) > SCROLL_ADJUST_EPSILON;
++  return props.maintainVisibleContentPosition.size && didContainersLayout && didFinishInitialScroll && !scrollingTo && scroll >= previousHeaderEnd - SCROLL_ADJUST_EPSILON && Math.abs(sizeDiff) > SCROLL_ADJUST_EPSILON;
+ }
+ function setHeaderSize(ctx, size) {
+   const { state } = ctx;
+@@ -6989,7 +6998,7 @@ function setHeaderSize(ctx, size) {
+     set$(ctx, "headerSize", size);
+     updateContentMetricsState(ctx);
+     if (hasMeasuredOrEstimatedHeaderBaseline && shouldAdjustForHeaderSizeChange(ctx, previousHeaderSize, size)) {
+-      requestAdjust(ctx, size - previousHeaderSize);
++      requestAdjust(ctx, getAdjustAfterAndroidShrinkClamp(ctx, size - previousHeaderSize));
+     }
+   }
+   state.didMeasureHeader = true;
+diff --git a/node_modules/@legendapp/list/react-native.mjs b/node_modules/@legendapp/list/react-native.mjs
+index 265e08c..fd3899d 100644
+--- a/node_modules/@legendapp/list/react-native.mjs
++++ b/node_modules/@legendapp/list/react-native.mjs
+@@ -530,6 +530,7 @@ function cancelImperativeScroll(state) {
+ }
+ 
+ // src/core/clampScrollOffset.ts
++var ANDROID_SHRINK_CLAMP_EPSILON = 0.1;
+ function getContentInsetTop(ctx) {
+   var _a3, _b, _c, _d;
+   const state = ctx.state;
+@@ -542,6 +543,20 @@ function getContentInsetTop(ctx) {
+ function getScrollRangeEnd(ctx, contentSize = getContentSize(ctx)) {
+   return Math.max(0 - getContentInsetTop(ctx), contentSize - ctx.state.scrollLength);
+ }
++function getAdjustAfterAndroidShrinkClamp(ctx, positionDiff) {
++  const state = ctx.state;
++  if (Platform.OS !== "android") {
++    return positionDiff;
++  }
++  const maxScroll = getScrollRangeEnd(ctx);
++  if (state.scroll <= maxScroll + ANDROID_SHRINK_CLAMP_EPSILON) {
++    return positionDiff;
++  }
++  const targetScroll = Math.max(0, Math.min(state.scroll + positionDiff, maxScroll));
++  state.scroll = maxScroll;
++  state.scrollPending = maxScroll;
++  return targetScroll - maxScroll;
++}
+ function clampScrollOffset(ctx, offset, scrollTarget) {
+   var _a3;
+   const state = ctx.state;
+@@ -2076,14 +2091,8 @@ function prepareMVCP(ctx, dataChanged, adjustmentSource) {
+         }
+         positionDiff = endOffset - state.scroll;
+       }
+-      if (Platform.OS === "android" && !dataChanged && scrollTarget === void 0) {
+-        const maxScroll = getScrollRangeEnd(ctx);
+-        if (state.scroll > maxScroll + MVCP_POSITION_EPSILON) {
+-          const targetScroll = Math.max(0, Math.min(state.scroll + positionDiff, maxScroll));
+-          state.scroll = maxScroll;
+-          state.scrollPending = maxScroll;
+-          positionDiff = targetScroll - maxScroll;
+-        }
++      if (!dataChanged && scrollTarget === void 0) {
++        positionDiff = getAdjustAfterAndroidShrinkClamp(ctx, positionDiff);
+       }
+       if (shouldQueueNativeMVCPAdjust(dataChanged, state, positionDiff, prevTotalSize, prevScroll, scrollTarget)) {
+         state.pendingNativeMVCPAdjust = {
+@@ -6957,7 +6966,7 @@ function shouldAdjustForHeaderSizeChange(ctx, previousHeaderSize, nextHeaderSize
+   const sizeDiff = nextHeaderSize - previousHeaderSize;
+   const leadingPadding = props.horizontal ? props.stylePaddingLeft : props.stylePaddingTop;
+   const previousHeaderEnd = (leadingPadding || 0) + previousHeaderSize;
+-  return Platform.OS === "web" && props.maintainVisibleContentPosition.size && didContainersLayout && didFinishInitialScroll && !scrollingTo && scroll >= previousHeaderEnd - SCROLL_ADJUST_EPSILON && Math.abs(sizeDiff) > SCROLL_ADJUST_EPSILON;
++  return props.maintainVisibleContentPosition.size && didContainersLayout && didFinishInitialScroll && !scrollingTo && scroll >= previousHeaderEnd - SCROLL_ADJUST_EPSILON && Math.abs(sizeDiff) > SCROLL_ADJUST_EPSILON;
+ }
+ function setHeaderSize(ctx, size) {
+   const { state } = ctx;
+@@ -6968,7 +6977,7 @@ function setHeaderSize(ctx, size) {
+     set$(ctx, "headerSize", size);
+     updateContentMetricsState(ctx);
+     if (hasMeasuredOrEstimatedHeaderBaseline && shouldAdjustForHeaderSizeChange(ctx, previousHeaderSize, size)) {
+-      requestAdjust(ctx, size - previousHeaderSize);
++      requestAdjust(ctx, getAdjustAfterAndroidShrinkClamp(ctx, size - previousHeaderSize));
+     }
+   }
+   state.didMeasureHeader = true;
+diff --git a/node_modules/@legendapp/list/react-native.web.js b/node_modules/@legendapp/list/react-native.web.js
+index a904512..87e43fd 100644
+--- a/node_modules/@legendapp/list/react-native.web.js
++++ b/node_modules/@legendapp/list/react-native.web.js
+@@ -490,8 +490,6 @@ function cancelImperativeScroll(state) {
+   state.scrollTargetPinnedRange = void 0;
+   settlePendingImperativeScroll(state);
+ }
+-
+-// src/core/clampScrollOffset.ts
+ function getContentInsetTop(ctx) {
+   ctx.state;
+   {
+@@ -501,6 +499,12 @@ function getContentInsetTop(ctx) {
+ function getScrollRangeEnd(ctx, contentSize = getContentSize(ctx)) {
+   return Math.max(0 - getContentInsetTop(ctx), contentSize - ctx.state.scrollLength);
+ }
++function getAdjustAfterAndroidShrinkClamp(ctx, positionDiff) {
++  ctx.state;
++  {
++    return positionDiff;
++  }
++}
+ function clampScrollOffset(ctx, offset, scrollTarget) {
+   var _a3;
+   const state = ctx.state;
+@@ -2047,6 +2051,9 @@ function prepareMVCP(ctx, dataChanged, adjustmentSource) {
+         }
+         positionDiff = endOffset - state.scroll;
+       }
++      if (!dataChanged && scrollTarget === void 0) {
++        positionDiff = getAdjustAfterAndroidShrinkClamp(ctx, positionDiff);
++      }
+       if (shouldQueueNativeMVCPAdjust()) {
+         state.pendingNativeMVCPAdjust = {
+           amount: positionDiff,
+@@ -7893,7 +7900,7 @@ function setHeaderSize(ctx, size) {
+     set$(ctx, "headerSize", size);
+     updateContentMetricsState(ctx);
+     if (hasMeasuredOrEstimatedHeaderBaseline && shouldAdjustForHeaderSizeChange(ctx, previousHeaderSize, size)) {
+-      requestAdjust(ctx, size - previousHeaderSize);
++      requestAdjust(ctx, getAdjustAfterAndroidShrinkClamp(ctx, size - previousHeaderSize));
+     }
+   }
+   state.didMeasureHeader = true;
+diff --git a/node_modules/@legendapp/list/react-native.web.mjs b/node_modules/@legendapp/list/react-native.web.mjs
+index 61f52ce..bcc0d18 100644
+--- a/node_modules/@legendapp/list/react-native.web.mjs
++++ b/node_modules/@legendapp/list/react-native.web.mjs
+@@ -469,8 +469,6 @@ function cancelImperativeScroll(state) {
+   state.scrollTargetPinnedRange = void 0;
+   settlePendingImperativeScroll(state);
+ }
+-
+-// src/core/clampScrollOffset.ts
+ function getContentInsetTop(ctx) {
+   ctx.state;
+   {
+@@ -480,6 +478,12 @@ function getContentInsetTop(ctx) {
+ function getScrollRangeEnd(ctx, contentSize = getContentSize(ctx)) {
+   return Math.max(0 - getContentInsetTop(ctx), contentSize - ctx.state.scrollLength);
+ }
++function getAdjustAfterAndroidShrinkClamp(ctx, positionDiff) {
++  ctx.state;
++  {
++    return positionDiff;
++  }
++}
+ function clampScrollOffset(ctx, offset, scrollTarget) {
+   var _a3;
+   const state = ctx.state;
+@@ -2026,6 +2030,9 @@ function prepareMVCP(ctx, dataChanged, adjustmentSource) {
+         }
+         positionDiff = endOffset - state.scroll;
+       }
++      if (!dataChanged && scrollTarget === void 0) {
++        positionDiff = getAdjustAfterAndroidShrinkClamp(ctx, positionDiff);
++      }
+       if (shouldQueueNativeMVCPAdjust()) {
+         state.pendingNativeMVCPAdjust = {
+           amount: positionDiff,
+@@ -7872,7 +7879,7 @@ function setHeaderSize(ctx, size) {
+     set$(ctx, "headerSize", size);
+     updateContentMetricsState(ctx);
+     if (hasMeasuredOrEstimatedHeaderBaseline && shouldAdjustForHeaderSizeChange(ctx, previousHeaderSize, size)) {
+-      requestAdjust(ctx, size - previousHeaderSize);
++      requestAdjust(ctx, getAdjustAfterAndroidShrinkClamp(ctx, size - previousHeaderSize));
+     }
+   }
+   state.didMeasureHeader = true;
+diff --git a/node_modules/@legendapp/list/react.js b/node_modules/@legendapp/list/react.js
+index a904512..87e43fd 100644
+--- a/node_modules/@legendapp/list/react.js
++++ b/node_modules/@legendapp/list/react.js
+@@ -490,8 +490,6 @@ function cancelImperativeScroll(state) {
+   state.scrollTargetPinnedRange = void 0;
+   settlePendingImperativeScroll(state);
+ }
+-
+-// src/core/clampScrollOffset.ts
+ function getContentInsetTop(ctx) {
+   ctx.state;
+   {
+@@ -501,6 +499,12 @@ function getContentInsetTop(ctx) {
+ function getScrollRangeEnd(ctx, contentSize = getContentSize(ctx)) {
+   return Math.max(0 - getContentInsetTop(ctx), contentSize - ctx.state.scrollLength);
+ }
++function getAdjustAfterAndroidShrinkClamp(ctx, positionDiff) {
++  ctx.state;
++  {
++    return positionDiff;
++  }
++}
+ function clampScrollOffset(ctx, offset, scrollTarget) {
+   var _a3;
+   const state = ctx.state;
+@@ -2047,6 +2051,9 @@ function prepareMVCP(ctx, dataChanged, adjustmentSource) {
+         }
+         positionDiff = endOffset - state.scroll;
+       }
++      if (!dataChanged && scrollTarget === void 0) {
++        positionDiff = getAdjustAfterAndroidShrinkClamp(ctx, positionDiff);
++      }
+       if (shouldQueueNativeMVCPAdjust()) {
+         state.pendingNativeMVCPAdjust = {
+           amount: positionDiff,
+@@ -7893,7 +7900,7 @@ function setHeaderSize(ctx, size) {
+     set$(ctx, "headerSize", size);
+     updateContentMetricsState(ctx);
+     if (hasMeasuredOrEstimatedHeaderBaseline && shouldAdjustForHeaderSizeChange(ctx, previousHeaderSize, size)) {
+-      requestAdjust(ctx, size - previousHeaderSize);
++      requestAdjust(ctx, getAdjustAfterAndroidShrinkClamp(ctx, size - previousHeaderSize));
+     }
+   }
+   state.didMeasureHeader = true;
+diff --git a/node_modules/@legendapp/list/react.mjs b/node_modules/@legendapp/list/react.mjs
+index 61f52ce..bcc0d18 100644
+--- a/node_modules/@legendapp/list/react.mjs
++++ b/node_modules/@legendapp/list/react.mjs
+@@ -469,8 +469,6 @@ function cancelImperativeScroll(state) {
+   state.scrollTargetPinnedRange = void 0;
+   settlePendingImperativeScroll(state);
+ }
+-
+-// src/core/clampScrollOffset.ts
+ function getContentInsetTop(ctx) {
+   ctx.state;
+   {
+@@ -480,6 +478,12 @@ function getContentInsetTop(ctx) {
+ function getScrollRangeEnd(ctx, contentSize = getContentSize(ctx)) {
+   return Math.max(0 - getContentInsetTop(ctx), contentSize - ctx.state.scrollLength);
+ }
++function getAdjustAfterAndroidShrinkClamp(ctx, positionDiff) {
++  ctx.state;
++  {
++    return positionDiff;
++  }
++}
+ function clampScrollOffset(ctx, offset, scrollTarget) {
+   var _a3;
+   const state = ctx.state;
+@@ -2026,6 +2030,9 @@ function prepareMVCP(ctx, dataChanged, adjustmentSource) {
+         }
+         positionDiff = endOffset - state.scroll;
+       }
++      if (!dataChanged && scrollTarget === void 0) {
++        positionDiff = getAdjustAfterAndroidShrinkClamp(ctx, positionDiff);
++      }
+       if (shouldQueueNativeMVCPAdjust()) {
+         state.pendingNativeMVCPAdjust = {
+           amount: positionDiff,
+@@ -7872,7 +7879,7 @@ function setHeaderSize(ctx, size) {
+     set$(ctx, "headerSize", size);
+     updateContentMetricsState(ctx);
+     if (hasMeasuredOrEstimatedHeaderBaseline && shouldAdjustForHeaderSizeChange(ctx, previousHeaderSize, size)) {
+-      requestAdjust(ctx, size - previousHeaderSize);
++      requestAdjust(ctx, getAdjustAfterAndroidShrinkClamp(ctx, size - previousHeaderSize));
+     }
+   }
+   state.didMeasureHeader = true;

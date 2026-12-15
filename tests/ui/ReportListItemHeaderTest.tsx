@@ -59,7 +59,6 @@ const mockSearchStateContext = {
     currentSearchResults: undefined,
     currentSearchTransactionsByReportID: new Map(),
     currentSearchViolations: {},
-    approvalWorkflowRules: undefined,
     currentSelectedTransactionReportID: undefined,
     shouldShowFiltersBarLoading: false,
     shouldUseLiveData: false,
@@ -137,6 +136,7 @@ const createReportListItem = (
     type,
     unheldTotal: 100,
     keyForList: '789',
+    groupedBy: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
     // @ts-expect-error - Intentionally allowing undefined for testing edge cases
     from: from ? mockPersonalDetails[from] : undefined,
     // @ts-expect-error - Intentionally allowing undefined for testing edge cases
@@ -226,7 +226,6 @@ describe('ReportListItemHeader', () => {
                 ...mockSearchStateContext,
                 currentSearchTransactionsByReportID: new Map([[reportItem.reportID, [transaction]]]),
                 currentSearchViolations: {[key]: violations},
-                approvalWorkflowRules: undefined,
             },
             renderExpenseReportRow,
         );

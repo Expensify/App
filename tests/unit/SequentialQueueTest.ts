@@ -1,5 +1,6 @@
 import {resolveOpenAppDuplicationConflictAction, resolveReconnectDuplicationConflictAction, resolveReplaceReceiptConflicts} from '@libs/actions/RequestConflictUtils';
 import {isClientTheLeader} from '@libs/ActiveClientManager';
+import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import type {WriteCommand} from '@libs/API/types';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import Log from '@libs/Log';
@@ -602,6 +603,66 @@ describe('SequentialQueue', () => {
             ]);
         } finally {
             processSpy.mockRestore();
+        }
+    });
+
+    it('clears a pending Concierge turn when a queued write fails permanently with shouldFailAllRequests', async () => {
+        // Given a Concierge message with a local pending turn and simulated permanent failures enabled.
+        const reportID = '9001';
+        const reportActionID = 'action-fail-1';
+        AgentZeroOptimisticStore.addTurn(reportID, CONST.ACCOUNT_ID.CONCIERGE, null, {
+            questionReportActionID: reportActionID,
+            responseReportActionID: 'reply-fail-1',
+        });
+        await Onyx.merge(ONYXKEYS.NETWORK, {shouldFailAllRequests: true});
+        await waitForBatchedUpdates();
+        const processSpy = jest.spyOn(RequestModule, 'processWithMiddleware').mockRejectedValueOnce(new Error(CONST.ERROR.FAILED_TO_FETCH));
+
+        try {
+            // When SequentialQueue drops the request and applies failureData.
+            await SequentialQueue.push({
+                command: WRITE_COMMANDS.ADD_COMMENT,
+                data: {reportActionID},
+                conciergeProcessingReportID: reportID,
+                failureData: [],
+            });
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+
+            // Then the local Concierge turn is cleared instead of staying stuck for 120s.
+            expect(AgentZeroOptimisticStore.getEntry(reportID, CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
+        } finally {
+            processSpy.mockRestore();
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldFailAllRequests: false});
+            AgentZeroOptimisticStore.clear(reportID, CONST.ACCOUNT_ID.CONCIERGE);
+        }
+    });
+
+    it('keeps a pending Concierge turn when a retried write rejects with DUPLICATE_RECORD', async () => {
+        // Given a Concierge message whose first attempt may have already reached the server.
+        const reportID = '9002';
+        const reportActionID = 'action-dup-1';
+        AgentZeroOptimisticStore.addTurn(reportID, CONST.ACCOUNT_ID.CONCIERGE, null, {
+            questionReportActionID: reportActionID,
+            responseReportActionID: 'reply-dup-1',
+        });
+        const processSpy = jest.spyOn(RequestModule, 'processWithMiddleware').mockRejectedValueOnce(new Error(CONST.ERROR.DUPLICATE_RECORD));
+
+        try {
+            // When SequentialQueue drops the duplicate retry without applying failureData.
+            await SequentialQueue.push({
+                command: WRITE_COMMANDS.ADD_COMMENT,
+                data: {reportActionID},
+                conciergeProcessingReportID: reportID,
+            });
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+
+            // Then the pending turn remains waiting for the server reply or completion.
+            expect(AgentZeroOptimisticStore.getEntry(reportID, CONST.ACCOUNT_ID.CONCIERGE)?.turns.map((turn) => turn.questionReportActionID)).toEqual([reportActionID]);
+        } finally {
+            processSpy.mockRestore();
+            AgentZeroOptimisticStore.clear(reportID, CONST.ACCOUNT_ID.CONCIERGE);
         }
     });
 });

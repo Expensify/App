@@ -18,6 +18,7 @@ import {format} from 'date-fns';
 import {Str} from 'expensify-common';
 
 import {getAddAgentRuleMessage, getDeleteAgentRuleMessage, getUpdateAgentRuleMessage} from './AgentRuleChangeLogUtils';
+import {isBillReport} from './BillUtils';
 import {getForReportAction, getMovedReportID} from './ModifiedExpenseMessage';
 import createDynamicRoute from './Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import {getCurrentUserEmail} from './Network/NetworkStore';
@@ -58,6 +59,7 @@ import {
     getDynamicExternalWorkflowApproveFailedActionMessage,
     getDynamicExternalWorkflowSubmitFailedActionMessage,
     getElsewherePaymentReportActionMessage,
+    getExportFailedMessage,
     getExportIntegrationLastMessageText,
     getForeignCurrencyDefaultTaxUpdateMessage,
     getForwardedReportActionMessage,
@@ -69,6 +71,7 @@ import {
     getLinkedTransactionID,
     getMarkedReimbursedMessage,
     getMccGroupCategoryMessage,
+    getMergedReportsMessage,
     getMessageTextOfOldDotReportAction,
     getOriginalMessage,
     getOverLimitForwardsToUpdateMessage,
@@ -103,6 +106,7 @@ import {
     getUpdatedCardFeedReimbursableMessage,
     getUpdatedEmployeeOfficeLocationMessage,
     getUpdatedMemberWorkArrangementMessage,
+    getUpdatedMemberTravelAccessMessage,
     getUpdatedOfficeLocationMessage,
     getUpdatedProhibitedExpensesMessage,
     getWorkspaceAttendeeTrackingUpdateMessage,
@@ -148,6 +152,7 @@ import {buildReportNameFromParticipantNames, getGroupChatName, getInvoiceReportN
 import {
     formatReportLastMessageText,
     getDisplayNameForParticipant,
+    getInvoiceReceiverPolicyID,
     getMovedActionMessage,
     getMovedTransactionMessage,
     getPolicyChangeLogCopyMessage,
@@ -164,7 +169,7 @@ import {
     isChatThread,
     isClosedExpenseReportWithNoExpenses,
     isConciergeChatReport,
-    isExpenseReport,
+    isExpenseOrBillReport,
     isGroupChat,
     isInvoiceReport,
     isInvoiceRoom,
@@ -404,6 +409,9 @@ function computeReportNameBasedOnReportAction({
     if (parentReportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_WORK_ARRANGEMENT) {
         return getUpdatedMemberWorkArrangementMessage(translate, parentReportAction);
     }
+    if (parentReportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_TRAVEL_ACCESS) {
+        return getUpdatedMemberTravelAccessMessage(translate, parentReportAction);
+    }
     if (parentReportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_OFFICE_LOCATION) {
         return getAddedOfficeLocationMessage(translate, parentReportAction);
     }
@@ -437,6 +445,10 @@ function computeReportNameBasedOnReportAction({
         return Parser.htmlToText(
             getMovedTransactionMessage({translate, fromReportID, toReportID, derivedReportName: displayReportID ? reportAttributes?.[displayReportID]?.reportName : undefined}),
         );
+    }
+
+    if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS)) {
+        return getMergedReportsMessage(translate, parentReportAction);
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MAX_EXPENSE_AMOUNT)) {
@@ -657,6 +669,10 @@ function computeReportNameBasedOnReportAction({
         return Parser.htmlToText(getIntegrationSyncFailedMessage(translate, parentReportAction, report?.policyID));
     }
 
+    if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED)) {
+        return Parser.htmlToText(getExportFailedMessage(translate, parentReportAction, report?.policyID));
+    }
+
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN)) {
         return Parser.htmlToText(getCompanyCardConnectionBrokenMessage(translate, parentReportAction));
     }
@@ -714,7 +730,7 @@ function computeReportNameBasedOnReportAction({
     }
 
     if (isRenamedAction(parentReportAction)) {
-        return getRenamedAction(translate, parentReportAction, isExpenseReport(parentReport));
+        return getRenamedAction(translate, parentReportAction, isExpenseOrBillReport(parentReport));
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.RESOLVED_DUPLICATES)) {
@@ -979,12 +995,13 @@ function computeReportName({
         return parentReportActionBasedName;
     }
 
-    if (report?.reportName && report.type === CONST.REPORT.TYPE.EXPENSE) {
+    // A bill keeps its stored name, which Auth sets from the vendor's invoice and the user can rename.
+    if (report?.reportName && (report.type === CONST.REPORT.TYPE.EXPENSE || isBillReport(report))) {
         return report?.reportName;
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.CREATED_REPORT_FOR_UNAPPROVED_TRANSACTIONS)) {
-        const {originalID} = getOriginalMessage(parentReportAction) ?? {};
+        const {originalID, isPartialApproval} = getOriginalMessage(parentReportAction) ?? {};
         const originalReport = reports?.[`${ONYXKEYS.COLLECTION.REPORT}${originalID}`];
         const reportName = computeReportName({
             dateFnsLocale,
@@ -1010,7 +1027,7 @@ function computeReportName({
             formatPhoneNumber,
             rules,
         });
-        return getCreatedReportForUnapprovedTransactionsMessage(originalID, reportName, isOriginalReportDeleted(parentReportAction, originalReport), translate);
+        return getCreatedReportForUnapprovedTransactionsMessage(originalID, reportName, isOriginalReportDeleted(parentReportAction, originalReport), translate, isPartialApproval);
     }
 
     if (isTaskReport(report)) {
@@ -1080,11 +1097,7 @@ function computeReportName({
 
     if (isInvoiceReport(report)) {
         const chatReport = reports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.chatReportID}`];
-        let chatReceiverPolicyID: string | undefined;
-        const chatReceiver = chatReport?.invoiceReceiver as unknown;
-        if (chatReceiver && typeof chatReceiver === 'object' && 'policyID' in chatReceiver) {
-            chatReceiverPolicyID = (chatReceiver as {policyID: string}).policyID;
-        }
+        const chatReceiverPolicyID: string | undefined = getInvoiceReceiverPolicyID(chatReport);
         const invoiceReceiverPolicy = chatReceiverPolicyID ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${chatReceiverPolicyID}`] : undefined;
         formattedName = getInvoiceReportName(
             report,
@@ -1099,11 +1112,7 @@ function computeReportName({
     }
 
     if (isInvoiceRoom(report)) {
-        let receiverPolicyID: string | undefined;
-        const receiver = report?.invoiceReceiver as unknown;
-        if (receiver && typeof receiver === 'object' && 'policyID' in receiver) {
-            receiverPolicyID = (receiver as {policyID: string}).policyID;
-        }
+        const receiverPolicyID: string | undefined = getInvoiceReceiverPolicyID(report);
         const invoiceReceiverPolicy = receiverPolicyID ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${receiverPolicyID}`] : undefined;
         formattedName = getInvoicesChatName({
             report,

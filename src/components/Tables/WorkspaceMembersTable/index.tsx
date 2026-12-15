@@ -11,6 +11,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getPolicyApproverLogins, isControlPolicy, isSubmitPolicy} from '@libs/PolicyUtils';
 import tokenizedSearch from '@libs/tokenizedSearch';
+import {getTravelMemberAccessName} from '@libs/TravelMemberOptionUtils';
 import {getFirstApproverLabel} from '@libs/WorkflowUtils';
 
 import {fontScale} from '@styles/typography';
@@ -19,16 +20,17 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import type {Policy} from '@src/types/onyx';
 import type * as OnyxCommon from '@src/types/onyx/OnyxCommon';
+import type Rule from '@src/types/onyx/Rule';
 
 import type {ListRenderItemInfo} from '@shopify/flash-list';
-import type {OnyxEntry} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 
-import WorkspaceMembersTableRow from './WorkspaceMembersTableRow';
+import WorkspaceMembersTableRow, {getBankAccountLabel} from './WorkspaceMembersTableRow';
 
-type WorkspaceMembersTableColumnKey = 'member' | 'approver' | 'role' | 'actions' | 'officeLocation' | 'customField1' | 'customField2' | 'bankAccount';
+type WorkspaceMembersTableColumnKey = 'member' | 'approver' | 'role' | 'travel' | 'actions' | 'officeLocation' | 'customField1' | 'customField2' | 'bankAccount';
 
 type WorkspaceMemberRowData = TableData & {
     accountID: number;
@@ -43,6 +45,7 @@ type WorkspaceMemberRowData = TableData & {
     approverLogin?: string;
     approverPendingAction?: OnyxCommon.PendingAction;
     officeLocationName?: string;
+    hasBankAccount?: boolean;
     bankAccountLastFour?: string;
     name: string;
     email: string;
@@ -56,12 +59,19 @@ type WorkspaceMemberRowData = TableData & {
     dismissError: () => void;
     canEditRole?: boolean;
     onChangeRole?: (role: ValueOf<typeof CONST.POLICY.ROLE>) => void;
+
+    /** Whether the member can book travel, set on workspaces provisioned for travel */
+    canUseTravel?: boolean;
+
+    canEditTravelAccess?: boolean;
+    onChangeTravelAccess?: (canUseTravel: boolean) => void;
 };
 
 type WorkspaceMembersTableProps = {
     ref?: React.Ref<TableHandle<WorkspaceMemberRowData, WorkspaceMembersTableColumnKey, string>> | undefined;
     members: WorkspaceMemberRowData[];
     policy: OnyxEntry<Policy>;
+    rulesCollection?: OnyxCollection<Rule>;
     canSelectMembers: boolean;
     selectedKeys: string[];
     shouldShowCustomField1Column: boolean;
@@ -70,6 +80,7 @@ type WorkspaceMembersTableProps = {
     shouldUseOrdinalApproverLabel: boolean;
     shouldShowOfficeLocationColumn: boolean;
     shouldShowBankAccountColumn: boolean;
+    shouldShowTravelColumn: boolean;
     onRowSelectionChange: (selectedRowKeys: string[]) => void;
     headerComponent?: React.ReactElement;
 
@@ -94,6 +105,7 @@ export default function WorkspaceMembersTable({
     ref,
     canSelectMembers,
     policy,
+    rulesCollection,
     selectedKeys,
     shouldShowCustomField1Column,
     shouldShowCustomField2Column,
@@ -101,6 +113,7 @@ export default function WorkspaceMembersTable({
     shouldUseOrdinalApproverLabel,
     shouldShowOfficeLocationColumn,
     shouldShowBankAccountColumn,
+    shouldShowTravelColumn,
     members,
     onRowSelectionChange,
     headerComponent,
@@ -189,8 +202,7 @@ export default function WorkspaceMembersTable({
                       key: 'bankAccount' as const,
                       label: translate('common.bankAccount'),
                       dynamicSizing: {
-                          getContentToMeasure: (item: WorkspaceMemberRowData) =>
-                              item.bankAccountLastFour ? [{text: `${translate('paymentMethodList.accountLastFour')} ${item.bankAccountLastFour}`, fontSize: fontScale.text}] : [],
+                          getContentToMeasure: (item: WorkspaceMemberRowData) => [{text: getBankAccountLabel(item, translate), fontSize: fontScale.text}],
                       },
                   },
               ]
@@ -210,6 +222,24 @@ export default function WorkspaceMembersTable({
                 extraWidth: variables.editableCellChromeWidth,
             },
         },
+        ...(shouldShowTravelColumn
+            ? [
+                  {
+                      key: 'travel' as const,
+                      label: translate('workspace.moreFeatures.travel.members.travelAccess'),
+                      sortable: true,
+                      styling: {
+                          containerStyles: [styles.editableCellHeader],
+                      },
+                      dynamicSizing: {
+                          getContentToMeasure: (item: WorkspaceMemberRowData) =>
+                              item.canUseTravel !== undefined ? [{text: getTravelMemberAccessName(translate, item.canUseTravel), fontSize: fontScale.text}] : [],
+                          shouldFitContent: true,
+                          extraWidth: variables.editableCellChromeWidth,
+                      },
+                  },
+              ]
+            : []),
         {
             label: '',
             key: 'actions',
@@ -235,6 +265,11 @@ export default function WorkspaceMembersTable({
             return compareOptionalValues(item1.approverDisplayName, item2.approverDisplayName, localeCompare, orderMultiplier, memberNameComparison);
         }
 
+        if (activeSorting.columnKey === 'travel') {
+            const getTravelName = (item: WorkspaceMemberRowData) => (item.canUseTravel !== undefined ? getTravelMemberAccessName(translate, item.canUseTravel) : undefined);
+            return compareOptionalValues(getTravelName(item1), getTravelName(item2), localeCompare, orderMultiplier, memberNameComparison);
+        }
+
         if (activeSorting.columnKey === 'officeLocation') {
             return compareOptionalValues(item1.officeLocationName, item2.officeLocationName, localeCompare, orderMultiplier, memberNameComparison);
         }
@@ -248,6 +283,10 @@ export default function WorkspaceMembersTable({
         }
 
         if (activeSorting.columnKey === 'bankAccount') {
+            // Members without a bank account stay last in both directions, and members whose account digits we don't have go right before them
+            if (!!item1.hasBankAccount !== !!item2.hasBankAccount) {
+                return item1.hasBankAccount ? -1 : 1;
+            }
             return compareOptionalValues(item1.bankAccountLastFour, item2.bankAccountLastFour, localeCompare, orderMultiplier, memberNameComparison);
         }
 
@@ -259,7 +298,7 @@ export default function WorkspaceMembersTable({
         return results.length > 0;
     };
 
-    const approverLogins = getPolicyApproverLogins(policy);
+    const approverLogins = getPolicyApproverLogins(policy, rulesCollection);
 
     const isItemInFilter: IsItemInFilterCallback<WorkspaceMemberRowData> = (item, filterValues) => {
         if (!filterValues || filterValues.length === 0) {
@@ -390,6 +429,7 @@ export default function WorkspaceMembersTable({
                 shouldShowApproverColumn={shouldShowApproverColumn}
                 shouldShowOfficeLocationColumn={shouldShowOfficeLocationColumn}
                 shouldShowBankAccountColumn={shouldShowBankAccountColumn}
+                shouldShowTravelColumn={shouldShowTravelColumn}
                 policy={policy}
             />
         );

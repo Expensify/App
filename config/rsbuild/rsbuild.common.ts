@@ -15,6 +15,9 @@ import {fileURLToPath} from 'url';
 
 import type Environment from './types.ts';
 
+// Relative on purpose: module aliases are not resolved when this config is evaluated.
+// @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
+import getSharedProductHostForEnvironment from '../../src/libs/getSharedProductHostForEnvironment.ts'; // eslint-disable-line @dword-design/import-alias/prefer-alias
 // @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
 import SENTRY_APPLICATION_KEY from '../../src/libs/telemetry/sentryApplicationKey.ts'; // eslint-disable-line @dword-design/import-alias/prefer-alias
 // Relative on purpose: module aliases are not resolved when this config is evaluated.
@@ -110,6 +113,8 @@ const INCLUDED_NODE_MODULES = [
     'expo-modules-core',
     'victory-native',
     'react-native-skia',
+    '@native-html/render',
+    '@native-html/transient-render-engine',
 ];
 
 // Matches node_modules paths that are in the allowlist above
@@ -156,7 +161,7 @@ function getDefineValues(file: string): DefinePluginOptions {
         }),
 
         // React Native JavaScript environment requires the global __DEV__ variable to be accessible.
-        // react-native-render-html uses variable to log exclusively during development.
+        // @native-html/render uses variable to log exclusively during development.
         // See https://reactnative.dev/docs/javascript-environment
         __DEV__: /staging|prod|adhoc/.test(file) === false,
         // Expose the current git branch so the debug menu can display it in the browser tab title.
@@ -165,6 +170,9 @@ function getDefineValues(file: string): DefinePluginOptions {
         // Where `SkiaWebChart` tells CanvasKit to fetch its wasm binary from. Versioned so the glue in this
         // bundle can never be paired with another release's binary (see `CANVASKIT_WASM_FILENAME`).
         __CANVASKIT_WASM_URL__: JSON.stringify(`/${CANVASKIT_WASM_FILENAME}`),
+        // The host that serves both New Expensify and Expensify Classic in this build's environment. The service worker can't read the app
+        // config, so both bundles get it from here. An empty string matches no host.
+        __SHARED_PRODUCT_HOST__: JSON.stringify(getSharedProductHostForEnvironment(parsedConfig?.ENVIRONMENT ?? 'development') ?? ''),
     };
     /* eslint-enable @typescript-eslint/naming-convention */
 }
@@ -192,6 +200,10 @@ const getSharedConfiguration = ({file = '.env', isDevServer = false}: Environmen
                 'react-native$': 'react-native-web',
                 // Use victory-native source files instead of pre-compiled dist (which uses CommonJS exports)
                 'victory-native': path.resolve(dirname, '../../node_modules/victory-native/src/index.ts'),
+                // Use @native-html source files instead of their CommonJS builds, which `require('ramda')` whole and
+                // can't be tree-shaken. The sources import ramda as ES modules, so only the functions they use are bundled.
+                '@native-html/render$': path.resolve(dirname, '../../node_modules/@native-html/render/src/index.ts'),
+                '@native-html/transient-render-engine$': path.resolve(dirname, '../../node_modules/@native-html/transient-render-engine/src/index.ts'),
                 // Required for react-native-skia web support
                 'react-native/Libraries/Image/AssetRegistry': false,
                 // RN 0.87+ moved the asset registry into core (react-native/asset-registry, a Flow file) and no longer
@@ -553,7 +565,9 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
                                   // Workbox's defaults, plus the `.br` twins BrotliCompressionPlugin emits: the service
                                   // worker requests the original URLs and the CDN transparently serves the Brotli copy,
                                   // so adding the twins to the precache as well would download every chunk twice.
-                                  exclude: [/\.map$/, /^manifest.*\.js$/, /\.br$/],
+                                  // Files Expensify Classic also serves at the root of expensify.com aren't needed offline and
+                                  // are left out, because installing the worker there could save Classic's copy or fail on it.
+                                  exclude: [/\.map$/, /^manifest.*\.js$/, /\.br$/, /^\.well-known\//, /^robots\.txt$/, /^favicon.*\.png$/],
                               }),
                           ]),
                     // Inject <link rel="prefetch/preload" /> into HTML.

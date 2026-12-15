@@ -50,6 +50,36 @@ describe('DescriptionField', () => {
         await waitForBatchedUpdates();
     });
 
+    it('shows the confirmation validation error without discarding the editable description', async () => {
+        // Given an oversized description that confirmation has flagged
+        const description = 'é'.repeat(501);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {
+            transactionID: TRANSACTION_ID,
+            comment: {comment: description},
+        });
+        await waitForBatchedUpdates();
+
+        // When the editable field receives that error from the confirmation error pipeline
+        render(
+            <ConfirmationFieldsProvider
+                transactionID={TRANSACTION_ID}
+                reportID={REPORT_ID}
+                action={CONST.IOU.ACTION.CREATE}
+                iouType={CONST.IOU.TYPE.SUBMIT}
+            >
+                <DescriptionField
+                    isDescriptionRequired={false}
+                    policy={undefined}
+                    fieldError="iou.error.descriptionTooLong"
+                />
+            </ConfirmationFieldsProvider>,
+        );
+
+        // Then the actionable message is rendered and the rejected draft remains editable
+        expect(await screen.findByText('iou.error.descriptionTooLong')).toBeOnTheScreen();
+        expect(screen.getByLabelText('common.description').props.value).toBe(description);
+    });
+
     it('renders a locked multi-line markdown description as formatted text, without clamping its lines', async () => {
         // Given an expense whose description spans several lines and uses markdown
         await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {

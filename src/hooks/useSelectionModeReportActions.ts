@@ -4,8 +4,14 @@ import type {PopoverMenuItem} from '@components/PopoverMenu';
 import {useSearchSelectionActions} from '@components/Search/SearchContext';
 
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
+import {isBillReport} from '@libs/BillUtils';
 import getHoldMenuAmounts from '@libs/HoldMenuUtils';
-import {getTotalAmountForIOUReportPreviewButton, isEveryReportTransactionSelected} from '@libs/MoneyRequestReportUtils';
+import {
+    getSelectedReportTransactionCountUpTo,
+    getTotalAmountForIOUReportPreviewButton,
+    isEveryReportTransactionSelected,
+    SUBMIT_POLICY_BLOCKING_SELECTION_COUNT,
+} from '@libs/MoneyRequestReportUtils';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {KYCFlowEvent, TriggerKYCFlow} from '@libs/PaymentUtils';
 import {isSubmitPolicy} from '@libs/PolicyUtils';
@@ -35,6 +41,7 @@ import useLocalize from './useLocalize';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 import {usePersonalDetail} from './usePersonalDetails';
+import usePolicyApprovalRules from './usePolicyApprovalRules';
 import useReportIsArchived from './useReportIsArchived';
 import useSelectionModePayment from './useSelectionModePayment';
 import useStrictPolicyRules from './useStrictPolicyRules';
@@ -60,7 +67,7 @@ function useSelectionModeReportActions({
     transactions,
     selectedTransactionIDs,
 }: UseSelectionModeReportActionsParams) {
-    const {areStrictPolicyRulesEnabled, isLoadingSecurityGroup} = useStrictPolicyRules();
+    const {areStrictPolicyRulesEnabled} = useStrictPolicyRules();
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const {convertToDisplayString} = useCurrencyListActions();
@@ -75,11 +82,13 @@ function useSelectionModeReportActions({
         selector: createMoveExpenseReportNVPSelector(outstandingReportsByPolicyID, report?.reportID),
     });
     const [submitterLogin] = usePersonalDetail(report?.ownerAccountID, loginSelector);
+    const [managerLogin] = usePersonalDetail(report?.managerID, loginSelector);
     const [invoiceReceiverPolicy] = useOnyx(
         `${ONYXKEYS.COLLECTION.POLICY}${chatReport?.invoiceReceiver && 'policyID' in chatReport.invoiceReceiver ? chatReport.invoiceReceiver.policyID : undefined}`,
     );
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const policyApprovalRules = usePolicyApprovalRules(report?.policyID);
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
 
     const isChatReportArchived = useReportIsArchived(chatReport?.reportID);
@@ -133,8 +142,10 @@ function useSelectionModeReportActions({
 
     // Submit/approve via shared useLifecycleActions (no animations on mobile, skipAnimation=true)
     const {
+        actions: lifecycleActions,
         confirmApproval: lifecycleConfirmApproval,
         handleSubmitReport: lifecycleHandleSubmitReport,
+        handleUnapproveReport,
         shouldBlockSubmit,
         isBlockSubmitDueToPreventSelfApproval,
         approveSubMenuItems,
@@ -148,10 +159,6 @@ function useSelectionModeReportActions({
         onHoldMenuOpen: (requestType, onConfirm, paymentType) => openHoldMenu(requestType, paymentType, undefined, onConfirm),
         onCleanup: turnOffMobileSelectionMode,
     });
-
-    const handleSubmitReport = () => {
-        lifecycleHandleSubmitReport(true);
-    };
 
     const confirmApproval = () => {
         lifecycleConfirmApproval(true);
@@ -185,10 +192,10 @@ function useSelectionModeReportActions({
         }
         return getSecondaryReportActions({
             areStrictPolicyRulesEnabled,
-            isLoadingSecurityGroup,
             currentUserLogin: currentUserEmail,
             currentUserAccountID,
             submitterLogin,
+            managerLogin,
             report,
             chatReport,
             reportTransactions: transactions,
@@ -204,19 +211,22 @@ function useSelectionModeReportActions({
             isChatReportArchived,
             isOffline,
             rules,
+            policyApprovalRules,
             cardList,
         });
     })();
 
     const hasSubmitAction = primaryAction === CONST.REPORT.PRIMARY_ACTIONS.SUBMIT || secondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT);
     const hasApproveAction = primaryAction === CONST.REPORT.PRIMARY_ACTIONS.APPROVE || secondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.APPROVE);
-    const hasPayAction = primaryAction === CONST.REPORT.PRIMARY_ACTIONS.PAY || secondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.PAY);
+    // BillPaymentButton in the header pays a bill, so the selection menu leaves Pay out.
+    const hasPayAction = !isBillReport(report) && (primaryAction === CONST.REPORT.PRIMARY_ACTIONS.PAY || secondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.PAY));
+    const hasUnapproveAction = secondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE);
 
     const allExpensesSelected = isEveryReportTransactionSelected(transactions, selectedTransactionIDs);
 
-    const selectedTransactions = transactions.filter((transaction) => selectedTransactionIDs.includes(transaction.transactionID));
-    const hasSelectedTransactionsOnSubmitPolicy = isSubmitPolicy(policy) && selectedTransactions.length > 0;
-    const isBlockSubmitDueToSelectedTransactionsOnSubmitPolicy = hasSelectedTransactionsOnSubmitPolicy && selectedTransactions.length > 1;
+    const selectedCountOnSubmitPolicy = isSubmitPolicy(policy) ? getSelectedReportTransactionCountUpTo(transactions, selectedTransactionIDs, SUBMIT_POLICY_BLOCKING_SELECTION_COUNT) : 0;
+    const hasSelectedTransactionsOnSubmitPolicy = selectedCountOnSubmitPolicy > 0;
+    const isBlockSubmitDueToSelectedTransactionsOnSubmitPolicy = selectedCountOnSubmitPolicy >= SUBMIT_POLICY_BLOCKING_SELECTION_COUNT;
     const effectiveShouldBlockSubmit = shouldBlockSubmit || isBlockSubmitDueToSelectedTransactionsOnSubmitPolicy;
 
     // Shared payment hook
@@ -261,18 +271,19 @@ function useSelectionModeReportActions({
     // Build report-level action menu
     const selectionModeReportLevelActions = (() => {
         const actions: Array<DropdownOption<string> & Pick<PopoverMenuItem, 'rightIcon'>> = [];
-        let idx = 0;
+        let index = 0;
         if (hasSubmitAction && !effectiveShouldBlockSubmit) {
-            actions[idx++] = {
+            actions[index++] = {
                 text: shouldShowMarkAsDone({policy, report, isTrackIntentUser, rules}) ? translate('common.markAsDone') : translate('common.submit'),
                 icon: expensifyIcons.Send,
                 value: CONST.REPORT.PRIMARY_ACTIONS.SUBMIT,
                 sentryLabel: CONST.SENTRY_LABEL.REPORT.SELECTION_TOOLBAR_MENU.SUBMIT,
-                onSelected: handleSubmitReport,
+                shouldPassMenuHidden: true,
+                onSelected: (menuHidden) => lifecycleHandleSubmitReport(true, menuHidden),
             };
         }
         if (hasApproveAction && !isBlockSubmitDueToPreventSelfApproval) {
-            actions[idx++] = {
+            actions[index++] = {
                 text: translate('iou.approve'),
                 icon: expensifyIcons.ThumbsUp,
                 value: CONST.REPORT.PRIMARY_ACTIONS.APPROVE,
@@ -281,12 +292,13 @@ function useSelectionModeReportActions({
                 backButtonText: shouldShowApproveSubMenu ? translate('iou.approve') : undefined,
                 subMenuItems: shouldShowApproveSubMenu ? approveSubMenuItems : undefined,
                 subMenuHeaderText: shouldShowApproveSubMenu ? approveSubMenuHeaderText : undefined,
+                shouldPassMenuHidden: true,
                 // Only reached when there is no submenu; otherwise PopoverMenu opens the submenu instead.
-                onSelected: () => confirmApproval(),
+                onSelected: (menuHidden) => lifecycleConfirmApproval(true, menuHidden),
             };
         }
         if (hasPayAction && !(isOffline && !canAllowSettlement)) {
-            actions[idx++] = {
+            actions[index++] = {
                 text: translate('iou.settlePayment', totalAmount),
                 icon: expensifyIcons.Cash,
                 value: CONST.REPORT.PRIMARY_ACTIONS.PAY,
@@ -295,6 +307,13 @@ function useSelectionModeReportActions({
                 backButtonText: translate('iou.settlePayment', totalAmount),
                 subMenuItems: paymentSubMenuItems,
                 onSelected: () => {},
+            };
+        }
+        if (hasUnapproveAction) {
+            actions[index++] = {
+                ...lifecycleActions[CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE],
+                shouldPassMenuHidden: true,
+                onSelected: (menuHidden) => handleUnapproveReport(true, menuHidden),
             };
         }
         return actions;

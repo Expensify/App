@@ -4,7 +4,7 @@ import {LETTER_AVATAR_COLOR_OPTIONS} from '@libs/Avatars/letterAvatarPalette';
 import {isMobile, isMobileChrome} from '@libs/Browser';
 import getPlatform from '@libs/getPlatform';
 import {hashText} from '@libs/UserUtils';
-import {toDimensionValue, toViewStyle} from '@libs/WebOnlyStyleUtils';
+import {toViewStyle} from '@libs/WebOnlyStyleUtils';
 
 import colors from '@styles/theme/colors';
 import type {ThemeColors} from '@styles/theme/types';
@@ -431,13 +431,21 @@ type SafeAreaPadding = {
     paddingRight: number;
 };
 
+type PlatformSafeAreaPaddingOptions = {
+    /** The share of the bottom and side insets to keep, from 0 to 1. Defaults to the platform's share. */
+    insetsPercentage?: number;
+
+    /** Whether the side inset is a foldable iPhone's vertical bar, read with useHasVerticalBar. The whole side inset is kept then. */
+    hasVerticalBar?: boolean;
+};
+
 /**
  * Takes safe area insets and returns platform specific padding to use for a View
  */
-function getPlatformSafeAreaPadding(insets?: EdgeInsets, insetsPercentageProp?: number): SafeAreaPadding {
+function getPlatformSafeAreaPadding(insets?: EdgeInsets, {insetsPercentage: insetsPercentageOption, hasVerticalBar = false}: PlatformSafeAreaPaddingOptions = {}): SafeAreaPadding {
     const platform = getPlatform();
 
-    let insetsPercentage = insetsPercentageProp;
+    let insetsPercentage = insetsPercentageOption;
     if (insetsPercentage == null) {
         switch (platform) {
             case CONST.PLATFORM.IOS:
@@ -451,11 +459,15 @@ function getPlatformSafeAreaPadding(insets?: EdgeInsets, insetsPercentageProp?: 
         }
     }
 
+    // The trimmed side insets suit an iPhone's notch, which leaves room beside it. On a foldable iPhone the side inset is the
+    // vertical bar, which the status bar and bar items fill, so anything less than the whole inset puts content under them.
+    const sideInsetsPercentage = hasVerticalBar ? 1 : insetsPercentage;
+
     return {
         paddingTop: insets?.top ?? 0,
         paddingBottom: (insets?.bottom ?? 0) * insetsPercentage,
-        paddingLeft: (insets?.left ?? 0) * insetsPercentage,
-        paddingRight: (insets?.right ?? 0) * insetsPercentage,
+        paddingLeft: (insets?.left ?? 0) * sideInsetsPercentage,
+        paddingRight: (insets?.right ?? 0) * sideInsetsPercentage,
     };
 }
 
@@ -530,7 +542,7 @@ function getZoomSizingStyle({imageSize, containerSize, zoomScale, isZoomed, isLo
  */
 function getWidthStyle(width: number | string): ViewStyle & ImageStyle {
     return {
-        width: toDimensionValue(width),
+        width,
     };
 }
 
@@ -567,8 +579,14 @@ function getBackgroundColorStyle(backgroundColor: ColorValue): ViewStyle {
  *
  * When `shouldFillPortraitViewport` is true (the default), a portrait viewfinder with a known aspect ratio overflows the
  * container so the preview fills the screen and is cropped. Pass false to keep the preview fully visible instead.
+ *
+ * When `shouldFitInside` is true, the viewfinder keeps the aspect ratio and fits inside the container along its longer
+ * side. This is for a photo shaped across the window, as on a display mounted a quarter turn from the camera.
  */
-function getCameraViewfinderStyle(aspectRatio: number | undefined, isInLandscapeMode: boolean, shouldFillPortraitViewport = true): ViewStyle {
+function getCameraViewfinderStyle(aspectRatio: number | undefined, isInLandscapeMode: boolean, shouldFillPortraitViewport = true, shouldFitInside = false): ViewStyle {
+    if (shouldFitInside && aspectRatio) {
+        return aspectRatio > 1 ? {aspectRatio, width: '100%', maxHeight: '100%'} : {aspectRatio, height: '100%', maxWidth: '100%'};
+    }
     if (isInLandscapeMode && aspectRatio) {
         return {aspectRatio, height: '100%', maxWidth: '100%'};
     }
@@ -734,6 +752,12 @@ type ModalPaddingStylesParams = {
     shouldAddTopSafeAreaPadding: boolean;
     modalContainerStyle: ViewStyle;
     insets: EdgeInsets;
+
+    /** Whether the modal reaches the sides of the window, from getModalStyles. Defaults to true. */
+    shouldAddSideSafeAreaPadding?: boolean;
+
+    /** Whether the side inset is a foldable iPhone's vertical bar, read with useHasVerticalBar. The whole side inset is kept then. */
+    hasVerticalBar: boolean;
 };
 
 function getModalPaddingStyles({
@@ -743,8 +767,15 @@ function getModalPaddingStyles({
     shouldAddTopSafeAreaPadding,
     modalContainerStyle,
     insets,
+    shouldAddSideSafeAreaPadding = true,
+    hasVerticalBar,
 }: ModalPaddingStylesParams): ViewStyle {
-    const {paddingTop: safeAreaPaddingTop, paddingBottom: safeAreaPaddingBottom, paddingLeft: safeAreaPaddingLeft, paddingRight: safeAreaPaddingRight} = getPlatformSafeAreaPadding(insets);
+    const {
+        paddingTop: safeAreaPaddingTop,
+        paddingBottom: safeAreaPaddingBottom,
+        paddingLeft: safeAreaPaddingLeft,
+        paddingRight: safeAreaPaddingRight,
+    } = getPlatformSafeAreaPadding(insets, {hasVerticalBar});
 
     // use fallback value for safeAreaPaddingBottom to keep padding bottom consistent with padding top.
     // More info: issue #17376
@@ -754,8 +785,8 @@ function getModalPaddingStyles({
         marginBottom: getCombinedSpacing(modalContainerStyle.marginBottom, safeAreaPaddingBottomWithFallback, shouldAddBottomSafeAreaMargin),
         paddingTop: getCombinedSpacing(modalContainerStyle.paddingTop, safeAreaPaddingTop, shouldAddTopSafeAreaPadding),
         paddingBottom: getCombinedSpacing(modalContainerStyle.paddingBottom, safeAreaPaddingBottom, shouldAddBottomSafeAreaPadding),
-        paddingLeft: safeAreaPaddingLeft ?? 0,
-        paddingRight: safeAreaPaddingRight ?? 0,
+        paddingLeft: shouldAddSideSafeAreaPadding ? (safeAreaPaddingLeft ?? 0) : 0,
+        paddingRight: shouldAddSideSafeAreaPadding ? (safeAreaPaddingRight ?? 0) : 0,
     };
 }
 
@@ -952,7 +983,7 @@ function getMinimumHeight(minHeight: number): ViewStyle {
  */
 function getMinimumWidth(minWidth: number | string): ViewStyle & ImageStyle {
     return {
-        minWidth: toDimensionValue(minWidth),
+        minWidth,
     };
 }
 

@@ -34,6 +34,7 @@ jest.mock('@userActions/CloudflareSession', () => ({
 
 const RETURN_URL = 'http://localhost/settings/troubleshoot';
 const FLOW = {state: 'state-1', codeVerifier: 'verifier-1', returnURL: RETURN_URL, createdAt: 1_700_000_000_000};
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
 let captureAuthCallback: typeof CaptureAuthCallbackModule;
 let authRedirectCallback: typeof AuthRedirectCallbackModule;
@@ -44,20 +45,16 @@ let nowSpy: jest.SpyInstance;
 
 /** Points jsdom at the callback URL without triggering a real navigation */
 function arrangeCallbackURL(search: string) {
-    Object.defineProperty(window, 'location', {
-        value: {origin: 'http://localhost', href: `http://localhost/oauth/callback${search}`, pathname: '/oauth/callback'},
-        writable: true,
-        configurable: true,
-    });
+    setDocumentURL(`http://localhost/oauth/callback${search}`);
 }
 
-let realLocation: Location;
+let realURL: string;
 
 beforeEach(() => {
     jest.resetModules();
     mockLogWarn.mockClear();
     window.localStorage.clear();
-    realLocation = window.location;
+    realURL = window.location.href;
     mockQAAuth.CLIENT_ID = 'client-123';
     nowSpy = jest.spyOn(Date, 'now').mockReturnValue(FLOW.createdAt);
     replaceStateSpy = jest.spyOn(window.history, 'replaceState').mockImplementation(() => {});
@@ -70,7 +67,7 @@ beforeEach(() => {
 afterEach(() => {
     replaceStateSpy.mockRestore();
     nowSpy.mockRestore();
-    Object.defineProperty(window, 'location', {value: realLocation, writable: true, configurable: true});
+    setDocumentURL(realURL);
 });
 
 function runBoot() {
@@ -82,11 +79,7 @@ describe('the boot-time QA auth callback handling', () => {
     it('is a no-op off the callback path: every normal boot runs this', () => {
         // Given a pending flow saved by another tab's in-flight round trip, while this boot sits on an ordinary app route
         pendingAuthFlowStorage.savePendingAuthFlow(FLOW);
-        Object.defineProperty(window, 'location', {
-            value: {origin: 'http://localhost', href: RETURN_URL, pathname: '/settings/troubleshoot'},
-            writable: true,
-            configurable: true,
-        });
+        setDocumentURL(RETURN_URL);
 
         // When the boot-time handler runs, as it does on every boot
         // Then it must be a complete no-op (no URL rewrite, no exchange), because treating an ordinary boot as a callback would corrupt unrelated state
@@ -97,21 +90,22 @@ describe('the boot-time QA auth callback handling', () => {
         expect(pendingAuthFlowStorage.consumePendingAuthFlow(FLOW.state)).not.toBeNull();
     });
 
-    it('sweeps expired records from abandoned round trips on every boot', () => {
-        // Given a round trip abandoned on the Authorize screen, whose record has since expired, and a later ordinary boot on an app route
+    it('sweeps records older than a day on every boot and keeps younger ones', () => {
+        // Given a round trip abandoned on the Authorize screen more than a day ago, another one left there 11 minutes ago, and a later ordinary boot on an app route
+        const recentFlow = {...FLOW, state: 'state-2', createdAt: FLOW.createdAt + ONE_DAY_MS};
         pendingAuthFlowStorage.savePendingAuthFlow(FLOW);
-        nowSpy.mockReturnValue(FLOW.createdAt + 11 * 60 * 1000);
-        Object.defineProperty(window, 'location', {
-            value: {origin: 'http://localhost', href: RETURN_URL, pathname: '/settings/troubleshoot'},
-            writable: true,
-            configurable: true,
-        });
+        nowSpy.mockReturnValue(recentFlow.createdAt);
+        pendingAuthFlowStorage.savePendingAuthFlow(recentFlow);
+        nowSpy.mockReturnValue(recentFlow.createdAt + 11 * 60 * 1000);
+        setDocumentURL(RETURN_URL);
 
         // When the boot-time handler runs
         runBoot();
 
-        // Then the record is gone from storage: no callback will ever consume it, and localStorage would otherwise keep it on disk indefinitely
+        // Then the day-old record is gone from storage
         expect(window.localStorage.getItem(`${CONST.LOCAL_STORAGE_KEYS.QA_AUTH_REDIRECT_FLOW_PREFIX}${FLOW.state}`)).toBeNull();
+        // Then the 11-minute-old record survives
+        expect(pendingAuthFlowStorage.consumePendingAuthFlow(recentFlow.state)).toEqual(recentFlow);
     });
 
     it('is a no-op when QA auth is not configured', () => {

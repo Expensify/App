@@ -35,6 +35,9 @@ import ScrollView from './ScrollView';
 import Text from './Text';
 
 type ImportSpreadsheetProps = {
+    /** Header title, which defaults to "Import spreadsheet" */
+    title?: string;
+
     /** The route to navigate to when the back button is pressed */
     backTo?: Routes;
 
@@ -49,21 +52,30 @@ type ImportSpreadsheetProps = {
     /** Whether the imported tag lists are appended to the existing (accounting connection) tag lists */
     isAppendingToExistingLists?: boolean;
 
+    /** Include populated columns beyond the first row, whose trailing blank cells may be omitted by the parser. Defaults to false. */
+    shouldExpandToFitData?: boolean;
+
     /** Whether an OFX/QFX bank statement can be picked alongside a spreadsheet */
     shouldAllowBankStatements?: boolean;
 
     /** Uploads a picked OFX/QFX bank statement */
     onStatementPicked?: (file: FileObject) => Promise<void>;
+
+    /** Returns the error shown when the picked file's rows (header first) are rejected, keeping the user on this page */
+    getSpreadsheetDataError?: (rows: string[][]) => TranslationPaths | undefined;
 };
 
 function ImportSpreadsheet({
+    title,
     backTo,
     goTo,
     shouldForceReplaceNavigation = false,
     isImportingMultiLevelTags,
     isAppendingToExistingLists,
+    shouldExpandToFitData = false,
     shouldAllowBankStatements,
     onStatementPicked,
+    getSpreadsheetDataError,
 }: ImportSpreadsheetProps) {
     const [importedSpreadsheet] = useOnyx(ONYXKEYS.IMPORTED_SPREADSHEET);
     const icons = useMemoizedLazyExpensifyIcons(['SpreadsheetComputer']);
@@ -83,9 +95,9 @@ function ImportSpreadsheet({
         }),
     ).current;
 
-    const showUploadFileError = (title: TranslationPaths, reason: TranslationPaths) => {
+    const showUploadFileError = (errorTitle: TranslationPaths, reason: TranslationPaths) => {
         showConfirmModal({
-            title: translate(title),
+            title: translate(errorTitle),
             prompt: translate(reason),
             confirmText: translate('common.close'),
             shouldShowCancelButton: false,
@@ -164,11 +176,12 @@ function ImportSpreadsheet({
                     }
                     // cellDates is only set on the binary read: it turns date-formatted cells into Date objects instead of Excel serial
                     // numbers. The text read above keeps raw: true so CSV values are passed through untouched.
+                    // Only the first worksheet is imported, so avoid parsing unused worksheets in large workbooks.
                     return fetch(fileURI)
                         .then((data) => {
                             return data.arrayBuffer();
                         })
-                        .then((arrayBuffer) => XLSX.read(new Uint8Array(arrayBuffer), {type: 'buffer', raw: true, cellDates: true}));
+                        .then((arrayBuffer) => XLSX.read(new Uint8Array(arrayBuffer), {type: 'buffer', raw: true, cellDates: true, sheets: 0}));
                 };
                 readWorkbook()
                     .then((workbook) => {
@@ -192,6 +205,11 @@ function ImportSpreadsheet({
                                 return JSON.stringify(cell);
                             }),
                         );
+                        const dataError = getSpreadsheetDataError?.(formattedSpreadsheetData);
+                        if (dataError) {
+                            showUploadFileError('spreadsheet.importFailedTitle', dataError);
+                            return;
+                        }
                         return setSpreadsheetData(
                             formattedSpreadsheetData,
                             fileURI,
@@ -200,10 +218,10 @@ function ImportSpreadsheet({
                             isImportingMultiLevelTags ?? false,
                             importedSpreadsheet?.importTransactionSettings,
                             isAppendingToExistingLists,
-                        );
-                    })
-                    .then(() => {
-                        Navigation.navigate(goTo, {forceReplace: shouldForceReplaceNavigation});
+                            shouldExpandToFitData,
+                        ).then(() => {
+                            Navigation.navigate(goTo, {forceReplace: shouldForceReplaceNavigation});
+                        });
                     })
                     .catch(() => {
                         showUploadFileError('spreadsheet.importFailedTitle', 'spreadsheet.invalidFileMessage');
@@ -297,7 +315,7 @@ function ImportSpreadsheet({
                 <DragAndDropProvider setIsDraggingOver={setIsDraggingOver}>
                     <View style={[styles.flex1, safeAreaPaddingBottomStyle]}>
                         <HeaderWithBackButton
-                            title={translate('spreadsheet.importSpreadsheet')}
+                            title={title ?? translate('spreadsheet.importSpreadsheet')}
                             onBackButtonPress={() => {
                                 if (isImportingMultiLevelTags) {
                                     setImportedSpreadsheetIsImportingMultiLevelTags(false);

@@ -29,13 +29,14 @@ import {
     isMessageDeleted,
     isMoneyRequestAction,
 } from './ReportActionsUtils';
-import {hasActionWithErrorsForTransaction, hasReceiptError, isExpenseReport, isReportApproved, isSettled} from './ReportUtils';
+import {hasActionWithErrorsForTransaction, hasReceiptError, isExpenseOrBillReport, isReportApproved, isSettled} from './ReportUtils';
 import StringUtils from './StringUtils';
 import {
     getAmount,
     getExpenseTypeTranslationKey,
     getFormattedCreated,
     getTransactionType,
+    hasLocallyKnownDistance,
     hasMissingSmartscanFields,
     hasNoticeTypeViolation,
     hasPendingRTERViolation,
@@ -256,7 +257,7 @@ function getTransactionPreviewTextAndTranslationPaths({
     }
 
     if (hasFieldErrors && RBRMessage === undefined) {
-        const isFromExpenseReport = isExpenseReport(iouReport);
+        const isFromExpenseReport = isExpenseOrBillReport(iouReport);
         const amountMissing = isAmountMissing(transaction, isFromExpenseReport);
         const merchantMissing = isFromExpenseReport && isMerchantMissing(transaction);
         if (amountMissing && merchantMissing) {
@@ -316,7 +317,7 @@ function getTransactionPreviewTextAndTranslationPaths({
 
     const amount = isBillSplit ? getAmount(originalTransaction ?? transaction) : requestAmount;
     let displayAmountText: TranslationPathOrText = isTransactionScanning ? {translationPath: 'iou.receiptStatusTitle'} : {text: convertToDisplayString(amount, requestCurrency)};
-    if (isFetchingWaypoints && !requestAmount) {
+    if (isFetchingWaypoints && !hasLocallyKnownDistance(transaction)) {
         displayAmountText = {translationPath: 'iou.fieldPending'};
     } else if (isFailedScanAmountPlaceholder(transaction, isMoneyRequestSettled)) {
         displayAmountText = {text: ''};
@@ -436,10 +437,10 @@ function createTransactionPreviewConditionals({
     /*
  Show the merchant for IOUs and expenses only if:
  - the merchant is not empty, is custom, or is not related to scanning smartscan;
- - the expense is not a distance expense with a pending route and amount = 0 - in this case,
+ - the expense is not a distance expense with a route that hasn't resolved yet - in this case,
    the merchant says: "Route pending...", which is already shown in the amount field;
 */
-    const shouldShowMerchant = !isInvalidMerchantValue(requestMerchant) && !(isFetchingWaypoints && !requestAmount);
+    const shouldShowMerchant = !isInvalidMerchantValue(requestMerchant) && !(isFetchingWaypoints && !hasLocallyKnownDistance(transaction));
     const shouldShowDescription = !!description && !shouldShowMerchant && !isScanning(transaction);
 
     return {

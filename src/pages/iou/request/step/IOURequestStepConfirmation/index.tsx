@@ -1,9 +1,7 @@
-import ActivityIndicator from '@components/ActivityIndicator';
 import DragAndDropConsumer from '@components/DragAndDrop/Consumer';
 import DragAndDropProvider from '@components/DragAndDrop/Provider';
 import DropZoneUI from '@components/DropZone/DropZoneUI';
-import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import Header from '@components/Header';
 import LoadingIndicator from '@components/LoadingIndicator';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import PrevNextButtons from '@components/PrevNextButtons';
@@ -27,6 +25,8 @@ import useStableArrayReference from '@hooks/useStableArrayReference';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import blurActiveElement from '@libs/Accessibility/blurActiveElement';
+import {initBulkEditDraftTransaction} from '@libs/actions/IOU/BulkEdit';
 import {setMoneyRequestBillable, setDraftHasUserEdits, setMoneyRequestReimbursable} from '@libs/actions/IOU/MoneyRequest';
 import {isMobileSafari} from '@libs/Browser';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
@@ -85,6 +85,7 @@ import type {Report} from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
 import type {Receipt} from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
+import KeyboardUtils from '@src/utils/keyboard';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
@@ -134,7 +135,7 @@ function useConfirmationParticipants({participants, iouType, privateIsArchivedMa
                 (participant.policyID === reportOptions.policy?.id ? reportOptions.policy : undefined);
             // Phone contacts have an optimistic accountID but no reportID, so keep their participant text.
             return participant.accountID || !participant.reportID
-                ? getParticipantsOption(participant, reportOptions.personalDetails, reportOptions.localize.translate)
+                ? getParticipantsOption(participant, reportOptions.personalDetails, reportOptions.localize.translate, reportOptions.localize.formatPhoneNumber)
                 : getReportOption({
                       ...reportOptions,
                       participant,
@@ -147,15 +148,18 @@ function useConfirmationParticipants({participants, iouType, privateIsArchivedMa
     );
 }
 
-function IOURequestStepConfirmationContent({
-    report: reportReal,
-    reportDraft,
-    route,
-    transaction: initialTransaction,
-    isLoadingTransaction,
-    shouldHideHeader = false,
-    navigation,
-}: IOURequestStepConfirmationProps) {
+/** Bulk edit shows the fields of the report these expenses will be created on. A tracked expense isn't on one. */
+function getBulkEditReportType(iouType: IOUType, isPolicyExpenseChat: boolean) {
+    if (iouType === CONST.IOU.TYPE.TRACK) {
+        return undefined;
+    }
+    if (iouType === CONST.IOU.TYPE.INVOICE) {
+        return CONST.REPORT.TYPE.INVOICE;
+    }
+    return isPolicyExpenseChat ? CONST.REPORT.TYPE.EXPENSE : CONST.REPORT.TYPE.IOU;
+}
+
+function IOURequestStepConfirmationContent({report: reportReal, reportDraft, route, transaction: initialTransaction, shouldHideHeader = false, navigation}: IOURequestStepConfirmationProps) {
     const {convertToDisplayString} = useCurrencyListActions();
     const params = route.params;
     const {iouType, reportID, transactionID: initialTransactionID, action, backToReport, backTo} = params;
@@ -199,7 +203,7 @@ function IOURequestStepConfirmationContent({
     const [reportNameValuePair] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(transaction?.reportID)}`);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
-    const expensifyIcons = useMemoizedLazyExpensifyIcons(['ReplaceReceipt', 'SmartScan']);
+    const expensifyIcons = useMemoizedLazyExpensifyIcons(['ReplaceReceipt', 'SmartScan', 'Pencil', 'Trashcan']);
 
     /*
      * We want to use a report from the transaction if it exists
@@ -224,9 +228,7 @@ function IOURequestStepConfirmationContent({
         reportPolicyID: realPolicyID ?? draftPolicyID,
         action,
         iouType,
-        // Forward the draft policy so a freshly created draft workspace (e.g. "Submit to my employer" with no existing
-        // workspace) resolves here. Without it `policy` is undefined for drafts, `isDraftPolicy` is false, and the submit
-        // is routed to ConvertTrackedExpenseToRequest (which needs a real payer) instead of AddTrackedExpenseToPolicy.
+        // Categorizing can still create a draft workspace, so policy resolution needs the draft fallback.
         policyDraft,
         isPerDiemRequest,
     });
@@ -369,6 +371,8 @@ function IOURequestStepConfirmationContent({
         }
     }
 
+    const bulkEditReportType = getBulkEditReportType(iouType, isPolicyExpenseChat);
+
     // While the next receipt loads the pager still shows the previous one, so filter by the one shown.
     const siblingTransactions = transactions.filter((item) => item.transactionID !== transaction?.transactionID);
 
@@ -427,12 +431,6 @@ function IOURequestStepConfirmationContent({
             formHasBeenSubmitted,
         });
 
-    // "Submit to my employer" with no existing workspace creates a draft Submit (submit2026) workspace. Route it
-    // through trackExpense (AddTrackedExpenseToPolicy) so the workspace is created and the expense submitted
-    // atomically, instead of requestMoney/ConvertTrackedExpenseToRequest which can't create a workspace.
-    // Scoped to submit2026 drafts only so other (team/corporate) draft flows keep their existing behavior.
-    const isSubmittingExpenseToDraftWorkspace = action === CONST.IOU.ACTION.SUBMIT && isDraftPolicy && policy?.type === CONST.POLICY.TYPE.SUBMIT;
-
     const submissionParams: ConfirmationSubmissionParams = {
         reportDrafts,
         transaction,
@@ -458,7 +456,6 @@ function IOURequestStepConfirmationContent({
         isSharingTrackExpense,
         isPolicyExpenseChat,
         isSelfDMDestination,
-        isSubmittingExpenseToDraftWorkspace,
         draftTransactionIDs,
         privateIsArchivedMap,
         backToReport,
@@ -476,7 +473,6 @@ function IOURequestStepConfirmationContent({
         isSelfDMDestination,
         isMovingTransactionFromTrackExpense,
         isUnreported,
-        isSubmittingExpenseToDraftWorkspace,
     });
 
     // handleSearchDismiss doesn't pre-insert - it just dismisses the modal when search is
@@ -526,18 +522,10 @@ function IOURequestStepConfirmationContent({
                 Navigation.goBack();
                 return;
             }
-            Navigation.goBack(
-                createDynamicRoute(
-                    DYNAMIC_ROUTES.MONEY_REQUEST_STEP_SUBRATE.getRoute(),
-                    createDynamicRoute(
-                        DYNAMIC_ROUTES.MONEY_REQUEST_STEP_TIME.path,
-                        createDynamicRoute(
-                            DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DESTINATION.path,
-                            ROUTES.MONEY_REQUEST_CREATE.getRoute(action, iouType, initialTransactionID, reportID, backToReport),
-                        ),
-                    ),
-                ),
-            );
+            // The standalone per diem confirmation is only reached from the workspace selector on the create page, so it
+            // sits right on top of it. Matching that route by params would miss, since its reportID is still the one
+            // global create started with rather than the workspace chat this page was opened with.
+            Navigation.goBack();
             return;
         }
 
@@ -601,19 +589,6 @@ function IOURequestStepConfirmationContent({
         }
     };
 
-    if (isLoadingTransaction) {
-        // When embedded on IOURequestStartPage (shouldHideHeader), the parent header and tab bar stay visible,
-        // so per UI-1 use ActivityIndicator (the user can still go back). In the standalone RHP route there is
-        // no chrome behind this early return, so keep the fullscreen loader.
-        return shouldHideHeader ? (
-            <View style={[styles.flex1, styles.fullScreenLoading]}>
-                <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
-            </View>
-        ) : (
-            <FullScreenLoadingIndicator onGoBack={navigateBack} />
-        );
-    }
-
     const showReceiptEmptyState = shouldShowReceiptEmptyState(iouType, action, policy, isPerDiemRequest);
 
     const shouldShowSmartScanFields =
@@ -645,9 +620,6 @@ function IOURequestStepConfirmationContent({
         selectedParticipants: participants,
         onOpenParticipantPicker: openParticipantPicker,
         onToggleBillable: setBillable,
-        showRemoveExpenseConfirmModal: () => {
-            confirmRemoveCurrentTransaction();
-        },
         receiptOptions: {
             receiptPath,
             receiptFilename,
@@ -735,7 +707,6 @@ function IOURequestStepConfirmationContent({
              */}
             {!shouldHideHeader && (
                 <MoneyRequestInitializer
-                    isLoadingTransaction={!!isLoadingTransaction}
                     transaction={transaction}
                     iouType={iouType}
                     reportID={reportID}
@@ -773,22 +744,57 @@ function IOURequestStepConfirmationContent({
                      * so this inner header must be hidden to prevent duplicate back buttons and title layout issues.
                      */}
                     {!shouldHideHeader && (
-                        <HeaderWithBackButton
-                            title={headerTitle}
-                            subtitle={hasMultipleTransactions ? `${currentTransactionIndex + 1} ${translate('common.of')} ${transactions.length}` : undefined}
-                            onBackButtonPress={navigateBack}
-                            /** Skip focus of the first interactive element in the header to make sure that Enter key submits the expense on the confirmation page instead of navigating back.  */
-                            shouldSkipFocusAfterTransition
-                        >
-                            {hasMultipleTransactions ? (
-                                <PrevNextButtons
-                                    isPrevButtonDisabled={currentTransactionIndex === 0}
-                                    isNextButtonDisabled={currentTransactionIndex === transactions.length - 1}
-                                    onNext={() => startTransition(showNextTransaction)}
-                                    onPrevious={() => startTransition(showPreviousTransaction)}
-                                />
-                            ) : null}
-                        </HeaderWithBackButton>
+                        // Skip focus of the first interactive element in the header to make sure that Enter key submits the expense on the confirmation page instead of navigating back.
+                        <Header shouldSkipFocusAfterTransition>
+                            <Header.BackButton onPress={navigateBack} />
+                            <Header.Title
+                                title={headerTitle}
+                                subtitle={hasMultipleTransactions ? `${currentTransactionIndex + 1} ${translate('common.of')} ${transactions.length}` : undefined}
+                            />
+                            {hasMultipleTransactions && (
+                                <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2, styles.pr2]}>
+                                    <Header.ThreeDotsMenu
+                                        onIconPress={() => {
+                                            // The merchant and description inputs stay focused otherwise, which keeps the keyboard over the menu
+                                            blurActiveElement();
+                                            KeyboardUtils.dismiss();
+                                        }}
+                                        items={[
+                                            {
+                                                icon: expensifyIcons.Pencil,
+                                                text: translate('search.bulkActions.editMultiple'),
+                                                sentryLabel: CONST.SENTRY_LABEL.MONEY_REQUEST.CONFIRMATION_MORE_MENU_EDIT_MULTIPLE,
+                                                onSelected: () => {
+                                                    initBulkEditDraftTransaction(
+                                                        transactions.map((item) => item.transactionID),
+                                                        policyID,
+                                                        bulkEditReportType,
+                                                    );
+                                                    Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_EDIT_MULTIPLE.path));
+                                                },
+                                            },
+                                            {
+                                                icon: expensifyIcons.Trashcan,
+                                                text: translate('iou.removeThisExpense'),
+                                                sentryLabel: CONST.SENTRY_LABEL.MONEY_REQUEST.CONFIRMATION_REMOVE_EXPENSE_BUTTON,
+                                                onSelected: () => {
+                                                    confirmRemoveCurrentTransaction();
+                                                },
+                                                shouldCallAfterModalHide: true,
+                                            },
+                                        ]}
+                                    />
+                                    <PrevNextButtons
+                                        isPrevButtonDisabled={currentTransactionIndex === 0}
+                                        isNextButtonDisabled={currentTransactionIndex === transactions.length - 1}
+                                        onNext={() => startTransition(showNextTransaction)}
+                                        onPrevious={() => startTransition(showPreviousTransaction)}
+                                        previousAccessibilityLabel={translate('common.previousExpense')}
+                                        nextAccessibilityLabel={translate('common.nextExpense')}
+                                    />
+                                </View>
+                            )}
+                        </Header>
                     )}
                     <View style={styles.flex1}>
                         {(isLoading || (isScanRequest(transaction) && !Object.values(receiptFiles).length)) && <LoadingIndicator />}

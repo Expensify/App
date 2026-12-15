@@ -1,6 +1,5 @@
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PersonalDetails} from '@src/types/onyx';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {accountIDSelector} from '@selectors/Session';
 
@@ -11,13 +10,9 @@ const isCustomAgentSelector = (personalDetail: PersonalDetails | undefined) => (
 
 function useIsAgentAccount(): boolean | undefined {
     const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
-    const [personalDetail, personalDetailsMetadata] = usePersonalDetail(accountID, isCustomAgentSelector);
-    const [isLoadingApp, isLoadingAppMetadata] = useOnyx(ONYXKEYS.IS_LOADING_APP);
-    const [hasLoadedApp, hasLoadedAppMetadata] = useOnyx(ONYXKEYS.HAS_LOADED_APP);
-
-    if (isLoadingOnyxValue(personalDetailsMetadata, isLoadingAppMetadata, hasLoadedAppMetadata)) {
-        return undefined;
-    }
+    const [personalDetail] = usePersonalDetail(accountID, isCustomAgentSelector);
+    const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
+    const [hasLoadedApp] = useOnyx(ONYXKEYS.HAS_LOADED_APP);
 
     // Identity is unknown while a load is in flight AND we can't yet trust what we have. Two loads can leave us
     // without a trustworthy value:

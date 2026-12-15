@@ -1,13 +1,13 @@
 import type {MeasurableInput} from '@components/SelectionList/SelectionListWithSections/types';
 
+import getScrollDeltaToReveal from '@libs/getScrollDeltaToReveal';
+
 import type {ComponentRef} from 'react';
 import type {View} from 'react-native';
 
 import {useRef} from 'react';
 
 import type {UseScrollToFocusedInput} from './types';
-
-import getScrollDeltaToReveal from './getScrollDeltaToReveal';
 
 const noop = () => {};
 

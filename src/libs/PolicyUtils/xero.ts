@@ -12,7 +12,7 @@ import type {Account, Tenant} from '@src/types/onyx/Policy';
  * Given a list of admin policies for the current user, checks whether any of them
  * has a Xero accounting software integration configured.
  */
-function hasPolicyWithXeroConnection(adminPolicies: Policy[] | undefined) {
+function hasPolicyWithXeroConnection(adminPolicies: readonly Policy[] | undefined) {
     return adminPolicies?.some((policy) => !!policy?.connections?.[CONST.POLICY.CONNECTIONS.NAME.XERO]) ?? false;
 }
 

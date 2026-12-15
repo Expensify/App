@@ -67,7 +67,6 @@ jest.mock(
         ({children}: React.PropsWithChildren) =>
             children,
 );
-jest.mock('@components/HeaderWithBackButton', () => () => null);
 jest.mock(
     '@components/FixedFooter',
     () =>

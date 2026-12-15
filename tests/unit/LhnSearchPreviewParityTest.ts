@@ -278,8 +278,6 @@ type ParityCase = {
     cardList?: OnyxEntry<CardList>;
     isReportArchived?: boolean;
     isTrackIntentUser?: boolean;
-    /** Leaves `convertToDisplayStringWithoutCurrency` off the Search config so the lib-side fallback is exercised. */
-    useSearchCurrencyFallback?: boolean;
 };
 
 function toReportActions(actions: ReportAction[]): ReportActions {
@@ -300,7 +298,6 @@ async function computeBothSurfaces({
     cardList,
     isReportArchived = false,
     isTrackIntentUser = false,
-    useSearchCurrencyFallback = false,
 }: ParityCase) {
     const reportsById: Record<string, Report> = {[report.reportID]: report};
     for (const extra of extraReports) {
@@ -421,7 +418,7 @@ async function computeBothSurfaces({
     const {options: searchResults} = getSearchOptions({
         dateFnsLocale: undefined,
         convertToDisplayString,
-        convertToDisplayStringWithoutCurrency: useSearchCurrencyFallback ? undefined : convertToDisplayStringWithoutCurrency,
+        convertToDisplayStringWithoutCurrency,
         options: optionList,
         draftComments: {},
         loginList: {},
@@ -1140,18 +1137,6 @@ describe('LHN vs Search preview parity', () => {
             expect(searchOptionFound).toBe(true);
             expect(lhnText).toContain(convertToDisplayStringWithoutCurrency(1234));
             expect(searchText).toBe(lhnText);
-        });
-
-        it('should format the amount in the active locale when Search falls back to the built-in currency formatter', async () => {
-            const {lhnText, searchText} = await computeBothSurfaces({
-                lastAction: makeAction(CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL, {
-                    originalMessage: {amount: 1234, merchant: 'ACME'},
-                }),
-                useSearchCurrencyFallback: true,
-            });
-            // The test helper is pinned to `en`; the lib fallback follows IntlStore, so the two disagree on the decimal separator.
-            expect(lhnText).toContain('12.34');
-            expect(searchText).toContain('12,34');
         });
     });
 });

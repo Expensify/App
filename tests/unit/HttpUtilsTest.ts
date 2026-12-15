@@ -1,4 +1,4 @@
-import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 
 import CONST from '@src/CONST';
@@ -13,7 +13,14 @@ const mockAlertUser = jest.fn<void, []>();
 const mockGetQAAccessToken = jest.fn<string | null, [string]>(() => null);
 let mockPrepareRequestPayloadModule = '@libs/prepareRequestPayload/index.native.ts';
 const mockPreparePrefetchRequest = jest.fn(() => ({prefetchKey: undefined as string | undefined, prefetchHeaders: undefined as Record<string, string> | undefined}));
+const mockGetRequestCredentials = jest.fn<RequestCredentials, [string | undefined]>(() => 'omit');
+const mockRequestCloudflareChallengeResolution = jest.fn<Promise<void>, []>(() => Promise.resolve());
 
+jest.mock('@libs/actions/CloudflareChallenge', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/CloudflareChallenge'),
+    getRequestCredentials: (command?: string) => mockGetRequestCredentials(command),
+    requestCloudflareChallengeResolution: () => mockRequestCloudflareChallengeResolution(),
+}));
 jest.mock('@libs/actions/UpdateRequired', () => ({
     alertUser: () => mockAlertUser(),
 }));
@@ -86,6 +93,8 @@ afterEach(() => {
     mockAlertUser.mockClear();
     mockPreparePrefetchRequest.mockClear();
     mockGetQAAccessToken.mockClear();
+    mockGetRequestCredentials.mockReset().mockReturnValue('omit');
+    mockRequestCloudflareChallengeResolution.mockReset().mockResolvedValue(undefined);
     mockPrepareRequestPayloadModule = '@libs/prepareRequestPayload/index.native.ts';
 });
 
@@ -243,5 +252,86 @@ describe('HttpUtils', () => {
 
         // Then the retry still carries the header, because it reuses the same authToken
         expect(requestHeaders).toEqual([{Authorization: `Bearer ${JWT_AUTH_TOKEN}`, prefetchKey: RECONNECT_APP_PREFETCH_KEY}, {Authorization: `Bearer ${JWT_AUTH_TOKEN}`}]);
+    });
+
+    it('retries a challenged BeginSignIn once with include credentials after the challenge resolves', async () => {
+        // Given a BeginSignIn request challenged by Cloudflare, followed by a successful retry once cleared
+        const challengeResponse = {
+            ok: false,
+            status: CONST.HTTP_STATUS.FORBIDDEN,
+            statusText: 'Forbidden',
+            headers: {
+                get: (name: string) => (name === CONST.CLOUDFLARE_CHALLENGE.MITIGATED_HEADER ? CONST.CLOUDFLARE_CHALLENGE.MITIGATED.CHALLENGE : null),
+            },
+        };
+        const successResponse = {
+            ok: true,
+            status: 200,
+            headers: {get: () => null},
+            json: () => Promise.resolve({jsonCode: CONST.JSON_CODE.SUCCESS}),
+        };
+        const responses = [challengeResponse, successResponse];
+        const sentCredentials: Array<RequestCredentials | undefined> = [];
+        mockRequestCloudflareChallengeResolution.mockImplementationOnce(() => {
+            mockGetRequestCredentials.mockImplementation((command) => (command === READ_COMMANDS.BEGIN_SIGNIN ? 'include' : 'omit'));
+            return Promise.resolve();
+        });
+        global.fetch = jest.fn().mockImplementation((_url: string, init: RequestInit) => {
+            sentCredentials.push(init.credentials);
+            return Promise.resolve(responses.shift());
+        });
+
+        // When BeginSignIn is sent
+        const response = await HttpUtils.xhr(READ_COMMANDS.BEGIN_SIGNIN, {});
+
+        // Then the challenge modal resolves once and the retry sends include credentials
+        expect(mockRequestCloudflareChallengeResolution).toHaveBeenCalledTimes(1);
+        expect(sentCredentials).toEqual(['omit', 'include']);
+        expect(response).toMatchObject({jsonCode: CONST.JSON_CODE.SUCCESS});
+    });
+
+    it('fails without asking again when a retried BeginSignIn is challenged a second time', async () => {
+        // Given both the initial BeginSignIn and its retry receive a Cloudflare challenge
+        const challengeResponse = {
+            ok: false,
+            status: CONST.HTTP_STATUS.FORBIDDEN,
+            statusText: 'Forbidden',
+            headers: {
+                get: (name: string) => (name === CONST.CLOUDFLARE_CHALLENGE.MITIGATED_HEADER ? CONST.CLOUDFLARE_CHALLENGE.MITIGATED.CHALLENGE : null),
+            },
+        };
+        const fetchMock = jest.fn().mockResolvedValueOnce(challengeResponse).mockResolvedValueOnce(challengeResponse);
+        global.fetch = fetchMock;
+
+        // When BeginSignIn is sent
+        // Then it stops after one retry and rejects with the service interrupted error
+        await expect(HttpUtils.xhr(READ_COMMANDS.BEGIN_SIGNIN, {})).rejects.toMatchObject({
+            message: CONST.ERROR.EXPENSIFY_SERVICE_INTERRUPTED,
+            status: CONST.HTTP_STATUS.FORBIDDEN.toString(),
+        });
+        expect(mockRequestCloudflareChallengeResolution).toHaveBeenCalledTimes(1);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not trigger Cloudflare challenge recovery for commands other than BeginSignIn', async () => {
+        // Given a non-BeginSignIn command receives a 403 with the Cloudflare challenge header
+        const fetchMock = jest.fn().mockResolvedValueOnce({
+            ok: false,
+            status: CONST.HTTP_STATUS.FORBIDDEN,
+            statusText: 'Forbidden',
+            headers: {
+                get: (name: string) => (name === CONST.CLOUDFLARE_CHALLENGE.MITIGATED_HEADER ? CONST.CLOUDFLARE_CHALLENGE.MITIGATED.CHALLENGE : null),
+            },
+        });
+        global.fetch = fetchMock;
+
+        // When that command is sent
+        // Then it fails immediately without opening the challenge modal
+        await expect(HttpUtils.xhr(WRITE_COMMANDS.ADD_COMMENT, {})).rejects.toMatchObject({
+            message: 'Forbidden',
+            status: CONST.HTTP_STATUS.FORBIDDEN.toString(),
+        });
+        expect(mockRequestCloudflareChallengeResolution).not.toHaveBeenCalled();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 });
