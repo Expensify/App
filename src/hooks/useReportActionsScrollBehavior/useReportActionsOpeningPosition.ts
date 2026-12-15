@@ -8,6 +8,7 @@ import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import Navigation from '@libs/Navigation/Navigation';
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
+import {getIsOffline} from '@libs/NetworkState';
 import {shouldReportAlignToTop} from '@libs/ReportUtils';
 
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
@@ -38,8 +39,6 @@ type UseReportActionsOpeningPositionParams = Pick<
         sortedVisibleReportActionsObjects: OnyxTypes.ReportActions;
 
         hasOnceLoadedReportActions: boolean | undefined;
-
-        isOffline: boolean;
     };
 
 type UseReportActionsOpeningPositionResult = Pick<
@@ -63,7 +62,6 @@ function useReportActionsOpeningPosition({
     linkedReportActionID,
     sortedVisibleReportActionsObjects,
     hasOnceLoadedReportActions,
-    isOffline,
 }: UseReportActionsOpeningPositionParams): UseReportActionsOpeningPositionResult {
     const {windowHeight} = useWindowDimensions();
     const isMobileWebLandscape = useIsMobileWebLandscape();
@@ -118,7 +116,7 @@ function useReportActionsOpeningPosition({
         if (!shouldFocusToTopOnMount) {
             return;
         }
-        if (!hasOnceLoadedReportActions && !isOffline) {
+        if (!hasOnceLoadedReportActions && !getIsOffline()) {
             return;
         }
         // Wait one frame so the initial autoscroll-to-top can settle, then disable it.

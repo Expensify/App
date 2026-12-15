@@ -2,7 +2,6 @@
  * Scroll behavior of the main chat list: where it opens, when it follows new messages, the unread and action badge
  * pills, and what those pills do when pressed. Composes the focused hooks in this folder.
  */
-import useNetworkWithOfflineStatus from '@hooks/useNetworkWithOfflineStatus';
 import useOnyx from '@hooks/useOnyx';
 import usePrevious from '@hooks/usePrevious';
 import useReportScrollManager from '@hooks/useReportScrollManager';
@@ -60,7 +59,6 @@ function useReportActionsScrollBehavior({
     const route = useRoute<PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const linkedReportActionID = route?.params?.reportActionID;
     const backTo = route?.params?.backTo;
-    const {isOffline} = useNetworkWithOfflineStatus();
     const [reportLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`);
     const [isComposerFullSize = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_IS_COMPOSER_FULL_SIZE}${reportID}`);
     // The list holds the stable report, which leaves out the last action time
@@ -87,7 +85,6 @@ function useReportActionsScrollBehavior({
             linkedReportActionID,
             sortedVisibleReportActionsObjects,
             hasOnceLoadedReportActions: reportLoadingState?.hasOnceLoadedReportActions,
-            isOffline,
         });
 
     const [shouldDisablePillTracking, setShouldDisablePillTracking] = useState(!!initialScrollKey);
@@ -149,7 +146,6 @@ function useReportActionsScrollBehavior({
 
     const {isScrollToBottomEnabled, setIsScrollToBottomEnabled, completeLiveTailPruneAfterScrollToBottom, openReportAtLiveTail} = useReportActionsNewActionLiveTail({
         reportID,
-        isOffline,
         reportScrollManager,
         setIsFloatingMessageCounterVisible,
         unreadMarkerReportActionID,

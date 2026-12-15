@@ -9,6 +9,7 @@ import isReportTopmostSplitNavigator from '@libs/Navigation/helpers/isReportTopm
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackNavigationProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
+import {getIsOffline} from '@libs/NetworkState';
 
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
 
@@ -40,7 +41,6 @@ type RAMOnlyReportLoadingState = OnyxEntry<{
 
 type UseReportActionsNewActionLiveTailParams = {
     reportID: string;
-    isOffline: boolean;
     reportScrollManager: ReportScrollManager;
     setIsFloatingMessageCounterVisible: (visible: boolean) => void;
     unreadMarkerReportActionID: string | null;
@@ -65,7 +65,6 @@ type LiveTailJumpStage = 'idle' | 'open_report' | 'await_scroll' | 'await_prune'
  */
 function useReportActionsNewActionLiveTail({
     reportID,
-    isOffline,
     reportScrollManager,
     setIsFloatingMessageCounterVisible,
     unreadMarkerReportActionID,
@@ -118,6 +117,7 @@ function useReportActionsNewActionLiveTail({
                     return;
                 }
 
+                const isOffline = getIsOffline();
                 // An unread marker only needs openReport when the newest actions are not loaded yet. When they are, they are
                 // just off-screen, so scroll to them directly instead of waiting on a network round trip.
                 const shouldJumpToLiveTail =
