@@ -5,7 +5,7 @@ import {navigateAfterOnboardingWithMicrotaskQueue} from '@libs/navigateAfterOnbo
 import navigationRef from '@libs/Navigation/navigationRef';
 
 import {addMembersToWorkspace} from '@userActions/Policy/Member';
-import {createWorkspace, openWorkspace} from '@userActions/Policy/Policy';
+import {createWorkspace, openPolicyInitialPage, openWorkspace} from '@userActions/Policy/Policy';
 import {generatePolicyID} from '@userActions/Policy/PolicyDraft';
 import {completeOnboarding} from '@userActions/Report';
 import {beginSignIn, signUpUser} from '@userActions/Session';
@@ -33,7 +33,7 @@ jest.mock('@userActions/Session', () => ({
 }));
 jest.mock('@userActions/Report', () => ({completeOnboarding: jest.fn()}));
 jest.mock('@userActions/Policy/Member', () => ({addMembersToWorkspace: jest.fn()}));
-jest.mock('@userActions/Policy/Policy', () => ({createWorkspace: jest.fn(), openWorkspace: jest.fn()}));
+jest.mock('@userActions/Policy/Policy', () => ({createWorkspace: jest.fn(), openWorkspace: jest.fn(), openPolicyInitialPage: jest.fn()}));
 jest.mock('@userActions/Policy/PolicyDraft', () => ({
     ...jest.requireActual<Record<string, unknown>>('@userActions/Policy/PolicyDraft'),
     generatePolicyID: jest.fn(),
@@ -104,6 +104,7 @@ beforeEach(async () => {
         addMembersToWorkspace,
         createWorkspace,
         openWorkspace,
+        openPolicyInitialPage,
         generatePolicyID,
     ]) {
         jest.mocked(mock).mockReset();
@@ -412,14 +413,12 @@ describe('create_workspace', () => {
                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
             });
             Onyx.merge(ONYXKEYS.PERSISTED_REQUESTS, [CREATE_WORKSPACE_REQUEST]);
+            // The create's response data lands after its queue key clears, so both are timed
+            setTimeout(() => {
+                Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []);
+                Onyx.merge(POLICY_KEY, {pendingAction: null, owner: ADMIN_LOGIN});
+            }, 50);
             return createMock<CreateWorkspaceParams>({});
-        });
-    }
-
-    function mockQueueDrainsOnWrites() {
-        jest.mocked(waitForWrites).mockImplementation(async () => {
-            await Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []);
-            await Onyx.merge(POLICY_KEY, {pendingAction: null, owner: ADMIN_LOGIN});
         });
     }
 
@@ -445,7 +444,6 @@ describe('create_workspace', () => {
         await seedSignedIn();
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}archived1`, {id: 'archived1', name: 'QA workspace', role: CONST.POLICY.ROLE.ADMIN, archivedDate: '2026-01-01'});
         mockCreateWorkspaceAction();
-        mockQueueDrainsOnWrites();
 
         // When creating under that name
         const result = await call('create_workspace', {name: 'QA workspace'});
@@ -461,7 +459,6 @@ describe('create_workspace', () => {
         await seedSignedIn();
         await Onyx.merge(POLICY_KEY, {id: POLICY_ID, name: 'QA workspace', role: CONST.POLICY.ROLE.ADMIN, outputCurrency: 'USD'});
         mockCreateWorkspaceAction();
-        mockQueueDrainsOnWrites();
 
         // When creating under that name, asking for the other currency
         const result = await call('create_workspace', {name: 'QA workspace', currency: 'PLN'});
@@ -505,7 +502,8 @@ describe('create_workspace', () => {
 
     it('waits for a same-named workspace that is mid-settle instead of creating a duplicate', async () => {
         // Given a same-named policy still carrying its add pendingAction with the queue already drained: the create's
-        // response data lands after the queue key clears, and until it does the optimistic record cannot be matched
+        // response data lands after the queue key clears, and the settle grace must wait it out rather than treat the
+        // row as a failed create whose name is free
         await seedSignedIn();
         await Onyx.merge(POLICY_KEY, {
             id: POLICY_ID,
@@ -525,8 +523,9 @@ describe('create_workspace', () => {
         expect(createWorkspace).not.toHaveBeenCalled();
     });
 
-    it('fails when a same-named workspace never settles its create', async () => {
-        // Given a same-named policy stuck on its add pendingAction: the create never reached the server
+    it('creates under the name again once a same-named create is confirmed dead', async () => {
+        // Given a same-named policy stuck on its add pendingAction with no CreateWorkspace queued: the earlier create
+        // never reached the server, so its row cannot become the workspace and must not hold the name hostage
         await seedSignedIn();
         await Onyx.merge(POLICY_KEY, {
             id: POLICY_ID,
@@ -534,14 +533,26 @@ describe('create_workspace', () => {
             role: CONST.POLICY.ROLE.ADMIN,
             pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
         });
+        const newPolicyKey = `${ONYXKEYS.COLLECTION.POLICY}fresh1` as const;
+        jest.mocked(generatePolicyID).mockReturnValue('fresh1');
+        jest.mocked(createWorkspace).mockImplementation(() => {
+            Onyx.merge(newPolicyKey, {id: 'fresh1', name: 'QA workspace', role: CONST.POLICY.ROLE.ADMIN, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD});
+            Onyx.merge(ONYXKEYS.PERSISTED_REQUESTS, [CREATE_WORKSPACE_REQUEST]);
+            setTimeout(() => {
+                Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []);
+                Onyx.merge(newPolicyKey, {pendingAction: null, owner: ADMIN_LOGIN});
+            }, 50);
+            return createMock<CreateWorkspaceParams>({});
+        });
 
-        // When creating under that name
+        // When creating under that name again, past the grace that lets a mid-flush create settle
         const result = await call('create_workspace', {name: 'QA workspace'});
 
-        // Then the call reports the stuck create rather than stacking a second same-name workspace on it
-        expect(result?.ok).toBe(false);
-        expect(result?.reason).toContain('still being created');
-        expect(createWorkspace).not.toHaveBeenCalled();
+        // Then the name is free: a new workspace is created under its own ID, and the dead row is never reported as
+        // the already-existing workspace
+        expect(result).toMatchObject({ok: true, state: {policyID: 'fresh1'}});
+        expect(result?.already).toBeUndefined();
+        expect(createWorkspace).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -579,6 +590,9 @@ describe('invite_members', () => {
             );
             Onyx.merge(POLICY_KEY, {employeeList});
             Onyx.merge(ONYXKEYS.PERSISTED_REQUESTS, [ADD_MEMBERS_REQUEST]);
+            setTimeout(() => {
+                Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []);
+            }, 50);
         });
     }
 
@@ -589,7 +603,6 @@ describe('invite_members', () => {
         await seedSignedIn(buildAdminPolicy());
         await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[INVITEE_ACCOUNT_ID]: {accountID: INVITEE_ACCOUNT_ID, login: INVITEE_LOGIN, isOptimisticPersonalDetail: true}});
         mockAddMembersAction({[INVITEE_LOGIN]: INVITEE_ACCOUNT_ID});
-        jest.mocked(waitForWrites).mockImplementation(() => Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []));
         setTimeout(() => {
             Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: {pendingAction: null, errors: {[REJECTION_ERROR_KEY]: 'add failed'}}}});
         }, 100);
@@ -610,7 +623,6 @@ describe('invite_members', () => {
         // optimistic add, adds no errors and sends the real personal details for the accepted address
         await seedSignedIn(buildAdminPolicy());
         mockAddMembersAction({[INVITEE_LOGIN]: INVITEE_ACCOUNT_ID});
-        jest.mocked(waitForWrites).mockImplementation(() => Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []));
         setTimeout(() => {
             respondAccepted(INVITEE_LOGIN, INVITEE_ACCOUNT_ID);
         }, 100);
@@ -633,7 +645,6 @@ describe('invite_members', () => {
         // so personal details stay optimistic
         await seedSignedIn(buildAdminPolicy());
         mockAddMembersAction({[INVITEE_LOGIN]: INVITEE_ACCOUNT_ID});
-        jest.mocked(waitForWrites).mockImplementation(() => Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []));
         setTimeout(() => {
             Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: {pendingAction: null}}});
         }, 100);
@@ -676,10 +687,9 @@ describe('invite_members', () => {
             ...toCollectionDataSet(ONYXKEYS.COLLECTION.POLICY, [buildAdminPolicy({id: 'other'})], (policy) => policy.id),
         });
         mockAddMembersAction({[INVITEE_LOGIN]: INVITEE_ACCOUNT_ID});
-        jest.mocked(waitForWrites).mockImplementation(async () => {
-            await Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []);
-            await respondAccepted(INVITEE_LOGIN, INVITEE_ACCOUNT_ID);
-        });
+        setTimeout(() => {
+            respondAccepted(INVITEE_LOGIN, INVITEE_ACCOUNT_ID);
+        }, 150);
         setTimeout(() => {
             Onyx.merge(POLICY_KEY, buildAdminPolicy());
         }, 100);
@@ -687,8 +697,8 @@ describe('invite_members', () => {
         // When inviting into the not-yet-loaded workspace
         const result = await call('invite_members', {policyID: POLICY_ID, emails: [INVITEE_LOGIN]});
 
-        // Then the tool asked the server for the policy and waited for it, instead of failing on the absent record
-        expect(openWorkspace).toHaveBeenCalledWith(POLICY_ID, []);
+        // Then the tool asked the server for the policy record and waited for it, instead of failing on the absent record
+        expect(openPolicyInitialPage).toHaveBeenCalledWith(POLICY_ID);
         expect(result).toMatchObject({ok: true});
     });
 
@@ -712,7 +722,6 @@ describe('invite_members', () => {
             buildAdminPolicy({employeeList: {...buildAdminPolicy().employeeList, [INVITEE_LOGIN]: {email: INVITEE_LOGIN, errors: {[FIRST_ATTEMPT_ERROR_KEY]: 'add failed'}}}}),
         );
         mockAddMembersAction({[INVITEE_LOGIN]: INVITEE_ACCOUNT_ID});
-        jest.mocked(waitForWrites).mockImplementation(() => Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []));
         setTimeout(() => {
             respondAccepted(INVITEE_LOGIN, INVITEE_ACCOUNT_ID);
         }, 100);
@@ -729,7 +738,6 @@ describe('invite_members', () => {
         // Given the member entry gone (a retry rolled the optimistic add back) while the request is queued again
         await seedSignedIn(buildAdminPolicy());
         mockAddMembersAction({[INVITEE_LOGIN]: INVITEE_ACCOUNT_ID});
-        jest.mocked(waitForWrites).mockImplementation(() => Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []));
         setTimeout(() => {
             Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: null}});
             Onyx.merge(ONYXKEYS.PERSISTED_REQUESTS, [ADD_MEMBERS_REQUEST]);
@@ -770,10 +778,9 @@ describe('invite_members', () => {
             }),
         );
         mockAddMembersAction({[INVITEE_LOGIN]: INVITEE_ACCOUNT_ID});
-        jest.mocked(waitForWrites).mockImplementation(async () => {
-            await Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []);
-            await respondAccepted(INVITEE_LOGIN, INVITEE_ACCOUNT_ID, CONST.POLICY.ROLE.EDITOR);
-        });
+        setTimeout(() => {
+            respondAccepted(INVITEE_LOGIN, INVITEE_ACCOUNT_ID, CONST.POLICY.ROLE.EDITOR);
+        }, 100);
 
         // When that editor invites
         const result = await call('invite_members', {policyID: POLICY_ID, emails: [INVITEE_LOGIN]});
@@ -803,5 +810,58 @@ describe('invite_members', () => {
         expect(result?.ok).toBe(false);
         expect(result?.reason).toContain('cannot manage members');
         expect(addMembersToWorkspace).not.toHaveBeenCalled();
+    });
+
+    it('waits for another call retrying the invite, instead of reporting the first attempt error', async () => {
+        // Given a member row an earlier failed attempt left its error on, now pending again under a retry this call
+        // did not send, with the retry's request queued
+        await seedSignedIn(
+            buildAdminPolicy({
+                employeeList: {
+                    ...buildAdminPolicy().employeeList,
+                    [INVITEE_LOGIN]: {
+                        email: INVITEE_LOGIN,
+                        role: CONST.POLICY.ROLE.USER,
+                        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                        errors: {[FIRST_ATTEMPT_ERROR_KEY]: 'add failed'},
+                    },
+                },
+            }),
+        );
+        await Onyx.merge(ONYXKEYS.PERSISTED_REQUESTS, [ADD_MEMBERS_REQUEST]);
+        setTimeout(() => {
+            respondAccepted(INVITEE_LOGIN, INVITEE_ACCOUNT_ID);
+            Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []);
+        }, 100);
+
+        // When inviting the address while that retry is in flight
+        const result = await call('invite_members', {policyID: POLICY_ID, emails: [INVITEE_LOGIN]});
+
+        // Then the retry's own success decides the outcome: the leftover error is treated as stale, not as a rejection
+        expect(result).toMatchObject({ok: true});
+        expect(result?.state?.members).toEqual([{email: INVITEE_LOGIN, accountID: INVITEE_ACCOUNT_ID, status: 'invited', role: CONST.POLICY.ROLE.USER}]);
+        expect(addMembersToWorkspace).not.toHaveBeenCalled();
+    });
+
+    it('reports not added when the fresh member list the server returned lacks the address', async () => {
+        // Given the invite settles locally as invited, with the server's personal details for the address arriving:
+        // local state alone cannot tell an accepted invite from one the server silently dropped for a cached account.
+        // The member-list read answers only by deleting the rows of addresses the server does not hold
+        await seedSignedIn(buildAdminPolicy());
+        mockAddMembersAction({[INVITEE_LOGIN]: INVITEE_ACCOUNT_ID});
+        jest.mocked(openWorkspace).mockImplementation(() => {
+            Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: null}});
+        });
+        setTimeout(() => {
+            respondAccepted(INVITEE_LOGIN, INVITEE_ACCOUNT_ID);
+        }, 100);
+
+        // When inviting the address
+        const result = await call('invite_members', {policyID: POLICY_ID, emails: [INVITEE_LOGIN]});
+
+        // Then the read's deletion wins over the settled local row
+        expect(result?.ok).toBe(false);
+        expect(result?.reason).toContain('did not include this address');
+        expect(result?.state?.members).toEqual([expect.objectContaining({email: INVITEE_LOGIN, status: 'not added'})]);
     });
 });

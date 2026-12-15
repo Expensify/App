@@ -26,7 +26,7 @@ import {
 import {generateAccountID} from '@libs/UserUtils';
 
 import {addMembersToWorkspace} from '@userActions/Policy/Member';
-import {createWorkspace, openWorkspace} from '@userActions/Policy/Policy';
+import {createWorkspace, openPolicyInitialPage, openWorkspace} from '@userActions/Policy/Policy';
 import {generateDefaultWorkspaceName, generatePolicyID} from '@userActions/Policy/PolicyDraft';
 import {completeOnboarding} from '@userActions/Report';
 import {beginSignIn, isAnonymousUser, signUpUser} from '@userActions/Session';
@@ -76,8 +76,13 @@ const ONBOARDING_BUDGET_MS = 60_000;
 const MODAL_CLOSE_BUDGET_MS = 5_000;
 const POLICY_BUDGET_MS = 60_000;
 const QUEUE_SETTLE_BUDGET_MS = 2_000;
-
 const MEMBER_SETTLE_BUDGET_MS = 30_000;
+const MEMBER_LIST_ARRIVAL_BUDGET_MS = 15_000;
+// A create's success or failure data lands after its queue key clears, so a same-named row still holding its add
+// pendingAction gets this grace to settle before it counts as a failed create whose name is free again.
+const CREATE_SETTLE_GRACE_MS = 3_000;
+// A member-list read has no arrival signal of its own, so the refutation watch gives it one round trip.
+const READ_GRACE_MS = 3_000;
 // Shared by each handler's serial waits, so they cannot sum past the 180s timeoutMs the tools declare.
 const TOOL_DEADLINE_MS = 165_000;
 const MAX_INVITEES = 20;
@@ -299,7 +304,11 @@ async function readBackPolicy(policyID: string, budgetMs: number): Promise<Polic
         return {ok: false, reason: `policy ${policyID} never appeared in Onyx`};
     }
     if (!settled) {
-        return {ok: false, reason: `policy ${policyID} kept its add pendingAction, so CreateWorkspace did not succeed`};
+        const unsettledErrors = getErrorMessages(policy);
+        return {
+            ok: false,
+            reason: `policy ${policyID} kept its add pendingAction within ${budgetMs}ms; the create may still be landing, retry to confirm${unsettledErrors ? `: ${unsettledErrors}` : ''}`,
+        };
     }
     const errors = getErrorMessages(policy);
     if (errors) {
@@ -348,36 +357,63 @@ const createWorkspaceTool: AppductTool = {
         }
 
         if (requestedName) {
-            // A create's response data lands after its queue key clears, so a same-named policy can still hold the add
-            // pendingAction here and be skipped by the match below, which would create a duplicate.
             const lowerName = requestedName.toLowerCase();
-            const isSameNameBeingCreated = () =>
-                Object.values(state.policies ?? {}).some((policy) => policy?.name?.toLowerCase() === lowerName && policy?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
-            if (isSameNameBeingCreated() && !(await until(() => !isSameNameBeingCreated(), POLICY_BUDGET_MS))) {
-                return fail(`a workspace named "${requestedName}" was still being created (offline? the server never saw it)`);
+            const findMatches = () =>
+                Object.values(state.policies ?? {}).filter(
+                    (policy) =>
+                        policy?.id &&
+                        policy.name?.toLowerCase() === lowerName &&
+                        policy.pendingAction == null &&
+                        !isArchivedOrPendingDeletePolicy(policy) &&
+                        !getErrorMessages(policy) &&
+                        isPolicyAdmin(policy, login) &&
+                        (!requestedCurrency || policy.outputCurrency === requestedCurrency),
+                );
+            const resolveNameMatch = (): ToolResult | null => {
+                const matches = findMatches();
+                if (matches.length > 1) {
+                    return fail(`${matches.length} workspaces are named "${requestedName}" (${matches.map((policy) => policy?.id).join(', ')}); use unique names or create without a name`);
+                }
+                if (matches.length === 1) {
+                    const [existing] = matches;
+                    return {
+                        ok: true,
+                        already: true,
+                        state: {policyID: existing?.id, name: existing?.name ?? null, role: existing?.role ?? null, owner: existing?.owner ?? null},
+                    };
+                }
+                return null;
+            };
+
+            const firstCheck = resolveNameMatch();
+            if (firstCheck) {
+                return firstCheck;
             }
 
-            const matches = Object.values(state.policies ?? {}).filter(
-                (policy) =>
-                    policy?.id &&
-                    policy.name?.toLowerCase() === lowerName &&
-                    policy.pendingAction == null &&
-                    !isArchivedOrPendingDeletePolicy(policy) &&
-                    !getErrorMessages(policy) &&
-                    isPolicyAdmin(policy, login) &&
-                    (!requestedCurrency || policy.outputCurrency === requestedCurrency),
-            );
-            if (matches.length === 1) {
-                const [existing] = matches;
-                return {
-                    ok: true,
-                    already: true,
-                    state: {policyID: existing?.id, name: existing?.name ?? null, role: existing?.role ?? null, owner: existing?.owner ?? null},
-                };
+            const sameNamePending = () =>
+                Object.values(state.policies ?? {}).some((policy) => policy?.name?.toLowerCase() === lowerName && policy?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
+            if (sameNamePending()) {
+                // A create's response data lands after its queue key clears, so while the write is still queued the
+                // only honest wait is for the row itself to settle.
+                if (isRequestPending(WRITE_COMMANDS.CREATE_WORKSPACE)) {
+                    if (!(await until(() => !isRequestPending(WRITE_COMMANDS.CREATE_WORKSPACE) || !sameNamePending(), POLICY_BUDGET_MS))) {
+                        return fail(`a workspace named "${requestedName}" was still being created (offline? the server never saw it)`);
+                    }
+                }
+                // The request is gone but the row may still be mid-flush: give its data the grace to land before
+                // treating the create as failed and freeing the name again.
+                if (sameNamePending()) {
+                    await until(() => !sameNamePending(), CREATE_SETTLE_GRACE_MS);
+                }
+                const afterWaits = resolveNameMatch();
+                if (afterWaits) {
+                    return afterWaits;
+                }
             }
-            if (matches.length > 1) {
-                return fail(`${matches.length} workspaces are named "${requestedName}" (${matches.map((policy) => policy?.id).join(', ')}); use unique names or create without a name`);
-            }
+        }
+
+        if (isRequestPending(WRITE_COMMANDS.CREATE_WORKSPACE)) {
+            return fail('a CreateWorkspace got queued while this call was checking the name; retry after it settles');
         }
 
         const policyID = generatePolicyID();
@@ -404,9 +440,8 @@ const createWorkspaceTool: AppductTool = {
             delegateAccountID: undefined,
         });
 
-        await waitForWrites(WRITE_COMMANDS.CREATE_WORKSPACE);
-        if (!(await until(() => !isRequestPending(WRITE_COMMANDS.CREATE_WORKSPACE), QUEUE_SETTLE_BUDGET_MS))) {
-            return fail('CreateWorkspace never left the queue (offline? the server never saw it)');
+        if (!(await until(() => !isRequestPending(WRITE_COMMANDS.CREATE_WORKSPACE), POLICY_BUDGET_MS))) {
+            return fail(`CreateWorkspace never left the queue (${remaining() === 0 ? 'the tool deadline ran out' : 'offline? the server never saw it'})`);
         }
 
         const readBack = await readBackPolicy(policyID, remaining());
@@ -496,6 +531,40 @@ async function settleInvitedOutcomes(policyID: string, outcomes: InviteOutcome[]
     }
 }
 
+// A member-list read can only prove an address is NOT a member: rows that stay put prove nothing, because merging a
+// member's role over a row that already carries it changes nothing. So this pass only demotes: any invited or already
+// outcome whose row the read deletes could not have been dropped any other way (the server nulls exactly the
+// passed-back accounts it does not hold), so it was never added despite what local state says.
+async function refuteOutcomesAgainstFreshMemberList(policyID: string, outcomes: InviteOutcome[], budgetMs: number): Promise<void> {
+    const watched = outcomes.flatMap((outcome) =>
+        (outcome.status === 'invited' || outcome.status === 'already') && outcome.accountID !== null ? [{outcome, accountID: outcome.accountID}] : [],
+    );
+    if (watched.length === 0) {
+        return;
+    }
+
+    // Sampled here, after our own write's settle wait ran: a still-queued AddMembersToWorkspace can only be another
+    // call's. Its read would delete that call's optimistic rows, and the fresh list could not answer for those
+    // addresses yet anyway.
+    if (isRequestPending(WRITE_COMMANDS.ADD_MEMBERS_TO_WORKSPACE)) {
+        return;
+    }
+
+    openWorkspace(
+        policyID,
+        watched.map((entry) => entry.accountID),
+    );
+    const rowGone = (email: string) => findEmployee(getPolicy(policyID)?.employeeList, email) === undefined;
+    await waitFor(() => watched.some((entry) => rowGone(entry.outcome.email)), budgetMs);
+
+    for (const {outcome} of watched) {
+        if (rowGone(outcome.email)) {
+            outcome.status = 'not added';
+            outcome.detail = 'the fresh member list from the server did not include this address';
+        }
+    }
+}
+
 const inviteMembers: AppductTool = {
     name: 'invite_members',
     description:
@@ -534,22 +603,27 @@ const inviteMembers: AppductTool = {
         const currentUserDetail = getPersonalDetail(accountID);
         const login = currentUserDetail?.login ?? getSessionLogin() ?? '';
 
-        if (!getPolicy(policyID)) {
-            openWorkspace(policyID, []);
+        if (!getPolicy(policyID)?.id) {
+            openPolicyInitialPage(policyID);
         }
         if (
             !(await until(() => {
-                const loadedPolicy = getPolicy(policyID);
-                return !!loadedPolicy && loadedPolicy.pendingAction == null;
+                const loaded = getPolicy(policyID);
+                return !!loaded?.id && loaded.pendingAction == null;
             }, POLICY_BUDGET_MS))
         ) {
-            const policy = getPolicy(policyID);
-            return fail(policy ? `workspace ${policyID} is still being created (pendingAction=${String(policy.pendingAction)})` : `policy ${policyID} never arrived in Onyx`);
+            const loaded = getPolicy(policyID);
+            return fail(loaded ? `workspace ${policyID} is still being created (pendingAction=${String(loaded.pendingAction)})` : `policy ${policyID} never arrived in Onyx`);
         }
-        const policy = getPolicy(policyID);
-        if (!policy) {
+        const loadedWithoutMembers = getPolicy(policyID);
+        if (!loadedWithoutMembers) {
             return fail(`policy ${policyID} not found in Onyx`);
         }
+        if (!loadedWithoutMembers.employeeList && !isRequestPending(WRITE_COMMANDS.ADD_MEMBERS_TO_WORKSPACE)) {
+            openWorkspace(policyID, []);
+            await until(() => !!getPolicy(policyID)?.employeeList, MEMBER_LIST_ARRIVAL_BUDGET_MS);
+        }
+        const policy = getPolicy(policyID) ?? loadedWithoutMembers;
         if (!canMemberWrite(policy, login, CONST.POLICY.POLICY_FEATURE.MEMBERS)) {
             return fail(`the signed-in user cannot manage members of ${policyID} (role=${String(getPolicyRole(policy, login))})`);
         }
@@ -595,7 +669,7 @@ const inviteMembers: AppductTool = {
             const existing = findEmployee(policy.employeeList, email);
             if (existing && existing.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD) {
                 invitedAlreadyPending += 1;
-                outcomes.push({email, accountID: confirmedAccountID, status: 'invited'});
+                outcomes.push({email, accountID: confirmedAccountID, status: 'invited', staleErrorKeys: new Set(Object.keys(existing.errors ?? {}))});
                 continue;
             }
             const existingErrors = getErrorMessages(existing);
@@ -625,13 +699,13 @@ const inviteMembers: AppductTool = {
                 {},
             );
 
-            await waitForWrites(WRITE_COMMANDS.ADD_MEMBERS_TO_WORKSPACE);
-            if (!(await until(() => !isRequestPending(WRITE_COMMANDS.ADD_MEMBERS_TO_WORKSPACE), QUEUE_SETTLE_BUDGET_MS))) {
-                return fail('AddMembersToWorkspace never left the queue (offline? the server never saw it)');
+            if (!(await until(() => !isRequestPending(WRITE_COMMANDS.ADD_MEMBERS_TO_WORKSPACE), POLICY_BUDGET_MS))) {
+                return fail(`AddMembersToWorkspace never left the queue (${remaining() === 0 ? 'the tool deadline ran out' : 'offline? the server never saw it'})`);
             }
         }
 
         await settleInvitedOutcomes(policyID, outcomes, role, Math.min(MEMBER_SETTLE_BUDGET_MS, remaining()));
+        await refuteOutcomesAgainstFreshMemberList(policyID, outcomes, Math.min(READ_GRACE_MS, remaining()));
 
         const failures = outcomes.filter((outcome) => outcome.status !== 'invited' && outcome.status !== 'already');
         const result: ToolResult = {
