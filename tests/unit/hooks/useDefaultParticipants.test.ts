@@ -53,7 +53,7 @@ jest.mock('@hooks/usePersonalPolicy', () => ({
     default: () => undefined,
 }));
 
-let mockResolvedSelfDMReport: ResolvedSelfDMReport = {selfDMReport: mockSelfDMReport, isLoading: false};
+let mockResolvedSelfDMReport: ResolvedSelfDMReport = {selfDMReport: mockSelfDMReport};
 
 jest.mock('@hooks/useSelfDMReport', () => ({
     __esModule: true,
@@ -80,7 +80,7 @@ async function renderDefaultParticipants(iouType: IOUType, transaction: Transact
 
 describe('useDefaultParticipants', () => {
     beforeEach(() => {
-        mockResolvedSelfDMReport = {selfDMReport: mockSelfDMReport, isLoading: false};
+        mockResolvedSelfDMReport = {selfDMReport: mockSelfDMReport};
     });
 
     afterEach(async () => {
@@ -152,31 +152,15 @@ describe('useDefaultParticipants', () => {
     });
 
     it('should not seed a track expense until the real self DM resolves', async () => {
-        // `useSelfDMReport` would hand back an optimistic report with a randomly generated reportID here, which must
-        // never reach the transaction's participants. Report loading instead so callers wait.
-        mockResolvedSelfDMReport = {selfDMReport: undefined, isLoading: true};
+        // Given the real self DM is not in Onyx yet. `useSelfDMReport` would hand back an optimistic report with a
+        // randomly generated reportID here, which must never reach the transaction's participants.
+        mockResolvedSelfDMReport = {selfDMReport: undefined};
 
-        const {participants, isLoading} = await renderDefaultParticipantsResult(CONST.IOU.TYPE.TRACK);
+        // When the default participants of a track expense are resolved
+        const {participants} = await renderDefaultParticipantsResult(CONST.IOU.TYPE.TRACK);
 
+        // Then no participant is seeded, so the self DM is only picked once the real report arrives
         expect(participants).toEqual([]);
-        expect(isLoading).toBe(true);
-    });
-
-    it('should report loading until the billing NVPs the default policy check depends on resolve', async () => {
-        // Starting the merge without awaiting it leaves a pending merge on the key, which `useOnyx` reports as loading.
-        const pendingAmountOwed = Onyx.merge(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED, 0);
-
-        const {result} = renderDefaultParticipantsHook(CONST.IOU.TYPE.CREATE);
-
-        expect(result.current.isLoading).toBe(true);
-
-        await act(async () => {
-            await pendingAmountOwed;
-            await waitForBatchedUpdates();
-        });
-
-        expect(result.current.isLoading).toBe(false);
-        expect(result.current.participants).toEqual([expect.objectContaining({reportID: workspaceChat.reportID, selected: true})]);
     });
 
     it('should not seed anything when the expense is not started from global create', async () => {

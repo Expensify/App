@@ -6,10 +6,12 @@ import UserInfoAndActionButtonRow from '@components/Search/SearchList/ListItem/U
 import TransactionItemRow from '@components/TransactionItemRow';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getOriginalMessage, isMoneyRequestAction} from '@libs/ReportActionsUtils';
+import {getTransactionSelectionAccessibilityLabel} from '@libs/TransactionUtils';
 
 import variables from '@styles/variables';
 
@@ -26,6 +28,8 @@ import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
 import React from 'react';
 import {View} from 'react-native';
 
+import getDuplicateRowSelectionAccessibilityProps from './getDuplicateRowSelectionAccessibilityProps';
+
 type DuplicateTransactionItemProps = {
     transaction: OnyxEntry<Transaction>;
     isLastItem: boolean;
@@ -37,6 +41,7 @@ type DuplicateTransactionItemProps = {
 
 function DuplicateTransactionItem({transaction, isLastItem, isSelected, shouldShowSelection = true, onSelectTransaction, onPreviewPressed}: DuplicateTransactionItemProps) {
     const styles = useThemeStyles();
+    const {translate} = useLocalize();
     const personalDetails = usePersonalDetails();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`);
@@ -104,6 +109,7 @@ function DuplicateTransactionItem({transaction, isLastItem, isSelected, shouldSh
                 accessibilityLabel={transaction.comment?.comment ?? ''}
                 role={CONST.ROLE.BUTTON}
                 isNested
+                {...getDuplicateRowSelectionAccessibilityProps(shouldShowSelection, isSelected, translate('common.select'), () => onSelectTransaction(transaction.transactionID))}
                 hoverStyle={styles.hoveredComponentBG}
                 style={[!isLastItem && styles.borderBottom, styles.pt4, styles.pb4, styles.pl4, shouldShowSelection ? styles.pr0 : styles.pr4]}
             >
@@ -138,7 +144,7 @@ function DuplicateTransactionItem({transaction, isLastItem, isSelected, shouldSh
                             <RadioButton
                                 isChecked={isSelected}
                                 onPress={() => onSelectTransaction(transaction.transactionID)}
-                                accessibilityLabel={CONST.ROLE.RADIO}
+                                accessibilityLabel={getTransactionSelectionAccessibilityLabel(transaction, translate)}
                                 shouldStopMouseDownPropagation
                                 style={[styles.justifyContentCenter, {width: variables.componentSizeMedium, height: variables.w44, paddingLeft: 10, paddingRight: 14}]}
                             />

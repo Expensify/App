@@ -1,7 +1,8 @@
-import {render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {EditableCell} from '@components/EditableCell';
+import EditingCellProvider, {useEditingCellActions} from '@components/EditableCell/EditingCellContext';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import Text from '@components/Text';
@@ -12,13 +13,15 @@ import type {WideRHPStateContextType} from '@components/WideRHPContextProvider/t
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 
+import blurActiveElement from '@libs/Accessibility/blurActiveElement';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import type * as NativeNavigation from '@react-navigation/native';
 import type ReactNative from 'react-native';
 
-import React from 'react';
+import React, {useEffect} from 'react';
 import {StyleSheet, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
@@ -32,6 +35,7 @@ jest.mock('@react-navigation/native', () => ({
 }));
 
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
+jest.mock('@libs/Accessibility/blurActiveElement', () => jest.fn());
 
 // Jest resolves `.native` files, where Wide RHPs never show, so load the web hook.
 jest.mock('@hooks/useResponsiveLayoutOnWideRHP', () => jest.requireActual<Record<string, unknown>>('@hooks/useResponsiveLayoutOnWideRHP/index.ts'));
@@ -54,9 +58,10 @@ jest.mock('@components/Hoverable', () => ({
 
 jest.mock('@components/Pressable/PressableWithFeedback', () => {
     const {TouchableOpacity} = jest.requireActual<typeof ReactNative>('react-native');
-    function mockPressableWithFeedback({children}: {children: React.ReactNode}) {
+    function mockPressableWithFeedback({children, ...props}: ReactNative.TouchableOpacityProps) {
         return (
             <TouchableOpacity
+                {...props}
                 testID="mock-edit-button"
                 accessibilityRole="button"
             >
@@ -116,6 +121,23 @@ function renderCell(wideRHPState?: WideRHPStateContextType) {
     return render(buildTree(wideRHPState));
 }
 
+function ActiveEditor({shouldPreserveFocus, children}: {shouldPreserveFocus: boolean; children: React.ReactNode}) {
+    const {setIsEditingCell, setShouldPreserveEditorFocus} = useEditingCellActions();
+    useEffect(() => {
+        setIsEditingCell(true);
+        setShouldPreserveEditorFocus(shouldPreserveFocus);
+    }, [setIsEditingCell, setShouldPreserveEditorFocus, shouldPreserveFocus]);
+    return children;
+}
+
+function EditingActionsProbe({onReady}: {onReady: (actions: ReturnType<typeof useEditingCellActions>) => void}) {
+    const actions = useEditingCellActions();
+    useEffect(() => {
+        onReady(actions);
+    }, [actions, onReady]);
+    return null;
+}
+
 describe('EditableCell', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
@@ -124,6 +146,101 @@ describe('EditableCell', () => {
     beforeEach(async () => {
         await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.DEFAULT);
         await waitForBatchedUpdates();
+    });
+
+    it.each([true, false])('defers blur only when the active editor requests focus preservation: %s', async (shouldPreserveFocus) => {
+        // Given an active editor: Description needs focus preservation, while number inputs with confirmation dialogs do not
+        mockedUseResponsiveLayout.mockReturnValue(MAIN_PANE_LAYOUT);
+        const startEditing = jest.fn(() => expect(blurActiveElement).toHaveBeenCalledTimes(shouldPreserveFocus ? 1 : 0));
+        jest.mocked(blurActiveElement).mockClear();
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, EditingCellProvider]}>
+                <ActiveEditor shouldPreserveFocus={shouldPreserveFocus}>
+                    <EditableCell
+                        canEdit
+                        isEditing={false}
+                        onStartEditing={startEditing}
+                    >
+                        <Text>Category</Text>
+                    </EditableCell>
+                </ActiveEditor>
+            </ComposeProviders>,
+        );
+        const button = await screen.findByTestId('mock-edit-button');
+        const preventDefault = jest.fn();
+
+        // When the mouse goes down, only prevent the default focus change for an expanding editor
+        fireEvent(button, 'mouseDown', {preventDefault});
+
+        // Then ordinary inputs retain browser blur timing; only a preserved editor gets an explicit blur before activation
+        expect(preventDefault).toHaveBeenCalledTimes(shouldPreserveFocus ? 1 : 0);
+        expect(blurActiveElement).not.toHaveBeenCalled();
+        expect(startEditing).not.toHaveBeenCalled();
+        fireEvent.press(button);
+        expect(startEditing).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads the latest focus-preservation flag in press handlers without rerendering', async () => {
+        // Given a mounted pencil and access to its provider's event-only actions
+        mockedUseResponsiveLayout.mockReturnValue(MAIN_PANE_LAYOUT);
+        const captureActions = jest.fn((actions: ReturnType<typeof useEditingCellActions>) => actions);
+        const startEditing = jest.fn();
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, EditingCellProvider]}>
+                <EditingActionsProbe onReady={captureActions} />
+                <EditableCell
+                    canEdit
+                    isEditing={false}
+                    onStartEditing={startEditing}
+                >
+                    <Text>Category</Text>
+                </EditableCell>
+            </ComposeProviders>,
+        );
+        const button = await screen.findByTestId('mock-edit-button');
+        await waitForBatchedUpdates();
+        const actions = captureActions.mock.lastCall?.[0];
+        mockedUseResponsiveLayout.mockClear();
+
+        for (const shouldPreserveFocus of [true, false]) {
+            // When the flag changes without any render, use the already mounted button's handlers
+            act(() => actions?.setShouldPreserveEditorFocus(shouldPreserveFocus));
+            expect(mockedUseResponsiveLayout).not.toHaveBeenCalled();
+            jest.mocked(blurActiveElement).mockClear();
+            const preventDefault = jest.fn();
+            fireEvent(button, 'mouseDown', {preventDefault});
+            fireEvent.press(button);
+
+            // Then both handlers read the current flag rather than a render-time snapshot
+            expect(preventDefault).toHaveBeenCalledTimes(shouldPreserveFocus ? 1 : 0);
+            expect(blurActiveElement).toHaveBeenCalledTimes(shouldPreserveFocus ? 1 : 0);
+        }
+        expect(startEditing).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not rerender unrelated cells when another pencil gains or loses focus', async () => {
+        // Given two stable cells sharing the same editing provider
+        mockedUseResponsiveLayout.mockReturnValue(MAIN_PANE_LAYOUT);
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, EditingCellProvider]}>
+                {CELL}
+                {CELL}
+            </ComposeProviders>,
+        );
+        const [button] = await screen.findAllByTestId('mock-edit-button');
+        await waitForBatchedUpdates();
+
+        // When a pencil changes its local focus state and the provider's focused-cell ID
+        mockedUseResponsiveLayout.mockClear();
+        fireEvent(button, 'focus');
+        await waitForBatchedUpdates();
+
+        // Then only the focused cell rerenders, not its unrelated sibling
+        expect(mockedUseResponsiveLayout).toHaveBeenCalledTimes(1);
+        mockedUseResponsiveLayout.mockClear();
+        fireEvent(button, 'blur');
+        await waitForBatchedUpdates();
+        expect(mockedUseResponsiveLayout).toHaveBeenCalledTimes(1);
     });
 
     it('is editable in the main pane on a wide screen', async () => {

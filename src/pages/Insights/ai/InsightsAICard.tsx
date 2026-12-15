@@ -49,6 +49,7 @@ function InsightsAICard({insight, insightsScope}: InsightsAICardProps) {
             <InsightsExplainButton
                 explainPrompt={insight.explainPrompt}
                 insightsScope={insight.explainContext ? {...explainScope, insight: insight.explainContext} : explainScope}
+                accessibilityLabel={translate('insightsPage.explainChart', insight.title)}
             >
                 <Button.Text style={[styles.textMicroBold, styles.textSupporting]}>{translate('insightsPage.explain')}</Button.Text>
             </InsightsExplainButton>

@@ -5,7 +5,6 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {isLoadingInitialReportActionsSelector} from '@src/selectors/ReportMetaData';
 import type {AnyRequest} from '@src/types/onyx';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -49,7 +48,10 @@ type PendingRequestGroupConfig = {
 
 const APP_LOAD_COMMANDS = new Set<string>([WRITE_COMMANDS.OPEN_APP] satisfies WriteCommand[]);
 const REPORT_LOAD_COMMANDS = new Set<string>([WRITE_COMMANDS.OPEN_REPORT] satisfies WriteCommand[]);
-const LOADING_BAR_COMMANDS = new Set<string>([WRITE_COMMANDS.OPEN_APP, WRITE_COMMANDS.RECONNECT_APP, WRITE_COMMANDS.OPEN_REPORT, WRITE_COMMANDS.READ_NEWEST_ACTION] satisfies WriteCommand[]);
+// ReadNewestAction is left out because it only marks a report as read and loads nothing the user sees. When a write
+// adds an action to the open report, such as paying it, ReadNewestAction waits behind that write, so counting it kept
+// the bar on for the whole write. ReconnectApp still covers the bar when the app comes back online.
+const LOADING_BAR_COMMANDS = new Set<string>([WRITE_COMMANDS.OPEN_APP, WRITE_COMMANDS.RECONNECT_APP, WRITE_COMMANDS.OPEN_REPORT] satisfies WriteCommand[]);
 
 const PENDING_REQUEST_GROUPS = {
     reportLoad: {
@@ -81,7 +83,6 @@ type AppLoadPendingState = {
 
 type AppLoadSkeletonStateInput = Pick<AppLoadPendingState, 'isAppLoadPending' | 'isLoadingApp'> & {
     hasLoadedApp: boolean;
-    isLoadingHasLoadedApp: boolean;
 };
 
 type PendingRequestSelectors = {
@@ -193,10 +194,10 @@ function useAppLoadPendingState(): AppLoadPendingState {
     };
 }
 
-function computeAppLoadSkeletonState({isAppLoadPending, isLoadingApp, hasLoadedApp, isLoadingHasLoadedApp}: AppLoadSkeletonStateInput): boolean {
+function computeAppLoadSkeletonState({isAppLoadPending, isLoadingApp, hasLoadedApp}: AppLoadSkeletonStateInput): boolean {
     const isColdRestartRecoveryFallback = !hasLoadedApp && isLoadingApp;
 
-    return (!hasLoadedApp && (isAppLoadPending || isLoadingHasLoadedApp)) || isColdRestartRecoveryFallback;
+    return (!hasLoadedApp && isAppLoadPending) || isColdRestartRecoveryFallback;
 }
 
 /** Whether an OpenApp request or its deferred Onyx updates are pending. */
@@ -210,9 +211,9 @@ function useIsAppLoadPending(): boolean {
  */
 function useAppLoadSkeletonState(): boolean {
     const {isAppLoadPending, isLoadingApp} = useAppLoadPendingState();
-    const [hasLoadedApp = false, hasLoadedAppMetadata] = useOnyx(ONYXKEYS.HAS_LOADED_APP);
+    const [hasLoadedApp = false] = useOnyx(ONYXKEYS.HAS_LOADED_APP);
 
-    return computeAppLoadSkeletonState({isAppLoadPending, isLoadingApp, hasLoadedApp, isLoadingHasLoadedApp: isLoadingOnyxValue(hasLoadedAppMetadata)});
+    return computeAppLoadSkeletonState({isAppLoadPending, isLoadingApp, hasLoadedApp});
 }
 
 /**
@@ -220,10 +221,10 @@ function useAppLoadSkeletonState(): boolean {
  */
 function useAppLoadSkeletonVisibility(): boolean {
     const {isAppLoadPending, isOnlineAppLoadPending, isLoadingApp} = useAppLoadPendingState();
-    const [hasLoadedApp = false, hasLoadedAppMetadata] = useOnyx(ONYXKEYS.HAS_LOADED_APP);
+    const [hasLoadedApp = false] = useOnyx(ONYXKEYS.HAS_LOADED_APP);
     const {isOffline} = useNetwork();
 
-    const shouldShowSkeleton = computeAppLoadSkeletonState({isAppLoadPending, isLoadingApp, hasLoadedApp, isLoadingHasLoadedApp: isLoadingOnyxValue(hasLoadedAppMetadata)});
+    const shouldShowSkeleton = computeAppLoadSkeletonState({isAppLoadPending, isLoadingApp, hasLoadedApp});
 
     const canAppLoadResolve = !isOffline || isOnlineAppLoadPending;
 

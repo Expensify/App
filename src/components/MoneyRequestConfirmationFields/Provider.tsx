@@ -8,6 +8,8 @@ import type {ReactNode} from 'react';
 
 import React from 'react';
 
+import type {OnActiveFieldChange} from './context';
+
 import ConfirmationFieldsContext from './context';
 
 type ProviderProps = {
@@ -43,6 +45,9 @@ type ProviderProps = {
 
     /** Whether the surface is in a policy-expense chat */
     isPolicyExpenseChat?: boolean;
+
+    /** Whether the discard prompt covers the form, which keeps the inline inputs read-only */
+    isDiscardModalVisible?: boolean;
 
     /** Whether the active transaction is a scan request */
     isScanRequest?: boolean;
@@ -83,6 +88,9 @@ type ProviderProps = {
     /** Reports whether the inline amount field holds input the draft can't show as the user's: a sign with no digits, or a currency the user picked */
     onUnsavedAmountInputChange?: (hasUnsavedInput: boolean) => void;
 
+    /** Reports the field the user moved to, so cancelling the discard prompt can put the cursor back in it */
+    onActiveFieldChange?: OnActiveFieldChange;
+
     /** Block components rendered inside the Provider */
     children: ReactNode;
 };
@@ -99,6 +107,7 @@ function Provider({
     isEditingSplitBill = false,
     canEnterScanFieldsManually = false,
     isPolicyExpenseChat = false,
+    isDiscardModalVisible = false,
     isScanRequest = false,
     isDistanceRequest = false,
     isPerDiemRequest = false,
@@ -112,6 +121,7 @@ function Provider({
     onSubmitForm,
     setEmptyTaxAmountTransactionID,
     onUnsavedAmountInputChange,
+    onActiveFieldChange,
     children,
 }: ProviderProps) {
     const value = {
@@ -126,6 +136,7 @@ function Provider({
         isEditingSplitBill,
         canEnterScanFieldsManually,
         isPolicyExpenseChat,
+        isDiscardModalVisible,
         isScanRequest,
         isDistanceRequest,
         isPerDiemRequest,
@@ -139,6 +150,7 @@ function Provider({
         onSubmitForm,
         setEmptyTaxAmountTransactionID,
         onUnsavedAmountInputChange,
+        onActiveFieldChange,
     };
     return <ConfirmationFieldsContext.Provider value={value}>{children}</ConfirmationFieldsContext.Provider>;
 }

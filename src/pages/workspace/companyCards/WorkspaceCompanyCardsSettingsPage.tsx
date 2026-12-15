@@ -6,7 +6,6 @@ import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
-import Text from '@components/Text';
 
 import useCardFeeds from '@hooks/useCardFeeds';
 import useCardsList from '@hooks/useCardsList';
@@ -190,6 +189,9 @@ function WorkspaceCompanyCardsSettingsPage({
                         <View style={[styles.mv3, styles.mh5]}>
                             <ToggleSettingOptionRow
                                 title={translate('workspace.moreFeatures.companyCards.personal')}
+                                subtitle={translate('workspace.moreFeatures.companyCards.setTransactionLiabilityDescription')}
+                                subtitleStyle={[styles.mutedTextLabel, styles.mt2]}
+                                shouldPlaceSubtitleBelowSwitch
                                 switchAccessibilityLabel={translate('workspace.moreFeatures.companyCards.personal')}
                                 switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.PERSONAL_LIABILITY_SWITCH}
                                 onToggle={onToggleLiability}
@@ -204,7 +206,6 @@ function WorkspaceCompanyCardsSettingsPage({
                                     clearErrorField(feed, domainOrWorkspaceAccountID, 'liabilityType');
                                 }}
                             />
-                            <Text style={[styles.mutedTextLabel, styles.mt2]}>{translate('workspace.moreFeatures.companyCards.setTransactionLiabilityDescription')}</Text>
                         </View>
                         {isDirectFeedType && (
                             <MenuItem.Root

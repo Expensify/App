@@ -43,7 +43,7 @@ import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOpt
 import variables from '@styles/variables';
 
 import {navigateToConciergeChat} from '@userActions/Report';
-import {callIfAuthenticated} from '@userActions/Session';
+import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 import {clearUpdateSubscriptionSizeError, requestTaxExempt, updateSubscriptionAddNewUsersAutomatically, updateSubscriptionAutoRenew} from '@userActions/Subscription';
 
 import CONST from '@src/CONST';
@@ -421,6 +421,11 @@ function SubscriptionPlanSettings({planTitle, planIcon, subscriptionPlan}: Subsc
                     >
                         <MenuItemSectionRoot
                             onPress={cardView.canEditSize ? callIfAuthenticated(navigateToSubscriptionSize, session) : undefined}
+                            linkRoute={
+                                cardView.canEditSize && !isActingAsDelegate
+                                    ? getLinkRouteIfAuthenticated(ROUTES.SETTINGS_SUBSCRIPTION_SIZE.getRoute(CONST.SUBSCRIPTION_SIZE.PAGE_NAME.SIZE), session)
+                                    : undefined
+                            }
                             sentryLabel={CONST.SENTRY_LABEL.SETTINGS_SUBSCRIPTION.SUBSCRIPTION_SIZE}
                             testID="SubscriptionPlanSettings-subscriptionSize"
                         >

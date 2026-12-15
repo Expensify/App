@@ -9,7 +9,7 @@ import CONST from '@src/CONST';
 import type {CombinedCardFeeds} from '@src/hooks/useCardFeeds';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Card, CardFeeds, CardList, Domain, ExpensifyCardSettings, PersonalDetailsList, Policy, WorkspaceCardsList} from '@src/types/onyx';
-import type {CardFeedsStatus, CardFeedsStatusByDomainID, CardFeedWithNumber, CombinedCardFeed, CustomCardFeedData} from '@src/types/onyx/CardFeeds';
+import type {CardFeedsStatus, CardFeedsStatusByDomainID, CardFeedWithNumber, CombinedCardFeed, CompanyCardFeedWithNumber, CustomCardFeedData} from '@src/types/onyx/CardFeeds';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
@@ -47,9 +47,9 @@ import {canMemberWrite, getPolicyForAssignedCard, isPolicyAdmin} from './PolicyU
 type AssignedCardForFeedAccess = Pick<Card, 'bank' | 'domainName' | 'fundID'>;
 
 type CardFilterItem = Partial<OptionData> & AdditionalCardProps & {isCardFeed?: boolean; correspondingCards?: string[]; cardFeedKey: string; plaidUrl?: string; keyForList: string};
-type CardFeedForDisplay = {
+type CardFeedForDisplay<TFeed extends CardFeedWithNumber = CardFeedWithNumber> = {
     id: string;
-    feed: CardFeedWithNumber;
+    feed: TFeed;
     fundID: string;
     name: string;
     country?: string;
@@ -76,13 +76,13 @@ function getLinkedPolicyName(allPolicies: OnyxCollection<Policy>, preferredPolic
 function createCardFilterItem(
     card: Card,
     personalDetailsList: PersonalDetailsList,
-    selectedCards: string[],
+    selectedCardIDs: ReadonlySet<string>,
     illustrations: IllustrationsType,
     companyCardIcons: CompanyCardFeedIcons,
     customCardNames?: Record<string, string>,
 ): CardFilterItem {
     const personalDetails = personalDetailsList[card?.accountID ?? CONST.DEFAULT_NUMBER_ID];
-    const isSelected = selectedCards.includes(card.cardID.toString());
+    const isSelected = selectedCardIDs.has(card.cardID.toString());
     const icon = getCardFeedIcon(card?.bank, illustrations, companyCardIcons);
     let cardName = card?.nameValuePairs?.cardTitle;
     const text = personalDetails?.displayName ?? cardName;
@@ -123,9 +123,10 @@ function buildCardsData(
 ): CardFilterItem[] {
     // Filter condition to build different cards data for closed cards and individual cards based on the isClosedCards flag, we don't want to show closed cards in the individual cards section
     const filterCondition = (card: Card) => (isClosedCards ? isCardClosed(card) : !isCardHiddenFromSearch(card) && !isCardClosed(card) && isCard(card));
+    const selectedCardIDs = new Set(selectedCards);
     const userAssignedCards: CardFilterItem[] = Object.values(userCardList ?? {})
         .filter((card) => filterCondition(card))
-        .map((card) => createCardFilterItem(card, personalDetailsList, selectedCards, illustrations, companyCardIcons, customCardNames));
+        .map((card) => createCardFilterItem(card, personalDetailsList, selectedCardIDs, illustrations, companyCardIcons, customCardNames));
 
     // When user is admin of a workspace he sees all the cards of workspace under cards_ Onyx key
     const allWorkspaceCards: CardFilterItem[] = Object.values(workspaceCardFeeds)
@@ -134,7 +135,7 @@ function buildCardsData(
             return Object.values(cardFeed ?? {})
                 .filter(isCard)
                 .filter((card) => !userCardList?.[card.cardID] && filterCondition(card))
-                .map((card) => createCardFilterItem(card, personalDetailsList, selectedCards, illustrations, companyCardIcons, customCardNames));
+                .map((card) => createCardFilterItem(card, personalDetailsList, selectedCardIDs, illustrations, companyCardIcons, customCardNames));
         });
 
     return [...userAssignedCards, ...allWorkspaceCards];
@@ -442,8 +443,8 @@ function getVisibleCompanyCardFeedsForSelector(
     policies: OnyxCollection<Policy>,
     domains: OnyxCollection<Domain>,
     currentUserAccountID: number,
-): CardFeedForDisplay[] {
-    const visibleFeeds: CardFeedForDisplay[] = [];
+): Array<CardFeedForDisplay<CompanyCardFeedWithNumber>> {
+    const visibleFeeds: Array<CardFeedForDisplay<CompanyCardFeedWithNumber>> = [];
     const seenFeedIDs = new Set<string>();
 
     // Precompute the fundIDs (policyAccountIDs) backed by non-deleted policies the user can administer.

@@ -201,7 +201,7 @@ export default function TableRow({
         !shouldAllowTextSelection && styles.userSelectNone,
         !isFirstRow && styles.borderTop,
         isLastRow && styles.tableBottomRadius,
-        item.selected && [styles.activeComponentBG, {borderColor: theme.buttonHoveredBG}],
+        item.selected && [styles.activeComponentBG, {borderColor: theme.borderSelected}],
         rowHeightStyle,
     ];
 
@@ -437,6 +437,7 @@ export default function TableRow({
                             {!!offlineWithFeedback?.errors && (
                                 <ErrorMessageRow
                                     errors={offlineWithFeedback.errors}
+                                    errorRowStyles={offlineWithFeedback.errorRowStyles}
                                     dismissError={offlineWithFeedback.dismissError}
                                     onDismiss={offlineWithFeedback.onClose}
                                 />

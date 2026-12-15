@@ -197,7 +197,7 @@ function SubmitDetailsPage({
     const enteredCurrencyRef = useRef<string | undefined>(undefined);
 
     useEffect(() => {
-        if (transaction?.isAmountSet && transaction.currency) {
+        if ((transaction?.isAmountSet || transaction?.isCurrencySet) && transaction.currency) {
             enteredCurrencyRef.current = transaction.currency;
         }
 
@@ -228,6 +228,7 @@ function SubmitDetailsPage({
         hasOnlyPersonalPolicies,
         enteredDate,
         transaction?.isAmountSet,
+        transaction?.isCurrencySet,
         transaction?.currency,
     ]);
 
@@ -260,7 +261,7 @@ function SubmitDetailsPage({
     const participants = selectedParticipants.map((participant) => {
         const privateIsArchived = privateIsArchivedMap[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${participant.reportID}`];
         return participant?.accountID
-            ? getParticipantsOption(participant, personalDetails, translate)
+            ? getParticipantsOption(participant, personalDetails, translate, formatPhoneNumber)
             : getReportOption({
                   participant,
                   privateIsArchived,
@@ -448,6 +449,7 @@ function SubmitDetailsPage({
                         gpsPoint,
                     },
                     existingTransaction: transaction,
+                    existingTransactionDraft: transaction,
                     isASAPSubmitBetaEnabled,
                     currentUser: {accountID: currentUserPersonalDetails.accountID, email: currentUserPersonalDetails.login ?? ''},
                     currentUserPersonalDetails,
@@ -462,6 +464,8 @@ function SubmitDetailsPage({
                     delegateAccountID,
                     reportActionsList: undefined,
                     rules,
+                    // Only used for the optimistic manager of a new workspace expense report, and expenses tracked in the self DM never create one
+                    personalDetailsByLogins: undefined,
                 });
             } else {
                 const existingTransactionDraft = existingTransactionID ? transactionDrafts?.[existingTransactionID] : undefined;
@@ -725,6 +729,7 @@ function SubmitDetailsPage({
                         // offered behind "Show more" here, exactly as they are on the in-app Scan confirmation.
                         shouldShowSmartScanFields
                         canEnterScanFieldsManually
+                        isDiscardModalVisible={false}
                         action={CONST.IOU.ACTION.CREATE}
                         receiptOptions={{
                             receiptPath: currentReceiptSource,

@@ -46,7 +46,7 @@ jest.mock('@userActions/Policy/Policy', () => ({enablePolicyFeatureForConnection
 const policy: Policy = {...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE), id: 'policy-1'};
 
 function buildCard(connectionName: MergeProviderCardDescriptor['connectionName'], isConnected: boolean): Partial<MergeProviderCardDescriptor> {
-    return {connectionName, displayName: connectionName, category: CONST.POLICY.CONNECTIONS.CATEGORY.HR, isConnected, setupLink: `https://merge.dev/${connectionName}`};
+    return {key: connectionName, connectionName, displayName: connectionName, category: CONST.POLICY.CONNECTIONS.CATEGORY.HR, isConnected, setupLink: `https://merge.dev/${connectionName}`};
 }
 
 function renderListings() {
@@ -117,7 +117,7 @@ describe('useMergeConnectionListings', () => {
         const {listings, onStartSetup} = renderListings();
 
         // When the admin connects Gusto
-        listings.find((listing) => listing.title === CONST.POLICY.CONNECTIONS.NAME.GUSTO)?.onConnect?.();
+        listings.find((listing) => listing.key === CONST.POLICY.CONNECTIONS.NAME.GUSTO)?.onConnect?.();
 
         // Then HR is turned on and Gusto's setup starts, with nothing to replace
         expect(enablePolicyFeatureForConnection).toHaveBeenCalledWith(policy, CONST.POLICY.MORE_FEATURES.IS_HR_ENABLED);
@@ -133,7 +133,7 @@ describe('useMergeConnectionListings', () => {
 
         // When the admin connects another provider and cancels the Replace prompt
         await act(async () => {
-            listings.find((listing) => listing.title === CONST.POLICY.CONNECTIONS.NAME.ZENEFITS)?.onConnect?.();
+            listings.find((listing) => listing.key === CONST.POLICY.CONNECTIONS.NAME.ZENEFITS)?.onConnect?.();
             await waitForBatchedUpdates();
         });
 

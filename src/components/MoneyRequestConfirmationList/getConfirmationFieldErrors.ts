@@ -1,5 +1,5 @@
 /**
- * The errors the amount, merchant, date, tax amount and attendees fields of the confirmation show on themselves. They
+ * The errors the amount, merchant, description, date, tax amount and attendees fields of the confirmation show on themselves. They
  * are computed from the transaction on every render, so an error goes away as soon as its field is fixed and nothing
  * has to remember to clear it. The same map blocks confirmation, flags each field and picks the field a blocked
  * confirm scrolls to, so those three can't disagree about what needs fixing.
@@ -7,6 +7,7 @@
 import {getIsMissingAttendeesViolation} from '@libs/AttendeeUtils';
 import {convertToFrontendAmountAsString} from '@libs/CurrencyUtils';
 import {isP2PRecipient, isParticipantP2P} from '@libs/IOUUtils';
+import isValidMoneyRequestDescription from '@libs/isValidMoneyRequestDescription';
 import {
     getConfirmationAmount,
     isConfirmationAmountMissing,
@@ -15,8 +16,9 @@ import {
     isTaxAmountInvalid,
     isValidMoneyRequestAmount,
 } from '@libs/MoneyRequestUtils';
+import Parser from '@libs/Parser';
 import {isAttendeeTrackingEnabled} from '@libs/PolicyUtils';
-import {getAttendees, getCalculatedTaxAmount, getCategory, getCurrency, getMerchant, getTaxAmount, hasTaxRateWithMatchingValue, isScanRequest} from '@libs/TransactionUtils';
+import {getAttendees, getCalculatedTaxAmount, getCategory, getCurrency, getDescription, getMerchant, getTaxAmount, hasTaxRateWithMatchingValue, isScanRequest} from '@libs/TransactionUtils';
 import {isInvalidMerchantValue, isMerchantBlank, isValidInputLength} from '@libs/ValidationUtils';
 
 import type {IOUType} from '@src/CONST';
@@ -30,6 +32,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 type ConfirmationFieldErrors = {
     amount?: TranslationPaths;
     merchant?: TranslationPaths;
+    description?: TranslationPaths;
     date?: TranslationPaths;
     taxAmount?: TranslationPaths;
     attendees?: TranslationPaths;
@@ -236,17 +239,22 @@ function getConfirmationFieldErrors(transaction: OnyxEntry<OnyxTypes.Transaction
     const {shouldShowDate, isReadOnly, canEnterScanFieldsManually, isPolicyExpenseChat} = params;
     const amount = getAmountFieldError(transaction, params);
     const merchant = getMerchantFieldError(transaction, params);
+    const rawDescription = getDescription(transaction);
+    // Split drafts can retain saved HTML, which completeSplitBill converts back to Markdown before parsing.
+    const submittedDescription = params.isEditingSplitBill ? Parser.htmlToMarkdown(rawDescription) : rawDescription;
+    const description = !isReadOnly && !isValidMoneyRequestDescription(submittedDescription.trim()) ? 'iou.error.descriptionTooLong' : undefined;
     const date = isConfirmationDateMissing(transaction, shouldShowDate, isReadOnly, canEnterScanFieldsManually, isPolicyExpenseChat) ? 'common.error.fieldRequired' : undefined;
     const taxAmount = getTaxAmountFieldError(transaction, params);
     const attendees = getAttendeesFieldError(transaction, params);
 
-    if (!amount && !merchant && !date && !taxAmount && !attendees) {
+    if (!amount && !merchant && !description && !date && !taxAmount && !attendees) {
         return NO_FIELD_ERRORS;
     }
 
     return {
         ...(amount && {amount}),
         ...(merchant && {merchant}),
+        ...(description && {description}),
         ...(date && {date}),
         ...(taxAmount && {taxAmount}),
         ...(attendees && {attendees}),

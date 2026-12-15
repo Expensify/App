@@ -82,6 +82,7 @@ function subscribeToAnchorMovement(anchor: HTMLElement, onMove: () => void): () 
 
 function ThreeDotsMenu({
     iconTooltip = 'common.more',
+    accessibilityLabel,
     icon,
     iconFill,
     iconStyles,
@@ -276,7 +277,7 @@ function ThreeDotsMenu({
                         hoverStyle={iconHoverStyle}
                         role={CONST.ROLE.BUTTON}
                         isNested={isNested}
-                        accessibilityLabel={translate(iconTooltip)}
+                        accessibilityLabel={accessibilityLabel ?? translate(iconTooltip)}
                         sentryLabel={sentryLabel}
                         testID={testID}
                     >

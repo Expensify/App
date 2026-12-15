@@ -4,10 +4,10 @@ import useShortMentionsList from '@hooks/useShortMentionsList';
 
 import CONST from '@src/CONST';
 
-import type {CustomRendererProps, TPhrasing, TText} from 'react-native-render-html';
+import type {CustomRendererProps, TPhrasing, TText} from '@native-html/render';
 
+import {TNodeChildrenRenderer} from '@native-html/render';
 import React from 'react';
-import {TNodeChildrenRenderer} from 'react-native-render-html';
 
 import MentionHereRenderer from './MentionHereRenderer';
 import MentionUserRenderer from './MentionUserRenderer';
