@@ -29,7 +29,7 @@ type UseReportActionsAutoScrollParams = Pick<UseReportActionsScrollBehaviorParam
         scrollOffsetRef: RefObject<number>;
 
         /** The newest visible action */
-        lastAction: OnyxTypes.ReportAction | undefined;
+        newestAction: OnyxTypes.ReportAction | undefined;
 
         /** Whether the loaded actions reach the newest action of the report */
         hasNewestReportAction: boolean;
@@ -49,7 +49,7 @@ function useReportActionsAutoScroll({
     linkedReportActionID,
     reportScrollManager,
     scrollOffsetRef,
-    lastAction,
+    newestAction,
     hasNewestReportAction,
     sortedVisibleReportActionsObjects,
     setIsFloatingMessageCounterVisible,
@@ -59,7 +59,7 @@ function useReportActionsAutoScroll({
     useScrollToEndOnNewMessageReceived({
         sizeChangeType: 'changed',
         scrollOffsetRef,
-        lastActionID: lastAction?.reportActionID,
+        lastActionID: newestAction?.reportActionID,
         visibleActionsLength: sortedVisibleReportActions.length,
         hasNewestReportAction,
         setIsFloatingMessageCounterVisible,
@@ -114,8 +114,8 @@ function useReportActionsAutoScroll({
         if (!isSafari()) {
             return;
         }
-        const prevSorted = lastAction?.reportActionID ? prevSortedVisibleReportActionsObjects[lastAction?.reportActionID] : null;
-        if (lastAction?.actionName !== CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_TRACK_EXPENSE_WHISPER || prevSorted) {
+        const prevSorted = newestAction?.reportActionID ? prevSortedVisibleReportActionsObjects[newestAction?.reportActionID] : null;
+        if (newestAction?.actionName !== CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_TRACK_EXPENSE_WHISPER || prevSorted) {
             return;
         }
         const handle = TransitionTracker.runAfterTransitions({
@@ -124,14 +124,14 @@ function useReportActionsAutoScroll({
             },
         });
         return () => handle.cancel();
-    }, [lastAction?.reportActionID, lastAction?.actionName, prevSortedVisibleReportActionsObjects, reportScrollManager]);
+    }, [newestAction?.reportActionID, newestAction?.actionName, prevSortedVisibleReportActionsObjects, reportScrollManager]);
 
     // Only errors the user can actually see should pull the list down to them.
     const lastIOUActionWithError = sortedVisibleReportActions.find((action) => !isEmptyValueObject(getVisibleReportActionErrors(action)));
     const prevLastIOUActionWithError = usePrevious(lastIOUActionWithError);
 
     // Scroll to the bottom when a new errored action appears, so the user sees the failed money request. Re-checked
-    // only when a new action arrives (keyed on lastAction), so loading older history never yanks a user who has
+    // only when the newest action changes, so loading older history never yanks a user who has
     // scrolled up. The !lastIOUActionWithError guard keeps a cleared error (retry succeeded / dismissed) from scrolling.
     const scheduleScrollToNewError = useEffectEvent(() => {
         if (!lastIOUActionWithError || lastIOUActionWithError.reportActionID === prevLastIOUActionWithError?.reportActionID) {
@@ -142,7 +142,7 @@ function useReportActionsAutoScroll({
     useEffect(() => {
         const handle = scheduleScrollToNewError();
         return () => handle?.cancel();
-    }, [lastAction]);
+    }, [newestAction]);
 }
 
 export default useReportActionsAutoScroll;

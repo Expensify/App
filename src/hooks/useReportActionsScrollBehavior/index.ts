@@ -69,9 +69,9 @@ function useReportActionsScrollBehavior({
     const [reportLastVisibleAction] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: reportLastVisibleActionCreatedSelector});
     const prevIsLoadingInitialReportActions = usePrevious(reportLoadingState?.isLoadingInitialReportActions);
 
-    const lastAction = sortedVisibleReportActions.at(0);
+    const newestAction = sortedVisibleReportActions.at(0);
     const lastVisibleActionCreated = getReportLastVisibleActionCreated(reportLastVisibleAction, transactionThreadReport);
-    const hasNewestReportAction = lastAction?.created === lastVisibleActionCreated || isReportPreviewAction(lastAction);
+    const hasNewestReportAction = newestAction?.created === lastVisibleActionCreated || isReportPreviewAction(newestAction);
 
     const sortedVisibleReportActionsObjects: OnyxTypes.ReportActions = Object.fromEntries(sortedVisibleReportActions.map((action) => [action.reportActionID, action]));
 
@@ -177,7 +177,7 @@ function useReportActionsScrollBehavior({
         linkedReportActionID,
         reportScrollManager,
         scrollOffsetRef,
-        lastAction,
+        newestAction,
         hasNewestReportAction,
         sortedVisibleReportActionsObjects,
         setIsFloatingMessageCounterVisible,
