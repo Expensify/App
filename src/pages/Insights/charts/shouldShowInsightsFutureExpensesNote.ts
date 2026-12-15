@@ -7,7 +7,7 @@ function shouldShowInsightsFutureExpensesNote(futureExpenses: InsightsFutureExpe
     if (!futureExpenses?.count || !headlineSummary || !('total' in headlineSummary.current)) {
         return false;
     }
-    return futureExpenses.total >= headlineSummary.current.total * CONST.INSIGHTS.FUTURE_EXPENSES_NOTE_MIN_SHARE;
+    return Math.abs(futureExpenses.total) >= Math.abs(headlineSummary.current.total) * CONST.INSIGHTS.FUTURE_EXPENSES_NOTE_MIN_SHARE;
 }
 
 export default shouldShowInsightsFutureExpensesNote;
