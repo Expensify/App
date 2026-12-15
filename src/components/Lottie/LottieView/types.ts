@@ -8,7 +8,8 @@ type LottieViewRef = {
     pause: () => void;
 };
 
-type LottieViewProps = LottieViewNativeProps & {
+/** The props <Lottie> and its consumers use. The web renderer ignores the rest of lottie-react-native's props, so they're left out here too */
+type LottieViewProps = Pick<LottieViewNativeProps, 'source' | 'style' | 'webStyle' | 'testID' | 'autoPlay' | 'loop' | 'speed' | 'onAnimationLoaded' | 'onAnimationFailure'> & {
     ref?: ForwardedRef<LottieViewRef | null>;
 };
 

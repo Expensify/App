@@ -12,19 +12,15 @@ import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import CONST from '@src/CONST';
 import {useSplashScreenState} from '@src/SplashScreenStateContext';
 
-import type {LottieViewProps} from 'lottie-react-native';
-import type {ForwardedRef} from 'react';
-
 import {NavigationContainerRefContext, NavigationContext} from '@react-navigation/native';
 import React, {useContext, useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
-import type {LottieViewRef} from './LottieView/types';
+import type {LottieViewProps, LottieViewRef} from './LottieView/types';
 
 import LottieView from './LottieView';
 
 type Props = {
-    ref?: ForwardedRef<LottieViewRef | null>;
     source: DotLottieAnimation;
     shouldLoadAfterInteractions?: boolean;
 } & Omit<LottieViewProps, 'source'>;
