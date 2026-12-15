@@ -1,6 +1,6 @@
 import ChartFontsLoaderProvider from '@components/Charts/context/ChartFontsLoaderProvider';
 import {COLOR_KEY, LABEL_KEY, VALUE_KEY} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/constants';
-import {useVictoryChartContext} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/context/VictoryChartContext';
+import {useVictoryChartContext, VictoryChartContext} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/context/VictoryChartContext';
 import getChartDesignWidth from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/getChartDesignWidth';
 import getChartLayoutModeProps from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/getChartLayoutModeProps';
 import getHierarchyID from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/getHierarchyID';
@@ -10,6 +10,7 @@ import useTheme from '@hooks/useTheme';
 
 import ThemeContext from '@styles/theme/context/ThemeContext';
 
+import {useAmbientTRenderEngine} from '@native-html/render';
 import React from 'react';
 import {PolarChart} from 'victory-native';
 
@@ -22,6 +23,9 @@ type VictoryChartPolarProps = {
     headless?: boolean;
 };
 
+// victory-native renders the canvas with its own React renderer, so the app's contexts only reach the pie if they are listed here
+const POLAR_CANVAS_CONTEXTS = [VictoryChartContext];
+
 /**
  * Renders the PolarChart with data drawn from context.
  */
@@ -29,6 +33,7 @@ function VictoryChartPolar({explicitSize, headless}: VictoryChartPolarProps) {
     const {tnode, data, labelItems, legendItems, chartContentStyles} = useVictoryChartContext();
     const theme = useTheme();
     const timezone = useCurrentTimezone();
+    const renderEngine = useAmbientTRenderEngine();
     const designWidth = getChartDesignWidth(explicitSize, chartContentStyles.width);
 
     const chartContent = (
@@ -37,6 +42,7 @@ function VictoryChartPolar({explicitSize, headless}: VictoryChartPolarProps) {
                 <VictoryChartCategories
                     key={`${child.tagName ?? 'node'}-${getHierarchyID(child)}`}
                     tnode={child}
+                    renderEngine={renderEngine}
                 />
             ))}
             {labelItems.map((labelItem) => (
@@ -63,6 +69,7 @@ function VictoryChartPolar({explicitSize, headless}: VictoryChartPolarProps) {
             valueKey={VALUE_KEY}
             colorKey={COLOR_KEY}
             {...getChartLayoutModeProps(explicitSize, headless)}
+            contexts={POLAR_CANVAS_CONTEXTS}
         >
             {headless ? (
                 <ThemeContext.Provider value={theme}>{chartContent}</ThemeContext.Provider>
