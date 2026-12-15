@@ -2,7 +2,7 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import {clearCloudflareSession} from '@libs/actions/CloudflareSession';
 import {getFreshMarketingAttribution} from '@libs/actions/MarketingAttribution';
-import * as PersistedRequests from '@libs/actions/PersistedRequests';
+import {clear as clearPersistedRequests, getOngoingRequest} from '@libs/actions/PersistedRequests';
 import getAdvertisingConsentParams from '@libs/AdvertisingConsent';
 import * as API from '@libs/API';
 import type {
@@ -100,6 +100,7 @@ import Onyx from 'react-native-onyx';
 
 import pkg from '../../../../package.json';
 import clearCache from './clearCache';
+import resolveSignInWithLinkConflict from './resolveSignInWithLinkConflict';
 import updateSessionAuthTokens from './updateSessionAuthTokens';
 
 const INVALID_TOKEN = 'pizza';
@@ -1334,7 +1335,16 @@ function signInWithValidateCode(
             params.authToken = storedAuthToken;
         }
 
-        API.write(WRITE_COMMANDS.SIGN_IN_USER_WITH_LINK, params, {optimisticData, successData, failureData});
+        // Applied here since API.write skips optimistic data when the conflict resolver drops the request
+        Onyx.update(optimisticData);
+        API.write(
+            WRITE_COMMANDS.SIGN_IN_USER_WITH_LINK,
+            params,
+            {successData, failureData},
+            {
+                checkAndFixConflictingRequest: (persistedRequests) => resolveSignInWithLinkConflict(persistedRequests, getOngoingRequest(), params),
+            },
+        );
     });
 }
 
@@ -1428,7 +1438,7 @@ function cleanupSession() {
     Welcome.resetAllChecks();
     MainQueue.clear();
     HttpUtils.cancelPendingRequests();
-    PersistedRequests.clear();
+    clearPersistedRequests();
     SessionUtils.resetDidUserLogInDuringSession();
     resetNavigationState();
     clearCache().then(() => {
@@ -1983,7 +1993,11 @@ function addWorkEmail(workEmail: string, addWorkEmailTaskReport?: OnyxEntry<Repo
         }
 
         let errorTranslationKey: TranslationPaths | undefined;
-        if (response?.message?.includes(CONST.MERGE_ACCOUNT_2FA_ERROR)) {
+        if (
+            response?.message?.includes(CONST.MERGE_ACCOUNT_2FA_ERROR) ||
+            response?.title === CONST.WORK_DOMAIN_REQUIRES_2FA_ERROR ||
+            response?.message === CONST.WORK_DOMAIN_REQUIRES_2FA_ERROR
+        ) {
             errorTranslationKey = 'onboarding.workEmail2FAError';
         } else if (response?.message?.includes(CONST.MERGE_ACCOUNT_SINGLE_SIGN_ON_ERROR)) {
             errorTranslationKey = 'onboarding.singleSignOnError';
@@ -1997,14 +2011,27 @@ function addWorkEmail(workEmail: string, addWorkEmailTaskReport?: OnyxEntry<Repo
         }
 
         // When the work email is a domain-controlled login for an existing account, surface a specific subtitle in the blocking screen instead of the generic one.
+        let blockedTranslationKey: TranslationPaths = 'onboarding.mergeBlockScreen.subtitle';
         if (response?.message === CONST.WORK_DOMAIN_CONTROLLED_ERROR || response?.title === CONST.WORK_DOMAIN_CONTROLLED_ERROR) {
-            Onyx.merge(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.domainControlledSubtitle');
+            blockedTranslationKey = 'onboarding.mergeBlockScreen.domainControlledSubtitle';
         }
-        if (addWorkEmailTaskReport && response?.message === CONST.WORK_EMAIL_VALIDATED_PUBLIC_DOMAIN_ERROR) {
-            Onyx.merge(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle');
+        if (response?.message === CONST.WORK_EMAIL_VALIDATED_PUBLIC_DOMAIN_ERROR) {
+            blockedTranslationKey = 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle';
         }
+        Onyx.merge(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, blockedTranslationKey);
         Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {isMergingAccountBlocked: true});
     });
+}
+
+/** Preserves security-specific errors when an existing work account cannot be merged. */
+function getBlockedMergeErrorTranslationKey(message: string | undefined): TranslationPaths {
+    if (message?.includes(CONST.MERGE_ACCOUNT_2FA_ERROR)) {
+        return 'onboarding.workEmail2FAError';
+    }
+    if (message?.includes(CONST.MERGE_ACCOUNT_SINGLE_SIGN_ON_ERROR)) {
+        return 'onboarding.singleSignOnError';
+    }
+    return 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle';
 }
 
 function MergeIntoAccountAndLogin(
@@ -2071,17 +2098,27 @@ function MergeIntoAccountAndLogin(
             if (response?.message === CONST.MERGE_ACCOUNT_INVALID_CODE_ERROR || response?.title === CONST.MERGE_ACCOUNT_INVALID_CODE_ERROR) {
                 Onyx.merge(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'contacts.genericFailureMessages.validateSecondaryLogin');
             } else {
+                Onyx.merge(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, getBlockedMergeErrorTranslationKey(response?.message));
                 Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {isMergingAccountBlocked: true});
             }
             return {didMerge: false, shouldRedirectToClassicAfterMerge: false, conciergeReportID: undefined};
         }
 
+        const responseOnyxData = response?.onyxData as Array<{key: string; value?: unknown}> | undefined;
+        const onboardingUpdate = responseOnyxData?.find((update) => update.key === ONYXKEYS.NVP_ONBOARDING);
+        // The backend can block a merge through onyxData without returning EXP_ERROR.
+        if (
+            onboardingUpdate?.value &&
+            typeof onboardingUpdate.value === 'object' &&
+            'isMergingAccountBlocked' in onboardingUpdate.value &&
+            onboardingUpdate.value.isMergingAccountBlocked === true
+        ) {
+            Onyx.merge(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, getBlockedMergeErrorTranslationKey(response?.message));
+            return {didMerge: false, shouldRedirectToClassicAfterMerge: false, conciergeReportID: undefined};
+        }
         if (response?.jsonCode !== CONST.JSON_CODE.SUCCESS) {
             return {didMerge: false, shouldRedirectToClassicAfterMerge: false, conciergeReportID: undefined};
         }
-
-        const responseOnyxData = response?.onyxData as Array<{key: string; value?: unknown}> | undefined;
-        const onboardingUpdate = responseOnyxData?.find((update) => update.key === ONYXKEYS.NVP_ONBOARDING);
         const shouldRedirectToClassicAfterMerge =
             !!onboardingUpdate?.value && typeof onboardingUpdate.value === 'object' && 'shouldRedirectToClassicAfterMerge' in onboardingUpdate.value
                 ? onboardingUpdate.value.shouldRedirectToClassicAfterMerge === true

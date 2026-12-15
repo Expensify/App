@@ -114,7 +114,7 @@ function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedT
     const sections = useFlatNavSections({isActive: isVisible});
     const activeFlatNavSectionID = useActiveFlatNavItem(sections, isSearchFocused)?.sectionID;
     const {indicatorColor: workspacesIndicatorColor, status: workspacesIndicatorStatus} = useWorkspacesTabIndicatorStatus();
-    const {navigateToSection} = useFlatNavNavigation();
+    const {navigateToItem, getSectionItemToOpen} = useFlatNavNavigation();
     const navigateToInsights = useInsightsTabNavigation(focusedTabRouteName === SCREENS.INSIGHTS);
     const navigateToWorkspaces = useRestoreWorkspacesTabOnNavigate();
 
@@ -134,8 +134,12 @@ function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedT
             case MORE_MENU.ITEM.WORKSPACES:
                 navigateToWorkspaces();
                 return;
-            default:
-                openSearchFromTabBar(() => navigateToSection(item.section), isSearchFocused, session);
+            default: {
+                const itemToOpen = getSectionItemToOpen(item.section);
+                if (itemToOpen) {
+                    openSearchFromTabBar(() => navigateToItem(itemToOpen), isSearchFocused, session);
+                }
+            }
         }
     };
 

@@ -66,4 +66,4 @@ function useMoreMenuActions(): MoreMenuActionsContextValue {
 }
 
 export {isMoreItemSelectedByMenu, MoreMenuActionsContext, MoreMenuStateContext, useMoreMenuActions, useMoreMenuState};
-export type {MoreMenuActionsContextValue, MoreMenuState, MoreMenuStateContextValue};
+export type {MoreMenuActionsContextValue, MoreMenuState};

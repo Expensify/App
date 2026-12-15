@@ -9,7 +9,7 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import openSearchFromTabBar from '@libs/Navigation/FlatNavTabBar/openSearchFromTabBar';
-import {getSpendTabRoute, navigateToSpendTab} from '@libs/SearchNavigationUtils';
+import {getSpendTabRoute, getSpendTabSearch, navigateToSpendTab} from '@libs/SearchNavigationUtils';
 import type {SpendTabSearchKey} from '@libs/SearchNavigationUtils';
 
 import CONST from '@src/CONST';
@@ -43,6 +43,7 @@ function FlatNavSpendTabButton({searchKey, isSearchFocused, isSelected}: FlatNav
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const getSignedInLinkRoute = useSignedInLinkRoute();
     const {closeMoreMenu} = useMoreMenuActions();
+    const search = getSpendTabSearch(searchKey);
     const label = translate(isReportsTab ? 'common.reports' : 'common.expenses');
 
     const openSpendTab = () => {
@@ -51,13 +52,13 @@ function FlatNavSpendTabButton({searchKey, isSearchFocused, isSelected}: FlatNav
         if (isSearchFocused && currentSearchKey === searchKey) {
             return;
         }
-        openSearchFromTabBar(() => navigateToSpendTab(searchKey, lastSearchQuery, clearSelectedTransactions), isSearchFocused, session);
+        openSearchFromTabBar(() => navigateToSpendTab(search, lastSearchQuery, clearSelectedTransactions), isSearchFocused, session);
     };
 
     return (
         <PressableWithFeedback
             onPress={openSpendTab}
-            linkRoute={getSignedInLinkRoute(getSpendTabRoute(searchKey, lastSearchQuery))}
+            linkRoute={getSignedInLinkRoute(getSpendTabRoute(search, lastSearchQuery))}
             role={CONST.ROLE.TAB}
             accessibilityLabel={label}
             accessibilityState={{selected: isSelected}}
