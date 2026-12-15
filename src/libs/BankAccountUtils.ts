@@ -505,8 +505,7 @@ function isPersonalBankAccountMissingInfo(accountData: AccountData | undefined):
     return !hasOwnerName(additionalData) || !hasOwnerAddress(additionalData) || !hasOwnerPhone(additionalData);
 }
 
-function getCompletedStepsForBankAccount(bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>, bankAccountID: number): number[] {
-    const bankAccount = bankAccountList?.[String(bankAccountID)];
+function getCompletedStepsForBankAccount(bankAccount: OnyxEntry<OnyxTypes.BankAccount>): number[] {
     if (!bankAccount) {
         return [];
     }
