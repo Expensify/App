@@ -5530,7 +5530,7 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             noLongerNeedsApproval: '此预订不再需要你审批。',
             approveAll: '全部批准',
             rejectBookingTitle: '拒绝预订',
-            rejectBookingDescription: '说明你为什么不会批准此预订。',
+            rejectBookingDescription: '告诉他们为什么这次预订行不通。',
             rejectReasonOptional: '拒绝原因（可选）',
         },
         bookingCount: ({count}: {count: number}) => ({

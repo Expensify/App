@@ -5716,7 +5716,7 @@ ${amount} voor ${merchant} - ${date}`,
             noLongerNeedsApproval: 'Deze boeking heeft jouw goedkeuring niet meer nodig.',
             approveAll: 'Alles goedkeuren',
             rejectBookingTitle: 'Boeking afwijzen',
-            rejectBookingDescription: 'Leg uit waarom je deze boeking niet goedkeurt.',
+            rejectBookingDescription: 'Laat weten waarom deze boeking niet gaat vliegen.',
             rejectReasonOptional: 'Reden van afwijzing (optioneel)',
         },
         bookingCount: ({count}: {count: number}) => ({

@@ -5807,7 +5807,7 @@ ${amount} dla ${merchant} - ${date}`,
             noLongerNeedsApproval: 'Ta rezerwacja nie wymaga już twojej akceptacji.',
             approveAll: 'Zatwierdź wszystko',
             rejectBookingTitle: 'Odrzuć rezerwację',
-            rejectBookingDescription: 'Wyjaśnij, dlaczego nie zatwierdzisz tej rezerwacji.',
+            rejectBookingDescription: 'Daj im znać, dlaczego ta rezerwacja nie wypali.',
             rejectReasonOptional: 'Powód odrzucenia (opcjonalnie)',
         },
         bookingCount: ({count}: {count: number}) => ({

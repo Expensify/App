@@ -5821,7 +5821,7 @@ const translations = {
             noLongerNeedsApproval: 'This booking no longer needs your approval.',
             approveAll: 'Approve all',
             rejectBookingTitle: 'Reject booking',
-            rejectBookingDescription: 'Explain why you will not approve this booking.',
+            rejectBookingDescription: "Let them know why this booking won't fly.",
             rejectReasonOptional: 'Rejection reason (optional)',
         },
         termsAndConditions: {

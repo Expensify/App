@@ -5815,7 +5815,7 @@ ${amount} για ${merchant} - ${date}`,
             noLongerNeedsApproval: 'Αυτή η κράτηση δεν χρειάζεται πλέον την έγκρισή σας.',
             approveAll: 'Έγκριση όλων',
             rejectBookingTitle: 'Απόρριψη κράτησης',
-            rejectBookingDescription: 'Εξηγήστε γιατί δεν θα εγκρίνετε αυτήν την κράτηση.',
+            rejectBookingDescription: 'Εξηγήστε τους γιατί αυτή η κράτηση δεν μπορεί να προχωρήσει.',
             rejectReasonOptional: 'Λόγος απόρριψης (προαιρετικό)',
         },
         bookingCount: ({count}: {count: number}) => ({

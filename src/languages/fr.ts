@@ -5760,7 +5760,7 @@ ${amount} pour ${merchant} - ${date}`,
             noLongerNeedsApproval: 'Cette réservation n’a plus besoin de votre approbation.',
             approveAll: 'Tout approuver',
             rejectBookingTitle: 'Rejeter la réservation',
-            rejectBookingDescription: 'Expliquez pourquoi vous n’approuverez pas cette réservation.',
+            rejectBookingDescription: 'Expliquez-leur pourquoi cette réservation ne convient pas.',
             rejectReasonOptional: 'Motif de rejet (facultatif)',
         },
         bookingCount: ({count}: {count: number}) => ({

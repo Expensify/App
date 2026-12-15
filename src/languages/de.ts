@@ -5756,7 +5756,7 @@ ${amount} für ${merchant} – ${date}`,
             noLongerNeedsApproval: 'Diese Buchung benötigt Ihre Genehmigung nicht mehr.',
             approveAll: 'Alle genehmigen',
             rejectBookingTitle: 'Buchung ablehnen',
-            rejectBookingDescription: 'Erläutern Sie, warum Sie diese Buchung nicht genehmigen werden.',
+            rejectBookingDescription: 'Lassen Sie sie wissen, warum diese Buchung nicht möglich ist.',
             rejectReasonOptional: 'Ablehnungsgrund (optional)',
         },
         bookingCount: ({count}: {count: number}) => ({
