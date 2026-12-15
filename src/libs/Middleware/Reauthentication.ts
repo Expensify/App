@@ -113,6 +113,15 @@ function retryReauthenticate(authTokenAtFlowStart: string | null, commandName?: 
     });
 }
 
+/** Resolves once the re-authentication in progress, if any, ends, whether it succeeded or not. */
+async function waitForReauthentication(): Promise<void> {
+    try {
+        await isAuthenticating;
+    } catch {
+        // A failed re-authentication leaves no valid token, and the caller checks the token after waiting.
+    }
+}
+
 // Used in tests to reset the reauthentication state
 function resetReauthentication(): void {
     // Resets the authentication state flag to allow new reauthentication flows to start fresh
@@ -367,4 +376,4 @@ const Reauthentication: Middleware = (response, request, isFromSequentialQueue) 
         });
 
 export default Reauthentication;
-export {resetReauthentication};
+export {resetReauthentication, waitForReauthentication};
