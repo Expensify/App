@@ -16,7 +16,8 @@ const testMatch = TEST_MATCH[suite];
 
 function generated(option, name) {
     const file = path.join(__dirname, '.gen', `${name}.mjs`);
-    return fs.existsSync(file) ? {[option]: file} : {};
+    // ICOUNT_PLAIN_JEST=1: use the repo's own .ts files, to prove an arm runs with no --jitless workarounds.
+    return !process.env.ICOUNT_PLAIN_JEST && fs.existsSync(file) ? {[option]: file} : {};
 }
 
 module.exports = {

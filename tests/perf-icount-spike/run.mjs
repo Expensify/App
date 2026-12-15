@@ -18,6 +18,7 @@
  *   J  H + fixed 128 MB semi-space + gc() before each measureFunction run, so no scavenge lands inside a measured run
  *   K  J with a minor gc (young generation only) instead of a full one, which also drops bytecode and inline caches
  *   L  J without any gc before measureFunction runs
+ *   M  K with --no-opt --no-maglev --no-sparkplug instead of --jitless: WebAssembly still works, so Jest needs no workarounds
  * Env passthrough: ICOUNT_SEED (seed falso), ICOUNT_CLOCK_MODE=thread|process (default thread).
  */
 import {spawnSync} from 'node:child_process';
@@ -122,6 +123,25 @@ const ARMS = {
             '--max-semi-space-size=128',
             '--require',
             path.join(here, 'noWasmPreload.cjs'),
+        ],
+    },
+    // K without --jitless: interpreter only, but WebAssembly still works, so Jest needs no workarounds (no .gen copies,
+    // no lexer swap, no warm cache).
+    M: {
+        clock: 'instructions',
+        env: {ICOUNT_GC_EACH_RUN: 'minor', ICOUNT_PLAIN_JEST: '1'},
+        flags: [
+            ...REASSURE_FLAGS,
+            '--no-opt',
+            '--no-maglev',
+            '--no-sparkplug',
+            '--single-threaded',
+            '--predictable',
+            '--no-incremental-marking',
+            '--hash-seed=1',
+            '--random-seed=1',
+            '--min-semi-space-size=128',
+            '--max-semi-space-size=128',
         ],
     },
     E: {clock: 'instructions', flags: [...REASSURE_FLAGS, '--jitless', '--single-threaded', '--predictable', '--predictable-gc-schedule', '--require', path.join(here, 'noWasmPreload.cjs')]},
