@@ -118,6 +118,7 @@ function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, 
                         <RenderHTML html={translate('workflowsApprovalPanel.ifReportIsOver', {amount: convertToDisplayString(step?.overLimitAmount, currency)})} />
                     </PressableWithFeedback>
                 )}
+                {/* The buttons grow from their own width, so one that doesn't fit beside the approver moves to the next line instead of being cut off */}
                 <View style={[styles.flexRow, styles.flexWrap, styles.gap2]}>
                     {approver ? (
                         <View
@@ -169,9 +170,7 @@ function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, 
                         <Button
                             onPress={callIfAuthenticated(openApproverPicker, session)}
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_ADD_APPROVER}
-                            style={styles.flex1}
-                            size={CONST.BUTTON_SIZE.LARGE}
-                            innerStyles={styles.buttonMedium}
+                            style={styles.flexGrow1}
                         >
                             <Button.Icon src={icons.Plus} />
                             <Button.Text>{translate('workflowsApprovalPanel.addApprover')}</Button.Text>
@@ -181,9 +180,7 @@ function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, 
                         <Button
                             onPress={callIfAuthenticated(openCondition, session)}
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_ADD_CONDITION}
-                            style={styles.flex1}
-                            size={CONST.BUTTON_SIZE.LARGE}
-                            innerStyles={styles.buttonMedium}
+                            style={styles.flexGrow1}
                         >
                             <Button.Icon src={icons.Filters} />
                             <Button.Text>{translate('workflowsApprovalLimitPage.addCondition')}</Button.Text>

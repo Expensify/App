@@ -229,16 +229,19 @@ function ApprovalWorkflowEditor({approvalWorkflow, policy, policyID, mode, onMod
                 {canAddStep && (
                     <>
                         <View style={[styles.borderLeft, styles.h7, styles.alignSelfCenter]} />
-                        <Button
-                            onPress={callIfAuthenticated(addStep, session)}
-                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_ADDITIONAL_APPROVER}
-                            style={styles.alignSelfCenter}
-                            size={CONST.BUTTON_SIZE.LARGE}
-                            innerStyles={styles.buttonMedium}
-                        >
-                            <Button.Icon src={icons.Plus} />
-                            <Button.Text>{translate('workflowsApprovalPanel.addStep')}</Button.Text>
-                        </Button>
+                        {/* As wide as one of a step's two buttons: the card's padding on each side, and half of what's left after their gap */}
+                        <View style={[styles.flexRow, styles.ph4, styles.gap1]}>
+                            <View style={styles.flex1} />
+                            <Button
+                                onPress={callIfAuthenticated(addStep, session)}
+                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_ADDITIONAL_APPROVER}
+                                style={styles.flex2}
+                            >
+                                <Button.Icon src={icons.Plus} />
+                                <Button.Text>{translate('workflowsApprovalPanel.addStep')}</Button.Text>
+                            </Button>
+                            <View style={styles.flex1} />
+                        </View>
                     </>
                 )}
             </View>
