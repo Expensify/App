@@ -45,7 +45,13 @@ import {
     isItemizedReceiptWaivedForCategory,
     categoryHasAnyRequireFieldsRule,
 } from './PolicyRulesUtils';
-import {getRequireFieldRuleActions, getRequireFieldRuleAmountThreshold, getRequireFieldRuleCategoryGroups} from './RequireFieldRuleUtils';
+import {
+    getCategoryRequireFieldRules,
+    getRequireFieldRuleActions,
+    getRequireFieldRuleAmountThreshold,
+    getRequireFieldRuleCategoryGroups,
+    getRequireFieldRuleFields,
+} from './RequireFieldRuleUtils';
 
 const REQUIRE_FIELDS_SETTING_FIELD_KEYS = [INPUT_IDS.DESCRIPTION_SETTING, INPUT_IDS.ATTENDEES_SETTING, INPUT_IDS.RECEIPT_SETTING, INPUT_IDS.ITEMIZED_RECEIPT_SETTING] as const;
 
@@ -398,25 +404,29 @@ function deleteRequireFieldsRule(
         return;
     }
 
+    // The row is built from the rules, so a requirement the category object no longer carries still shows and still
+    // has to go. Reading both means the delete covers what the row listed, whichever of the two it came from.
+    const ruleFields = new Set(getCategoryRequireFieldRules(rules, policyID, categoryName, true).flatMap(({rule}) => getRequireFieldRuleFields(rule)));
+
     // Drained to {} after the first write so this delete's optimistic task tick fires exactly once, even though it can trigger up to four API.write calls below.
     let remainingTaskData = reviewWorkspaceSettingsTaskData;
 
-    if (isDescriptionRequiredForCategory(category)) {
+    if (isDescriptionRequiredForCategory(category) || ruleFields.has(CONST.RULES.REQUIRE_FIELD.FIELD.COMMENT)) {
         setPolicyCategoryDescriptionRequired(policyID, categoryName, false, policyCategories, remainingTaskData, rules);
         remainingTaskData = {};
     }
 
-    if (isAttendeesRequiredForCategory(category)) {
+    if (isAttendeesRequiredForCategory(category) || ruleFields.has(CONST.RULES.REQUIRE_FIELD.FIELD.ATTENDEES)) {
         setPolicyCategoryAttendeesRequired(policyID, categoryName, false, policyCategories, remainingTaskData, rules);
         remainingTaskData = {};
     }
 
-    if (isReceiptRequireOverrideForCategory(category) || isReceiptWaivedForCategory(category)) {
+    if (isReceiptRequireOverrideForCategory(category) || isReceiptWaivedForCategory(category) || ruleFields.has(CONST.RULES.REQUIRE_FIELD.FIELD.RECEIPT)) {
         removePolicyCategoryReceiptsRequired(policyData, categoryName, isVendorMatchingBetaEnabled, remainingTaskData, rules);
         remainingTaskData = {};
     }
 
-    if (isItemizedReceiptRequireOverrideForCategory(category) || isItemizedReceiptWaivedForCategory(category)) {
+    if (isItemizedReceiptRequireOverrideForCategory(category) || isItemizedReceiptWaivedForCategory(category) || ruleFields.has(CONST.RULES.REQUIRE_FIELD.FIELD.ITEMIZED_RECEIPT)) {
         removePolicyCategoryItemizedReceiptsRequired(policyData, categoryName, isVendorMatchingBetaEnabled, remainingTaskData, rules);
     }
 }
