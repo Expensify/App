@@ -3,13 +3,10 @@ import {
     getRilletSettlementStreamBankAccountOptions,
     getRilletSettlementStreamFeedbackKey,
     getRilletSettlementStreamKey,
-    hasRilletUSExpensifyCardProgram,
-    isRilletSettlementStreamAvailable,
     isRilletSettlementStreamCurrency,
 } from '@libs/RilletUtils';
 
 import CONST from '@src/CONST';
-import type {ExpensifyCardSettings} from '@src/types/onyx';
 import type {RilletBankAccount, RilletConnectionData} from '@src/types/onyx/Policy';
 
 import createMock from '../utils/createMock';
@@ -41,87 +38,6 @@ describe('RilletUtils', () => {
             expect(eurKey).toBe('GB:EUR');
             expect(getRilletSettlementStreamFeedbackKey(gbpKey, CONST.RILLET_SETTLEMENT_STREAM_SETTING.ENABLED)).toBe('settlementStream_GB:GBP_enabled');
             expect(getRilletSettlementStreamFeedbackKey(eurKey, CONST.RILLET_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID)).toBe('settlementStream_GB:EUR_bankAccountID');
-        });
-    });
-
-    describe('hasRilletUSExpensifyCardProgram', () => {
-        it('returns true only when Expensify Cards are enabled and a US, CURRENT, or legacy root program is set up', () => {
-            // Given card feeds with US, CURRENT, legacy root, and UK/EU-only programs
-            const usFeed = {feed: createMock<ExpensifyCardSettings>({[CONST.COUNTRY.US]: {paymentBankAccountID: 123}})};
-            const currentFeed = {feed: createMock<ExpensifyCardSettings>({[CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT]: {paymentBankAccountID: 123}})};
-            const legacyRootFeed = {feed: createMock<ExpensifyCardSettings>({paymentBankAccountID: 123})};
-            const ukOnlyFeed = {feed: createMock<ExpensifyCardSettings>({[CONST.COUNTRY.GB]: {paymentBankAccountID: 123, currency: CONST.CURRENCY.GBP}})};
-
-            // When checking whether each workspace has a US Expensify Card program
-            // Then only workspaces with a US, CURRENT, or legacy root program match, and only while Expensify Cards are enabled
-            expect(hasRilletUSExpensifyCardProgram(true, usFeed)).toBe(true);
-            expect(hasRilletUSExpensifyCardProgram(true, currentFeed)).toBe(true);
-            expect(hasRilletUSExpensifyCardProgram(true, legacyRootFeed)).toBe(true);
-            expect(hasRilletUSExpensifyCardProgram(true, ukOnlyFeed)).toBe(false);
-            expect(hasRilletUSExpensifyCardProgram(false, usFeed)).toBe(false);
-        });
-    });
-
-    describe('isRilletSettlementStreamAvailable', () => {
-        it('matches the UK/EU card program currency case-insensitively without relying on US card settings', () => {
-            // Given workspaces with UK/EU card programs settling in GBP (uppercase and lowercase)
-            const cardSettings = {
-                feed: createMock<ExpensifyCardSettings>({
-                    [CONST.COUNTRY.GB]: {paymentBankAccountID: 123, currency: CONST.CURRENCY.GBP},
-                }),
-            };
-            const lowercaseCardSettings = {
-                feed: createMock<ExpensifyCardSettings>({
-                    [CONST.COUNTRY.GB]: {paymentBankAccountID: 123, currency: 'gbp'},
-                }),
-            };
-
-            // When checking availability for GBP and EUR
-            const isGBPAvailable = isRilletSettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.GBP);
-            const isLowercaseGBPAvailable = isRilletSettlementStreamAvailable(true, lowercaseCardSettings, undefined, CONST.CURRENCY.GBP);
-            const isEURAvailable = isRilletSettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.EUR);
-
-            // Then GBP is available regardless of case and EUR is hidden
-            expect(isGBPAvailable).toBe(true);
-            expect(isLowercaseGBPAvailable).toBe(true);
-            expect(isEURAvailable).toBe(false);
-        });
-
-        it('offers both GBP and EUR when an older UK/EU feed has no saved currency', () => {
-            // Given a UK/EU card program with a settlement bank account but no saved currency
-            const cardSettings = {
-                feed: createMock<ExpensifyCardSettings>({
-                    [CONST.COUNTRY.GB]: {paymentBankAccountID: 123},
-                }),
-            };
-
-            // When checking availability for GBP and EUR
-            // Then both streams are offered so the admin can configure the one that applies
-            expect(isRilletSettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.GBP)).toBe(true);
-            expect(isRilletSettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.EUR)).toBe(true);
-        });
-
-        it('keeps an already enabled stream available even when Expensify Cards are disabled', () => {
-            // Given a workspace where Expensify Cards were disabled while GBP syncing is still enabled
-            const cardSettings = {};
-
-            // When checking availability for the enabled stream
-            const isAvailable = isRilletSettlementStreamAvailable(false, cardSettings, {enabled: true, bankAccountID: 'gbp-1'}, CONST.CURRENCY.GBP);
-
-            // Then the stream stays available so the admin can turn it off
-            expect(isAvailable).toBe(true);
-        });
-
-        it('hides disabled streams when Expensify Cards are disabled or no UK/EU program exists', () => {
-            // Given a workspace with only a US card program
-            const usOnlySettings = {
-                feed: createMock<ExpensifyCardSettings>({paymentBankAccountID: 123}),
-            };
-
-            // When checking availability for GBP
-            // Then GBP is hidden
-            expect(isRilletSettlementStreamAvailable(true, usOnlySettings, undefined, CONST.CURRENCY.GBP)).toBe(false);
-            expect(isRilletSettlementStreamAvailable(false, usOnlySettings, {enabled: false}, CONST.CURRENCY.GBP)).toBe(false);
         });
     });
 

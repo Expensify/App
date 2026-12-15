@@ -13,17 +13,12 @@ import useLocalize from '@hooks/useLocalize';
 import usePolicy from '@hooks/usePolicy';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {isUKEUExpensifyCardSettlementStreamAvailable} from '@libs/AccountingSettlementStreamUtils';
 import {clearRilletErrorField, updateRilletSettlementStreamEnabled} from '@libs/actions/connections/Rillet';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {areSettingsInErrorFields, settingsPendingAction} from '@libs/PolicyUtils';
-import {
-    formatRilletBankAccountLabel,
-    getRilletSettlementStreamBankAccountOptions,
-    getRilletSettlementStreamFeedbackKey,
-    getRilletSettlementStreamKey,
-    isRilletSettlementStreamAvailable,
-} from '@libs/RilletUtils';
+import {formatRilletBankAccountLabel, getRilletSettlementStreamBankAccountOptions, getRilletSettlementStreamFeedbackKey, getRilletSettlementStreamKey} from '@libs/RilletUtils';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
@@ -47,7 +42,7 @@ function RilletSettlementStreamSection({policyID, currency}: RilletSettlementStr
     const rilletConfig = policy?.connections?.rillet?.config;
     const streamKey = getRilletSettlementStreamKey(currency);
     const stream = rilletConfig?.sync?.settlementStreams?.[streamKey];
-    if (!isRilletSettlementStreamAvailable(policy?.areExpensifyCardsEnabled, allCardSettings, stream, currency)) {
+    if (!isUKEUExpensifyCardSettlementStreamAvailable(policy?.areExpensifyCardsEnabled, allCardSettings, stream?.enabled, currency)) {
         return null;
     }
 

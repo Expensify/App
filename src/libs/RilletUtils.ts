@@ -2,7 +2,6 @@
  * Helpers for the UK/EU Expensify Card settlement streams of the Rillet connection.
  */
 import CONST from '@src/CONST';
-import type {ExpensifyCardSettings} from '@src/types/onyx';
 import type {
     RilletBankAccount,
     RilletConnectionData,
@@ -11,10 +10,6 @@ import type {
     RilletSettlementStreamKey,
     RilletSettlementStreamOfflineFeedbackKey,
 } from '@src/types/onyx/Policy';
-
-import type {OnyxCollection} from 'react-native-onyx';
-
-import {hasUSExpensifyCardProgram, isUKEUExpensifyCardSettlementStreamAvailable} from './AccountingSettlementStreamUtils';
 
 function isRilletSettlementStreamCurrency(currency: string | undefined): currency is RilletSettlementStreamCurrency {
     return currency === CONST.CURRENCY.GBP || currency === CONST.CURRENCY.EUR;
@@ -32,27 +27,6 @@ function getRilletSettlementStreamFeedbackKey(streamKey: RilletSettlementStreamK
 }
 
 /**
- * Returns whether the workspace has a US Expensify Card program set up for USD settlement syncing.
- * Checks US, CURRENT, and legacy root settings only.
- */
-function hasRilletUSExpensifyCardProgram(areExpensifyCardsEnabled: boolean | undefined, allCardSettings: OnyxCollection<ExpensifyCardSettings>): boolean {
-    return hasUSExpensifyCardProgram(areExpensifyCardsEnabled, allCardSettings);
-}
-
-/**
- * Returns whether a workspace can set up the settlement stream of a currency. A stream that is on is always available,
- * so an admin can still turn it off after Expensify Cards are disabled or the card program stops settling in its currency.
- */
-function isRilletSettlementStreamAvailable(
-    areExpensifyCardsEnabled: boolean | undefined,
-    allCardSettings: OnyxCollection<ExpensifyCardSettings>,
-    stream: RilletSettlementStream | undefined,
-    currency: RilletSettlementStreamCurrency,
-): boolean {
-    return isUKEUExpensifyCardSettlementStreamAvailable(areExpensifyCardsEnabled, allCardSettings, stream?.enabled, currency);
-}
-
-/**
  * Formats a Rillet bank account for display, omitting the account code prefix when Rillet does not return one.
  */
 function formatRilletBankAccountLabel(bankAccount: RilletBankAccount): string {
@@ -67,12 +41,4 @@ function getRilletSettlementStreamBankAccountOptions(currency: RilletSettlementS
     return (data?.bankAccounts ?? []).filter((bankAccount) => bankAccount.status.toUpperCase() === CONST.RILLET_ACCOUNT_STATUS.ACTIVE && bankAccount.currency.toUpperCase() === currency);
 }
 
-export {
-    formatRilletBankAccountLabel,
-    getRilletSettlementStreamBankAccountOptions,
-    getRilletSettlementStreamFeedbackKey,
-    getRilletSettlementStreamKey,
-    hasRilletUSExpensifyCardProgram,
-    isRilletSettlementStreamAvailable,
-    isRilletSettlementStreamCurrency,
-};
+export {formatRilletBankAccountLabel, getRilletSettlementStreamBankAccountOptions, getRilletSettlementStreamFeedbackKey, getRilletSettlementStreamKey, isRilletSettlementStreamCurrency};

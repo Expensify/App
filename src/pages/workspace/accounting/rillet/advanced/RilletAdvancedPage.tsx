@@ -12,6 +12,7 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTravelBillingFundID from '@hooks/useTravelBillingFundID';
 
+import {hasUSExpensifyCardProgram} from '@libs/AccountingSettlementStreamUtils';
 import {
     clearRilletErrorField,
     updateRilletAutoCreateVendor,
@@ -24,7 +25,6 @@ import {getCardSettings} from '@libs/CardUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {areSettingsInErrorFields, settingsPendingAction} from '@libs/PolicyUtils';
-import {hasRilletUSExpensifyCardProgram} from '@libs/RilletUtils';
 import {getIsTravelBillingEnabled, getTravelBillingCardSettingsKey} from '@libs/TravelBillingUtils';
 
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
@@ -63,10 +63,10 @@ function RilletAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const syncTravelInvoicingSettlements = rilletConfig?.sync?.syncTravelInvoicingSettlements ?? true;
     const travelBillingSettlementsBankAccount = rilletData?.bankAccounts?.find((bankAccount) => bankAccount.id === rilletConfig?.sync?.travelInvoicingSettlementsBankAccountID);
     const allCardSettings = useExpensifyCardFeeds(policyID);
-    const hasUSExpensifyCardProgram = hasRilletUSExpensifyCardProgram(policy?.areExpensifyCardsEnabled, allCardSettings);
+    const hasUSCardProgram = hasUSExpensifyCardProgram(policy?.areExpensifyCardsEnabled, allCardSettings);
 
     // Rillet still validates an enabled US sync without a US program, so admins need to be able to turn it off.
-    const shouldShowUSSettlementToggle = hasUSExpensifyCardProgram || rilletConfig?.sync?.syncExpensifyCardSettlements === true;
+    const shouldShowUSSettlementToggle = hasUSCardProgram || rilletConfig?.sync?.syncExpensifyCardSettlements === true;
     const travelBillingFundID = useTravelBillingFundID(policyID);
     const [cardSettings] = useOnyx(getTravelBillingCardSettingsKey(travelBillingFundID));
     const travelSettings = getCardSettings(cardSettings, CONST.TRAVEL.PROGRAM_TRAVEL_US);
@@ -204,7 +204,7 @@ function RilletAdvancedPage({policy}: WithPolicyConnectionsProps) {
                     />
                 </>
             )}
-            {hasUSExpensifyCardProgram && (
+            {hasUSCardProgram && (
                 <Accordion
                     isExpanded={isSyncExpensifyCardSettlementsAccordionExpanded}
                     isToggleTriggered={shouldAnimateSyncExpensifyCardSettlementsAccordionSection}

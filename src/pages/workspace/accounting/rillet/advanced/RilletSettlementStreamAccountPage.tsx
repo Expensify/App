@@ -17,6 +17,7 @@ import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {isUKEUExpensifyCardSettlementStreamAvailable} from '@libs/AccountingSettlementStreamUtils';
 import {clearRilletErrorField, updateRilletSettlementStreamBankAccount} from '@libs/actions/connections/Rillet';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -28,7 +29,6 @@ import {
     getRilletSettlementStreamBankAccountOptions,
     getRilletSettlementStreamFeedbackKey,
     getRilletSettlementStreamKey,
-    isRilletSettlementStreamAvailable,
     isRilletSettlementStreamCurrency,
 } from '@libs/RilletUtils';
 
@@ -78,7 +78,7 @@ function RilletSettlementStreamAccountPage({
 
     // A link to a stream the workspace can't set up is blocked the same way the advanced page hides its section
     const allCardSettings = useExpensifyCardFeeds(policyID);
-    const isStreamAvailable = !!streamCurrency && isRilletSettlementStreamAvailable(policy?.areExpensifyCardsEnabled, allCardSettings, stream, streamCurrency);
+    const isStreamAvailable = !!streamCurrency && isUKEUExpensifyCardSettlementStreamAvailable(policy?.areExpensifyCardsEnabled, allCardSettings, stream?.enabled, streamCurrency);
     const feedbackKey = streamKey ? getRilletSettlementStreamFeedbackKey(streamKey, CONST.RILLET_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID) : undefined;
 
     const data: BankAccountListItem[] = streamCurrency
