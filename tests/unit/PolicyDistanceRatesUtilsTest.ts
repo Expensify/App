@@ -303,6 +303,9 @@ describe('PolicyDistanceRatesUtils', () => {
             expect(getGovernmentRateCountryForCurrency('NOK')).toBe('NO');
             expect(getGovernmentRateCountryForCurrency('SEK')).toBe('SE');
             expect(getGovernmentRateCountryForCurrency('ZAR')).toBe('ZA');
+            expect(getGovernmentRateCountryForCurrency('CHF')).toBe('CH');
+            expect(getGovernmentRateCountryForCurrency('DKK')).toBe('DK');
+            expect(getGovernmentRateCountryForCurrency('PLN')).toBe('PL');
         });
 
         it('should return undefined for an unsupported or missing currency', () => {
@@ -321,7 +324,12 @@ describe('PolicyDistanceRatesUtils', () => {
             expect(isCurrencySupportedForAutoUpdate('NOK')).toBe(true);
             expect(isCurrencySupportedForAutoUpdate('SEK')).toBe(true);
             expect(isCurrencySupportedForAutoUpdate('ZAR')).toBe(true);
+            expect(isCurrencySupportedForAutoUpdate('CHF')).toBe(true);
+            expect(isCurrencySupportedForAutoUpdate('DKK')).toBe(true);
+            expect(isCurrencySupportedForAutoUpdate('PLN')).toBe(true);
             expect(isCurrencySupportedForAutoUpdate('NZD')).toBe(false);
+            expect(isCurrencySupportedForAutoUpdate('ILS')).toBe(false);
+            expect(isCurrencySupportedForAutoUpdate('MXN')).toBe(false);
             expect(isCurrencySupportedForAutoUpdate(undefined)).toBe(false);
         });
     });
@@ -354,6 +362,9 @@ describe('PolicyDistanceRatesUtils', () => {
             expect(getExpectedUnitForCurrency('NOK')).toBe('km');
             expect(getExpectedUnitForCurrency('SEK')).toBe('km');
             expect(getExpectedUnitForCurrency('ZAR')).toBe('km');
+            expect(getExpectedUnitForCurrency('CHF')).toBe('km');
+            expect(getExpectedUnitForCurrency('DKK')).toBe('km');
+            expect(getExpectedUnitForCurrency('PLN')).toBe('km');
         });
 
         it('should return undefined for an unsupported currency', () => {
@@ -820,6 +831,10 @@ describe('PolicyDistanceRatesUtils', () => {
             // Then the note is shown without waiting for the rate
             expect(hasGovernmentRateNote('NO')).toBe(true);
             expect(getGovernmentRateNote(translateLocal, 'NO', undefined, undefined)).toBe(translateLocal('workspace.distanceRates.addRatePage.governmentRateNotes.NO'));
+            expect(hasGovernmentRateNote('DK')).toBe(true);
+            expect(getGovernmentRateNote(translateLocal, 'DK', undefined, undefined)).toBe(translateLocal('workspace.distanceRates.addRatePage.governmentRateNotes.DK'));
+            expect(hasGovernmentRateNote('PL')).toBe(true);
+            expect(getGovernmentRateNote(translateLocal, 'PL', undefined, undefined)).toBe(translateLocal('workspace.distanceRates.addRatePage.governmentRateNotes.PL'));
         });
 
         it('builds the Belgium and Sweden notes from the rate once it loads', () => {

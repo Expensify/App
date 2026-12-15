@@ -15,6 +15,7 @@ import type {Part} from '@src/libs/actions/Policy/CopyPolicySettings';
 import {setWorkspaceDistanceAutoUpdate} from '@src/libs/actions/Policy/DistanceRate';
 import {askToJoinPolicy, joinAccessiblePolicy} from '@src/libs/actions/Policy/Member';
 import * as Policy from '@src/libs/actions/Policy/Policy';
+import {getDefaultOnboardingFeaturesMap} from '@src/libs/actions/Welcome/OnboardingFeatures';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {
     BankAccountList,
@@ -895,6 +896,38 @@ describe('actions/Policy', () => {
             const duplicate = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${targetPolicyID}`);
             expect(duplicate?.areExpensifyCardsEnabled).toBe(shouldCopySettings);
             expect(duplicate?.areCompanyCardsEnabled).toBe(!shouldCopySettings);
+        });
+
+        it.each<{parts: Array<'members'>; isHidden: boolean}>([
+            {parts: [], isHidden: true},
+            {parts: ['members'], isHidden: false},
+        ])('duplicate Submit workspace hides #admins only when members are not copied: $parts', async ({parts, isHidden}) => {
+            // Given a Submit workspace, whose new copies Auth creates with #admins hidden and unpinned until a second admin joins
+            const source: PolicyType = createRandomPolicy(38, CONST.POLICY.TYPE.SUBMIT);
+            const targetPolicyID = Policy.generatePolicyID();
+            mockFetch.pause();
+
+            // When it is duplicated with or without its members
+            Policy.duplicateWorkspace(source, {
+                currentUserAccountID: ESH_ACCOUNT_ID,
+                currentUserEmail: ESH_EMAIL,
+                policyID: source.id,
+                targetPolicyID,
+                policyName: 'Submit duplicate',
+                localCurrency: 'USD',
+                parts,
+                personalDetailsByLogins: {},
+            });
+            await waitForBatchedUpdates();
+
+            // Then a copy without members, where the duplicator is the only admin, starts with #admins hidden and unpinned like Auth makes it,
+            // while a copy with members keeps the default because copied admins make the room visible
+            const duplicate = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${targetPolicyID}`);
+            const adminsChat = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${duplicate?.chatReportIDAdmins}`);
+            expect(adminsChat?.participants?.[ESH_ACCOUNT_ID]?.notificationPreference === CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN).toBe(isHidden);
+            if (isHidden) {
+                expect(adminsChat?.isPinned).toBe(false);
+            }
         });
 
         it('duplicate workspace retains backend creation defaults before the response', () => {
@@ -1959,6 +1992,50 @@ describe('actions/Policy', () => {
             );
 
             apiWriteSpy.mockRestore();
+        });
+
+        it.each([
+            {selection: 'selected', isHRSelected: true, expectedType: CONST.POLICY.TYPE.CORPORATE},
+            {selection: 'not selected', isHRSelected: false, expectedType: CONST.POLICY.TYPE.TEAM},
+        ])('should send isHREnabled $isHRSelected and create a $expectedType workspace when HR is $selection in onboarding', async ({isHRSelected, expectedType}) => {
+            await Onyx.set(ONYXKEYS.SESSION, {email: ESH_EMAIL, accountID: ESH_ACCOUNT_ID});
+            await waitForBatchedUpdates();
+
+            const apiWriteSpy = jest.spyOn(APIModule, 'write').mockImplementation(() => Promise.resolve());
+
+            // Given the onboarding features map, built from the onboarding feature list, with HR selected or left alone
+            const featuresMap = getDefaultOnboardingFeaturesMap().map((feature) => (feature.id === CONST.POLICY.MORE_FEATURES.IS_HR_ENABLED ? {...feature, enabled: isHRSelected} : feature));
+
+            try {
+                // When onboarding creates the workspace with that map
+                Policy.createWorkspace({
+                    conciergeChat: undefined,
+                    policyOwner: undefined,
+                    makeMeAdmin: true,
+                    policyName: WORKSPACE_NAME,
+                    policyID: Policy.generatePolicyID(),
+                    engagementChoice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM,
+                    currency: 'USD',
+                    featuresMap,
+                    introSelected: {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM},
+                    currentUserAccountIDParam: ESH_ACCOUNT_ID,
+                    currentUserEmailParam: ESH_EMAIL,
+                    isSelfTourViewed: false,
+                    hasActiveAdminPolicies: false,
+                    hasOwnedPaidPolicy: false,
+                    activePolicy: undefined,
+                    delegateAccountID: undefined,
+                });
+                await waitForBatchedUpdates();
+
+                // Then HR is sent to the backend in the features list, and only selecting it creates a Control workspace, because HR is Control-only
+                const apiCallArgs = apiWriteSpy.mock.calls.find((call) => call.at(0) === WRITE_COMMANDS.CREATE_WORKSPACE);
+                const params = requireRecord(requireCallArgument(apiCallArgs, 1));
+                expect(params.type).toBe(expectedType);
+                expect(parseJSONRecord(params.features, 'features')[CONST.POLICY.MORE_FEATURES.IS_HR_ENABLED]).toBe(isHRSelected);
+            } finally {
+                apiWriteSpy.mockRestore();
+            }
         });
 
         it('should pass isSelfTourViewed as true when creating workspace with selfTourViewed flag', async () => {
@@ -4188,6 +4265,57 @@ describe('actions/Policy', () => {
             const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
             expect(updatedPolicy?.type).toBe(CONST.POLICY.TYPE.CORPORATE);
             expect(updatedPolicy?.isPendingDowngrade).toBe(false);
+        });
+    });
+
+    describe('payAndDowngrade', () => {
+        const declineReason = 'Your card was declined';
+
+        it('marks the payment as failed when the server fails without sending an error', async () => {
+            // Given the server fails the request with a non-200 response that has no Onyx data
+            mockFetch.fail();
+
+            // When the user pays
+            Policy.payAndDowngrade();
+            await waitForBatchedUpdates();
+
+            // Then the bill is marked failed so the screen shows a fallback error instead of treating it as paid
+            const billingDetails = await getOnyxValue(ONYXKEYS.BILLING_RECEIPT_DETAILS);
+            expect(billingDetails?.isLoading).toBe(false);
+            expect(billingDetails?.hasPaymentFailed).toBe(true);
+            expect(billingDetails?.errors).toBeUndefined();
+        });
+
+        it("keeps the server's decline reason when the payment fails with one", async () => {
+            // Given the server declines the card and sends the reason in its Onyx data
+            mockFetch.mockAPICommand(WRITE_COMMANDS.PAY_AND_DOWNGRADE, () => ({
+                jsonCode: 666,
+                onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.BILLING_RECEIPT_DETAILS, value: {errors: declineReason}}],
+            }));
+
+            // When the user pays
+            Policy.payAndDowngrade();
+            await waitForBatchedUpdates();
+
+            // Then the failure data, which is applied after the server's data, doesn't replace the decline reason
+            const billingDetails = await getOnyxValue(ONYXKEYS.BILLING_RECEIPT_DETAILS);
+            expect(billingDetails?.errors).toBe(declineReason);
+            expect(billingDetails?.hasPaymentFailed).toBe(true);
+        });
+
+        it('clears the failure from an earlier attempt when the payment succeeds', async () => {
+            // Given a final bill whose earlier payment attempt failed
+            await Onyx.merge(ONYXKEYS.BILLING_RECEIPT_DETAILS, {hasPaymentFailed: true, errors: declineReason});
+
+            // When the user pays again and it succeeds
+            Policy.payAndDowngrade();
+            await waitForBatchedUpdates();
+
+            // Then nothing marks the bill as failed, so the screen moves on
+            const billingDetails = await getOnyxValue(ONYXKEYS.BILLING_RECEIPT_DETAILS);
+            expect(billingDetails?.isLoading).toBe(false);
+            expect(billingDetails?.hasPaymentFailed).toBeUndefined();
+            expect(billingDetails?.errors).toBeUndefined();
         });
     });
 

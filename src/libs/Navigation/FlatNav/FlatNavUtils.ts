@@ -64,20 +64,22 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
         id: FLAT_NAV.SECTION.EXPENSES,
         translationPath: 'search.tabs.expenses',
         iconName: 'ReceiptMultiple',
-        searchKeys: [CONST.SEARCH.SEARCH_KEYS.EXPENSES, CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES],
+        searchKeys: [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES],
+        rowSearchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES,
     },
     {
         id: FLAT_NAV.SECTION.REPORTS,
         translationPath: 'common.reports',
         iconName: 'Document',
         searchKeys: [
-            CONST.SEARCH.SEARCH_KEYS.REPORTS,
+            CONST.SEARCH.SEARCH_KEYS.MY_REPORTS,
             CONST.SEARCH.SEARCH_KEYS.SUBMIT,
             CONST.SEARCH.SEARCH_KEYS.APPROVE,
             CONST.SEARCH.SEARCH_KEYS.PAY,
             CONST.SEARCH.SEARCH_KEYS.REJECTED,
             CONST.SEARCH.SEARCH_KEYS.HELD,
         ],
+        rowSearchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS,
     },
     {
         id: FLAT_NAV.SECTION.INVOICES,
@@ -104,12 +106,6 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
         searchKeys: ACCOUNTING_SUBTAB_DEFINITIONS.flatMap((definition) => definition.searchKeys),
     },
 ];
-
-/** Labels a search as it reads inside its own section, where repeating the section's label would say nothing. */
-const IN_SECTION_TRANSLATION_PATH_OVERRIDES: Partial<Record<SearchKey, TranslationPaths>> = {
-    [CONST.SEARCH.SEARCH_KEYS.EXPENSES]: 'search.tabs.allExpenses',
-    [CONST.SEARCH.SEARCH_KEYS.REPORTS]: 'search.tabs.myReports',
-};
 
 type BuildFlatNavSectionsParams = {
     /** The Spend sections with insights omitted and travel gated by the travelApproval beta, ensuring all Spend visibility rules apply */
@@ -143,7 +139,7 @@ function getFlatNavSectionIDForSearchKey(searchKey: SearchKey | undefined): Flat
     if (searchKeyToSavedSearchID(searchKey)) {
         return FLAT_NAV.SECTION.SAVED;
     }
-    return FLAT_NAV_SECTION_DEFINITIONS.find((definition) => definition.searchKeys.some((key) => key === searchKey))?.id;
+    return FLAT_NAV_SECTION_DEFINITIONS.find((definition) => definition.rowSearchKey === searchKey || definition.searchKeys.some((key) => key === searchKey))?.id;
 }
 
 /**
@@ -178,7 +174,7 @@ function buildCannedSearchItem(searchKey: FlatNavCannedSearchKey, menuItem: Sear
         type: FLAT_NAV.ITEM_TYPE.CANNED_SEARCH,
         key: searchKey,
         sectionID,
-        translationPath: IN_SECTION_TRANSLATION_PATH_OVERRIDES[searchKey] ?? menuItem.translationPath,
+        translationPath: menuItem.translationPath,
         iconName: menuItem.icon,
         searchQuery: menuItem.searchQuery,
     };
@@ -212,7 +208,10 @@ function buildFlatNavSections({typeMenuSections, savedSearchItems, todoCounts}: 
             });
         }
 
-        if (items.length === 0) {
+        const rowMenuItem = definition.rowSearchKey ? menuItemsByKey.get(definition.rowSearchKey) : undefined;
+        const rowItem = definition.rowSearchKey && rowMenuItem ? buildCannedSearchItem(definition.rowSearchKey, rowMenuItem, definition.id) : undefined;
+
+        if (items.length === 0 && !rowItem) {
             continue;
         }
         sections.push({
@@ -220,6 +219,7 @@ function buildFlatNavSections({typeMenuSections, savedSearchItems, todoCounts}: 
             translationPath: definition.translationPath,
             iconName: definition.iconName,
             items,
+            rowItem,
         });
     }
     return todoCounts ? sections.map((section) => applyFlatNavTodoCounts(section, todoCounts)) : sections;
@@ -236,12 +236,29 @@ function getActiveFlatNavItem(sections: FlatNavSection[], searchKey: SearchKey |
     if (!searchKey || !section) {
         return undefined;
     }
-    return {sectionID: section.id, itemKey: section.items.some((item) => item.key === searchKey) ? searchKey : undefined};
+    const isOpenedFromSection = section.rowItem?.key === searchKey || section.items.some((item) => item.key === searchKey);
+    return {sectionID: section.id, itemKey: isOpenedFromSection ? searchKey : undefined};
 }
 
-/** The item a section opens when its row is pressed: the first one that can be opened. */
-function getFlatNavSectionDefaultItem(section: FlatNavSection): FlatNavItem | undefined {
-    return section.items.find((item) => item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH || !item.isDisabled);
+/** Whether a row can open the item: a saved search pending delete cannot be opened. */
+function canOpenFlatNavItem(item: FlatNavItem): boolean {
+    return item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH || !item.isDisabled;
+}
+
+/**
+ * The item a section opens when its row is pressed: the one the user last had open in it, otherwise the row's own
+ * search, otherwise the first item that can be opened. A remembered item that is gone or pending delete is skipped.
+ * The row of the section already on screen opens its own search, which no subnav item lists, so it stays reachable.
+ */
+function getFlatNavSectionItemToOpen(section: FlatNavSection, lastItemKey?: SearchKey, isSectionOnScreen = false): FlatNavItem | undefined {
+    if (isSectionOnScreen && section.rowItem) {
+        return section.rowItem;
+    }
+    const lastItem = lastItemKey ? [section.rowItem, ...section.items].find((item) => item?.key === lastItemKey) : undefined;
+    if (lastItem && canOpenFlatNavItem(lastItem)) {
+        return lastItem;
+    }
+    return section.rowItem ?? section.items.find(canOpenFlatNavItem);
 }
 
 /**
@@ -285,12 +302,14 @@ function applyFlatNavTodoCounts(section: FlatNavSection, todoCounts: TodoCounts)
 }
 
 /**
- * A single item list would only repeat what the row opens. The Saved section always lists its items, because each saved
- * search row has a menu to rename, share or delete it. With subtabs, Accounting lists them even when there is only one,
- * because a subtab names a page rather than repeating the row.
+ * Lists the items only when they add something to what the row opens: one item is enough when the row opens a search of
+ * its own, otherwise a single item would only repeat the row. The Saved section always lists its items, because each
+ * saved search row has a menu to rename, share or delete it. With subtabs, Accounting lists them even when there is only
+ * one, because a subtab names a page rather than repeating the row.
  */
 function shouldShowFlatNavSectionSubnav(section: FlatNavSection, isAccountingSubtabsEnabled = false): boolean {
-    return section.id === FLAT_NAV.SECTION.SAVED || (isAccountingSubtabsEnabled && section.id === FLAT_NAV.SECTION.ACCOUNTING) || section.items.length > 1;
+    const minItemCount = section.rowItem ? 1 : 2;
+    return section.id === FLAT_NAV.SECTION.SAVED || (isAccountingSubtabsEnabled && section.id === FLAT_NAV.SECTION.ACCOUNTING) || section.items.length >= minItemCount;
 }
 
 /** The subtab a search key belongs to, whether or not the user can see it. */
@@ -361,7 +380,7 @@ function getFlatNavSubnavItems(items: FlatNavItem[], isOffline: boolean): FlatNa
  * Where the marker of the active row starts, counted from the top of the subnav. Undefined when no row is active.
  * Rows have fixed heights, so this is a sum rather than a measurement.
  */
-function getFlatNavSubnavMarkerTop(items: FlatNavItem[], activeItemKey: SearchKey | undefined, rowHeights: FlatNavSubnavRowHeights): number | undefined {
+function getFlatNavSubnavMarkerTop(items: ReadonlyArray<{key: string}>, activeItemKey: string | undefined, rowHeights: FlatNavSubnavRowHeights): number | undefined {
     const activeIndex = activeItemKey ? items.findIndex((item) => item.key === activeItemKey) : -1;
     if (activeIndex === -1) {
         return undefined;
@@ -401,7 +420,7 @@ export {
     getActiveAccountingSubtab,
     getActiveFlatNavItem,
     getFlatNavSectionBadgeText,
-    getFlatNavSectionDefaultItem,
+    getFlatNavSectionItemToOpen,
     getFlatNavSectionIDForSearchKey,
     getFlatNavSubnavContent,
     getFlatNavSubnavItems,

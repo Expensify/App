@@ -321,6 +321,7 @@ describe('actions/Transaction', () => {
             const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
 
             trackExpense({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 conciergeChat: undefined,
                 report: selfDMReport,
