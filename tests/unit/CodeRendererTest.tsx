@@ -3,6 +3,8 @@ import {render, screen} from '@testing-library/react-native';
 import CodeRenderer from '@components/HTMLEngineProvider/HTMLRenderers/CodeRenderer';
 import Text from '@components/Text';
 
+import FontUtils from '@styles/utils/FontUtils';
+
 import type {TextStyle} from 'react-native';
 
 import React from 'react';
@@ -60,12 +62,12 @@ describe('CodeRenderer', () => {
     });
 
     it('does not draw the inline code box for code inside a code block', () => {
-        // Markdown converters such as the one Concierge replies go through write a code block as <pre><code>.
-        // The text inherits the block's font from the <pre>, so the <code> inside it adds no style of its own.
+        // Markdown converters such as the one Concierge replies go through write a code block as <pre><code>
         const code = renderCode('block code', 'pre');
 
         for (const [property, value] of Object.entries(CODE_TAG_STYLE)) {
             expect(code).not.toHaveStyle({[property]: value});
         }
+        expect(code).toHaveStyle({fontFamily: FontUtils.fontFamily.platform.MONOSPACE.fontFamily});
     });
 });
