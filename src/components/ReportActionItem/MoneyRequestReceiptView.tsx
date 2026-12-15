@@ -434,6 +434,8 @@ function MoneyRequestReceiptView({
         errors = isEmptyObject(errorsWithoutReportCreation) ? reportCreationError : errorsWithoutReportCreation;
     }
     const hasErrors = !isEmptyObject(errors);
+    // Read error values before callbacks capture them so the compiler can keep their scopes memoized.
+    const hasReceiptFeedbackErrors = !isEmptyValueObject(errors ?? {});
     const showReceiptErrorWithEmptyState = shouldShowReceiptEmptyState && !hasReceipt && hasErrors;
 
     const retryableReceiptError = Object.values(errors ?? {}).find((error): error is ReceiptError => isReceiptError(error));
@@ -657,7 +659,7 @@ function MoneyRequestReceiptView({
 
     const receiptPendingAction = isDistanceRequest ? getPendingFieldAction('waypoints') : getPendingFieldAction('receipt');
     const isReceiptOfflinePending = isOffline && !!receiptPendingAction;
-    const doesReceiptFeedbackApplyOpacity = !canExpandReceipt && shouldApplyPendingOpacity(isOffline, receiptPendingAction, !isEmptyValueObject(errors ?? {}));
+    const doesReceiptFeedbackApplyOpacity = !canExpandReceipt && shouldApplyPendingOpacity(isOffline, receiptPendingAction, hasReceiptFeedbackErrors);
     const shouldApplyReceiptOpacity = isReceiptOfflinePending && !doesReceiptFeedbackApplyOpacity;
     const receiptAuditMessagesRow = (
         <View style={[styles.mt3, !hasErrors && isDisplayedInWideRHP && styles.mb3]}>
