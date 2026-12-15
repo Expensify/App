@@ -39,7 +39,7 @@ import type {OnyxCollection, OnyxMultiSetInput, OnyxUpdate} from 'react-native-o
 
 import Onyx from 'react-native-onyx';
 
-/** A coding rule parsed from an imported spreadsheet row, keyed by a client-generated ruleID */
+/** A merchant rule built from an imported file, keyed by a client-generated ruleID */
 type ImportedMerchantRule = Omit<CodingRule, 'ruleID' | 'pendingAction' | 'errors'>;
 
 const RULES_FETCH_TIMEOUT_MS = 30 * 1000;
@@ -250,6 +250,25 @@ async function getPolicyRules(policyID: string | undefined) {
     }
 }
 
+/** Fetches a workspace's rules again after a write that may have changed them, so readers wait for the new snapshot instead of trusting the one already loaded */
+async function refetchPolicyRules(policyID: string) {
+    // A fetch already on its way could return a snapshot from before the write
+    await pendingRulesFetches.get(policyID)?.finish();
+
+    // getPolicyRules sends nothing offline
+    const key = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS}${policyID}` as const;
+    if (getIsOffline()) {
+        await Onyx.set(key, CONST.RULES.FETCH_STATUS.FAILED);
+        return;
+    }
+
+    // getPolicyRules keeps a loaded status while it fetches. It starts in the same tick as the check above, so a disconnect after this point marks
+    // its fetch failed instead of leaving the status loading with nothing sent.
+    const statusUpdate = Onyx.set(key, CONST.RULES.FETCH_STATUS.LOADING);
+    getPolicyRules(policyID);
+    await statusUpdate;
+}
+
 /**
  * Fetches policy rules data when the rules page is opened.
  * @param policyID - The ID of the policy to fetch rules for
@@ -363,6 +382,41 @@ function setRule(policyID: string, ruleBody: RuleBody | undefined, priority: num
 }
 
 /**
+ * Imports coding rules into the given policy in bulk, and resolves whether the server saved them.
+ * @param policyID - The ID of the policy to import the rules into
+ * @param rules - Coding rule values keyed by client-generated ruleID
+ */
+async function importMerchantRules(policyID: string, rules: Record<string, ImportedMerchantRule>): Promise<boolean> {
+    // The API rejects an empty rules object
+    if (Object.keys(rules).length === 0) {
+        return false;
+    }
+
+    const parameters: ImportMerchantRulesSpreadsheetParams = {
+        policyID,
+        rules: JSON.stringify(rules),
+    };
+
+    try {
+        // We need the server result immediately so the initiating page can show the final confirmation modal
+        // without storing transient modal state in Onyx.
+        // eslint-disable-next-line rulesdir/no-api-side-effects-method
+        const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.IMPORT_MERCHANT_RULES_SPREADSHEET, parameters);
+
+        // A server that answered with an error saved nothing, so the rules read earlier are still complete
+        if (response?.jsonCode !== undefined) {
+            return response.jsonCode === CONST.JSON_CODE.SUCCESS;
+        }
+    } catch {
+        // Like a response without a jsonCode, a request that threw got no answer, so it's handled below
+    }
+
+    // Without an answer the server may have saved the import, so readers check for duplicates against a new snapshot
+    await refetchPolicyRules(policyID);
+    return false;
+}
+
+/**
  * Imports coding rules parsed from a spreadsheet into the given policy in bulk
  * @param policyID - The ID of the policy to import the rules into
  * @param rules - Coding rule values keyed by client-generated ruleID
@@ -370,11 +424,6 @@ function setRule(policyID: string, ruleBody: RuleBody | undefined, priority: num
  * @param invalidVendorCount - Number of imported vendors that don't exist on the policy, reported in the confirmation modal
  */
 async function importMerchantRulesSpreadsheet(policyID: string, rules: Record<string, ImportedMerchantRule>, invalidCategoryCount = 0, invalidVendorCount = 0): Promise<ImportFinalModal> {
-    // The API rejects an empty rules object, so fail fast when the spreadsheet produced no importable rules
-    if (Object.keys(rules).length === 0) {
-        return getImportFailedFinalModal();
-    }
-
     const importFinalModal: ImportFinalModal = {
         titleKey: 'spreadsheet.importSuccessfulTitle',
         promptKey: 'spreadsheet.importMerchantRulesSuccessfulDescription',
@@ -389,20 +438,8 @@ async function importMerchantRulesSpreadsheet(policyID: string, rules: Record<st
         }),
     };
 
-    const parameters: ImportMerchantRulesSpreadsheetParams = {
-        policyID,
-        rules: JSON.stringify(rules),
-    };
-
-    try {
-        // We need the server result immediately so the initiating page can show the final confirmation modal
-        // without storing transient modal state in Onyx.
-        // eslint-disable-next-line rulesdir/no-api-side-effects-method
-        const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.IMPORT_MERCHANT_RULES_SPREADSHEET, parameters);
-        return response?.jsonCode === CONST.JSON_CODE.SUCCESS ? importFinalModal : getImportFailedFinalModal();
-    } catch {
-        return getImportFailedFinalModal();
-    }
+    const isSuccessful = await importMerchantRules(policyID, rules);
+    return isSuccessful ? importFinalModal : getImportFailedFinalModal();
 }
 
 /**
@@ -853,6 +890,7 @@ export {
     getAgentRuleSuggestions,
     getPolicyRules,
     setRule,
+    importMerchantRules,
     importMerchantRulesSpreadsheet,
     deleteRule,
     getTransactionsMatchingRule,
