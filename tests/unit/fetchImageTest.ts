@@ -6,7 +6,15 @@ import CONST from '@src/CONST';
 import createMock from '../utils/createMock';
 import {getGlobalFetchMock} from '../utils/TestHelper';
 
-const mockBlobUtilFetch = jest.fn(() => Promise.resolve({path: () => '/cache/temp_image.jpg', info: () => ({status: 200}), flush: () => Promise.resolve()}));
+type NativeImageResponse = {
+    path: () => string;
+    info: () => {status: number};
+    flush: () => Promise<void>;
+};
+
+const mockBlobUtilFetch = jest.fn<Promise<NativeImageResponse>, [string, string, Record<string, string>]>(() =>
+    Promise.resolve({path: () => '/cache/temp_image.jpg', info: () => ({status: 200}), flush: () => Promise.resolve()}),
+);
 
 jest.mock('react-native-blob-util', () => ({
     __esModule: true,
