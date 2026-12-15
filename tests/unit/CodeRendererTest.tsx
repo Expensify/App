@@ -43,28 +43,40 @@ const createMockTNode = (text: string, parentTagName?: string) => ({
     parent: parentTagName ? {tagName: parentTagName, domNode: {name: parentTagName, attribs: {}}, parent: null} : null,
 });
 
-function renderCode(text: string, parentTagName?: string) {
+function renderCode(tnode: ReturnType<typeof createMockTNode>) {
     render(
         <CodeRenderer
             // @ts-expect-error Ignoring type errors for testing purposes
-            tnode={createMockTNode(text, parentTagName)}
+            tnode={tnode}
             // @ts-expect-error Ignoring type errors for testing purposes
             TDefaultRenderer={MockDefaultRenderer}
             style={CODE_TAG_STYLE}
         />,
     );
-    return screen.getByText(text);
+    return screen.getByText(tnode.data);
 }
 
 describe('CodeRenderer', () => {
     it('draws the inline code box for standalone inline code', () => {
-        expect(renderCode('inline code')).toHaveStyle(CODE_TAG_STYLE);
+        // Given a code element that is not inside a code block, like text a user wraps in single backticks
+        const tnode = createMockTNode('inline code');
+
+        // When it is rendered
+        const code = renderCode(tnode);
+
+        // Then it keeps the full inline code box, because nothing else draws a border or background around it
+        expect(code).toHaveStyle(CODE_TAG_STYLE);
     });
 
     it('does not draw the inline code box for code inside a code block', () => {
-        // Markdown converters such as the one Concierge replies go through write a code block as <pre><code>
-        const code = renderCode('block code', 'pre');
+        // Given a code element inside a pre, which is how Markdown converters such as the one Concierge replies go through write a code block
+        const tnode = createMockTNode('block code', 'pre');
 
+        // When it is rendered
+        const code = renderCode(tnode);
+
+        // Then it has no border, background or padding of its own, because the pre already draws the block and a second
+        // box would wrap each line separately. It keeps the monospace font, so it looks like a code block typed in the composer.
         for (const [property, value] of Object.entries(CODE_TAG_STYLE)) {
             expect(code).not.toHaveStyle({[property]: value});
         }
