@@ -2,10 +2,9 @@ import {getPreservedNavigatorState, setPreservedNavigatorState} from '@libs/Navi
 
 import NAVIGATORS from '@src/NAVIGATORS';
 
-import type {NavigationRoute, NavigationState, ParamListBase, StackNavigationState} from '@react-navigation/native';
+import type {NavigationRoute, NavigationState, ParamListBase} from '@react-navigation/native';
 
 type Route = NavigationRoute<ParamListBase, string>;
-type TabRouteEntry = {key: string; state?: StackNavigationState<ParamListBase>};
 
 /**
  * Reattaches preserved TAB_NAVIGATOR state to any tab route that lost it during slicing,
@@ -23,8 +22,9 @@ export default function restoreTabNavigatorRoutes(routes: Route[]): Route[] {
         if (!preservedState) {
             return route;
         }
-        for (const tabRoute of preservedState.routes as TabRouteEntry[]) {
-            if (!tabRoute.state) {
+        for (const tabRoute of preservedState.routes) {
+            // Only a realized state (stale === false) is preserved. A partial state stays on the tab route, and its navigator rehydrates it on mount.
+            if (tabRoute.state?.stale !== false) {
                 continue;
             }
             setPreservedNavigatorState(tabRoute.key, tabRoute.state);

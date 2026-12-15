@@ -36,6 +36,8 @@ const clearPreservedNavigatorStates = () => {
     }
 };
 
+// One store holds stack and tab navigator states by route key, and the caller's key decides which kind it gets back. Nothing in the stored state records the kind for the type system.
+// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
 const getPreservedNavigatorState = <T extends NavigationState = StackNavigationState<ParamListBase>>(key: string): T | undefined => preservedNavigatorStates[key] as T | undefined;
 
 const setPreservedNavigatorState = (key: string, state: NavigationState) => {

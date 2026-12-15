@@ -20,14 +20,13 @@ import type WorkspaceNavigatorRouterOptions from './types';
  */
 function buildWorkspaceInitialStateFromSessionStorage(): PartialState<StackNavigationState<ParamListBase>> | undefined {
     const sessionState = getWorkspacesTabStateFromSessionStorage();
-    const restoredState = sessionState?.routes?.find((r) => r.name === NAVIGATORS.TAB_NAVIGATOR)?.state?.routes?.find((r) => r.name === NAVIGATORS.WORKSPACE_NAVIGATOR)?.state as
-        | PartialState<StackNavigationState<ParamListBase>>
-        | undefined;
+    const restoredState = sessionState?.routes?.find((r) => r.name === NAVIGATORS.TAB_NAVIGATOR)?.state?.routes?.find((r) => r.name === NAVIGATORS.WORKSPACE_NAVIGATOR)?.state;
     if (!restoredState?.routes?.length) {
         return undefined;
     }
     if (restoredState.routes.some((r) => r.name === SCREENS.WORKSPACES_LIST)) {
-        return restoredState;
+        // The parsed state is typed for any navigator; the stack router only reads its routes when rehydrating.
+        return {routes: restoredState.routes, index: restoredState.index};
     }
     const routes = [{name: SCREENS.WORKSPACES_LIST}, ...restoredState.routes];
     return {routes, index: routes.length - 1};
