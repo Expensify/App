@@ -1890,6 +1890,11 @@ const translations = {
         createExpenses: (expensesNumber: number) => `Create ${expensesNumber} expenses`,
         removeExpense: 'Remove expense',
         removeThisExpense: 'Remove this expense',
+        editMultipleDescription: 'Changes will be set for all expenses and will override any previously set values.',
+        updatedExpenses: () => ({
+            one: 'Updated 1 expense',
+            other: (count: number) => `Updated ${count} expenses`,
+        }),
         removeExpenseConfirmation: 'Are you sure you want to remove this receipt? This action cannot be undone.',
         addExpense: 'Add expense',
         createAnExpense: 'Create an expense',
@@ -2027,11 +2032,13 @@ const translations = {
         settleBusiness: (formattedAmount?: string) => (formattedAmount ? `Pay ${formattedAmount} as a business` : `Pay with business account`),
         payElsewhere: (formattedAmount?: string) => (formattedAmount ? `Mark ${formattedAmount} as paid` : `Mark as paid`),
         payViaABA: 'Pay via ABA',
+        payViaABADifferentWorkspaces: 'You can only pay reports on the same workspace.',
         waitForABAFile: 'Please wait while we generate the ABA file.',
         successABAFile: "Your ABA file has been generated! If it didn't automatically download, use the button below.",
         missingABADepositAccount: ({name}: {name: string}) => `${name} doesn't have an AUD bank account. Please ask them to add one and try again.`,
         submittersMissingABADepositAccount: "One or more submitters don't have an AUD bank account. Please ask them to add one and try again.",
         reportsWithNothingToPayViaABA: "One or more reports have nothing to pay, so they weren't included in the ABA file.",
+        nothingToPayViaABA: 'The selected reports have nothing to pay, so no ABA file was created.',
         reportsLeftOutOfABAFile: "One or more reports weren't included in the ABA file. Please try again later.",
         confirmPaymentReceivedModalTitle: 'Confirm payment received',
         receivedPayment: 'Received payment',
@@ -2395,8 +2402,14 @@ const translations = {
             },
         },
         rejectReport: {
-            title: 'Reject report',
-            description: 'Explain why you will not approve this report:',
+            title: () => ({
+                one: 'Reject report',
+                other: 'Reject reports',
+            }),
+            description: () => ({
+                one: 'Explain why you will not approve this report:',
+                other: 'Explain why you will not approve these reports:',
+            }),
             rejectReason: 'Rejection reason',
             selectTarget: 'Choose the member to reject this report back to for review:',
             lastApprover: 'Last approver',
@@ -4561,8 +4574,7 @@ const translations = {
         mergeBlockScreen: {
             title: 'Couldn’t add work email',
             subtitle: (workEmail: string | undefined) => `We couldn’t add ${workEmail}. Please try again later in Settings or chat with Concierge for guidance.`,
-            validatedPublicDomainSubtitle: (workEmail: string | undefined) =>
-                `We couldn’t add ${workEmail}. To merge these accounts, please log in as ${workEmail} and go to Account > Security > Merge Accounts to complete the process.`,
+            validatedPublicDomainSubtitle: (workEmail: string | undefined) => `Sign in with ${workEmail} and merge this account from Account > Security > Merge accounts.`,
             workAccountClosedSubtitle: 'The work account associated with this email is closed. Please contact your company admin to reactivate it, or sign up with a different email.',
             domainControlledSubtitle: (workEmail: string | undefined) => `${workEmail} is a domain controlled login for an existing Expensify account.`,
         },
@@ -6039,6 +6051,7 @@ const translations = {
             categories: 'Categories',
             vendors: 'Vendors',
             noVendorsFound: 'No vendors found',
+            noVendorsFoundDescription: 'Add vendors in your accounting software and sync the connection again.',
             tags: 'Tags',
             customField1: 'Custom field 1',
             customField2: 'Custom field 2',
@@ -10005,6 +10018,9 @@ const translations = {
                 NO: 'Norway',
                 SE: 'Sweden',
                 ZA: 'South Africa',
+                CH: 'Switzerland',
+                DK: 'Denmark',
+                PL: 'Poland',
             },
             governmentRateCountryGeneric: 'your country',
             governmentRateSourceCountry: 'Distance rates source country',
@@ -10029,6 +10045,9 @@ const translations = {
                     NO: 'the state rate',
                     SE: 'Skatteverket',
                     ZA: 'SARS',
+                    CH: 'the ESTV',
+                    DK: 'Skattestyrelsen',
+                    PL: 'the Polish Ministry of Infrastructure',
                     AT: 'the BMF',
                     BE: 'FPS BOSA',
                     FI: 'Vero',
@@ -10058,6 +10077,8 @@ const translations = {
                     AT: 'Tax-free up to 30,000 km a year. Above that, the allowance is taxable',
                     NL: 'One rate covers every transport type, including bicycle and walking',
                     NO: 'Tax-free up to NOK 3.50 per km. The rest is taxable salary',
+                    DK: 'Tax-free up to 20,000 km a year. Above that, a lower tax-free rate applies',
+                    PL: 'The maximum for cars with engines over 900 cm³. Smaller engines have a lower maximum',
                 },
                 // @context Note about Belgium’s government mileage rate. date is the date the current rate started. “Rate” means a mileage reimbursement rate, not an interest rate.
                 governmentRateIndexedQuarterly: (date: string) => `Indexed every quarter. This is the rate from ${date}`,
@@ -10735,6 +10756,77 @@ const translations = {
                 title: 'Don’t see the rule you need? Add an agent',
                 subtitle: 'Add complex rules and reduce manual approvals with custom agents.',
                 cta: 'Try it out',
+            },
+            quickbooksOnlineRulesImport: {
+                title: 'Import QuickBooks Online rules',
+                instructionsTitle: 'Export your rules from QuickBooks Online',
+                instructionsSteps:
+                    '<ol><li>In QuickBooks Online, go to Accounting > Rules.</li><li>Select the arrow next to New rule, then select Export rules.</li><li>Save the file, then upload it here.</li></ol>',
+                bankAccountNote: 'A QuickBooks Online rule for one bank account applies to every expense in this workspace.',
+                invalidFile: "This file isn't a QuickBooks Online rules export. Export your rules from QuickBooks Online, then upload that file.",
+                rulesFound: ({count}: {count: number}) => ({
+                    one: 'We found 1 rule in your file.',
+                    other: `We found ${count} rules in your file.`,
+                }),
+                rulesToImport: ({count}: {count: number}) => ({
+                    one: '1 rule will be imported',
+                    other: `${count} rules will be imported`,
+                }),
+                rulesWillOverrideExisting: ({count}: {count: number}) => ({
+                    one: '1 rule will override an existing rule above it',
+                    other: `${count} rules will override existing rules above them`,
+                }),
+                rulesNotImportable: ({count}: {count: number}) => ({
+                    one: "1 rule can't be imported",
+                    other: `${count} rules can't be imported`,
+                }),
+                rulesAlreadyInWorkspace: ({count}: {count: number}) => ({
+                    one: '1 rule already exists',
+                    other: `${count} rules already exist`,
+                }),
+                fieldMappingTitle: 'How fields map',
+                payee: 'Payee',
+                memo: 'Memo',
+                class: 'Class',
+                customer: 'Customer',
+                location: 'Location',
+                tagListTag: ({tagListName}: {tagListName: string}) => `${tagListName} tag`,
+                rulesImported: ({count}: {count: number}) => ({
+                    one: '1 rule imported.',
+                    other: `${count} rules imported.`,
+                }),
+                rulesSkipped: ({count}: {count: number}) => ({
+                    one: "1 rule skipped. Expensify rules don't support its conditions or actions.",
+                    other: `${count} rules skipped. Expensify rules don't support their conditions or actions.`,
+                }),
+                rulesSkippedForReportFields: ({count}: {count: number}) => ({
+                    one: '1 rule skipped. It only sets values that are report fields in this workspace.',
+                    other: `${count} rules skipped. They only set values that are report fields in this workspace.`,
+                }),
+                rulesImportedWithoutSomeSettings: ({count}: {count: number}) => ({
+                    one: '1 rule imported without some settings.',
+                    other: `${count} rules imported without some settings.`,
+                }),
+                rulesOverrideExisting: ({count}: {count: number}) => ({
+                    one: '1 rule overrides an existing rule above it in QuickBooks Online. To keep their order, delete the imported rules and import again.',
+                    other: `${count} rules override existing rules above them in QuickBooks Online. To keep their order, delete the imported rules and import again.`,
+                }),
+                rulesAlreadyExist: ({count}: {count: number}) => ({
+                    one: '1 rule already exists.',
+                    other: `${count} rules already exist.`,
+                }),
+                classNotSetOnRules: ({count}: {count: number}) => ({
+                    one: 'Class not set on 1 rule. Classes are report fields in this workspace.',
+                    other: `Class not set on ${count} rules. Classes are report fields in this workspace.`,
+                }),
+                customerNotSetOnRules: ({count}: {count: number}) => ({
+                    one: 'Customer not set on 1 rule. Customers are report fields in this workspace.',
+                    other: `Customer not set on ${count} rules. Customers are report fields in this workspace.`,
+                }),
+                locationNotSetOnRules: ({count}: {count: number}) => ({
+                    one: 'Location not set on 1 rule. Locations are report fields in this workspace.',
+                    other: `Location not set on ${count} rules. Locations are report fields in this workspace.`,
+                }),
             },
             merchantRules: {
                 title: 'Merchant',

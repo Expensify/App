@@ -11,7 +11,6 @@ import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import type {OnboardingModalNavigatorParamList} from '@libs/Navigation/types';
-import {buildCannedSearchQuery} from '@libs/SearchQueryUtils';
 
 import OnboardingPurpose from '@pages/OnboardingPurpose';
 
@@ -226,22 +225,27 @@ describe('OnboardingPurpose Page', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('should show the work email in a domain-controlled error that reaches the purpose page', async () => {
-        // Given a domain-controlled merge error left behind by the work email step, with the email still in the form
+    it('should hide retained merge guidance while still displaying transient purpose errors', async () => {
+        // Given persisted merge guidance left behind after Got it, with the email still in the form
         const workEmail = 'tester@applause.expensifail.com';
         await TestHelper.signInWithTestUser(1, 'test@gmail.com');
         await act(async () => {
             await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {onboardingWorkEmail: workEmail});
-            await Onyx.set(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.domainControlledSubtitle');
+            await Onyx.set(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.domainControlledSubtitle');
         });
 
-        // When the purpose page renders that error
+        // When the next onboarding screen renders
         const {unmount} = renderOnboardingPurposePage(SCREENS.ONBOARDING.PURPOSE, {backTo: ''});
         await waitForBatchedUpdatesWithAct();
 
-        // Then the message names the work email instead of "undefined", because the key interpolates the email
-        expect(screen.getByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.domainControlledSubtitle', workEmail))).toBeOnTheScreen();
+        // Then blocked guidance is hidden without suppressing unrelated form/navigation feedback
+        expect(screen.queryByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.domainControlledSubtitle', workEmail))).not.toBeOnTheScreen();
         expect(screen.queryByText(/undefined is a domain controlled login/)).not.toBeOnTheScreen();
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'onboarding.purpose.errorBackButton');
+        });
+        expect(screen.getByText(TestHelper.translateLocal('onboarding.purpose.errorBackButton'))).toBeOnTheScreen();
+        expect(await getOnyxValue(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY)).toBe('onboarding.mergeBlockScreen.domainControlledSubtitle');
 
         unmount();
         await waitForBatchedUpdatesWithAct();
@@ -340,6 +344,7 @@ describe('OnboardingPurpose Page', () => {
                 firstName: 'Test',
                 lastName: 'User',
             });
+            await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, 'concierge-report-id');
         });
 
         const onyxSetSpy = jest.spyOn(Onyx, 'set');
@@ -372,14 +377,13 @@ describe('OnboardingPurpose Page', () => {
             );
         });
 
+        // Then Employer onboarding lands on the Concierge DM, where the Submit welcome is posted, because #admins stays hidden
         await waitFor(() => {
-            expect(onyxSetSpy).toHaveBeenCalledWith(ONYXKEYS.NVP_ONBOARDING_RHP_VARIANT, CONST.ONBOARDING_RHP_VARIANT.RHP_ADMINS_ROOM);
-            expect(navigate).toHaveBeenCalledWith(
-                ROUTES.SEARCH_ROOT.getRoute({query: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE}), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}),
-            );
+            expect(navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('concierge-report-id'));
         });
+        expect(onyxSetSpy).not.toHaveBeenCalledWith(ONYXKEYS.NVP_ONBOARDING_RHP_VARIANT, CONST.ONBOARDING_RHP_VARIANT.RHP_ADMINS_ROOM);
 
-        // Then Employer onboarding still lands on Expenses, but doesn't open the side panel as a second onboarding place
+        // And the side panel stays closed, so there is no second onboarding place
         expect((await getOnyxValue(ONYXKEYS.NVP_SIDE_PANEL))?.open).toBeFalsy();
 
         onyxSetSpy.mockRestore();

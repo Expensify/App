@@ -2209,8 +2209,14 @@ const translations: TranslationDeepObject<typeof en> = {
             },
         },
         rejectReport: {
-            title: 'レポートを却下',
-            description: 'このレポートを承認しない理由を説明してください:',
+            title: () => ({
+                one: 'レポートを却下',
+                other: 'レポートを却下',
+            }),
+            description: () => ({
+                one: 'このレポートを承認しない理由を説明してください:',
+                other: 'これらのレポートを承認しない理由を説明してください:',
+            }),
             rejectReason: '却理由',
             selectTarget: 'このレポートを差し戻して再確認してもらうメンバーを選択してください：',
             lastApprover: '最終承認者',
@@ -2337,6 +2343,13 @@ const translations: TranslationDeepObject<typeof en> = {
         successABAFile: 'ABA ファイルが生成されました！自動的にダウンロードされない場合は、下のボタンを使用してください。',
         reportsWithNothingToPayViaABA: '1 つ以上のレポートに支払う金額がないため、ABA ファイルには含まれていません。',
         reportsLeftOutOfABAFile: '1 つ以上のレポートが ABA ファイルに含まれていませんでした。時間をおいて、もう一度お試しください。',
+        editMultipleDescription: '変更はすべての経費に適用され、これまでに設定されている値を上書きします。',
+        updatedExpenses: () => ({
+            one: '1件の経費を更新しました',
+            other: (count: number) => `${count}件の経費を更新しました`,
+        }),
+        payViaABADifferentWorkspaces: '同じワークスペース内のレポートにのみ支払いできます。',
+        nothingToPayViaABA: '選択されたレポートには支払うものがないため、ABA ファイルは作成されませんでした。',
     },
     transactionMerge: {
         listPage: {
@@ -4284,7 +4297,7 @@ ${date} の ${merchant} への ${amount}`,
             subtitle: (workEmail: string | undefined) =>
                 `${workEmail} を追加できませんでした。後で「設定」からもう一度お試しいただくか、ガイダンスについて Concierge にチャットでお問い合わせください。`,
             validatedPublicDomainSubtitle: (workEmail: string | undefined) =>
-                `${workEmail} を追加できませんでした。これらのアカウントを統合するには、${workEmail} としてログインし、「アカウント」＞「セキュリティ」＞「アカウントの統合」に進んで処理を完了してください。`,
+                `${workEmail} でサインインし、「アカウント」＞「セキュリティ」＞「アカウントの統合」からこのアカウントを統合してください。`,
             workAccountClosedSubtitle:
                 'このメールアドレスに関連付けられている業務用アカウントは停止されています。再有効化するには会社の管理者にご連絡いただくか、別のメールアドレスでサインアップしてください。',
             domainControlledSubtitle: (workEmail: string | undefined) => `${workEmail} は既存のExpensifyアカウントのドメイン管理ログインです。`,
@@ -5683,6 +5696,7 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             categories: 'カテゴリ',
             vendors: '仕入先',
             noVendorsFound: '取引先が見つかりません',
+            noVendorsFoundDescription: '会計ソフトウェアで取引先を追加して、接続を再同期してください。',
             tags: 'タグ',
             customField1: 'カスタムフィールド1',
             customField2: 'カスタムフィールド2',
@@ -8851,6 +8865,9 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 NO: 'ノルウェー',
                 SE: 'スウェーデン',
                 ZA: '南アフリカ',
+                CH: 'スイス',
+                DK: 'デンマーク',
+                PL: 'ポーランド',
             },
             governmentRateCountryGeneric: 'お住まいの国',
             governmentRateSourceCountry: '距離レートのソース国',
@@ -8875,6 +8892,9 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                     NO: '州税率',
                     SE: 'Skatteverket',
                     ZA: 'SARS',
+                    CH: 'スイス連邦税務局（ESTV）',
+                    DK: 'デンマーク税務庁（Skattestyrelsen）',
+                    PL: 'ポーランドインフラ省',
                     AT: 'BMF',
                     BE: 'FPS BOSA',
                     FI: 'ベーロ',
@@ -8903,6 +8923,8 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                     AT: '年間3万kmまでは非課税です。それを超える分については手当が課税対象になります',
                     NL: '自転車や徒歩を含むすべての交通手段を、1つの料金でカバーします',
                     NO: '1kmあたり最大3.50ノルウェークローネまでは非課税です。残りは課税対象の給与になります',
+                    DK: '年間20,000 kmまでは非課税です。それを超える分には、より低い非課税レートが適用されます',
+                    PL: '排気量900 cm³超の自動車の上限額です。それ以下のエンジンには、より低い上限額が適用されます',
                 },
                 governmentRateIndexedQuarterly: (date: string) => `四半期ごとに連動します。こちらは${date}時点の金利です`,
                 governmentRatePerSwedishMil: (amount: string) => `Skatteverket は、スウェーデン・マイル（10km）ごとに公表しています：車の場合は 1 マイルあたり ${amount} です`,
@@ -9518,6 +9540,77 @@ ${reportName}`,
                 title: '必要なルールが見つかりませんか？エージェントを追加してください',
                 subtitle: '複雑なルールを追加し、カスタムエージェントで手動承認を減らしましょう。',
                 cta: 'お試しください',
+            },
+            quickbooksOnlineRulesImport: {
+                title: 'QuickBooks Online のルールをインポート',
+                instructionsTitle: 'QuickBooks Online からルールをエクスポートする',
+                instructionsSteps:
+                    '<ol><li>QuickBooks Online で、「会計」＞「ルール」を開きます。</li><li>「新しいルール」の横にある矢印を選択し、「ルールをエクスポート」を選択します。</li><li>ファイルを保存してから、ここにアップロードします。</li></ol>',
+                bankAccountNote: '1 つの銀行口座に対する QuickBooks Online のルールは、このワークスペース内のすべての経費に適用されます。',
+                invalidFile: 'このファイルは QuickBooks Online のルールエクスポートではありません。QuickBooks Online からルールをエクスポートして、そのファイルをアップロードしてください。',
+                rulesFound: ({count}: {count: number}) => ({
+                    one: 'ファイル内で 1 件のルールが見つかりました。',
+                    other: `ファイル内に ${count} 件のルールが見つかりました。`,
+                }),
+                rulesToImport: ({count}: {count: number}) => ({
+                    one: '1 個のルールがインポートされます',
+                    other: `${count} 件のルールがインポートされます`,
+                }),
+                rulesWillOverrideExisting: ({count}: {count: number}) => ({
+                    one: '1 件のルールが上にある既存のルールを上書きします',
+                    other: `${count} 件のルールが上にある既存のルールを上書きします`,
+                }),
+                rulesNotImportable: ({count}: {count: number}) => ({
+                    one: '1件のルールをインポートできません',
+                    other: `${count} 件のルールをインポートできません`,
+                }),
+                rulesAlreadyInWorkspace: ({count}: {count: number}) => ({
+                    one: 'ルールが1件すでに存在します',
+                    other: `すでに${count}件のルールが存在します`,
+                }),
+                fieldMappingTitle: 'フィールドの対応方法',
+                payee: '支払先',
+                memo: 'メモ',
+                class: 'クラス',
+                customer: '顧客',
+                location: '場所',
+                tagListTag: ({tagListName}: {tagListName: string}) => `${tagListName}タグ`,
+                rulesImported: ({count}: {count: number}) => ({
+                    one: '1 件のルールをインポートしました。',
+                    other: `${count} 件のルールをインポートしました。`,
+                }),
+                rulesSkipped: ({count}: {count: number}) => ({
+                    one: '1 件のルールをスキップしました。Expensify のルールはこの条件またはアクションに対応していません。',
+                    other: `${count} 個のルールをスキップしました。Expensify のルールは、これらの条件やアクションに対応していません。`,
+                }),
+                rulesSkippedForReportFields: ({count}: {count: number}) => ({
+                    one: '1 件のルールをスキップしました。このワークスペースでレポート項目になっている値のみを設定します。',
+                    other: `${count} 件のルールをスキップしました。これらは、このワークスペースのレポート項目になっている値だけを設定します。`,
+                }),
+                rulesImportedWithoutSomeSettings: ({count}: {count: number}) => ({
+                    one: '1件のルールが一部の設定を除いてインポートされました。',
+                    other: `一部の設定を除いて、${count} 個のルールがインポートされました。`,
+                }),
+                rulesOverrideExisting: ({count}: {count: number}) => ({
+                    one: '1 件のルールが、QuickBooks Online で上にある既存のルールを上書きします。順序を保つには、インポートしたルールを削除してから、もう一度インポートしてください。',
+                    other: `${count} 件のルールが、QuickBooks Online で上にある既存のルールを上書きします。順序を保つには、インポートしたルールを削除してから、もう一度インポートしてください。`,
+                }),
+                rulesAlreadyExist: ({count}: {count: number}) => ({
+                    one: 'ルールがすでに1件存在します。',
+                    other: `すでに ${count} 個のルールが存在します。`,
+                }),
+                classNotSetOnRules: ({count}: {count: number}) => ({
+                    one: '1 件のルールにクラスが設定されていません。このワークスペースでは、クラスはレポート項目として扱われます。',
+                    other: `${count} 個のルールにクラスが設定されていません。クラスはこのワークスペースのレポート項目（フィールド）です。`,
+                }),
+                customerNotSetOnRules: ({count}: {count: number}) => ({
+                    one: '1件のルールで顧客が設定されていません。このワークスペースでは、顧客はレポート項目です。',
+                    other: `${count} 件のルールで顧客が設定されていません。このワークスペースでは、顧客はレポート項目です。`,
+                }),
+                locationNotSetOnRules: ({count}: {count: number}) => ({
+                    one: '1 件のルールで所在地が未設定です。所在地はこのワークスペースのレポート項目です。',
+                    other: `${count} 個のルールで場所が設定されていません。このワークスペースでは、場所はレポート項目です。`,
+                }),
             },
             merchantRules: {
                 title: '加盟店',
