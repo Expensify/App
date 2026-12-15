@@ -292,7 +292,7 @@ import type {FileObject} from '@src/types/utils/Attachment';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {Dimensions} from '@src/types/utils/Layout';
 
-import type {NullishDeep, OnyxCollection, OnyxCollectionInputValue, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
+import type {Connection, NullishDeep, OnyxCollection, OnyxCollectionInputValue, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {isConciergeDescendantSelector} from '@selectors/Report';
@@ -714,19 +714,48 @@ onOngoingRequestFinishedByOtherTab((request) => {
     // The response lands a moment after the request clears. Wait for the linked message, so the list doesn't treat it as
     // missing and jump to the end. Check again when it arrives, since the user may have reopened the report or signed out.
     // We use connectWithoutView because this is a one-time wait in action code.
-    const reportActionsConnection = Onyx.connectWithoutView({
-        key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
-        callback: (reportActions) => {
-            if (!reportActions?.[linkedReportActionID]) {
-                return;
-            }
-            reportActionsConnection.unsubscribe();
-            if (!canSettleReportLoading()) {
-                return;
-            }
-            markLocalReportActionsAsLoaded(reportID);
-        },
-    });
+    // The message may never come (deleted, hidden, or the request failed), so also stop once the leader records the result.
+    const openReportResultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${reportID}` as const;
+    const expectedResult: unknown = request.queueFlushedData?.find((update) => update.key === openReportResultKey)?.value;
+    const connections: Connection[] = [];
+    let isSettled = false;
+    const settle = () => {
+        if (isSettled) {
+            return;
+        }
+        isSettled = true;
+        for (const connection of connections) {
+            connection.unsubscribe();
+        }
+        if (!canSettleReportLoading()) {
+            return;
+        }
+        markLocalReportActionsAsLoaded(reportID);
+    };
+    connections.push(
+        Onyx.connectWithoutView({
+            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
+            callback: (reportActions) => {
+                if (!reportActions?.[linkedReportActionID]) {
+                    return;
+                }
+                settle();
+            },
+        }),
+    );
+    if (typeof expectedResult === 'string') {
+        connections.push(
+            Onyx.connectWithoutView({
+                key: openReportResultKey,
+                callback: (result) => {
+                    if (result !== expectedResult) {
+                        return;
+                    }
+                    settle();
+                },
+            }),
+        );
+    }
 });
 
 // We use connectWithoutView because the currency list here only feeds the optimistic IOU action that openReport builds
@@ -2154,6 +2183,7 @@ function openReport(params: OpenReportActionParams) {
               | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
               | typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE
               | typeof ONYXKEYS.COLLECTION.SNAPSHOT
+              | typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT
           >
         | PersonalDetailsUtils.PersonalDetailsOnyxUpdate
     > = [
@@ -2165,6 +2195,18 @@ function openReport(params: OpenReportActionParams) {
             },
         },
     ];
+
+    // Lets a tab that isn't the leader stop waiting for a message that never comes. On success it lands after the response.
+    const queueFlushedData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT>> = [];
+    if (reportActionID) {
+        const openReportResult: OnyxUpdate<typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT> = {
+            onyxMethod: Onyx.METHOD.SET,
+            key: `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${reportID}`,
+            value: rand64(),
+        };
+        queueFlushedData.push(openReportResult);
+        failureData.push(openReportResult);
+    }
 
     if (isNewThread) {
         failureData.push({
@@ -2511,10 +2553,10 @@ function openReport(params: OpenReportActionParams) {
             value: false,
         });
 
-        API.paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, parameters, {optimisticData, successData, failureData, finallyData}, paginationConfig);
+        API.paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, parameters, {optimisticData, successData, failureData, finallyData, queueFlushedData}, paginationConfig);
     } else {
         // eslint-disable-next-line rulesdir/no-multiple-api-calls
-        API.paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, parameters, {optimisticData, successData, failureData, finallyData}, paginationConfig, {
+        API.paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, parameters, {optimisticData, successData, failureData, finallyData, queueFlushedData}, paginationConfig, {
             checkAndFixConflictingRequest: (persistedRequests) => resolveOpenReportDuplicationConflictAction(persistedRequests, parameters),
         });
     }

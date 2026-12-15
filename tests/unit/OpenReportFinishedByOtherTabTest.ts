@@ -17,6 +17,7 @@ jest.mock('@libs/ActiveClientManager', () => jest.requireActual<Record<string, u
 const REPORT_ID = '1';
 const LOADING_STATE_KEY = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${REPORT_ID}` as const;
 const REPORT_ACTIONS_KEY = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}` as const;
+const OPEN_REPORT_RESULT_KEY = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${REPORT_ID}` as const;
 const LINKED_REPORT_ACTION_ID = '100';
 const OTHER_REPORT_ACTION_ID = '200';
 
@@ -24,8 +25,14 @@ function buildReportAction(reportActionID: string) {
     return {reportActionID, actionName: 'ADDCOMMENT' as const, created: '2026-12-01 10:00:00.000'};
 }
 
-function buildOpenReportRequest(requestIndex: number, reportActionID?: string): AnyRequest {
-    return {command: 'OpenReport', data: {reportID: REPORT_ID, reportActionID}, requestIndex};
+function buildOpenReportRequest(requestIndex: number, reportActionID?: string, result?: string): AnyRequest {
+    const resultUpdate = {onyxMethod: Onyx.METHOD.SET, key: OPEN_REPORT_RESULT_KEY, value: result};
+    return {
+        command: 'OpenReport',
+        data: {reportID: REPORT_ID, reportActionID},
+        requestIndex,
+        ...(result ? {queueFlushedData: [resultUpdate], failureData: [resultUpdate]} : {}),
+    };
 }
 
 /** Simulates the leader tab sending a request and clearing it from the ongoing request when it is done */
@@ -98,6 +105,68 @@ describe('OpenReport finished in another tab', () => {
 
         // Then the report settles
         expect(await getOnyxValue(LOADING_STATE_KEY)).toEqual({isLoadingInitialReportActions: false, hasOnceLoadedReportActions: true});
+    });
+
+    it('settles once the leader records the result when the response leaves the linked message out', async () => {
+        // Given this tab opened the report at a message the server won't return, for example because it was deleted
+        await Onyx.merge(LOADING_STATE_KEY, {isLoadingInitialReportActions: true});
+        await waitForBatchedUpdates();
+
+        // When the leader finishes the request and only unrelated actions arrive
+        await finishRequestByOtherTab(buildOpenReportRequest(80, LINKED_REPORT_ACTION_ID, 'result-80'));
+        await Onyx.merge(REPORT_ACTIONS_KEY, {[OTHER_REPORT_ACTION_ID]: buildReportAction(OTHER_REPORT_ACTION_ID)});
+        await waitForBatchedUpdates();
+
+        // Then the report keeps loading, because the leader hasn't recorded the result yet
+        expect(await getOnyxValue(LOADING_STATE_KEY)).toEqual({isLoadingInitialReportActions: true});
+
+        // When the leader records the result after applying the response
+        await Onyx.set(OPEN_REPORT_RESULT_KEY, 'result-80');
+        await waitForBatchedUpdates();
+
+        // Then the report settles instead of loading forever
+        expect(await getOnyxValue(LOADING_STATE_KEY)).toEqual({isLoadingInitialReportActions: false, hasOnceLoadedReportActions: true});
+    });
+
+    it('settles when the request fails and the leader applies its failure data', async () => {
+        // Given this tab opened the report at a linked message and the leader is sending that OpenReport
+        await Onyx.merge(LOADING_STATE_KEY, {isLoadingInitialReportActions: true});
+        await waitForBatchedUpdates();
+        const request = buildOpenReportRequest(83, LINKED_REPORT_ACTION_ID, 'result-83');
+
+        // When the request fails, so the leader applies only the failure data and no message ever arrives
+        await finishRequestByOtherTab(request);
+        await Onyx.update(request.failureData ?? []);
+        await waitForBatchedUpdates();
+
+        // Then the report settles instead of loading forever
+        expect(await getOnyxValue(LOADING_STATE_KEY)).toEqual({isLoadingInitialReportActions: false, hasOnceLoadedReportActions: true});
+    });
+
+    it('settles when the result reached this tab before the request cleared', async () => {
+        // Given this tab opened the report at a linked message and the leader's result already synced here
+        await Onyx.merge(LOADING_STATE_KEY, {isLoadingInitialReportActions: true});
+        await Onyx.set(OPEN_REPORT_RESULT_KEY, 'result-81');
+        await waitForBatchedUpdates();
+
+        // When the cleared request reaches this tab afterwards
+        await finishRequestByOtherTab(buildOpenReportRequest(81, LINKED_REPORT_ACTION_ID, 'result-81'));
+
+        // Then the report settles right away
+        expect(await getOnyxValue(LOADING_STATE_KEY)).toEqual({isLoadingInitialReportActions: false, hasOnceLoadedReportActions: true});
+    });
+
+    it('ignores the result of an earlier request for the same report', async () => {
+        // Given an older request left its result behind for this report
+        await Onyx.merge(LOADING_STATE_KEY, {isLoadingInitialReportActions: true});
+        await Onyx.set(OPEN_REPORT_RESULT_KEY, 'result-old');
+        await waitForBatchedUpdates();
+
+        // When the leader clears this tab's request but hasn't recorded its result
+        await finishRequestByOtherTab(buildOpenReportRequest(82, LINKED_REPORT_ACTION_ID, 'result-82'));
+
+        // Then the report keeps loading, since the old result says nothing about this request
+        expect(await getOnyxValue(LOADING_STATE_KEY)).toEqual({isLoadingInitialReportActions: true});
     });
 
     it('waits for another queued OpenReport for the same report', async () => {
