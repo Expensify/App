@@ -1,0 +1,47 @@
+diff --git a/node_modules/@invertase/react-native-apple-authentication/Package.swift b/node_modules/@invertase/react-native-apple-authentication/Package.swift
+new file mode 100644
+index 0000000..51e3f3a
+--- /dev/null
++++ b/node_modules/@invertase/react-native-apple-authentication/Package.swift
+@@ -0,0 +1,27 @@
++// swift-tools-version: 6.0
++
++import PackageDescription
++
++let package = Package(
++    name: "RNAppleAuthentication",
++    platforms: [.iOS(.v15)],
++    products: [
++        .library(name: "RNAppleAuthentication", targets: ["RNAppleAuthentication"]),
++    ],
++    // Paths are relative to the link React Native creates in the app's ios/build/generated/autolinking/libs.
++    dependencies: [
++        .package(name: "ReactNative", path: "../../../../xcframeworks"),
++    ],
++    targets: [
++        .target(
++            name: "RNAppleAuthentication",
++            dependencies: [
++                .product(name: "ReactHeaders", package: "ReactNative"),
++                .product(name: "ReactNativeHeaders", package: "ReactNative"),
++                .product(name: "ReactNativeDependenciesHeaders", package: "ReactNative"),
++            ],
++            path: "ios/RNAppleAuthentication",
++            publicHeadersPath: "."
++        ),
++    ]
++)
+diff --git a/node_modules/@invertase/react-native-apple-authentication/package.json b/node_modules/@invertase/react-native-apple-authentication/package.json
+index 24c2743..8eaf880 100644
+--- a/node_modules/@invertase/react-native-apple-authentication/package.json
++++ b/node_modules/@invertase/react-native-apple-authentication/package.json
+@@ -71,5 +71,8 @@
+   "engines": {
+     "node": ">=14"
+   },
+-  "packageManager": "yarn@4.10.3+sha512.c38cafb5c7bb273f3926d04e55e1d8c9dfa7d9c3ea1f36a4868fa028b9e5f72298f0b7f401ad5eb921749eb012eb1c3bb74bf7503df3ee43fd600d14a018266f"
++  "packageManager": "yarn@4.10.3+sha512.c38cafb5c7bb273f3926d04e55e1d8c9dfa7d9c3ea1f36a4868fa028b9e5f72298f0b7f401ad5eb921749eb012eb1c3bb74bf7503df3ee43fd600d14a018266f",
++  "swiftpmConfig": {
++    "name": "RNAppleAuthentication"
++  }
+ }
