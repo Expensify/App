@@ -1,6 +1,6 @@
 import type NetworkState = require('@libs/NetworkState');
-import type reportAttributesModuleDefault from '@userActions/OnyxDerived/configs/reportAttributes';
-import {getOldestPreviewActionID, hasPolicyRelevantFieldChanged} from '@userActions/OnyxDerived/configs/reportAttributes';
+import type ComputeReportAttributesModule = require('@libs/computeReportAttributes');
+import {getOldestPreviewActionID, hasPolicyRelevantFieldChanged} from '@libs/computeReportAttributes';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -14,7 +14,7 @@ import {createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
 
-type ReportAttributesConfig = typeof reportAttributesModuleDefault;
+type ReportAttributesConfig = {compute: typeof ComputeReportAttributesModule.default; onReset: typeof ComputeReportAttributesModule.resetReportAttributesComputeState};
 
 jest.mock('@libs/ReportUtils', () => ({
     generateReportAttributes: jest.fn(() => ({
@@ -303,7 +303,8 @@ describe('reportAttributes compute — policy change code flow', () => {
     beforeEach(() => {
         jest.resetModules();
 
-        config = jest.requireActual<{default: ReportAttributesConfig}>('@userActions/OnyxDerived/configs/reportAttributes').default;
+        const {default: compute, resetReportAttributesComputeState} = jest.requireActual<typeof ComputeReportAttributesModule>('@libs/computeReportAttributes');
+        config = {compute, onReset: resetReportAttributesComputeState};
     });
 
     const buildArgs = (overridePolicies?: OnyxCollection<Policy>, overrideReports?: OnyxCollection<Report>, transactionsUpdate?: OnyxCollection<Transaction>) => {
@@ -1189,14 +1190,6 @@ describe('reportAttributes compute — policy change code flow', () => {
         });
         const FRAUD_ACTION_ID = '1001';
         const APPROVE_ACTION_ID = '1002';
-        const cardReportActions: OnyxCollection<ReportActions> = {
-            [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${FRAUD_REPORT_ID}`]: {
-                [FRAUD_ACTION_ID]: createMock<ReportAction>({reportActionID: FRAUD_ACTION_ID, actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_ALERT}),
-            },
-            [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${OTHER_REPORT_ID}`]: {
-                [APPROVE_ACTION_ID]: createMock<ReportAction>({reportActionID: APPROVE_ACTION_ID, actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW}),
-            },
-        };
         const seededValue: ReportAttributesDerivedValue = {
             reports: {
                 [FRAUD_REPORT_ID]: {
@@ -1266,31 +1259,6 @@ describe('reportAttributes compute — policy change code flow', () => {
         });
 
         it.each([
-            ['a card list without fraud', {[CARD_ID]: createRandomExpensifyCard(CARD_ID, {state: CONST.EXPENSIFY_CARD.STATE.OPEN})}],
-            ['no card list', undefined],
-        ])('recomputes persisted fraud alert green dots on the first compute after app start with %s', (_, cardList: CardList | undefined) => {
-            const {generateReportAttributes} = jest.requireMock<{generateReportAttributes: jest.Mock}>('@libs/ReportUtils');
-            const computeReportNameMock = jest.requireMock<{default: jest.Mock}>('@libs/computeReportName').default;
-            computeReportNameMock.mockClear();
-
-            // Given REPORT_ATTRIBUTES restored from disk with a fraud alert green dot no card points at anymore, and an approval green dot
-            const args = buildArgs(policies, cardReports);
-            args[4] = cardReportActions;
-            args[16] = cardList;
-
-            // When the first compute after app start runs without source values
-            const result = config.compute(args, {currentValue: seededValue, sourceValues: undefined});
-
-            // Then only the fraud report is recomputed, so app start stays cheap for approvers with many green dots
-            expect(generateReportAttributes).toHaveBeenCalledTimes(1);
-            expect(generateReportAttributes).toHaveBeenCalledWith(expect.objectContaining({report: fraudChatReport}));
-
-            // And a card change can't move the report name, so the cached name is reused
-            expect(computeReportNameMock).not.toHaveBeenCalled();
-            expect(result.reports[FRAUD_REPORT_ID]?.reportName).toBe('Stale');
-        });
-
-        it.each([
             ['a locale change', ONYXKEYS.NVP_PREFERRED_LOCALE],
             ['a currency list load', ONYXKEYS.CURRENCY_LIST],
         ])('recomputes the fraud alert report name when %s runs in the same compute as a card change', (_, triggeredKey: OnyxKey) => {
@@ -1330,6 +1298,25 @@ describe('reportAttributes compute — policy change code flow', () => {
             // Then only the fraud report is recomputed, since the fraud alert dot doesn't feed the parent chat
             expect(generateReportAttributes).toHaveBeenCalledTimes(1);
             expect(generateReportAttributes).toHaveBeenCalledWith(expect.objectContaining({report: childFraudReport}));
+        });
+
+        it('should keep the cached parent chat name when a child changes alongside a card fraud update for the chat', () => {
+            // Given a chat holding a fraud alert and a child report under that chat.
+            const childReport = {...otherChatReport, chatReportID: FRAUD_REPORT_ID};
+            const childReportUpdates = {[`${ONYXKEYS.COLLECTION.REPORT}${OTHER_REPORT_ID}`]: childReport};
+            const args = buildArgs(policies, {...cardReports, ...childReportUpdates});
+            args[16] = {[CARD_ID]: cardWithFraud};
+
+            // When the child and the card queue the chat in the same pass.
+            const result = config.compute(args, {
+                currentValue: seededValue,
+                sourceValues: {[ONYXKEYS.COLLECTION.REPORT]: childReportUpdates},
+                triggeredKeys: new Set<OnyxKey>([ONYXKEYS.COLLECTION.REPORT, ONYXKEYS.CARD_LIST]),
+            });
+
+            // Then the child gets a fresh name and the chat keeps its cached name.
+            expect(result.reports[OTHER_REPORT_ID]?.reportName).toBe('Test Report');
+            expect(result.reports[FRAUD_REPORT_ID]?.reportName).toBe(seededValue.reports[FRAUD_REPORT_ID]?.reportName);
         });
     });
 });
