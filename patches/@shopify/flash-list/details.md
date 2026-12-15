@@ -227,3 +227,14 @@
 - Upstream PR/issue: N/A, changes 1 and 3 fix the Android fallback added by patch `006`, and change 4 fixes the header check added by patch `015`
 - E/App issue: https://github.com/Expensify/App/issues/108656
 - PR introducing patch: https://github.com/Expensify/App/pull/108742
+
+### [@shopify+flash-list+2.3.2+019+refocus-only-the-item-focused-before-sort.patch](@shopify+flash-list+2.3.2+019+refocus-only-the-item-focused-before-sort.patch)
+
+- Reason: Patch `011` gives focus back to the focused element after a sort moves it with `appendChild`. During a scroll the list can reuse that element for another item before the sort runs, and focusing it again fires its `onFocus`, so the app treats that item as the one the user focused. In Search, pressing an arrow key after scrolling away from the focused row moved the focus many rows away from it.
+- Changes: `ViewHolderCollection` records the element that last took focus with the key of the item it showed, from the new `getDataKey` prop (`RecyclerViewManager.getDataKey`, which uses `keyExtractor` and falls back to the index, and returns `null` for an index outside the data). After a sort it doesn't focus that element again if it now shows another item. The element stays blurred, and the app gives focus back when the focused item renders (Search does it with `useSyncFocus`). Comparing keys rather than indexes keeps focus on an item whose index changed because the data around it changed. The sort also no longer takes focus from an element that took it after the sorted one.
+- Refocus by React: moving a focused element fires `focusout`, and React gives focus back to it after the commit, before the current task's microtasks run. A `focusin` on the element that fired `focusout` in the same task keeps the key it was recorded with. Otherwise React's refocus of a reused element would record the other item, and a later sort would focus it again. In a browser that doesn't fire `focusout` for a moved element, React's refocus records the new key.
+- Limitation: FlashList can't tell a reused element from one the app moved focus to, for example when the newly focused item renders into the element that held the previously focused one. That element also loses focus after the next sort, and the app has to give it back.
+- Files changed: `dist/recyclerview/RecyclerView.js`, `dist/recyclerview/ViewHolderCollection.js`, `dist/recyclerview/ViewHolderCollection.d.ts`
+- Upstream PR/issue: N/A, fixes the focus restore added by patch `011`
+- E/App issue: https://github.com/Expensify/App/issues/107007
+- PR introducing patch: https://github.com/Expensify/App/pull/109241

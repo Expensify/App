@@ -1,0 +1,105 @@
+diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/RecyclerView.js b/node_modules/@shopify/flash-list/dist/recyclerview/RecyclerView.js
+--- a/node_modules/@shopify/flash-list/dist/recyclerview/RecyclerView.js
++++ b/node_modules/@shopify/flash-list/dist/recyclerview/RecyclerView.js
+@@ -495,7 +495,7 @@ const RecyclerViewComponent = (props, ref) => {
+                 isHorizontalRTL && viewToMeasureBoundedSize,
+                 renderHeader,
+                 !isHorizontalRTL && viewToMeasureBoundedSize,
+-                React.createElement(ViewHolderCollection, { viewHolderCollectionRef: viewHolderCollectionRef, data: data, horizontal: horizontal, renderStack: recyclerViewManager.getRenderStack(), getLayout: (index) => recyclerViewManager.tryGetLayout(index), getAdjustmentMargin: () => {
++                React.createElement(ViewHolderCollection, { viewHolderCollectionRef: viewHolderCollectionRef, data: data, horizontal: horizontal, renderStack: recyclerViewManager.getRenderStack(), getLayout: (index) => recyclerViewManager.tryGetLayout(index), getDataKey: (index) => (index < recyclerViewManager.getDataLength() ? recyclerViewManager.getDataKey(index) : null), getAdjustmentMargin: () => {
+                         if (!shouldRenderFromBottom || !recyclerViewManager.hasLayout()) {
+                             return 0;
+                         }
+diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/ViewHolderCollection.d.ts b/node_modules/@shopify/flash-list/dist/recyclerview/ViewHolderCollection.d.ts
+--- a/node_modules/@shopify/flash-list/dist/recyclerview/ViewHolderCollection.d.ts
++++ b/node_modules/@shopify/flash-list/dist/recyclerview/ViewHolderCollection.d.ts
+@@ -20,6 +20,8 @@ export interface ViewHolderCollectionProps<TItem> {
+     }>;
+     /** Function to get layout information for a specific index */
+     getLayout: (index: number) => RVLayout | undefined;
++    /** Function to get the key of the item at a specific index, or null when the index is outside the data */
++    getDataKey: (index: number) => string | null;
+     /** Ref to control layout updates from parent components */
+     viewHolderCollectionRef: React.Ref<ViewHolderCollectionRef>;
+     /** Map to store refs for each ViewHolder instance */
+diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/ViewHolderCollection.js b/node_modules/@shopify/flash-list/dist/recyclerview/ViewHolderCollection.js
+--- a/node_modules/@shopify/flash-list/dist/recyclerview/ViewHolderCollection.js
++++ b/node_modules/@shopify/flash-list/dist/recyclerview/ViewHolderCollection.js
+@@ -77,7 +77,7 @@ function findFocusedIndexFromMarker(target, root) {
+  * @template TItem - The type of items in the data array
+  */
+ export const ViewHolderCollection = (props) => {
+-    const { data, renderStack, getLayout, refHolder, onSizeChanged, renderItem, extraData, viewHolderCollectionRef, getChildContainerLayout, onCommitLayoutEffect, CellRendererComponent, ItemSeparatorComponent, onCommitEffect, horizontal, getAdjustmentMargin, currentStickyIndex, hideStickyHeaderRelatedCell, isInLastRow, inverted, isScrollingProgrammatically, isScrolling, runAfterProgrammaticScroll, getLastScrollTime, } = props;
++    const { data, renderStack, getLayout, getDataKey, refHolder, onSizeChanged, renderItem, extraData, viewHolderCollectionRef, getChildContainerLayout, onCommitLayoutEffect, CellRendererComponent, ItemSeparatorComponent, onCommitEffect, horizontal, getAdjustmentMargin, currentStickyIndex, hideStickyHeaderRelatedCell, isInLastRow, inverted, isScrollingProgrammatically, isScrolling, runAfterProgrammaticScroll, getLastScrollTime, } = props;
+     const [renderId, setRenderId] = React.useState(0);
+     const containerLayout = getChildContainerLayout();
+     const fixedContainerSize = horizontal
+@@ -151,6 +151,15 @@ export const ViewHolderCollection = (props) => {
+     // sits in a moved row, so hold it while the primary button is down.
+     const isPointerDownRef = useRef(false);
+     const pendingFocusRestoreRef = useRef(null);
++    // The key of the item a DOM element inside the list currently shows
++    const getItemKey = (element) => {
++        const marker = findFocusedIndexFromMarker(element, containerRef.current);
++        return marker ? getDataKey(marker.index) : null;
++    };
++    // The element that last took focus in the list, and the key of the item it showed when it took focus
++    const focusedItemRef = useRef(null);
++    // The element that lost focus in the current task, if any
++    const blurredElementRef = useRef(null);
+     const [sortVersion, bumpSortVersion] = useReducer((x) => x + 1, 0);
+     const scheduleSortRef = useRef(() => { });
+     const shouldHoldSort = useCallback(() => {
+@@ -287,6 +296,13 @@ export const ViewHolderCollection = (props) => {
+         }
+         const onFocusIn = (e) => {
+             var _a, _b;
++            // Moving a focused element fires focusout, and React gives focus back to it after the commit, before this task's
++            // microtasks run. Such a refocus keeps the key the element took focus with, so an element the list reused
++            // meanwhile can't stand in for its item.
++            const isRefocus = e.target === blurredElementRef.current;
++            if (!isRefocus) {
++                focusedItemRef.current = { element: e.target, itemKey: getItemKey(e.target) };
++            }
+             // Filter spurious focusins (recycle re-focus, mutation-phase
+             // phantoms).
+             const focused = findFocusedIndexFromMarker(e.target, containerRef.current);
+@@ -304,8 +320,18 @@ export const ViewHolderCollection = (props) => {
+             lastFocusTimeRef.current = Date.now();
+             maybeDoSortOnFocus();
+         };
++        const onFocusOut = (e) => {
++            blurredElementRef.current = e.target;
++            queueMicrotask(() => {
++                blurredElementRef.current = null;
++            });
++        };
+         container.addEventListener("focusin", onFocusIn);
+-        return () => container.removeEventListener("focusin", onFocusIn);
++        container.addEventListener("focusout", onFocusOut);
++        return () => {
++            container.removeEventListener("focusin", onFocusIn);
++            container.removeEventListener("focusout", onFocusOut);
++        };
+     }, [maybeDoSortOnFocus]);
+     useLayoutEffect(() => {
+         if (Platform.OS !== "web") {
+@@ -326,6 +352,18 @@ export const ViewHolderCollection = (props) => {
+         if (Platform.OS !== "web" || !activeElement || !activeElement.isConnected || document.activeElement === activeElement) {
+             return;
+         }
++        const focusedItem = focusedItemRef.current;
++        // Another element took focus after this one was saved, so it keeps it.
++        if (focusedItem !== null && focusedItem.element !== activeElement) {
++            return;
++        }
++        // The list may have reused the focused element for another item while scrolling. Focusing it again would tell the
++        // app that item is the one the user focused, so it stays blurred, and the app, which knows the focused item, gives
++        // focus back. FlashList can't tell this from the app moving focus to the item now in the element, so that loses
++        // focus too.
++        if (focusedItem !== null && focusedItem.itemKey !== getItemKey(activeElement)) {
++            return;
++        }
+         // appendChild drops focus, and this commit runs after the row's useSyncFocus effect.
+         activeElement.focus({ preventScroll: true });
+     }, [sortVersion]);
