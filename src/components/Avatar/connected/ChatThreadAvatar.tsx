@@ -33,6 +33,7 @@ import {reportAvatarFieldsSelector, reportAvatarKindSelector} from '@selectors/R
 import React from 'react';
 
 import useAccountIcons, {seedFallbackIcons} from './useAccountIcons';
+import useBillPayHistoryAvatar from './useBillPayHistoryAvatar';
 import WorkspaceHorizontalAvatars from './WorkspaceHorizontalAvatars';
 import WorkspaceSubscriptAvatar from './WorkspaceSubscriptAvatar';
 
@@ -72,7 +73,10 @@ function ChatThreadAvatar({reportID, size, backdropColor, containerStyle, subscr
 
     const [thread] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: reportAvatarFieldsSelector});
     const parentReportID = getNonEmptyStringOnyxID(thread?.parentReportID);
-    const [parentKind] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, {selector: reportAvatarKindSelector});
+    const [parent] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, {
+        selector: (report) => report && {kind: reportAvatarKindSelector(report), type: report.type, reportID: report.reportID},
+    });
+    const parentKind = parent?.kind;
     const parentAction = useParentReportAction(thread, {shouldIgnoreThreadReplies: true});
 
     // A transaction thread points `chatReportID` at its parent, a comment thread leaves it unset. Only a linked thread shows the copilot, the revealed agent and the expense subscript.
@@ -96,10 +100,10 @@ function ChatThreadAvatar({reportID, size, backdropColor, containerStyle, subscr
     const isConciergeThread = !!conciergeReportID && parentReportID === conciergeReportID;
 
     const delegateAccountID = isParentActionLinked && !isConciergeThread ? getDelegateAccountIDFromReportAction(parentAction) : undefined;
-    // Concierge for harvested and automatic actions.
-    const actorAccountID = getReportActionActorAccountID(parentAction, undefined, undefined);
     const humanAgentAccountID = isParentActionLinked ? getHumanAgentAccountIDFromReportAction(parentAction) : undefined;
     const [personalDetails] = useAllPersonalDetailsWithoutSnapshots(personalDetailsListSelector([delegateAccountID, humanAgentAccountID]));
+    const {isInvoiceLinkedToBill, billProcessorAccountID} = useBillPayHistoryAvatar(parentAction, parent);
+    const actorAccountID = getReportActionActorAccountID(parentAction, parent, undefined, undefined, false, {isInvoiceLinkedToBill, processorAccountID: billProcessorAccountID});
     // The copilot and a revealed agent only show once their personal details have loaded. Until then the actor or Concierge stands alone, though the copilot badge still shows.
     const loadedDelegateAccountID = delegateAccountID && personalDetails?.[delegateAccountID] ? delegateAccountID : undefined;
     const loadedHumanAgentAccountID = humanAgentAccountID && personalDetails?.[humanAgentAccountID] ? humanAgentAccountID : undefined;

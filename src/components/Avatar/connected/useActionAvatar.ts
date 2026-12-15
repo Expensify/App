@@ -11,7 +11,6 @@ import useReportActionPersonalDetails from '@hooks/useReportActionPersonalDetail
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportPreviewSenderID from '@hooks/useReportPreviewSenderID';
 
-import {isBillPayHistoryAction} from '@libs/BillPayReportActionUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {
     getDelegateAccountIDFromReportAction,
@@ -47,10 +46,10 @@ import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {getStableReportSelector} from '@selectors/Report';
-import {getBillProcessorAccountIDSelector, getReportActionByIDSelector} from '@selectors/ReportAction';
+import {getReportActionByIDSelector} from '@selectors/ReportAction';
 import {pendingDeleteMemberAccountIDsSelector} from '@selectors/ReportMetaData';
-import {isLinkedToBillSelector} from '@selectors/ReportNameValuePairs';
 
+import useBillPayHistoryAvatar from './useBillPayHistoryAvatar';
 import useInvoiceReportIcons from './useInvoiceReportIcons';
 import useIOUReportIcons from './useIOUReportIcons';
 
@@ -171,14 +170,7 @@ function useActionAvatar({action: passedAction, report, shouldUseRealActor}: Use
     });
     const reportPreviewSenderID = isIOUReportPreview ? iouReportIcons.senderAccountID : senderAccountIDFromLookup;
 
-    const [isInvoiceLinkedToBill = false] = useOnyx(
-        `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(isOtherAction && isInvoiceReport(iouReport) ? iouReport?.reportID : undefined)}`,
-        {selector: isLinkedToBillSelector},
-    );
-    const isBillPayHistory = isBillPayHistoryAction(action, iouReport, isInvoiceLinkedToBill);
-    const [billProcessorAccountID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(isBillPayHistory ? iouReport?.reportID : undefined)}`, {
-        selector: getBillProcessorAccountIDSelector,
-    });
+    const {isBillPayHistory, isInvoiceLinkedToBill, billProcessorAccountID} = useBillPayHistoryAvatar(action, isOtherAction ? iouReport : undefined);
     const [personalDetails] = useReportActionPersonalDetails({action, chatReport, iouReport, reportChatReport, billProcessorAccountID, reportPreviewSenderID});
     const delegateAccountIDFromAction = getDelegateAccountIDFromReportAction(action);
     const delegatePersonalDetails = delegateAccountIDFromAction ? personalDetails?.[delegateAccountIDFromAction] : undefined;
