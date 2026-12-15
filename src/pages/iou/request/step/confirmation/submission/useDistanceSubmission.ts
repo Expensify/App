@@ -26,6 +26,8 @@ import type DeepValueOf from '@src/types/utils/DeepValueOf';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
+import {reportPreviewActionsSelector} from '@selectors/ReportAction';
+
 import type {CreateTransactionParams, SubmissionHandle} from './types';
 import type {TransactionTaxValues} from './utils/getTransactionTaxValues';
 
@@ -128,8 +130,8 @@ function useDistanceSubmission({
                 : undefined,
     });
     const participantChatReportID = firstSelectedParticipant?.isPolicyExpenseChat ? firstSelectedParticipantReportID : participantOneOnOneChatReportID;
-    const [parentChatReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${currentChatReport?.reportID}`);
-    const [participantChatReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${participantChatReportID}`);
+    const [parentChatReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${currentChatReport?.reportID}`, {selector: reportPreviewActionsSelector});
+    const [participantChatReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${participantChatReportID}`, {selector: reportPreviewActionsSelector});
 
     function createTransaction({shouldHandleNavigation, writeBarrier}: CreateTransactionParams) {
         if (!transaction) {

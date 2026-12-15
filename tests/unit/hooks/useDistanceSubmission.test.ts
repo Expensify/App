@@ -247,12 +247,16 @@ describe('useDistanceSubmission', () => {
     });
 
     it('reads the actions of the report chat and of the participant 1:1 chat for the plan', async () => {
-        // Given the confirmation page opened from a chat, and a participant who already has a 1:1 chat with the current user
+        // Given the confirmation page opened from a chat, and a participant who already has a 1:1 chat with the current user.
+        // Each chat holds a report preview and a comment.
         const oneOnOneChatReportID = 'one-on-one-chat-1';
-        const reportChatActions: ReportActions = {reportChatAction: createMock<ReportAction>({reportActionID: 'reportChatAction'})};
-        const oneOnOneChatActions: ReportActions = {oneOnOneChatAction: createMock<ReportAction>({reportActionID: 'oneOnOneChatAction'})};
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, reportChatActions);
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${oneOnOneChatReportID}`, oneOnOneChatActions);
+        const reportChatActions: ReportActions = {reportChatAction: createMock<ReportAction>({reportActionID: 'reportChatAction', actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW})};
+        const oneOnOneChatActions: ReportActions = {
+            oneOnOneChatAction: createMock<ReportAction>({reportActionID: 'oneOnOneChatAction', actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW}),
+        };
+        const commentAction = createMock<ReportAction>({reportActionID: 'commentAction', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {...reportChatActions, commentAction});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${oneOnOneChatReportID}`, {...oneOnOneChatActions, commentAction});
         await Onyx.merge(ONYXKEYS.DERIVED.ONE_ON_ONE_CHAT_REPORT_IDS, {
             reportIDs: {[getParticipantsChatKey([OTHER_USER_PARTICIPANT.accountID ?? CONST.DEFAULT_NUMBER_ID, CURRENT_USER_ACCOUNT_ID])]: oneOnOneChatReportID},
             accountID: CURRENT_USER_ACCOUNT_ID,
@@ -262,14 +266,17 @@ describe('useDistanceSubmission', () => {
         // When the distance request is submitted
         await submit(buildParams({transaction: distanceTransaction, transactions: [distanceTransaction], isManualDistanceRequest: true}));
 
-        // Then the plan gets the actions of both chats, because only the planner knows which one the expense is added to
+        // Then the plan gets the report previews of both chats, because only the planner knows which one the expense is added to.
+        // The comments are left out, since only the previews are read and a new message must not re-render the page.
         expect(mockPlanDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({parentChatReportActions: reportChatActions, participantChatReportActions: oneOnOneChatActions}));
     });
 
     it('reads the actions of the participant workspace chat for the plan', async () => {
         // Given a distance request from global create to a workspace, so there is no report and the expense goes to the workspace chat
         const workspaceChatReportID = 'workspace-chat-1';
-        const workspaceChatActions: ReportActions = {workspaceChatAction: createMock<ReportAction>({reportActionID: 'workspaceChatAction'})};
+        const workspaceChatActions: ReportActions = {
+            workspaceChatAction: createMock<ReportAction>({reportActionID: 'workspaceChatAction', actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW}),
+        };
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${workspaceChatReportID}`, workspaceChatActions);
         const distanceTransaction = buildTransaction({iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL});
 

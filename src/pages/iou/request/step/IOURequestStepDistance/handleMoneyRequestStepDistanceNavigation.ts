@@ -129,7 +129,7 @@ type MoneyRequestStepDistanceNavigationParams = {
     /** Current "Reuse route" list value, so the just used route can be saved locally */
     reusableDistanceRoutes?: ReusableDistanceRoute[];
 
-    /** Report actions of the chat report of `report`, where a skipped confirmation adds the expense */
+    /** Report actions of the chat report of `report`, where a skipped confirmation adds the expense. Only its report previews are read, so callers may pass just those */
     chatReportActions: OnyxEntry<ReportActions>;
 
     /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, merged into the optimistic split transaction of a split distance request */

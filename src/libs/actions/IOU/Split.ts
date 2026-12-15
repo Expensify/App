@@ -177,10 +177,13 @@ type CreateDistanceRequestInformation = {
 
     // Optional only because duplicating a distance expense (createExpenseByType in Duplicate.ts) doesn't pass them yet. That caller shares its
     // params with requestMoney and is migrated with it in https://github.com/Expensify/App/issues/66522, after which these become required.
-    /** Report actions of the chat report of `report` */
+    /** Report actions of the chat report of `report`. Only its report previews are read, so callers may pass just those */
     parentChatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
 
-    /** Report actions of the participant's existing chat, which is their workspace chat or the 1:1 chat found by `getChatByParticipants` */
+    /**
+     * Report actions of the participant's existing chat, which is their workspace chat or the 1:1 chat found by `getChatByParticipants`.
+     * Only its report previews are read, so callers may pass just those
+     */
     participantChatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
 
     /** The current user, shown as the sender of the new expense in search results. Optional because createExpenseByType and handleMoneyRequestStepDistanceNavigation do not pass it yet. */
