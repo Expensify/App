@@ -1,3 +1,4 @@
+import {guideAccountIDsSelector} from '@hooks/useGuideAccountIDs';
 import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
 import useIsOwnWorkspaceChatRef from '@hooks/useIsOwnWorkspaceChatRef';
 import useOnyx from '@hooks/useOnyx';
@@ -26,7 +27,6 @@ import type {Report, ReportActions} from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {TabActions} from '@react-navigation/native';
-import {guideAccountIDsSelector} from '@selectors/PersonalDetails';
 import {useEffect, useRef} from 'react';
 import Onyx from 'react-native-onyx';
 
