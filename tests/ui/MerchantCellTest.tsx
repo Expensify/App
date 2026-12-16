@@ -159,8 +159,8 @@ describe('table edit mode merchant cell', () => {
         expect(drafts?.['transaction-2']).toBeUndefined();
     });
 
-    it('puts the original merchant back when an optional merchant is cleared', async () => {
-        // Given a drafting merchant cell of an expense whose merchant isn't required, e.g. an unreported one
+    it('puts the original merchant back when the merchant is cleared', async () => {
+        // Given a drafting merchant cell, which could be an unreported expense that can have no merchant
         render(
             <MerchantOrDescriptionCell
                 merchantOrDescription="Coffee shop"
@@ -168,7 +168,6 @@ describe('table edit mode merchant cell', () => {
                 canEdit
                 onSave={jest.fn()}
                 draftTransactionID="transaction-1"
-                isMerchantRequired={false}
             />,
         );
         const input = screen.getByLabelText('common.merchant');

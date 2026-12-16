@@ -36,17 +36,14 @@ type MerchantOrDescriptionCellProps = {
 
     /** Set while the table is in edit mode, so the cell drafts its edit under this expense instead of saving it */
     draftTransactionID?: string;
-
-    /** Whether the merchant can't be cleared, as on a report. Unreported expenses can have no merchant. */
-    isMerchantRequired?: boolean;
 } & EditableProps<string>;
 
-type DraftMerchantOrDescriptionCellProps = Pick<MerchantOrDescriptionCellProps, 'merchantOrDescription' | 'isDescription' | 'isMerchantRequired'> & {
+type DraftMerchantOrDescriptionCellProps = Pick<MerchantOrDescriptionCellProps, 'merchantOrDescription' | 'isDescription'> & {
     /** The expense the draft is kept under */
     transactionID: string;
 };
 
-type InlineMerchantOrDescriptionCellProps = Omit<MerchantOrDescriptionCellProps, 'draftTransactionID' | 'isMerchantRequired'>;
+type InlineMerchantOrDescriptionCellProps = Omit<MerchantOrDescriptionCellProps, 'draftTransactionID'>;
 
 type MerchantOrDescriptionInputProps = {
     isDescription?: boolean;
@@ -207,7 +204,7 @@ function InlineMerchantOrDescriptionCell({merchantOrDescription, shouldShowToolt
  * A cell in table edit mode. Its editor stays open and writes to the expense's draft, which the table's Save sends.
  * Unlike EditableCell, it never claims the app-wide editing state, because many drafting cells mount and unmount together and would race it.
  */
-function DraftMerchantOrDescriptionCell({merchantOrDescription, isDescription, isMerchantRequired = true, transactionID}: DraftMerchantOrDescriptionCellProps) {
+function DraftMerchantOrDescriptionCell({merchantOrDescription, isDescription, transactionID}: DraftMerchantOrDescriptionCellProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {editableValue} = useEditableValue(merchantOrDescription, isDescription);
@@ -224,11 +221,12 @@ function DraftMerchantOrDescriptionCell({merchantOrDescription, isDescription, i
             return;
         }
         const value = getNormalizedValue(draft.value, isDescription);
+        // Edit mode never clears a merchant, even on unreported expenses that can have none.
         if (!isDescription && !value) {
             draft.setValue(editableValue);
             return;
         }
-        const error = isDescription ? getInlineDescriptionErrorMessage(translate, value) : getInlineMerchantErrorMessage(translate, value, isMerchantRequired);
+        const error = isDescription ? getInlineDescriptionErrorMessage(translate, value) : getInlineMerchantErrorMessage(translate, value, true);
         showInlineEditError(error);
         draft.setValue(error ? editableValue : value);
     };
@@ -247,16 +245,7 @@ function DraftMerchantOrDescriptionCell({merchantOrDescription, isDescription, i
     );
 }
 
-function MerchantOrDescriptionCell({
-    merchantOrDescription,
-    shouldShowTooltip,
-    shouldUseNarrowLayout,
-    isDescription,
-    canEdit,
-    onSave,
-    draftTransactionID,
-    isMerchantRequired,
-}: MerchantOrDescriptionCellProps) {
+function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, shouldUseNarrowLayout, isDescription, canEdit, onSave, draftTransactionID}: MerchantOrDescriptionCellProps) {
     // Edit mode only opens the cells that could be edited inline. The rest stay read-only.
     if (draftTransactionID && canEdit && onSave) {
         return (
@@ -265,7 +254,6 @@ function MerchantOrDescriptionCell({
                 key={draftTransactionID}
                 merchantOrDescription={merchantOrDescription}
                 isDescription={isDescription}
-                isMerchantRequired={isMerchantRequired}
                 transactionID={draftTransactionID}
             />
         );
