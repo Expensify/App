@@ -27,7 +27,6 @@ const UNKNOWN_CARD_ID = 999;
 let mockSelectedTransactions: SelectedTransactions = {};
 let mockOnyxValues: Record<string, unknown> = {};
 let mockAreAllMatchingItemsSelected = false;
-let mockLiveTransactions: Transaction[] = [];
 type EditReportCommonProps = React.ComponentProps<typeof IOURequestEditReportCommon>;
 const mockEditReportCommon = jest.fn<null, [EditReportCommonProps]>(() => null);
 const mockSuggestMergeReports = jest.fn<Promise<boolean>, [SuggestMergeReportsParams]>();
@@ -64,7 +63,7 @@ jest.mock('@hooks/useDelegateAccountID', () => ({__esModule: true, default: () =
 jest.mock('@hooks/useHasPerDiemTransactions', () => ({__esModule: true, default: () => false}));
 jest.mock('@hooks/useHydrateReportsFromSnapshot', () => ({__esModule: true, default: () => undefined}));
 jest.mock('@hooks/useLoadSearchCardData', () => ({__esModule: true, default: () => ({areCardsLoaded: true})}));
-jest.mock('@hooks/useMergeReportsSuggestion', () => ({__esModule: true, default: () => ({suggestMergeReports: mockSuggestMergeReports, transactions: mockLiveTransactions})}));
+jest.mock('@hooks/useMergeReportsSuggestion', () => ({__esModule: true, default: () => ({suggestMergeReports: mockSuggestMergeReports})}));
 jest.mock('@hooks/useNetwork', () => ({__esModule: true, default: () => ({isOffline: false})}));
 jest.mock('@hooks/usePermissions', () => ({__esModule: true, default: () => ({isBetaEnabled: () => false, isBetaEnabledOrUnknown: () => false})}));
 jest.mock('@hooks/usePersonalPolicy', () => ({__esModule: true, default: () => undefined}));
@@ -99,7 +98,6 @@ describe('SearchTransactionsChangeReport', () => {
         mockOnyxValues = {};
         mockSelectedTransactions = {};
         mockAreAllMatchingItemsSelected = false;
-        mockLiveTransactions = [];
         mockSuggestMergeReports.mockReset().mockResolvedValue(false);
         mockChangeTransactionsReport.mockClear();
         mockShowMoveReportUnavailableModal.mockClear();
@@ -240,7 +238,7 @@ describe('SearchTransactionsChangeReport', () => {
         const currentSourceKey = `${ONYXKEYS.COLLECTION.REPORT}${currentSource.reportID}` as const;
         const updatedTransaction = {...transaction, reportID: currentSource.reportID, amount: 150};
         mockOnyxValues[ONYXKEYS.COLLECTION.REPORT] = {[sourceReportKey]: updatedSource, [currentSourceKey]: currentSource, [destinationReportKey]: updatedDestination};
-        mockLiveTransactions = [updatedTransaction];
+        mockOnyxValues[ONYXKEYS.COLLECTION.TRANSACTION] = {[`${ONYXKEYS.COLLECTION.TRANSACTION}${updatedTransaction.transactionID}`]: updatedTransaction};
         rerender(<SearchTransactionsChangeReport />);
 
         // When the modal's original callback is pressed after newer data has rendered

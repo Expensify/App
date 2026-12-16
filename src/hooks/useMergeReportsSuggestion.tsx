@@ -35,7 +35,6 @@ import usePermissions from './usePermissions';
 import {useGetPersonalDetailsByLogin} from './usePersonalDetailByLogin';
 import usePersonalPolicy from './usePersonalPolicy';
 import useShouldSuppressPromotionalUI from './useShouldSuppressPromotionalUI';
-import useTransactionsByID from './useTransactionsByID';
 
 const mergeReportsSuggestionDismissedSelector = (dismissedProductTraining: OnyxEntry<DismissedProductTraining>): boolean =>
     !!dismissedProductTraining?.[CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL];
@@ -78,7 +77,7 @@ function didReportWorkflowChange(initialReport: Report, currentReport: Report): 
     );
 }
 
-function useMergeReportsSuggestion(transactionIDs: string[]) {
+function useMergeReportsSuggestion() {
     const {showFeatureTrainingModal, closeFeatureTrainingModal} = useFeatureTrainingModal();
     const shouldSuppressPromotionalUI = useShouldSuppressPromotionalUI();
     const session = useSession();
@@ -93,7 +92,6 @@ function useMergeReportsSuggestion(transactionIDs: string[]) {
     const {showMoveReportUnavailableModal} = useAlertModals();
     const {translate} = useLocalize();
     const [isTrainingDismissed = false] = useOnyx(ONYXKEYS.NVP_DISMISSED_PRODUCT_TRAINING, {selector: mergeReportsSuggestionDismissedSelector});
-    const [transactions] = useTransactionsByID(transactionIDs);
     const pendingSuggestionRef = useRef<Promise<boolean> | undefined>(undefined);
     const {currentSearchResults} = useSearchResultsContext();
     const {currentSearchHash} = useSearchQueryContext();
@@ -419,7 +417,7 @@ function useMergeReportsSuggestion(transactionIDs: string[]) {
         return suggestionPromise;
     };
 
-    return {suggestMergeReports, transactions};
+    return {suggestMergeReports};
 }
 
 export default useMergeReportsSuggestion;

@@ -102,7 +102,7 @@ function DynamicIOURequestEditReport({route}: DynamicIOURequestEditReportProps) 
     const [selfDMReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(selfDMReportID)}`);
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
-    const {suggestMergeReports} = useMergeReportsSuggestion(transactionIDs);
+    const {suggestMergeReports} = useMergeReportsSuggestion();
     const {showMoveReportUnavailableModal} = useAlertModals();
     const getMoveParams = (item: TransactionGroupListItem, report?: OnyxEntry<Report>) => {
         const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${item.value}` as const;

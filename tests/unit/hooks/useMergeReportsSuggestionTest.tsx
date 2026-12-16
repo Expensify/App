@@ -164,7 +164,7 @@ describe('useMergeReportsSuggestion', () => {
     it('returns false without showing the modal when the move is ineligible', async () => {
         // Given merge suggestion eligibility fails
         mockHasFullSourceReportSelection.mockReturnValue(false);
-        const {result} = renderHook(() => useMergeReportsSuggestion([transaction.transactionID]));
+        const {result} = renderHook(useMergeReportsSuggestion);
 
         // When the caller checks the move
         const wasIntercepted = await result.current.suggestMergeReports(getParams());
@@ -181,7 +181,7 @@ describe('useMergeReportsSuggestion', () => {
         mockOnyxValues[ONYXKEYS.NVP_DISMISSED_PRODUCT_TRAINING] = {
             [CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL]: {timestamp: '2026-11-30 00:00:00.000', dismissedMethod: 'click'},
         };
-        const {result} = renderHook(() => useMergeReportsSuggestion([transaction.transactionID]));
+        const {result} = renderHook(useMergeReportsSuggestion);
 
         // When another otherwise eligible move is checked
         const wasIntercepted = await result.current.suggestMergeReports(getParams());
@@ -199,7 +199,7 @@ describe('useMergeReportsSuggestion', () => {
     ])('returns false while live %s are not hydrated', async (_description, collectionKey) => {
         // Given merge rollback data is still loading and cannot safely support an optimistic merge
         mockOnyxValues[collectionKey] = undefined;
-        const {result} = renderHook(() => useMergeReportsSuggestion([transaction.transactionID]));
+        const {result} = renderHook(useMergeReportsSuggestion);
 
         // When the caller checks an otherwise eligible move before hydration finishes
         const wasIntercepted = await result.current.suggestMergeReports(getParams());
@@ -244,7 +244,7 @@ describe('useMergeReportsSuggestion', () => {
         searchData[destinationReportNameValuePairsKey] = createMock<ReportNameValuePairs>({private_isArchived: 'true'});
         searchData[destinationParentReportNameValuePairsKey] = createMock<ReportNameValuePairs>({private_isArchived: 'true'});
         mockSearchData = searchData;
-        const {result} = renderHook(() => useMergeReportsSuggestion([transaction.transactionID]));
+        const {result} = renderHook(useMergeReportsSuggestion);
 
         mockShowFeatureTrainingModal.mockImplementation(async () => {
             if (didWorkflowChange) {
@@ -304,7 +304,7 @@ describe('useMergeReportsSuggestion', () => {
         mockSearchData[sourceReportKey] = {...sourceReport, reportName: 'Initial Search report'};
         const modal = Promise.withResolvers<ModalResult>();
         mockShowFeatureTrainingModal.mockReturnValue(modal.promise);
-        const {result, rerender} = renderHook(() => useMergeReportsSuggestion([transaction.transactionID]));
+        const {result, rerender} = renderHook(useMergeReportsSuggestion);
         const suggestionPromise = result.current.suggestMergeReports({...getParams(), hash: mockSearchHash});
         await act(async () => Promise.resolve());
 
@@ -330,7 +330,7 @@ describe('useMergeReportsSuggestion', () => {
         searchData[sourceReportKey] = snapshotSourceReport;
         mockSearchData = searchData;
         mockHasFullSourceReportSelection.mockImplementation((params) => params.sourceReport?.transactionCount === 1);
-        const {result} = renderHook(() => useMergeReportsSuggestion([transaction.transactionID]));
+        const {result} = renderHook(useMergeReportsSuggestion);
 
         // When eligibility is checked with only the snapshotted expense selected
         const wasIntercepted = await result.current.suggestMergeReports({...getParams(), sourceReport: liveSourceReport, hash: mockSearchHash});
@@ -356,7 +356,7 @@ describe('useMergeReportsSuggestion', () => {
         const actualEligibility = jest.requireActual<typeof MergeReportsSuggestionUtils>('@libs/shouldSuggestMergeReports');
         mockHasFullSourceReportSelection.mockImplementation(actualEligibility.hasFullSourceReportSelection);
         mockShouldSuggestMergeReports.mockImplementation(actualEligibility.default);
-        const {result} = renderHook(() => useMergeReportsSuggestion([transaction.transactionID]));
+        const {result} = renderHook(useMergeReportsSuggestion);
 
         // When the move is checked through both selection and merge eligibility
         const wasIntercepted = await result.current.suggestMergeReports({
@@ -400,7 +400,7 @@ describe('useMergeReportsSuggestion', () => {
         };
         mockOnyxValues[ONYXKEYS.COLLECTION.POLICY_TAGS] = {[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${liveDestinationPolicyID}`]: destinationPolicyTags};
         mockShowFeatureTrainingModal.mockResolvedValue({action: ModalActions.CONFIRM});
-        const {result} = renderHook(() => useMergeReportsSuggestion([transaction.transactionID]));
+        const {result} = renderHook(useMergeReportsSuggestion);
 
         // When the suggestion is confirmed
         await result.current.suggestMergeReports({...getParams(), sourceReport: liveSourceReport, destinationReport: liveDestinationReport, hash: mockSearchHash});
@@ -418,7 +418,7 @@ describe('useMergeReportsSuggestion', () => {
 
     it('reads eligibility on selection and skips merge dependencies if the user closes the suggestion', async () => {
         // Given the hook has rendered and no report has been selected yet
-        const {result} = renderHook(() => useMergeReportsSuggestion([transaction.transactionID]));
+        const {result} = renderHook(useMergeReportsSuggestion);
         expect(mockMultiGet).not.toHaveBeenCalled();
 
         // When the user picks a report and closes the suggestion without merging
@@ -433,7 +433,7 @@ describe('useMergeReportsSuggestion', () => {
 
     it('records display before showing an eligible suggestion', async () => {
         // Given the move is eligible
-        const {result} = renderHook(() => useMergeReportsSuggestion([transaction.transactionID]));
+        const {result} = renderHook(useMergeReportsSuggestion);
 
         // When the caller checks the move
         await result.current.suggestMergeReports(getParams());
@@ -449,7 +449,7 @@ describe('useMergeReportsSuggestion', () => {
         // Given the user will confirm the suggestion
         mockShowFeatureTrainingModal.mockResolvedValue({action: ModalActions.CONFIRM});
         const params = getParams();
-        const {result} = renderHook(() => useMergeReportsSuggestion([transaction.transactionID]));
+        const {result} = renderHook(useMergeReportsSuggestion);
 
         // When the suggestion resolves
         const wasIntercepted = await result.current.suggestMergeReports(params);
@@ -467,7 +467,7 @@ describe('useMergeReportsSuggestion', () => {
         mockShowFeatureTrainingModal.mockResolvedValue({action: ModalActions.CONFIRM});
         const navigateBeforeMerge = jest.fn<void, [() => void]>();
         const params = {...getParams(), navigateBeforeMerge};
-        const {result} = renderHook(() => useMergeReportsSuggestion([transaction.transactionID]));
+        const {result} = renderHook(useMergeReportsSuggestion);
 
         // When the merge is confirmed and navigation finishes
         await result.current.suggestMergeReports(params);
@@ -506,7 +506,7 @@ describe('useMergeReportsSuggestion', () => {
         });
 
         // When the new expense is visible at selection, confirmation, or after navigation
-        const {result} = renderHook(() => useMergeReportsSuggestion([transaction.transactionID]));
+        const {result} = renderHook(useMergeReportsSuggestion);
         const intercepted = await result.current.suggestMergeReports({...getParams(), navigateBeforeMerge});
         if (stage === 'navigation') {
             addExpense();
@@ -531,7 +531,7 @@ describe('useMergeReportsSuggestion', () => {
         const actualEligibility = jest.requireActual<typeof MergeReportsSuggestionUtils>('@libs/shouldSuggestMergeReports');
         mockHasFullSourceReportSelection.mockImplementation(actualEligibility.hasFullSourceReportSelection);
         mockShouldSuggestMergeReports.mockImplementation(actualEligibility.default);
-        const {result} = renderHook(() => useMergeReportsSuggestion([transaction.transactionID]));
+        const {result} = renderHook(useMergeReportsSuggestion);
         await result.current.suggestMergeReports(params);
 
         // When an unselected expense arrives during navigation
@@ -568,7 +568,7 @@ describe('useMergeReportsSuggestion', () => {
             mockShowFeatureTrainingModal.mockReturnValue(modal.promise);
             const navigateBeforeMerge = jest.fn<void, [() => void]>();
             const params = {...getParams(), navigateBeforeMerge: changesDuringNavigation ? navigateBeforeMerge : undefined};
-            const {result} = renderHook(() => useMergeReportsSuggestion([transaction.transactionID]));
+            const {result} = renderHook(useMergeReportsSuggestion);
             const suggestionPromise = result.current.suggestMergeReports(params);
             await act(async () => Promise.resolve());
 
@@ -609,7 +609,7 @@ describe('useMergeReportsSuggestion', () => {
         const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}` as const;
         mockSearchData = {};
         mockSearchData[transactionKey] = transaction;
-        const {result, rerender} = renderHook(() => useMergeReportsSuggestion([transaction.transactionID]));
+        const {result, rerender} = renderHook(useMergeReportsSuggestion);
         const suggestionPromise = result.current.suggestMergeReports({...getParams(), hash: mockSearchHash});
         await act(async () => Promise.resolve());
         const updatedDestination = {...destinationReport, transactionCount: 2, total: -500};
@@ -644,7 +644,7 @@ describe('useMergeReportsSuggestion', () => {
         const modal = Promise.withResolvers<ModalResult>();
         mockShowFeatureTrainingModal.mockReturnValue(modal.promise);
         const params = getParams();
-        const {result, rerender} = renderHook(() => useMergeReportsSuggestion([transaction.transactionID]));
+        const {result, rerender} = renderHook(useMergeReportsSuggestion);
         const suggestionPromise = result.current.suggestMergeReports(params);
         await act(async () => Promise.resolve());
         mockOnyxValues[ONYXKEYS.COLLECTION.REPORT] = {
@@ -670,7 +670,7 @@ describe('useMergeReportsSuggestion', () => {
         mockShowFeatureTrainingModal.mockResolvedValue({action: ModalActions.CONFIRM});
         mockShowDecisionModal.mockResolvedValue({action: ModalActions.CONFIRM});
         const params = getParams();
-        const {result} = renderHook(() => useMergeReportsSuggestion([transaction.transactionID]));
+        const {result} = renderHook(useMergeReportsSuggestion);
 
         // When the user confirms the merge and acknowledges the error
         await result.current.suggestMergeReports(params);
@@ -691,7 +691,7 @@ describe('useMergeReportsSuggestion', () => {
         const modal = Promise.withResolvers<ModalResult>();
         mockShowFeatureTrainingModal.mockReturnValue(modal.promise);
         const params = getParams();
-        const {result, rerender} = renderHook(() => useMergeReportsSuggestion([transaction.transactionID]));
+        const {result, rerender} = renderHook(useMergeReportsSuggestion);
         const suggestionPromise = result.current.suggestMergeReports(params);
         await act(async () => Promise.resolve());
         mockOnyxValues[ONYXKEYS.COLLECTION.REPORT] = {
@@ -731,7 +731,7 @@ describe('useMergeReportsSuggestion', () => {
                     }),
             );
             const params = getParams();
-            const {result} = renderHook(() => useMergeReportsSuggestion([transaction.transactionID]));
+            const {result} = renderHook(useMergeReportsSuggestion);
             const suggestionPromise = result.current.suggestMergeReports(params);
             await act(async () => Promise.resolve());
             const modalContent = mockShowFeatureTrainingModal.mock.calls.at(0)?.at(0)?.children;
@@ -768,7 +768,7 @@ describe('useMergeReportsSuggestion', () => {
     it('does nothing when the suggestion closes without a choice', async () => {
         // Given an eligible suggestion closes through backdrop, Escape, or Back
         const params = getParams();
-        const {result} = renderHook(() => useMergeReportsSuggestion([transaction.transactionID]));
+        const {result} = renderHook(useMergeReportsSuggestion);
 
         // When the modal closes
         const wasIntercepted = await result.current.suggestMergeReports(params);
@@ -791,7 +791,7 @@ describe('useMergeReportsSuggestion', () => {
                 }),
         );
         const params = getParams();
-        const {result} = renderHook(() => useMergeReportsSuggestion([transaction.transactionID]));
+        const {result} = renderHook(useMergeReportsSuggestion);
 
         // When the caller checks twice before the modal resolves
         const firstPromise = result.current.suggestMergeReports(params);
@@ -809,7 +809,7 @@ describe('useMergeReportsSuggestion', () => {
     it('intercepts repeated presses when the first pending check is ineligible', async () => {
         // Given a candidate fails merge eligibility before the first caller continues
         mockShouldSuggestMergeReports.mockReturnValue(false);
-        const {result} = renderHook(() => useMergeReportsSuggestion([transaction.transactionID]));
+        const {result} = renderHook(useMergeReportsSuggestion);
 
         // When the caller checks the same move twice before the first check finishes
         const results = await Promise.all([result.current.suggestMergeReports(getParams()), result.current.suggestMergeReports(getParams())]);

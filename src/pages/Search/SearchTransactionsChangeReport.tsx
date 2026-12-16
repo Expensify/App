@@ -18,6 +18,7 @@ import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
+import useTransactionsByID from '@hooks/useTransactionsByID';
 
 import {createNewReport} from '@libs/actions/Report';
 import {autoReportTransactions, changeTransactionsReport} from '@libs/actions/Transaction';
@@ -70,7 +71,8 @@ function SearchTransactionsChangeReport() {
      */
     const shouldBlockOfflineAllMatchingMove = () => isOffline && !!allMatchingQueryParams.jsonQuery;
 
-    const {suggestMergeReports, transactions: liveTransactions} = useMergeReportsSuggestion(selectedTransactionsKeys);
+    const {suggestMergeReports} = useMergeReportsSuggestion();
+    const [liveTransactions] = useTransactionsByID(selectedTransactionsKeys);
     const liveTransactionsByID = new Map(liveTransactions.map((transaction) => [transaction.transactionID, transaction]));
     // Search expenses may not be hydrated into Onyx yet, so retain the selection snapshot as a fallback.
     const transactions = Object.values(selectedTransactions)
