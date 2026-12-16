@@ -187,10 +187,11 @@ function DynamicIOURequestEditReport({route}: DynamicIOURequestEditReportProps) 
                 });
                 turnOffMobileSelectionMode();
                 clearSelectedTransactions(true);
+                // The destination can disappear while this move is queued. Keep the picker open if the user needs to choose again.
+                Navigation.dismissToSuperWideRHP();
                 resolve(true);
             });
 
-            Navigation.dismissToSuperWideRHP();
             return promise;
         };
 

@@ -35,6 +35,7 @@ type GoBackOptions = {afterTransition?: () => void};
 
 type DismissToSuperWideRHPOptions = {afterTransition?: () => void};
 
+const mockShowMoveReportUnavailableModal = jest.fn();
 const mockChangeTransactionsReport = jest.fn<void, [unknown]>();
 const mockGoBack = jest.fn<void, [route: unknown, options: GoBackOptions | undefined]>();
 const mockDismissToSuperWideRHP = jest.fn<void, [options: DismissToSuperWideRHPOptions | undefined]>();
@@ -51,6 +52,7 @@ jest.mock('@components/ProductTrainingContext', () => ({
     useProductTrainingContext: () => [false],
 }));
 jest.mock('@src/hooks/useResponsiveLayout');
+jest.mock('@hooks/useAlertModals', () => ({__esModule: true, default: () => ({showMoveReportUnavailableModal: mockShowMoveReportUnavailableModal})}));
 jest.mock('@hooks/useDynamicBackPath', () => ({__esModule: true, default: () => mockDynamicBackPath}));
 jest.mock('@hooks/useMergeReportsSuggestion', () => ({__esModule: true, default: () => ({suggestMergeReports: mockSuggestMergeReports})}));
 jest.mock('@libs/Navigation/helpers/isSearchTopmostFullScreenRoute', () => ({__esModule: true, default: () => mockIsSearchTopmostFullScreenRoute}));
@@ -461,7 +463,7 @@ describe('IOURequestStepReport', () => {
         expect(await screen.findByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}${REPORT_ID_2}`)).toBeTruthy();
     });
 
-    it.each(['merge', 'move'])('checks an existing destination before choosing %s in the suggestion', async (choice) => {
+    it.each(['merge', 'move', 'pending deletion', 'deleted'])('handles a suggested report move with %s', async (choice) => {
         await signInWithTestUser(ACCOUNT_ID, ACCOUNT_LOGIN);
         mockSuggestMergeReports.mockResolvedValue(true);
         if (choice === 'merge') {
@@ -528,6 +530,23 @@ describe('IOURequestStepReport', () => {
         );
         expect(mockChangeTransactionsReport).not.toHaveBeenCalled();
 
+        if (choice === 'pending deletion' || choice === 'deleted') {
+            // When the destination disappears before the delayed move runs
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID_2}`, choice === 'deleted' ? null : {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
+            });
+            await waitForBatchedUpdatesWithAct();
+            await act(async () => {
+                expect(await mockSuggestMergeReports.mock.calls.at(0)?.at(0)?.onMove()).toBe(false);
+            });
+
+            // Then the user can choose another destination without reopening the picker
+            expect(mockShowMoveReportUnavailableModal).toHaveBeenCalledTimes(1);
+            expect(mockChangeTransactionsReport).not.toHaveBeenCalled();
+            expect(mockDismissToSuperWideRHP).not.toHaveBeenCalled();
+            return;
+        }
+
         if (choice === 'move') {
             // When report and expense updates arrive before the original Just move callback runs
             await act(async () => {
@@ -542,6 +561,8 @@ describe('IOURequestStepReport', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then the delayed move reads the updated source, destination, and selected expense
+            expect(mockDismissToSuperWideRHP).toHaveBeenCalledTimes(1);
+            expect(mockChangeTransactionsReport).toHaveBeenCalledTimes(1);
             expect(mockChangeTransactionsReport).toHaveBeenCalledWith(
                 expect.objectContaining({
                     reports: expect.objectContaining({[`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID_1}`]: expect.objectContaining({transactionCount: 2, total: -400})}),
