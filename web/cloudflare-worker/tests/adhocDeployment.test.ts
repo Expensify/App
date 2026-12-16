@@ -27,7 +27,7 @@ describe('Worker Preview runtime packaging', () => {
             writeFileSync(path.join(branch, 'dist/index.html'), FIXTURE_HTML);
             const entryPath = path.join(branch, 'src/index.ts');
             const entry = readFileSync(entryPath, 'utf8');
-            const target = "headers.set('Cache-Control', 'no-cache');";
+            const target = "headers.set('Cache-Control', file.status >= 400 ? 'no-store' : 'no-cache');";
             assert.ok(entry.includes(target), 'The real Worker entry point must contain the fixture edit target');
             writeFileSync(entryPath, entry.replace(target, `${target} headers.set('X-Preview-Branch', 'branch-${prNumber}');`));
             const {rawConfig} = experimental_readRawConfig({config: path.join(WORKER_DIR, 'wrangler.jsonc')});

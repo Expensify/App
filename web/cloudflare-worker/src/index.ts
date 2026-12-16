@@ -99,7 +99,7 @@ function setSecurityHeaders(headers: Headers, environment: Env['ENVIRONMENT'] | 
 }
 
 function createNotFoundResponse(environment: Env['ENVIRONMENT'] | DevelopmentEnv['ENVIRONMENT'], nonce: string, developmentOrigins?: DevelopmentOrigins): Response {
-    const notFound = new Response('Not Found', {status: 404, headers: {'Content-Type': 'text/plain; charset=utf-8'}});
+    const notFound = new Response('Not Found', {status: 404, headers: {'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store'}});
     setSecurityHeaders(notFound.headers, environment, nonce, developmentOrigins);
     return notFound;
 }
@@ -266,7 +266,7 @@ export default {
         }
 
         // The nonce changes per request, so a 304 would pair a cached body with a CSP that no longer matches it.
-        headers.set('Cache-Control', 'no-cache');
+        headers.set('Cache-Control', file.status >= 400 ? 'no-store' : 'no-cache');
         headers.delete('ETag');
         headers.delete('Last-Modified');
         return new HTMLRewriter()
