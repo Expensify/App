@@ -128,12 +128,18 @@ function getNextSignature(
     };
 }
 
+/** Drops the stored snapshot so it doesn't keep the whole transactions collection alive after the last consumer is gone. */
+function resetSpendDataSignatureBaseline() {
+    previousTransactions = undefined;
+    previousKeyCount = 0;
+    previousAccountID = undefined;
+}
+
 /** The first read for an account only records the snapshot, since consumers refresh on mount anyway. */
 function getSpendDataSignature(transactions: OnyxCollection<Transaction>, cardList: OnyxEntry<CardList>, accountID: number | undefined): SpendDataSignature {
     // No session means Onyx is still loading (the collection reads empty) or was cleared on sign-out, so start over.
     if (!accountID || !transactions) {
-        previousTransactions = undefined;
-        previousAccountID = undefined;
+        resetSpendDataSignatureBaseline();
         return latestSignature;
     }
     if (accountID !== previousAccountID) {
@@ -153,5 +159,5 @@ function getSpendDataSignature(transactions: OnyxCollection<Transaction>, cardLi
     return latestSignature;
 }
 
-export {getSpendDataSignature};
+export {getSpendDataSignature, resetSpendDataSignatureBaseline};
 export type {SpendDataSignature};

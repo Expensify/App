@@ -8,6 +8,7 @@ import useSpendDataSignature from '@hooks/useSpendDataSignature';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
 
+import {getSpendDataSignature} from '@selectors/SpendDataSignature';
 import React, {use} from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -18,6 +19,8 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 const CARD_ID = 11111;
 const SEARCH_HASH = 42;
 const TRANSACTION_KEY = `${ONYXKEYS.COLLECTION.TRANSACTION}1` as const;
+const STORED_TRANSACTION = {...createRandomTransaction(1), transactionID: '1', cardID: CARD_ID};
+const CARD_LIST = {[CARD_ID]: {...createRandomCard(CARD_ID), cardID: CARD_ID}};
 
 function SearchScreen({children}: ChildrenProps) {
     const queryContext = use(SearchQueryContext);
@@ -32,8 +35,8 @@ describe('useSpendDataSignature', () => {
     beforeEach(async () => {
         await Onyx.clear();
         await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, email: 'test@test.com'});
-        await Onyx.set(ONYXKEYS.CARD_LIST, {[CARD_ID]: {...createRandomCard(CARD_ID), cardID: CARD_ID}});
-        await Onyx.set(TRANSACTION_KEY, {...createRandomTransaction(1), transactionID: '1', cardID: CARD_ID});
+        await Onyx.set(ONYXKEYS.CARD_LIST, CARD_LIST);
+        await Onyx.set(TRANSACTION_KEY, STORED_TRANSACTION);
         await waitForBatchedUpdates();
     });
 
@@ -84,5 +87,18 @@ describe('useSpendDataSignature', () => {
 
         // Then the counters move, as the derived value did, since the snapshot never sees local edits
         expect(result.current.expenses).not.toBe(before.expenses);
+    });
+
+    it('drops the stored expenses once the last consumer unmounts', async () => {
+        // Given a mounted consumer that recorded the stored card expense
+        const {result, unmount} = renderHook(() => useSpendDataSignature());
+        const before = result.current;
+
+        // When the last consumer unmounts, like leaving Home while no other card is on screen
+        unmount();
+        await waitForBatchedUpdates();
+
+        // Then an edited copy of that expense is read as a first load, because the old collection is no longer kept
+        expect(getSpendDataSignature({[TRANSACTION_KEY]: {...STORED_TRANSACTION, modifiedAmount: 7777}}, CARD_LIST, 1)).toBe(before);
     });
 });
