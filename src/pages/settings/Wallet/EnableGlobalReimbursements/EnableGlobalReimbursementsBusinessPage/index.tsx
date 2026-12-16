@@ -1,5 +1,3 @@
-import isCountryCode from '@components/DynamicForm/utils/isCountryCode';
-import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 import InteractiveStepWrapper from '@components/InteractiveStepWrapper';
 
 import useEnableGlobalReimbursementsNavigation from '@hooks/useEnableGlobalReimbursementsNavigation';
@@ -15,11 +13,10 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 
-import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
-
 import {clearErrors} from '@userActions/FormActions';
 
 import CONST from '@src/CONST';
+import type {Country} from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
@@ -52,14 +49,7 @@ function EnableGlobalReimbursementsBusinessPage({route}: EnableGlobalReimburseme
     const {translate} = useLocalize();
     const bankAccountID = route.params?.bankAccountID;
     const [bankAccount] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: bankAccountByIDSelector(bankAccountID)});
-    const [isLoadingPaymentMethods = true] = useOnyx(ONYXKEYS.IS_LOADING_PAYMENT_METHODS);
-    const routeBankCountry = route.params?.bankCountry;
-    const bankAccountCountry = bankAccount?.bankCountry;
-    const validRouteCountry = typeof routeBankCountry === 'string' && isCountryCode(routeBankCountry) ? routeBankCountry : undefined;
-    const validBankAccountCountry = typeof bankAccountCountry === 'string' && isCountryCode(bankAccountCountry) ? bankAccountCountry : undefined;
-    const country = validRouteCountry ?? validBankAccountCountry ?? '';
-    // A blank country in the link is invalid. A blank stored country means the account has no country yet.
-    const hasInvalidCountry = (routeBankCountry !== undefined && !validRouteCountry) || (!!bankAccountCountry && !validBankAccountCountry);
+    const country = (route.params?.bankCountry ?? bankAccount?.bankCountry ?? '') as Country;
     const currency = route.params?.bankCurrency ?? bankAccount?.bankCurrency ?? '';
 
     const persistedRouteParams = {
@@ -101,25 +91,6 @@ function EnableGlobalReimbursementsBusinessPage({route}: EnableGlobalReimburseme
         Navigation.goBack(confirmRoute);
     };
 
-    const navigateBackToEntry = () => {
-        if (isDynamic) {
-            Navigation.goBack(getRootBackPath());
-            return;
-        }
-
-        switch (activeTab) {
-            case NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR:
-                Navigation.goBack(getRootBackPath());
-                break;
-            case NAVIGATORS.REPORTS_SPLIT_NAVIGATOR:
-                Navigation.closeRHPFlow();
-                break;
-            default:
-                Navigation.goBack();
-                break;
-        }
-    };
-
     const handleBackButtonPress = () => {
         clearErrors(ONYXKEYS.FORMS.ENABLE_GLOBAL_REIMBURSEMENTS);
         if (isEditing) {
@@ -128,25 +99,27 @@ function EnableGlobalReimbursementsBusinessPage({route}: EnableGlobalReimburseme
         }
 
         if (pageIndex === 0) {
-            navigateBackToEntry();
+            if (isDynamic) {
+                Navigation.goBack(getRootBackPath());
+                return;
+            }
+
+            switch (activeTab) {
+                case NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR:
+                    Navigation.goBack(getRootBackPath());
+                    break;
+                case NAVIGATORS.REPORTS_SPLIT_NAVIGATOR:
+                    Navigation.closeRHPFlow();
+                    break;
+                default:
+                    Navigation.goBack();
+                    break;
+            }
             return;
         }
 
         prevPage();
     };
-
-    if (!country && hasInvalidCountry) {
-        // On a cold direct link the account list can be empty until the payment-method fetch finishes, and its stored country may still make the link valid
-        if (!bankAccount && isLoadingPaymentMethods) {
-            return (
-                <FullScreenLoadingIndicator
-                    shouldUseGoBackButton
-                    onGoBack={navigateBackToEntry}
-                />
-            );
-        }
-        return <NotFoundPage onBackButtonPress={navigateBackToEntry} />;
-    }
 
     return (
         <InteractiveStepWrapper
