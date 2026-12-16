@@ -14,7 +14,7 @@ import React from 'react';
  *   return modifiedChild;
  * });
  */
-const mapChildrenFlat = <T,>(element: React.ReactNode | ((arg: boolean) => React.ReactNode), fn: (child: React.ReactNode, index: number) => T) => {
+const mapChildrenFlat = <T>(element: React.ReactNode | ((arg: boolean) => React.ReactNode), fn: (child: React.ReactNode, index: number) => T) => {
     if (typeof element === 'function') {
         return element(false);
     }
