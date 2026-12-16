@@ -44,12 +44,14 @@ function RilletExportPage({policy}: WithPolicyConnectionsProps) {
     const defaultCompanyCardVendor = rilletData?.vendors?.find((vendor) => vendor.id === rilletConfig?.export?.defaultVendorID);
     const companyCardAccount = rilletData?.accounts?.find((account) => account.code === rilletConfig?.export?.creditCardAccountCode);
     const exportToMultipleAccounts = rilletConfig?.export?.exportToMultipleAccounts ?? false;
-    // Saved feed keys are plain strings, so they are matched against the feeds of the active cards, found in one scan
-    const activeCardFeeds = new Set<string>(findMatchingCards(cardFeeds ?? {}, cardLists).map((card) => card.bank));
-    const cardProgramsUsingCustomAccountsCount = Object.keys(rilletConfig?.export?.cardProgramAccounts ?? {}).filter((cardFeed) => activeCardFeeds.has(cardFeed)).length;
+    const activeCards = findMatchingCards(cardFeeds ?? {}, cardLists);
+    const savedCardProgramFeeds = Object.keys(rilletConfig?.export?.cardProgramAccounts ?? {});
+    // Saved feed keys are plain strings, so they are matched against the feeds of the active cards
+    const activeCardFeeds = savedCardProgramFeeds.length > 0 ? new Set<string>(activeCards.map((card) => card.bank)) : undefined;
+    const cardProgramsUsingCustomAccountsCount = savedCardProgramFeeds.filter((cardFeed) => activeCardFeeds?.has(cardFeed)).length;
     const cardProgramsOfflineFeedbackKeys = Object.values(cardFeeds ?? {}).map((program) => `${CONST.RILLET_CONFIG.CARD_PROGRAM_ACCOUNT_PREFIX}${program.feed}`);
     const cardsUsingCustomAccountsCount = getCardsUsingCustomExportCount(cardFeeds ?? {}, cardLists, CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_RILLET_EXPORT_ACCOUNT);
-    const hasActiveCards = findMatchingCards(cardFeeds ?? {}, cardLists).length > 0;
+    const hasActiveCards = activeCards.length > 0;
 
     const {isAccordionExpanded: isExportToMultipleAccountsAccordionExpanded, shouldAnimateAccordionSection: shouldAnimateExportToMultipleAccountsAccordionSection} =
         useAccordionAnimation(exportToMultipleAccounts);
