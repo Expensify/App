@@ -2860,6 +2860,7 @@ const SENTRY_LABEL = {
             FAILED_EXPORTS_IGNORE: 'WorkspaceConnections-FailedExportsIgnore',
             FAILED_EXPORTS_EXPORT: 'WorkspaceConnections-FailedExportsExport',
             FAILED_EXPORTS_SHOW_MORE: 'WorkspaceConnections-FailedExportsShowMore',
+            FAILED_EXPORTS_GOT_IT: 'WorkspaceConnections-FailedExportsGotIt',
             ACCOUNTING_MENU_UPDATE_CREDENTIALS: 'WorkspaceConnections-AccountingMenuUpdateCredentials',
             ACCOUNTING_MENU_SYNC_NOW: 'WorkspaceConnections-AccountingMenuSyncNow',
             ACCOUNTING_MENU_DISCONNECT: 'WorkspaceConnections-AccountingMenuDisconnect',

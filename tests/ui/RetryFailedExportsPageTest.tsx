@@ -384,8 +384,14 @@ describe('RetryFailedExportsPage', () => {
         // When the admin opens the page
         await renderPage();
 
-        // Then the page tells the admin that there is nothing to review, and shows no buttons
+        // Then the page tells the admin that there is nothing to review, and shows no Ignore button
         expect(screen.getByText(translateLocal('workspace.accounting.failedExportsToRetry.emptyState'))).toBeOnTheScreen();
         expect(screen.queryByText(translateLocal('common.ignore'))).toBeNull();
+
+        // When the admin presses Got it
+        fireEvent.press(screen.getByText(translateLocal('common.buttonConfirm')));
+
+        // Then the page closes, because nothing is left to do on it
+        expect(Navigation.goBack).toHaveBeenCalled();
     });
 });

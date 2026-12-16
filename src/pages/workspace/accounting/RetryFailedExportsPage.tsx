@@ -6,6 +6,7 @@ import FullPageErrorView from '@components/BlockingViews/FullPageErrorView';
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import Button from '@components/Button';
 import LinkButton from '@components/Button/composed/LinkButton';
+import FixedFooter from '@components/FixedFooter';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
@@ -142,13 +143,28 @@ function RetryFailedExportsPage({policy, route}: RetryFailedExportsPageProps) {
         );
     } else if (shouldShowEmptyState) {
         content = (
-            <BlockingView
-                icon={illustrations.ThumbsUpStars}
-                iconWidth={variables.emptyListIconWidth}
-                iconHeight={variables.emptyListIconHeight}
-                title={translate('workspace.accounting.failedExportsToRetry.emptyState')}
-                containerStyle={styles.pb10}
-            />
+            <>
+                <BlockingView
+                    icon={illustrations.ThumbsUpStars}
+                    iconWidth={variables.emptyListIconWidth}
+                    iconHeight={variables.emptyListIconHeight}
+                    title={translate('workspace.accounting.failedExportsToRetry.emptyState')}
+                    containerStyle={styles.pb10}
+                />
+                <FixedFooter
+                    style={styles.flexGrow0}
+                    addBottomSafeAreaPadding
+                >
+                    <Button
+                        variant={CONST.BUTTON_VARIANT.SUCCESS}
+                        size={CONST.BUTTON_SIZE.LARGE}
+                        onPress={() => Navigation.goBack()}
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.FAILED_EXPORTS_GOT_IT}
+                    >
+                        <Button.Text>{translate('common.buttonConfirm')}</Button.Text>
+                    </Button>
+                </FixedFooter>
+            </>
         );
     } else {
         content = (
