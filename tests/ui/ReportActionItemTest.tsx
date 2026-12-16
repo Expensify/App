@@ -7,12 +7,14 @@ import HTMLEngineProvider from '@components/HTMLEngineProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
+import {SearchScopeProvider} from '@components/Search/SearchScopeProvider';
 import {PlaybackContextProvider} from '@components/VideoPlayerContexts/PlaybackContext';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {openLink} from '@libs/actions/Link';
 import DateUtils from '@libs/DateUtils';
+import Navigation from '@libs/Navigation/Navigation';
 import {setHasRadio} from '@libs/NetworkState';
 import Parser from '@libs/Parser';
 import {getIOUActionForReportID} from '@libs/ReportActionsUtils';
@@ -28,9 +30,11 @@ import colors from '@styles/theme/colors';
 import type CONFIGType from '@src/CONFIG';
 import type CONSTType from '@src/CONST';
 import CONST from '@src/CONST';
+import type {IntegrationsMessageParams} from '@src/languages/params';
 import type {TranslationPaths} from '@src/languages/types';
 import * as ReportActionUtils from '@src/libs/ReportActionsUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import type {BankAccountList, DecisionName, Report, ReportAction} from '@src/types/onyx';
 import type {OriginalMessage} from '@src/types/onyx/ReportAction';
 import type ReportActionName from '@src/types/onyx/ReportActionName';
@@ -97,7 +101,7 @@ jest.mock('@hooks/useCardFeedsForDisplay', () => jest.fn(() => ({defaultCardFeed
 const ACTOR_ACCOUNT_ID = 123456789;
 const actorEmail = 'test@test.com';
 
-const createReportAction = (actionName: ReportActionName, originalMessageExtras: Partial<OriginalMessage<ReportActionName>>) =>
+const createReportAction = (actionName: ReportActionName, originalMessageExtras: Partial<OriginalMessage<ReportActionName>> | IntegrationsMessageParams) =>
     createMock<ReportAction>({
         reportActionID: '12345',
         actorAccountID: ACTOR_ACCOUNT_ID,
@@ -147,30 +151,75 @@ describe('ReportActionItem', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    function renderItemWithAction(action: ReportAction, isLatestConciergeFeedbackAction = false, report?: Report) {
+    function renderItemWithAction(action: ReportAction, isLatestConciergeFeedbackAction = false, report?: Report, isOnSearch = false) {
         return render(
             <ComposeProviders
                 components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider, CurrencyListContextProvider, HTMLEngineProvider, PlaybackContextProvider]}
             >
                 <ScreenWrapper testID="test">
                     <PortalProvider>
-                        <ReportActionItem
-                            reportsParentHierarchy={undefined}
-                            chatReport={undefined}
-                            report={report}
-                            transactionThreadReport={undefined}
-                            parentReportAction={undefined}
-                            action={action}
-                            displayAsGroup={false}
-                            shouldDisplayNewMarker={false}
-                            isFirstVisibleReportAction={false}
-                            isLatestConciergeFeedbackAction={isLatestConciergeFeedbackAction}
-                        />
+                        <SearchScopeProvider isOnSearch={isOnSearch}>
+                            <ReportActionItem
+                                reportsParentHierarchy={undefined}
+                                chatReport={undefined}
+                                report={report}
+                                transactionThreadReport={undefined}
+                                parentReportAction={undefined}
+                                action={action}
+                                displayAsGroup={false}
+                                shouldDisplayNewMarker={false}
+                                isFirstVisibleReportAction={false}
+                                isLatestConciergeFeedbackAction={isLatestConciergeFeedbackAction}
+                            />
+                        </SearchScopeProvider>
                     </PortalProvider>
                 </ScreenWrapper>
             </ComposeProviders>,
         );
     }
+
+    describe('Image previews', () => {
+        beforeEach(() => {
+            jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+        });
+
+        afterEach(() => {
+            jest.mocked(Navigation.navigate).mockRestore();
+        });
+
+        it.each([
+            [CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE, false],
+            [CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE, true],
+            [CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, false],
+            [CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, true],
+        ] as const)('opens an image in %s with search scope %s', async (actionName, isOnSearch) => {
+            // Given an image in a system message or chat comment, with only the action's report ID loaded
+            const reportID = '67890';
+            const source = 'https://example.com/photo.jpg';
+            const html = `<img src="${source}" alt="photo" />`;
+            const action = createReportAction(actionName, {result: {reconciled: true, messages: [html]}, label: 'Integration'});
+            action.reportID = reportID;
+            action.message = [{type: 'COMMENT', html, text: '[Attachment]'}];
+            renderItemWithAction(action, false, undefined, isOnSearch);
+            await waitForBatchedUpdatesWithAct();
+
+            // When the visible image is pressed, without adding attachment context in the test wrapper
+            fireEvent.press(screen.getByLabelText(translateLocal('accessibilityHints.viewAttachment')));
+
+            // Then both message paths open the preview in their own scope, not an unrelated report
+            expect(Navigation.navigate).toHaveBeenCalledWith(
+                ROUTES.REPORT_ATTACHMENTS.getRoute({
+                    attachmentID: actionName === CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT ? `${action.reportActionID}_1` : undefined,
+                    reportID: isOnSearch ? undefined : reportID,
+                    reportActionID: action.reportActionID,
+                    type: isOnSearch ? CONST.ATTACHMENT_TYPE.SEARCH : CONST.ATTACHMENT_TYPE.REPORT,
+                    source,
+                    isAuthTokenRequired: false,
+                    originalFileName: 'photo.jpg',
+                }),
+            );
+        });
+    });
 
     describe('Bill Pay creation and submission history', () => {
         const processorAccountID = 456;
