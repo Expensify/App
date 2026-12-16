@@ -39,6 +39,7 @@ jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<typeof ReactNavigationNative>('@react-navigation/native'),
     useIsFocused: () => true,
     useFocusEffect: jest.fn(),
+    useRoute: () => ({key: 'domain-payment-card', name: 'DomainPaymentCard'}),
 }));
 jest.mock('@navigation/Navigation', () => ({navigate: jest.fn(), goBack: jest.fn()}));
 jest.mock('@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute', () => jest.fn((suffix: string, basePath?: string) => `${basePath}/${suffix}`));
@@ -58,10 +59,9 @@ jest.mock('@components/Header', () => {
     Object.assign(ComposedHeader, {BackButton, Title});
     return {__esModule: true, default: ComposedHeader};
 });
-jest.mock('@components/AddPaymentCard/SubscriptionPaymentCardForm', () => ({headerText}: {headerText: string}) => {
+jest.mock('@components/AddPaymentCard/PaymentCardForm', () => ({headerContent, footerContent}: {headerContent: ReactNode; footerContent: ReactNode}) => {
     const ReactMock = jest.requireActual<typeof React>('react');
-    const {Text} = jest.requireActual<typeof ReactNative>('react-native');
-    return ReactMock.createElement(Text, null, headerText) as ReactNode;
+    return ReactMock.createElement(ReactMock.Fragment, null, headerContent, footerContent) as ReactNode;
 });
 jest.mock('@userActions/Domain', () => ({setPrimaryContact: jest.fn(), toggleConsolidatedDomainBilling: jest.fn()}));
 jest.mock('@userActions/PaymentMethods', () => ({addSubscriptionPaymentCard: jest.fn(), clearPaymentCardFormErrorAndSubmit: jest.fn()}));
@@ -170,5 +170,14 @@ describe('DomainPaymentCardPage', () => {
         expect(toggleConsolidatedDomainBilling).not.toHaveBeenCalled();
         expect(setPrimaryContact).not.toHaveBeenCalled();
         expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    it('shows no subscription price under the card form', async () => {
+        // When a primary contact opens the page to turn on consolidated domain billing.
+        await renderPage(CONST.DOMAIN.PAYMENT_CARD_FLOW.CONSOLIDATED_BILLING, ROUTES.DOMAIN_ADMINS_SETTINGS.getRoute(DOMAIN_ACCOUNT_ID), false);
+
+        // Then the form shows its security note but no price, because the card pays for workspaces that can be on different plans.
+        expect(screen.getByText('subscription.paymentCard.security', {exact: false})).toBeOnTheScreen();
+        expect(screen.queryByText(/^subscription\.yourPlan\./)).not.toBeOnTheScreen();
     });
 });
