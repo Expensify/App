@@ -69,7 +69,7 @@ export default function useCreateReport({onCreateReport, onNavigateToWorkspaceSe
     });
 
     const createReport = async (menuHidden?: Promise<void>) => {
-        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- none of this hook's callers render inside a SearchScopeProvider (EmptySearchView calls it above its provider), so useOnyx would read the same live data here. POLICY already had this disable, since it replaced a live read.
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- none of this hook's callers render inside a SearchScopeProvider (EmptySearchView calls it above its provider), so useOnyx would read the same live data here
         const [session, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, activePolicy, hasDismissedConfirmation, transactions, reports] = await Onyx.multiGet([
             ONYXKEYS.SESSION,
             ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
