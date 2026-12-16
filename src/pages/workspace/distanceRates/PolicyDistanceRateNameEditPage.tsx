@@ -8,6 +8,7 @@ import TextInput from '@components/TextInput';
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
 import usePolicy from '@hooks/usePolicy';
+import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
@@ -38,6 +39,7 @@ function PolicyDistanceRateNameEditPage({route}: PolicyDistanceRateNameEditPageP
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {inputCallbackRef} = useAutoFocusInput();
+    const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
 
     const policyID = route.params.policyID;
     const rateID = route.params.rateID;
@@ -69,7 +71,7 @@ function PolicyDistanceRateNameEditPage({route}: PolicyDistanceRateNameEditPageP
             Navigation.goBack();
             return;
         }
-        updatePolicyDistanceRateName(policyID, customUnit, [{...rate, name: nameToSave}]);
+        updatePolicyDistanceRateName(policyID, customUnit, [{...rate, name: nameToSave}], getReviewWorkspaceSettingsTaskCompletion());
         Keyboard.dismiss();
         Navigation.goBack();
     };

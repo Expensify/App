@@ -42,6 +42,7 @@ const VISIBILITY_CASES: Array<[string, FlatNavSection[]]> = [
     ['every section visible', createSections([])],
     ['Saved hidden', createSections([FLAT_NAV.SECTION.SAVED])],
     ['Accounting hidden', createSections([FLAT_NAV.SECTION.ACCOUNTING])],
+    ['Invoices hidden', createSections([FLAT_NAV.SECTION.INVOICES])],
     ['Accounting and Saved hidden', createSections([FLAT_NAV.SECTION.ACCOUNTING, FLAT_NAV.SECTION.SAVED])],
 ];
 

@@ -12,6 +12,7 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTripTransactions from '@hooks/useTripTransactions';
@@ -36,6 +37,7 @@ import {
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import type {Report, ReportAction} from '@src/types/onyx';
 import type {BookingApproval} from '@src/types/onyx/ReportNameValuePairs';
 import type {Reservation} from '@src/types/onyx/Transaction';
@@ -192,8 +194,9 @@ function TripRoomPreview({action, containerStyles, isHovered = false}: TripRoomP
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const {translate, dateFnsLocale} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
-    const {anchor: contextMenuAnchorRef, shouldDisplayContextMenu = true, originalReportID} = useShowContextMenuState();
+    const {anchor: contextMenuAnchorRef, shouldDisplayContextMenu = true, originalReportID, isInSidePanel} = useShowContextMenuState();
     const {checkIfContextMenuActive} = useShowContextMenuActions();
+    const {shouldUseNarrowLayout} = useResponsiveLayout();
 
     const originalMessage = getOriginalMessage(action);
     const linkedReportID = originalMessage && 'linkedReportID' in originalMessage ? originalMessage.linkedReportID : undefined;
@@ -207,7 +210,9 @@ function TripRoomPreview({action, containerStyles, isHovered = false}: TripRoomP
     // With travel approval, the preview lists bookings (the unit approvers decide on) instead of flight legs
     const isTravelApprovalEnabled = isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL);
     const reservationsData: ReservationData[] = isTravelApprovalEnabled ? [] : getReservationsFromTripReport(chatReport, reportNameValuePairs, tripTransactions);
-    const bookingsData: ReservationPNRData[] = isTravelApprovalEnabled ? getPNRReservationDataFromTripReport(chatReport, reportNameValuePairs, tripTransactions) : [];
+    const bookingsData: ReservationPNRData[] = isTravelApprovalEnabled
+        ? getPNRReservationDataFromTripReport(chatReport, reportNameValuePairs, tripTransactions, isTravelApprovalEnabled)
+        : [];
     const shouldShowReview = isTravelApprovalEnabled && canApproveAnyBooking(reportNameValuePairs?.tripData, currentUserAccountID);
     const dateInfo =
         reportNameValuePairs?.tripData?.startDate && reportNameValuePairs?.tripData?.endDate
@@ -224,7 +229,14 @@ function TripRoomPreview({action, containerStyles, isHovered = false}: TripRoomP
               currency,
           );
 
-    const navigateToTrip = () => Navigation.navigate(getReportRouteForCurrentContext({reportID: chatReportID}));
+    const navigateToTrip = () => {
+        // Like an expense report preview, open the trip room in the RHP (SEARCH_REPORT shows trip rooms wide). Narrow layouts don't have the wide RHP, so they keep the full-screen report.
+        if (shouldUseNarrowLayout || !chatReportID) {
+            Navigation.navigate(getReportRouteForCurrentContext({reportID: chatReportID}));
+            return;
+        }
+        Navigation.navigate(ROUTES.SEARCH_REPORT.getRoute({reportID: chatReportID, backTo: Navigation.getActiveRoute()}));
+    };
     const renderItem = ({item}: ListRenderItemInfo<ReservationData>) => (
         <ReservationView
             reservation={item.reservation}
@@ -259,7 +271,7 @@ function TripRoomPreview({action, containerStyles, isHovered = false}: TripRoomP
                         if (!shouldDisplayContextMenu) {
                             return;
                         }
-                        showContextMenuForReport(event, contextMenuAnchorRef, chatReportID, action, checkIfContextMenuActive, originalReportID);
+                        showContextMenuForReport(event, contextMenuAnchorRef, chatReportID, action, checkIfContextMenuActive, originalReportID, isInSidePanel);
                     }}
                     shouldUseHapticsOnLongPress
                     sentryLabel={CONST.SENTRY_LABEL.TRIP_ROOM_PREVIEW.CARD}

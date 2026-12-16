@@ -1,5 +1,5 @@
+import type {CustomRendererProps, TBlock, TNode} from '@native-html/render';
 import type {ComponentProps} from 'react';
-import type {CustomRendererProps, TBlock, TNode} from 'react-native-render-html';
 import type {Color, SkTypeface} from 'react-native-skia';
 import type {ValueOf} from 'type-fest';
 import type {CartesianChart} from 'victory-native';

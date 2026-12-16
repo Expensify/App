@@ -33,12 +33,8 @@ type UseCreateReportParams = {
     shouldSkipEmptyReportConfirmation?: boolean;
 };
 
-type UseCreateReportResult = {
-    /** The callback to trigger when the user clicks "Create report" */
-    createReport: () => Promise<void>;
-    /** Whether the menu item/button should be visible */
-    isVisible: boolean;
-};
+/** The callback to trigger when the user clicks "Create report". The FAB menu passes menuHidden, which it awaits after the Onyx read and before it acts. */
+type UseCreateReportResult = (menuHidden?: Promise<void>) => Promise<void>;
 
 /**
  * Hook that encapsulates the shared "create report" branching logic used across
@@ -80,7 +76,7 @@ export default function useCreateReport({
         shouldHandleNavigationBack,
     });
 
-    const createReport = async () => {
+    const createReport = async (menuHidden?: Promise<void>) => {
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a live POLICY read (useOnyxWithoutSnapshots) that never used the Search snapshot
         const [session, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, activePolicy] = await Onyx.multiGet([
             ONYXKEYS.SESSION,
@@ -89,6 +85,7 @@ export default function useCreateReport({
             ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
             `${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`,
         ]);
+        await menuHidden;
         interceptAnonymousUser(() => {
             // No valid policy at all → upgrade + create workspace flow
             if (shouldNavigateToUpgradePath) {
@@ -143,5 +140,5 @@ export default function useCreateReport({
         }, session);
     };
 
-    return {createReport, isVisible: true};
+    return createReport;
 }

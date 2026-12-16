@@ -9,10 +9,13 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import transformPastedHTML from '@libs/Clipboard/transformPastedHTML';
 import getDeviceOrientationAwareImageSize from '@libs/cropOrRotateImage/getDeviceOrientationAwareImageSize';
 import {containsOnlyEmojisInDraft} from '@libs/EmojiUtils';
 import {getExtensionFromMimeType, splitExtensionFromFileName} from '@libs/fileDownload/FileUtils';
 import getLandscapeTextInputRefProxy from '@libs/getLandscapeTextInputRefProxy';
+import {getLastComputedReportAttributes} from '@libs/ReportAttributesCache';
+import {buildReportIDToNameMapFromReportNames, getMentionedReportIDs} from '@libs/ReportIDToNameMapUtils';
 import {recordTyping} from '@libs/telemetry/frameDrops/frameDropTimeline';
 
 import getFileSize from '@pages/Share/getFileSize';
@@ -168,6 +171,14 @@ function Composer({
             readOnly={isDisabled}
             onChangeText={onChangeText}
             onPaste={pasteFile}
+            transformPastedHTML={async (html, plainText) => {
+                const reportIDs = getMentionedReportIDs(html);
+                if (reportIDs.length === 0) {
+                    return transformPastedHTML(html, plainText);
+                }
+                // Room names come from the report attributes. COLLECTION.REPORT is a Search snapshot key, and the inline editor can render under Search.
+                return transformPastedHTML(html, plainText, buildReportIDToNameMapFromReportNames(getLastComputedReportAttributes().reports, reportIDs));
+            }}
             onClear={onClear}
             disableFullscreenUI
         />

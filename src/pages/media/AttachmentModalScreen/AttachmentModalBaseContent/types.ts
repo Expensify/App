@@ -135,6 +135,9 @@ type AttachmentModalBaseContentProps = {
     /** Extra styles to pass for the attachment view container */
     attachmentViewContainerStyles?: StyleProp<ViewStyle>;
 
+    /** Content drawn on top of the attachment, such as a page switcher */
+    attachmentOverlay?: React.ReactNode;
+
     /** Controlled rotation angle for the PDF */
     pdfRotation?: RotationDegrees;
 };

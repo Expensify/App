@@ -103,10 +103,9 @@ describe('SearchListViewLayout', () => {
         // When the table is rendered
         renderLayoutFor(CONST.SEARCH.SEARCH_KEYS.EXPENSES);
 
-        // Then the scroller decides on the full 1000px, since the list hides its vertical scrollbar until it scrolls sideways, so a table
-        // that fits without the bar never starts scrolling just to show it and stays scrolling at the same width
-        expect(mockHorizontalTableScrollProps.at(-1)?.availableWidth).toBe(MEASURED_TABLE_WIDTH);
-        // And the columns are still sized to the 985px the bar leaves while it shows
+        // Then the scroller decides on the 985px the bar leaves, since the list shows the bar whether or not the table fits
+        expect(mockHorizontalTableScrollProps.at(-1)?.availableWidth).toBe(MEASURED_TABLE_WIDTH - VERTICAL_SCROLLBAR_WIDTH);
+        // And the columns are sized to the same 985px
         expect(useSearchColumnWidths).toHaveBeenLastCalledWith(expect.objectContaining({tableWidth: MEASURED_TABLE_WIDTH - VERTICAL_SCROLLBAR_WIDTH}));
     });
 });

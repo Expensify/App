@@ -1,3 +1,4 @@
+import DiscardStaleReadUpdates from './DiscardStaleReadUpdates';
 import DiscardStaleSearchSnapshot from './DiscardStaleSearchSnapshot';
 import FailureTracking from './FailureTracking';
 import FlagSearchTransactionWrites from './FlagSearchTransactionWrites';
@@ -24,6 +25,7 @@ import StampInsightsResponse from './StampInsightsResponse';
 import SupportalPermission from './SupportalPermission';
 
 export {
+    DiscardStaleReadUpdates,
     DiscardStaleSearchSnapshot,
     ReplaceOptimisticAgentAccountID,
     ReplaceOptimisticMemberAccountID,

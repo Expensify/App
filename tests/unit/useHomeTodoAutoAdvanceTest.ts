@@ -1,5 +1,7 @@
 import {act, renderHook} from '@testing-library/react-native';
 
+import {LocaleContextProvider} from '@components/LocaleContextProvider';
+
 import useHomeTodoAutoAdvance from '@hooks/useHomeTodoAutoAdvance';
 
 import DateUtils from '@libs/DateUtils';
@@ -7,12 +9,14 @@ import Growl from '@libs/Growl';
 import {getHomeTodoReviewPause, markHomeTodoReviewActionUndone, pauseHomeTodoReview, resumeHomeTodoReview} from '@libs/HomeTodoReviewPause';
 import openReportInPlace from '@libs/Navigation/helpers/openReportInPlace';
 import Navigation from '@libs/Navigation/Navigation';
+import {shouldShowMarkAsDone} from '@libs/ReportUtils';
 import {filterReportIDsNeedingTodoAction} from '@libs/TodosUtils';
 import type * as TodosUtils from '@libs/TodosUtils';
 
 import {clearHomeTodoReview} from '@userActions/HomeTodoReview';
 
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {Report, ReportAction} from '@src/types/onyx';
@@ -35,6 +39,10 @@ jest.mock('@libs/Navigation/helpers/openReportInPlace', () => jest.fn());
 jest.mock('@libs/TodosUtils', () => {
     const actual = jest.requireActual<typeof TodosUtils>('@libs/TodosUtils');
     return {...actual, filterReportIDsNeedingTodoAction: jest.fn(actual.filterReportIDsNeedingTodoAction)};
+});
+jest.mock('@libs/ReportUtils', () => {
+    const actual = jest.requireActual<Record<string, unknown> & {shouldShowMarkAsDone: typeof shouldShowMarkAsDone}>('@libs/ReportUtils');
+    return {...actual, shouldShowMarkAsDone: jest.fn(actual.shouldShowMarkAsDone)};
 });
 jest.mock('@userActions/HomeTodoReview', () => ({
     clearHomeTodoReview: jest.fn(),
@@ -64,14 +72,41 @@ const createApprovedAction = (reportActionID: string, created: string): ReportAc
 const ACTION_DELAY_MS = 1000;
 const getActionCreatedAfterOpen = () => DateUtils.getDBTime(Date.now() + ACTION_DELAY_MS);
 
-const renderAutoAdvance = (reportIDs = [REPORT_ID]) =>
-    renderHook(() =>
-        useHomeTodoAutoAdvance({
-            reportID: REPORT_ID,
-            searchKey: CONST.SEARCH.SEARCH_KEYS.APPROVE,
-            reportIDs,
-        }),
+const createSubmittedAction = (created: string): ReportAction => ({
+    reportActionID: 'submitted',
+    actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED,
+    actorAccountID: CURRENT_USER_ACCOUNT_ID,
+    created,
+});
+
+const renderAutoAdvance = (reportIDs = [REPORT_ID], searchKey: typeof CONST.SEARCH.SEARCH_KEYS.APPROVE | typeof CONST.SEARCH.SEARCH_KEYS.SUBMIT = CONST.SEARCH.SEARCH_KEYS.APPROVE) =>
+    renderHook(
+        () =>
+            useHomeTodoAutoAdvance({
+                reportID: REPORT_ID,
+                searchKey,
+                reportIDs,
+            }),
+        {wrapper: LocaleContextProvider},
     );
+
+const markReportAsDone = async () => {
+    await act(async () => {
+        await Onyx.update([
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`,
+                value: {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED},
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`,
+                value: {submitted: createSubmittedAction(getActionCreatedAfterOpen())},
+            },
+        ]);
+        await waitForBatchedUpdates();
+    });
+};
 
 const approveReport = async () => {
     await act(async () => {
@@ -99,10 +134,14 @@ const removeReport = async () => {
 };
 
 describe('useHomeTodoAutoAdvance', () => {
-    beforeAll(() => Onyx.init({keys: ONYXKEYS}));
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+        return IntlStore.load(CONST.LOCALES.EN);
+    });
 
     beforeEach(async () => {
         jest.clearAllMocks();
+        jest.mocked(shouldShowMarkAsDone).mockImplementation(jest.requireActual<{shouldShowMarkAsDone: typeof shouldShowMarkAsDone}>('@libs/ReportUtils').shouldShowMarkAsDone);
         mockIsFocused = true;
         resumeHomeTodoReview(REPORT_ID);
         await Onyx.clear();
@@ -198,6 +237,58 @@ describe('useHomeTodoAutoAdvance', () => {
         // Then the review stays on the report, because the user took no new action on it
         expect(Growl.celebrate).not.toHaveBeenCalled();
         expect(Navigation.goBack).not.toHaveBeenCalled();
+    });
+    it('confirms a report marked as done with mark-as-done copy', async () => {
+        // Given an open report the user marks as done instead of submitting, with a second report still to review
+        jest.mocked(shouldShowMarkAsDone).mockReturnValueOnce(true);
+        jest.mocked(filterReportIDsNeedingTodoAction).mockReturnValueOnce([NEXT_REPORT_ID]);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {...submittedReport, stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN});
+            await waitForBatchedUpdates();
+        });
+        renderAutoAdvance([REPORT_ID, NEXT_REPORT_ID], CONST.SEARCH.SEARCH_KEYS.SUBMIT);
+        await act(waitForBatchedUpdates);
+
+        // When the user marks it as done
+        await markReportAsDone();
+
+        // Then the toast says the report was marked as done, matching the button the user pressed, not that it was submitted
+        expect(Growl.success).toHaveBeenCalledWith(expect.objectContaining({bodyText: 'Report marked as done'}));
+    });
+
+    it('celebrates the last report marked as done with mark-as-done copy', async () => {
+        // Given the only open report in the review is one the user marks as done instead of submitting
+        jest.mocked(shouldShowMarkAsDone).mockReturnValueOnce(true);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {...submittedReport, stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN});
+            await waitForBatchedUpdates();
+        });
+        renderAutoAdvance([REPORT_ID], CONST.SEARCH.SEARCH_KEYS.SUBMIT);
+        await act(waitForBatchedUpdates);
+
+        // When the user marks it as done
+        await markReportAsDone();
+
+        // Then the celebration says the reports were marked as done instead of submitted
+        expect(Growl.celebrate).toHaveBeenCalledWith(expect.objectContaining({bodyText: "You've marked all your reports as done, nice work."}));
+    });
+
+    it('keeps the submit celebration when earlier reports in the review were submitted to an approver', async () => {
+        // Given a review whose earlier report went to an approver on another workspace, and whose last report the user marks as done
+        jest.mocked(shouldShowMarkAsDone).mockImplementation(({report}) => report?.reportID === REPORT_ID);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${NEXT_REPORT_ID}`, {...submittedReport, reportID: NEXT_REPORT_ID});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {...submittedReport, stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN});
+            await waitForBatchedUpdates();
+        });
+        renderAutoAdvance([NEXT_REPORT_ID, REPORT_ID], CONST.SEARCH.SEARCH_KEYS.SUBMIT);
+        await act(waitForBatchedUpdates);
+
+        // When the user marks the last report as done
+        await markReportAsDone();
+
+        // Then the celebration keeps the submit copy, because not every report in the review was marked as done
+        expect(Growl.celebrate).toHaveBeenCalledWith(expect.objectContaining({bodyText: "You've completed all your submit to-dos, nice work."}));
     });
 
     it('waits for a paused review to resume before advancing', async () => {

@@ -2,7 +2,7 @@
  * Helpers for treating a table's link column as the link of each row: finding the single column whose cells hold
  * links, resolving each row's destination, and spotting the anchor that renders as plain text because of it.
  */
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 
 import {getElementChildren} from './TableChildrenRenderer';
 
