@@ -25,7 +25,7 @@ import InviteNewMemberStep from '@pages/workspace/companyCards/assignCard/Invite
 import TransactionStartDateStep from '@pages/workspace/companyCards/assignCard/TransactionStartDateStep';
 import BrokenCardFeedConnectionPage from '@pages/workspace/companyCards/BrokenCardFeedConnectionPage';
 
-import {assignWorkspaceCompanyCard, setAssignCardStepAndData} from '@userActions/CompanyCards';
+import {assignWorkspaceCompanyCard, linkCardFeedToPolicy, setAssignCardStepAndData} from '@userActions/CompanyCards';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -116,6 +116,7 @@ jest.mock('@userActions/CompanyCards', () => ({
     assignWorkspaceCompanyCard: jest.fn(),
     clearAssignCardErrors: jest.fn(),
     clearAssignCardStepAndData: jest.fn(),
+    linkCardFeedToPolicy: jest.fn(() => Promise.resolve()),
     setAddNewCompanyCardStepAndData: jest.fn(),
     setAssignCardStepAndData: jest.fn(),
 }));
@@ -1038,6 +1039,94 @@ describe('AssignCardFeed', () => {
             // Then the error is shown and the card is not assigned
             expect(await screen.findByText(TestHelper.translateLocal('workspace.companyCards.cardAlreadyAssignedError'))).toBeOnTheScreen();
             expect(assignWorkspaceCompanyCard).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('ConfirmationStep - feed not linked to the workspace', () => {
+        const DOMAIN_ACCOUNT_ID = 9012;
+        const UNLINKED_DOMAIN_FEED: CompanyCardFeedWithDomainID = `${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}#${DOMAIN_ACCOUNT_ID}`;
+
+        // A workspace with no account of its own sees every feed of a domain that has one feed linked to it, so the
+        // unlinked Visa feed shows on the workspace even though the server won't assign cards from it
+        const renderUnlinkedDomainFeed = async () => {
+            await TestHelper.signInWithTestUser(SIGNED_IN_ACCOUNT_ID);
+            const policy = {
+                ...LHNTestUtils.getFakePolicy(),
+                areCompanyCardsEnabled: true,
+                role: CONST.POLICY.ROLE.ADMIN,
+                policyAccountID: 0,
+            };
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+                setHasRadio(true);
+                await Onyx.merge(ONYXKEYS.ASSIGN_CARD, createMockAssignCardData({feedType: 'commercial'}));
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${DOMAIN_ACCOUNT_ID}`, {
+                    settings: {
+                        companyCards: {
+                            [CONST.COMPANY_CARD.FEED_BANK_NAME.MASTER_CARD]: {linkedPolicyIDs: [policy.id], liabilityType: 'corporate'},
+                            [CONST.COMPANY_CARD.FEED_BANK_NAME.VISA]: {preferredPolicy: '', liabilityType: 'corporate'},
+                        },
+                    },
+                });
+            });
+            renderConfirmationStep({policyID: policy.id, feed: UNLINKED_DOMAIN_FEED, cardID: CARD_ID});
+            await waitForBatchedUpdatesWithAct();
+            return policy;
+        };
+
+        it('shows the feed not linked error and does not assign the card', async () => {
+            // Given a domain feed that isn't linked to the workspace
+            await renderUnlinkedDomainFeed();
+
+            // When the admin taps Assign card
+            fireEvent.press(await screen.findByTestId(CONST.ASSIGN_CARD_BUTTON_TEST_ID));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the error explains the feed isn't linked, and no assignment the server would refuse is sent
+            expect(await screen.findByText(TestHelper.translateLocal('workspace.companyCards.feedNotLinkedError'))).toBeOnTheScreen();
+            expect(assignWorkspaceCompanyCard).not.toHaveBeenCalled();
+        });
+
+        it('links the feed to the workspace and then assigns the card', async () => {
+            // Given a domain feed that isn't linked to the workspace
+            const policy = await renderUnlinkedDomainFeed();
+
+            // When the admin taps Link feed, and the server links the feed to the workspace
+            fireEvent.press(await screen.findByText(TestHelper.translateLocal('workspace.companyCards.linkFeed')));
+            await waitForBatchedUpdatesWithAct();
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${DOMAIN_ACCOUNT_ID}`, {
+                    settings: {companyCards: {[CONST.COMPANY_CARD.FEED_BANK_NAME.VISA]: {linkedPolicyIDs: [policy.id]}}},
+                });
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the feed is linked on the domain that owns it, the error goes away, and the card can be assigned from that domain
+            expect(linkCardFeedToPolicy).toHaveBeenCalledWith(
+                DOMAIN_ACCOUNT_ID,
+                policy.id,
+                CONST.COMPANY_CARD.LINK_FEED_TYPE.COMPANY_CARD,
+                undefined,
+                CONST.COMPANY_CARD.FEED_BANK_NAME.VISA,
+            );
+            expect(screen.queryByText(TestHelper.translateLocal('workspace.companyCards.feedNotLinkedError'))).not.toBeOnTheScreen();
+            fireEvent.press(await screen.findByTestId(CONST.ASSIGN_CARD_BUTTON_TEST_ID));
+            await waitForBatchedUpdatesWithAct();
+            expect(assignWorkspaceCompanyCard).toHaveBeenCalledWith(expect.anything(), DOMAIN_ACCOUNT_ID, expect.anything(), undefined, SIGNED_IN_ACCOUNT_ID);
+        });
+
+        it('shows an error when linking the feed fails', async () => {
+            // Given a domain feed that isn't linked to the workspace, and a link request that fails
+            jest.mocked(linkCardFeedToPolicy).mockRejectedValueOnce('common.genericErrorMessage');
+            await renderUnlinkedDomainFeed();
+
+            // When the admin taps Link feed
+            fireEvent.press(await screen.findByText(TestHelper.translateLocal('workspace.companyCards.linkFeed')));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then a generic error is shown so the admin knows to try again, and the feed still isn't linked
+            expect(await screen.findByText(TestHelper.translateLocal('common.genericErrorMessage'))).toBeOnTheScreen();
+            expect(screen.getByText(TestHelper.translateLocal('workspace.companyCards.feedNotLinkedError'))).toBeOnTheScreen();
         });
     });
 
