@@ -1,6 +1,6 @@
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
-import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
+import {useReportName} from '@hooks/useReportAttributes';
 
 import Parser from '@libs/Parser';
 import {getMoneyRequestSpendBreakdown, getReportStatusTranslation} from '@libs/ReportUtils';
@@ -16,7 +16,7 @@ function useReportPreviewSummary() {
     const {iouReportID, iouReport, action, transactions} = useReportPreviewData();
     const {shouldShowSkeleton, showStatusAndSkeleton, shouldShowEmptyPlaceholder, shouldShowAccessPlaceHolder} = useReportPreviewUIState();
 
-    const derivedReportName = useDerivedReportNameByReportID(iouReportID);
+    const derivedReportName = useReportName(iouReportID);
     const reportName = derivedReportName ?? iouReport?.reportName ?? '';
     const formattedReportName = Parser.htmlToText(reportName || (action.childReportName ?? ''));
 

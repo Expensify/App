@@ -64,12 +64,14 @@ function InsightsSpendSummary({query, currency, summary, state, onRetry}: Insigh
     };
 
     return (
-        <InsightsSummary.Container
-            query={query}
-            state={state}
-            onRetry={onRetry}
-        >
-            {!!summary && getContent(summary)}
+        <InsightsSummary.Container>
+            <InsightsSummary.Content
+                query={query}
+                state={state}
+                onRetry={onRetry}
+            >
+                {!!summary && getContent(summary)}
+            </InsightsSummary.Content>
         </InsightsSummary.Container>
     );
 }
