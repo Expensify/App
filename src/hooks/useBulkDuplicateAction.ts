@@ -31,6 +31,7 @@ import useOnyx from './useOnyx';
 import {getPolicyTagsSelector} from './useParticipantsPolicyTags';
 import usePermissions from './usePermissions';
 import {useGetPersonalDetailsByLogin} from './usePersonalDetailByLogin';
+import {useAllPersonalDetails} from './usePersonalDetails';
 import useReportIsArchived from './useReportIsArchived';
 
 type UseBulkDuplicateActionParams = {
@@ -111,6 +112,7 @@ function useBulkDuplicateAction({
 
     const policyTagList = useMoneyRequestPolicyTagsForReport({report: duplicateTargetReport, currentUserAccountID: accountID});
     const participants = getMoneyRequestParticipantsFromReport(duplicateTargetReport, accountID);
+    const [personalDetails] = useAllPersonalDetails();
 
     const duplicateSelectedExpenses = async () => {
         const [
@@ -126,7 +128,6 @@ function useBulkDuplicateAction({
             recentWaypoints,
             targetPolicyCategories,
             allPolicyTags,
-            personalDetails,
         ] = await Onyx.multiGet([
             ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
             ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
@@ -140,7 +141,6 @@ function useBulkDuplicateAction({
             ONYXKEYS.NVP_RECENT_WAYPOINTS,
             `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(duplicateTargetPolicy?.id)}`,
             ONYXKEYS.COLLECTION.POLICY_TAGS,
-            ONYXKEYS.PERSONAL_DETAILS_LIST,
         ]);
         if (duplicateTargetPolicy && shouldRestrictUserBillableActions(duplicateTargetPolicy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
             Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(duplicateTargetPolicy.id));
