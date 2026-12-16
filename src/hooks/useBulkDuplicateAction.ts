@@ -31,7 +31,6 @@ import useOnyx from './useOnyx';
 import {getPolicyTagsSelector} from './useParticipantsPolicyTags';
 import usePermissions from './usePermissions';
 import {useGetPersonalDetailsByLogin} from './usePersonalDetailByLogin';
-import {usePersonalDetailsByIDs} from './usePersonalDetails';
 import useReportIsArchived from './useReportIsArchived';
 
 type UseBulkDuplicateActionParams = {
