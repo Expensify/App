@@ -7,14 +7,12 @@ set -euo pipefail
 readonly ARTIFACTS_DIR="$1"
 readonly MAX_ATTEMPTS=3
 readonly RETRY_DELAY_SECONDS=5
-PUBLISHER_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
-readonly PUBLISHER_ROOT
 PUBLISH_LOG="$(mktemp)"
 trap 'rm -f "$PUBLISH_LOG"' EXIT
 
 PREVIOUS_ITERATION=-1
 for ((ATTEMPT = 1; ATTEMPT <= MAX_ATTEMPTS; ATTEMPT++)); do
-    PATCHED_VERSION="$("$PUBLISHER_ROOT/.github/scripts/getNewPatchedRNVersion.sh")"
+    PATCHED_VERSION="$(./.github/scripts/getNewPatchedRNVersion.sh)"
     PATCH_ITERATION="${PATCHED_VERSION##*-}"
 
     # The version API may not list a partially uploaded version immediately.

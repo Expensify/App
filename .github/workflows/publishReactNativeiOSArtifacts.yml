@@ -270,20 +270,8 @@ jobs:
         with:
           restrict-gradle: 'true'
 
-      # Manual builds can target App refs that predate the publish script.
-      - name: Checkout publish scripts
-        uses: useblacksmith/checkout@v1.7.0
-        with:
-          ref: ${{ github.workflow_sha }}
-          path: .artifact-publisher
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            .github/scripts/getNewPatchedRNVersion.sh
-            scripts/artifacts-utils/ios/publish/publish.sh
-
       - name: Publish to GitHub Packages Maven
-        run: ./.artifact-publisher/scripts/artifacts-utils/ios/publish/publish.sh /tmp/ios-artifacts
+        run: ./scripts/artifacts-utils/ios/publish/publish.sh /tmp/ios-artifacts
         env:
           GITHUB_TOKEN: ${{ github.token }}
           IS_HYBRID_BUILD: ${{ matrix.is_hybrid }}
