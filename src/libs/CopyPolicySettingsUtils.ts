@@ -265,6 +265,18 @@ function hasCurrencyConflictWithAnyTarget(source: Policy | undefined, targets: R
 }
 
 /**
+ * Returns true when copying pre-approve join requests would change a target. New workspaces start with it on,
+ * so only an off source is worth copying into them.
+ */
+function hasAutomaticJoiningToCopy(source: Policy | undefined, targets: ReadonlyArray<Policy | undefined>, isNewPolicy: boolean): boolean {
+    const sourceValue = source?.automaticJoiningEnabled;
+    if (isNewPolicy) {
+        return sourceValue === false;
+    }
+    return sourceValue !== undefined && targets.some((target) => target?.automaticJoiningEnabled !== undefined && target.automaticJoiningEnabled !== sourceValue);
+}
+
+/**
  * Returns true when at least one target has a bank account with a different currency than the source
  * (Case 4 / Expensify#642646). Changing the target's currency while a BA is attached is blocked by
  * setCurrency, so the Currency menu item must be disabled in this case.
@@ -428,6 +440,7 @@ export {
     areAllTargetsAccountingCompatible,
     isTargetCompatibleForAccountingPart,
     areAllTargetsCompatibleForAccountingPart,
+    hasAutomaticJoiningToCopy,
     hasCurrencyConflictWithAnyTarget,
     isCurrencyBlockedByTargetBA,
     needsCurrencyForWorkflows,

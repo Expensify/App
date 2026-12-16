@@ -10,6 +10,7 @@ import {
     getControlOnlySelectedParts,
     getReceiptPartnersCopySettingsDescription,
     getTimeTrackingCopySettingsDescription,
+    hasAutomaticJoiningToCopy,
     hasCurrencyConflictWithAnyTarget,
     hasTravelEntity,
     isCopyPolicySettingsPartEnabledOnSource,
@@ -504,6 +505,73 @@ describe('CopyPolicySettingsUtils', () => {
             const targetA = createRandomPolicy(1);
             const targetB = createRandomPolicy(2);
             expect(areAllTargetsAccountingCompatible(empty, [targetA, targetB])).toBe(true);
+        });
+    });
+
+    describe('hasAutomaticJoiningToCopy', () => {
+        function makePolicyWithAutomaticJoining(id: number, automaticJoiningEnabled: boolean | undefined): Policy {
+            return {...createRandomPolicy(id, CONST.POLICY.TYPE.CORPORATE), automaticJoiningEnabled};
+        }
+
+        it('returns true for a new workspace when the source has pre-approval off', () => {
+            // Given a source with pre-approval off
+            const source = makePolicyWithAutomaticJoining(0, false);
+
+            // When duplicating it into a new workspace, which starts with pre-approval on
+            const result = hasAutomaticJoiningToCopy(source, [undefined], true);
+
+            // Then there is a value to copy
+            expect(result).toBe(true);
+        });
+
+        it('returns false for a new workspace when the source has pre-approval on', () => {
+            // Given a source with pre-approval on
+            const source = makePolicyWithAutomaticJoining(0, true);
+
+            // When duplicating it into a new workspace, which already starts with pre-approval on
+            const result = hasAutomaticJoiningToCopy(source, [undefined], true);
+
+            // Then copying would change nothing
+            expect(result).toBe(false);
+        });
+
+        it('returns true when an existing target has pre-approval off and the source has it on', () => {
+            // Given a source with pre-approval on and one of two targets with it off
+            const source = makePolicyWithAutomaticJoining(0, true);
+            const targets = [makePolicyWithAutomaticJoining(1, true), makePolicyWithAutomaticJoining(2, false)];
+
+            // When copying settings into the existing targets
+            const result = hasAutomaticJoiningToCopy(source, targets, false);
+
+            // Then the source value can still be copied into the target that differs
+            expect(result).toBe(true);
+        });
+
+        it('returns false when every existing target already matches the source', () => {
+            // Given a source and targets that all have pre-approval off
+            const source = makePolicyWithAutomaticJoining(0, false);
+            const targets = [makePolicyWithAutomaticJoining(1, false)];
+
+            // When copying settings into the existing targets
+            const result = hasAutomaticJoiningToCopy(source, targets, false);
+
+            // Then copying would change nothing
+            expect(result).toBe(false);
+        });
+
+        it('returns false when the source or target value is not loaded', () => {
+            // Given values that are not loaded yet, so they can't be compared
+            const unknownSource = makePolicyWithAutomaticJoining(0, undefined);
+            const knownSource = makePolicyWithAutomaticJoining(0, true);
+            const unknownTarget = makePolicyWithAutomaticJoining(1, undefined);
+
+            // When copying settings into an existing target
+            const resultWithUnknownSource = hasAutomaticJoiningToCopy(unknownSource, [makePolicyWithAutomaticJoining(1, false)], false);
+            const resultWithUnknownTarget = hasAutomaticJoiningToCopy(knownSource, [unknownTarget], false);
+
+            // Then an unknown value never counts as a difference
+            expect(resultWithUnknownSource).toBe(false);
+            expect(resultWithUnknownTarget).toBe(false);
         });
     });
 

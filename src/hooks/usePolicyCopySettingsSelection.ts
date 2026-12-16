@@ -10,6 +10,7 @@ import {
     FEATURE_ROWS,
     getReceiptPartnersCopySettingsDescription,
     getTimeTrackingCopySettingsDescription,
+    hasAutomaticJoiningToCopy,
     hasCurrencyConflictWithAnyTarget,
     isCopyPolicySettingsPartEnabledOnSource,
     hasTravelEntity,
@@ -107,7 +108,7 @@ function usePolicyCopySettingsSelection(
     const currencyNeededForWorkflows = needsCurrencyForWorkflows(sourcePolicy, targets);
     const hasOffices = Object.values(sourcePolicy?.officeLocations ?? {}).some((office) => !!office && office.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
     const hasOverviewContent =
-        !!formattedAddress || !!sourcePolicy?.description || hasOffices || sourcePolicy?.automaticJoiningEnabled === false || (isNewPolicy && !!sourcePolicy?.rulesDocumentURL);
+        !!formattedAddress || !!sourcePolicy?.description || hasOffices || hasAutomaticJoiningToCopy(sourcePolicy, targets, isNewPolicy) || (isNewPolicy && !!sourcePolicy?.rulesDocumentURL);
 
     const sourceFeatureContext = {
         policy: sourcePolicy,
