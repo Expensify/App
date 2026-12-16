@@ -177,12 +177,19 @@ function ApprovalWorkflowMembersField({approvalWorkflow, policy}: ApprovalWorkfl
     const {translate, localeCompare, formatPhoneNumber} = useLocalize();
     const name = translate('workflowsApprovalPanel.workflowAppliesTo');
 
-    // The default workflow is for everyone who isn't in another workflow, so who it applies to can't be picked
-    if (approvalWorkflow.isDefault) {
+    const memberNames = sortAlphabetically(approvalWorkflow.members, 'displayName', localeCompare)
+        .map((member) => (Str.isSMSLogin(member.displayName) ? formatPhoneNumber(member.displayName) : member.displayName))
+        .join(', ');
+
+    // The default workflow is for everyone who isn't in another workflow, and from a member's profile the panel edits that
+    // member's own chain, so who it applies to can't be picked in either
+    if (approvalWorkflow.isDefault || approvalWorkflow.memberWorkflow) {
+        // A member who hasn't joined the default workflow yet is shown on their own, not as everyone
+        const shouldShowEveryone = approvalWorkflow.isDefault && (!approvalWorkflow.memberWorkflow || approvalWorkflow.memberWorkflow.isConfirmed);
         return (
             <DropdownField
                 name={name}
-                value={translate('workspace.common.everyone')}
+                value={shouldShowEveryone ? translate('workspace.common.everyone') : memberNames}
                 isInteractive={false}
                 shouldOpenInDropdown={false}
                 renderDropdown={() => null}
@@ -190,10 +197,6 @@ function ApprovalWorkflowMembersField({approvalWorkflow, policy}: ApprovalWorkfl
             />
         );
     }
-
-    const memberNames = sortAlphabetically(approvalWorkflow.members, 'displayName', localeCompare)
-        .map((member) => (Str.isSMSLogin(member.displayName) ? formatPhoneNumber(member.displayName) : member.displayName))
-        .join(', ');
 
     return (
         <DropdownField

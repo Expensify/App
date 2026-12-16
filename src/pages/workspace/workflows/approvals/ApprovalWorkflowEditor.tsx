@@ -21,6 +21,7 @@ import {callIfAuthenticated} from '@userActions/Session';
 import {addApprovalWorkflowStep, clearApprovalWorkflowConditionErrors} from '@userActions/Workflow';
 
 import CONST from '@src/CONST';
+import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {ApprovalWorkflowOnyx, Policy} from '@src/types/onyx';
@@ -69,6 +70,13 @@ function ApprovalWorkflowEditor({approvalWorkflow, policy, policyID, mode, onMod
     const isControlWorkspace = isControlPolicy(policy);
     const isAdvancedMode = mode === CONST.APPROVAL_WORKFLOW.EDITOR_MODE.ADVANCED;
     const approvers = approvalWorkflow.approvers;
+    const isNewMemberWorkflow = !!approvalWorkflow.memberWorkflow?.isConfirmed && !approvalWorkflow.memberWorkflow.destination;
+    let memberDescriptionKey: TranslationPaths = 'workflowsEditApprovalsPage.memberChangeDescription';
+    if (isNewMemberWorkflow) {
+        memberDescriptionKey = 'workflowsEditApprovalsPage.memberNewWorkflowDescription';
+    } else if (approvalWorkflow.memberWorkflow?.isConfirmed) {
+        memberDescriptionKey = 'workflowsEditApprovalsPage.memberJoinWorkflowDescription';
+    }
 
     // A new workflow starts with an empty first step, since every workflow needs one
     const stepCount = Math.max(approvers.length, 1);
@@ -77,7 +85,12 @@ function ApprovalWorkflowEditor({approvalWorkflow, policy, policyID, mode, onMod
     // The page the editor is on, for the upgrade flow to come back to
     const editorRoute =
         approvalWorkflow.action === CONST.APPROVAL_WORKFLOW.ACTION.EDIT
-            ? ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policyID, approvalWorkflow.originalApprovers?.at(0)?.email ?? '', approvalWorkflow.memberEmail)
+            ? ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(
+                  policyID,
+                  approvalWorkflow.originalApprovers?.at(0)?.email ?? '',
+                  approvalWorkflow.memberEmail,
+                  approvalWorkflow.memberWorkflow?.member.email,
+              )
             : ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_NEW.getRoute(policyID);
     const navigateToUpgrade = () => Navigation.navigate(ROUTES.WORKSPACE_UPGRADE.getRoute(policyID, CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvals.alias, editorRoute));
 
@@ -172,6 +185,7 @@ function ApprovalWorkflowEditor({approvalWorkflow, policy, policyID, mode, onMod
             addBottomSafeAreaPadding
         >
             <View style={[styles.mh5, styles.pb5]}>
+                {isNewMemberWorkflow && <Text style={[styles.textHeadlineH1, styles.mv3]}>{translate('workflowsEditApprovalsPage.memberNewWorkflowHeader')}</Text>}
                 <Text
                     variant="textStrong"
                     style={[styles.mt2, styles.mb3]}
@@ -182,6 +196,15 @@ function ApprovalWorkflowEditor({approvalWorkflow, policy, policyID, mode, onMod
                     approvalWorkflow={approvalWorkflow}
                     policy={policy}
                 />
+                {!!approvalWorkflow.memberWorkflow && (
+                    <Text style={[styles.textSupporting, styles.mt2]}>
+                        {translate(memberDescriptionKey, {
+                            member: Str.isSMSLogin(approvalWorkflow.memberWorkflow.member.displayName)
+                                ? formatPhoneNumber(approvalWorkflow.memberWorkflow.member.displayName)
+                                : approvalWorkflow.memberWorkflow.member.displayName,
+                        })}
+                    </Text>
+                )}
                 <View style={[styles.mt6, styles.mb4]}>
                     <TabSelectorContextProvider activeTabKey={mode}>
                         <TabSelectorBase

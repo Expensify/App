@@ -1012,13 +1012,6 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.success,
         },
 
-        flatNavigationBarDivider: {
-            height: 1,
-            marginHorizontal: variables.flatNavigationBarRowInset + variables.flatNavigationBarRowPadding,
-            marginVertical: 8,
-            backgroundColor: theme.border,
-        },
-
         button: {
             backgroundColor: theme.buttonDefaultBG,
             borderRadius: variables.buttonBorderRadius,
@@ -5874,7 +5867,6 @@ const staticStyles = (theme: ThemeColors) =>
 
         menuItemRow: {
             ...flex.flexRow,
-            ...pointerEventsAuto,
             ...spacing.gap3,
         },
 

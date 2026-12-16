@@ -71,6 +71,8 @@ export type {default as UpdateRilletBillPaymentAccountParams} from './UpdateRill
 export type {default as UpdateRilletFxExpenseAccountParams} from './UpdateRilletFxExpenseAccountParams';
 export type {default as UpdateRilletSyncExpensifyCardSettlementsParams} from './UpdateRilletSyncExpensifyCardSettlementsParams';
 export type {default as UpdateRilletSettlementsAccountParams} from './UpdateRilletSettlementsAccountParams';
+export type {default as UpdateRilletSettlementStreamEnabledParams} from './UpdateRilletSettlementStreamEnabledParams';
+export type {default as UpdateRilletSettlementStreamBankAccountParams} from './UpdateRilletSettlementStreamBankAccountParams';
 export type {default as UpdateRilletSyncTravelBillingSettlementsParams} from './UpdateRilletSyncTravelBillingSettlementsParams';
 export type {default as UpdateRilletTravelBillingSettlementsAccountParams} from './UpdateRilletTravelBillingSettlementsAccountParams';
 export type {default as SyncPolicyToDualEntryParams} from './SyncPolicyToDualEntryParams';
@@ -694,7 +696,7 @@ export type {default as ResetSMSDeliveryFailureStatusParams} from './ResetSMSDel
 export type {default as CreatePerDiemRequestParams} from './CreatePerDiemRequestParams';
 export type {default as QueueExpensifyCardForBillingParams} from './QueueExpensifyCardForBillingParams';
 export type {default as GetCorpayOnboardingFieldsParams} from './GetCorpayOnboardingFieldsParams';
-export type {default as GetWiseKYCReviewEmbeddedLinkParams} from './GetWiseKYCReviewEmbeddedLinkParams';
+export type {default as GetWiseEmbeddedLinkParams} from './GetWiseEmbeddedLinkParams';
 export type {default as GetWiseQuoteParams} from './GetWiseQuoteParams';
 export type {default as GetWiseTransferReceiptParams} from './GetWiseTransferReceiptParams';
 export type {SaveCorpayOnboardingCompanyDetailsParams} from './SaveCorpayOnboardingCompanyDetailsParams';
@@ -702,6 +704,7 @@ export type {default as AcceptSpotnanaTermsParams} from './AcceptSpotnanaTermsPa
 export type {default as SaveCorpayOnboardingBeneficialOwnerParams} from './SaveCorpayOnboardingBeneficialOwnerParams';
 export type {default as UpdateWiseOnboardingAdditionalDataParams} from './UpdateWiseOnboardingAdditionalDataParams';
 export type {default as SubmitWiseBusinessOnboardingParams} from './SubmitWiseBusinessOnboardingParams';
+export type {default as SetWisePaymentInstrumentParams} from './SetWisePaymentInstrumentParams';
 export type {default as DeleteAppReportParams} from './DeleteAppReportParams';
 export type {default as MergeReportsParams} from './MergeReportsParams';
 export type {default as SaveCorpayOnboardingDirectorInformationParams} from './SaveCorpayOnboardingDirectorInformationParams';
@@ -767,7 +770,6 @@ export type {default as UpdateSamlRequiredParams} from './UpdateSamlRequiredPara
 export type {default as AddMemberToDomainParams} from './AddMemberToDomainParams';
 export type {default as GetInsightsParams} from './GetInsightsParams';
 export type {default as GetInsightsDetailsParams} from './GetInsightsDetailsParams';
-export type {default as GetInsightsExplanationParams} from './GetInsightsExplanationParams';
 export type {default as OpenSearchPageParams} from './OpenSearchPageParams';
 export type {default as ParseExpenseFiltersParams} from './ParseExpenseFiltersParams';
 export type {default as TranslateReceiptParams} from './TranslateReceiptParams';

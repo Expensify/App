@@ -11,7 +11,7 @@ jobs:
     steps:
       # pull_request_review is a pull-request event, so a token makes paths-filter use the pulls API instead of git.
       - name: Filter paths
-        uses: dorny/paths-filter@fbd0ab8f3e69293af611ebaee6363fc25e6d187d # v4.0.1
+        uses: dorny/paths-filter@v4.0.1
         id: filter
         with:
           token: ${{ github.token }}
@@ -22,11 +22,11 @@ jobs:
               - '!docs/**/*.md'
               - '!docs/**/*.csv'
 
-      # Runs before checkout. A pass on an older SHA still counts. A lookup failure falls through.
+      # A pass on an older SHA still counts. A lookup failure falls through.
       - name: Check if this check already passed
         id: previous
         if: steps.filter.outputs.should_run == 'true'
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v7
+        uses: actions/github-script@v8.0.0
         with:
           github-token: ${{ github.token }}
           script: |
@@ -52,20 +52,16 @@ jobs:
                 previous = runs.find((run) => shas.has(run.head_sha));
               }
               if (previous?.conclusion === 'success') {
-                core.info(`Previous run ${previous.html_url} passed. Skipping checkout.`);
+                core.info(`Previous run ${previous.html_url} passed. Skipping the reviewer checklist.`);
                 core.setOutput('PASSED', 'true');
               }
             } catch (error) {
               core.warning(`Could not check the previous run, so the check will run. ${error}`);
             }
 
-      - name: Checkout
-        if: steps.filter.outputs.should_run == 'true' && steps.previous.outputs.PASSED != 'true'
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
-
       - name: reviewerChecklist.js
         if: steps.filter.outputs.should_run == 'true' && steps.previous.outputs.PASSED != 'true'
-        uses: ./.github/actions/javascript/reviewerChecklist
+        uses: $/.github/actions/javascript/reviewerChecklist
         with:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OS_BOTIFY_TOKEN: ${{ secrets.OS_BOTIFY_TOKEN }}

@@ -14,6 +14,7 @@ import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useShouldUseApprovalWorkflowRules from '@hooks/useShouldUseApprovalWorkflowRules';
@@ -58,6 +59,7 @@ type WorkspaceWorkflowsApprovalsApprovalLimitPageProps = WithPolicyAndFullscreen
     PlatformStackScreenProps<WorkspaceSplitNavigatorParamList, typeof SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVAL_LIMIT>;
 
 function WorkspaceWorkflowsApprovalsApprovalLimitPage({policy, isLoadingReportData = true, route}: WorkspaceWorkflowsApprovalsApprovalLimitPageProps) {
+    const hasApprovalWorkflowRules = useHasApprovalWorkflowRules(route.params.policyID);
     const styles = useThemeStyles();
     const theme = useTheme();
     const {inputCallbackRef} = useAutoFocusInput();
@@ -109,7 +111,7 @@ function WorkspaceWorkflowsApprovalsApprovalLimitPage({policy, isLoadingReportDa
         (isEmptyObject(policy) && !isLoadingReportData) ||
         !canWriteApprovals ||
         isPendingDeletePolicy(policy) ||
-        isApprovalWorkflowLockedByIntegration(policy) ||
+        isApprovalWorkflowLockedByIntegration(policy, hasApprovalWorkflowRules) ||
         shouldHideDynamicExternalWorkflowPeople(policy) ||
         !canStepHaveCondition;
 
@@ -132,7 +134,12 @@ function WorkspaceWorkflowsApprovalsApprovalLimitPage({policy, isLoadingReportDa
         // params, so a strict param match misses it and REPLACE mounts a fresh edit screen that wipes the unsaved draft.
         const workflowRoute =
             approvalWorkflow?.action === CONST.APPROVAL_WORKFLOW.ACTION.EDIT
-                ? ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policyID, approvalWorkflow?.originalApprovers?.at(0)?.email ?? '', approvalWorkflow?.memberEmail)
+                ? ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(
+                      policyID,
+                      approvalWorkflow?.originalApprovers?.at(0)?.email ?? '',
+                      approvalWorkflow?.memberEmail,
+                      approvalWorkflow?.memberWorkflow?.member.email,
+                  )
                 : ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_NEW.getRoute(policyID);
         Navigation.goBack(workflowRoute, {compareParams: false});
     };

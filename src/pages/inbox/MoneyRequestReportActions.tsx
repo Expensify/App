@@ -1,10 +1,12 @@
 /** Only money-request and invoice reports need transactions to select their actions layout. */
 import MoneyRequestReportActionsList from '@components/MoneyRequestReportView/MoneyRequestReportActionsList';
+import {getMoneyRequestReportTransactions} from '@components/MoneyRequestReportView/useMoneyRequestReportData';
 
 import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
+import useReportNewTransactions from '@hooks/useReportNewTransactions';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 
@@ -41,6 +43,16 @@ function MoneyRequestReportActions({report}: MoneyRequestReportActionsProps) {
     const allReportTransactions = useReportTransactionsCollection(report.reportID);
     const reportTransactions = getAllNonDeletedTransactions(allReportTransactions, reportActions, isOffline, true);
     const shouldWaitForTransactions = shouldWaitForTransactionsUtil(report, reportTransactions, reportLoadingState, isReportLoadPending, isOffline);
+    const shouldShowTable = !shouldWaitForTransactions && shouldDisplayReportTableView(report, reportTransactions, shouldUseSingleExpenseTableView, reportActions);
+    // Filtered the way the table filters its actions, which this layout check does not do.
+    const {reportTransactions: tableTransactions} = getMoneyRequestReportTransactions(allReportTransactions, reportActions, isOffline);
+    const newTransactions = useReportNewTransactions({
+        report,
+        reportTransactions: tableTransactions,
+        allReportTransactions,
+        hasOnceLoadedReportActions: reportLoadingState.hasOnceLoadedReportActions,
+        isTableShown: shouldShowTable,
+    });
 
     if (shouldWaitForTransactions) {
         return (
@@ -51,8 +63,8 @@ function MoneyRequestReportActions({report}: MoneyRequestReportActionsProps) {
         );
     }
 
-    if (shouldDisplayReportTableView(report, reportTransactions, shouldUseSingleExpenseTableView, reportActions)) {
-        return <MoneyRequestReportActionsList />;
+    if (shouldShowTable) {
+        return <MoneyRequestReportActionsList newTransactions={newTransactions} />;
     }
 
     return <ChatReportActions report={report} />;
