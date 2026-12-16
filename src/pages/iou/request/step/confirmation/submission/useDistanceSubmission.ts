@@ -115,6 +115,7 @@ function useDistanceSubmission({
     const [selectedParticipantsReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${firstSelectedParticipantReportID}`);
     const iouReportPolicyID = (moneyRequestReportID ? moneyRequestReport?.policyID : undefined) ?? currentChatReport?.policyID ?? selectedParticipantsReport?.policyID;
     const [iouReportPolicyTagList] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${iouReportPolicyID}`);
+    const [iouReportPolicyDraft] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${iouReportPolicyID}`);
     const [reusableDistanceRoutes] = useOnyx(ONYXKEYS.REUSABLE_DISTANCE_ROUTES);
 
     function createTransaction({shouldHandleNavigation, writeBarrier}: CreateTransactionParams) {
@@ -199,6 +200,7 @@ function useDistanceSubmission({
             rules,
             personalDetailsByLogins: getPersonalDetailsByLogin(),
             reusableDistanceRoutes,
+            policyDraft: iouReportPolicyDraft,
         });
         commitDistanceRequest(distanceRequestPlan, writeBarrier);
         const {chatReportID: distanceChatReportID, transactionID: distanceTransactionID} = distanceRequestPlan;
