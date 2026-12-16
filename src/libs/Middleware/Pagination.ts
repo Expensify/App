@@ -129,7 +129,8 @@ function processResponse<TKey extends OnyxKey>(requestResponse: Promise<Response
         }
         const existingPages = bufferedPages ?? [];
 
-        const allItems = fastMerge(existingItems ?? {}, pageItems, true);
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- queued updates for a report actions key hold report actions, and isRecord only checks for an object
+        const allItems = fastMerge(existingItems ?? {}, pageItems, true) as ReportActions;
         const sortedAllItems = sortItems(allItems, resourceID);
         const isMiddleInitialSlice = type === 'initial' && !cursorID && response.hasNewerActions === true && response.hasOlderActions === true;
 

@@ -2,6 +2,8 @@ import {act, renderHook, waitFor} from '@testing-library/react-native';
 
 import {FALLBACK_NAVIGATION_CONTEXT_VALUE} from '@components/withNavigationFallback';
 
+import * as NetworkState from '@libs/NetworkState';
+
 import useReportActionsNewActionLiveTail from '@pages/inbox/report/useReportActionsNewActionLiveTail';
 
 import CONST from '@src/CONST';
@@ -116,12 +118,15 @@ jest.mock('@hooks/useNetwork', () => ({
     default: () => ({isOffline: mockOnyxInputs.isOffline}),
 }));
 
-jest.mock('@libs/NetworkState', () => ({
-    getIsOffline: () => mockOnyxInputs.isOffline,
-}));
+// ReportActionsUtils reads the connection while it loads, before mockOnyxInputs exists, so the spy is set after the imports.
+jest.spyOn(NetworkState, 'getIsOffline').mockImplementation(() => mockOnyxInputs.isOffline);
+
+function setMockOnyxInputs(props: HookParams) {
+    mockOnyxInputs = props;
+}
 
 function useLiveTail(props: HookParams) {
-    mockOnyxInputs = props;
+    setMockOnyxInputs(props);
     return useReportActionsNewActionLiveTail(props);
 }
 

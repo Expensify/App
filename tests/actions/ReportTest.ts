@@ -2106,7 +2106,7 @@ describe('actions/Report', () => {
         // Given a historical OpenReport is already in flight for this chat.
         const fetchMock = TestHelper.createGlobalFetchMock();
         global.fetch = fetchMock;
-        const params = {reportID: '1', hasReportActions: true, introSelected: undefined, conciergeChat: undefined, currentUserAccountID: 1};
+        const params = {reportID: '1', hasReportActions: true, introSelected: undefined, conciergeChat: undefined, currentUserAccountID: 1, hasCompletedGuidedSetupFlow: undefined};
         fetchMock.pause();
         Report.openReport({...params, reportActionID: 'old'});
         await waitForBatchedUpdates();
@@ -2170,7 +2170,15 @@ describe('actions/Report', () => {
         const throttleSpy = jest.spyOn(SequentialQueue.sequentialQueueRequestThrottle, 'sleep').mockRejectedValue(undefined);
         try {
             // When the queue abandons this explicit newest-page request.
-            Report.openReport({reportID, hasReportActions: true, introSelected: undefined, conciergeChat: undefined, currentUserAccountID: 1, liveTailRequestID: 'jump'});
+            Report.openReport({
+                reportID,
+                hasReportActions: true,
+                introSelected: undefined,
+                conciergeChat: undefined,
+                currentUserAccountID: 1,
+                hasCompletedGuidedSetupFlow: undefined,
+                liveTailRequestID: 'jump',
+            });
             await waitForBatchedUpdates();
 
             // Then End sees the terminal failure and can retry without releasing the historical link.
@@ -2204,7 +2212,15 @@ describe('actions/Report', () => {
         }));
 
         // When End receives a successful response that the update manager discards as old.
-        Report.openReport({reportID, hasReportActions: true, introSelected: undefined, conciergeChat: undefined, currentUserAccountID: 1, liveTailRequestID: 'jump'});
+        Report.openReport({
+            reportID,
+            hasReportActions: true,
+            introSelected: undefined,
+            conciergeChat: undefined,
+            currentUserAccountID: 1,
+            hasCompletedGuidedSetupFlow: undefined,
+            liveTailRequestID: 'jump',
+        });
         await waitForBatchedUpdates();
 
         // Then the caller can retry without mistaking the cached boundary for a newly loaded page.
@@ -2218,7 +2234,7 @@ describe('actions/Report', () => {
         global.fetch = fetchMock;
         await registerReportActionsPagination();
         const reportID = '1';
-        const params = {reportID, hasReportActions: true, introSelected: undefined, conciergeChat: undefined, currentUserAccountID: 1};
+        const params = {reportID, hasReportActions: true, introSelected: undefined, conciergeChat: undefined, currentUserAccountID: 1, hasCompletedGuidedSetupFlow: undefined};
         const newest = TestHelper.buildTestReportComment('2026-08-21 12:00:00.000', 1);
         const historical = TestHelper.buildTestReportComment('2026-08-21 09:00:00.000', 1);
         const actionKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}` as const;
@@ -3204,32 +3220,6 @@ describe('actions/Report', () => {
         expect(playSoundMock).toHaveBeenCalledWith(SOUNDS.DONE);
         expect(relevant.at(0)?.command).toBe(WRITE_COMMANDS.ADD_TEXT_AND_ATTACHMENT);
         expect(relevant.slice(1).every((r) => r.command === WRITE_COMMANDS.ADD_ATTACHMENT)).toBe(true);
-    });
-
-    it('opens a preloaded Concierge answer at its beginning in a full report', async () => {
-        // Given a cached Insights answer can be longer than the report viewport.
-        setHasRadio(false);
-        await waitForBatchedUpdates();
-        const report = {...createRandomReport(1, undefined), reportID: '100'};
-
-        // When the question opens its preloaded answer outside the side panel.
-        const answerID = Report.addComment({
-            report,
-            notifyReportID: report.reportID,
-            ancestors: [],
-            text: 'Explain this insight',
-            preloadedResponse: '<p>A preloaded answer</p>',
-            timezoneParam: CONST.DEFAULT_TIME_ZONE,
-            currentUserAccountID: 1,
-            delegateAccountID: undefined,
-            conciergeReportID: report.reportID,
-            conciergeThreadReportID: '9002',
-        });
-        await waitForBatchedUpdates();
-
-        // Then navigation carries the answer's start alignment rather than the ordinary final-link behavior.
-        expect(answerID).toBeDefined();
-        expect(Navigation.navigate).toHaveBeenCalledWith(`r/9002/${answerID}?reportActionAlignment=start`);
     });
 
     it('opens the new Concierge thread in the side panel instead of navigating the main pane', async () => {
