@@ -1,8 +1,9 @@
-import {act, renderHook} from '@testing-library/react-native';
+import {act, renderHook, screen} from '@testing-library/react-native';
 
 import {ModalActions, ModalProvider, useModal} from '@components/Modal/Global/ModalContext';
 
 import React from 'react';
+import {Text} from 'react-native';
 
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
@@ -12,6 +13,10 @@ const OWNED_MODAL_ID = 'ownedModal';
 // entry is removed and which promise is resolved.
 function StubModal() {
     return null;
+}
+
+function LabelModal({label}: {label: string}) {
+    return <Text>{label}</Text>;
 }
 
 function renderModalContext() {
@@ -29,10 +34,10 @@ describe('ModalProvider closeModalByID', () => {
         let ownedResult: {action: string} | undefined;
         let modalAboveResolved = false;
         await act(async () => {
-            result.current.showModal({component: StubModal, id: OWNED_MODAL_ID}).then((payload) => {
+            result.current.showModal({component: StubModal, id: OWNED_MODAL_ID, props: {}}).then((payload) => {
                 ownedResult = payload;
             });
-            result.current.showModal({component: StubModal}).then(() => {
+            result.current.showModal({component: StubModal, props: {}}).then(() => {
                 modalAboveResolved = true;
             });
             await waitForBatchedUpdates();
@@ -56,7 +61,7 @@ describe('ModalProvider closeModalByID', () => {
         const {result} = renderModalContext();
 
         await act(async () => {
-            result.current.showModal({component: StubModal, id: OWNED_MODAL_ID});
+            result.current.showModal({component: StubModal, id: OWNED_MODAL_ID, props: {}});
             await waitForBatchedUpdates();
         });
         await act(async () => {
@@ -66,7 +71,7 @@ describe('ModalProvider closeModalByID', () => {
 
         let laterModalResolved = false;
         await act(async () => {
-            result.current.showModal({component: StubModal}).then(() => {
+            result.current.showModal({component: StubModal, props: {}}).then(() => {
                 laterModalResolved = true;
             });
             await waitForBatchedUpdates();
@@ -88,7 +93,7 @@ describe('ModalProvider closeModalByID', () => {
         const {result} = renderModalContext();
 
         await act(async () => {
-            result.current.showModal({component: StubModal, id: OWNED_MODAL_ID});
+            result.current.showModal({component: StubModal, id: OWNED_MODAL_ID, props: {}});
             await waitForBatchedUpdates();
         });
         await act(async () => {
@@ -99,7 +104,7 @@ describe('ModalProvider closeModalByID', () => {
         // When the same id is shown again, which happens when a second request arrives for the same prompt
         let secondResult: {action: string} | undefined;
         await act(async () => {
-            result.current.showModal({component: StubModal, id: OWNED_MODAL_ID}).then((payload) => {
+            result.current.showModal({component: StubModal, id: OWNED_MODAL_ID, props: {}}).then((payload) => {
                 secondResult = payload;
             });
             await waitForBatchedUpdates();
@@ -113,5 +118,35 @@ describe('ModalProvider closeModalByID', () => {
 
         // Then it resolves on its own promise, proving the id was released rather than left pointing at the dead one
         expect(secondResult).toEqual({action: ModalActions.CONFIRM});
+    });
+});
+
+describe('ModalProvider showModal', () => {
+    it('should replace the props of the open entry when the same id is shown again', async () => {
+        // Given an owned prompt on screen with its first props
+        const {result} = renderModalContext();
+        await act(async () => {
+            result.current.showModal({component: LabelModal, id: OWNED_MODAL_ID, props: {label: 'First'}});
+            await waitForBatchedUpdates();
+        });
+
+        // When the same id is shown again with new props, as a caller does to refresh a prompt that is still open
+        await act(async () => {
+            result.current.showModal({component: LabelModal, id: OWNED_MODAL_ID, props: {label: 'Second'}});
+            await waitForBatchedUpdates();
+        });
+
+        // Then the entry shows the new props
+        expect(screen.getByText('Second')).toBeTruthy();
+
+        // When the user closes it
+        await act(async () => {
+            result.current.closeModal();
+            await waitForBatchedUpdates();
+        });
+
+        // Then nothing is left, proving the update replaced the entry instead of stacking a second one on top
+        expect(screen.queryByText('First')).toBeNull();
+        expect(screen.queryByText('Second')).toBeNull();
     });
 });
