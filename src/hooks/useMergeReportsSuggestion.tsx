@@ -10,6 +10,7 @@ import Log from '@libs/Log';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {isArchivedReport} from '@libs/ReportUtils';
 import shouldSuggestMergeReports, {canHaveFullSourceReportSelection} from '@libs/shouldSuggestMergeReports';
+import wouldExceedMaxTransactions from '@libs/wouldExceedMaxTransactions';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -202,7 +203,7 @@ function useMergeReportsSuggestion() {
             const numberOfExpensesToMove = selectedTransactionIDs.filter(
                 (transactionID) => currentTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]?.reportID !== currentDestinationReport.reportID,
             ).length;
-            if ((currentDestinationReport.transactionCount ?? 0) + numberOfExpensesToMove > CONST.REPORT.MAX_TRANSACTIONS) {
+            if (wouldExceedMaxTransactions(currentDestinationReport, numberOfExpensesToMove)) {
                 await showDecisionModal({
                     title: translate('iou.moveExpenses'),
                     prompt: translate('iou.moveExpensesMaxTransactionsError'),
@@ -289,7 +290,7 @@ function useMergeReportsSuggestion() {
                 // Search-only expenses can lack a live entry. An expense that disappeared from live Onyx has been removed.
                 return currentTransaction ?? (initialTransactions?.[transactionKey] ? [] : (confirmedSearchData?.[transactionKey] ?? transaction));
             });
-            const wouldExceedExpenseLimit = (currentDestinationReport.transactionCount ?? 0) + currentSelection.length > CONST.REPORT.MAX_TRANSACTIONS;
+            const wouldExceedExpenseLimit = wouldExceedMaxTransactions(currentDestinationReport, currentSelection.length);
             const currentDestinationPolicyID = currentDestinationReport.policyID;
             const destinationPolicy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${currentDestinationPolicyID}`];
             // A snapshot can hide changes to the live approval state while the suggestion is open.
