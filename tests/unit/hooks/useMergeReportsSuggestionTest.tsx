@@ -3,7 +3,7 @@ import {act, renderHook} from '@testing-library/react-native';
 import useMergeReportsSuggestion from '@hooks/useMergeReportsSuggestion';
 
 import type * as MergeReportsSuggestionUtils from '@libs/shouldSuggestMergeReports';
-import type {FullSourceReportSelectionParams, ShouldSuggestMergeReportsParams} from '@libs/shouldSuggestMergeReports';
+import type {ShouldSuggestMergeReportsParams} from '@libs/shouldSuggestMergeReports';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -16,7 +16,7 @@ import createRandomTransaction from '../../utils/collections/transaction';
 import createMock from '../../utils/createMock';
 
 const mockShouldSuggestMergeReports = jest.fn<boolean, [ShouldSuggestMergeReportsParams]>();
-const mockHasFullSourceReportSelection = jest.fn<boolean, [FullSourceReportSelectionParams]>();
+const mockShouldSuppressPromotionalUI = jest.fn<boolean, []>();
 const mockMergeReports = jest.fn<void, [unknown]>();
 const mockDismissProductTraining = jest.fn<void, [string]>();
 const mockTrackFullstoryEvent = jest.fn<void, [string, Record<string, unknown>]>();
@@ -70,9 +70,9 @@ jest.mock('@libs/ReportUtils', () => ({
 }));
 
 jest.mock('@libs/shouldSuggestMergeReports', () => ({
+    ...jest.requireActual<typeof MergeReportsSuggestionUtils>('@libs/shouldSuggestMergeReports'),
     __esModule: true,
     default: (params: ShouldSuggestMergeReportsParams) => mockShouldSuggestMergeReports(params),
-    hasFullSourceReportSelection: (params: FullSourceReportSelectionParams) => mockHasFullSourceReportSelection(params),
 }));
 
 jest.mock('@libs/actions/Report', () => ({
@@ -118,7 +118,7 @@ jest.mock('@hooks/useCurrencyList', () => ({
 jest.mock('@hooks/usePersonalDetailByLogin', () => ({
     useGetPersonalDetailsByLogin: () => () => ({}),
 }));
-jest.mock('@hooks/useShouldSuppressPromotionalUI', () => ({__esModule: true, default: () => false}));
+jest.mock('@hooks/useShouldSuppressPromotionalUI', () => ({__esModule: true, default: () => mockShouldSuppressPromotionalUI()}));
 jest.mock('@hooks/useOnyx', () => ({
     __esModule: true,
     default: (key: string, options?: {selector?: (value: unknown) => unknown}) => [options?.selector ? options.selector(mockOnyxValues[key]) : mockOnyxValues[key]],
@@ -155,15 +155,15 @@ describe('useMergeReportsSuggestion', () => {
             [ONYXKEYS.SELF_DM_REPORT_ID]: undefined,
         };
         mockMultiGet.mockImplementation(async (keys) => keys.map((key) => mockOnyxValues[String(key)] ?? mockOnyxValues[ONYXKEYS.COLLECTION.REPORT]?.[String(key)]));
-        mockHasFullSourceReportSelection.mockReturnValue(true);
+        mockShouldSuppressPromotionalUI.mockReturnValue(false);
         mockShouldSuggestMergeReports.mockReturnValue(true);
         mockShowFeatureTrainingModal.mockResolvedValue({action: ModalActions.CLOSE});
         mockShowDecisionModal.mockResolvedValue({action: ModalActions.CLOSE});
     });
 
-    it('returns false without showing the modal when the move is ineligible', async () => {
-        // Given merge suggestion eligibility fails
-        mockHasFullSourceReportSelection.mockReturnValue(false);
+    it('skips the suggestion when promotional UI is suppressed', async () => {
+        // Given an eligible selection on an account that must not see promotional UI
+        mockShouldSuppressPromotionalUI.mockReturnValue(true);
         const {result} = renderHook(useMergeReportsSuggestion);
 
         // When the caller checks the move
@@ -329,7 +329,6 @@ describe('useMergeReportsSuggestion', () => {
         const searchData: SearchResults['data'] = {};
         searchData[sourceReportKey] = snapshotSourceReport;
         mockSearchData = searchData;
-        mockHasFullSourceReportSelection.mockImplementation((params) => params.sourceReport?.transactionCount === 1);
         const {result} = renderHook(useMergeReportsSuggestion);
 
         // When eligibility is checked with only the snapshotted expense selected
@@ -337,7 +336,6 @@ describe('useMergeReportsSuggestion', () => {
 
         // Then the suggestion is rejected before reading merge dependencies
         expect(wasIntercepted).toBe(false);
-        expect(mockHasFullSourceReportSelection).toHaveBeenCalledWith(expect.objectContaining({sourceReport: liveSourceReport}));
         expect(mockMultiGet).not.toHaveBeenCalled();
     });
 
@@ -354,7 +352,6 @@ describe('useMergeReportsSuggestion', () => {
             [`${ONYXKEYS.COLLECTION.REPORT}${destinationReport.reportID}`]: destinationReport,
         };
         const actualEligibility = jest.requireActual<typeof MergeReportsSuggestionUtils>('@libs/shouldSuggestMergeReports');
-        mockHasFullSourceReportSelection.mockImplementation(actualEligibility.hasFullSourceReportSelection);
         mockShouldSuggestMergeReports.mockImplementation(actualEligibility.default);
         const {result} = renderHook(useMergeReportsSuggestion);
 
@@ -486,7 +483,6 @@ describe('useMergeReportsSuggestion', () => {
     it.each(['selection', 'confirmation', 'navigation'])('rejects an unselected live expense at %s even when the source count is stale', async (stage) => {
         // Given the source count still matches the selection after a new expense arrives
         const actualEligibility = jest.requireActual<typeof MergeReportsSuggestionUtils>('@libs/shouldSuggestMergeReports');
-        mockHasFullSourceReportSelection.mockImplementation(actualEligibility.hasFullSourceReportSelection);
         mockShouldSuggestMergeReports.mockImplementation(actualEligibility.default);
         const addExpense = () => {
             mockOnyxValues[ONYXKEYS.COLLECTION.TRANSACTION] = {
@@ -529,7 +525,6 @@ describe('useMergeReportsSuggestion', () => {
         const navigateBeforeMerge = jest.fn<void, [() => void]>();
         const params = {...getParams(), navigateBeforeMerge};
         const actualEligibility = jest.requireActual<typeof MergeReportsSuggestionUtils>('@libs/shouldSuggestMergeReports');
-        mockHasFullSourceReportSelection.mockImplementation(actualEligibility.hasFullSourceReportSelection);
         mockShouldSuggestMergeReports.mockImplementation(actualEligibility.default);
         const {result} = renderHook(useMergeReportsSuggestion);
         await result.current.suggestMergeReports(params);
@@ -639,7 +634,6 @@ describe('useMergeReportsSuggestion', () => {
     it('cancels merging when the source gains an unselected expense while the modal is open', async () => {
         // Given the original complete selection becomes incomplete while the user is reading the suggestion
         const actualEligibility = jest.requireActual<typeof MergeReportsSuggestionUtils>('@libs/shouldSuggestMergeReports');
-        mockHasFullSourceReportSelection.mockImplementation(actualEligibility.hasFullSourceReportSelection);
         mockShouldSuggestMergeReports.mockImplementation(actualEligibility.default);
         const modal = Promise.withResolvers<ModalResult>();
         mockShowFeatureTrainingModal.mockReturnValue(modal.promise);

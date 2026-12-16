@@ -9,7 +9,7 @@ import {trackFullstoryEvent} from '@libs/Fullstory/utils';
 import Log from '@libs/Log';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {isArchivedReport} from '@libs/ReportUtils';
-import shouldSuggestMergeReports, {hasFullSourceReportSelection} from '@libs/shouldSuggestMergeReports';
+import shouldSuggestMergeReports, {canHaveFullSourceReportSelection} from '@libs/shouldSuggestMergeReports';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -103,26 +103,13 @@ function useMergeReportsSuggestion() {
         searchResultsRef.current = {hash: currentSearchHash, data: searchData};
     }, [currentSearchHash, searchData]);
 
-    const checkAndShowSuggestion = async ({
-        sourceReport,
-        destinationReport,
-        selectedTransactionIDs,
-        selectedTransactions,
-        hash,
-        onMove,
-        onMerge,
-        navigateBeforeMerge,
-    }: SuggestMergeReportsParams): Promise<boolean> => {
-        if (
-            isTrainingDismissed ||
-            shouldSuppressPromotionalUI ||
-            !sourceReport?.reportID ||
-            !destinationReport?.reportID ||
-            !hasFullSourceReportSelection({sourceReport, destinationReport, selectedTransactionIDs, selectedTransactions})
-        ) {
+    const checkAndShowSuggestion = async (params: SuggestMergeReportsParams): Promise<boolean> => {
+        // Skip the collection reads for partial moves. Only the fresh reports and expenses can establish a complete selection.
+        if (isTrainingDismissed || shouldSuppressPromotionalUI || !canHaveFullSourceReportSelection(params)) {
             return false;
         }
 
+        const {sourceReport, destinationReport, selectedTransactionIDs, selectedTransactions, hash, onMove, onMerge, navigateBeforeMerge} = params;
         const sourceReportKey = `${ONYXKEYS.COLLECTION.REPORT}${sourceReport.reportID}` as const;
         const destinationReportKey = `${ONYXKEYS.COLLECTION.REPORT}${destinationReport.reportID}` as const;
         const sourceReportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${sourceReport.reportID}` as const;
@@ -168,9 +155,6 @@ function useMergeReportsSuggestion() {
                     snapshotReport: snapshotDestinationReport,
                     snapshotReportActions: searchResultsData?.[destinationReportActionsKey],
                 },
-                // The early return checks the training state before any reads. Confirmation only checks merge eligibility.
-                isTrainingDismissed: false,
-                shouldSuppressPromotionalUI: false,
             });
         };
 

@@ -53,6 +53,7 @@ function createParams() {
         allTransactions: undefined,
         currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
         reportOwnerLogin: 'owner@example.com',
+        reportManagerLogin: 'manager@example.com',
         policy,
         rules: undefined,
         reportNameValuePairs: undefined,
@@ -68,8 +69,6 @@ function createParams() {
             snapshotReport: undefined as Report | undefined,
             snapshotReportActions: undefined as ReportActions | undefined,
         },
-        isTrainingDismissed: false,
-        shouldSuppressPromotionalUI: false,
     };
 }
 
@@ -93,8 +92,6 @@ describe('shouldSuggestMergeReports', () => {
             'the selection spans source reports',
             (params: ReturnType<typeof createParams>) => ({...params, selectedTransactions: [params.selectedTransactions[0], createTransaction('2', 'report3')]}),
         ],
-        ['training was already dismissed', (params: ReturnType<typeof createParams>) => ({...params, isTrainingDismissed: true})],
-        ['promotional UI is suppressed', (params: ReturnType<typeof createParams>) => ({...params, shouldSuppressPromotionalUI: true})],
         [
             'the reports fail merge rules',
             (params: ReturnType<typeof createParams>) => ({...params, destinationReport: createReport(DESTINATION_REPORT_ID, {ownerAccountID: CURRENT_USER_ACCOUNT_ID + 1})}),

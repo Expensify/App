@@ -19,8 +19,6 @@ type ShouldSuggestMergeReportsParams = {
     reportNameValuePairs: OnyxCollection<ReportNameValuePairs>;
     sourceReportExportData: ReportExportData;
     destinationReportExportData: ReportExportData;
-    isTrainingDismissed: boolean;
-    shouldSuppressPromotionalUI: boolean;
 };
 
 type ReportExportData = {
@@ -30,26 +28,32 @@ type ReportExportData = {
     snapshotReportActions: OnyxEntry<ReportActions>;
 };
 
-type FullSourceReportSelectionParams = Pick<ShouldSuggestMergeReportsParams, 'sourceReport' | 'destinationReport' | 'selectedTransactionIDs' | 'selectedTransactions' | 'allTransactions'>;
+type SourceReportSelection = Pick<ShouldSuggestMergeReportsParams, 'sourceReport' | 'destinationReport' | 'selectedTransactionIDs' | 'selectedTransactions' | 'allTransactions'>;
 
 function isReportExportedFromAnySource({liveReport, liveReportActions, snapshotReport, snapshotReportActions}: ReportExportData): boolean {
     return isReportExportedOrPending(liveReportActions, liveReport) || isReportExportedOrPending(snapshotReportActions, snapshotReport);
 }
 
-function hasFullSourceReportSelection({sourceReport, destinationReport, selectedTransactionIDs, selectedTransactions, allTransactions}: FullSourceReportSelectionParams): boolean {
-    if (
-        !sourceReport?.reportID ||
-        !destinationReport?.reportID ||
-        sourceReport.reportID === destinationReport.reportID ||
-        sourceReport.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE ||
-        destinationReport.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE ||
-        !sourceReport.transactionCount ||
-        selectedTransactionIDs.length !== sourceReport.transactionCount ||
-        selectedTransactions.length !== sourceReport.transactionCount
-    ) {
+function canHaveFullSourceReportSelection(selection: Omit<SourceReportSelection, 'allTransactions'>): selection is SourceReportSelection & {sourceReport: Report; destinationReport: Report} {
+    const {sourceReport, destinationReport, selectedTransactionIDs, selectedTransactions} = selection;
+    return (
+        !!sourceReport?.reportID &&
+        !!destinationReport?.reportID &&
+        sourceReport.reportID !== destinationReport.reportID &&
+        sourceReport.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
+        destinationReport.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
+        !!sourceReport.transactionCount &&
+        selectedTransactionIDs.length === sourceReport.transactionCount &&
+        selectedTransactions.length === sourceReport.transactionCount
+    );
+}
+
+function hasFullSourceReportSelection(selection: SourceReportSelection): boolean {
+    if (!canHaveFullSourceReportSelection(selection)) {
         return false;
     }
 
+    const {sourceReport, selectedTransactionIDs, selectedTransactions, allTransactions} = selection;
     // Count equality can hide duplicate IDs or pending deletions, so both inputs must describe the same full active source set.
     const uniqueSelectedTransactionIDs = new Set(selectedTransactionIDs);
     const selectedTransactionIDSet = new Set(selectedTransactions.map((transaction) => transaction.transactionID));
@@ -86,14 +90,8 @@ function shouldSuggestMergeReports({
     reportNameValuePairs,
     sourceReportExportData,
     destinationReportExportData,
-    isTrainingDismissed,
-    shouldSuppressPromotionalUI,
 }: ShouldSuggestMergeReportsParams): boolean {
-    if (
-        isTrainingDismissed ||
-        shouldSuppressPromotionalUI ||
-        !hasFullSourceReportSelection({sourceReport, destinationReport, selectedTransactionIDs, selectedTransactions, allTransactions})
-    ) {
+    if (!hasFullSourceReportSelection({sourceReport, destinationReport, selectedTransactionIDs, selectedTransactions, allTransactions})) {
         return false;
     }
 
@@ -109,5 +107,5 @@ function shouldSuggestMergeReports({
 }
 
 export default shouldSuggestMergeReports;
-export {hasFullSourceReportSelection};
-export type {FullSourceReportSelectionParams, ShouldSuggestMergeReportsParams};
+export {canHaveFullSourceReportSelection};
+export type {ShouldSuggestMergeReportsParams};
