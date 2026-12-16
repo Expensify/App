@@ -4,8 +4,8 @@ import type {ValueOf} from 'type-fest';
 
 import {TextInput} from 'react-native';
 
+import isHTMLElement from './isHTMLElement';
 import isWindowReadyToFocus from './isWindowReadyToFocus';
-import {isRecord} from './ObjectUtils';
 
 type ModalId = number | undefined;
 
@@ -13,10 +13,6 @@ type InputElement = {
     focus: () => void;
     blur: () => void;
 } | null;
-
-function isFocusableInput(value: unknown): value is NonNullable<InputElement> {
-    return isRecord(value) && typeof value.focus === 'function' && typeof value.blur === 'function';
-}
 
 type RestoreFocusType = ValueOf<typeof CONST.MODAL.RESTORE_FOCUS_TYPE> | undefined;
 
@@ -46,8 +42,11 @@ const promiseMap = new Map<ModalId, PromiseMapValue>();
  * react-native-web doesn't support `currentlyFocusedInput`, so we need to make it compatible by using `currentlyFocusedField` instead.
  */
 function getActiveInput(): InputElement {
-    const activeInput: unknown = TextInput.State.currentlyFocusedInput ? TextInput.State.currentlyFocusedInput() : TextInput.State.currentlyFocusedField();
-    return isFocusableInput(activeInput) ? activeInput : null;
+    if (TextInput.State.currentlyFocusedInput) {
+        return TextInput.State.currentlyFocusedInput() ?? null;
+    }
+    const activeField: unknown = TextInput.State.currentlyFocusedField();
+    return isHTMLElement(activeField) ? activeField : null;
 }
 
 /**

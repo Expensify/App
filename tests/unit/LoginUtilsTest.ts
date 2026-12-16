@@ -257,19 +257,19 @@ describe('LoginUtils', () => {
             jest.restoreAllMocks();
         });
 
-        it('returns the SAML redirect URL when the response JSON contains a string url', async () => {
-            // Given a successful SAML login response with a redirect URL in its JSON body
+        it('returns only the SAML redirect URL when the response JSON contains a string url and extra fields', async () => {
+            // Given a successful SAML login response with a redirect URL and extra payload fields in its JSON body
             jest.spyOn(global, 'fetch').mockResolvedValue(
                 createMock<Response>({
                     ok: true,
-                    json: jest.fn().mockResolvedValue({url: 'https://idp.example.com/sso'}),
+                    json: jest.fn().mockResolvedValue({url: 'https://idp.example.com/sso', jsonCode: 200}),
                 }),
             );
 
             // When posting the SAML login request
             const result = await postSAMLLogin(new FormData());
 
-            // Then the parsed redirect URL is returned for the sign-in page
+            // Then only the parsed redirect URL object is returned for the sign-in page
             expect(result).toEqual({url: 'https://idp.example.com/sso'});
         });
 
