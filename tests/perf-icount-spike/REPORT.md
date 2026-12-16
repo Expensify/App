@@ -3,8 +3,9 @@
 Issue: callstack-internal/expensify-issues#3217. Date: 2026-12-08, CI results added 2026-12-14. Branch
 `eliran/3217-instruction-clock-study` (draft PR Expensify/App#109394, a study, not meant to be merged).
 
-**Result in one line:** arm K (below) on GitHub `ubuntu-24.04-arm` runners keeps every render test within ~1.2% run to
-run (time: 14-20% p95) and still shows a +0.4% change. See "CI on GitHub Arm" at the end.
+**Result in one line:** arm M (below: interpreter-only V8, fixed young generation, minor GC before each function run) on
+GitHub `ubuntu-24.04-arm` runners keeps every render test within ~1.3% run to run (time: 10-16% p95) and still shows a
++0.7% change, with no Jest workarounds. See "CI on GitHub Arm" and "Arm M" at the end.
 
 ## Idea
 
@@ -65,6 +66,7 @@ All arms use Reassure's own node flags (`--expose-gc --no-concurrent-sweeping --
 | J | instructions | H + `--min-semi-space-size=128 --max-semi-space-size=128` + full `gc()` before each `measureFunction` run (see "Quantized jumps on CI") |
 | **K** | instructions | J with a minor `gc({type: 'minor'})` instead of a full one (best on CI) |
 | L | instructions | J without any `gc()` before `measureFunction` runs |
+| **M** | instructions | K with `--no-opt --no-maglev --no-sparkplug` instead of `--jitless`: WebAssembly works, no Jest workarounds (pick) |
 
 ## Suites (subset, said plainly)
 
@@ -476,4 +478,32 @@ Same-code noise per test (spread of per-run medians across repeats), range over 
   SearchRouter typing +0.42% to +0.48% (same-code spread of those tests 0.05%).
 - **Threshold that would work today:** ~2% for render tests, ~5% for function tests, with a floor for tests under 1M
   instructions.
+
+## Arm M: no `--jitless` (2026-12-15 to 2026-12-16)
+
+`--jitless` turns WebAssembly off, which breaks plain Jest setups: Node's type stripping for `.ts` config files,
+`es-module-lexer`, and Babel's Hermes parser on a transform-cache miss. Arm M keeps every K fix but replaces `--jitless`
+with `--no-opt --no-maglev --no-sparkplug` (JS stays in the Ignition interpreter; WebAssembly still compiles), and
+runs with the repo's own `.ts` Jest files (`ICOUNT_PLAIN_JEST=1`, no `.gen` copies, no lexer swap).
+
+- **Cold cache:** Mac, `--no-cache`: K aborts (`ReferenceError: WebAssembly is not defined`, from `flow-parser`'s WASM
+  build), M passes. On CI the warm-up ran M on a cold cache and passed. K then failed every run in that study: Jest
+  keys the transform cache by config, so M's warm cache did not cover K's config, and K hit the WASM parser again.
+  That is the fragility `--jitless` brings.
+- **Mac, 3 repeats:** render p95 pair 0.59% / max 0.84% (K 0.28% / 1.08%); perf-local 1M+ p95 1.70% (K 1.65%).
+- **CI run 49525708989, 3 runners x 6 repeats, all green:**
+
+| runner | render p95 dev | render max dev | perf-local 1M+ p95 dev | render wall |
+|---|---|---|---|---|
+| 1 | 0.44% | 1.00% | 1.07% | 930 s |
+| 2 | 0.38% | 0.77% | 1.11% | 652 s (K on this runner type: ~520 s) |
+| 3 | 0.61% | 1.26% | 0.79% | 923 s |
+
+- **Detection (M, 3 alternating loops per runner):** OptionsListUtils search tests +14.0% to +16.2%, SearchRouter typing
+  +0.74% to +0.78% (same-code spread of that test ~0.06%). Larger relative changes than K because regular expressions
+  are compiled under M and interpreted under `--jitless`, so the rest of the test is cheaper.
+- **Cost:** render wall ~1.25x K, ~2.2x normal Reassure time mode.
+
+**Pick: M.** What Reassure would need is only node flags (no `--jitless`), the clock, and a minor GC before each
+function run.
 
