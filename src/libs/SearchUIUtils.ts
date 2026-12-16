@@ -242,7 +242,7 @@ import {
 } from './ReportUtils';
 import {getAmountFilterDisplayValue} from './SearchAmountFilterUtils';
 import {getCustomColumns, getSortByForColumn, groupByRequiredColumns, isColumnAvailableForViolationFilter} from './SearchColumnsUtils';
-import {FLAT_NAV_ONLY_SEARCH_KEYS, isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
+import {ACCOUNTING_WORKFLOWS_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS, isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {
     buildSearchQueryJSON,
     buildSearchQueryString,
@@ -789,7 +789,7 @@ type GetSectionsParams = {
      * Only `getReportActionsSections` (CHAT) and `getTaskSections` (TASK) read it — if you consume it in another
      * branch, remove that gating in the caller first, otherwise it will silently be `undefined`.
      */
-    reportAttributesDerivedValue: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined;
+    reportAttributes: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined;
     /** Whether a trip search returns trip rooms, which it only does with the TravelApproval beta */
     shouldReturnTripRooms?: boolean;
     accountIDToName?: Record<string, string>;
@@ -1009,6 +1009,9 @@ function getSuggestedSearchesVisibility(
             [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH]: shouldShowUnapprovedCashSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: shouldShowUnapprovedCardSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: shouldShowExpensifyCardSuggestion || shouldShowReimbursementsSuggestion,
+            // createTypeMenuSections adds these only next to another Accounting search, so they have no rule of their own
+            [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: true,
+            [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: true,
             [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: shouldShowTopSpendersSuggestion && !isTrackIntentWithWorkflowsDisabled,
             [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: shouldShowTopCategoriesSuggestion,
             // Home builds this chart from the dashboard's saved level, not a canned Search suggestion.
@@ -2719,7 +2722,7 @@ function getTaskSections(
     translate: LocalizedTranslate,
     conciergeReportID: string | undefined,
     reportNameValuePairs?: OnyxCollection<OnyxTypes.ReportNameValuePairs>,
-    reportAttributesDerivedValue?: OnyxTypes.ReportAttributesDerivedValue['reports'],
+    reportAttributes?: OnyxTypes.ReportAttributesDerivedValue['reports'],
     queryJSON?: SearchQueryJSON,
     accountIDToName?: Record<string, string>,
 ): [TaskListItemType[], number] {
@@ -2771,7 +2774,7 @@ function getTaskSections(
             if (parentReport && personalDetails) {
                 const policy = data[`${ONYXKEYS.COLLECTION.POLICY}${parentReport.policyID}`];
                 const isParentReportArchived = isArchivedReport(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport?.reportID}`]);
-                const parentReportName = getReportName(parentReport, parentReport?.reportID ? reportAttributesDerivedValue?.[parentReport.reportID]?.reportName : undefined);
+                const parentReportName = getReportName(parentReport, parentReport?.reportID ? reportAttributes?.[parentReport.reportID]?.reportName : undefined);
                 // The search snapshot does not always carry the report metadata. Pass undefined rather than an empty array in that case,
                 // otherwise getGroupChatName treats it as "nothing is pending delete" and skips its own Onyx fallback.
                 const parentReportMetadata = data[`${ONYXKEYS.COLLECTION.REPORT_METADATA}${parentReport.reportID}`];
@@ -2956,7 +2959,7 @@ function createAndOpenSearchTransactionThread({
  */
 function getReportActionsSections(
     data: OnyxTypes.SearchResults['data'],
-    reportAttributesDerivedValue: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined,
+    reportAttributes: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined,
     visibleReportActionsData?: OnyxTypes.VisibleReportActionsDerivedValue,
 ): [ReportActionListItemType[], number] {
     const reportActionItems: ReportActionListItemType[] = [];
@@ -3002,7 +3005,7 @@ function getReportActionsSections(
                     ...reportAction,
                     reportID,
                     from,
-                    reportName: getReportName(report, report?.reportID ? reportAttributesDerivedValue?.[report.reportID]?.reportName : undefined),
+                    reportName: getReportName(report, report?.reportID ? reportAttributes?.[report.reportID]?.reportName : undefined),
                     formattedFrom: from?.displayName ?? from?.login ?? '',
                     date: reportAction.created,
                     keyForList: reportAction.reportActionID,
@@ -4472,17 +4475,17 @@ function getSections({
     isAttendeesEnabledForMovingPolicy,
     convertToDisplayString,
     optimisticTransactionID,
-    reportAttributesDerivedValue,
+    reportAttributes,
     shouldReturnTripRooms = false,
     accountIDToName,
 }: GetSectionsParams): GetSectionsResult {
     if (type === CONST.SEARCH.DATA_TYPES.CHAT) {
         // The count keeps the omitted bill pay actions, because paging compares it with the server offset, which counts them.
-        const [reportActionRows, reportActionCount] = getReportActionsSections(data, reportAttributesDerivedValue, visibleReportActionsData);
+        const [reportActionRows, reportActionCount] = getReportActionsSections(data, reportAttributes, visibleReportActionsData);
         return [omitBillPayReportActionRows(reportActionRows, data), reportActionCount, false];
     }
     if (type === CONST.SEARCH.DATA_TYPES.TASK) {
-        return [...getTaskSections(data, formatPhoneNumber, translate, conciergeReportID, reportNameValuePairs, reportAttributesDerivedValue, queryJSON, accountIDToName), false];
+        return [...getTaskSections(data, formatPhoneNumber, translate, conciergeReportID, reportNameValuePairs, reportAttributes, queryJSON, accountIDToName), false];
     }
     if (type === CONST.SEARCH.DATA_TYPES.TRIP && shouldReturnTripRooms) {
         return [...getTripSections(data, formatPhoneNumber, translate), false];
@@ -5579,6 +5582,8 @@ const SEARCH_TYPE_MENU_TAB_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearchK
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.UNAPPROVED_CASH,
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.UNAPPROVED_CARD,
     [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.RECONCILIATION,
+    [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.MISSING_RECEIPT,
+    [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.OUT_OF_POLICY,
     [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_SPENDERS,
     [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_CATEGORIES,
     [CONST.SEARCH.SEARCH_KEYS.TOP_MERCHANTS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_MERCHANTS,
@@ -5612,6 +5617,8 @@ const SEARCH_TYPE_MENU_ITEM_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearch
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.UNAPPROVED_CASH,
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.UNAPPROVED_CARD,
     [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.RECONCILIATION,
+    [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.MISSING_RECEIPT,
+    [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.OUT_OF_POLICY,
     [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_SPENDERS,
     [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_CATEGORIES,
     [CONST.SEARCH.SEARCH_KEYS.TOP_MERCHANTS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_MERCHANTS,
@@ -5982,6 +5989,29 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
                 },
             });
         }
+        // Shown to everyone who sees another Accounting search, so they grant no access the section doesn't
+        if (accountingSection.menuItems.length > 0) {
+            if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]) {
+                accountingSection.menuItems.push({
+                    ...suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT],
+                    emptyState: {
+                        title: 'search.searchResults.emptyMissingReceiptResults.title',
+                        subtitle: 'search.searchResults.emptyMissingReceiptResults.subtitle',
+                        shouldMatchFilterValues: true,
+                    },
+                });
+            }
+            if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]) {
+                accountingSection.menuItems.push({
+                    ...suggestedSearches[CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY],
+                    emptyState: {
+                        title: 'search.searchResults.emptyOutOfPolicyResults.title',
+                        subtitle: 'search.searchResults.emptyOutOfPolicyResults.subtitle',
+                        shouldMatchFilterValues: true,
+                    },
+                });
+            }
+        }
 
         if (accountingSection.menuItems.length > 0) {
             typeMenuSections.push(accountingSection);
@@ -6055,13 +6085,10 @@ function omitFlatNavOnlyMenuItems(sections: SearchTypeMenuSection[]): SearchType
 }
 
 /**
- * Removes the suggested searches that exist only for the flatNav beta (or a subset of them). The searches keep their
- * lazy getters, because only the top level is copied.
+ * Removes the suggested searches that exist only for a beta. The searches keep
+ * their lazy getters, because only the top level is copied.
  */
-function omitFlatNavOnlySuggestedSearches(
-    suggestedSearches: Record<SearchKey, SearchTypeMenuItem>,
-    keysToOmit: ReadonlySet<SearchKey> = FLAT_NAV_ONLY_SEARCH_KEYS,
-): Partial<Record<SearchKey, SearchTypeMenuItem>> {
+function omitSuggestedSearches(suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>, keysToOmit: ReadonlySet<SearchKey>): Partial<Record<SearchKey, SearchTypeMenuItem>> {
     const availableSearches: Partial<Record<SearchKey, SearchTypeMenuItem>> = {};
     for (const searchKey of ObjectUtils.typedKeys(suggestedSearches)) {
         if (!keysToOmit.has(searchKey)) {
@@ -6069,6 +6096,11 @@ function omitFlatNavOnlySuggestedSearches(
         }
     }
     return availableSearches;
+}
+
+/** Removes the items that exist only for the flatNav and accountingWorkflows betas */
+function omitAccountingWorkflowsMenuItems(sections: SearchTypeMenuSection[]): SearchTypeMenuSection[] {
+    return omitMenuItems(sections, ACCOUNTING_WORKFLOWS_SEARCH_KEYS);
 }
 
 /**
@@ -9166,7 +9198,8 @@ export {
     omitInsightsPageMenuItems,
     omitTravelApprovalMenuItems,
     omitFlatNavOnlyMenuItems,
-    omitFlatNavOnlySuggestedSearches,
+    omitSuggestedSearches,
+    omitAccountingWorkflowsMenuItems,
     formatBadgeText,
     getSectionBadgeText,
     getItemBadgeText,

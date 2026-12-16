@@ -28,7 +28,6 @@ import type {
     BankAccountList,
     Card,
     CardList,
-    GuideAccountIDsDerivedValue,
     IntroSelected,
     OnyxInputOrEntry,
     OutstandingReportsByPolicyIDDerivedValue,
@@ -169,6 +168,7 @@ import {
     hasReadOnlyAllReportsAccess,
     hasDynamicExternalWorkflow,
     isArchivedOrPendingDeletePolicy,
+    isArchivedPolicy,
     isExpensifyTeam,
     isGroupPolicy as isGroupPolicyPolicyUtils,
     isGroupPolicyByType,
@@ -2625,7 +2625,7 @@ function isHiddenForCurrentUser(reportOrPreference: OnyxEntry<Report> | string |
  * by cross-referencing the accountIDs with personalDetails since guides that are participants
  * of the user's chats should have their personal details in Onyx.
  */
-function hasExpensifyGuidesEmails(accountIDs: number[], guideAccountIDs: GuideAccountIDsDerivedValue | undefined): boolean {
+function hasExpensifyGuidesEmails(accountIDs: number[], guideAccountIDs: number[] | undefined): boolean {
     if (guideAccountIDs) {
         return accountIDs.some((accountID) => guideAccountIDs.includes(accountID));
     }
@@ -2662,7 +2662,7 @@ function toLastAccessedReport(report: OnyxEntry<Report>): LastAccessedReport | u
  */
 function findLastAccessedReport(
     ignoreDomainRooms: boolean,
-    guideAccountIDs: GuideAccountIDsDerivedValue | undefined,
+    guideAccountIDs: number[] | undefined,
     isAnonymousUser: boolean,
     openOnAdminRoom: boolean | undefined,
     excludeReportID: string | undefined,
@@ -2976,14 +2976,6 @@ function isTripRoomTraveler(report: OnyxEntry<Report>, parentReport: OnyxInputOr
         return false;
     }
     return accountID === parentReport?.ownerAccountID;
-}
-
-/**
- * Checks if a report aligns its action list to the top (transaction threads, money request / invoice reports).
- */
-function shouldReportAlignToTop(report: OnyxEntry<Report>, parentReportAction: OnyxEntry<ReportAction>): boolean {
-    const isTransactionThreadReport = isTransactionThread(parentReportAction) && !isSentMoneyReportAction(parentReportAction);
-    return isTransactionThreadReport || isMoneyRequestReport(report) || isInvoiceReport(report);
 }
 
 /**
@@ -6482,7 +6474,9 @@ function resolveCanEditMoneyRequest(
 
     const moneyRequestReport = report ?? getReportOrDraftReport({reportID: String(moneyRequestReportID), reportDraft: {}});
     const moneyRequestReportNVPKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${moneyRequestReport?.reportID}` as const;
-    if (isArchivedReport(reportNameValuePairs?.[moneyRequestReportNVPKey])) {
+    // This will be fixed as part of https://github.com/Expensify/Expensify/issues/507850
+    const reportPolicy = policy ?? getPolicy(moneyRequestReport?.policyID);
+    if (isArchivedReport(reportNameValuePairs?.[moneyRequestReportNVPKey]) && isArchivedPolicy(reportPolicy)) {
         return false;
     }
     // Without an IOU action, the submitter of an expense report stands in for the requester, because only they can add expenses to it.
@@ -6495,8 +6489,6 @@ function resolveCanEditMoneyRequest(
     if (isIOUReport(moneyRequestReport)) {
         return isSubmitted && isRequestor;
     }
-    // This will be fixed as part of https://github.com/Expensify/Expensify/issues/507850
-    const reportPolicy = policy ?? getPolicy(moneyRequestReport?.policyID);
     const isManagerOfReport = deprecatedCurrentUserAccountID === moneyRequestReport?.managerID;
 
     if (isInvoiceReport(moneyRequestReport) && (isManagerOfReport || isChatReportArchived)) {
@@ -11488,7 +11480,7 @@ function buildOptimisticMoneyRequestEntities({
 /**
  * Check if the report is empty, meaning it has no visible messages (i.e. only a "created" report action).
  *
- * @param derivedIsEmptyReport Always prefer passing this cached flag for this report from ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, i.e.
+ * @param derivedIsEmptyReport Always prefer passing this flag for this report from the report attributes (`useDerivedIsEmptyReport`), i.e.
  *                             `reportAttributes?.[reportID]?.isEmpty`.
  */
 function isEmptyReport(report: OnyxEntry<Report>, isReportArchived: boolean | undefined, derivedIsEmptyReport: boolean | undefined): boolean {
@@ -12236,13 +12228,13 @@ type ShouldReportBeInOptionListParams = {
     isReportArchived: boolean | undefined;
     hasDraftComment: boolean | undefined;
     conciergeReportID: string | undefined;
-    /** Pre-computed value from reportAttributes derived value. When provided, skips the expensive requiresAttentionFromCurrentUser recomputation. */
+    /** Pre-computed value from the report attributes. When provided, skips the expensive requiresAttentionFromCurrentUser recomputation. */
     requiresAttention?: boolean;
     /** Needed when `requiresAttention` is not pre-computed: the SUBMIT badge is suppressed when every expense was auto-rejected, which is only knowable from the violations. */
     transactionViolations?: OnyxCollection<TransactionViolations>;
     /** Needed when `requiresAttention` is not pre-computed: an approve already pending in a dynamic external workflow suppresses the green dot. */
     pendingExpenseActionMetadata: OnyxEntry<ReportMetadata>;
-    /** Pre-computed isEmpty flag from reportAttributes derived value. When provided, skips the module-level reportAttributesDerivedValue read inside isEmptyReport. */
+    /** Pre-computed isEmpty flag from the report attributes. When provided, isEmptyReport skips computing it. */
     derivedIsEmptyReport: boolean | undefined;
     hasGuidesEmails: boolean;
     /** Whether the app is offline. While offline, an expense pending deletion still counts, so it changes which report is a one-transaction report: it decides whether the thread gets its own row and, in focus mode, which thread the unread check reads. */
@@ -13130,7 +13122,6 @@ function navigateToLinkedReportAction(
     ancestor: Ancestor,
     isInNarrowPaneModal: boolean,
     canUserPerformWrite: boolean | undefined,
-    isOffline: boolean,
     visibleReportActionsData?: VisibleReportActionsDerivedValue,
 ) {
     if (isInNarrowPaneModal) {
@@ -13163,7 +13154,7 @@ function navigateToLinkedReportAction(
     const reportID = ancestor.report.reportID;
     const isVisibleAction = !!reportID && isReportActionVisible(ancestor.reportAction, reportID, canUserPerformWrite, visibleReportActionsData);
 
-    if (isVisibleAction && !isOffline) {
+    if (isVisibleAction) {
         // Pop the chat report screen before navigating to the linked report action.
         Navigation.goBack(ROUTES.REPORT_WITH_ID.getRoute(ancestor.report.reportID, ancestor.reportAction.reportActionID));
     }
@@ -16114,14 +16105,30 @@ function getReportPersonalDetailsParticipants(report: Report, personalDetailsPar
     };
 }
 
-function canRejectReportAction(report: Report, currentUserAccountID: number | undefined, policy: OnyxEntry<Policy>): boolean {
+/**
+ * Returns whether the current user can reject the report.
+ * Pass `isReportLevelReject = true` for report-level Reject (`RejectExpenseReport`), which also supports submitted and
+ * closed bills. Expense-level Reject (`RejectMoneyRequest`) stays blocked on bills, because a bill keeps the expenses
+ * of the vendor's invoice.
+ */
+function canRejectReportAction(report: Report, currentUserAccountID: number | undefined, policy: OnyxEntry<Policy>, isReportLevelReject = false): boolean {
+    const isBill = isBillReport(report);
     const isReportBeingProcessed = isProcessingReport(report);
     const isIOU = isIOUReport(report);
     const isInvoice = isInvoiceReport(report);
     const isCurrentUserManager = !!currentUserAccountID && report?.managerID === currentUserAccountID;
     const isCurrentUserAdmin = isPolicyAdmin(policy);
 
-    if (!isCurrentUserManager && !(isCurrentUserAdmin && !isCurrentUserSubmitter(report, currentUserAccountID))) {
+    if (isBill && !isReportLevelReject) {
+        return false;
+    }
+
+    if (!isCurrentUserManager && !isCurrentUserAdmin) {
+        return false;
+    }
+
+    // A policy admin who owns a bill can reject it because the vendor, not the bill owner, receives the rejection.
+    if (!isBill && !isCurrentUserManager && isCurrentUserSubmitter(report, currentUserAccountID)) {
         return false;
     }
 
@@ -16138,13 +16145,13 @@ function canRejectReportAction(report: Report, currentUserAccountID: number | un
         return false; // Disable invoice
     }
 
-    // Auth's RejectExpenseReport doesn't support bills yet, so the approver sends a bill back with Unapprove instead.
-    if (isBillReport(report)) {
-        return false;
-    }
-
     if (isReportBeingProcessed) {
         return true; // non-IOU reports can be rejected while processing
+    }
+
+    // Submit & Close and canceled payments can both leave bills with a closed status that Auth allows rejecting.
+    if (isBill && isClosedReport(report)) {
+        return report.stateNum === CONST.REPORT.STATE_NUM.APPROVED || report.stateNum === CONST.REPORT.STATE_NUM.SUBMITTED;
     }
 
     return false;
@@ -17196,7 +17203,6 @@ export {
     isMoneyRequest,
     isMoneyRequestReport,
     isMoneyRequestReportPendingDeletion,
-    shouldReportAlignToTop,
     isReportPendingDelete,
     isOneOnOneChat,
     isOneTransactionThread,
