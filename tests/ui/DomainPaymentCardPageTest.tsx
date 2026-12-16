@@ -173,7 +173,8 @@ describe('DomainPaymentCardPage', () => {
     });
 
     it('shows no subscription price under the card form', async () => {
-        // When a primary contact opens the page to turn on consolidated domain billing.
+        // Given a primary contact who turns on consolidated domain billing without a payment card.
+        // When the card page opens.
         await renderPage(CONST.DOMAIN.PAYMENT_CARD_FLOW.CONSOLIDATED_BILLING, ROUTES.DOMAIN_ADMINS_SETTINGS.getRoute(DOMAIN_ACCOUNT_ID), false);
 
         // Then the form shows its security note but no price, because the card pays for workspaces that can be on different plans.
