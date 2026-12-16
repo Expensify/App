@@ -1,12 +1,12 @@
 import CONST from '@src/CONST';
 import type {ExpenseRuleForm, MerchantRuleForm} from '@src/types/form';
-import type {MerchantRuleSuggestion, MerchantRuleSuggestionConfirmation, Policy, PolicyCategories, TaxRate, Transaction} from '@src/types/onyx';
+import type {MerchantRuleSuggestion, MerchantRuleSuggestionConfirmation, Policy, PolicyCategories, PolicyTagLists, TaxRate, Transaction} from '@src/types/onyx';
 import type {MerchantRuleSuggestionField} from '@src/types/onyx/MerchantRuleSuggestion';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
 import Parser from './Parser';
-import {arePolicyRulesEnabled, isControlPolicy, isPolicyAdmin, isPolicyEditor, resolveCurrentTaxCode} from './PolicyUtils';
+import {arePolicyRulesEnabled, findPolicyTagAtLevel, getTagLists, isControlPolicy, isPolicyAdmin, isPolicyEditor, matchesParentTagPath, resolveCurrentTaxCode} from './PolicyUtils';
 import {trimTag} from './TagUtils';
 import {getBillable, getCategory, getDescription, getMerchant, getReimbursable, getTag, getTagArrayFromName, getTaxCode, isMerchantMissing} from './TransactionUtils';
 
@@ -106,17 +106,23 @@ function getChangedTagLevels(previousTag: string, nextTag: string): number[] {
 }
 
 /**
- * The tag levels a rule should carry for these edited ones. A dependent tag is only valid under its parents, so the
- * levels above the deepest edited one that still has a value come along. A cleared level needs no parent.
+ * The tag a rule carries for the edited levels of an expense's tag. A tag that only applies under certain parents
+ * keeps the expense's parents, the same check the rule's tag picker makes, so the picker can still select it.
  */
-function getRuleTagLevels(editedTagLevels: number[], nextTag: string, isDependentTags: boolean): number[] {
-    const nextLevels = getTagArrayFromName(nextTag);
-    const deepestSetLevel = Math.max(-1, ...editedTagLevels.filter((level) => !!nextLevels.at(level)));
-    if (!isDependentTags || deepestSetLevel < 0) {
-        return editedTagLevels;
+function getRuleTag(tag: string, editedTagLevels: Record<string, boolean>, policyTags: OnyxEntry<PolicyTagLists>): string {
+    const tagLevels = getTagArrayFromName(tag);
+    const ruleTagLevels = tagLevels.map((level, index) => (editedTagLevels[index] ? level : ''));
+    const tagLists = getTagLists(policyTags);
+
+    for (let index = ruleTagLevels.length - 1; index > 0; index--) {
+        const tagName = ruleTagLevels.at(index);
+        const policyTag = tagName ? findPolicyTagAtLevel(tagLists.find((tagList) => tagList.orderWeight === index)?.tags, tagName, tagLevels.slice(0, index).join(':')) : undefined;
+        if (policyTag && !matchesParentTagPath(policyTag, ruleTagLevels.slice(0, index).join(':'))) {
+            return trimTag([...tagLevels.slice(0, index), ...ruleTagLevels.slice(index)].join(':'));
+        }
     }
-    const parentLevels = Array.from({length: deepestSetLevel}, (_, level) => level);
-    return [...new Set([...parentLevels, ...editedTagLevels])];
+
+    return trimTag(ruleTagLevels.join(':'));
 }
 
 /** The expense's tax rate code as the workspace holds it now, since the rate may have been renamed since. */
@@ -141,6 +147,7 @@ function getDraftForField(
     transaction: Transaction,
     policy: OnyxEntry<Policy>,
     editedTagLevels: Record<string, boolean> | undefined,
+    policyTags: OnyxEntry<PolicyTagLists>,
 ): Partial<MerchantRuleForm> {
     switch (field) {
         case CONST.MERCHANT_RULE_SUGGESTION_FIELDS.CATEGORY: {
@@ -155,11 +162,7 @@ function getDraftForField(
             if (!editedTagLevels) {
                 return tag ? {tag} : {};
             }
-            const editedTag = trimTag(
-                getTagArrayFromName(tag)
-                    .map((level, index) => (editedTagLevels[index] ? level : ''))
-                    .join(':'),
-            );
+            const editedTag = getRuleTag(tag, editedTagLevels, policyTags);
             return editedTag ? {tag: editedTag} : {};
         }
         case CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAX: {
@@ -191,6 +194,7 @@ function getMerchantRuleDraftFromTransaction(
     fields: MerchantRuleSuggestionField[],
     policy: OnyxEntry<Policy>,
     editedTagLevels?: Record<string, boolean>,
+    policyTags?: OnyxEntry<PolicyTagLists>,
 ): Partial<MerchantRuleForm> | undefined {
     if (!transaction || isMerchantMissing(transaction)) {
         return undefined;
@@ -202,7 +206,7 @@ function getMerchantRuleDraftFromTransaction(
 
     // Each field sets a different property, so edit order does not matter.
     for (const field of fields) {
-        Object.assign(draft, getDraftForField(field, transaction, policy, editedTagLevels));
+        Object.assign(draft, getDraftForField(field, transaction, policy, editedTagLevels, policyTags));
     }
 
     return draft;
@@ -217,8 +221,9 @@ function getExpenseRuleDraftFromTransaction(
     fields: MerchantRuleSuggestionField[],
     policy: OnyxEntry<Policy>,
     editedTagLevels?: Record<string, boolean>,
+    policyTags?: OnyxEntry<PolicyTagLists>,
 ): Partial<ExpenseRuleForm> | undefined {
-    const merchantRuleDraft = getMerchantRuleDraftFromTransaction(transaction, fields, policy, editedTagLevels);
+    const merchantRuleDraft = getMerchantRuleDraftFromTransaction(transaction, fields, policy, editedTagLevels, policyTags);
     if (!merchantRuleDraft) {
         return undefined;
     }
@@ -238,6 +243,5 @@ export {
     getMerchantRuleDraftFromTransaction,
     getOfferableMerchantRuleSuggestionFields,
     getRuleSuggestionTarget,
-    getRuleTagLevels,
     isMerchantRuleSuggestionLive,
 };

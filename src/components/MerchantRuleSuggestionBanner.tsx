@@ -71,7 +71,7 @@ function MerchantRuleSuggestionBannerContent({reportID, policyID, containerStyle
     const theme = useTheme();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Lightbulb']);
-    const {suggestion, transactionID: offeringTransactionID, fields, editedTagLevels, transaction, policy, isPersonalRule} = useMerchantRuleSuggestion(reportID, policyID);
+    const {suggestion, transactionID: offeringTransactionID, fields, editedTagLevels, transaction, policy, policyTags, isPersonalRule} = useMerchantRuleSuggestion(reportID, policyID);
     // A tracked expense's thread has no workspace, which only the workspace rule needs.
     const hasRuleTarget = isPersonalRule || !!policyID;
     const isShowing = !!suggestion && hasRuleTarget;
@@ -127,7 +127,7 @@ function MerchantRuleSuggestionBannerContent({reportID, policyID, containerStyle
     };
 
     const createPersonalRule = () => {
-        const draft = getExpenseRuleDraftFromTransaction(transaction, fields, policy, editedTagLevels);
+        const draft = getExpenseRuleDraftFromTransaction(transaction, fields, policy, editedTagLevels, policyTags);
         if (!draft) {
             return;
         }
@@ -139,7 +139,7 @@ function MerchantRuleSuggestionBannerContent({reportID, policyID, containerStyle
     };
 
     const createWorkspaceRule = () => {
-        const draft = getMerchantRuleDraftFromTransaction(transaction, fields, policy, editedTagLevels);
+        const draft = getMerchantRuleDraftFromTransaction(transaction, fields, policy, editedTagLevels, policyTags);
         if (!draft || !policyID) {
             return;
         }

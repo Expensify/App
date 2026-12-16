@@ -12,7 +12,7 @@ import {getMerchant, isExpenseUnreported, isMerchantMissing} from '@libs/Transac
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/MerchantRuleForm';
-import type {MerchantRuleSuggestion, Policy, Transaction} from '@src/types/onyx';
+import type {MerchantRuleSuggestion, Policy, PolicyTagLists, Transaction} from '@src/types/onyx';
 import type {MerchantRuleSuggestionField} from '@src/types/onyx/MerchantRuleSuggestion';
 
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
@@ -39,6 +39,9 @@ type MerchantRuleSuggestionResult = {
 
     /** The workspace whose options the edit used, which the rule is pre-seeded from */
     policy: Policy | undefined;
+
+    /** That workspace's tag lists, to tell which parents a selected tag needs */
+    policyTags: PolicyTagLists | undefined;
 
     /** Whether the offer is a personal expense rule, for someone who can't create a workspace rule */
     isPersonalRule: boolean;
@@ -78,6 +81,7 @@ function useMerchantRuleSuggestion(reportID: string | undefined, policyID: strin
     // same one its edit pages use.
     const isTrackedExpense = isExpenseUnreported(transaction);
     const draftPolicy = isTrackedExpense ? policyForMovingExpenses : policy;
+    const [draftPolicyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(draftPolicy?.id)}`);
     const [isTaxRateSafeForPersonalRule = false] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: (policies) => canSeedPersonalRuleTax(transaction, draftPolicy, getAllTaxRatesNamesAndValues(policies)),
     });
@@ -97,7 +101,7 @@ function useMerchantRuleSuggestion(reportID: string | undefined, policyID: strin
     const editedTagLevels = suggestion && offeringTransactionID ? suggestion.editedTagLevels?.[offeringTransactionID] : undefined;
     // Built here rather than only on press, so an offer that would apply nothing never appears. Clearing a field is
     // still an edit worth recording, but the rule it would make sets that field to empty, which changes nothing.
-    const draft = suggestion && transaction ? getMerchantRuleDraftFromTransaction(transaction, fields, draftPolicy, editedTagLevels) : undefined;
+    const draft = suggestion && transaction ? getMerchantRuleDraftFromTransaction(transaction, fields, draftPolicy, editedTagLevels, draftPolicyTags) : undefined;
     const hasUpdatesToApply = !!draft && Object.keys(draft).some((key) => key !== INPUT_IDS.MERCHANT_TO_MATCH);
 
     // A rule matches on merchant, so an expense without one (a receipt still scanning) can't seed one. Nor can an
@@ -105,10 +109,19 @@ function useMerchantRuleSuggestion(reportID: string | undefined, policyID: strin
     // merchant of `.` as any merchant, so one seeded from it would apply to every expense.
     const isAnyMerchantForPersonalRule = isPersonalRule && getMerchant(transaction) === '.';
     if (!suggestion || !transaction || isMerchantMissing(transaction) || isAnyMerchantForPersonalRule || fields.length === 0 || !hasUpdatesToApply) {
-        return {suggestion: undefined, transactionID: undefined, fields: [], editedTagLevels: undefined, transaction: undefined, policy: undefined, isPersonalRule: false};
+        return {
+            suggestion: undefined,
+            transactionID: undefined,
+            fields: [],
+            editedTagLevels: undefined,
+            transaction: undefined,
+            policy: undefined,
+            policyTags: undefined,
+            isPersonalRule: false,
+        };
     }
 
-    return {suggestion, transactionID: offeringTransactionID, fields, editedTagLevels, transaction, policy: draftPolicy, isPersonalRule};
+    return {suggestion, transactionID: offeringTransactionID, fields, editedTagLevels, transaction, policy: draftPolicy, policyTags: draftPolicyTags, isPersonalRule};
 }
 
 export default useMerchantRuleSuggestion;

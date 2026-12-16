@@ -5,12 +5,11 @@ import {
     getMerchantRuleDraftFromTransaction,
     getOfferableMerchantRuleSuggestionFields,
     getRuleSuggestionTarget,
-    getRuleTagLevels,
     isMerchantRuleSuggestionLive,
 } from '@libs/MerchantRuleSuggestionUtils';
 
 import CONST from '@src/CONST';
-import type {MerchantRuleSuggestion, MerchantRuleSuggestionConfirmation, Policy, Transaction} from '@src/types/onyx';
+import type {MerchantRuleSuggestion, MerchantRuleSuggestionConfirmation, Policy, PolicyTagLists, Transaction} from '@src/types/onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
 import createMock from '../utils/createMock';
@@ -49,6 +48,40 @@ const buildPolicyWithTax = (taxCode: string): Policy => {
         taxes: Object.fromEntries([[taxCode, {name: 'Tax exempt', value: '0%'}]]),
     };
     return policy;
+};
+
+/**
+ * Dependent tags: `Ops` exists under both departments, `General` applies under any department, and `East` only under
+ * `Sales:Ops`.
+ */
+const DEPENDENT_TAG_LISTS: PolicyTagLists = {
+    Department: {
+        name: 'Department',
+        required: false,
+        orderWeight: 0,
+        tags: {
+            Sales: {name: 'Sales', enabled: true},
+            Marketing: {name: 'Marketing', enabled: true},
+        },
+    },
+    Team: {
+        name: 'Team',
+        required: false,
+        orderWeight: 1,
+        tags: {
+            Ops: {name: 'Ops', enabled: true, rules: {parentTagsFilter: '^Sales$'}},
+            OpsMarketing: {name: 'Ops', enabled: true, rules: {parentTagsFilter: '^Marketing$'}},
+            General: {name: 'General', enabled: true},
+        },
+    },
+    Region: {
+        name: 'Region',
+        required: false,
+        orderWeight: 2,
+        tags: {
+            East: {name: 'East', enabled: true, rules: {parentTagsFilter: '^Sales:Ops$'}},
+        },
+    },
 };
 
 const buildSuggestion = (overrides: Partial<MerchantRuleSuggestion> = {}) =>
@@ -268,41 +301,50 @@ describe('canSeedPersonalRuleTax', () => {
     });
 });
 
-describe('getRuleTagLevels', () => {
-    it('keeps only the edited levels of independent tags', () => {
-        // Given an edit to the second level of an independent multi-level tag
-        // When the levels for the rule are worked out
-        // Then the first level stays out, so the rule leaves it for the matched expense
-        expect(getRuleTagLevels([1], 'Sales:Ops', false)).toEqual([1]);
+describe('getMerchantRuleDraftFromTransaction with dependent tags', () => {
+    const buildTagDraft = (tag: string, editedLevels: number[]) =>
+        getMerchantRuleDraftFromTransaction(buildTransaction({tag}), [CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAG], undefined, buildEditedTagLevels(editedLevels), DEPENDENT_TAG_LISTS);
+
+    it('keeps the parent a selected tag needs', () => {
+        // Given `Ops` was picked under `Sales`, and this `Ops` only applies under `Sales`
+        // When the rule draft is built
+        // Then `Sales` comes along, so the rule's tag picker can select `Ops`
+        expect(buildTagDraft('Sales:Ops', [1])?.tag).toBe('Sales:Ops');
     });
 
-    it('adds the parent levels of a dependent tag', () => {
-        // Given an edit to the second level of a dependent tag, which is only valid under its parent
-        // When the levels for the rule are worked out
-        // Then the parent level comes along, so the rule picker can select the child
-        expect(getRuleTagLevels([1], 'Sales:Ops', true)).toEqual([0, 1]);
-        expect(getRuleTagLevels([0, 2], 'Sales:Ops:East', true)).toEqual([0, 1, 2]);
+    it('keeps the parent of the same-named tag the expense used', () => {
+        // Given `Ops` was picked under `Marketing`, where a different `Ops` than the one under `Sales` lives
+        // When the rule draft is built
+        // Then `Marketing` comes along, not `Sales`
+        expect(buildTagDraft('Marketing:Ops', [1])?.tag).toBe('Marketing:Ops');
     });
 
-    it('adds no parent levels for a cleared dependent tag', () => {
-        // Given the second level of a dependent tag was cleared, leaving its parent unchanged
-        // When the levels for the rule are worked out
-        // Then the parent stays out, so the rule doesn't set a tag the user never changed
-        expect(getRuleTagLevels([1], 'Sales', true)).toEqual([1]);
+    it('leaves out the parent of a tag that applies under any parent', () => {
+        // Given `General` was picked under `Sales`, and `General` applies under every department
+        // When the rule draft is built
+        // Then the department stays out, so the rule doesn't overwrite it on future expenses
+        expect(buildTagDraft('Sales:General', [1])?.tag).toBe(':General');
     });
 
-    it('adds parents only up to the deepest edited level that still has a value', () => {
-        // Given an edit that set the second level of a dependent tag and cleared the third
-        // When the levels for the rule are worked out
-        // Then the first level comes along for the second, and the cleared third adds nothing more
-        expect(getRuleTagLevels([1, 2], 'Sales:Ops', true)).toEqual([0, 1, 2]);
+    it('sets no tag when the edited level was cleared', () => {
+        // Given `Ops` was added and then cleared, leaving only the unedited `Sales`
+        // When the rule draft is built
+        // Then no tag is set, since the user never changed the department
+        expect(buildTagDraft('Sales', [1])).not.toHaveProperty('tag');
     });
 
-    it('keeps an empty list empty', () => {
-        // Given a tag edit that changed no level
-        // When the levels for the rule are worked out on a dependent tag
-        // Then nothing is added, since there is no edited level to anchor the parents to
-        expect(getRuleTagLevels([], 'Sales', true)).toEqual([]);
+    it('keeps every parent of a deeper tag', () => {
+        // Given `East` was picked under `Sales:Ops`, and `East` only applies there
+        // When the rule draft is built
+        // Then both parents come along
+        expect(buildTagDraft('Sales:Ops:East', [2])?.tag).toBe('Sales:Ops:East');
+    });
+
+    it('keeps the parent of a tag whose own parent was edited too', () => {
+        // Given the department and team were both edited, to `Sales` and `Ops`
+        // When the rule draft is built
+        // Then the tag is carried whole
+        expect(buildTagDraft('Sales:Ops', [0, 1])?.tag).toBe('Sales:Ops');
     });
 });
 
