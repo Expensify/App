@@ -35,6 +35,9 @@ import {format, getMonth, getYear} from 'date-fns';
 import {Str} from 'expensify-common';
 import React, {useEffect, useState} from 'react';
 
+// Length of a yearMonth route param in the yyyyMM format.
+const YEAR_MONTH_LENGTH = CONST.DATE.YEAR_MONTH_FORMAT.length;
+
 type WalletStatementPageProps = PlatformStackScreenProps<WalletStatementNavigatorParamList, typeof SCREENS.WALLET_STATEMENT_ROOT>;
 
 function WalletStatementPage({route}: WalletStatementPageProps) {
@@ -60,11 +63,11 @@ function WalletStatementPage({route}: WalletStatementPageProps) {
     // The backend serves an empty body for the current or any future month, so show a not-found view instead of a blank statement.
     // eslint-disable-next-line react-hooks/purity -- read today's date in render to detect a not-yet-finalized period
     const currentYearMonth = format(new Date(), CONST.DATE.YEAR_MONTH_FORMAT);
-    const isStatementPending = yearMonth?.length === 6 && yearMonth >= currentYearMonth;
+    const isStatementPending = yearMonth?.length === YEAR_MONTH_LENGTH && yearMonth >= currentYearMonth;
 
     // Dismiss if the yearMonth route param is missing or malformed.
     useEffect(() => {
-        if (yearMonth?.length === 6) {
+        if (yearMonth?.length === YEAR_MONTH_LENGTH) {
             return;
         }
         Navigation.dismissModal();
