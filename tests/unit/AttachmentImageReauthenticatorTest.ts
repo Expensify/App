@@ -9,15 +9,7 @@ import type {OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
-const mockAppDataRefreshListeners = new Set<() => void>();
-
 jest.mock('@libs/Log');
-jest.mock('@libs/actions/App', () => ({
-    onAppDataRefreshed: jest.fn((callback: () => void) => {
-        mockAppDataRefreshListeners.add(callback);
-        return () => mockAppDataRefreshListeners.delete(callback);
-    }),
-}));
 jest.mock('@libs/actions/Reconnect', () => ({reconnect: jest.fn()}));
 jest.mock('@libs/Reauthentication', () => ({__esModule: true, default: jest.fn(() => Promise.resolve({wasSuccessful: true}))}));
 jest.mock('@libs/NetworkState', () => ({getIsOffline: jest.fn(() => false)}));
@@ -31,15 +23,12 @@ async function waitForOnyx(promise: Promise<void>) {
     await jest.advanceTimersByTimeAsync(0);
 }
 
-/** Applies a successful ReconnectApp answer, which refreshes the app data after any session it brings */
+let reconnectAnswerCount = 0;
+
+/** Applies a successful ReconnectApp answer, which writes a new APP_DATA_REFRESH_ID after any session it brings */
 async function answerReconnect(sessionUpdates: Array<OnyxUpdate<typeof ONYXKEYS.SESSION>> = []) {
-    if (sessionUpdates.length > 0) {
-        await waitForOnyx(Onyx.update(sessionUpdates));
-    }
-    for (const listener of mockAppDataRefreshListeners) {
-        listener();
-    }
-    await jest.advanceTimersByTimeAsync(0);
+    reconnectAnswerCount++;
+    await waitForOnyx(Onyx.update([...sessionUpdates, {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.APP_DATA_REFRESH_ID, value: `reconnectAnswer${reconnectAnswerCount}`}]));
 }
 
 describe('AttachmentImageReauthenticator', () => {
