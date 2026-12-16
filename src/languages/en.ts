@@ -13240,6 +13240,7 @@ const translations = {
         odometer: {
             startReading: 'Start reading',
             endReading: 'End reading',
+            startAndEndReadings: (startReading: string, endReading: string) => `Odometer start: ${startReading}, end: ${endReading}`,
             saveForLater: 'Save for later',
             totalDistance: 'Total distance',
             startTitle: 'Odometer start photo',
