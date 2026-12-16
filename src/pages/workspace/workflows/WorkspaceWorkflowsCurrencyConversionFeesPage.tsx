@@ -12,7 +12,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {canUseMismatchedCurrencyPolicyBankAccount, getPolicyBankAccountCurrency} from '@libs/BankAccountUtils';
+import {isPolicyBankAccountCurrencyMismatched} from '@libs/BankAccountUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -49,9 +49,13 @@ function WorkspaceWorkflowsCurrencyConversionFeesPage({policy, route}: Workspace
     const canConfigureCurrencyConversionFees = useCanConfigureCurrencyConversionFees(policy);
     const {isBetaEnabled} = usePermissions();
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
-    const isEmployeePaysDisabled =
-        canUseMismatchedCurrencyPolicyBankAccount(policy?.achAccount, isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY), true, bankAccountList) &&
-        getPolicyBankAccountCurrency(policy?.achAccount, bankAccountList) !== policy?.outputCurrency;
+    const isEmployeePaysDisabled = isPolicyBankAccountCurrencyMismatched(
+        policy?.achAccount,
+        policy?.outputCurrency,
+        isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY),
+        bankAccountList,
+        true,
+    );
 
     const selectedPreference = policy?.globalReimbursementFXPreferCompany
         ? CONST.POLICY.GLOBAL_REIMBURSEMENT_FX_PREFERENCE.COMPANY

@@ -32,7 +32,6 @@ function useShouldBlockCurrencyChange(policyID: string | undefined): boolean {
     const canUseMismatchedCurrency = canUseMismatchedCurrencyPolicyBankAccount(
         achAccount && {...achAccount, state: achAccount.state ?? achState},
         isMismatchedReimbursementCurrencyBetaEnabled,
-        false,
         linkedBankAccountList,
     );
 

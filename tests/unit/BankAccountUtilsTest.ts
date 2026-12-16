@@ -19,6 +19,7 @@ import {
     canUseMismatchedCurrencyBankAccount,
     canUseMismatchedCurrencyPolicyBankAccount,
     getPolicyBankAccountCurrency,
+    isPolicyBankAccountCurrencyMismatched,
     isBankAccountPartiallySetup,
     isNonUSDBankAccountData,
     isBankAccountEligibleForGlobalReimbursements,
@@ -1625,13 +1626,54 @@ describe('canUseMismatchedCurrencyBankAccount', () => {
     });
 });
 
+describe('isPolicyBankAccountCurrencyMismatched', () => {
+    const achAccount = createMock<ACHAccount>({bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: 'EUR'});
+
+    it('returns true when the beta is on and the account currency differs from the currency', () => {
+        // Given an open EUR linked account
+        // When the beta is on and the currency is USD
+        const result = isPolicyBankAccountCurrencyMismatched(achAccount, 'USD', true, {});
+
+        // Then the account currency is a mismatch
+        expect(result).toBe(true);
+    });
+
+    it('returns false when the account currency is the same as the currency', () => {
+        // Given an open EUR linked account
+        // When the currency is also EUR
+        const result = isPolicyBankAccountCurrencyMismatched(achAccount, 'EUR', true, {});
+
+        // Then no mismatch exists
+        expect(result).toBe(false);
+    });
+
+    it('returns false when the beta is off', () => {
+        // Given an open EUR linked account
+        // When the beta is off and the currency is USD
+        const result = isPolicyBankAccountCurrencyMismatched(achAccount, 'USD', false, {});
+
+        // Then behavior stays the same as before the beta
+        expect(result).toBe(false);
+    });
+
+    it('passes shouldAllowLockedAccount to the account check', () => {
+        // Given a locked EUR linked account
+        const locked = {...achAccount, state: CONST.BANK_ACCOUNT.STATE.LOCKED};
+
+        // When the currency is USD and the caller does and does not allow locked accounts
+        // Then only the caller that allows them gets true
+        expect(isPolicyBankAccountCurrencyMismatched(locked, 'USD', true, {})).toBe(false);
+        expect(isPolicyBankAccountCurrencyMismatched(locked, 'USD', true, {}, true)).toBe(true);
+    });
+});
+
 describe('canUseMismatchedCurrencyPolicyBankAccount', () => {
     const achAccount = createMock<ACHAccount>({bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: 'EUR'});
 
     it('returns true for an open account with a currency when the beta is on', () => {
         // Given an open linked account with a bank currency
         // When the beta is on
-        const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true);
+        const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true, {});
 
         // Then the account is allowed
         expect(result).toBe(true);
@@ -1640,7 +1682,7 @@ describe('canUseMismatchedCurrencyPolicyBankAccount', () => {
     it('returns false when the beta is off', () => {
         // Given an open linked account with a bank currency
         // When the beta is off
-        const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, false);
+        const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, false, {});
 
         // Then behavior stays the same as before the beta
         expect(result).toBe(false);
@@ -1650,9 +1692,9 @@ describe('canUseMismatchedCurrencyPolicyBankAccount', () => {
         // Given linked accounts without a bank currency
         // When the beta is on
         // Then neither account is allowed
-        expect(canUseMismatchedCurrencyPolicyBankAccount({...achAccount, bankCurrency: null}, true)).toBe(false);
-        expect(canUseMismatchedCurrencyPolicyBankAccount({...achAccount, bankCurrency: ''}, true)).toBe(false);
-        expect(canUseMismatchedCurrencyPolicyBankAccount({...achAccount, bankCurrency: undefined}, true)).toBe(false);
+        expect(canUseMismatchedCurrencyPolicyBankAccount({...achAccount, bankCurrency: null}, true, {})).toBe(false);
+        expect(canUseMismatchedCurrencyPolicyBankAccount({...achAccount, bankCurrency: ''}, true, {})).toBe(false);
+        expect(canUseMismatchedCurrencyPolicyBankAccount({...achAccount, bankCurrency: undefined}, true, {})).toBe(false);
     });
 
     it('allows a locked account only when shouldAllowLockedAccount is true', () => {
@@ -1661,8 +1703,8 @@ describe('canUseMismatchedCurrencyPolicyBankAccount', () => {
 
         // When the caller does and does not allow locked accounts
         // Then only the caller that allows them gets true
-        expect(canUseMismatchedCurrencyPolicyBankAccount(locked, true)).toBe(false);
-        expect(canUseMismatchedCurrencyPolicyBankAccount(locked, true, true)).toBe(true);
+        expect(canUseMismatchedCurrencyPolicyBankAccount(locked, true, {})).toBe(false);
+        expect(canUseMismatchedCurrencyPolicyBankAccount(locked, true, {}, true)).toBe(true);
     });
 
     it('returns false for other states even when locked accounts are allowed', () => {
@@ -1670,7 +1712,7 @@ describe('canUseMismatchedCurrencyPolicyBankAccount', () => {
         const pending = {...achAccount, state: CONST.BANK_ACCOUNT.STATE.PENDING};
 
         // When locked accounts are allowed
-        const result = canUseMismatchedCurrencyPolicyBankAccount(pending, true, true);
+        const result = canUseMismatchedCurrencyPolicyBankAccount(pending, true, {}, true);
 
         // Then the account is not allowed
         expect(result).toBe(false);
@@ -1689,7 +1731,7 @@ describe('canUseMismatchedCurrencyPolicyBankAccount', () => {
         });
 
         // When the beta is on
-        const result = canUseMismatchedCurrencyPolicyBankAccount(achAccountWithoutCurrency, true, false, bankAccountList);
+        const result = canUseMismatchedCurrencyPolicyBankAccount(achAccountWithoutCurrency, true, bankAccountList);
 
         // Then the account is allowed, because the list supplies the currency
         expect(result).toBe(true);
@@ -1711,7 +1753,7 @@ describe('canUseMismatchedCurrencyPolicyBankAccount', () => {
             const bankAccountList = buildList(CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY, 'DE');
 
             // When the beta is on
-            const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true, false, bankAccountList);
+            const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true, bankAccountList);
 
             // Then the account is allowed, the same as in the payment menu
             expect(result).toBe(true);
@@ -1722,7 +1764,7 @@ describe('canUseMismatchedCurrencyPolicyBankAccount', () => {
             const bankAccountList = buildList(CONST.GLOBAL_REIMBURSEMENT_PROVIDER.WISE, 'DE');
 
             // When the beta is on
-            const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true, false, bankAccountList);
+            const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true, bankAccountList);
 
             // Then the account is rejected, because the payment menu rejects it too
             expect(result).toBe(false);
@@ -1733,7 +1775,7 @@ describe('canUseMismatchedCurrencyPolicyBankAccount', () => {
             const bankAccountList = buildList(CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY, CONST.COUNTRY.US);
 
             // When the beta is on
-            const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true, false, bankAccountList);
+            const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true, bankAccountList);
 
             // Then the account is rejected, because the payment menu rejects it too
             expect(result).toBe(false);
@@ -1743,7 +1785,7 @@ describe('canUseMismatchedCurrencyPolicyBankAccount', () => {
     it('returns false when there is no account', () => {
         // Given no linked account
         // When the beta is on
-        const result = canUseMismatchedCurrencyPolicyBankAccount(undefined, true);
+        const result = canUseMismatchedCurrencyPolicyBankAccount(undefined, true, {});
 
         // Then the result is false
         expect(result).toBe(false);
