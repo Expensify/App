@@ -1,7 +1,7 @@
 import {getAvailableColumnsWidth} from '@components/Table/columnResize/getResizableColumnLayout';
 
 import {getSearchColumnResizingID, savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
-import {getSearchTableRowChromeWidths, getSearchTableRowInsetWidth} from '@libs/SearchUIUtils';
+import {getSearchTablePinnedColumnGroup, getSearchTableRowChromeWidths, getSearchTableRowInsetWidth} from '@libs/SearchUIUtils';
 
 import variables from '@styles/variables';
 
@@ -75,5 +75,45 @@ describe('getSearchTableRowChromeWidths', () => {
         // and the scroller subtracts the same, so the two still agree on whether the table fits
         expect(withoutPins - withPins).toBe(pinnedGroupTrailingInset);
         expect(withPins).toBe(Math.floor(tableWidth - getSearchTableRowInsetWidth(columnCount, pinnedGroupTrailingInset)));
+    });
+});
+
+describe('getSearchTablePinnedColumnGroup', () => {
+    const {SELECTION, ARROW} = CONST.SEARCH.TABLE_ROW_SLOTS;
+    const {MERCHANT, DESCRIPTION, DATE} = CONST.SEARCH.TABLE_COLUMNS;
+
+    it('caps the checkbox and the leading pinned columns at two thirds of the table, less what the group spends around them', () => {
+        // Given a 900px table whose Merchant and Description columns are pinned, with a 12px gap kept after the group
+        const columns = [SELECTION, MERCHANT, DESCRIPTION, DATE, ARROW];
+
+        // When the pinned group is worked out
+        const group = getSearchTablePinnedColumnGroup(columns, [MERCHANT, DESCRIPTION], 900, 12);
+
+        // Then it holds the checkbox and both pinned columns, which may take the 600px share less the row padding before them,
+        // the two gaps between them and the gap after them
+        expect(group).toEqual({
+            columnKeys: [SELECTION, MERCHANT, DESCRIPTION],
+            maxWidth: Math.floor(((900 - variables.searchTableRowMarginHorizontal) * 2) / 3) - variables.searchTableRowPaddingHorizontal - 2 * variables.searchTableColumnGap - 12,
+        });
+    });
+
+    it('stops at the arrow when every data column is pinned', () => {
+        // Given a table whose only data column is pinned
+        const columns = [SELECTION, MERCHANT, ARROW];
+
+        // When the pinned group is worked out
+        const group = getSearchTablePinnedColumnGroup(columns, [MERCHANT], 900, 12);
+
+        // Then the arrow stays out of it, since it never sticks
+        expect(group?.columnKeys).toEqual([SELECTION, MERCHANT]);
+    });
+
+    it('caps nothing while no column is pinned', () => {
+        // Given a table with nothing pinned, or pins that don't hold
+        // When the pinned group is worked out
+        const group = getSearchTablePinnedColumnGroup([SELECTION, MERCHANT, ARROW], [], 900, 0);
+
+        // Then there is none, so the checkbox alone is never capped
+        expect(group).toBeUndefined();
     });
 });

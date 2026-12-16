@@ -69,6 +69,7 @@ import type {
     SyntaxFilterKey,
 } from '@components/Search/types';
 import type {ListItem} from '@components/SelectionList/types';
+import type {CappedColumnGroup} from '@components/Table/columnResize/getCappedColumnGroupWidths';
 import type {RowChromeWidths} from '@components/Table/columnResize/getResizableColumnLayout';
 
 import type {FeedKeysWithAssignedCards} from '@hooks/useFeedKeysWithAssignedCards';
@@ -8543,6 +8544,35 @@ function getSearchTableRowChromeWidths(columnCount: number, pinnedGroupTrailingI
     };
 }
 
+/** The share of the visible table the pinned group may cover, so part of the columns scrolling under it always shows. */
+const PINNED_GROUP_MAX_SHARE = 2 / 3;
+
+/**
+ * The checkbox and the pinned columns leading the row, which stick while the table scrolls, capped so they never cover more
+ * than their share of the table. `undefined` without pinned columns.
+ *
+ * @param pinnedColumns Pinned columns while pins hold, empty otherwise.
+ * @param pinnedGroupTrailingInset Room the pinned group keeps after its last column.
+ */
+function getSearchTablePinnedColumnGroup(
+    columns: SearchTableColumn[],
+    pinnedColumns: SearchColumnType[],
+    tableWidth: number,
+    pinnedGroupTrailingInset: number,
+): CappedColumnGroup | undefined {
+    const firstUnpinnedIndex = columns.findIndex((column) => (isSearchTableRowSlot(column) ? column !== CONST.SEARCH.TABLE_ROW_SLOTS.SELECTION : !pinnedColumns.includes(column)));
+    const groupColumns = firstUnpinnedIndex === -1 ? columns : columns.slice(0, firstUnpinnedIndex);
+    if (getSearchTableDataColumns(groupColumns).length === 0) {
+        return undefined;
+    }
+
+    // The group also spans the row padding before its first column, the gaps between its columns and the room it keeps after them.
+    const groupChromeWidth = variables.searchTableRowPaddingHorizontal + getSearchTableRowChromeWidths(groupColumns.length, pinnedGroupTrailingInset).totalGapWidth;
+    // The share is of the part the table scrolls in, which starts after the wrapper's left margin.
+    const visibleTableWidth = tableWidth - variables.searchTableRowMarginHorizontal;
+    return {columnKeys: groupColumns, maxWidth: Math.floor(visibleTableWidth * PINNED_GROUP_MAX_SHARE) - groupChromeWidth};
+}
+
 function getTableMinWidth(
     columns: SearchTableColumn[],
     type?: SearchDataTypes,
@@ -9210,6 +9240,7 @@ export {
     getSearchColumnTranslationKey,
     getExportCurrencyColumn,
     getSearchTableRowInsetWidth,
+    getSearchTablePinnedColumnGroup,
     getSearchTableRowChromeWidths,
     getSearchTableDataColumns,
     isSearchTableRowSlot,

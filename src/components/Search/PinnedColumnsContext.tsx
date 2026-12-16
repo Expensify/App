@@ -54,14 +54,23 @@ function useShouldHoldPins(): boolean {
 }
 
 /**
+ * Left-pinned columns while pins hold, empty otherwise, so the table only caps the pinned group where it sticks.
+ *
+ * @param isListScrollingBothAxes Whether the list scrolls both ways. Passed in by callers above the list, where the context isn't set yet.
+ */
+function useHeldLeftPinnedColumns(isListScrollingBothAxes: boolean): SearchColumnType[] {
+    const leftPinned = useLeftPinnedColumns();
+    return getShouldHoldPins(leftPinned, isListScrollingBothAxes) ? leftPinned : NO_PINNED_COLUMNS.left;
+}
+
+/**
  * Width the pinned group adds to a row past its columns and gaps, 0 while pins don't hold. The table's width math counts it, so
  * pinning doesn't push the last column out of the row.
  *
  * @param isListScrollingBothAxes Whether the list scrolls both ways. Passed in by callers above the list, where the context isn't set yet.
  */
 function usePinnedGroupTrailingInset(isListScrollingBothAxes: boolean): number {
-    const leftPinned = useLeftPinnedColumns();
-    return getShouldHoldPins(leftPinned, isListScrollingBothAxes) ? PINNED_GROUP_TRAILING_INSET : 0;
+    return useHeldLeftPinnedColumns(isListScrollingBothAxes).length > 0 ? PINNED_GROUP_TRAILING_INSET : 0;
 }
 
 type PinnedColumnSplitOptions<Column> = {
@@ -151,6 +160,7 @@ export {
     PinnedColumnsContext,
     PinnedGroupBackgroundContext,
     PinnedHeaderLeadingContext,
+    useHeldLeftPinnedColumns,
     useLeftPinnedColumns,
     usePinnedColumnSplit,
     usePinnedGroupBackground,
