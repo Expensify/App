@@ -99,7 +99,10 @@ jobs:
 
       - name: Determine new patched RN version
         id: getNewPatchedVersion
-        run: echo "NEW_PATCHED_VERSION=$(./.github/scripts/getNewPatchedRNVersion.sh)" >> "$GITHUB_OUTPUT"
+        # A failed lookup must stop the step before echo can write an empty version.
+        run: |
+          NEW_PATCHED_VERSION="$(./.github/scripts/getNewPatchedRNVersion.sh)"
+          echo "NEW_PATCHED_VERSION=$NEW_PATCHED_VERSION" >> "$GITHUB_OUTPUT"
         env:
           GITHUB_TOKEN: ${{ github.token }}
           IS_HYBRID_BUILD: ${{ matrix.is_hybrid }}
