@@ -12104,6 +12104,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             paidBy: 'Payé par',
             paid: 'Payé',
             exported: 'Exporté',
+            exportFailed: 'Échec de l’exportation',
             posted: 'Publié',
             withdrawn: 'Retiré',
             billable: 'Facturable',
