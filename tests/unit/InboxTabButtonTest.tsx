@@ -148,7 +148,7 @@ describe('InboxTabButton', () => {
         mockRootState = buildRootState();
         mockLastRoute = {params: {reportID: '123'}};
         mockFindLastAccessedReport.mockReturnValue({reportID: '456'});
-        multiGetSpy = jest.spyOn(Onyx, 'multiGet').mockResolvedValue([{}, undefined, {}]);
+        multiGetSpy = jest.spyOn(Onyx, 'multiGet').mockResolvedValue([{}, {}]);
     });
 
     it('starts ManualOpenReport and requests defer on the first report jump', () => {
@@ -341,7 +341,7 @@ describe('InboxTabButton', () => {
                 }),
             ),
         );
-        expect(mockFindLastAccessedReport).toHaveBeenCalledWith(expect.any(Boolean), undefined, false, false, '123', {}, {});
+        expect(mockFindLastAccessedReport).toHaveBeenCalledWith(expect.any(Boolean), [], false, false, '123', {}, {});
         expect(mockStartOpenReportSpan).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('456'));
         expect(mockSetSpanAttribute).toHaveBeenCalledWith('waited_on_open_report', true);
         expect(mockNavigate).not.toHaveBeenCalled();
