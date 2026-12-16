@@ -684,14 +684,7 @@
 "../../src/libs/Navigation/helpers/lastVisitedTabPathUtils/index.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/Navigation/helpers/navigateToWorkspacesPage.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/libs/Navigation/helpers/navigateToWorkspacesPage.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/libs/Navigation/helpers/popReportsSplitNavigatorToReport.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/libs/Navigation/helpers/replaceCompanyCardsRoute.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/libs/Navigation/helpers/swapBackgroundTabForRHPTarget.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
-"../../src/libs/Navigation/helpers/swapBackgroundTabForRHPTarget.ts"	"@typescript-eslint/no-unsafe-type-assertion"	4
-"../../src/libs/Navigation/helpers/tabNavigatorUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	2
-"../../src/libs/Navigation/helpers/useIsSidebarRouteActive.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/Navigation/helpers/wideTabPreMount.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
-"../../src/libs/Navigation/linkingConfig/RELATIONS/index.ts"	"@typescript-eslint/no-unsafe-type-assertion"	3
 "../../src/libs/Navigation/Navigation.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/libs/Navigation/Navigation.ts"	"@typescript-eslint/no-unsafe-type-assertion"	10
 "../../src/libs/Navigation/PlatformStackNavigation/createPlatformStackNavigatorComponent/index.native.tsx"	"@typescript-eslint/no-deprecated/NavigationContent"	1
@@ -1295,7 +1288,6 @@
 "../../tests/actions/PolicyTaxTest.ts"	"no-unsafe-optional-chaining"	1
 "../../tests/actions/ReportFieldTest.ts"	"no-restricted-imports"	1
 "../../tests/actions/ReportPreviewActionUtilsTest.ts"	"no-restricted-imports"	2
-"../../tests/actions/ReportTest.ts"	"@typescript-eslint/no-deprecated/replyActions?.[answerID]?.originalMessage"	1
 "../../tests/actions/ReportTest.ts"	"no-restricted-imports"	2
 "../../tests/actions/TaskTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/actions/TaskTest.ts"	"no-restricted-imports"	1

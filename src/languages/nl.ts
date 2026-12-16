@@ -6719,6 +6719,8 @@ ${amount} voor ${merchant} - ${date}`,
                 inviteEmployees: 'Nodig medewerkers uit en stel goedkeuringen in',
                 inviteEmployeesDescription:
                     'Import NetSuite-medewerkersrecords en nodig werknemers uit naar deze werkruimte. Uw goedkeuringsworkflow wordt standaard ingesteld op goedkeuring door de manager en kan verder worden geconfigureerd op de pagina *Leden*.',
+                inviteEmployeesWithApproversDescription:
+                    'Import NetSuite-medewerkersrecords en nodig werknemers uit naar deze werkruimte. NetSuite stelt hun goedkeurders in, dus uw goedkeuringsworkflows worden in NetSuite beheerd.',
                 autoCreateEntities: 'Medewerkers/leveranciers automatisch aanmaken',
                 enableCategories: 'Nieuw geïmporteerde categorieën inschakelen',
                 customFormID: 'Aangepaste formulier-ID',
@@ -7109,6 +7111,16 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             syncReimbursedReportsDescription: 'Wanneer een rapport via ACH is betaald of als betaald is gemarkeerd, wordt er een betaling in deze rekening gegenereerd.',
             syncExpensifyCardSettlements: 'Expensify Kaartafrekeningen synchroniseren',
             settlementAccount: {label: 'Rekening voor verrekening van Expensify Kaart', description: 'Kies je vereffeningsrekening en we maken de betaling voor je aan in Rillet.'},
+            settlementStream: {
+                sync: (currency: string) => `Synchroniseer ${currency} Expensify Kaart-afwikkelingen`,
+                description: (currency: string) => `We maken elke ${currency}-afrekening aan als een banktransactie op de onderstaande rekening.`,
+                selectAccountFirst: 'Selecteer een bankrekening om dit in te schakelen.',
+                selectActiveAccount: (currency: string) => `Selecteer een actieve bankrekening in ${currency} om dit in te schakelen.`,
+                bankAccount: {
+                    label: (currency: string) => `${currency}-afwikkelingsrekening`,
+                    description: (currency: string) => `Kies de ${currency} bankrekening waarvan de afrekeningen van je Expensify Kaart worden betaald.`,
+                },
+            },
             syncTravelBillingSettlements: 'Geconsolideerde Travel Billing-afrekeningen synchroniseren',
             travelBillingSettlementAccount: {
                 label: 'Afwikkelingsrekening voor geconsolideerde reiskostenfacturatie',
@@ -11987,6 +11999,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             paidBy: 'Betaald door',
             paid: 'Betaald',
             exported: 'Geëxporteerd',
+            exportFailed: 'Export mislukt',
             posted: 'Gepost',
             withdrawn: 'Ingetrokken',
             billable: 'Factureerbaar',

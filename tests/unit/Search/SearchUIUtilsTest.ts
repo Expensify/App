@@ -18849,6 +18849,15 @@ describe('getDatePresets', () => {
             CONST.SEARCH.DATE_PRESETS.NEVER,
         ]);
     });
+
+    it('offers never for exportFailed', () => {
+        // Given exportFailed, where Auth matches never against reports with no export failure date
+        // When presets are requested
+        const presets = SearchUIUtils.getDatePresets(CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED, false);
+
+        // Then never is offered, so users can search for reports whose export never failed
+        expect(presets).toContain(CONST.SEARCH.DATE_PRESETS.NEVER);
+    });
 });
 
 describe('Trip search', () => {
