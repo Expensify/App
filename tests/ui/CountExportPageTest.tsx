@@ -22,7 +22,7 @@ const AMEX = CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX;
 
 let mockPolicy = createMock<Policy>({});
 let mockCardFeeds: CombinedCardFeeds = {};
-let mockFeedsWithActiveCards = new Set<string>();
+let mockFeedsWithActiveCards = new Set<CombinedCardFeed['feed']>();
 
 jest.mock(
     '@components/ConnectionLayout',
@@ -89,7 +89,8 @@ describe('CountExportPage', () => {
         jest.mocked(ToggleSettingOptionRow).mockClear();
         jest.mocked(updateCountCardHasFeed).mockClear();
         // The page only lists feeds that have active cards, so the test decides which feeds have them
-        jest.mocked(findMatchingCards).mockImplementation((_cardFeeds, _cardLists, feed) => (feed && mockFeedsWithActiveCards.has(feed) ? [createMock<Card>({})] : []));
+        jest.mocked(findMatchingCards).mockClear();
+        jest.mocked(findMatchingCards).mockImplementation(() => [...mockFeedsWithActiveCards].map((feed) => createMock<Card>({bank: feed})));
         mockCardFeeds = {
             [`${VISA}#1`]: buildCardFeed(VISA, 1),
             [`${VISA}#2`]: buildCardFeed(VISA, 2),
@@ -109,6 +110,8 @@ describe('CountExportPage', () => {
 
         // Then Visa shows once because the toggle is saved per feed, Amex is left out, and only the saved feed is on
         expect(renderedTitles).toEqual([`feed:${VISA}`, `feed:${MASTER_CARD}`]);
+        // Then the cards are matched once for all feeds, not once per feed
+        expect(findMatchingCards).toHaveBeenCalledTimes(1);
         expect(rows[`feed:${VISA}`]?.isActive).toBe(false);
         expect(rows[`feed:${MASTER_CARD}`]?.isActive).toBe(true);
     });

@@ -478,6 +478,10 @@ function getMatchingVendorByID(policy: OnyxEntry<Policy>, vendorID: string | und
     if (!vendorID) {
         return undefined;
     }
+    // Expense rows and rule tables look vendors up one at a time, so COUNT vendors are read from an index instead of scanning the list per lookup
+    if (getActiveVendorMatchingIntegration(policy) === CONST.POLICY.CONNECTIONS.NAME.COUNT) {
+        return getCountVendorIndex(policy)?.vendorsByID.get(vendorID);
+    }
     return getMatchingVendors(policy).find((vendor) => vendor.id === vendorID);
 }
 
@@ -496,11 +500,7 @@ function findVendorByID(policy: OnyxEntry<Policy>, vendorID: string | undefined)
     if (!policy || !vendorID) {
         return undefined;
     }
-    // Every expense row looks its vendor up here, so COUNT vendors are read from an index instead of scanning the list per row
-    const activeMatch =
-        getActiveVendorMatchingIntegration(policy) === CONST.POLICY.CONNECTIONS.NAME.COUNT
-            ? getCountVendorIndex(policy)?.vendorsByID.get(vendorID)
-            : getMatchingVendors(policy).find((vendor) => vendor.id === vendorID);
+    const activeMatch = getMatchingVendorByID(policy, vendorID);
     if (activeMatch) {
         return activeMatch;
     }

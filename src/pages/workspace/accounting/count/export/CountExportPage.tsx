@@ -74,11 +74,13 @@ function CountExportPage({policy}: WithPolicyConnectionsProps) {
     const companyCardAccount = policy?.connections?.count?.data?.accounts?.find((account) => account.id === countConfig?.export?.creditCardAccountID);
     const [cardFeeds] = useCardFeeds(policyID);
     const [cardLists] = useCardsLists();
+    // Matching the cards once and keeping their feeds avoids scanning every card again for each feed
+    const feedsWithActiveCards = new Set(findMatchingCards(cardFeeds ?? {}, cardLists).map((card) => card.bank));
     // The toggle is saved per feed, so a feed that's on several domains shows once
     const cardFeedsWithActiveCards = [
         ...new Map(
             Object.values(cardFeeds ?? {})
-                .filter((cardFeed) => findMatchingCards(cardFeeds ?? {}, cardLists, cardFeed.feed).length > 0)
+                .filter((cardFeed) => feedsWithActiveCards.has(cardFeed.feed))
                 .map((cardFeed) => [cardFeed.feed, cardFeed]),
         ).values(),
     ];

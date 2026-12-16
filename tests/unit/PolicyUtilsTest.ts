@@ -8109,6 +8109,23 @@ describe('PolicyUtils', () => {
                 expect(vendorName).toBe('Acme Supplies');
             });
 
+            it('finds the active COUNT vendor by ID for vendor rules', () => {
+                // Given a configured COUNT connection whose sync saved its vendors
+                const vendors: CountVendor[] = [
+                    {id: 'count-vendor-1', name: 'Acme Supplies'},
+                    {id: 'count-vendor-2', name: 'Globex'},
+                ];
+                const policy = createMock<Policy>({...createRandomPolicy(0), connections: {count: {config: {isConfigured: true}, data: {vendors}}}});
+
+                // When a vendor rule resolves its saved vendor, and another rule points at a vendor COUNT no longer has
+                const ruleVendor = getMatchingVendorByID(policy, 'count-vendor-2');
+                const removedVendor = getMatchingVendorByID(policy, 'count-vendor-3');
+
+                // Then the rule shows the COUNT vendor, and the removed one is reported as missing
+                expect(ruleVendor).toEqual({id: 'count-vendor-2', name: 'Globex', currency: '', email: ''});
+                expect(removedVendor).toBeUndefined();
+            });
+
             it('rebuilds the vendor list after a sync saves new vendors', () => {
                 // Given a COUNT connection read before and after a sync that added a vendor
                 const policyBeforeSync = createMock<Policy>({...createRandomPolicy(0), connections: {count: {data: {vendors: [{id: 'count-vendor-1', name: 'Acme Supplies'}]}}}});
