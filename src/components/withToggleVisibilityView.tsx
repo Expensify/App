@@ -14,11 +14,11 @@ type WithToggleVisibilityViewProps = {
 type WithToggleVisibilityViewImplProps<TProps> = {
     WrappedComponent: ComponentType<TProps>;
     wrappedProps: TProps & WithToggleVisibilityViewProps;
+    isVisible?: boolean;
 };
 
-function WithToggleVisibilityViewImpl<TProps>({WrappedComponent, wrappedProps}: WithToggleVisibilityViewImplProps<TProps>) {
+function WithToggleVisibilityViewImpl<TProps>({WrappedComponent, wrappedProps, isVisible = false}: WithToggleVisibilityViewImplProps<TProps>) {
     const styles = useThemeStyles();
-    const {isVisible = false} = wrappedProps;
     return (
         <View
             style={!isVisible && styles.visuallyHidden}
@@ -38,6 +38,7 @@ export default function withToggleVisibilityView<TProps>(WrappedComponent: Compo
             <WithToggleVisibilityViewImpl
                 WrappedComponent={WrappedComponent}
                 wrappedProps={props}
+                isVisible={props.isVisible}
             />
         );
     }
