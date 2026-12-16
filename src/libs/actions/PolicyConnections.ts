@@ -10,18 +10,24 @@ import type {OnyxUpdate} from 'react-native-onyx';
 import Onyx from 'react-native-onyx';
 
 import type {ConnectionNameExceptNetSuite} from './connections';
+import type {PolicyDataLoadingStateCollectionKey} from './Policy/PolicyDataLoadingState';
 
 import {updateManyPolicyConnectionConfigs} from './connections';
+import {buildPolicyDataLoadingStateOnyxData} from './Policy/PolicyDataLoadingState';
 
 function openPolicyAccountingPage(policyID: string) {
     const hasConnectionsDataBeenFetchedKey = `${ONYXKEYS.COLLECTION.POLICY_HAS_CONNECTIONS_DATA_BEEN_FETCHED}${policyID}` as const;
 
-    const successData: Array<OnyxUpdate<typeof hasConnectionsDataBeenFetchedKey>> = [
+    // The fetched flag is saved across sessions, so it can't tell a read in flight from one that failed. The loading state can.
+    const loadingStateOnyxData = buildPolicyDataLoadingStateOnyxData(ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_CONNECTIONS_LOADING_STATE, policyID);
+
+    const successData: Array<OnyxUpdate<typeof hasConnectionsDataBeenFetchedKey | PolicyDataLoadingStateCollectionKey>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: hasConnectionsDataBeenFetchedKey,
             value: true,
         },
+        ...loadingStateOnyxData.successData,
     ];
     const failureData: Array<OnyxUpdate<typeof hasConnectionsDataBeenFetchedKey>> = [
         {
@@ -36,6 +42,7 @@ function openPolicyAccountingPage(policyID: string) {
     };
 
     API.read(READ_COMMANDS.OPEN_POLICY_ACCOUNTING_PAGE, parameters, {
+        ...loadingStateOnyxData,
         successData,
         failureData,
     });

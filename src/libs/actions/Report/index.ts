@@ -133,6 +133,7 @@ import {
     buildOptimisticExportIntegrationAction,
     buildOptimisticGroupChatReport,
     buildOptimisticIOUReportAction,
+    buildOptimisticMergedReportsAction,
     buildOptimisticMovedReportAction,
     buildOptimisticRenamedRoomReportAction,
     buildOptimisticReportPreview,
@@ -185,6 +186,7 @@ import {
     isReportManuallyReimbursed,
     isReportNotFound,
     isSelfDM,
+    isTripRoom,
     getUploadingAttachmentIDsRemovedFromDraft,
     getUploadingAttachmentLabelsRenamedInDraft,
     isValidReportIDFromPath,
@@ -219,7 +221,7 @@ import {clearByKey} from '@userActions/CachedPDFPaths';
 import {setDownload} from '@userActions/Download';
 import {close} from '@userActions/Modal';
 import navigateFromNotification from '@userActions/navigateFromNotification';
-import {getAll, update as updatePersistedRequest} from '@userActions/PersistedRequests';
+import {getAll, getAllIncludingOngoing, getClientRequestIndex, onOngoingRequestFinishedByOtherTab, update as updatePersistedRequest} from '@userActions/PersistedRequests';
 import {buildAddMembersToWorkspaceOnyxData, buildRoomMembersOnyxData} from '@userActions/Policy/Member';
 import {createPolicyExpenseChats} from '@userActions/Policy/Policy';
 import type {CurrentUser} from '@userActions/Policy/Policy';
@@ -253,7 +255,6 @@ import type {
     IntroSelected,
     InvitedEmailsToAccountIDs,
     NewGroupChatDraft,
-    Onboarding,
     OnboardingPurpose,
     OnboardingRHPVariant,
     Pages,
@@ -267,6 +268,7 @@ import type {
     RecentlyUsedReportFields,
     Report,
     ReportAction,
+    ReportLoadingState,
     ReportUserIsTyping,
     Rule,
     Session,
@@ -407,8 +409,7 @@ type OpenReportActionBaseParams = {
     isSelfTourViewed?: boolean;
 
     /** Whether the user has completed the guided setup flow */
-    // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
-    hasCompletedGuidedSetupFlow?: boolean;
+    hasCompletedGuidedSetupFlow: boolean | undefined;
 
     hasReportActions: boolean | undefined;
 
@@ -653,22 +654,66 @@ Linking.getInitialURL().then((url) => {
     reportIDDeeplinkedFromOldDot = processReportIDDeeplink(url ?? '');
 });
 
-let onboarding: OnyxEntry<Onboarding>;
-Onyx.connect({
-    key: ONYXKEYS.NVP_ONBOARDING,
-    callback: (val) => {
-        if (Array.isArray(val)) {
-            return;
-        }
-        onboarding = val;
-    },
-});
-
 // We use connectWithoutView because `allAttachments` doesn't affect the UI rendering, it's only used to retrieve attachment local source when deleting a comment
 let allAttachments: OnyxCollection<Attachment> = {};
 Onyx.connectWithoutView({
     key: ONYXKEYS.COLLECTION.ATTACHMENT,
     callback: (value) => (allAttachments = value),
+});
+
+// We use connectWithoutView because these loading states are only read by the handler below, not rendered
+let allReportLoadingStates: OnyxCollection<ReportLoadingState> = {};
+Onyx.connectWithoutView({
+    key: ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE,
+    callback: (value) => (allReportLoadingStates = value),
+});
+
+// In a tab that isn't the leader, the leader sends OpenReport and applies the response only in its own memory, so the
+// RAM-only loading state never clears here. Settle it once the leader is done.
+onOngoingRequestFinishedByOtherTab((request) => {
+    if (request.command !== WRITE_COMMANDS.OPEN_REPORT) {
+        return;
+    }
+    const reportID = typeof request.data?.reportID === 'string' ? request.data.reportID : undefined;
+    if (!reportID) {
+        return;
+    }
+
+    // Settle only while this tab is still loading the report and no other OpenReport for it is pending, since that one
+    // settles the report when it finishes. Ignore this tab's own copy of the request that just finished.
+    const finishedRequestIndex = getClientRequestIndex(request);
+    const canSettleReportLoading = () =>
+        allReportLoadingStates?.[`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`]?.isLoadingInitialReportActions === true &&
+        !getAllIncludingOngoing().some(
+            (pendingRequest) =>
+                pendingRequest.command === WRITE_COMMANDS.OPEN_REPORT && pendingRequest.data?.reportID === reportID && getClientRequestIndex(pendingRequest) !== finishedRequestIndex,
+        );
+    if (!canSettleReportLoading()) {
+        return;
+    }
+
+    const linkedReportActionID = typeof request.data?.reportActionID === 'string' ? request.data.reportActionID : undefined;
+    if (!linkedReportActionID) {
+        markLocalReportActionsAsLoaded(reportID);
+        return;
+    }
+
+    // The response lands a moment after the request clears. Wait for the linked message, so the list doesn't treat it as
+    // missing and jump to the end. Check again when it arrives, since the user may have reopened the report or signed out.
+    // We use connectWithoutView because this is a one-time wait in action code.
+    const reportActionsConnection = Onyx.connectWithoutView({
+        key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
+        callback: (reportActions) => {
+            if (!reportActions?.[linkedReportActionID]) {
+                return;
+            }
+            reportActionsConnection.unsubscribe();
+            if (!canSettleReportLoading()) {
+                return;
+            }
+            markLocalReportActionsAsLoaded(reportID);
+        },
+    });
 });
 
 // We use connectWithoutView because the currency list here only feeds the optimistic IOU action that openReport builds
@@ -1755,7 +1800,7 @@ type GuidedSetupReportOnyxKey = typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXK
 type GuidedSetupOptimisticOnyxUpdate = OnyxUpdate<GuidedSetupReportOnyxKey | typeof ONYXKEYS.NVP_INTRO_SELECTED | typeof ONYXKEYS.NVP_ONBOARDING | typeof ONYXKEYS.COLLECTION.POLICY>;
 
 type GuidedSetupSuccessOnyxUpdate =
-    | OnyxUpdate<GuidedSetupReportOnyxKey | typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.NVP_ONBOARDING>
+    | OnyxUpdate<GuidedSetupReportOnyxKey | typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.NVP_ONBOARDING | typeof ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY>
     | PersonalDetailsUtils.PersonalDetailsOnyxUpdate;
 
 type GuidedSetupFailureOnyxUpdate =
@@ -1801,16 +1846,14 @@ function getGuidedSetupDataForOpenReport(
     // TODO: undefined will be removed once all openReport callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
     currentUserAccountID: number | undefined,
     conciergeChat: OnyxEntry<Report>,
-    // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
-    isSelfTourViewed?: boolean,
-    // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
-    hasCompletedGuidedSetupFlow?: boolean,
+    isSelfTourViewed: boolean | undefined,
+    hasCompletedGuidedSetupFlow: boolean | undefined,
     // TODO: This will be made required once all callers thread the value. Refactor issue: https://github.com/Expensify/App/issues/66425
     delegateAccountID?: number,
     shouldAutoCompleteReviewWorkspaceSettingsTask?: boolean,
 ): GuidedSetupDataForOpenReport | undefined {
     const isInviteOnboardingComplete = introSelected?.isInviteOnboardingComplete ?? false;
-    const isOnboardingCompleted = hasCompletedGuidedSetupFlow ?? onboarding?.hasCompletedGuidedSetupFlow ?? false;
+    const isOnboardingCompleted = hasCompletedGuidedSetupFlow ?? false;
     const isPendingInviteOnboarding = isSupportedPendingInviteOnboarding(introSelected);
 
     // Some cases we can have two open report requests with guide setup data because isInviteOnboardingComplete is not updated completely.
@@ -2062,6 +2105,7 @@ function openReport(params: OpenReportActionParams) {
               | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
               | typeof ONYXKEYS.COLLECTION.POLICY
               | typeof ONYXKEYS.NVP_ONBOARDING
+              | typeof ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY
               | typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE
           >
         | PersonalDetailsUtils.PersonalDetailsOnyxUpdate
@@ -2561,6 +2605,7 @@ function createGroupChat({
               | typeof ONYXKEYS.COLLECTION.POLICY
               | typeof ONYXKEYS.NVP_ONBOARDING
               | typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE
+              | typeof ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY
           >
         | PersonalDetailsUtils.PersonalDetailsOnyxUpdate
     > = [
@@ -2775,8 +2820,7 @@ type CreateTransactionThreadReportParams = {
     isSelfTourViewed?: boolean;
 
     /** Whether the user has completed the guided setup flow */
-    // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
-    hasCompletedGuidedSetupFlow?: boolean;
+    hasCompletedGuidedSetupFlow: boolean | undefined;
 
     conciergeChat: OnyxEntry<Report>;
 
@@ -3668,10 +3712,24 @@ function readNewestAction(reportID: string | undefined, isReportActionsLoaded: b
     }
 }
 
+type MarkCommentAsUnreadParams = {
+    reportID: string | undefined;
+
+    /** The report to mark unread. Its last visible action sets the new read time, and its current read state is restored if the request fails */
+    report: OnyxEntry<Report>;
+
+    /** The report's one-transaction thread, if it has one, whose last visible action and read state count as the report's */
+    oneTransactionThreadReport: OnyxEntry<Report>;
+
+    reportActions: OnyxEntry<ReportActions>;
+    reportAction: ReportAction;
+    currentUserAccountID: number;
+};
+
 /**
  * Sets the last read time on a report
  */
-function markCommentAsUnread(reportID: string | undefined, reportActions: OnyxEntry<ReportActions>, reportAction: ReportAction, currentUserAccountID: number, isOffline: boolean) {
+function markCommentAsUnread({reportID, report, oneTransactionThreadReport: transactionThreadReport, reportActions, reportAction, currentUserAccountID}: MarkCommentAsUnreadParams) {
     if (!reportID) {
         Log.warn('7339cd6c-3263-4f89-98e5-730f0be15784 Invalid report passed to MarkCommentAsUnread. Not calling the API because it wil fail.');
         return;
@@ -3691,10 +3749,7 @@ function markCommentAsUnread(reportID: string | undefined, reportActions: OnyxEn
     const unreadCandidates = eligibleReportActions.length > 0 ? eligibleReportActions : reportActionsFromOtherUsers;
     const latestReportActionFromOtherUsers = unreadCandidates.reduce((latest: ReportAction | null, current) => (!latest || current.created > latest.created ? current : latest), null);
 
-    const report = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
-    const chatReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.chatReportID}`];
-    const transactionThreadReportID = ReportActionsUtils.getOneTransactionThreadReportID(report, chatReport, reportActions ?? [], isOffline);
-    const transactionThreadReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`];
+    const transactionThreadReportID = transactionThreadReport?.reportID;
 
     const lastVisibleActionCreated = getReportLastVisibleActionCreated(report, transactionThreadReport);
     const otherUserActionTime = latestReportActionFromOtherUsers?.created;
@@ -6392,6 +6447,12 @@ function leaveRoom(
 
     API.write(WRITE_COMMANDS.LEAVE_ROOM, parameters, {optimisticData, successData, failureData});
 
+    // Trip rooms appear directly in Search, so leaving should not open their parent workspace chat.
+    if (isTripRoom(report) && isSearchTopmostFullScreenRoute()) {
+        Navigation.dismissModal();
+        return;
+    }
+
     const searchThreadLeaveRoute = getSearchThreadLeaveRoute(report, activeRoute);
     if (searchThreadLeaveRoute) {
         Navigation.goBack(searchThreadLeaveRoute, {compareParams: false});
@@ -7093,7 +7154,7 @@ async function completeOnboarding({
  * to avoid a race condition where the Onyx callback hasn't fired yet when navigateAfterOnboarding is called.
  */
 function extractRHPVariantFromResponse(response: Awaited<ReturnType<typeof completeOnboarding>>): OnboardingRHPVariant | undefined {
-    const raw = response?.onyxData?.find((update) => (update.key as string) === ONYXKEYS.NVP_ONBOARDING_RHP_VARIANT)?.value;
+    const raw: unknown = response?.onyxData?.find((update) => (update.key as string) === ONYXKEYS.NVP_ONBOARDING_RHP_VARIANT)?.value;
     return typeof raw === 'string' ? Object.values(CONST.ONBOARDING_RHP_VARIANT).find((v) => v === raw) : undefined;
 }
 
@@ -7239,7 +7300,8 @@ function updateLoadingInitialReportAction(reportID: string | undefined, isLoadin
 /**
  * Marks a report's initial actions as loaded without a server round-trip. Used for optimistic reports whose local
  * actions are the complete truth (openReport is intentionally never called for them), so the RAM-only loading state
- * can be reconstructed after an app restart drops the stamp written at creation.
+ * can be reconstructed after an app restart drops the stamp written at creation. Also used in a tab that isn't the
+ * leader, once the leader tab has finished this tab's OpenReport.
  */
 function markLocalReportActionsAsLoaded(reportID: string | undefined) {
     if (!isValidReportIDFromPath(reportID)) {
@@ -10298,6 +10360,29 @@ function mergeReports({
     const successData = [...moveSuccessData, ...deleteSuccessData];
     const failureData = [...moveFailureData, ...deleteFailureData];
 
+    const mergedReportsAction = buildOptimisticMergedReportsAction(
+        destinationReportID,
+        allSourceReport.map((sourceReport) => ({reportID: sourceReport.reportID, reportName: sourceReport.reportName ?? ''})),
+        transactionIDsToMove.length,
+        currentUserPersonalDetails,
+        delegateAccountID,
+    );
+    optimisticData.push({
+        onyxMethod: Onyx.METHOD.MERGE,
+        key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${destinationReportID}`,
+        value: {[mergedReportsAction.reportActionID]: mergedReportsAction},
+    });
+    successData.push({
+        onyxMethod: Onyx.METHOD.MERGE,
+        key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${destinationReportID}`,
+        value: {[mergedReportsAction.reportActionID]: {pendingAction: null}},
+    });
+    failureData.push({
+        onyxMethod: Onyx.METHOD.MERGE,
+        key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${destinationReportID}`,
+        value: {[mergedReportsAction.reportActionID]: null},
+    });
+
     if (hash) {
         const optimisticSnapshotData: NullishDeep<SearchResultDataType> = {};
         const failureSnapshotData: SearchResultDataType = {};
@@ -10356,6 +10441,7 @@ function mergeReports({
         reportID: destinationReportID,
         sourceReportIDList: sourceReportIDs,
         transactionIDToReportActionAndThreadData: JSON.stringify(transactionIDToReportActionAndThreadData),
+        mergedReportsReportActionID: mergedReportsAction.reportActionID,
     };
 
     API.write(WRITE_COMMANDS.MERGE_REPORTS, parameters, {
