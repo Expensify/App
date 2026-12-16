@@ -130,6 +130,7 @@ function DynamicEditPromptPage({route, navigation}: DynamicEditPromptPageProps) 
                 validate={validate}
                 onSubmit={handleSubmit}
                 submitButtonText={translate('common.save')}
+                sentryLabel={CONST.SENTRY_LABEL.EDIT_AGENT_PROMPT_PAGE.SAVE}
                 style={[styles.flex1, styles.ph5]}
                 shouldUseScrollView={shouldUseScrollableLayout}
                 // The prompt scrolls itself with the keyboard. If Android also scrolls to it, the page moves two times.
