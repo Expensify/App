@@ -1411,6 +1411,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'フラグ付き経費',
         noFlaggedExpensesInRange: 'この範囲にはフラグ付き経費はありません',
+        editRule: 'ルールを編集',
         biggestChanges: '主な変更点',
         noSpenderData: 'この期間の支出者データはありません。',
         chartEmptyState: {
@@ -5938,6 +5939,9 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             },
         },
         connections: {
+            activeConnections: '有効な接続',
+            otherConnections: 'その他の接続',
+            connectionIdentifier: ({label, value}: {label: string; value: string}) => `${label}：${value}`,
             tabs: {
                 [CONST.TAB.CONNECTIONS.ALL]: 'すべて',
                 [CONST.TAB.CONNECTIONS.ACCOUNTING]: '会計',
@@ -6035,6 +6039,7 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             missingPerDiemUnit: 'このワークスペースでは日当が正しく設定されていません。ヘルプが必要な場合は Concierge までお問い合わせください。',
         },
         qbd: {
+            companyFile: '会社ファイル',
             exportOutOfPocketExpensesDescription: '自己負担経費を QuickBooks Desktop にエクスポートする方法を設定します。',
             exportOutOfPocketExpensesCheckToggle: '小切手を「後で印刷」にマーク',
             exportDescription: 'Expensify のデータを QuickBooks Desktop へエクスポートする方法を設定します。',
@@ -6438,6 +6443,7 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             fxExpenseAccountDescription: '海外で行った支払いについて、御社が為替換算コストを負担する場合、そのコストは仕訳として Sage Intacct のこの勘定科目に計上します。',
         },
         certinia: {
+            salesforceInstanceURL: 'SalesforceインスタンスのURL',
             title: 'Certinia',
             titleFFA: 'Certinia (FFA)',
             titlePSA: 'Certinia (PSA)',
@@ -6647,6 +6653,8 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
                 inviteEmployees: '従業員を招待して承認を設定',
                 inviteEmployeesDescription:
                     'NetSuite の従業員レコードをインポートして、このワークスペースに従業員を招待します。承認ワークフローはデフォルトでマネージャー承認となり、さらに *メンバー* ページで設定を変更できます。',
+                inviteEmployeesWithApproversDescription:
+                    'NetSuite の従業員レコードをインポートして、このワークスペースに従業員を招待します。NetSuite が承認者を設定するため、承認ワークフローは NetSuite で管理されます。',
                 autoCreateEntities: '従業員/取引先を自動作成',
                 enableCategories: '新しくインポートされたカテゴリを有効にする',
                 customFormID: 'カスタムフォームID',
@@ -7029,6 +7037,16 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             syncReimbursedReportsDescription: 'レポートがACHで支払われるか支払済みとしてマークされると、この口座に支払いが作成されます。',
             syncExpensifyCardSettlements: 'Expensify カードの清算を同期する',
             settlementAccount: {label: 'Expensify カードの決済口座', description: '精算用の口座を選択すると、Rillet で支払いを作成します。'},
+            settlementStream: {
+                sync: (currency: string) => `${currency}の Expensify カードの決済を同期します`,
+                description: (currency: string) => `各${currency}の清算は、下記の口座の銀行取引として作成します。`,
+                selectAccountFirst: '有効にする銀行口座を選択してください。',
+                selectActiveAccount: (currency: string) => `同期をオンにするには、有効な${currency}建ての銀行口座を選択してください。`,
+                bankAccount: {
+                    label: (currency: string) => `${currency}の決済口座`,
+                    description: (currency: string) => `Expensify カードの精算額が引き落とされる${currency}建ての銀行口座を選択してください。`,
+                },
+            },
             syncTravelBillingSettlements: '統合トラベル請求の精算を同期',
             travelBillingSettlementAccount: {label: 'コンソリデーテッド・トラベル・ビリングの決済口座', description: '精算用の口座を選択すると、Rillet で支払いを作成します。'},
             exportToMultipleAccounts: '複数アカウントへのエクスポートを設定',
@@ -8306,6 +8324,13 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 title: '新しいロールが利用可能です',
                 subtitle: '<label-text>新しく追加された<strong>承認のみ</strong>ロールと<strong>ゲスト</strong>ロールで、メンバーに必要なアクセス権だけを付与できます。</label-text>',
             },
+            memberDetailsPage: {
+                memberDetails: 'メンバー詳細',
+                workflow: 'ワークフロー',
+                expenseDetails: '経費の詳細',
+                addAName: '名前を追加',
+                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `末尾番号：${lastFour}`,
+            },
         },
         card: {
             getStartedIssuing: 'まずは最初のバーチャルカードまたは物理カードを発行しましょう。',
@@ -8381,6 +8406,11 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 deactivateConfirmation: 'このカードを無効化すると今後のすべての取引が拒否され、元に戻すことはできません。',
             },
             searchRules: '支出ルールを検索',
+            deactivatedCard: {
+                title: 'カードは無効化されました',
+                heading: 'カードを無効化しました。新しいカードを発行しますか？',
+                description: 'カードは正常に無効化されました。このメンバーに新しいカードを発行しますか？',
+            },
         },
         accounting: {
             settings: '設定',
@@ -10304,6 +10334,9 @@ ${reportName}`,
             syncNow: '今すぐ同期',
             disconnect: '切断',
             disconnectTitle: (providerName: string) => `${providerName}を切断`,
+            manageConnection: '接続を管理',
+            manageConnectionTitle: (providerName: string) => `${providerName}の接続を管理`,
+            manageConnectionPrompt: (providerName: string) => `${providerName}に再度サインインします。設定はそのまま保持されます。`,
             disconnectPrompt: (providerName: string) => `${providerName}を切断してもよろしいですか？`,
             lastSync: (relativeDate: string) => `最終同期: ${relativeDate}`,
             notSync: '未同期',
@@ -11812,6 +11845,7 @@ ${reportName}`,
             paidBy: '支払者',
             paid: '支払い済み',
             exported: 'エクスポート済み',
+            exportFailed: 'エクスポート失敗',
             posted: '投稿日',
             withdrawn: '取下済み',
             billable: '請求可能',
