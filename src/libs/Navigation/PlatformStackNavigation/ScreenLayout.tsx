@@ -14,6 +14,8 @@ import React, {useLayoutEffect, useRef} from 'react';
 
 import type {PlatformSpecificNavigationOptions, PlatformStackNavigationOptions} from './types';
 
+import Presentation from './navigationOptions/presentation';
+
 const NAVIGATOR_NAMES = new Set<string>(Object.values(NAVIGATORS));
 
 // The only navigation capability ScreenLayout actually needs, regardless of which navigator (stack, bottom-tabs, ...)
@@ -34,8 +36,10 @@ function keepOutOfHorizontalSafeArea(routeName: string, screen: React.ReactEleme
 
 // screenLayout is invoked as a render function (not JSX), so we need this wrapper to create a proper React component boundary for hooks.
 function screenLayoutWrapper({navigation, ...rest}: ScreenLayoutArgs<ParamListBase, string, PlatformSpecificNavigationOptions, TransitionAwareNavigation>) {
+    // Only screens in the navigation stack get the inset of a foldable iPhone's vertical bar, which modal screens read.
+    const isInNavigationStack = !rest.options.presentation || rest.options.presentation === Presentation.CARD;
     return (
-        <ScreenSafeAreaInsets>
+        <ScreenSafeAreaInsets isInNavigationStack={isInNavigationStack}>
             {keepOutOfHorizontalSafeArea(
                 rest.route.name,
                 <ScreenLayout

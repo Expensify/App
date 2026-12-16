@@ -1,0 +1,24 @@
+diff --git a/node_modules/@react-native-google-signin/google-signin/lib/typescript/src/signIn/GoogleSignin.web.d.ts b/node_modules/@react-native-google-signin/google-signin/lib/typescript/src/signIn/GoogleSignin.web.d.ts
+index f0fd6c5..d0bf0f5 100644
+--- a/node_modules/@react-native-google-signin/google-signin/lib/typescript/src/signIn/GoogleSignin.web.d.ts
++++ b/node_modules/@react-native-google-signin/google-signin/lib/typescript/src/signIn/GoogleSignin.web.d.ts
+@@ -1,9 +1,15 @@
+-import type { AddScopesParams, ConfigureParams, GetTokensResponse, HasPlayServicesParams, SignInParams, User } from '../types';
+-declare function signIn(_options?: SignInParams): Promise<User>;
++import type { AddScopesParams, CancelledResponse, ConfigureParams, GetTokensResponse, HasPlayServicesParams, NoSavedCredentialFound, SignInParams, User } from '../types';
++export type SignInSuccessResponse = {
++    type: 'success';
++    data: User;
++};
++export type SignInResponse = SignInSuccessResponse | CancelledResponse;
++export type SignInSilentlyResponse = SignInSuccessResponse | NoSavedCredentialFound;
++declare function signIn(_options?: SignInParams): Promise<SignInResponse>;
+ declare function hasPlayServices(_options?: HasPlayServicesParams): Promise<boolean>;
+ declare function configure(_options: ConfigureParams): void;
+-declare function addScopes(_options: AddScopesParams): Promise<User | null>;
+-declare function signInSilently(): Promise<User>;
++declare function addScopes(_options: AddScopesParams): Promise<SignInResponse | null>;
++declare function signInSilently(): Promise<SignInSilentlyResponse>;
+ declare function signOut(): Promise<null>;
+ declare function revokeAccess(): Promise<null>;
+ declare function hasPreviousSignIn(): boolean;
