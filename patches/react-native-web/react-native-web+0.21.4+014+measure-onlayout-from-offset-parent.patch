@@ -1,0 +1,201 @@
+diff --git a/node_modules/react-native-web/dist/cjs/modules/useElementLayout/index.js b/node_modules/react-native-web/dist/cjs/modules/useElementLayout/index.js
+index f302870..37188f1 100644
+--- a/node_modules/react-native-web/dist/cjs/modules/useElementLayout/index.js
++++ b/node_modules/react-native-web/dist/cjs/modules/useElementLayout/index.js
+@@ -4,7 +4,6 @@ var _interopRequireDefault = require("@babel/runtime/helpers/interopRequireDefau
+ exports.__esModule = true;
+ exports.default = useElementLayout;
+ var _useLayoutEffect = _interopRequireDefault(require("../useLayoutEffect"));
+-var _UIManager = _interopRequireDefault(require("../../exports/UIManager"));
+ var _canUseDom = _interopRequireDefault(require("../canUseDom"));
+ /**
+  * Copyright (c) Nicolas Gallagher.
+@@ -18,6 +17,68 @@ var _canUseDom = _interopRequireDefault(require("../canUseDom"));
+ var DOM_LAYOUT_HANDLER_NAME = '__reactLayoutHandler';
+ var didWarn = !_canUseDom.default;
+ var resizeObserver = null;
++var getRect = node => {
++  var left = node.offsetLeft;
++  var top = node.offsetTop;
++  var parent = node.offsetParent;
++  while (parent && parent.nodeType === 1) {
++    left += parent.offsetLeft + parent.clientLeft - parent.scrollLeft;
++    top += parent.offsetTop + parent.clientTop - parent.scrollTop;
++    parent = parent.offsetParent;
++  }
++  return {
++    left: left - window.scrollX,
++    top: top - window.scrollY
++  };
++};
++
++// Same values as UIManager.measure, but x/y come straight from the parent when it's the offset parent,
++// and left/top are only worked out if read.
++function measureLayout(node, callback) {
++  var relativeNode = node.parentNode;
++  if (!relativeNode) {
++    return;
++  }
++  setTimeout(() => {
++    if (!node.isConnected || !relativeNode.isConnected) {
++      return;
++    }
++    var rect = null;
++    var getNodeRect = () => {
++      if (rect == null) {
++        rect = getRect(node);
++      }
++      return rect;
++    };
++    var x;
++    var y;
++    if (node.offsetParent === relativeNode) {
++      x = node.offsetLeft + relativeNode.clientLeft - relativeNode.scrollLeft;
++      y = node.offsetTop + relativeNode.clientTop - relativeNode.scrollTop;
++    } else {
++      var relativeRect = getRect(relativeNode);
++      x = getNodeRect().left - relativeRect.left;
++      y = getNodeRect().top - relativeRect.top;
++    }
++    var layout = {
++      x,
++      y,
++      width: node.offsetWidth,
++      height: node.offsetHeight
++    };
++    Object.defineProperties(layout, {
++      left: {
++        enumerable: true,
++        get: () => getNodeRect().left
++      },
++      top: {
++        enumerable: true,
++        get: () => getNodeRect().top
++      }
++    });
++    callback(layout);
++  }, 0);
++}
+ function getResizeObserver() {
+   if (_canUseDom.default && typeof window.ResizeObserver !== 'undefined') {
+     if (resizeObserver == null) {
+@@ -28,18 +89,11 @@ function getResizeObserver() {
+           if (typeof onLayout === 'function') {
+             // We still need to measure the view because browsers don't yet provide
+             // border-box dimensions in the entry
+-            _UIManager.default.measure(node, (x, y, width, height, left, top) => {
++            measureLayout(node, layout => {
+               var event = {
+                 // $FlowFixMe
+                 nativeEvent: {
+-                  layout: {
+-                    x,
+-                    y,
+-                    width,
+-                    height,
+-                    left,
+-                    top
+-                  }
++                  layout
+                 },
+                 timeStamp: Date.now()
+               };
+diff --git a/node_modules/react-native-web/dist/modules/useElementLayout/index.js b/node_modules/react-native-web/dist/modules/useElementLayout/index.js
+index cd75e40..90bc7bd 100644
+--- a/node_modules/react-native-web/dist/modules/useElementLayout/index.js
++++ b/node_modules/react-native-web/dist/modules/useElementLayout/index.js
+@@ -8,11 +8,72 @@
+  */
+ 
+ import useLayoutEffect from '../useLayoutEffect';
+-import UIManager from '../../exports/UIManager';
+ import canUseDOM from '../canUseDom';
+ var DOM_LAYOUT_HANDLER_NAME = '__reactLayoutHandler';
+ var didWarn = !canUseDOM;
+ var resizeObserver = null;
++var getRect = node => {
++  var left = node.offsetLeft;
++  var top = node.offsetTop;
++  var parent = node.offsetParent;
++  while (parent && parent.nodeType === 1) {
++    left += parent.offsetLeft + parent.clientLeft - parent.scrollLeft;
++    top += parent.offsetTop + parent.clientTop - parent.scrollTop;
++    parent = parent.offsetParent;
++  }
++  return {
++    left: left - window.scrollX,
++    top: top - window.scrollY
++  };
++};
++
++// Same values as UIManager.measure, but x/y come straight from the parent when it's the offset parent,
++// and left/top are only worked out if read.
++function measureLayout(node, callback) {
++  var relativeNode = node.parentNode;
++  if (!relativeNode) {
++    return;
++  }
++  setTimeout(() => {
++    if (!node.isConnected || !relativeNode.isConnected) {
++      return;
++    }
++    var rect = null;
++    var getNodeRect = () => {
++      if (rect == null) {
++        rect = getRect(node);
++      }
++      return rect;
++    };
++    var x;
++    var y;
++    if (node.offsetParent === relativeNode) {
++      x = node.offsetLeft + relativeNode.clientLeft - relativeNode.scrollLeft;
++      y = node.offsetTop + relativeNode.clientTop - relativeNode.scrollTop;
++    } else {
++      var relativeRect = getRect(relativeNode);
++      x = getNodeRect().left - relativeRect.left;
++      y = getNodeRect().top - relativeRect.top;
++    }
++    var layout = {
++      x,
++      y,
++      width: node.offsetWidth,
++      height: node.offsetHeight
++    };
++    Object.defineProperties(layout, {
++      left: {
++        enumerable: true,
++        get: () => getNodeRect().left
++      },
++      top: {
++        enumerable: true,
++        get: () => getNodeRect().top
++      }
++    });
++    callback(layout);
++  }, 0);
++}
+ function getResizeObserver() {
+   if (canUseDOM && typeof window.ResizeObserver !== 'undefined') {
+     if (resizeObserver == null) {
+@@ -23,18 +84,11 @@ function getResizeObserver() {
+           if (typeof onLayout === 'function') {
+             // We still need to measure the view because browsers don't yet provide
+             // border-box dimensions in the entry
+-            UIManager.measure(node, (x, y, width, height, left, top) => {
++            measureLayout(node, layout => {
+               var event = {
+                 // $FlowFixMe
+                 nativeEvent: {
+-                  layout: {
+-                    x,
+-                    y,
+-                    width,
+-                    height,
+-                    left,
+-                    top
+-                  }
++                  layout
+                 },
+                 timeStamp: Date.now()
+               };
