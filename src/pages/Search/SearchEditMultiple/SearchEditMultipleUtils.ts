@@ -140,14 +140,18 @@ function areAllTransactionsExpenseCompatible(selectedTransactionContexts: Array<
  * the bulk-edit workspace policy because they have no report to resolve a per-transaction policy from.
  */
 function isBulkEditTaxTrackingEnabled(
-    selectedTransactionContexts: Array<{transaction: Transaction; transactionPolicy: OnyxEntry<Policy>}>,
+    selectedTransactionContexts: Array<Pick<TransactionEditContext, 'transaction' | 'transactionPolicy'> & Partial<Pick<TransactionEditContext, 'report' | 'isDraft'>>>,
     bulkEditPolicy: OnyxEntry<Policy>,
     hasPerDiemOrTimeTransaction: boolean,
 ): boolean {
     if (hasPerDiemOrTimeTransaction) {
         return false;
     }
-    return selectedTransactionContexts.every(({transaction, transactionPolicy}) => {
+    return selectedTransactionContexts.every(({transaction, transactionPolicy, report, isDraft}) => {
+        // The confirmation page offers tax only on a workspace chat or a tracked expense, even when the workspace it holds tracks tax
+        if (isDraft && (isIOUReport(report) || isInvoiceReport(report))) {
+            return false;
+        }
         if (!transaction.reportID || transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID) {
             return !!bulkEditPolicy?.tax?.trackingEnabled;
         }

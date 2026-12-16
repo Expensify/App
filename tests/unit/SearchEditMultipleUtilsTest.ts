@@ -462,6 +462,17 @@ describe('SearchEditMultipleUtils', () => {
             expect(isBulkEditNegativeAmountAllowed([context], undefined, undefined)).toBe(true);
         });
 
+        it('offers no tax on a draft going to a person, even when the workspace tracks tax', () => {
+            // Given an expense being created for a person while the confirmation page still holds a workspace that tracks tax
+            const taxPolicy = createMock<Policy>({id: POLICY_A, type: CONST.POLICY.TYPE.CORPORATE, tax: {trackingEnabled: true}});
+            const context = getDraftTransactionEditContext(draft, taxPolicy, CONST.REPORT.TYPE.IOU, false);
+
+            // When the bulk edit checks whether to show tax
+            // Then tax is hidden, as the confirmation page only shows it on a workspace chat or a tracked expense
+            expect(isBulkEditTaxTrackingEnabled([context], taxPolicy, false)).toBe(false);
+            expect(isBulkEditTaxTrackingEnabled([getDraftTransactionEditContext(draft, taxPolicy, CONST.REPORT.TYPE.EXPENSE, true)], taxPolicy, false)).toBe(true);
+        });
+
         it('follows the confirmation page when it blocks negative amounts on a tracked draft', () => {
             // Given a tracked expense whose confirmation page doesn't allow a negative amount
             const context = getDraftTransactionEditContext(draft, policy, undefined, false);
