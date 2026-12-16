@@ -29,6 +29,7 @@ import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
 import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
 import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
 import useIsSupportalSession from '@hooks/useIsSupportalSession';
+import type {KeyboardScrollable} from '@hooks/useKeyboardDrivenScroll/types';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLoadPolicyCategories from '@hooks/useLoadPolicyCategories';
 import useLocalize from '@hooks/useLocalize';
@@ -111,6 +112,7 @@ import {createOutstandingReportsForPolicySelector} from '@selectors/Report';
 import {Str} from 'expensify-common';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
+import {useAnimatedRef} from 'react-native-reanimated';
 
 import MemberCustomField from './memberDetails/MemberCustomField';
 import MemberDetailsFieldList from './memberDetails/MemberDetailsFieldList';
@@ -208,6 +210,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
 
     const icons = useMemoizedLazyExpensifyIcons(['CommentBubbles', 'Exit', 'History', 'Pencil', 'RemoveMembers', 'Transfer']);
     const styles = useThemeStyles();
+    const scrollViewRef = useAnimatedRef<KeyboardScrollable>();
     const {isBetaEnabled} = usePermissions();
     const isWorkArrangementBetaEnabled = isBetaEnabled(CONST.BETAS.COMMUTER_EXCLUSIONS_ARRANGEMENTS);
     const {formatPhoneNumber, translate, toLocaleOrdinalWithWords} = useLocalize();
@@ -636,7 +639,10 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                     )}
                 </HeaderWithBackButtonAndTitle>
                 <ScrollView
+                    ref={scrollViewRef}
                     addBottomSafeAreaPadding
+                    // The custom fields scroll themselves above the keyboard. If Android also scrolled to them, the page would move two times.
+                    scrollsChildToFocus={false}
                     // Otherwise, while a keyboard is up, the first tap only closes it. That includes taps in a picker's search, as its pop-over renders inside this page.
                     keyboardShouldPersistTaps="handled"
                 >
@@ -811,6 +817,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                                 member={member}
                                                 customFieldType="customField1"
                                                 canEdit={canWriteMembers}
+                                                parentScrollViewRef={scrollViewRef}
                                             />
                                             <MemberCustomField
                                                 policyID={policyID}
@@ -818,6 +825,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                                 member={member}
                                                 customFieldType="customField2"
                                                 canEdit={canWriteMembers}
+                                                parentScrollViewRef={scrollViewRef}
                                             />
                                         </>
                                     )}
