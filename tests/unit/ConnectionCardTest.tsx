@@ -4,6 +4,8 @@ import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import {setForceOffline} from '@libs/NetworkState';
+
 import ConnectionCard from '@pages/workspace/connections/ConnectionCard';
 import type {ConnectionListing} from '@pages/workspace/connections/types';
 
@@ -38,8 +40,56 @@ describe('ConnectionCard', () => {
     });
 
     beforeEach(async () => {
+        setForceOffline(false);
         await Onyx.clear();
         await waitForBatchedUpdates();
+    });
+
+    afterEach(() => setForceOffline(false));
+
+    it.each([false, true])('configures a connected card through its row and button when broken=%s', async (isBroken) => {
+        // Given a connected integration with its Configure or Fix action.
+        const onConfigure = jest.fn();
+        const onConnect = jest.fn();
+        renderCard({key: 'connected', category: CONST.TAB.CONNECTIONS.ACCOUNTING, title: 'Connected integration', status: {isBroken, message: 'Connection status'}, onConfigure, onConnect});
+        await waitForBatchedUpdatesWithAct();
+
+        // When either entry point is pressed.
+        fireEvent.press(screen.getByLabelText('Connected integration, Connection status'), {nativeEvent: {}});
+        fireEvent.press(screen.getByText(translateLocal(isBroken ? 'workspace.connections.fix' : 'workspace.connections.configure')));
+
+        // Then both configure the existing connection instead of connecting again.
+        expect(onConfigure).toHaveBeenCalledTimes(2);
+        expect(onConnect).not.toHaveBeenCalled();
+    });
+
+    it.each(['offline', 'loading'] as const)('blocks a disconnected integration while %s', async (state) => {
+        // Given a connection action that is unavailable.
+        setForceOffline(state === 'offline');
+        const onConnect = jest.fn();
+        renderCard({key: 'unavailable', category: CONST.TAB.CONNECTIONS.ACCOUNTING, title: 'Unavailable integration', isLoading: state === 'loading', onConnect});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the row is pressed.
+        fireEvent.press(screen.getByLabelText('Unavailable integration'), {nativeEvent: {}});
+
+        // Then setup remains blocked.
+        expect(onConnect).not.toHaveBeenCalled();
+    });
+
+    it('keeps the partner offer independent from connecting', async () => {
+        // Given a partner offer with its own destination.
+        const onOfferPress = jest.fn();
+        const onConnect = jest.fn();
+        renderCard({key: 'offer', category: CONST.TAB.CONNECTIONS.ACCOUNTING, title: 'Partner integration', offer: {onPress: onOfferPress}, onConnect});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the offer is pressed.
+        fireEvent.press(screen.getByText(translateLocal('workspace.connections.offer')));
+
+        // Then only the offer opens.
+        expect(onOfferPress).toHaveBeenCalledTimes(1);
+        expect(onConnect).not.toHaveBeenCalled();
     });
 
     it('shows a failed connect as broken with its reason, and still lets the admin retry', async () => {

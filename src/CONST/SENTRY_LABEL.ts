@@ -197,6 +197,9 @@ const SENTRY_LABEL = {
     WISE_MORE_INFO_NEEDED: {
         CONTINUE: 'WiseMoreInfoNeeded-Continue',
     },
+    WISE_DIRECT_DEBIT_REQUIRED: {
+        CONTINUE: 'WiseDirectDebitRequired-Continue',
+    },
     WISE_ONBOARDING_IN_REVIEW: {
         CHAT_WITH_CONCIERGE: 'WiseOnboardingInReview-ChatWithConcierge',
         DONE: 'WiseOnboardingInReview-Done',
@@ -512,6 +515,7 @@ const SENTRY_LABEL = {
         DETAILS_BUTTON: 'HeaderView-DetailsButton',
         EXPAND_BUTTON: 'HeaderView-ExpandButton',
         JOIN_BUTTON: 'HeaderView-JoinButton',
+        TRAVEL_APPROVE_ALL_BUTTON: 'HeaderView-TravelApproveAllButton',
         NEW_CONCIERGE_CHAT_BUTTON: 'HeaderView-NewConciergeChatButton',
         CHRONOS_TIMER_MENU_START_TIMER: 'HeaderView-ChronosTimerMenuStartTimer',
         CHRONOS_TIMER_MENU_STOP_TIMER: 'HeaderView-ChronosTimerMenuStopTimer',
@@ -530,6 +534,7 @@ const SENTRY_LABEL = {
         SAVED_SEARCH_TAB_MENU_RENAME: 'Search-SavedSearchTabMenuRename',
         SAVED_SEARCH_TAB_MENU_SHARE: 'Search-SavedSearchTabMenuShare',
         SAVED_SEARCH_TAB_MENU_DELETE: 'Search-SavedSearchTabMenuDelete',
+        SAVED_SEARCHES_EMPTY_STATE_GO_TO_EXPENSES: 'Search-SavedSearchesEmptyStateGoToExpenses',
         TYPE_MENU_TAB: {
             EXPENSES: 'Search-TypeMenuTab-Expenses',
             MY_EXPENSES: 'Search-TypeMenuTab-MyExpenses',
@@ -1459,6 +1464,8 @@ const SENTRY_LABEL = {
     },
     TRIP_DETAILS: {
         RESERVATION: 'TripDetails-Reservation',
+        APPROVE_BOOKING: 'TripDetails-ApproveBooking',
+        REJECT_BOOKING: 'TripDetails-RejectBooking',
     },
     TRANSACTION_ITEM_ROW: {
         ARROW_RIGHT: 'TransactionItemRow-ArrowRight',
@@ -2294,6 +2301,10 @@ const SENTRY_LABEL = {
             AUTHORIZED_PAYER: 'WorkspaceWorkflows-AuthorizedPayer',
             BUSINESS_BANK_ACCOUNT_COUNTRIES: 'WorkspaceWorkflows-BusinessBankAccountCountries',
             APPROVALS_EDIT_SAVE: 'WorkspaceWorkflows-ApprovalsEditSave',
+            MEMBER_WORKFLOW_SAVE: 'WorkspaceWorkflows-MemberWorkflowSave',
+            MEMBER_APPROVER_CONFIRM: 'WorkspaceWorkflows-MemberApproverConfirm',
+            MEMBER_WORKFLOW_CREATE: 'WorkspaceWorkflows-MemberWorkflowCreate',
+            MEMBER_WORKFLOW_SELECT: 'WorkspaceWorkflows-MemberWorkflowSelect',
             APPROVAL_EDITOR_MEMBERS: 'WorkspaceWorkflows-ApprovalEditorMembers',
             APPROVAL_EDITOR_APPROVER: 'WorkspaceWorkflows-ApprovalEditorApprover',
             APPROVAL_SECTION_EXPENSES_FROM: 'WorkspaceWorkflows-ApprovalSectionExpensesFrom',
@@ -3265,6 +3276,7 @@ const SENTRY_LABEL = {
             HR: 'Onboarding-InterestedFeaturesCheckbox-HR',
         },
         ACCOUNTING_SELECT_INTEGRATION: 'OnboardingAccounting-SelectIntegration',
+        ACCOUNTING_CONFIRM_SOFTWARE: 'OnboardingAccounting-ConfirmSoftware',
         PURPOSE_ITEM: {
             JOIN_WORKSPACE: 'Onboarding-PurposeItem-JoinWorkspace',
             MANAGE_TEAM: 'Onboarding-PurposeItem-ManageTeam',
@@ -3381,6 +3393,8 @@ const SENTRY_LABEL = {
         PROMPT_CONFIRM: 'MultifactorAuthentication-PromptConfirm',
         REVIEW_TRANSACTION_NOT_RECOGNIZED: 'MultifactorAuthentication-ReviewTransactionNotRecognized',
         REVIEW_TRANSACTION_RECOGNIZED: 'MultifactorAuthentication-ReviewTransactionRecognized',
+        REVIEW_TRANSACTION_OUTCOME_CONFIRM: 'MultifactorAuthentication-ReviewTransactionOutcomeConfirm',
+        REVIEW_TRANSACTION_UNFREEZE_CARD: 'MultifactorAuthentication-ReviewTransactionUnfreezeCard',
         REVOKE_ALL: 'MultifactorAuthentication-RevokeAll',
         REVOKE_DISMISS: 'MultifactorAuthentication-RevokeDismiss',
         REVOKE_THIS_DEVICE: 'MultifactorAuthentication-RevokeThisDevice',
@@ -3960,6 +3974,7 @@ const SENTRY_LABEL = {
             REQUEST_APPROVE: 'DomainAdmins-RequestApprove',
             REQUEST_DENY: 'DomainAdmins-RequestDeny',
             CONSOLIDATED_DOMAIN_BILLING_SWITCH: 'DomainAdmins-ConsolidatedDomainBillingSwitch',
+            PAYMENT_CARD_SUCCESS_CONFIRM: 'DomainAdmins-PaymentCardSuccessConfirm',
         },
         GROUPS: {
             CREATE_GROUP_BUTTON: 'DomainGroups-CreateGroupButton',
