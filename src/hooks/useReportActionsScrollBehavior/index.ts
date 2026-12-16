@@ -8,8 +8,8 @@ import useReportScrollManager from '@hooks/useReportScrollManager';
 
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
-import {isReportPreviewAction} from '@libs/ReportActionsUtils';
-import {getReportLastVisibleActionCreated} from '@libs/ReportUtils';
+import {isCreatedAction, isReportPreviewAction} from '@libs/ReportActionsUtils';
+import {getReportLastVisibleActionCreated, isThread} from '@libs/ReportUtils';
 
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
 
@@ -57,12 +57,15 @@ function useReportActionsScrollBehavior({
     const [isComposerFullSize = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_IS_COMPOSER_FULL_SIZE}${reportID}`);
     // The list holds the stable report, which leaves out the last action time
     const [reportLastVisibleAction] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: reportLastVisibleActionCreatedSelector});
+    const [isReportThread = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: isThread});
 
     const newestAction = sortedVisibleReportActions.at(0);
     const lastVisibleActionCreated = getReportLastVisibleActionCreated(reportLastVisibleAction, transactionThreadReport);
     // A report preview can be the newest loaded action of a historical page. While newer pages are missing, loading
     // the next one must not read as a new message, or each page would scroll to its end and request another.
     const hasNewestReportAction = !hasNewerActions && (newestAction?.created === lastVisibleActionCreated || isReportPreviewAction(newestAction));
+    // Only a report that isn't a thread shows welcome content in its created row. A thread's created row shows the parent message, the task or the expense, which can be taller than the window.
+    const hasMessages = hasNewerActions || isReportThread || renderedVisibleReportActions.some((action) => !isCreatedAction(action));
 
     const [readyList, setReadyList] = useState<ReadyReportActionsList>();
 
@@ -128,6 +131,7 @@ function useReportActionsScrollBehavior({
         },
         actionBadgeTargetIndex,
         getVisibleIndexRange: () => getListRef()?.current?.computeVisibleIndices?.(),
+        hasMessages,
     });
 
     const prevIsComposerFullSize = usePrevious(isComposerFullSize);
