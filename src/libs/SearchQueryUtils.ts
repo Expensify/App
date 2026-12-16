@@ -86,6 +86,7 @@ import {getCardDescription} from './CardUtils';
 import getCollator from './CollatorUtils';
 import {convertToBackendAmount, convertToFrontendAmountAsInteger} from './CurrencyUtils';
 import DateUtils from './DateUtils';
+import isSyntaxFilterSupported from './isSyntaxFilterSupported';
 import Log from './Log';
 import {validateAmount} from './MoneyRequestUtils';
 import {getPreservedNavigatorState} from './Navigation/AppNavigator/createSplitNavigator/usePreserveNavigatorState';
@@ -250,7 +251,7 @@ const SEARCH_TYPES_SUPPORTING_GROUP_BY = new Set<string>([CONST.SEARCH.DATA_TYPE
 const SEARCH_TYPES_REJECTING_UNREPORTED_REPORT_ID = new Set<string>([CONST.SEARCH.DATA_TYPES.EXPENSE, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, CONST.SEARCH.DATA_TYPES.INVOICE]);
 
 /** Group-bys only Insights queries use, because the Search command doesn't return data for them */
-const INSIGHTS_ONLY_GROUP_BYS = new Set<string>([CONST.SEARCH.GROUP_BY.PAID_BY, CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]);
+const INSIGHTS_ONLY_GROUP_BYS = new Set<string>([CONST.SEARCH.GROUP_BY.PAID_BY, CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE, CONST.SEARCH.GROUP_BY.HANDLED_BY]);
 
 function isGroupBySupportedBySearch(groupBy: string | undefined): boolean {
     return !groupBy || !INSIGHTS_ONLY_GROUP_BYS.has(groupBy);
@@ -1460,7 +1461,11 @@ function buildSearchQueryJSON(query: SearchQueryString, rawQuery?: SearchQuerySt
 }
 
 /** Returns the validation error for this query from the matching snapshot or from client checks. */
-function getSearchQueryError(queryJSON: Readonly<SearchQueryJSON>, search?: Pick<SearchResultsInfo, 'hash' | 'responseJsonCode' | 'errorTranslationKey'>): TranslationPaths | undefined {
+function getSearchQueryError(
+    queryJSON: Readonly<SearchQueryJSON>,
+    search?: Pick<SearchResultsInfo, 'hash' | 'responseJsonCode' | 'errorTranslationKey'>,
+    shouldReturnTripRooms = false,
+): TranslationPaths | undefined {
     if (search?.hash === queryJSON.hash && search.responseJsonCode === CONST.JSON_CODE.INVALID_SEARCH_QUERY) {
         return search.errorTranslationKey ?? 'errorPage.wrongTypeSubtitle';
     }
@@ -1483,6 +1488,9 @@ function getSearchQueryError(queryJSON: Readonly<SearchQueryJSON>, search?: Pick
         }
         if (filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.IS && type !== CONST.SEARCH.DATA_TYPES.CHAT) {
             return 'search.searchResults.unsupportedFilter';
+        }
+        if (!isSyntaxFilterSupported(filter.key, type, shouldReturnTripRooms)) {
+            return 'search.searchResults.unsupportedFilterForType';
         }
         if (
             filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID &&
@@ -3790,6 +3798,16 @@ function doesQueryMatchDefaultFilterKeysAndType(queryJSON: SearchQueryJSON | und
     return [...defaultQueryFilterKeys].every((value) => queryFilterKeys.has(value)) && queryJSON.type === defaultQueryJSON.type;
 }
 
+/** Whether both queries filter by exactly the same people in From, ignoring order. A query without a From filter matches none. */
+function haveSameFromFilter(queryJSON: SearchQueryJSON | undefined, otherQueryJSON: SearchQueryJSON | undefined) {
+    const from = getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM);
+    const otherFrom = getFilterFromQuery(otherQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM);
+    if (!from.value?.length || from.isNegated || otherFrom.isNegated || from.value.length !== otherFrom.value?.length) {
+        return false;
+    }
+    return from.value.every((value) => otherFrom.value?.includes(value));
+}
+
 function getActionFilters(searchQueryJSON: SearchQueryJSON) {
     return searchQueryJSON.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.ACTION).flatMap((filter) => filter.filters);
 }
@@ -3802,6 +3820,11 @@ function getActionFilters(searchQueryJSON: SearchQueryJSON) {
  * Every other search keeps the stricter default-filter-keys check.
  */
 function doesQueryMatchSearchContext(queryJSON: SearchQueryJSON | undefined, defaultQueryJSON: SearchQueryJSON | undefined, searchKey?: SearchKey) {
+    // The From filter is what makes these searches the user's own, so another person in it is a different search.
+    if (searchKey === CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES || searchKey === CONST.SEARCH.SEARCH_KEYS.MY_REPORTS) {
+        return doesQueryMatchDefaultFilterKeysAndType(queryJSON, defaultQueryJSON) && haveSameFromFilter(queryJSON, defaultQueryJSON);
+    }
+
     if (!searchKey || !TODO_SEARCH_KEYS.has(searchKey)) {
         return doesQueryMatchDefaultFilterKeysAndType(queryJSON, defaultQueryJSON);
     }
@@ -3941,6 +3964,7 @@ export {
     getMerchantFilterFormValues,
     getFilterFromQuery,
     getValidLastQuery,
+    haveSameFromFilter,
     doesQueryMatchDefaultFilterKeysAndType,
     doesQueryMatchSearchContext,
     queryHasViolationFilter,

@@ -2,7 +2,8 @@
  * `fetch` against the Cloudflare Access-protected QA origin: attaches the bearer token and recovers from an
  * expired one.
  */
-import {getCloudflareSession, refreshCloudflareSession} from '@userActions/CloudflareSession';
+import {refreshCloudflareSession} from '@userActions/CloudflareSession';
+import {readCloudflareSession} from '@userActions/CloudflareSessionStorage';
 
 import CONST from '@src/CONST';
 
@@ -21,7 +22,7 @@ type QAAuthRequestOptions = {
 };
 
 /** The Cloudflare Access token a request to this URL carries as its bearer, or null when it carries none */
-const getQAAccessToken: GetQAAccessToken = (url) => (isQAServerRequest(url) ? (getCloudflareSession()?.accessToken ?? null) : null);
+const getQAAccessToken: GetQAAccessToken = (url) => (isQAServerRequest(url) ? (readCloudflareSession()?.accessToken ?? null) : null);
 
 /**
  * Attaches the bearer only for an exact match on one of the configured QA origins. On a 401 it refreshes once and

@@ -7,6 +7,9 @@ type LiveSizeVariable = {
 
     clear: () => void;
 
+    /** The size painted ahead of React, `undefined` when none is. */
+    read: () => number | undefined;
+
     /** A CSS reference to the live size mid-drag and to the committed `size` otherwise, for composing into a larger CSS expression. */
     getReference: (size: number) => string;
 

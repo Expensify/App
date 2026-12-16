@@ -1,7 +1,7 @@
+import type {AnchorType} from '@components/PopoverProvider/types';
+
 import type {FocusTrapProps} from 'focus-trap-react';
-import type {ComponentRef, RefObject} from 'react';
-// eslint-disable-next-line no-restricted-imports -- type-only: the launcher union must cover every anchor shape popovers pass, including RN Text anchors
-import type {Text, TextInput, View} from 'react-native';
+import type {RefObject} from 'react';
 
 type FocusTrapOptions = Exclude<FocusTrapProps['focusTrapOptions'], undefined>;
 
@@ -24,7 +24,7 @@ type FocusTrapForModalProps = {
      * Deliberately covers every anchor shape in use (`View`, `Text`, `TextInput`, DOM element): the trap narrows it with
      * `instanceof HTMLElement` anyway, so a ref it cannot use is simply ignored rather than rejected.
      */
-    launcherRef?: RefObject<ComponentRef<typeof View> | ComponentRef<typeof Text> | ComponentRef<typeof TextInput> | HTMLElement | null>;
+    launcherRef?: RefObject<AnchorType>;
 };
 
 export default FocusTrapForModalProps;

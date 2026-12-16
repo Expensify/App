@@ -5,7 +5,7 @@
 import {isRecord} from '@libs/ObjectUtils';
 
 import CONFIG from '@src/CONFIG';
-import type CloudflareSession from '@src/types/onyx/CloudflareSession';
+import type {CloudflareSession} from '@src/types/onyx';
 
 import type {AuthorizationCodeExchange} from './captureAuthCallbackURL/types';
 
