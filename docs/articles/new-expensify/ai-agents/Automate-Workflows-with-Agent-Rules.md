@@ -38,7 +38,7 @@ To create an agent rule:
 6. Review or edit the natural-language description of the behavior you want.
 7. Select **Create rule**.
 
-If Concierge can build your description as a standard rule, such as a card restriction or a field requirement, it opens that rule's form instead.
+When creating a custom agent rule, Concierge may offer a standard rule, such as a card restriction or a field requirement. Select **Use standard rule** to open its form, review the details, and save it, or select **Create anyway** to save your agent rule instead.
 
 You can also start from the **Agents** tab. Select **Add AI rule**, or **Add agent rule** if the workspace already has agent rules. Then choose a pre-written rule from the **Suggested** list and select **Next**, or select **Edit** to write your own rule.
 

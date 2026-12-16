@@ -8,7 +8,6 @@ import Modal from '@components/Modal';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
@@ -16,7 +15,6 @@ import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {DynamicFormField} from '@src/types/onyx';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {ComponentRef, ReactNode} from 'react';
 
@@ -82,7 +80,6 @@ type DynamicFormListItemModalProps = ForwardedFSClassProps & {
 function DynamicFormListItemModal({isVisible, title, itemFields, keptAnswers, isSensitive, renderFields, onSave, onClose, onModalHide, forwardedFSClass}: DynamicFormListItemModalProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    const [, itemDraftMetadata] = useOnyx(ONYXKEYS.FORMS.DYNAMIC_FORM_LIST_ITEM_FORM_DRAFT);
     // Kept answers fill the inputs, so clearing one in the form clears it on save, as on the flow's editor page
     const withInputValues = (inputValues: unknown): DynamicFormValues => ({...keptAnswers, ...toDynamicFormValues(inputValues)});
     const [dialogNode, setDialogNode] = useState<ComponentRef<typeof View> | null>(null);
@@ -112,7 +109,7 @@ function DynamicFormListItemModal({isVisible, title, itemFields, keptAnswers, is
                             title={title}
                             onBackButtonPress={onClose}
                         />
-                        {isVisible && !isLoadingOnyxValue(itemDraftMetadata) && (
+                        {isVisible && (
                             <FormProvider
                                 formID={ONYXKEYS.FORMS.DYNAMIC_FORM_LIST_ITEM_FORM}
                                 submitButtonText={translate('common.save')}

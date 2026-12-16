@@ -74,7 +74,7 @@ function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRev
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {showConfirmModal} = useConfirmModal();
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
-    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules(policy);
+    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
     const hasBrokenApprovalWorkflow = useHasApprovalWorkflowWithNonMemberApprover(policyID);
 
     const isSubmitPolicyWorkspace = isSubmitPolicy(policy);
@@ -345,6 +345,7 @@ function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRev
                             canWritePayments={canWritePayments}
                             withApprovalsReadOnlyFallback={withApprovalsReadOnlyFallback}
                             withPaymentsReadOnlyFallback={withPaymentsReadOnlyFallback}
+                            onPaymentsLinkPress={() => handleTabPress(WORKFLOWS_TAB.PAYMENTS)}
                         />
                     )}
                 </View>

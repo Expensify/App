@@ -13,6 +13,7 @@ import type {ComponentType} from 'react';
 import * as Sentry from '@sentry/react-native';
 import React from 'react';
 import {View} from 'react-native';
+import {SkiaSurfaceUnavailableError} from 'react-native-skia/lib/module/skia/types/Errors';
 import {LoadSkiaWeb} from 'react-native-skia/lib/module/web';
 
 import waitForBatchedUpdatesWithAct from '../../../utils/waitForBatchedUpdatesWithAct';
@@ -280,6 +281,102 @@ describe('SkiaWebChart', () => {
         expect(screen.getByText('common.unableToDisplayChart')).toBeTruthy();
         expect(screen.queryByText('common.webGLNotSupported')).toBeNull();
         expect(mockCaptureException).toHaveBeenCalledWith(loadError, expect.objectContaining({level: 'warning', fingerprint: ['skia-web-chart-load-failure']}));
+
+        consoleErrorSpy.mockRestore();
+    });
+
+    it('should show the WebGL empty state and report its own warning when the renderer is refused a drawing surface', async () => {
+        // Given a browser where the capability probe passed, but the renderer is refused a drawing surface
+        // afterwards and throws react-native-skia's error for it, worded in a way we have never matched, because
+        // the class is the stable part and a future release may reword the message
+        mockGetSkiaWebUnsupportedReason.mockReturnValue(undefined);
+        const surfaceError = new SkiaSurfaceUnavailableError('WebGL is unavailable in this browser', 'webgl');
+        function SurfaceUnavailableChart(): React.ReactNode {
+            throw surfaceError;
+        }
+        // React logs caught render errors to console.error. Mock it to keep the test output clean.
+        const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+        // When the chart mounts
+        render(
+            <SkiaWebChart
+                getComponent={createChartLoader(SurfaceUnavailableChart)}
+                componentProps={{}}
+            />,
+        );
+
+        // Then the error boundary explains it as missing WebGL rather than a failed load, and the failure is
+        // reported under a tag and fingerprint of its own so it does not look like a CanvasKit load failure in Sentry
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByText('common.unableToDisplayChart')).toBeTruthy();
+        expect(screen.getByText('common.webGLNotSupported')).toBeTruthy();
+        expect(screen.queryByText('common.chartFailedToLoad')).toBeNull();
+        expect(mockCaptureException).toHaveBeenCalledWith(
+            surfaceError,
+            expect.objectContaining({level: 'warning', tags: {context: 'skia-web-chart-surface'}, fingerprint: ['skia-web-chart-surface-unavailable']}),
+        );
+
+        consoleErrorSpy.mockRestore();
+    });
+
+    it.each([
+        ['its message', () => new Error('Could not create a WebGL context')],
+        [
+            'its name',
+            () => {
+                const error = new Error('Could not create a WebGL context');
+                error.name = 'SkiaSurfaceUnavailableError';
+                return error;
+            },
+        ],
+    ])('should report an unrelated error as a load failure even when %s looks like a refused drawing surface', async (_, createUnrelatedError) => {
+        // Given a chart that throws a plain Error whose message, or also its name, matches react-native-skia's
+        // error for a refused surface, so only the message or the name, not the class, says the surface was refused
+        mockGetSkiaWebUnsupportedReason.mockReturnValue(undefined);
+        const unrelatedError = createUnrelatedError();
+        function FailingChart(): React.ReactNode {
+            throw unrelatedError;
+        }
+        // React logs caught render errors to console.error. Mock it to keep the test output clean.
+        const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+        // When the chart mounts
+        render(
+            <SkiaWebChart
+                getComponent={createChartLoader(FailingChart)}
+                componentProps={{}}
+            />,
+        );
+
+        // Then it keeps the generic failure handling, because only the class classifies an error, not its message or name
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByText('common.chartFailedToLoad')).toBeTruthy();
+        expect(screen.queryByText('common.webGLNotSupported')).toBeNull();
+        expect(mockCaptureException).toHaveBeenCalledWith(unrelatedError, expect.objectContaining({tags: {context: 'skia-web-chart-load'}, fingerprint: ['skia-web-chart-load-failure']}));
+
+        consoleErrorSpy.mockRestore();
+    });
+
+    it('should keep reporting a CanvasKit binary mismatch as a load failure', async () => {
+        // Given a browser that supports WebGL where react-native-skia rejects the wasm binary it downloaded
+        mockGetSkiaWebUnsupportedReason.mockReturnValue(undefined);
+        const mismatchError = new Error("[react-native-skia] The CanvasKit binary loaded from /canvaskit.wasm doesn't match the canvaskit.js bundled with react-native-skia");
+        mockLoadSkiaWeb.mockRejectedValueOnce(mismatchError);
+        // React logs caught render errors to console.error. Mock it to keep the test output clean.
+        const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+        // When the chart mounts
+        render(
+            <SkiaWebChart
+                getComponent={createChartLoader()}
+                componentProps={{}}
+            />,
+        );
+
+        // Then it is still explained and reported as a load failure, because WebGL is not what failed
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByText('common.chartFailedToLoad')).toBeTruthy();
+        expect(mockCaptureException).toHaveBeenCalledWith(mismatchError, expect.objectContaining({tags: {context: 'skia-web-chart-load'}, fingerprint: ['skia-web-chart-load-failure']}));
 
         consoleErrorSpy.mockRestore();
     });

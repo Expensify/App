@@ -12,6 +12,7 @@ import mapValues from 'lodash/mapValues';
 
 import DateUtils from './DateUtils';
 import {translate} from './Localize';
+import {isRecord} from './ObjectUtils';
 
 function getAuthenticateErrorMessage<TKey extends OnyxKey>(response: Response<TKey>): TranslationPaths {
     switch (response.jsonCode) {
@@ -51,6 +52,8 @@ function getSearchErrorMessage<TKey extends OnyxKey>(response: Response<TKey>): 
             return 'search.searchResults.invalidReportID';
         case CONST.SEARCH.QUERY_ERROR_UUID.UNSUPPORTED_FILTER:
             return 'search.searchResults.unsupportedFilter';
+        case CONST.SEARCH.QUERY_ERROR_UUID.UNSUPPORTED_FILTER_FOR_TYPE:
+            return 'search.searchResults.unsupportedFilterForType';
         default:
             return 'errorPage.wrongTypeSubtitle';
     }
@@ -94,6 +97,14 @@ function getMicroSecondOnyxErrorObject(error: Errors, errorKey?: number): ErrorF
  */
 function getErrorMessage(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Extracts the code that native modules attach to the errors they reject with.
+ * Log it instead of the message when the message can hold user data, like a file error that names the file.
+ */
+function getErrorCode(error: unknown): string | undefined {
+    return error instanceof Error && 'code' in error ? String(error.code) : undefined;
 }
 
 // We can assume that if error is a string, it has already been translated because it is server error
@@ -235,32 +246,49 @@ function addErrorMessage(errors: Errors, inputID?: string | null, message?: stri
  * Check if the error includes a receipt.
  */
 function isReceiptError(message: unknown): message is ReceiptError {
-    if (message == null) {
+    if (!isRecord(message)) {
         return false;
     }
-    if (typeof message === 'string') {
+    if (Object.keys(message).length === 0) {
         return false;
     }
-    if (Array.isArray(message)) {
-        return false;
-    }
-    if (Object.keys(message as Record<string, unknown>).length === 0) {
-        return false;
-    }
-    return ((message as Record<string, unknown>)?.error ?? '') === CONST.IOU.RECEIPT_ERROR;
+    return (message.error ?? '') === CONST.IOU.RECEIPT_ERROR;
 }
 
 /**
  * Check if the error includes a translation key.
  */
 function isTranslationKeyError(message: unknown): message is TranslationKeyError {
-    if (!message || typeof message === 'string' || Array.isArray(message)) {
+    if (!isRecord(message)) {
         return false;
     }
-    if (Object.keys(message as Record<string, unknown>).length !== 1) {
+    if (Object.keys(message).length !== 1) {
         return false;
     }
-    return (message as Record<string, unknown>)?.translationKey !== undefined;
+    return message.translationKey !== undefined;
+}
+
+function isNonEmptyStringError(error: unknown): error is string {
+    return typeof error === 'string' && error.trim().length > 0;
+}
+
+/** Returns the latest string error with empty entries ignored from an error map that may also contain ReceiptError entries. */
+function getLatestStringErrorMessage(errors: unknown): string | undefined {
+    if (!isRecord(errors)) {
+        return undefined;
+    }
+
+    const latestKey = Object.keys(errors)
+        .sort()
+        .reverse()
+        .find((key) => isNonEmptyStringError(errors[key]));
+
+    if (!latestKey) {
+        return undefined;
+    }
+
+    const error = errors[latestKey];
+    return isNonEmptyStringError(error) ? error : undefined;
 }
 
 export {
@@ -268,6 +296,7 @@ export {
     getAuthenticateErrorMessage,
     getSearchErrorMessage,
     getEarliestErrorField,
+    getErrorCode,
     getErrorMessage,
     getErrorsWithTranslationData,
     getLatestErrorField,
@@ -275,6 +304,7 @@ export {
     getLatestErrorMessage,
     getLatestErrorMessageField,
     getLatestError,
+    getLatestStringErrorMessage,
     getMicroSecondOnyxErrorWithTranslationKey,
     getMicroSecondOnyxErrorWithMessage,
     getMicroSecondOnyxErrorObject,

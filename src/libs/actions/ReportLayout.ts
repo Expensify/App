@@ -11,6 +11,7 @@ import type {ReportLayoutGroupBy, ReportLayoutOption, ReportLayoutSelection} fro
 import type {AnyOnyxUpdate} from '@src/types/onyx/Request';
 
 import type {OnyxUpdate} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 import Onyx from 'react-native-onyx';
 
@@ -150,4 +151,22 @@ function setReportDetailsColumns(columns: SearchCustomColumnIds[], previousValue
     API.write(WRITE_COMMANDS.SET_REPORT_DETAILS_COLUMNS, parameters, {optimisticData, failureData});
 }
 
-export {setReportLayout, getReportLayoutGroupBy, getReportLayoutSelection, isMatrixLayout, setReportDetailsColumns};
+/** Save the view separately from the table's grouping and column preferences. */
+function setSingleExpenseReportView(view: ValueOf<typeof CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW>, previousValue?: string | null) {
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW>> = [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, value: view}];
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW>> = [
+        {onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, value: previousValue ?? null},
+    ];
+
+    // Troubleshooting should not change the customer's saved view.
+    if (isSupportAuthToken()) {
+        Onyx.update(optimisticData);
+        return;
+    }
+
+    const parameters: SetNameValuePairsParams = {};
+    parameters['nameValuePairs[expensify_singleExpenseReportView]'] = view;
+    API.write(WRITE_COMMANDS.SET_NAME_VALUE_PAIRS, parameters, {optimisticData, failureData});
+}
+
+export {setReportLayout, getReportLayoutGroupBy, getReportLayoutSelection, isMatrixLayout, setReportDetailsColumns, setSingleExpenseReportView};

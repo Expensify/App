@@ -50,7 +50,7 @@ const mockBiometrics = {
 jest.mock('@components/MultifactorAuthentication/biometrics/useBiometrics', () => ({__esModule: true, default: () => mockBiometrics}));
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({__esModule: true, default: () => ({accountID: 123})}));
 jest.mock('@hooks/useNetwork', () => ({__esModule: true, default: () => ({isOffline: mockIsOffline})}));
-jest.mock('@libs/Wallet', () => ({handleAddCardToWallet: jest.fn()}));
+jest.mock('@libs/Wallet', () => ({handleAddCardToWallet: jest.fn(), isCardInWallet: jest.fn(() => Promise.resolve(true))}));
 jest.mock('@libs/API');
 jest.mock('@expensify/react-native-wallet', () => ({addCardToGoogleWallet: jest.fn(), getSecureWalletInfo: jest.fn()}));
 jest.mock('@libs/actions/PaymentMethods', () => ({getPaymentMethods: jest.fn()}));
@@ -198,6 +198,34 @@ describe('Wallet MFA composed providers', () => {
         expect(state.isModalOpen).toBe(false);
         expect(mockBiometrics.authorize).toHaveBeenCalledTimes(1);
         expect(handleAddCardToWallet).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not open the modal when the flow starts offline, so a start after reconnect still works', async () => {
+        // Given the device is offline.
+        mockIsOffline = true;
+        const renderTree = () => (
+            <MultifactorAuthenticationContextProviders>
+                <Probe />
+            </MultifactorAuthenticationContextProviders>
+        );
+        const view = render(renderTree());
+
+        // When the user starts the wallet scenario offline.
+        await act(async () => {
+            await controls.executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.ADD_TO_DIGITAL_WALLET, payload);
+        });
+
+        // Then no empty modal blocks the app.
+        expect(state.isModalOpen).toBe(false);
+        expect(state.scenario).toBeUndefined();
+
+        // When the device reconnects and the user starts the scenario again.
+        mockIsOffline = false;
+        view.rerender(renderTree());
+        await startScenario();
+
+        // Then the flow runs as usual.
+        await waitFor(() => expect(handleAddCardToWallet).toHaveBeenCalledTimes(1));
     });
 
     it('runs the scenario callback once when the connection flaps while the flow is finalizing', async () => {

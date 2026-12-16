@@ -5,6 +5,7 @@ import MenuItemFieldHTML from '@components/MenuItem/presets/MenuItemFieldHTML';
 import {useConfirmationFields} from '@components/MoneyRequestConfirmationFields/context';
 import {ShowContextMenuActionsContext, ShowContextMenuStateContext} from '@components/ShowContextMenuContext';
 import TextInput from '@components/TextInput';
+import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -22,6 +23,7 @@ import variables from '@styles/variables';
 import {setDraftSplitTransaction} from '@userActions/IOU/Split';
 
 import CONST from '@src/CONST';
+import type {TranslationPaths} from '@src/languages/types';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
 
@@ -43,10 +45,27 @@ type DescriptionFieldProps = {
 
     /** The selected category's description hint, shown below the input */
     descriptionHint?: string;
+
+    /** The description entry of the errors a blocked confirm revealed, from `getConfirmationFieldErrors` */
+    fieldError?: TranslationPaths;
 };
 
-function DescriptionField({isDescriptionRequired, policy, descriptionHint = ''}: DescriptionFieldProps) {
-    const {isEditingSplitBill, scrollFocusedInputIntoView, onSubmitForm, isReadOnly, didConfirm, transactionID, action, iouType, reportID, reportActionID} = useConfirmationFields();
+function DescriptionField({isDescriptionRequired, policy, descriptionHint = '', fieldError}: DescriptionFieldProps) {
+    const {
+        isEditingSplitBill,
+        scrollFocusedInputIntoView,
+        onSubmitForm,
+        isReadOnly,
+        didConfirm,
+        isDiscardModalVisible,
+        transactionID,
+        action,
+        iouType,
+        reportID,
+        reportActionID,
+        fieldViewRefs,
+        onActiveFieldChange,
+    } = useConfirmationFields();
     const {shouldUseDropdownRows} = useExpenseFormLayout();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -54,6 +73,7 @@ function DescriptionField({isDescriptionRequired, policy, descriptionHint = ''}:
     // Ref on the field's outer container (the bordered box), so scrolling brings the whole field — including its
     // top border and label — into view rather than just the inner text area.
     const fieldContainerRef = useRef<ComponentRef<typeof View>>(null);
+    const descriptionInputRef = useRef<BaseTextInputRef | null>(null);
 
     const descriptionState = useTransactionSelector(transactionID, descriptionStateSelector);
     const rawDescription = descriptionState?.description ?? '';
@@ -96,7 +116,7 @@ function DescriptionField({isDescriptionRequired, policy, descriptionHint = ''}:
         // Trimming is deferred to submission time, not during keystrokes, to avoid
         // silently stripping trailing spaces as the user types.
         if (isEditingSplitBill) {
-            setDraftSplitTransaction(transactionID, baseTransaction, {comment: newDescription}, getCurrencyDecimals, getCurrencySymbol);
+            setDraftSplitTransaction(translate, transactionID, baseTransaction, {comment: newDescription}, getCurrencyDecimals, getCurrencySymbol);
             return;
         }
 
@@ -120,7 +140,7 @@ function DescriptionField({isDescriptionRequired, policy, descriptionHint = ''}:
         <ExpenseFieldContainer>
             <DropdownFieldRow
                 name={translate('common.description')}
-                valueComponent={descriptionHTML ? <MenuItem.FieldValueHTML isMuted>{descriptionHTML}</MenuItem.FieldValueHTML> : undefined}
+                valueComponent={descriptionHTML ? <MenuItem.FieldValueHTML>{descriptionHTML}</MenuItem.FieldValueHTML> : undefined}
                 hasValueComponent={!!descriptionHTML}
                 accessibilityLabel={descriptionHTML ? `${translate('common.description')}, ${Parser.htmlToText(descriptionHTML, {accountIDToName})}` : undefined}
                 rightLabel={isDescriptionRequired ? translate('common.required') : ''}
@@ -142,7 +162,7 @@ function DescriptionField({isDescriptionRequired, policy, descriptionHint = ''}:
     );
 
     return (
-        <View>
+        <View ref={fieldViewRefs?.description}>
             <ShowContextMenuStateContext.Provider value={contextMenuStateValue}>
                 <ShowContextMenuActionsContext.Provider value={contextMenuActionsValue}>
                     <MentionReportContext.Provider value={mentionReportContextValue}>
@@ -152,14 +172,20 @@ function DescriptionField({isDescriptionRequired, policy, descriptionHint = ''}:
                                 style={[styles.mh4, styles.mv2]}
                             >
                                 <TextInput
+                                    ref={descriptionInputRef}
                                     value={iouComment ?? ''}
-                                    readOnly={didConfirm}
+                                    readOnly={didConfirm || isDiscardModalVisible}
+                                    sentryLabel={CONST.SENTRY_LABEL.REQUEST_CONFIRMATION_LIST.DESCRIPTION_FIELD}
                                     onChangeText={handleDescriptionInputChange}
-                                    onFocus={() => scrollFocusedInputIntoView?.(fieldContainerRef.current)}
+                                    onFocus={() => {
+                                        scrollFocusedInputIntoView?.(fieldContainerRef.current);
+                                        onActiveFieldChange?.(descriptionInputRef);
+                                    }}
                                     submitBehavior={canUseHardwareKeyboard ? 'blurAndSubmit' : 'newline'}
                                     onSubmitEditing={canUseHardwareKeyboard ? onSubmitForm : undefined}
                                     label={translate('common.description')}
                                     accessibilityLabel={translate('common.description')}
+                                    errorText={fieldError ? translate(fieldError) : undefined}
                                     autoGrowHeight
                                     maxAutoGrowHeight={variables.textInputAutoGrowMaxHeight}
                                     type="markdown"

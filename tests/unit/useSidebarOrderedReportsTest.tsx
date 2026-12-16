@@ -1,5 +1,6 @@
 import {act, renderHook} from '@testing-library/react-native';
 
+import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
@@ -37,7 +38,36 @@ jest.mock('@libs/ReportUtils', () => ({
     getReportIDFromLink: jest.fn(() => ''),
 }));
 
+// The attributes are an input of the hook under test, so the tests hand them in directly instead of computing them.
+let mockReportAttributes: ReportAttributesDerivedValue['reports'] = {};
+const mockReportAttributesListeners = new Set<() => void>();
+jest.mock('@hooks/useReportAttributes', () => {
+    const {useSyncExternalStore} = jest.requireActual<typeof React>('react');
+    return {
+        ...jest.requireActual<Record<string, unknown>>('@hooks/useReportAttributes'),
+        __esModule: true,
+        default: function useMockReportAttributes() {
+            return useSyncExternalStore(
+                (listener: () => void) => {
+                    mockReportAttributesListeners.add(listener);
+                    return () => mockReportAttributesListeners.delete(listener);
+                },
+                () => mockReportAttributes,
+            );
+        },
+    };
+});
+
+function setReportAttributes(reports: ReportAttributesDerivedValue['reports']) {
+    mockReportAttributes = reports;
+    for (const listener of mockReportAttributesListeners) {
+        listener();
+    }
+}
+
 const mockSidebarUtils = jest.mocked(SidebarUtils);
+const CURRENT_USER_ACCOUNT_ID = 12345;
+const OTHER_ACCOUNT_ID = 54321;
 
 describe('useSidebarOrderedReports', () => {
     beforeAll(async () => {
@@ -55,6 +85,7 @@ describe('useSidebarOrderedReports', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
+        setReportAttributes({});
         await act(async () => {
             await Onyx.clear();
 
@@ -73,8 +104,7 @@ describe('useSidebarOrderedReports', () => {
                 [ONYXKEYS.COLLECTION.TRANSACTION]: {},
                 [ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS]: {},
                 [ONYXKEYS.BETAS]: [],
-                [ONYXKEYS.DERIVED.REPORT_ATTRIBUTES]: {reports: {}},
-                [ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS]: [],
+                [ONYXKEYS.PERSONAL_DETAILS_LIST]: {},
             } satisfies OnyxMultiSetInput);
         });
 
@@ -115,9 +145,11 @@ describe('useSidebarOrderedReports', () => {
     function TestWrapper({children}: {children: React.ReactNode}) {
         return (
             <OnyxListItemProvider>
-                <CurrentReportIDContextProvider>
-                    <SidebarOrderedReportsContextProvider currentReportIDForTests={currentReportIDForTestsValue}>{children}</SidebarOrderedReportsContextProvider>
-                </CurrentReportIDContextProvider>
+                <CurrentUserPersonalDetailsProvider>
+                    <CurrentReportIDContextProvider>
+                        <SidebarOrderedReportsContextProvider currentReportIDForTests={currentReportIDForTestsValue}>{children}</SidebarOrderedReportsContextProvider>
+                    </CurrentReportIDContextProvider>
+                </CurrentUserPersonalDetailsProvider>
             </OnyxListItemProvider>
         );
     }
@@ -357,7 +389,7 @@ describe('useSidebarOrderedReports', () => {
         await act(async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, displayedReports['1']);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}2`, domainRoomReport);
-            await Onyx.set(ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS, []);
+            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {});
         });
 
         renderHook(() => useSidebarOrderedReports(), {
@@ -368,10 +400,9 @@ describe('useSidebarOrderedReports', () => {
 
         mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
 
-        // The guide's personal details arriving is what turns the derived value from empty into a populated list.
-        // Deriving that list from the personal details is covered by tests/unit/OnyxDerived/guideAccountIDsTest.ts.
+        // The guide's personal details arriving is what turns the selected guide accountIDs from empty into a populated list.
         await act(async () => {
-            await Onyx.set(ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS, [Number(guideAccountID)]);
+            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[guideAccountID]: {accountID: Number(guideAccountID), login: `guide@${CONST.EMAIL.GUIDES_DOMAIN}`}});
         });
 
         await waitForBatchedUpdatesWithAct();
@@ -383,7 +414,7 @@ describe('useSidebarOrderedReports', () => {
         );
     });
 
-    it('should not recompute all reports when the guide accountIDs are recomputed to the same set', async () => {
+    it('should not recompute all reports when an unrelated personal-details change keeps the same guide accountIDs', async () => {
         const participantAccountID = '8';
         const displayedReports = createMockReports({
             report1: {reportName: 'Chat A'},
@@ -401,7 +432,9 @@ describe('useSidebarOrderedReports', () => {
                     },
                 },
             });
-            await Onyx.set(ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS, [Number(participantAccountID)]);
+            // A second report that is not displayed, so a full re-scan would name more than one report key
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}2`, {reportID: '2', reportName: 'Chat B', type: CONST.REPORT.TYPE.CHAT});
+            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[participantAccountID]: {accountID: Number(participantAccountID), login: `guide@${CONST.EMAIL.GUIDES_DOMAIN}`}});
         });
 
         renderHook(() => useSidebarOrderedReports(), {
@@ -412,10 +445,10 @@ describe('useSidebarOrderedReports', () => {
 
         mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
 
-        // An unrelated personal-details change (a new avatar, a display name edit) recomputes the derived value to a
-        // fresh but shallow-equal array. That must not look like guide hydration and force a full LHN re-scan.
+        // An unrelated personal-details change (a new avatar) selects a fresh but deep-equal array.
+        // That must not look like guide hydration and force a full LHN re-scan.
         await act(async () => {
-            await Onyx.set(ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS, [Number(participantAccountID)]);
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[participantAccountID]: {avatar: 'https://example.com/avatar.png'}});
         });
 
         await waitForBatchedUpdatesWithAct();
@@ -456,7 +489,7 @@ describe('useSidebarOrderedReports', () => {
         await act(async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, displayedReports['1']);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}2`, threadReport);
-            await Onyx.set(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {reports: {[threadReport.reportID]: createThreadAttributes(true)}, locale: null});
+            setReportAttributes({[threadReport.reportID]: createThreadAttributes(true)});
         });
 
         renderHook(() => useSidebarOrderedReports(), {
@@ -467,10 +500,9 @@ describe('useSidebarOrderedReports', () => {
 
         mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
 
-        // When the derived attributes land a render after the report change that caused them (e.g. a first reply in the thread),
-        // so the reports collection itself does not change in this render
+        // When the attributes change without the reports collection changing in the same render (e.g. a first reply in the thread)
         await act(async () => {
-            await Onyx.set(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {reports: {[threadReport.reportID]: createThreadAttributes(false)}, locale: null});
+            setReportAttributes({[threadReport.reportID]: createThreadAttributes(false)});
         });
 
         await waitForBatchedUpdatesWithAct();
@@ -510,7 +542,7 @@ describe('useSidebarOrderedReports', () => {
         await act(async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, displayedReports['1']);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}2`, transactionThread);
-            await Onyx.set(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {reports: {[displayedReports['1'].reportID]: iouReportAttributes}, locale: null});
+            setReportAttributes({[displayedReports['1'].reportID]: iouReportAttributes});
         });
 
         renderHook(() => useSidebarOrderedReports(), {
@@ -563,7 +595,7 @@ describe('useSidebarOrderedReports', () => {
         await act(async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, displayedReports['1']);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}2`, childThread);
-            await Onyx.set(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {reports: {[displayedReports['1'].reportID]: parentAttributes}, locale: null});
+            setReportAttributes({[displayedReports['1'].reportID]: parentAttributes});
         });
 
         renderHook(() => useSidebarOrderedReports(), {
@@ -647,12 +679,9 @@ describe('useSidebarOrderedReports', () => {
         await act(async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, displayedReports['1']);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}2`, report2);
-            await Onyx.set(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {
-                reports: {
-                    [displayedReports['1'].reportID]: unchangedAttributes,
-                    [report2.reportID]: createReport2Attributes(true),
-                },
-                locale: null,
+            setReportAttributes({
+                [displayedReports['1'].reportID]: unchangedAttributes,
+                [report2.reportID]: createReport2Attributes(true),
             });
         });
 
@@ -664,12 +693,9 @@ describe('useSidebarOrderedReports', () => {
 
         // When only report 2's derived attributes change, while report 1 keeps the same input object reference
         await act(async () => {
-            await Onyx.set(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {
-                reports: {
-                    [displayedReports['1'].reportID]: unchangedAttributes,
-                    [report2.reportID]: createReport2Attributes(false),
-                },
-                locale: null,
+            setReportAttributes({
+                [displayedReports['1'].reportID]: unchangedAttributes,
+                [report2.reportID]: createReport2Attributes(false),
             });
         });
         await waitForBatchedUpdatesWithAct();
@@ -716,7 +742,7 @@ describe('useSidebarOrderedReports', () => {
                     lastVisibleActionCreated: '2024-01-01 10:00:00',
                     lastReadTime: '2024-01-01 10:00:00',
                 });
-                await Onyx.set(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {reports: {[expenseReportID]: createExpenseReportAttributes(oneTransactionThreadReportID)}, locale: 'en'});
+                setReportAttributes({[expenseReportID]: createExpenseReportAttributes(oneTransactionThreadReportID)});
             });
 
             renderHook(() => useSidebarOrderedReports(), {
@@ -781,7 +807,7 @@ describe('useSidebarOrderedReports', () => {
 
             await act(async () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${displayedReportID}`, displayedReports[displayedReportID]);
-                await Onyx.set(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {reports: {[displayedReportID]: createReportAttributes()}, locale: 'en'});
+                setReportAttributes({[displayedReportID]: createReportAttributes()});
             });
 
             renderHook(() => useSidebarOrderedReports(), {
@@ -804,10 +830,7 @@ describe('useSidebarOrderedReports', () => {
 
             // When the derived attributes later mark the DM as requiring attention, with no change to the report itself
             await act(async () => {
-                await Onyx.set(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {
-                    reports: {[displayedReportID]: createReportAttributes(), [newDMReportID]: createReportAttributes({requiresAttention: true})},
-                    locale: 'en',
-                });
+                setReportAttributes({[displayedReportID]: createReportAttributes(), [newDMReportID]: createReportAttributes({requiresAttention: true})});
             });
             await waitForBatchedUpdatesWithAct();
 
@@ -816,15 +839,14 @@ describe('useSidebarOrderedReports', () => {
             expect(getUpdatedReportsKeys()).toEqual([`${ONYXKEYS.COLLECTION.REPORT}${newDMReportID}`]);
         });
 
-        it('should not recompute, re-sort or republish the LHN when REPORT_ATTRIBUTES is rewritten with equal content', async () => {
+        it('should not recompute, re-sort or republish the LHN when the report attributes come back with equal content', async () => {
             // Given a settled LHN whose derived attributes are known
             const displayedReports = createMockReports({report1: {reportName: 'Chat A'}});
-            const attributes = {reports: {[displayedReportID]: createReportAttributes()}, locale: 'en'};
             mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue({[`${ONYXKEYS.COLLECTION.REPORT}${displayedReportID}`]: displayedReports[displayedReportID]});
             mockSidebarUtils.updateReportsToDisplayInLHN.mockImplementation(({displayedReports: reports}) => reports);
             await act(async () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${displayedReportID}`, displayedReports[displayedReportID]);
-                await Onyx.set(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, attributes);
+                setReportAttributes({[displayedReportID]: createReportAttributes()});
             });
             let providerPublishes = 0;
             let lastOrderedReportIDs: string[] | undefined;
@@ -843,10 +865,9 @@ describe('useSidebarOrderedReports', () => {
             mockSidebarUtils.sortReportsToDisplayInLHN.mockClear();
             providerPublishes = 0;
 
-            // When the derived value is rewritten the way OnyxDerived writes it (no cache check, so subscribers get a
-            // new object) with exactly the same content
+            // When the attributes are handed in again as a new object with exactly the same content
             await act(async () => {
-                await Onyx.set(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {reports: {[displayedReportID]: createReportAttributes()}, locale: 'en'}, {skipCacheCheck: true});
+                setReportAttributes({[displayedReportID]: createReportAttributes()});
             });
             await waitForBatchedUpdatesWithAct();
 
@@ -1009,5 +1030,196 @@ describe('useSidebarOrderedReports', () => {
         // Then the parent is rechecked again, so it can drop out of the LHN now that its thread is no longer open. The cache
         // no longer triggers a render of its own, so nothing else would recheck it
         expect(keysOfLastCall()).toEqual(expect.arrayContaining([threadKey, parentKey]));
+    });
+
+    it('should recheck the report an expense moved away from', async () => {
+        // Given two displayed expense reports and an expense on the first one
+        const displayedReports = createMockReports({
+            report1: {type: CONST.REPORT.TYPE.EXPENSE},
+            report2: {type: CONST.REPORT.TYPE.EXPENSE},
+        });
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, displayedReports['1']);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}2`, displayedReports['2']);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}10`, {
+                transactionID: '10',
+                reportID: '1',
+                amount: 100,
+                currency: CONST.CURRENCY.USD,
+                created: '2024-01-01',
+                merchant: 'Merchant',
+            });
+        });
+        renderHook(() => useSidebarOrderedReports(), {wrapper: TestWrapper});
+        await waitForBatchedUpdatesWithAct();
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
+
+        // When the expense moves to the second report
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}10`, {reportID: '2'});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then both reports are rechecked, because the report it left can lose its to-do or red dot too
+        expect(mockSidebarUtils.updateReportsToDisplayInLHN).toHaveBeenCalledWith(
+            expect.objectContaining({updatedReportsKeys: expect.arrayContaining([`${ONYXKEYS.COLLECTION.REPORT}1`, `${ONYXKEYS.COLLECTION.REPORT}2`])}),
+        );
+    });
+
+    it('should recheck the workspace chat when one of its expense reports changes', async () => {
+        // Given a displayed workspace chat and an expense report in it
+        const displayedReports = createMockReports({
+            report3: {chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT},
+            report4: {type: CONST.REPORT.TYPE.EXPENSE, chatReportID: '3'},
+        });
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}3`, displayedReports['3']);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}4`, displayedReports['4']);
+        });
+        renderHook(() => useSidebarOrderedReports(), {wrapper: TestWrapper});
+        await waitForBatchedUpdatesWithAct();
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
+
+        // When only the expense report changes, e.g. it gets submitted
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}4`, {stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the workspace chat is rechecked too, because it shows the expense report's to-do and red dot
+        expect(mockSidebarUtils.updateReportsToDisplayInLHN).toHaveBeenCalledWith(
+            expect.objectContaining({updatedReportsKeys: expect.arrayContaining([`${ONYXKEYS.COLLECTION.REPORT}3`, `${ONYXKEYS.COLLECTION.REPORT}4`])}),
+        );
+    });
+
+    it('should not recheck the expense reports of a workspace chat when the chat changes', async () => {
+        // Given a displayed workspace chat and two expense reports in it
+        const displayedReports = createMockReports({
+            report3: {chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT},
+            report4: {type: CONST.REPORT.TYPE.EXPENSE, parentReportID: '3', chatReportID: '3'},
+            report5: {type: CONST.REPORT.TYPE.EXPENSE, parentReportID: '3', chatReportID: '3'},
+        });
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}3`, displayedReports['3']);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}4`, displayedReports['4']);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}5`, displayedReports['5']);
+        });
+        renderHook(() => useSidebarOrderedReports(), {wrapper: TestWrapper});
+        await waitForBatchedUpdatesWithAct();
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
+
+        // When a new message arrives in the workspace chat
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}3`, {lastMessageText: 'new message', lastVisibleActionCreated: '2024-01-02 10:00:00'});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the chat is rechecked, because a chat can have thousands of expense reports and its messages don't change how they show
+        expect(mockSidebarUtils.updateReportsToDisplayInLHN).toHaveBeenCalledTimes(1);
+        expect(mockSidebarUtils.updateReportsToDisplayInLHN).toHaveBeenCalledWith(expect.objectContaining({updatedReportsKeys: [`${ONYXKEYS.COLLECTION.REPORT}3`]}));
+    });
+
+    it('should recheck every report when the session changes', async () => {
+        // Given one displayed report and one that is not displayed
+        const displayedReports = createMockReports({report5: {}});
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}5`, displayedReports['5']);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}6`, createMockReports({report6: {}})['6']);
+        });
+        renderHook(() => useSidebarOrderedReports(), {wrapper: TestWrapper});
+        await waitForBatchedUpdatesWithAct();
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
+
+        // When the session changes, which no single report records
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.SESSION, {authTokenType: CONST.AUTH_TOKEN_TYPES.SUPPORT});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then every report is rechecked, including the hidden one, because who is signed in decides what every row shows
+        expect(mockSidebarUtils.updateReportsToDisplayInLHN).toHaveBeenCalledWith(
+            expect.objectContaining({updatedReportsKeys: expect.arrayContaining([`${ONYXKEYS.COLLECTION.REPORT}5`, `${ONYXKEYS.COLLECTION.REPORT}6`])}),
+        );
+    });
+
+    it('should recheck every report when the signed-in login changes', async () => {
+        // Given one displayed report and one that is not displayed, for a signed-in user with a login
+        const displayedReports = createMockReports({report9: {}});
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[CURRENT_USER_ACCOUNT_ID]: {accountID: CURRENT_USER_ACCOUNT_ID, login: 'test@example.com'}});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}9`, displayedReports['9']);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}10`, createMockReports({report10: {}})['10']);
+        });
+        renderHook(() => useSidebarOrderedReports(), {wrapper: TestWrapper});
+        await waitForBatchedUpdatesWithAct();
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
+
+        // When only the login changes, which no single report records
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[CURRENT_USER_ACCOUNT_ID]: {login: 'new@example.com'}});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then every report is rechecked, including the hidden one, because the login decides which chats are the user's own
+        expect(mockSidebarUtils.updateReportsToDisplayInLHN).toHaveBeenCalledWith(
+            expect.objectContaining({updatedReportsKeys: expect.arrayContaining([`${ONYXKEYS.COLLECTION.REPORT}9`, `${ONYXKEYS.COLLECTION.REPORT}10`])}),
+        );
+    });
+
+    it('should recheck every report when the signed-in accountID changes', async () => {
+        // Given one displayed report and one that is not displayed, and two accounts with the same login
+        const displayedReports = createMockReports({report11: {}});
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [CURRENT_USER_ACCOUNT_ID]: {accountID: CURRENT_USER_ACCOUNT_ID, login: 'test@example.com'},
+                [OTHER_ACCOUNT_ID]: {accountID: OTHER_ACCOUNT_ID, login: 'test@example.com'},
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}11`, displayedReports['11']);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}12`, createMockReports({report12: {}})['12']);
+        });
+        renderHook(() => useSidebarOrderedReports(), {wrapper: TestWrapper});
+        await waitForBatchedUpdatesWithAct();
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
+
+        // When only the accountID changes, so the login and the session's token type stay the same
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: OTHER_ACCOUNT_ID});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then every report is rechecked, including the hidden one, because the accountID decides which reports are the user's own
+        expect(mockSidebarUtils.updateReportsToDisplayInLHN).toHaveBeenCalledWith(
+            expect.objectContaining({updatedReportsKeys: expect.arrayContaining([`${ONYXKEYS.COLLECTION.REPORT}11`, `${ONYXKEYS.COLLECTION.REPORT}12`])}),
+        );
+    });
+
+    it('should keep the LHN list without rechecking when no report changed', async () => {
+        // Given a displayed report and a workspace that no report belongs to
+        const displayedReports = createMockReports({report7: {}});
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}7`, displayedReports['7']);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}8`, {id: '8', name: 'Workspace'});
+        });
+        renderHook(() => useSidebarOrderedReports(), {wrapper: TestWrapper});
+        await waitForBatchedUpdatesWithAct();
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
+        mockSidebarUtils.getReportsToDisplayInLHN.mockClear();
+
+        // When that workspace changes, which no report in the LHN depends on
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}8`, {name: 'Renamed workspace'});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then no report is rechecked and the list isn't built again, because none of them changed
+        expect(mockSidebarUtils.updateReportsToDisplayInLHN).not.toHaveBeenCalled();
+        expect(mockSidebarUtils.getReportsToDisplayInLHN).not.toHaveBeenCalled();
     });
 });

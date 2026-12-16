@@ -48,20 +48,20 @@ describe('getSidePanelWidthBounds', () => {
         expect(navigationBarWidth + WIDEST_SPLIT_NAVIGATOR_SIDEBAR_WIDTH + variables.centralPaneMinWidth + max).toBeLessThanOrEqual(windowWidth);
     });
 
-    it('keeps the fixed width when the central pane leaves less room than that', () => {
-        // Given the narrowest docking window with the wider flat navigation bar, where the central pane's minimum leaves less room than the fixed panel
+    it('keeps the minimum width when the central pane leaves less room than that', () => {
+        // Given the narrowest docking window with the wider flat navigation bar, where the central pane's minimum leaves less room than the panel's minimum width
         const windowWidth = variables.sidePanelResponsiveWidthBreakpoint + 1;
 
         // When the side panel's bounds are read
         const {min, max} = getSidePanelWidthBounds(windowWidth, {navigationBarWidth: variables.flatNavigationBarWidth, isWideRHPDisplayed: false});
 
-        // Then the panel stays at its fixed width instead of inverting the range, so a drag still has somewhere to land
-        expect(min).toBe(variables.sidePanelWidth);
+        // Then the panel stays at its minimum width instead of inverting the range, so a drag still has somewhere to land
+        expect(min).toBe(variables.sidePanelMinWidth);
         expect(max).toBe(min);
     });
 
     it('lets a floating panel grow past the room a docked one leaves the central pane', () => {
-        // Given a window too narrow to dock the panel, where a docked panel would be held at its fixed width to leave the central pane its minimum
+        // Given a window too narrow to dock the panel, where a docked panel would be held at its minimum width to leave the central pane its minimum
         const windowWidth = variables.sidePanelResponsiveWidthBreakpoint - 20;
         const {max: dockedMax} = getSidePanelWidthBounds(windowWidth, {navigationBarWidth: variables.flatNavigationBarWidth, isWideRHPDisplayed: false});
 
@@ -85,15 +85,15 @@ describe('getSidePanelWidthBounds', () => {
         expect(max).toBeGreaterThan(maxBesideWideRHP);
     });
 
-    it('keeps the default width beside a wide RHP that leaves less room than that', () => {
-        // Given the narrowest docking window, where a wide RHP leaves less room than the panel's default width
+    it('keeps the minimum width beside a wide RHP that leaves less room than that', () => {
+        // Given the narrowest docking window, where a wide RHP leaves less room than the panel's minimum width
         const windowWidth = variables.sidePanelResponsiveWidthBreakpoint + 1;
 
         // When the side panel's bounds are read beside the wide RHP
         const {min, max} = getSidePanelWidthBounds(windowWidth, {navigationBarWidth: variables.navigationTabBarSize, isWideRHPDisplayed: true});
 
-        // Then the panel stays at its default instead of shrinking or inverting the range, so a drag still has somewhere to land
-        expect(min).toBe(variables.sidePanelWidth);
+        // Then the panel stays at its minimum width instead of shrinking or inverting the range, so a drag still has somewhere to land
+        expect(min).toBe(variables.sidePanelMinWidth);
         expect(max).toBe(min);
     });
 });

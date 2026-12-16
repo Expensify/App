@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   approveAndMerge:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     if: ${{ github.actor == 'imgbot[bot]' }}
     steps:
       - name: Approve imgbot PR

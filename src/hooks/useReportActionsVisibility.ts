@@ -1,6 +1,7 @@
 import {getAllNonDeletedTransactions} from '@libs/MoneyRequestReportUtils';
-import {isCreatedAction, isCurrentUserPendingAddAction, isDeletedParentAction, isIOUActionMatchingTransactionList, isReportActionVisible} from '@libs/ReportActionsUtils';
-import {isConciergeChatReport} from '@libs/ReportUtils';
+import {isDeletedParentAction, isIOUActionMatchingTransactionList, isReportActionVisible, shouldHidePayAction} from '@libs/ReportActionsUtils';
+
+import filterHiddenSupportTicketSurveys from '@pages/inbox/report/ReportActionsList/filterHiddenSupportTicketSurveys';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -8,21 +9,16 @@ import type {ReportAction} from '@src/types/onyx';
 
 import {reportVisibleActionsSelector} from '@selectors/ReportAction';
 
-import useConciergeSidePanelReportActions from './useConciergeSidePanelReportActions';
-import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
-import useIsInSidePanel from './useIsInSidePanel';
-import useLocalize from './useLocalize';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 import useReportTransactionsCollection from './useReportTransactionsCollection';
-import useSidePanelState from './useSidePanelState';
 
 type UseReportActionsVisibilityParams = {
     reportID: string | undefined;
     reportActions: ReportAction[];
     allReportActions: ReportAction[];
+    sortedAllReportActions: ReportAction[] | undefined;
     canPerformWriteAction: boolean;
-    hasOlderActions: boolean;
     loadOlderChats: (force?: boolean) => void;
     setConciergeShowFullHistory?: (show: boolean) => void;
 };
@@ -30,11 +26,8 @@ type UseReportActionsVisibilityParams = {
 type UseReportActionsVisibilityResult = {
     sortedReportActions: ReportAction[];
     sortedVisibleReportActions: ReportAction[];
-    isConciergeSidePanel: boolean;
-    isConciergeHiddenHistory: boolean;
-    showConciergeSidePanelWelcome: boolean;
-    showFullHistory: boolean;
-    hasPreviousMessages: boolean;
+    visibleActionsWithHiddenSurveys: ReportAction[];
+    hasVisibleReportActionsData: boolean;
     handleShowPreviousMessages: () => void;
 };
 
@@ -42,37 +35,20 @@ function useReportActionsVisibility({
     reportID,
     reportActions,
     allReportActions,
+    sortedAllReportActions,
     canPerformWriteAction,
-    hasOlderActions,
     loadOlderChats,
     setConciergeShowFullHistory,
 }: UseReportActionsVisibilityParams): UseReportActionsVisibilityResult {
     const {isOffline} = useNetwork();
-    const {translate} = useLocalize();
-    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
-    const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
+    const [reopenedAsReportID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, {
+        selector: (value) => value?.reopenedAsReportID,
+    });
     const [visibleReportActionsData] = useOnyx(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS, {
         selector: reportVisibleActionsSelector(reportID),
     });
-
-    const isInSidePanel = useIsInSidePanel();
-    const isConciergeSidePanel = isInSidePanel && isConciergeChatReport(report, conciergeReportID);
-    const isConciergeMainDM = !isInSidePanel && isConciergeChatReport(report, conciergeReportID);
-    const isConciergeHiddenHistory = isConciergeSidePanel;
-
-    const {sessionStartTime} = useSidePanelState();
-
-    const hasUserSentMessage =
-        isConciergeHiddenHistory && sessionStartTime
-            ? allReportActions.some(
-                  (action) =>
-                      !isCreatedAction(action) &&
-                      action.actorAccountID === currentUserAccountID &&
-                      (isCurrentUserPendingAddAction(action, currentUserAccountID) || action.created >= sessionStartTime),
-              )
-            : false;
 
     const reportTransactions = useReportTransactionsCollection(reportID);
     const [areTransactionsLoaded] = useOnyx(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS, {
@@ -81,7 +57,9 @@ function useReportActionsVisibility({
     // When transactions haven't loaded yet, pass undefined to skip IOU filtering entirely
     // (undefined = "don't filter" in isIOUActionMatchingTransactionList).
     // Once loaded, filter normally — even if transactions is empty (genuinely no transactions).
-    const reportTransactionIDs = areTransactionsLoaded ? getAllNonDeletedTransactions(reportTransactions, allReportActions ?? []).map((transaction) => transaction.transactionID) : undefined;
+    const reportTransactionIDs = areTransactionsLoaded
+        ? new Set(getAllNonDeletedTransactions(reportTransactions, allReportActions ?? []).map((transaction) => transaction.transactionID))
+        : undefined;
 
     const visibleReportActions = reportActions.filter((reportAction) => {
         const passesOfflineCheck = isOffline || isDeletedParentAction(reportAction) || reportAction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || reportAction.errors;
@@ -102,34 +80,22 @@ function useReportActionsVisibility({
         return true;
     });
 
-    const {filteredVisibleActions, filteredReportActions, showConciergeSidePanelWelcome, showFullHistory, hasPreviousMessages, handleShowPreviousMessages} =
-        useConciergeSidePanelReportActions({
-            report,
-            reportActions,
-            visibleReportActions,
-            isConciergeHiddenHistory,
-            hasUserSentMessage,
-            hasOlderActions,
-            sessionStartTime,
-            currentUserAccountID,
-            greetingText: translate('common.concierge.greeting'),
-            loadOlderChats,
-        });
+    const removeHiddenPayActions = (actions: ReportAction[]) => (report?.isWaitingOnBankAccount ? actions.filter((action) => !shouldHidePayAction(action, true)) : actions);
+    const removeHiddenSurveys = (actions: ReportAction[]) => filterHiddenSupportTicketSurveys({reportActions: actions, sortedAllReportActions, report, reopenedAsReportID});
+    // The server includes hidden surveys in its newest-action timestamp. Scroll freshness still needs them.
+    const visibleActionsWithHiddenSurveys = removeHiddenPayActions(visibleReportActions);
 
-    const showConciergeMainDMHistory = () => {
+    const handleShowPreviousMessages = () => {
         setConciergeShowFullHistory?.(true);
         loadOlderChats(true);
     };
 
     return {
-        sortedReportActions: filteredReportActions,
-        sortedVisibleReportActions: filteredVisibleActions,
-        isConciergeSidePanel,
-        isConciergeHiddenHistory,
-        showConciergeSidePanelWelcome,
-        showFullHistory,
-        hasPreviousMessages,
-        handleShowPreviousMessages: isConciergeMainDM ? showConciergeMainDMHistory : handleShowPreviousMessages,
+        sortedReportActions: removeHiddenSurveys(removeHiddenPayActions(reportActions)),
+        sortedVisibleReportActions: removeHiddenSurveys(visibleActionsWithHiddenSurveys),
+        visibleActionsWithHiddenSurveys,
+        hasVisibleReportActionsData: !!visibleReportActionsData,
+        handleShowPreviousMessages,
     };
 }
 

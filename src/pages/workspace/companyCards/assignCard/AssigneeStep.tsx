@@ -75,7 +75,7 @@ function AssigneeStep({route}: AssigneeStepProps) {
     const [personalDetails] = useAllPersonalDetails();
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const [session] = useOnyx(ONYXKEYS.SESSION);
-    const employeePersonalDetails = usePersonalDetailsByLogins([...Object.keys(policy?.employeeList ?? {})]);
+    const employeePersonalDetails = usePersonalDetailsByLogins(Object.keys(policy?.employeeList ?? {}));
     const [didScreenTransitionEnd, setDidScreenTransitionEnd] = useState(false);
     // Seed the selection from the already-assigned cardholder (e.g. when returning to this step in edit mode) so
     // Next continues with the saved cardholder instead of demanding a fresh selection. Matches CardSelectionStep.

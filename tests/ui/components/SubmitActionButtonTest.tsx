@@ -104,6 +104,16 @@ jest.mock('@libs/TransactionUtils', () => ({
     hasOnlyPendingCardTransactions: jest.fn(() => false),
     showPendingCardTransactionsBlockModal: jest.fn(),
     showHeldExpensesBlockModal: jest.fn(),
+    // Same first-match indexing as the real helper, so the violations filter sees the transactions the test supplies
+    getTransactionsByID: jest.fn((transactions: Transaction[]) => {
+        const transactionsByID = new Map<string, Transaction>();
+        for (const transaction of transactions) {
+            if (!transactionsByID.has(transaction.transactionID)) {
+                transactionsByID.set(transaction.transactionID, transaction);
+            }
+        }
+        return transactionsByID;
+    }),
 }));
 
 jest.mock('@libs/ReportUtils', () => {
@@ -134,15 +144,15 @@ jest.mock('@libs/ReportUtils', () => {
 // (call it with the resolved flag).
 let mockShouldAutoProceedConfirmSubmit = true;
 let mockCapturedConfirmSubmitOnProceed: ((shouldResolveAcknowledgedViolations?: boolean) => void) | undefined;
-const mockedUseConfirmSubmitReportViolations = jest.fn<(proceed: (shouldResolveAcknowledgedViolations?: boolean) => void) => void, [unknown]>(() => (proceed) => {
+const mockedUseConfirmSubmitViolations = jest.fn<(proceed: (shouldResolveAcknowledgedViolations?: boolean) => void) => void, [unknown]>(() => (proceed) => {
     mockCapturedConfirmSubmitOnProceed = proceed;
     if (mockShouldAutoProceedConfirmSubmit) {
         proceed();
     }
 });
-jest.mock('@hooks/useConfirmSubmitReportViolations', () => ({
+jest.mock('@hooks/useConfirmSubmitViolations', () => ({
     __esModule: true,
-    default: (params: unknown) => mockedUseConfirmSubmitReportViolations(params),
+    default: (params: unknown) => mockedUseConfirmSubmitViolations(params),
 }));
 
 // SubmitActionButton reads from context instead of props; these mock-prefixed objects back the mocked slice hooks.
@@ -383,7 +393,7 @@ describe('SubmitActionButton', () => {
 
         // Then the violations-confirmation gate received the exact same filtered collection, so the two gates cannot
         // disagree on which violations the submitter has already dismissed
-        expect(mockedUseConfirmSubmitReportViolations).toHaveBeenCalledWith(expect.objectContaining({violationsCollection: filteredViolationsCollection}));
+        expect(mockedUseConfirmSubmitViolations).toHaveBeenCalledWith(expect.objectContaining({violationsCollection: filteredViolationsCollection}));
     });
 
     it('does not open the submit-to popover on a submit policy when strict policy rules block the report', () => {
