@@ -64,7 +64,6 @@ function deferPendingNativeShareUntilOnboardingExit() {
         return;
     }
     nativeShareStatus = 'waitingForOnboardingExit';
-    Log.info('[Share] Deferred a parked native share until onboarding exits');
 }
 
 function hasRootRoute(state: NavigationState, name: string): boolean {
