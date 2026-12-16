@@ -2073,6 +2073,7 @@ const SENTRY_LABEL = {
             DETAILS_WORK_ARRANGEMENT: 'WorkspaceMemberDetails-WorkArrangement',
             DETAILS_WORK_ARRANGEMENT_DROPDOWN_BACK_BUTTON: 'WorkspaceMemberDetails-WorkArrangementDropdownBackButton',
             DETAILS_TRAVEL_ACCESS: 'WorkspaceMemberDetails-TravelAccess',
+            DETAILS_TRAVEL_ACCESS_DROPDOWN_BACK_BUTTON: 'WorkspaceMemberDetails-TravelAccessDropdownBackButton',
             DETAILS_WORK_ARRANGEMENT_CONFIRM: 'WorkspaceMemberDetails-WorkArrangementConfirm',
             IMPORTED_MEMBERS_ROLE: 'ImportedMembersConfirmation-Role',
             IMPORTED_MEMBERS_SUBMIT: 'ImportedMembersConfirmation-Submit',

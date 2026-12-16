@@ -61,7 +61,6 @@ import {
     arePaymentsEnabled,
     canMemberManageMemberWithRole,
     canChangeMemberTravelAccess,
-    canMemberUseTravel,
     canMemberWrite,
     canLeaveWorkspace,
     goBackFromInvalidPolicy,
@@ -77,7 +76,6 @@ import {getChatHistoryTranslationKey, navigateToChatHistory, shouldShowLocalTime
 import {getChatByParticipants, isApproverOfOutstandingPolicyReports} from '@libs/ReportUtils';
 import shouldRenderTransferOwnerButton from '@libs/shouldRenderTransferOwnerButton';
 import {startSpan} from '@libs/telemetry/activeSpans';
-import {getTravelMemberAccessName} from '@libs/TravelMemberOptionUtils';
 import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
 import {getMemberLoginByAccountID, isAccountIDGeneratedFromLogin} from '@libs/WorkArrangementUtils';
 import {getFirstApproverLabel, hasApprovalWorkflowForks, INITIAL_APPROVAL_WORKFLOW, isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
@@ -120,6 +118,7 @@ import MemberDetailsSections from './memberDetails/MemberDetailsSections';
 import MemberLocalTimePill from './memberDetails/MemberLocalTimePill';
 import MemberOfficeLocationField from './memberDetails/MemberOfficeLocationField';
 import MemberRoleField from './memberDetails/MemberRoleField';
+import MemberTravelAccessField from './memberDetails/MemberTravelAccessField';
 import MemberWorkArrangementField from './memberDetails/MemberWorkArrangementField';
 
 type WorkspaceMemberDetailsPageProps = Omit<WithPolicyAndFullscreenLoadingProps, 'route'> & PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.MEMBER_DETAILS>;
@@ -738,13 +737,11 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                 )}
                                 {shouldShowTravelSettings && (
                                     <OfflineWithFeedback pendingAction={member?.pendingFields?.canUseTravel}>
-                                        <DropdownFieldRow
-                                            name={translate('workspace.moreFeatures.travel.members.travelAccess')}
-                                            value={getTravelMemberAccessName(translate, canMemberUseTravel(policy, memberLogin))}
-                                            onPress={() => Navigation.navigate(ROUTES.WORKSPACE_MEMBER_TRAVEL_ACCESS.getRoute(policyID, accountID))}
-                                            isInteractive={canChangeTravelSettings}
-                                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_TRAVEL_ACCESS}
-                                            testID="member-travel-access-menu-item"
+                                        <MemberTravelAccessField
+                                            policy={policy}
+                                            memberLogin={memberLogin}
+                                            accountID={accountID}
+                                            canEdit={canChangeTravelSettings}
                                         />
                                     </OfflineWithFeedback>
                                 )}

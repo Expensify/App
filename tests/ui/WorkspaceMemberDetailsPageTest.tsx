@@ -29,6 +29,7 @@ import * as Modal from '@libs/actions/Modal';
 import * as DistanceRateActions from '@libs/actions/Policy/DistanceRate';
 import * as MemberActions from '@libs/actions/Policy/Member';
 import * as PolicyActions from '@libs/actions/Policy/Policy';
+import * as TravelActions from '@libs/actions/Policy/Travel';
 import {READ_COMMANDS} from '@libs/API/types';
 import * as CardUtils from '@libs/CardUtils';
 import {formatPhoneNumber} from '@libs/LocalePhoneNumber';
@@ -1722,6 +1723,35 @@ describe('WorkspaceMemberDetailsPage', () => {
 
         // Then the member is saved as having no regular workplace
         expect(setWorkArrangementSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [invitedAccountID], false, expect.anything());
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('saves travel access picked from the inline dropdown', async () => {
+        const setTravelAccessSpy = jest.spyOn(TravelActions, 'setPolicyTravelMemberAccess').mockImplementation(() => {});
+
+        // Given a member who can book travel on a workspace set up for travel, with travel access per member turned on
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.TRAVEL_MEMBER_ACCESS]);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {travelSettings: {spotnanaCompanyID: 'company1'}});
+        });
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the admin opens Travel access, which lists its options in place like Work arrangement, and picks No
+        const dropdown = openFieldDropdown('member-travel-access-menu-item');
+        expect(dropdown.items.map((item) => item.label)).toEqual([TestHelper.translateLocal('common.yes'), TestHelper.translateLocal('common.no')]);
+        act(() => dropdown.onItemSelected?.({value: dropdown.items.at(1)?.value, text: '', keyForList: ''}));
+
+        // Then the member's travel access is turned off
+        expect(setTravelAccessSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [{email: invitedEmail, accountID: invitedAccountID}], false);
+
+        // When the admin picks the access the member already has
+        setTravelAccessSpy.mockClear();
+        act(() => dropdown.onItemSelected?.({value: dropdown.items.at(0)?.value, text: '', keyForList: ''}));
+
+        // Then nothing is saved
+        expect(setTravelAccessSpy).not.toHaveBeenCalled();
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
