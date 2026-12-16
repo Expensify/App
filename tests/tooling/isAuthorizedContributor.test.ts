@@ -3,7 +3,12 @@ import {afterEach, beforeEach, describe, expect, jest, test} from 'bun:test';
 
 import {RequestError} from '@octokit/request-error';
 
-import {isAuthorizedContributor, isContributorPlusMember, isInternalExpensifyEngineer} from '../../.github/actions/javascript/isAuthorizedContributor/isAuthorizedContributor';
+import {
+    isAuthorizedContributor,
+    isBackendContributor,
+    isContributorPlusMember,
+    isInternalExpensifyEngineer,
+} from '../../.github/actions/javascript/isAuthorizedContributor/isAuthorizedContributor';
 import GithubUtils from '../../.github/libs/GithubUtils';
 import createMock from '../utils/createMock';
 import materializeOctokitNamespace from '../utils/materializeOctokitNamespace';
@@ -35,7 +40,7 @@ let mockIssuesGet: Mock<IssuesGet>;
 beforeEach(() => {
     jest.clearAllMocks();
 
-    GithubUtils.initOctokitWithToken('test-token');
+    const internalOctokit = GithubUtils.initOctokitWithToken('test-token');
     const mockOctokit = GithubUtils.octokit;
     mockOctokit.teams = materializeOctokitNamespace(mockOctokit.teams);
     mockOctokit.pulls = materializeOctokitNamespace(mockOctokit.pulls);
@@ -46,7 +51,7 @@ beforeEach(() => {
 
     // `octokit` is a getter over `internalOctokit.rest`, already populated by initOctokitWithToken above, so it
     // resolves to mockOctokit without being stubbed. Bun's spyOn cannot wrap accessor properties in any case.
-    jest.spyOn(GithubUtils, 'initOctokitWithToken').mockImplementation(() => {});
+    jest.spyOn(GithubUtils, 'initOctokitWithToken').mockImplementation(() => internalOctokit);
 });
 
 afterEach(() => {
@@ -75,6 +80,28 @@ describe('isAuthorizedContributor', () => {
             mockGetMembershipForUserInOrg.mockRejectedValue(createRequestError(404));
 
             await expect(isContributorPlusMember('externalUser', 'org-token')).resolves.toBe(false);
+        });
+    });
+
+    describe('isBackendContributor', () => {
+        test('returns true when backend-contributors team membership exists', async () => {
+            // Given a user who belongs to the backend-contributors team, directly or through a child team
+            mockGetMembershipForUserInOrg.mockResolvedValue(createMock<MembershipResponse>({data: {state: 'active'}}));
+
+            // When checking backend contributor membership
+            // Then the user is a backend contributor, and the backend-contributors team is the one queried
+            await expect(isBackendContributor('backendUser', 'org-token')).resolves.toBe(true);
+            // eslint-disable-next-line @typescript-eslint/naming-convention
+            expect(mockGetMembershipForUserInOrg).toHaveBeenCalledWith(expect.objectContaining({team_slug: 'backend-contributors', username: 'backendUser'}));
+        });
+
+        test('returns false when membership is 404', async () => {
+            // Given a user GitHub reports as not on the backend-contributors team
+            mockGetMembershipForUserInOrg.mockRejectedValue(createRequestError(404));
+
+            // When checking backend contributor membership
+            // Then the user is not a backend contributor
+            await expect(isBackendContributor('externalUser', 'org-token')).resolves.toBe(false);
         });
     });
 
@@ -117,6 +144,19 @@ describe('isAuthorizedContributor', () => {
         test('authorizes Contributor+ team member', async () => {
             mockGetMembershipForUserInOrg.mockResolvedValue(createMock<MembershipResponse>({data: {state: 'active'}}));
 
+            await expect(isAuthorizedContributor({...defaultParams})).resolves.toBe(true);
+
+            expect(mockPullsGet).not.toHaveBeenCalled();
+        });
+
+        test('authorizes backend contributor who is not a Contributor+ member', async () => {
+            // Given a PR author who is on the backend-contributors team but not on Contributor+
+            mockGetMembershipForUserInOrg.mockImplementation((params) =>
+                params?.team_slug === 'backend-contributors' ? Promise.resolve(createMock<MembershipResponse>({data: {state: 'active'}})) : Promise.reject(createRequestError(404)),
+            );
+
+            // When authorizing the PR author
+            // Then team membership is enough, so the PR body is never fetched for linked issues
             await expect(isAuthorizedContributor({...defaultParams})).resolves.toBe(true);
 
             expect(mockPullsGet).not.toHaveBeenCalled();
