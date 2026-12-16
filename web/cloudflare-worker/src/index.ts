@@ -1,6 +1,6 @@
 import type {DevelopmentOrigins} from './csp';
 
-import getCacheControl from './cacheControl';
+import getCacheControl, {isErrorStatus} from './cacheControl';
 import {getCSP, NONCE_PLACEHOLDER} from './csp';
 import {isAPIRequest} from './developmentAPIProxy';
 import getDevelopmentConfig from './developmentConfig';
@@ -266,7 +266,7 @@ export default {
         }
 
         // The nonce changes per request, so a 304 would pair a cached body with a CSP that no longer matches it.
-        headers.set('Cache-Control', file.status >= 400 ? 'no-store' : 'no-cache');
+        headers.set('Cache-Control', isErrorStatus(file.status) ? 'no-store' : 'no-cache');
         headers.delete('ETag');
         headers.delete('Last-Modified');
         return new HTMLRewriter()
