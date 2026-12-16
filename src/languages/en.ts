@@ -9423,9 +9423,9 @@ const translations = {
             },
             errorODIntegration: (oldDotPolicyConnectionsURL: string) =>
                 `There's an error with a connection that's been set up in Expensify Classic. [Go to Expensify Classic to fix this issue.](${oldDotPolicyConnectionsURL})`,
-            errorODIntegrationNonAdmin: "There's an error with a connection that's been set up in Expensify Classic. Contact a Workspace admin to fix this issue.",
+            errorODIntegrationNonAdmin: "There's an error with a connection that's been set up in Expensify Classic. Contact a workspace admin to fix this issue.",
             goToODToSettings: 'Go to Expensify Classic to manage your settings.',
-            goToODToSettingsNonAdmin: 'This connection is managed in Expensify Classic. Contact a Workspace admin to manage its settings.',
+            goToODToSettingsNonAdmin: 'This connection is managed in Expensify Classic. Contact a workspace admin to manage its settings.',
             integrationWaitlist: {
                 comingSoon: 'Coming soon',
                 joinWaitlist: 'Join waitlist',
