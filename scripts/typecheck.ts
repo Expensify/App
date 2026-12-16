@@ -308,9 +308,16 @@ async function checkNativeDomLibraries(): Promise<ProjectOutcome> {
     };
 }
 
+// tsgo checks each project with 4 threads by default. Two builds at a time would put 8 checkers on
+// the 4-vCPU CI runners, and every checker worker holds its own copy of shared state. Measured on
+// the whole script: 2 threads per project cut total CPU work by 25% and peak memory by 20%, which
+// is a win where cores and RAM are the scarce resources. The TypeScript 7 announcement recommends
+// lowering this on CI runners: https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/
+const CHECKERS_PER_PROJECT = 2;
+
 /** Type-check one project. Build mode doesn't check a project again when its build info file is current, and prints the errors recorded in that file. */
 async function typecheckProject(project: string): Promise<ProjectOutcome> {
-    const result = await $`${tsc} --build ${project}`.cwd(projectRoot).quiet().nothrow();
+    const result = await $`${tsc} --build ${project} --checkers ${CHECKERS_PER_PROJECT}`.cwd(projectRoot).quiet().nothrow();
     const output = `${result.stdout.toString()}${result.stderr.toString()}`.trim();
     if (isNativeProject(project)) {
         return checkNativeBaseline(output, result.exitCode);
@@ -331,14 +338,48 @@ const cli = new CLI({
 
 const projects = cli.positionalArgs.projects.length > 0 ? cli.positionalArgs.projects : await getReferencedProjects();
 
-// All projects are checked concurrently. Projects share source files but each writes its own build
-// info file (`tsBuildInfoFile`), so there is nothing for concurrent builds to race over.
-// `--noEmit` lives in the configs because build mode rejects it as a flag.
-const checks = projects.map(async (project) => ({name: project, outcome: await typecheckProject(project)}));
-if (projects.some(isNativeProject)) {
-    checks.push(checkNativeDomLibraries().then((outcome) => ({name: `${NATIVE_PROJECT} (DOM lib)`, outcome})));
+// Projects are checked two at a time instead of all at once. Each tsgo process checks with several
+// threads and holds its own program in memory, so running everything concurrently peaks at ~17GB of
+// combined RSS on the 16GB CI runners, where the excess swaps and makes run times unpredictable.
+// Two at a time keeps the peak well under the RAM limit. The heaviest projects go first so the
+// light ones fill the gaps when a heavy one finishes. Projects share source files but each writes
+// its own build info file (`tsBuildInfoFile`), so there is nothing for concurrent builds to race
+// over. `--noEmit` lives in the configs because build mode rejects it as a flag.
+const MAX_CONCURRENT_BUILDS = 2;
+
+/** Rough weight per project, used only to order the builds. Unknown projects sort last. */
+const PROJECT_WEIGHTS = new Map<string, number>([
+    ['tsconfig.jest.json', 3],
+    ['tsconfig.app.web.json', 2],
+    ['tsconfig.app.native.json', 2],
+    ['server/victory-chart-renderer', 1],
+]);
+
+/**
+ * Await every task, with at most `limit` of them started at a time. Returns results in task order.
+ */
+async function runWithConcurrencyLimit<T>(tasks: Array<() => Promise<T>>, limit: number): Promise<T[]> {
+    const results: T[] = new Array(tasks.length);
+    let next = 0;
+    const workers = Array.from({length: Math.min(limit, tasks.length)}, async () => {
+        while (next < tasks.length) {
+            const index = next++;
+            results[index] = await tasks[index]();
+        }
+    });
+    await Promise.all(workers);
+    return results;
 }
-const results = await Promise.all(checks);
+
+const orderedProjects = [...projects].sort((a, b) => (PROJECT_WEIGHTS.get(b) ?? 0) - (PROJECT_WEIGHTS.get(a) ?? 0) || a.localeCompare(b));
+const results = await runWithConcurrencyLimit(
+    orderedProjects.map((project) => async () => ({name: project, outcome: await typecheckProject(project)})),
+    MAX_CONCURRENT_BUILDS,
+);
+// The DOM-lib check uses `--listFilesOnly`, so it builds no program and does not count against the limit.
+if (projects.some(isNativeProject)) {
+    results.push(await checkNativeDomLibraries().then((outcome) => ({name: `${NATIVE_PROJECT} (DOM lib)`, outcome})));
+}
 
 const failed: string[] = [];
 for (const {name, outcome} of results) {
