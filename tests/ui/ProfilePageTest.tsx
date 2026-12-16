@@ -483,7 +483,7 @@ describe('ProfilePage - agent account', () => {
         fireEvent(promptContainer, 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 300, height: 120}}});
 
         // Then the page scrolls to its end again, so the typed line and Save stay above the keyboard
-        expect(scrollToMultilineInput).toHaveBeenLastCalledWith(expect.anything(), true, Number.MAX_SAFE_INTEGER);
+        expect(scrollToMultilineInput).toHaveBeenLastCalledWith(expect.anything(), true, Number.MAX_SAFE_INTEGER, {shouldIgnoreEarlierDrag: true});
 
         // When editing ends, a later layout change must keep the user's scroll position
         fireEvent(prompt, 'blur');

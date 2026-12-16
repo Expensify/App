@@ -95,18 +95,17 @@ const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
     }
 
     /** A target past the end would otherwise be reached on the first frame. */
-    function getReachableOffset(targetOffset: number, visibleHeight = getVisibleHeight()) {
+    function getReachableOffset(targetOffset: number, visibleHeight: number) {
         'worklet';
 
         const height = contentHeight.get();
         return Math.max(Math.min(targetOffset, height === null ? targetOffset : height - visibleHeight), 0);
     }
 
-    function scrollToOffset(offset: number, isAnimated: boolean) {
+    // measure is synchronous, so a keyboard frame measures once and passes the height along
+    function scrollToOffset(offset: number, isAnimated: boolean, visibleHeight = getVisibleHeight()) {
         'worklet';
 
-        // measure is synchronous, so it runs once per frame
-        const visibleHeight = getVisibleHeight();
         heightAtLastScroll.set(visibleHeight);
         // Android's animated scrollTo goes past the end of the content and leaves the page blank
         scrollTo(scrollableRef, 0, getReachableOffset(offset, visibleHeight), isAnimated);
@@ -256,7 +255,8 @@ const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
                     // Negative distance: an open keyboard getting shorter
                     const distance = endHeight - start.keyboardHeight;
                     const share = distance === 0 ? 1 : Math.min(Math.max((event.height - start.keyboardHeight) / distance, 0), 1);
-                    scrollToOffset(start.offset + (getReachableOffset(target) - start.offset) * share, false);
+                    const visibleHeight = getVisibleHeight();
+                    scrollToOffset(start.offset + (getReachableOffset(target, visibleHeight) - start.offset) * share, false, visibleHeight);
                 }
                 keyboardHeight.set(event.height);
             },

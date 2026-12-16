@@ -1,10 +1,10 @@
-import type {ScrollWithKeyboard} from '@hooks/useKeyboardDrivenScroll/types';
+import type {ScrollWithKeyboard, ScrollWithKeyboardOptions} from '@hooks/useKeyboardDrivenScroll/types';
 
-function scrollToMultilineInput(scrollWithKeyboard: ScrollWithKeyboard, shouldScrollToMultilineInput: boolean, inputTopOffset: number) {
+function scrollToMultilineInput(scrollWithKeyboard: ScrollWithKeyboard, shouldScrollToMultilineInput: boolean, inputTopOffset: number, options?: ScrollWithKeyboardOptions) {
     if (!shouldScrollToMultilineInput) {
         return;
     }
-    scrollWithKeyboard(inputTopOffset);
+    scrollWithKeyboard(inputTopOffset, options);
 }
 
 export default scrollToMultilineInput;

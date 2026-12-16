@@ -209,7 +209,8 @@ function AgentAIPromptSection({accountID, parentScrollViewRef}: AgentAIPromptSec
                         if (!isInputFocusedRef.current) {
                             return;
                         }
-                        scrollToMultilineInput(scrollWithKeyboard, true, Number.MAX_SAFE_INTEGER);
+                        // Typing brings the typed line back into view even after the user dragged the page, as the native caret scroll would
+                        scrollToMultilineInput(scrollWithKeyboard, true, Number.MAX_SAFE_INTEGER, {shouldIgnoreEarlierDrag: true});
                     }}
                 >
                     <TextInput

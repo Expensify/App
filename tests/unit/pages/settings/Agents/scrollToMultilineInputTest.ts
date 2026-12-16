@@ -1,9 +1,9 @@
-import type {ScrollWithKeyboard} from '@hooks/useKeyboardDrivenScroll/types';
+import type {ScrollWithKeyboard, ScrollWithKeyboardOptions} from '@hooks/useKeyboardDrivenScroll/types';
 
 import fs from 'fs';
 import path from 'path';
 
-type ScrollToMultilineInput = (scrollWithKeyboard: ScrollWithKeyboard, shouldScrollToMultilineInput: boolean, inputTopOffset: number) => void;
+type ScrollToMultilineInput = (scrollWithKeyboard: ScrollWithKeyboard, shouldScrollToMultilineInput: boolean, inputTopOffset: number, options?: ScrollWithKeyboardOptions) => void;
 
 const HELPER_DIR = path.resolve(__dirname, '../../../../../src/pages/settings/Agents/scrollToMultilineInput');
 
@@ -24,7 +24,19 @@ describe('scrollToMultilineInput', () => {
         scrollToMultilineInput(scrollWithKeyboard, true, 120);
 
         // Then the form scrolls with the keyboard; the scroll stops at the end of the content, so Create agent / Save below the prompt is revealed too
-        expect(scrollWithKeyboard).toHaveBeenCalledWith(120);
+        expect(scrollWithKeyboard).toHaveBeenCalledWith(120, undefined);
+    });
+
+    it.each(['ios', 'android'] as const)('passes the scroll options through on %s', (platform) => {
+        // Given the helper for this platform
+        const scrollToMultilineInput = requireHelperFor(platform);
+        const scrollWithKeyboard = jest.fn();
+
+        // When a caller scrolls while the user types, after the user may have dragged the page
+        scrollToMultilineInput(scrollWithKeyboard, true, 120, {shouldIgnoreEarlierDrag: true});
+
+        // Then the drag option reaches the keyboard scroll, otherwise the earlier drag would cancel it
+        expect(scrollWithKeyboard).toHaveBeenCalledWith(120, {shouldIgnoreEarlierDrag: true});
     });
 
     it.each(['ios', 'android'] as const)('does not scroll on %s when the layout is not scrollable', (platform) => {
