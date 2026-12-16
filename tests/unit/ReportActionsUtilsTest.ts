@@ -11168,10 +11168,10 @@ describe('ReportActionsUtils', () => {
             const reportAction = buildReportPreview();
 
             // When checking whether it can trigger the in-chat unread marker for the current user
-            const canTrigger = ReportActionsUtils.canReportActionTriggerUnreadMarker(reportAction, CURRENT_USER_ACCOUNT_ID);
+            const result = ReportActionsUtils.canReportActionTriggerUnreadMarker(reportAction, CURRENT_USER_ACCOUNT_ID);
 
             // Then it cannot, matching the backend keeping the chat read
-            expect(canTrigger).toBe(false);
+            expect(result).toBe(false);
         });
 
         it('lets a preview actionable for the current user trigger the marker', () => {
@@ -11179,10 +11179,10 @@ describe('ReportActionsUtils', () => {
             const reportAction = buildReportPreview([CURRENT_USER_ACCOUNT_ID]);
 
             // When checking whether it can trigger the in-chat unread marker for the current user
-            const canTrigger = ReportActionsUtils.canReportActionTriggerUnreadMarker(reportAction, CURRENT_USER_ACCOUNT_ID);
+            const result = ReportActionsUtils.canReportActionTriggerUnreadMarker(reportAction, CURRENT_USER_ACCOUNT_ID);
 
             // Then it can
-            expect(canTrigger).toBe(true);
+            expect(result).toBe(true);
         });
 
         it('does not let a preview actionable only for another user trigger the marker', () => {
@@ -11190,10 +11190,10 @@ describe('ReportActionsUtils', () => {
             const reportAction = buildReportPreview([OTHER_USER_ACCOUNT_ID]);
 
             // When checking whether it can trigger the in-chat unread marker for the current user
-            const canTrigger = ReportActionsUtils.canReportActionTriggerUnreadMarker(reportAction, CURRENT_USER_ACCOUNT_ID);
+            const result = ReportActionsUtils.canReportActionTriggerUnreadMarker(reportAction, CURRENT_USER_ACCOUNT_ID);
 
             // Then it cannot
-            expect(canTrigger).toBe(false);
+            expect(result).toBe(false);
         });
     });
 });
