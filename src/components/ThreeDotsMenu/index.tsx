@@ -202,7 +202,7 @@ function ThreeDotsMenu({
         updateMenuPositionRef.current();
     };
 
-    useImperativeHandle(threeDotsMenuRef as React.RefObject<ThreeDotsMenuHandle & {onThreeDotsPress: () => void}> | undefined, () => ({
+    useImperativeHandle(threeDotsMenuRef, () => ({
         isPopupMenuVisible,
         hidePopoverMenu,
         onThreeDotsPress,

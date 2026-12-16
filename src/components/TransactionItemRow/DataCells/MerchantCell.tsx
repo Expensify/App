@@ -20,9 +20,6 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
-import type {ComponentRef} from 'react';
-import type {TextInput as RNTextInput} from 'react-native';
-
 import React, {useEffect, useRef} from 'react';
 
 type MerchantOrDescriptionCellProps = {
@@ -35,7 +32,7 @@ type MerchantOrDescriptionCellProps = {
 function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, shouldUseNarrowLayout, isDescription, canEdit, onSave}: MerchantOrDescriptionCellProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const inputRef = useRef<ComponentRef<typeof RNTextInput> | null>(null);
+    const inputRef = useRef<BaseTextInputRef | null>(null);
     const accountIDToName = useMentionedAccountIDToNameMap(isDescription ? merchantOrDescription : undefined);
     const hasInitializedSelectionRef = useRef(false);
     const {setShouldPreserveEditorFocus} = useEditingCellActions();
@@ -82,10 +79,6 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
         setLocalValue(value);
     };
 
-    const handleRef = (element: BaseTextInputRef | null) => {
-        inputRef.current = element as ComponentRef<typeof RNTextInput> | null;
-    };
-
     const openEditor = () => {
         hasInitializedSelectionRef.current = false;
         startEditing();
@@ -99,7 +92,8 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
         hasInitializedSelectionRef.current = true;
         requestAnimationFrame(() => {
             const input = inputRef.current;
-            if (!input) {
+            // BaseTextInputRef also includes HTMLFormElement (for masked inputs), which cannot be scrolled or have its selection moved.
+            if (!input || 'elements' in input) {
                 return;
             }
 
@@ -123,7 +117,7 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
             editContentContainerStyle={isDescription && styles.mv2}
             editContent={
                 <TextInput
-                    ref={handleRef}
+                    ref={inputRef}
                     accessibilityLabel={translate(isDescription ? 'common.description' : 'common.merchant')}
                     sentryLabel={CONST.SENTRY_LABEL.TABLE.EDITABLE_CELL}
                     value={localValue}

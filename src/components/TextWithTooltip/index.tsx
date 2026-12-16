@@ -1,15 +1,12 @@
 import Text from '@components/Text';
 import Tooltip from '@components/Tooltip';
 
+import isHTMLElement from '@libs/isHTMLElement';
 import {COPYABLE_TEXT_DATA_SET} from '@libs/SelectionScraper';
 
 import React, {useState} from 'react';
 
 import type TextWithTooltipProps from './types';
-
-type LayoutChangeEvent = {
-    target: HTMLElement;
-};
 
 function TextWithTooltip({
     testID,
@@ -43,10 +40,10 @@ function TextWithTooltip({
                 numberOfLines={numberOfLines}
                 selectable={isSelectable}
                 onLayout={(e) => {
-                    const target = (e.nativeEvent as unknown as LayoutChangeEvent).target;
-                    if (!shouldShowTooltip) {
+                    if (!shouldShowTooltip || !('target' in e.nativeEvent) || !isHTMLElement(e.nativeEvent.target)) {
                         return;
                     }
+                    const target = e.nativeEvent.target;
                     if (target.scrollWidth > target.offsetWidth || target.scrollHeight > target.offsetHeight) {
                         setShowTooltip(true);
                         return;

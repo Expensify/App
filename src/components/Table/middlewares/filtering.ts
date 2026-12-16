@@ -39,7 +39,7 @@ type IsItemInFilterCallback<DataType extends TableData> = (item: DataType, value
  */
 type FilteringMethods<FilterKey extends string = string> = {
     updateFilter: (params: {key: FilterKey; value: string[]}) => void;
-    getActiveFilters: () => Record<FilterKey, string[]>;
+    getActiveFilters: () => Partial<Record<FilterKey, string[]>>;
 };
 
 /**
@@ -55,20 +55,14 @@ type UseFilteringProps<DataType extends TableData, FilterKey extends string = st
  */
 type UseFilteringResult<DataType extends TableData, FilterKey extends string = string> = MiddlewareHookResult<DataType, FilteringMethods<FilterKey>> & {
     hasActiveFilters: boolean;
-    currentFilters: Record<FilterKey, string[]>;
+    currentFilters: Partial<Record<FilterKey, string[]>>;
 };
 
 /**
  * Builds the initial filters state, defaulting every configured filter key to an empty selection.
- *
- * This is a standalone top-level function (rather than being inlined in the `useState` lazy initializer)
- * because OXC's React Compiler currently fails to compile a component/hook when a generic type cast
- * referencing the function's own type parameters (e.g. `as Record<FilterKey, string[]>`) appears inside
- * a nested closure. That bailout is silent (no build warning) and disables automatic memoization for the
- * entire file.
  */
-function buildInitialFilters<FilterKey extends string = string>(filters?: FilterConfig<FilterKey>): Record<FilterKey, string[]> {
-    const initialFilters = {} as Record<FilterKey, string[]>;
+function buildInitialFilters<FilterKey extends string = string>(filters?: FilterConfig<FilterKey>): Partial<Record<FilterKey, string[]>> {
+    const initialFilters: Partial<Record<FilterKey, string[]>> = {};
 
     if (filters) {
         for (const key of getObjectKeys(filters)) {
@@ -86,7 +80,7 @@ function useFiltering<DataType extends TableData, FilterKey extends string = str
     filters,
     isItemInFilter,
 }: UseFilteringProps<DataType, FilterKey>): UseFilteringResult<DataType, FilterKey> {
-    const [currentFilters, setCurrentFilters] = useState<Record<FilterKey, string[]>>(() => buildInitialFilters(filters));
+    const [currentFilters, setCurrentFilters] = useState<Partial<Record<FilterKey, string[]>>>(() => buildInitialFilters(filters));
 
     const updateFilter: FilteringMethods<FilterKey>['updateFilter'] = ({key, value}) => {
         setCurrentFilters((previousFilters) => ({
@@ -104,7 +98,7 @@ function useFiltering<DataType extends TableData, FilterKey extends string = str
         getActiveFilters,
     };
 
-    const hasActiveFilters = getObjectValues(currentFilters).some((filterValues) => filterValues.length > 0);
+    const hasActiveFilters = getObjectValues(currentFilters).some((filterValues) => (filterValues?.length ?? 0) > 0);
 
     return {middleware, currentFilters, hasActiveFilters, methods};
 }
