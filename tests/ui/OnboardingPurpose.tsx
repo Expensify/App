@@ -251,6 +251,28 @@ describe('OnboardingPurpose Page', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
+    it('should show the work email in the domain controlled merge error', async () => {
+        // Given a work email saved in the onboarding form, because the merge-block message names the email the user tried to merge
+        const workEmail = 'tester@applause.expensifail.com';
+        await TestHelper.signInWithTestUser(1, 'test@gmail.com');
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {onboardingWorkEmail: workEmail});
+        });
+        const {unmount} = renderOnboardingPurposePage(SCREENS.ONBOARDING.PURPOSE, {backTo: ''});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the domain controlled error is shown on the purpose screen
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.domainControlledSubtitle');
+        });
+
+        // Then the message names the saved work email, so the user knows which login is domain controlled
+        expect(screen.getByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.domainControlledSubtitle', workEmail))).toBeOnTheScreen();
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
     it('should navigate to personal details page when user selects EMPLOYER and is from public domain', async () => {
         await TestHelper.signInWithTestUser();
 
@@ -490,6 +512,75 @@ describe('OnboardingPurpose Page', () => {
         });
 
         mockCompleteOnboarding.mockClear();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('should pass the stored onboarding data to completeOnboarding when a private-domain user with a name selects LOOKING_AROUND', async () => {
+        // Given a private-domain user signed in with a non-default account ID, whose name, onboarding workspace, company size,
+        // intro selection, tour state and Concierge and #admins chats are already stored, so every value completeOnboarding gets is distinguishable from its fallback
+        const ACCOUNT_ID = 4242;
+        const FIRST_NAME = 'Ada';
+        const LAST_NAME = 'Lovelace';
+        const ONBOARDING_POLICY_ID = 'onboarding-policy-id';
+        const ADMINS_CHAT_REPORT_ID = 'onboarding-admins-chat-report-id';
+        const CONCIERGE_REPORT_ID = 'concierge-chat-report-id';
+        const COMPANY_SIZE = CONST.ONBOARDING_COMPANY_SIZE.MEDIUM;
+        const INTRO_SELECTED = {
+            choice: CONST.ONBOARDING_CHOICES.LOOKING_AROUND,
+            inviteType: CONST.ONBOARDING_INVITE_TYPES.CHAT,
+            companySize: COMPANY_SIZE,
+        };
+        mockCompleteOnboarding.mockResolvedValueOnce(undefined);
+        await TestHelper.signInWithTestUser(ACCOUNT_ID, 'ada@private-domain.com');
+
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {
+                isFromPublicDomain: false,
+                hasAccessibleDomainPolicies: true,
+            });
+            await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_PERSONAL_DETAILS_FORM, {
+                firstName: FIRST_NAME,
+                lastName: LAST_NAME,
+            });
+            await Onyx.set(ONYXKEYS.ONBOARDING_POLICY_ID, ONBOARDING_POLICY_ID);
+            await Onyx.set(ONYXKEYS.ONBOARDING_ADMINS_CHAT_REPORT_ID, ADMINS_CHAT_REPORT_ID);
+            await Onyx.set(ONYXKEYS.ONBOARDING_COMPANY_SIZE, COMPANY_SIZE);
+            await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, INTRO_SELECTED);
+            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {selfTourViewed: true});
+            await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, CONCIERGE_REPORT_ID);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${CONCIERGE_REPORT_ID}`, {
+                reportID: CONCIERGE_REPORT_ID,
+            });
+        });
+
+        const {unmount} = renderOnboardingPurposePage(SCREENS.ONBOARDING.PURPOSE, {backTo: ''});
+        await waitForBatchedUpdatesWithAct();
+
+        // When they select LOOKING_AROUND, the only purpose that completes onboarding straight from this page
+        const user = userEvent.setup();
+        await user.press(screen.getByLabelText(translatePurpose(CONST.ONBOARDING_CHOICES.LOOKING_AROUND)));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the stored name, onboarding workspace, #admins chat, company size, intro selection, tour state, Concierge chat and
+        // signed-in account still reach completeOnboarding, so the backend sets up onboarding for this user and not with fallbacks
+        expect(mockCompleteOnboarding).toHaveBeenCalledWith(
+            expect.objectContaining({
+                engagementChoice: CONST.ONBOARDING_CHOICES.LOOKING_AROUND,
+                firstName: FIRST_NAME,
+                lastName: LAST_NAME,
+                onboardingPolicyID: ONBOARDING_POLICY_ID,
+                adminsChatReportID: ADMINS_CHAT_REPORT_ID,
+                companySize: COMPANY_SIZE,
+                introSelected: INTRO_SELECTED,
+                isSelfTourViewed: true,
+                conciergeChat: expect.objectContaining({
+                    reportID: CONCIERGE_REPORT_ID,
+                }),
+                currentUserAccountID: ACCOUNT_ID,
+            }),
+        );
+
         unmount();
         await waitForBatchedUpdatesWithAct();
     });

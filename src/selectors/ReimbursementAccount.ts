@@ -9,6 +9,8 @@ const reimbursementAccountErrorSelector = (reimbursementAccount: OnyxEntry<Reimb
 
 const hasReimbursementAccountErrorsSelector = (reimbursementAccount: OnyxEntry<ReimbursementAccount>) => !isEmptyObject(reimbursementAccount?.errors);
 
+const isOnfidoSetupCompleteSelector = (reimbursementAccount: OnyxEntry<ReimbursementAccount>) => reimbursementAccount?.achData?.isOnfidoSetupComplete;
+
 /**
  * Returns a selector that reports whether there are other eligible existing business bank accounts that could be connected.
  */
@@ -17,4 +19,4 @@ const hasOtherEligibleBusinessBankAccountsSelector =
     (bankAccountList: OnyxEntry<BankAccountList>): boolean =>
         getEligibleExistingBusinessBankAccounts(bankAccountList, currency, true, excludeBankAccountID).length > 0;
 
-export {reimbursementAccountErrorSelector, hasReimbursementAccountErrorsSelector, hasOtherEligibleBusinessBankAccountsSelector};
+export {reimbursementAccountErrorSelector, hasReimbursementAccountErrorsSelector, isOnfidoSetupCompleteSelector, hasOtherEligibleBusinessBankAccountsSelector};
