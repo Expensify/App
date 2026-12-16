@@ -1,4 +1,5 @@
 import type {StatusBarExtended} from './types';
+
 import StatusBarRN from './types';
 
 const StatusBar: StatusBarExtended = Object.assign(StatusBarRN, {
