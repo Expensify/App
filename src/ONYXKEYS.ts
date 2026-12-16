@@ -190,6 +190,9 @@ const ONYXKEYS = {
     /** Reasons the backend refused an approve-only role change, shown to the requesting client in a modal */
     BLOCKED_ROLE_CHANGE: 'blockedRoleChange',
 
+    /** Workspace members that couldn't be removed due to having outstanding Expensify Card expenses */
+    BLOCKED_MEMBER_REMOVAL: 'blockedMemberRemoval',
+
     /** Store the information of validateCode */
     VALIDATE_ACTION_CODE: 'validateActionCode',
 
@@ -2164,6 +2167,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.RAM_ONLY_UPDATE_REQUIRED]: boolean;
     [ONYXKEYS.SUPPORTAL_PERMISSION_DENIED]: OnyxTypes.SupportalPermissionDenied | null;
     [ONYXKEYS.BLOCKED_ROLE_CHANGE]: OnyxTypes.BlockedRoleChange | null;
+    [ONYXKEYS.BLOCKED_MEMBER_REMOVAL]: OnyxTypes.BlockedMemberRemoval | null;
     [ONYXKEYS.RESET_REQUIRED]: boolean;
     [ONYXKEYS.PLAID_CURRENT_EVENT]: string;
     [ONYXKEYS.NVP_PRIVATE_TAX_EXEMPT]: boolean;
