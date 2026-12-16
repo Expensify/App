@@ -21,10 +21,10 @@ function isChartGroup(value: unknown): value is ChartGroup {
 /**
  * Returns the color a ranking graph draws the item in, which follows the item's rank, like the chart's own coloring.
  * Like the chart, it keeps only the top groups by total, then ranks bars by total and donut slices by size, leaving slices too small to draw without a color.
- * Falls back to the default chart color when the chart doesn't draw the item.
+ * Falls back to the default chart color when the chart doesn't draw the item, and on tables, which draw every item in it.
  */
 function getInsightsItemColor(data: SearchResults['data'] | undefined, groupBy: SearchGroupBy | undefined, view: SearchView | undefined, limit: number | undefined, itemKey: string): string {
-    if (!data || !groupBy) {
+    if (!data || !groupBy || view === CONST.SEARCH.VIEW.TABLE) {
         return VictoryTheme.colors.default;
     }
     const isPie = view === CONST.SEARCH.VIEW.PIE;
