@@ -1,0 +1,14 @@
+diff --git a/node_modules/@entrust.corporation/idvsdk-reactnative/android/build.gradle b/node_modules/@entrust.corporation/idvsdk-reactnative/android/build.gradle
+index bcac596..c42b4b1 100644
+--- a/node_modules/@entrust.corporation/idvsdk-reactnative/android/build.gradle
++++ b/node_modules/@entrust.corporation/idvsdk-reactnative/android/build.gradle
+@@ -55,7 +55,8 @@ android {
+     targetCompatibility JavaVersion.VERSION_1_8
+   }
+ 
+-  configurations.all {
++  // The forced Kotlin 2.1.21 stdlib must not reach the lint tool classpath: AGP 9 lint needs a newer stdlib and crashes with NoSuchMethodError.
++  configurations.matching { !it.name.startsWith("androidLint") }.all {
+     resolutionStrategy {
+       force "org.jetbrains.kotlin:kotlin-stdlib:2.1.21"
+       force "org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.1.21"
