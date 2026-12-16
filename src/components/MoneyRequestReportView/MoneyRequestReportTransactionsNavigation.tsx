@@ -15,9 +15,10 @@ import {openReport, setOptimisticTransactionThread} from '@libs/actions/Report';
 import {clearActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
 import getPlatform from '@libs/getPlatform';
 import {getReportParamsFromRoute} from '@libs/Navigation/helpers/getFocusedReportParams';
-import type {RightModalNavigatorParamList} from '@libs/Navigation/types';
+import {isRecord} from '@libs/ObjectUtils';
 import {getExpenseCreationTransactionID, isSentMoneyReportAction} from '@libs/ReportActionsUtils';
 import {findSelfDMReportID, isOneTransactionReport} from '@libs/ReportUtils';
+import {isReportActionEntry} from '@libs/SearchUIUtils';
 import type {TransactionThreadNavigationDescriptor} from '@libs/TransactionThreadNavigationUtils';
 import {getReportIDToOpenForExpense} from '@libs/TransactionThreadNavigationUtils';
 
@@ -142,9 +143,9 @@ function usePrevNextParentReportActions(
         nextParentReportAction: undefined,
     };
     if (snapshotData && (prevTransactionID ?? nextTransactionID)) {
-        for (const [key, reportActionsForReport] of Object.entries(snapshotData)) {
-            if (key.startsWith(ONYXKEYS.COLLECTION.REPORT_ACTIONS)) {
-                collectParentReportActions(reportActionsForReport as OnyxTypes.ReportActions, prevTransactionID, nextTransactionID, snapshotParentReportActions);
+        for (const key of Object.keys(snapshotData)) {
+            if (isReportActionEntry(key)) {
+                collectParentReportActions(snapshotData[key], prevTransactionID, nextTransactionID, snapshotParentReportActions);
             }
         }
     }
@@ -264,9 +265,8 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
     // Siblings replace this screen in place via setParams, so backTo must keep pointing at where the user entered the
     // carousel from. Pointing it at the current expense would make Back step to the previous sibling instead of leaving.
     const getBackTo = () => {
-        const currentRoute = navigationRef.getCurrentRoute();
-        const params = currentRoute?.params as RightModalNavigatorParamList[typeof SCREENS.RIGHT_MODAL.SEARCH_REPORT] | undefined;
-        return params?.backTo;
+        const params: unknown = navigationRef.getCurrentRoute()?.params;
+        return isRecord(params) ? params.backTo : undefined;
     };
 
     /**
