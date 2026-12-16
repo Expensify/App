@@ -57,7 +57,7 @@ function getBankIconAsset(bankNameKey: BankNameKey, isCard: boolean): IconAsset 
             ? iconModule.default
             : iconModule;
 
-    // require() is typed `any` and the module shape depends on the platform (the component on native, `{default}` on web), so no runtime check can prove IconAsset here.
+    // require() is typed `any` and the module shape depends on the platform (an asset ID or `{uri}` on native, `{default}` on web), so no runtime check can prove IconAsset here.
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the only place the untyped require() results meet the typed return; the asset paths above are static.
     return iconAsset as IconAsset;
 }
