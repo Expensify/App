@@ -8,6 +8,9 @@ type StoredTableColumnWidths = {
 
     /** Columns the user dragged. The rest absorb room changes. */
     resizedColumnKeys: string[];
+
+    /** The capped group's column the user resized last, which keeps its width while the group's columns after it narrow. */
+    heldColumnKey?: string;
 };
 
 /** Saved table layouts, keyed by `columnResizingID`. */
