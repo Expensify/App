@@ -28,6 +28,17 @@ let currentSessionAccountID: number | undefined;
 let currentCredentialsValidateCode: string | undefined;
 let lastAuthTokenWrittenAt = 0;
 let lastAuthTokenWrittenEmail: string | undefined;
+let authTokenWriteCount = 0;
+
+type SignOutInProgress = {
+    clearID: number;
+    authTokenWriteCount: number;
+    isSAMLReauthentication: boolean;
+    promise: Promise<void>;
+};
+
+let lastClearID = 0;
+let signOutInProgress: SignOutInProgress | undefined;
 
 Onyx.connectWithoutView({
     key: ONYXKEYS.NETWORK,
@@ -49,6 +60,7 @@ Onyx.connectWithoutView({
         if (session?.authToken && session.authToken !== currentSessionAuthToken) {
             lastAuthTokenWrittenAt = Date.now();
             lastAuthTokenWrittenEmail = session.email;
+            authTokenWriteCount += 1;
         }
         currentSessionAuthToken = session?.authToken;
         currentSessionEmail = session?.email;
@@ -87,8 +99,17 @@ const KEYS_TO_PRESERVE_ON_SIGN_OUT: OnyxKey[] = [
     ONYXKEYS.APP_REVIEW_LAST_PROMPT,
 ];
 
-function clearStorageAndRedirect(signOutReason: SignOutReason, errorMessage?: string, isSAMLReauthentication?: boolean): Promise<void> {
-    Log.info('[SignInRedirect] Clearing storage and redirecting to sign in', false, {signOutReason});
+function setSignInErrorMessage(errorMessage: string | undefined) {
+    if (!errorMessage) {
+        return;
+    }
+
+    // `Onyx.clear` reinitializes the Onyx instance with initial values so use `Onyx.merge` instead of `Onyx.set`
+    Onyx.merge(ONYXKEYS.SESSION, {errors: getMicroSecondOnyxErrorWithMessage(errorMessage)});
+}
+
+function clearStorageAndRedirect(signOutReason: SignOutReason, clearID: number, errorMessage?: string, isSAMLReauthentication?: boolean): Promise<void> {
+    Log.info('[SignInRedirect] Clearing storage and redirecting to sign in', false, {signOutReason, clearID});
     logReceiptQueueSnapshot('signOut', signOutReason);
 
     const keysToPreserve: OnyxKey[] = [...KEYS_TO_PRESERVE_ON_SIGN_OUT];
@@ -150,6 +171,7 @@ function clearStorageAndRedirect(signOutReason: SignOutReason, errorMessage?: st
         if (lastAuthTokenWrittenAt > clearStartedAt) {
             Log.hmmm('[SignInRedirect] Sign-out clear finished after a new sign-in started', {
                 signOutReason,
+                clearID,
                 clearDurationMs: Date.now() - clearStartedAt,
                 newSessionMs: Date.now() - lastAuthTokenWrittenAt,
                 isNewSessionWiped: !currentSessionAuthToken,
@@ -170,13 +192,36 @@ function clearStorageAndRedirect(signOutReason: SignOutReason, errorMessage?: st
             Onyx.merge(ONYXKEYS.IS_USING_IMPORTED_STATE, false);
         }
 
-        if (!errorMessage) {
-            return;
-        }
-
-        // `Onyx.clear` reinitializes the Onyx instance with initial values so use `Onyx.merge` instead of `Onyx.set`
-        Onyx.merge(ONYXKEYS.SESSION, {errors: getMicroSecondOnyxErrorWithMessage(errorMessage)});
+        setSignInErrorMessage(errorMessage);
     });
+}
+
+// Onyx.clear takes seconds, and one still running when the user signs in again wipes the new session, so concurrent
+// sign-outs share one clear. A SAML reauthentication preserves different keys, so it doesn't share one with a plain sign-out.
+async function clearStorageOnceAndRedirect(signOutReason: SignOutReason, errorMessage?: string, isSAMLReauthentication = false): Promise<void> {
+    const runningSignOut = signOutInProgress;
+    if (runningSignOut && runningSignOut.isSAMLReauthentication === isSAMLReauthentication && runningSignOut.authTokenWriteCount === authTokenWriteCount) {
+        Log.info('[SignInRedirect] Sign-out already in progress, waiting for its clear', false, {signOutReason, clearID: runningSignOut.clearID});
+        await runningSignOut.promise;
+        setSignInErrorMessage(errorMessage);
+        return;
+    }
+
+    lastClearID += 1;
+    const signOut: SignOutInProgress = {
+        clearID: lastClearID,
+        authTokenWriteCount,
+        isSAMLReauthentication,
+        promise: clearStorageAndRedirect(signOutReason, lastClearID, errorMessage, isSAMLReauthentication),
+    };
+    signOutInProgress = signOut;
+    try {
+        await signOut.promise;
+    } finally {
+        if (signOutInProgress === signOut) {
+            signOutInProgress = undefined;
+        }
+    }
 }
 
 /**
@@ -191,19 +236,18 @@ function clearStorageAndRedirect(signOutReason: SignOutReason, errorMessage?: st
  * @param shouldKeepExperienceCookie Whether to keep the experience cookie, as when the outgoing session is stashed to come back after a Supportal session
  * or the sign-out is a step of switching to another account
  */
-function redirectToSignIn(signOutReason: SignOutReason, errorMessage?: string, isSAMLReauthentication?: boolean, shouldKeepExperienceCookie?: boolean): Promise<void> {
+async function redirectToSignIn(signOutReason: SignOutReason, errorMessage?: string, isSAMLReauthentication?: boolean, shouldKeepExperienceCookie?: boolean): Promise<void> {
     // Onyx.clear empties SESSION before its promise resolves, so the session type is read first.
     // A Supportal or Copilot session runs in the agent's own browser, and starting Supportal stashes the agent's session,
     // so neither clears the agent's experience cookie.
     // Signing out clears the cookie for every account, so a cookie left by one account can't route the next user.
     // Switching to another account keeps it, so a cookie written for that account survives the sign-out.
     const shouldClearExperienceCookie = !currentIsAgentSession && !shouldKeepExperienceCookie;
-    return clearStorageAndRedirect(signOutReason, errorMessage, isSAMLReauthentication).then(() => {
-        clearSessionStorage();
-        if (shouldClearExperienceCookie) {
-            clearExperienceCookie();
-        }
-    });
+    await clearStorageOnceAndRedirect(signOutReason, errorMessage, isSAMLReauthentication);
+    clearSessionStorage();
+    if (shouldClearExperienceCookie) {
+        clearExperienceCookie();
+    }
 }
 
 export default redirectToSignIn;

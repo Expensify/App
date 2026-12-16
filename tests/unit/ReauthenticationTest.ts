@@ -171,4 +171,55 @@ describe('reauthenticate', () => {
         expect(trackAuthenticationError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({errorType: 'unexpected_error'}));
         expect(alertSpy).toHaveBeenCalledTimes(1);
     });
+
+    describe('when there are no credentials to reauthenticate with', () => {
+        let signInCount = 0;
+
+        async function signInWithNewToken() {
+            signInCount += 1;
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, authToken: `token${signInCount}`});
+            await waitForBatchedUpdates();
+        }
+
+        beforeEach(async () => {
+            await signInWithNewToken();
+            jest.mocked(getCredentials).mockReturnValue({});
+        });
+
+        test('should redirect to sign in only once for several requests that get a 407', async () => {
+            // Given a signed-out tab that still sends requests, each getting a 407
+            // When each of them reauthenticates
+            const results = await Promise.all([reauthenticate('UpdatePreferredLocale'), reauthenticate('OpenReport'), reauthenticate('ReconnectApp')]);
+
+            // Then only the first one clears storage, because clears that overlap the next sign-in wipe the new session
+            expect(results).toEqual([{wasSuccessful: false}, {wasSuccessful: false}, {wasSuccessful: false}]);
+            expect(redirectToSignIn).toHaveBeenCalledTimes(1);
+            expect(redirectToSignIn).toHaveBeenCalledWith(CONST.SIGN_OUT_REASON.NO_CREDENTIALS, 'No credentials available');
+            expect(setIsAuthenticating).toHaveBeenLastCalledWith(false);
+        });
+
+        test('should skip the redirect for a later request while the tab stays signed out', async () => {
+            // Given a signed-out tab that already redirected to sign in
+            await reauthenticate('UpdatePreferredLocale');
+
+            // When another request gets a 407 later
+            const result = await reauthenticate('UpdatePreferredLocale');
+
+            // Then storage isn't cleared again
+            expect(result).toEqual({wasSuccessful: false});
+            expect(redirectToSignIn).toHaveBeenCalledTimes(1);
+        });
+
+        test('should redirect to sign in again after a new authToken is written', async () => {
+            // Given a tab that redirected to sign in and then signed in again
+            await reauthenticate('UpdatePreferredLocale');
+            await signInWithNewToken();
+
+            // When the new session loses its credentials and a request gets a 407
+            await reauthenticate('OpenApp');
+
+            // Then the new session is signed out too
+            expect(redirectToSignIn).toHaveBeenCalledTimes(2);
+        });
+    });
 });
