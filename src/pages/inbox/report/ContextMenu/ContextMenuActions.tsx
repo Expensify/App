@@ -195,6 +195,7 @@ import {
     isWhisperAction as isWhisperActionReportActionsUtils,
     wasActionTakenByCurrentUser,
 } from '@libs/ReportActionsUtils';
+import {getMovedTransactionMessage, getReportPreviewMessageForCopy, getUnreportedTransactionMessage} from '@libs/ReportNameMessageUtils';
 import {getReportName} from '@libs/ReportNameUtils';
 import {
     canDeleteReportAction,
@@ -205,15 +206,12 @@ import {
     getDeletedTransactionMessage,
     getIOUReportActionDisplayMessage,
     getMovedActionMessage,
-    getMovedTransactionMessage,
     parseMovedTransactionReportIDs,
     getPolicyChangeLogCopyMessage,
     getPolicyChangeMessage,
     getReimbursementDeQueuedOrCanceledActionMessage,
     getReimbursementQueuedActionMessage,
     getReportOrDraftReport,
-    getReportPreviewMessageForCopy,
-    getUnreportedTransactionMessage,
     getWorkspaceNameUpdatedMessage,
     isChatThread,
     isExpenseOrBillReport,

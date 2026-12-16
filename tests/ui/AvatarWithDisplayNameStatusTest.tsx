@@ -22,8 +22,8 @@ jest.mock('@components/ParentNavigationSubtitle', () => () => null);
 
 // The status badge is drawn inside the parent subtitle, so each test decides whether that subtitle has anything to show
 const mockGetParentNavigationSubtitle = jest.fn();
-jest.mock('@libs/ReportUtils', () => ({
-    ...jest.requireActual<Record<string, unknown>>('@libs/ReportUtils'),
+jest.mock('@libs/ReportNameMessageUtils', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/ReportNameMessageUtils'),
     getParentNavigationSubtitle: () => mockGetParentNavigationSubtitle() as unknown,
 }));
 

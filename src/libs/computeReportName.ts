@@ -148,6 +148,7 @@ import {
     wasActionTakenByCurrentUser,
 } from './ReportActionsUtils';
 import {buildReportIDToNameMap, getMentionedReportIDsInReportActions} from './ReportIDToNameMapUtils';
+import {getMovedTransactionMessage, getUnreportedTransactionMessage} from './ReportNameMessageUtils';
 import {buildReportNameFromParticipantNames, getGroupChatName, getInvoiceReportName, getInvoicesChatName, getMoneyRequestReportName, getPolicyExpenseChatName} from './ReportNameUtils';
 import {isThread} from './ReportTypeAndStatus';
 import {
@@ -155,13 +156,11 @@ import {
     getDisplayNameForParticipant,
     getInvoiceReceiverPolicyID,
     getMovedActionMessage,
-    getMovedTransactionMessage,
     getPolicyChangeLogCopyMessage,
     getPolicyChangeMessage,
     getReimbursementDeQueuedOrCanceledActionMessage,
     getReimbursementQueuedActionMessage,
     getTransactionReportName,
-    getUnreportedTransactionMessage,
     getWorkspaceNameUpdatedMessage,
     isAdminRoom,
     isArchivedNonExpenseReport,

@@ -216,6 +216,7 @@ import {
     withDEWRoutedActionsArray,
 } from './ReportActionsUtils';
 import {buildMentionedReportIDToNameMapFromReportNames, buildReportIDToNameMapFromReportNames} from './ReportIDToNameMapUtils';
+import {getMovedTransactionMessage, getUnreportedTransactionMessage} from './ReportNameMessageUtils';
 import {getReportName} from './ReportNameUtils';
 import {getReportTransactions} from './ReportTransactions';
 import {isThread} from './ReportTypeAndStatus';
@@ -228,7 +229,6 @@ import {
     getDisplayNameForParticipant,
     getDisplayNamesWithTooltips,
     getMovedActionMessage,
-    getMovedTransactionMessage,
     parseMovedTransactionReportIDs,
     getParticipantsAccountIDsForDisplay,
     getPolicyChangeLogCopyMessage,
@@ -243,7 +243,6 @@ import {
     getReportOrDraftReport,
     getReportPreviewMessage,
     getReportSubtitlePrefix,
-    getUnreportedTransactionMessage,
     getWorkspaceNameUpdatedMessage,
     isAdminRoom,
     isAnnounceRoom,

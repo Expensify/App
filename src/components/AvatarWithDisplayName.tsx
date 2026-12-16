@@ -19,6 +19,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import {getLoginByAccountID, getPersonalDetailsForAccountIDs} from '@libs/PersonalDetailsUtils';
 import {getHumanAgentAccountIDFromReportAction, getHumanAgentFirstName} from '@libs/ReportActionsUtils';
 import {getReportNameFromNames} from '@libs/ReportAttributesUtils';
+import {getParentNavigationSubtitle} from '@libs/ReportNameMessageUtils';
 import {getReportName} from '@libs/ReportNameUtils';
 import type {DisplayNameWithTooltips} from '@libs/ReportUtils';
 import {
@@ -26,7 +27,6 @@ import {
     getChatRoomSubtitle,
     getDisplayNamesWithTooltips,
     getInvoiceReceiverPolicyID,
-    getParentNavigationSubtitle,
     getReportStatusColorStyle,
     getReportStatusTooltipTranslation,
     getReportStatusTranslation,

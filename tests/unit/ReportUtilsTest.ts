@@ -30,6 +30,13 @@ import {setHasRadio} from '@libs/NetworkState';
 import Parser from '@libs/Parser';
 import * as PolicyUtils from '@libs/PolicyUtils';
 import {getOriginalMessage, getReportAction, getReportActionHtml, getSortedReportActions, getSystemMessageDisplayState, isActionOfType, isWhisperAction} from '@libs/ReportActionsUtils';
+import {
+    getChatListItemReportName,
+    getMovedTransactionMessage,
+    getParentNavigationSubtitle,
+    getReportPreviewMessageForCopy,
+    getUnreportedTransactionMessage,
+} from '@libs/ReportNameMessageUtils';
 import {buildReportNameFromParticipantNames, getGroupChatName, getPolicyExpenseChatName, getReportName} from '@libs/ReportNameUtils';
 import type {OptionData} from '@libs/ReportUtils';
 import {
@@ -112,7 +119,6 @@ import {
     getParticipantsChatKey,
     getChatsByParticipantsKey,
     getApproverAccountIDsOfOutstandingPolicyReports,
-    getChatListItemReportName,
     getChatReportFromMoneyRequestReport,
     getChatRoomSubtitle,
     getChildReportNotificationPreference,
@@ -138,7 +144,6 @@ import {
     getMoneyRequestSpendBreakdown,
     getMostRecentlyVisitedReport,
     getMovedActionMessage,
-    getMovedTransactionMessage,
     getNextApproverAccountID,
     getNonHeldAndFullAmount,
     getOneOnOneChatParticipants,
@@ -146,7 +151,6 @@ import {
     getOutstandingChildRequest,
     getOutstandingReportsForUser,
     getOwnerReportsManagerIDs,
-    getParentNavigationSubtitle,
     getParentReport,
     getParsedComment,
     getParticipantsAccountIDsForDisplay,
@@ -178,7 +182,6 @@ import {
     getReportOrDraftReport,
     getReportParticipantAccountIDSet,
     getReportPreviewMessage,
-    getReportPreviewMessageForCopy,
     getReportPreviewReportActionMessage,
     getReportStatusColorStyle,
     getReportStatusTranslation,
@@ -194,7 +197,6 @@ import {
     getTransactionSortValue,
     getTransactionsWithReceipts,
     getUnheldReimbursableTotal,
-    getUnreportedTransactionMessage,
     getUploadingAttachmentHtmlFromComment,
     getUserDetailTooltipText,
     getViolatingReportIDForRBRInLHN,
