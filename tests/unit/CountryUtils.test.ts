@@ -216,14 +216,14 @@ describe('CountryUtils', () => {
                     keyForList: 'CA',
                     text: 'Canada',
                     isSelected: false,
-                    searchValue: 'cacanada',
+                    searchValue: ['ca', 'canada'].join(''),
                 },
                 {
                     value: 'US',
                     keyForList: 'US',
                     text: 'United States',
                     isSelected: true,
-                    searchValue: 'usunitedstates',
+                    searchValue: ['us', 'united', 'states'].join(''),
                 },
                 {
                     value: 'XX',
