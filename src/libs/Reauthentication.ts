@@ -281,7 +281,12 @@ function reauthenticate(command = '', authTokenAtFlowStart?: string | null): Pro
 
             Log.info('[Reauthenticate] No credentials available, redirecting to sign in');
             hasRedirectedWithoutCredentials = true;
-            redirectToSignIn(CONST.SIGN_OUT_REASON.NO_CREDENTIALS, 'No credentials available');
+            redirectToSignIn(CONST.SIGN_OUT_REASON.NO_CREDENTIALS, 'No credentials available').catch((error: unknown) => {
+                Log.info('[Reauthenticate] Clearing storage without credentials failed, the next 407 will retry it', false, {
+                    error: error instanceof Error ? error.message : String(error),
+                });
+                hasRedirectedWithoutCredentials = false;
+            });
             return {wasSuccessful: false};
         }
 

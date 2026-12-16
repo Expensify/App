@@ -23,7 +23,7 @@ jest.mock('@libs/Network/NetworkStore', () => ({
     setIsAuthenticating: jest.fn(),
 }));
 jest.mock('@libs/telemetry/trackAuthenticationError', () => jest.fn());
-jest.mock('@libs/actions/SignInRedirect', () => jest.fn());
+jest.mock('@libs/actions/SignInRedirect', () => jest.fn(() => Promise.resolve()));
 jest.mock('@libs/actions/Session/updateSessionAuthTokens', () => jest.fn(() => Promise.resolve()));
 
 describe('reauthenticate', () => {
@@ -219,6 +219,19 @@ describe('reauthenticate', () => {
             await reauthenticate('OpenApp');
 
             // Then the new session is signed out too
+            expect(redirectToSignIn).toHaveBeenCalledTimes(2);
+        });
+
+        test('should redirect to sign in again when the first clear failed', async () => {
+            // Given a signed-out tab whose first clear failed
+            jest.mocked(redirectToSignIn).mockRejectedValueOnce(new Error('clear failed'));
+            await reauthenticate('UpdatePreferredLocale');
+            await waitForBatchedUpdates();
+
+            // When another request gets a 407
+            await reauthenticate('OpenApp');
+
+            // Then storage is cleared again, so the tab isn't stuck with the expired session until a reload
             expect(redirectToSignIn).toHaveBeenCalledTimes(2);
         });
     });
