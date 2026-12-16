@@ -1320,6 +1320,7 @@ function createUnreportedExpenses(transactions: Array<OnyxEntry<Transaction> | u
             ...transaction,
             isDisabled: isTransactionPendingDelete(transaction),
             keyForList: transaction.transactionID,
+            errors: transaction.errors,
         }));
 }
 
