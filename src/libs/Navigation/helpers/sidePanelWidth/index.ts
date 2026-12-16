@@ -4,7 +4,6 @@
  */
 import createLiveSizeVariable from '@libs/Navigation/helpers/createLiveSizeVariable';
 import type {LiveSizeVariable} from '@libs/Navigation/helpers/createLiveSizeVariable';
-import {toDimensionValue} from '@libs/WebOnlyStyleUtils';
 
 import type {DimensionValue} from 'react-native';
 
@@ -51,7 +50,7 @@ function writeSidePanelDockProgress(progress: number) {
 
 /** How far the page beside the panel is inset, read by CSS so neither the open animation nor a drag renders the page. */
 function getSidePanelInsetStyleValue(width: number): DimensionValue {
-    return toDimensionValue(`calc(var(${SIDE_PANEL_DOCK_PROGRESS_VARIABLE}, 0) * ${sidePanelWidthVariable.getReference(width)})`);
+    return `calc(var(${SIDE_PANEL_DOCK_PROGRESS_VARIABLE}, 0) * ${sidePanelWidthVariable.getReference(width)})`;
 }
 
 export {getSidePanelInsetStyleValue, getSidePanelWidthStyleValue, sidePanelWidthVariable, subscribeToLiveSidePanelWidth, writeSidePanelDockProgress};
