@@ -13,6 +13,7 @@ import useConfirmModal from '@hooks/useConfirmModal';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useExpensifyCardFeedsForFeedSelector from '@hooks/useExpensifyCardFeedsForFeedSelector';
 import useLocalize from '@hooks/useLocalize';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -26,12 +27,14 @@ import {
     clearTravelBillingSettlementFrequencyErrors,
     configureTravelBillingForPolicy,
     deactivateTravelBilling,
+    getUpcomingHotelStaysForTravelBillingDeactivation,
     payTravelBillingSpend,
     retryTravelCardsProvisioning,
 } from '@libs/actions/TravelBilling';
 import {getLastFourDigits} from '@libs/BankAccountUtils';
 import {getCardSettings, getEligibleBankAccountsForCard} from '@libs/CardUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
+import Log from '@libs/Log';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {areTravelPersonalDetailsMissing} from '@libs/PersonalDetailsUtils';
@@ -82,6 +85,7 @@ function WorkspaceTravelBillingSection({policyID}: WorkspaceTravelBillingSection
     const styles = useThemeStyles();
     const {isLargeScreenWidth} = useResponsiveLayout();
     const {translate} = useLocalize();
+    const {isOffline} = useNetwork();
     const {convertToDisplayString} = useCurrencyListActions();
     const travelBillingFundID = useTravelBillingFundID(policyID);
     const {allFeeds: accessibleTravelFeeds} = useExpensifyCardFeedsForFeedSelector(policyID, [CONST.TRAVEL.PROGRAM_TRAVEL_US]);
@@ -284,9 +288,21 @@ function WorkspaceTravelBillingSection({policyID}: WorkspaceTravelBillingSection
     };
 
     const promptDisableAndDeactivate = async () => {
+        let upcomingHotelStayCount = 0;
+        if (!isOffline) {
+            try {
+                upcomingHotelStayCount = await getUpcomingHotelStaysForTravelBillingDeactivation(policyID);
+            } catch (error) {
+                // The warning is advisory, so a failed check falls back to the generic confirmation.
+                Log.warn('[WorkspaceTravelBillingSection] Failed to get upcoming hotel stays', {error});
+            }
+        }
         const result = await showConfirmModal({
             title: translate('workspace.moreFeatures.travel.travelBilling.disableModal.title'),
-            prompt: translate('workspace.moreFeatures.travel.travelBilling.disableModal.body'),
+            prompt:
+                upcomingHotelStayCount > 0
+                    ? translate('workspace.moreFeatures.travel.travelBilling.disableModal.upcomingHotelStays', {count: upcomingHotelStayCount})
+                    : translate('workspace.moreFeatures.travel.travelBilling.disableModal.body'),
             confirmText: translate('workspace.moreFeatures.travel.travelBilling.disableModal.confirm'),
             cancelText: translate('common.cancel'),
             buttonVariant: CONST.BUTTON_VARIANT.DANGER,
