@@ -34,6 +34,9 @@ function resolveLayoutSpacing(shouldUseNarrowLayout: boolean) {
         cardMenuItemInset: {paddingHorizontal: cardPadding - menuItemHorizontalPadding},
         cardMenuItemBleed: {marginHorizontal: -cardMenuItemBackgroundPadding},
         cardMenuItemPadding: {paddingHorizontal: cardMenuItemBackgroundPadding},
+        // For rows that span a card without its padding: the row stops short of the card edge and keeps its content aligned with the card title.
+        // The width is auto so the margin narrows the row instead of pushing a full-width row past the card edge.
+        cardRowHoverInset: {marginHorizontal: cardPadding - cardMenuItemBackgroundPadding, paddingHorizontal: cardMenuItemBackgroundPadding, width: 'auto' as const},
         cardGapBottom: {marginBottom: cardGap},
         pageGutter: {paddingHorizontal: pageGutter},
         pageGutterMargin: {marginHorizontal: pageGutter},

@@ -26,7 +26,7 @@ import ROUTES from '@src/ROUTES';
 import {useIsFocused} from '@react-navigation/native';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {fullPolicySnapshotLastModifiedByPolicyIDSelector} from '@selectors/Policy';
-import React from 'react';
+import React, {useState} from 'react';
 import Onyx from 'react-native-onyx';
 
 import type {RecentlyAddedItem} from './useRecentlyAddedData';
@@ -40,10 +40,11 @@ function RecentlyAddedSection() {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const {cardPaddingHorizontal} = useLayoutSpacing();
+    const {cardRowHoverInset} = useLayoutSpacing();
     // The hovered receipt preview is a portal on document.body, so it isn't dismissed by navigation alone.
     // Once the screen blurs (e.g. after opening an expense), we hide the preview instead of leaving it floating over the RHP.
     const isFocused = useIsFocused();
+    const [hoveredRowIndex, setHoveredRowIndex] = useState<number | undefined>();
     const icons = useMemoizedLazyExpensifyIcons(['Receipt']);
     const {markReportRHPWidth} = useWideRHPActions();
     const {email: currentUserEmail, accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
@@ -176,8 +177,12 @@ function RecentlyAddedSection() {
                             openExpense(item);
                         }}
                         shouldShowSeparator={index < transactions.length - 1}
+                        // The separators touching the hovered row disappear, so the rounded hover background doesn't sit between two lines
+                        isSeparatorHidden={hoveredRowIndex === index || hoveredRowIndex === index + 1}
+                        onHoverIn={() => setHoveredRowIndex(index)}
+                        onHoverOut={() => setHoveredRowIndex((current) => (current === index ? undefined : current))}
                         shouldShowReceiptPreview={isFocused}
-                        rowStyle={cardPaddingHorizontal}
+                        rowStyle={[cardRowHoverInset, styles.br2]}
                     />
                 ))
             ) : (
