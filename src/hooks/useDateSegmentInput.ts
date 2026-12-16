@@ -49,6 +49,18 @@ const MOVE_KEYS = {
 /** The characters a locale uses between segments, any of which means the user is finished with the one they are on */
 const SEPARATOR_KEYS = new Set(['-', '/', '.', ' ']);
 
+/**
+ * A segment's own input, as much of it as the field uses. Only a browser gives a text input a caret, so every part of
+ * one is optional and a platform without it is left behaving the way the field did before a caret could be read.
+ */
+type SegmentCaretElement = {
+    focus: () => void;
+    value?: string;
+    selectionStart?: number | null;
+    selectionEnd?: number | null;
+    setSelectionRange?: (start: number, end: number) => void;
+};
+
 type UseDateSegmentInputParams = {
     /** The committed date in the format the app stores, shown whenever the field is not being edited */
     value: string;
@@ -164,7 +176,7 @@ function useDateSegmentInput({value, isEnabled, minDate, maxDate, onCommit, onLe
     // The segments only describe an edit in progress, so they are seeded on focus rather than synced with the value
     const [segments, setSegments] = useState<DateSegments>(EMPTY_SEGMENTS);
     const [isEditing, setIsEditing] = useState(false);
-    const segmentRefs = useRef<Partial<Record<DateSegmentName, AnimatedTextInputRef | null>>>({});
+    const segmentRefs = useRef<Partial<Record<DateSegmentName, SegmentCaretElement | null>>>({});
     const [viewDate, setViewDate] = useState<Date | undefined>(undefined);
     const [viewDateVersion, setViewDateVersion] = useState(0);
     // Set on arriving at a segment, so the next digit replaces it instead of extending it

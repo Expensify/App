@@ -99,6 +99,10 @@ function DatePicker({
     const [selectedDate, setSelectedDate] = useState(() => value ?? defaultValue ?? '');
     const [popoverPosition, setPopoverPosition] = useState({horizontal: 0, vertical: 0});
     const textInputRef = useRef<BaseTextInputRef | null>(null);
+
+    // Only a browser's input carries a caret to take focus away from, so the ref is asked to drop it rather than typed
+    // as something that always can.
+    const blurTextInput = () => (textInputRef.current as {blur?: () => void} | null)?.blur?.();
     const anchorRef = useRef<ComponentRef<typeof View>>(null);
     const [isInverted, setIsInverted] = useState(false);
     // Whether the user currently intends the picker to be open. Lets a deferred measurement skip opening if the
@@ -171,7 +175,7 @@ function DatePicker({
             return;
         }
 
-        textInputRef.current?.blur();
+        blurTextInput();
         ComposerFocusManager.blurActiveInput();
         Keyboard.dismiss();
     }, [shouldDismissKeyboardBeforeShow, shouldAllowTyping, setPickerVisibility]);
@@ -213,7 +217,7 @@ function DatePicker({
             segmentInputRef.current.focusFirstUnfilledSegment();
             isAutoFocusingRef.current = false;
         },
-        blur: () => textInputRef.current?.blur(),
+        blur: () => blurTextInput(),
     });
 
     const hasRangeError = !!getRangeError(selectedDate);
@@ -277,7 +281,7 @@ function DatePicker({
         // While typing is allowed the calendar sits under an input the user is still writing in, so the caret has to
         // stay put. Otherwise blur first so focus is not returned once the modal closes.
         if (!shouldAllowTyping) {
-            textInputRef.current?.blur();
+            blurTextInput();
         }
 
         if (shouldDismissKeyboardBeforeShow && !shouldAllowTyping) {
