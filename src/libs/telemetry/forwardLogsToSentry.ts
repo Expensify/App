@@ -167,9 +167,14 @@ function flattenNestedParameters(parameters: Record<string, unknown>, prefix = '
     return result;
 }
 
-function prepareParametersForSentry(parameters: Record<string, unknown> | undefined, prefix: ForwardedLogPrefix): Record<string, unknown> | undefined {
+function prepareParametersForSentry(parameters: unknown, prefix: ForwardedLogPrefix): Record<string, unknown> | undefined {
     if (!parameters) {
         return undefined;
+    }
+
+    if (!isPlainObject(parameters)) {
+        // Logger accepts truthy non-object parameter values (such as strings or arrays); return an empty map so Sentry logs and breadcrumbs preserve the same empty metadata as before.
+        return {};
     }
 
     return filterWhitelistedParameters(flattenNestedParameters(parameters), prefix);
@@ -204,12 +209,7 @@ function forwardLogsToSentry(logPacket: string | undefined) {
             continue;
         }
 
-        let params: Record<string, unknown> | undefined;
-        if (isPlainObject(logLine.parameters)) {
-            params = prepareParametersForSentry(logLine.parameters, prefix);
-        } else if (logLine.parameters) {
-            params = {};
-        }
+        const params = prepareParametersForSentry(logLine.parameters, prefix);
         const level = mapLogMessageToSentryLevel(logLine.message);
         const logMethod = Sentry.logger[level];
         if (logMethod) {
