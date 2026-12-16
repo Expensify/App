@@ -61,10 +61,18 @@ function getNarrowingScale(widths: number[], floorWidths: number[], targetWidth:
 function getNarrowedColumnWidths(columns: ResizableColumn[], columnWidths: Record<string, number>, excessWidth: number): Record<string, number> {
     const widths = columns.map((column) => columnWidths[column.key] ?? 0);
     const floorWidths = columns.map((column, index) => getColumnFloorWidth(column, widths.at(index) ?? 0));
-    const scale = getNarrowingScale(widths, floorWidths, getColumnsWidthSum(columns, columnWidths) - excessWidth);
+    const targetWidth = getColumnsWidthSum(columns, columnWidths) - excessWidth;
+    const scale = getNarrowingScale(widths, floorWidths, targetWidth);
+    const scaledWidths = widths.map((width, index) => Math.max(floorWidths.at(index) ?? 0, width * scale));
 
-    // Whole px, like every other column width, rounded down so the group never ends past its cap.
-    return Object.fromEntries(columns.map((column, index) => [column.key, Math.max(floorWidths.at(index) ?? 0, Math.floor((widths.at(index) ?? 0) * scale))]));
+    // Whole px that add up to the narrowed width exactly, so the group's edge doesn't shake during a drag.
+    const roundedWidths = scaledWidths.map((width) => Math.floor(width));
+    const leftoverWidth = Math.floor(targetWidth) - roundedWidths.reduce((total, width) => total + width, 0);
+    const fractions = scaledWidths.map((width, index) => width - (roundedWidths.at(index) ?? 0));
+    const indexesByFraction = [...fractions.keys()].sort((a, b) => (fractions.at(b) ?? 0) - (fractions.at(a) ?? 0));
+    const roundedUpIndexes = new Set(indexesByFraction.slice(0, Math.max(leftoverWidth, 0)));
+
+    return Object.fromEntries(columns.map((column, index) => [column.key, (roundedWidths.at(index) ?? 0) + (roundedUpIndexes.has(index) ? 1 : 0)]));
 }
 
 type GetCappedColumnGroupWidthsParams = {

@@ -405,8 +405,8 @@ describe('getResizableColumnLayout with a capped column group', () => {
             cappedColumnGroup: {columnKeys: ['a', 'b'], maxWidth: 300},
         });
 
-        // Then the group gives up those 50px, rounded down to whole px, and the last column takes the px the rounding left
-        expect(resolvedColumnWidths).toEqual({a: 262, b: 87, c: 300, d: 301});
+        // Then the group gives up exactly those 50px in whole px, so the columns after it keep their widths
+        expect(resolvedColumnWidths).toEqual({a: 263, b: 87, c: 300, d: 300});
     });
 
     it('holds a column at its floor and narrows the rest of the group further instead', () => {

@@ -46,6 +46,22 @@ describe('getCappedColumnGroupWidths', () => {
         // Then the last column stops at its floor and the other two share what is still over the cap
         expect(cappedWidths).toEqual({a: (300 - MIN_WIDTH) / 2, b: (300 - MIN_WIDTH) / 2, c: MIN_WIDTH});
     });
+
+    it('fills the cap to the px, so rounding never leaves the group short and its edge never shakes', () => {
+        // Given three 100px columns that may take only 290px, so one factor puts each at 96.67px
+        const columnWidths = {a: 100, b: 100, c: 100, d: 300};
+
+        // When the group is capped
+        const cappedWidths = getCappedColumnGroupWidths({
+            columns,
+            columnWidths,
+            cappedColumnGroup: {columnKeys: ['a', 'b', 'c'], maxWidth: 290},
+            availableColumnsWidth: 500,
+        });
+
+        // Then the 2px that rounding every column down would lose go to two of them, so the group takes exactly its 290px cap
+        expect(cappedWidths).toEqual({a: 97, b: 97, c: 96});
+    });
 });
 
 describe('getDraggedGroupColumnWidths', () => {
