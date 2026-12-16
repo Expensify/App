@@ -28,6 +28,7 @@ import DateUtils from '@libs/DateUtils';
 import getButtonState from '@libs/getButtonState';
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 
+import {toSuggestionHotkeyEvent} from '@pages/inbox/report/ReportActionCompose/ComposerContext';
 import SubmitDraftButton from '@pages/inbox/report/ReportActionCompose/SubmitDraftButton';
 import Suggestions from '@pages/inbox/report/ReportActionCompose/Suggestions';
 import useComposerSuggestions from '@pages/inbox/report/ReportActionCompose/useComposerSuggestions';
@@ -224,7 +225,8 @@ function ConciergePromptBox({isMenuVisible, setIsMenuVisible, isCopyLoading}: Co
             return;
         }
 
-        if (suggestionsRef.current?.triggerHotkeyActions(event as unknown as KeyboardEvent)) {
+        const hotkeyEvent = toSuggestionHotkeyEvent(event);
+        if (hotkeyEvent && suggestionsRef.current?.triggerHotkeyActions(hotkeyEvent)) {
             return;
         }
 

@@ -8,6 +8,9 @@ type StatusBarExtended = typeof StatusBarRN & {
     setBackgroundColor(color: string, animated?: boolean): void;
 };
 
-const StatusBar = StatusBarRN as StatusBarExtended;
+const StatusBar: StatusBarExtended = Object.assign(StatusBarRN, {
+    getBackgroundColor: (): string | null => null,
+    setBackgroundColor: () => {},
+});
 
 export default StatusBar;

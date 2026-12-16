@@ -1,5 +1,9 @@
 import type UpdateMultilineInputRange from './types';
 
+function isSelectableInput(input: NonNullable<Parameters<UpdateMultilineInputRange>[0]>): input is HTMLInputElement {
+    return 'value' in input && typeof input.value === 'string' && 'setSelectionRange' in input && typeof input.setSelectionRange === 'function';
+}
+
 /**
  * Place the cursor at the end of the value (if there is a value in the input).
  *
@@ -14,10 +18,10 @@ const updateMultilineInputRange: UpdateMultilineInputRange = (input, shouldAutoF
         return;
     }
 
-    if ('value' in input && typeof input.value === 'string' && input.setSelectionRange) {
+    if (isSelectableInput(input)) {
         const length = input.value.length;
         if (shouldAutoFocus) {
-            (input as HTMLInputElement).setSelectionRange(length, length);
+            input.setSelectionRange(length, length);
         }
         // eslint-disable-next-line no-param-reassign
         input.scrollTop = input.scrollHeight;

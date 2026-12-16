@@ -39,6 +39,10 @@ function DynamicReceiptView({route}: DynamicReceiptViewProps) {
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.MONEY_REQUEST_RECEIPT_VIEW.path);
 
     const receipts = useTransactionDraftReceipts();
+    const attachments: Attachment[] = receipts.map((receipt) => ({
+        ...receipt,
+        source: receipt.source ?? '',
+    }));
 
     // Derive currentReceipt from page - always in sync with carousel position
     const currentReceipt = page >= 0 ? receipts.at(page) : undefined;
@@ -114,7 +118,7 @@ function DynamicReceiptView({route}: DynamicReceiptViewProps) {
                 />
             </HeaderWithBackButtonAndTitle>
             <AttachmentCarouselView
-                attachments={receipts as Attachment[]}
+                attachments={attachments}
                 source={currentReceipt?.source ?? ''}
                 page={page}
                 setPage={setPage}

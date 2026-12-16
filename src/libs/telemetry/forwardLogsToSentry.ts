@@ -180,14 +180,9 @@ function forwardLogsToSentry(logPacket: string | undefined) {
         return;
     }
 
-    let parsedPacket:
-        | Array<{
-              message?: string;
-              parameters?: Record<string, unknown> | undefined;
-          }>
-        | undefined;
+    let parsedPacket: unknown;
     try {
-        parsedPacket = JSON.parse(logPacket) as typeof parsedPacket;
+        parsedPacket = JSON.parse(logPacket);
     } catch {
         Sentry.logger.warn('Failed to parse log packet for Sentry forwarding', {
             logPacket,
@@ -199,8 +194,9 @@ function forwardLogsToSentry(logPacket: string | undefined) {
         return;
     }
 
-    for (const logLine of parsedPacket) {
-        if (!logLine || typeof logLine.message !== 'string') {
+    const logLines: unknown[] = parsedPacket;
+    for (const logLine of logLines) {
+        if (!isPlainObject(logLine) || typeof logLine.message !== 'string') {
             continue;
         }
         const prefix = getMatchedForwardPrefix(logLine.message);
@@ -208,7 +204,7 @@ function forwardLogsToSentry(logPacket: string | undefined) {
             continue;
         }
 
-        const params = prepareParametersForSentry(logLine.parameters, prefix);
+        const params = prepareParametersForSentry(isPlainObject(logLine.parameters) ? logLine.parameters : undefined, prefix);
         const level = mapLogMessageToSentryLevel(logLine.message);
         const logMethod = Sentry.logger[level];
         if (logMethod) {
