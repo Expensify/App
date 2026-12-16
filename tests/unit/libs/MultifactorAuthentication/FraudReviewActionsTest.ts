@@ -10,7 +10,11 @@ import Log from '@libs/Log';
 import MARQETA_VALUES from '@libs/MultifactorAuthentication/shared/MarqetaValues';
 import VALUES from '@libs/MultifactorAuthentication/shared/VALUES';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {Card} from '@src/types/onyx';
+
+import createMock from '../../../utils/createMock';
 
 jest.mock('@libs/API');
 
@@ -25,6 +29,23 @@ const SIGNED_CHALLENGE = {
 
 function getRequestParams() {
     return mockMakeRequestWithSideEffects.mock.calls.at(0)?.[1];
+}
+
+const CARD_ID = 777;
+const CARDHOLDER_ACCOUNT_ID = 12345;
+
+function buildCard(state: Card['state']): Card {
+    return createMock<Card>({cardID: CARD_ID, accountID: CARDHOLDER_ACCOUNT_ID, fundID: '555', state, nameValuePairs: {}});
+}
+
+function getCardUpdate(dataKey: 'optimisticData' | 'failureData'): unknown {
+    const update = mockMakeRequestWithSideEffects.mock.calls.at(0)?.[2]?.[dataKey]?.find((u) => u.key === ONYXKEYS.CARD_LIST);
+    if (!update || !('value' in update) || typeof update.value !== 'object' || update.value === null) {
+        return undefined;
+    }
+    return Object.entries(update.value)
+        .find(([cardID]) => cardID === String(CARD_ID))
+        ?.at(1);
 }
 
 function getLocallyProcessedTimestamp(): unknown {
@@ -73,6 +94,32 @@ describe('fraud review actions', () => {
             // Then a successful answer is not treated as a failure
             expect(result.httpStatusCode).toBe(200);
             expect(result.reason).toBeUndefined();
+        });
+
+        it('freezes an open card locally and restores it if the server rejects the report', async () => {
+            // Given the backend accepts the feedback and the card is open
+            mockMakeRequestWithSideEffects.mockResolvedValue({jsonCode: 200});
+
+            // When the cardholder reports the transaction made with that card
+            await reportFraudulentTransaction({transactionID: TRANSACTION_ID, card: buildCard(CONST.EXPENSIFY_CARD.STATE.OPEN)});
+
+            // Then the card shows as frozen by the cardholder right away, matching what the server's freeze job writes
+            expect(getCardUpdate('optimisticData')).toMatchObject({state: CONST.EXPENSIFY_CARD.STATE.STATE_SUSPENDED, nameValuePairs: {frozen: {byAccountID: CARDHOLDER_ACCOUNT_ID}}});
+
+            // Then a rejected report, after which the server queues no freeze, puts the card back as it was
+            expect(getCardUpdate('failureData')).toEqual({state: CONST.EXPENSIFY_CARD.STATE.OPEN, nameValuePairs: {frozen: null}});
+        });
+
+        it('does not freeze a card that is not open', async () => {
+            // Given the card was already suspended, which the server's freeze job skips
+            mockMakeRequestWithSideEffects.mockResolvedValue({jsonCode: 200});
+
+            // When the cardholder reports the transaction made with that card
+            await reportFraudulentTransaction({transactionID: TRANSACTION_ID, card: buildCard(CONST.EXPENSIFY_CARD.STATE.STATE_SUSPENDED)});
+
+            // Then the card is left alone so it doesn't look frozen when it won't be
+            expect(getCardUpdate('optimisticData')).toBeUndefined();
+            expect(getCardUpdate('failureData')).toBeUndefined();
         });
 
         it('maps an already reviewed response to the already reviewed outcome', async () => {
