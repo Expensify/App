@@ -2,7 +2,7 @@
 title: Attach and Edit Receipts on Expenses
 description: Learn how to attach, replace, crop, rotate, and translate receipts on expenses in New Expensify, and who can edit receipts after report approval.
 keywords: [attach receipt, add additional receipt, replace receipt, crop receipt, rotate receipt, translate receipt, receipt language, expand receipt, missing receipt, receipt upload failed, save receipt, delete expense, eReceipt, electronic receipt, receipt on approved report, receipt on paid report, receipt history, who added a receipt, primary receipt, itemized receipt, receipt export]
-internalScope: Covers primary and additional receipts, receipt editing and translation, receipt activity, permissions by report status, export visibility, misplaced receipts, and failed receipt uploads. Excludes SmartScan setup and email forwarding.
+internalScope: Audience is Expensify members, report approvers, and workspace admins. Covers primary and additional receipts, receipt editing and translation, receipt activity, permissions by report status, export visibility, misplaced receipts, and failed receipt uploads. Does not cover SmartScan setup or email forwarding.
 contentType: task
 platform: new-expensify
 ---
@@ -119,7 +119,7 @@ Receipts added to report comments stay with the comment. To include a receipt in
 
 Yes. Upload a copy of the receipt file to each expense that needs it.
 
-## Why can’t I see Add additional receipt?
+## Why can’t I see Add additional receipt
 
 **Add additional receipt** appears when your role and the report status allow you to add a supporting receipt. On web, hover over the receipt image to see the available controls. If you can view the expense, select **Expand** to open the receipt full screen.
 
