@@ -96,13 +96,19 @@ function hasPolicyRulesError(policy: OnyxEntry<Policy>, hasMerchantRuleErrors: b
 }
 
 /**
+ * Checks whether the current user has accounting write access on the policy.
+ * An empty login makes canMemberWrite fall back to policy.role (the current user's role on this workspace).
+ */
+function canCurrentUserWriteAccounting(policy: OnyxEntry<Policy>): boolean {
+    return canMemberWrite(policy, '', CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
+}
+
+/**
  * Checks if the policy had a sync error.
  */
 function shouldShowSyncError(policy: OnyxEntry<Policy>, isSyncInProgress: boolean, connectionNames?: readonly ConnectionName[]): boolean {
     const connectionsToCheck = connectionNames ?? (Object.keys(policy?.connections ?? {}) as ConnectionName[]);
-    return (
-        canMemberWrite(policy, '', CONST.POLICY.POLICY_FEATURE.ACCOUNTING) && connectionsToCheck.some((connection) => !!hasSynchronizationErrorMessage(policy, connection, isSyncInProgress))
-    );
+    return canCurrentUserWriteAccounting(policy) && connectionsToCheck.some((connection) => !!hasSynchronizationErrorMessage(policy, connection, isSyncInProgress));
 }
 
 /**
@@ -127,7 +133,7 @@ function shouldShowCustomUnitsError(policy: OnyxEntry<Policy>): boolean {
 }
 
 function shouldShowReimbursableExportDestinationAccountError(policy: OnyxEntry<Policy>, connectionNames?: readonly ConnectionName[]): boolean {
-    if (!canMemberWrite(policy, '', CONST.POLICY.POLICY_FEATURE.ACCOUNTING)) {
+    if (!canCurrentUserWriteAccounting(policy)) {
         return false;
     }
     const connectionsToCheck = connectionNames ?? getAccountingConnectionNames();
@@ -165,7 +171,7 @@ function getPolicyBrickRoadIndicatorStatus(policy: OnyxEntry<Policy>, isConnecti
         shouldShowPolicyErrorFields(policy) ||
         shouldShowSyncError(policy, isConnectionInProgress, getAccountingConnectionNames()) ||
         shouldShowReimbursableExportDestinationAccountError(policy) ||
-        shouldShowHRConnectionError(policy, isConnectionInProgress, canMemberWrite(policy, '', CONST.POLICY.POLICY_FEATURE.ACCOUNTING))
+        shouldShowHRConnectionError(policy, isConnectionInProgress, canCurrentUserWriteAccounting(policy))
     ) {
         return CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR;
     }
@@ -180,7 +186,7 @@ const isMergeHRCompleteSetupNeededSelector = (policy: OnyxEntry<Policy>) => isMe
 /**
  * Returns whether an admin should be warned that the workspace's QuickBooks Online connection is about to expire.
  */
-const isQBORefreshTokenExpiringSoonSelector = (policy: OnyxEntry<Policy>) => canMemberWrite(policy, '', CONST.POLICY.POLICY_FEATURE.ACCOUNTING) && isQBORefreshTokenExpiringSoon(policy);
+const isQBORefreshTokenExpiringSoonSelector = (policy: OnyxEntry<Policy>) => canCurrentUserWriteAccounting(policy) && isQBORefreshTokenExpiringSoon(policy);
 
 function areSettingsInErrorFields(settings?: string[], errorFields?: ErrorFields) {
     if (settings === undefined || errorFields === undefined) {
