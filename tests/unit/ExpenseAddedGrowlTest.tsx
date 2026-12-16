@@ -65,6 +65,13 @@ function seedExpense(transactionID: string, reportID: string, dataType: SearchDa
     });
 }
 
+function seedPendingExpense(transactionID: string, reportID: string, dataType: SearchDataTypes = EXPENSE) {
+    return flush(async () => {
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {transactionID, reportID, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD});
+        await Onyx.merge(ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS, {[transactionID]: dataType});
+    });
+}
+
 function lastGrowlProps() {
     return mockGrowlContent.mock.calls.at(-1)?.[0];
 }
@@ -108,26 +115,69 @@ describe('ExpenseAddedGrowl', () => {
         expect(lastGrowlProps()?.bodyText).toBe('iou.invoiceSent');
     });
 
+    it('waits for the server to accept the create before showing the "Expense added" growl', async () => {
+        // Given the growl is mounted while online
+        render(<ExpenseAddedGrowl />);
+
+        // When an expense is created and its create request hasn't been answered yet
+        await seedPendingExpense('1', 'report-1');
+
+        // Then no growl shows yet, because the server could still reject the expense
+        expect(mockGrowlContent).not.toHaveBeenCalled();
+
+        // When the server accepts the create and its success data clears the pending action
+        await flush(() => Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, {pendingAction: null}));
+
+        // Then the "Expense added" growl shows, and only as a success
+        expect(lastGrowlProps()?.type).toBe(CONST.GROWL.SUCCESS);
+        expect(lastGrowlProps()?.bodyText).toBe('iou.expenseAdded');
+        expect(mockGrowlContent.mock.calls.every(([props]) => props.type === CONST.GROWL.SUCCESS)).toBe(true);
+    });
+
     it.each([
         [EXPENSE, 'iou.error.genericCreateFailureMessage'],
         [INVOICE, 'iou.error.genericCreateInvoiceFailureMessage'],
-    ] as const)('turns the %s growl into an error when the server rejects the create', async (dataType, failureMessage) => {
-        // Given the success growl is showing for a just-created expense
+    ] as const)('shows only an error growl for a %s when the server rejects the create', async (dataType, failureMessage) => {
+        // Given an expense was created while online and its create request hasn't been answered yet
         render(<ExpenseAddedGrowl />);
-        await seedExpense('1', 'report-1', dataType);
-        const successGrowl = lastGrowlProps();
-        expect(successGrowl?.type).toBe(CONST.GROWL.SUCCESS);
+        await seedPendingExpense('1', 'report-1', dataType);
 
         // When the server rejects the create and its failure data adds errors to the transaction
         await flush(() => Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, {errors: getMicroSecondOnyxErrorWithTranslationKey(failureMessage)}));
 
-        // Then the same growl shows as an error, because Search drops the rejected expense and nothing else on Spend says it failed
-        expect(lastGrowlProps()?.type).toBe(CONST.GROWL.ERROR);
+        // Then the only growl is the error, because Search drops the rejected expense and nothing else on Spend says it failed
+        expect(mockGrowlContent).toHaveBeenCalled();
+        expect(mockGrowlContent.mock.calls.every(([props]) => props.type === CONST.GROWL.ERROR)).toBe(true);
         expect(lastGrowlProps()?.bodyText).toBe(failureMessage);
-        expect(lastGrowlProps()?.nonce).toBe(successGrowl?.nonce);
 
         // And View still opens the expense, where the user can read and dismiss the error
         expect(lastGrowlProps()?.action?.label).toBe('common.view');
+    });
+
+    it('shows the "Expense added" growl right away when the expense is created offline', async () => {
+        // Given the user is offline
+        await flush(() => Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: true}));
+        render(<ExpenseAddedGrowl />);
+
+        // When an expense is created and its create request waits in the offline queue
+        await seedPendingExpense('1', 'report-1');
+
+        // Then the success growl shows without waiting, because no answer comes until the queue syncs
+        expect(lastGrowlProps()?.type).toBe(CONST.GROWL.SUCCESS);
+        expect(lastGrowlProps()?.bodyText).toBe('iou.expenseAdded');
+    });
+
+    it("suppresses the growl when the user opens the expense's report before the server answers", async () => {
+        // Given an expense was created while online and its create request hasn't been answered yet
+        render(<ExpenseAddedGrowl />);
+        await seedPendingExpense('1', 'report-1');
+
+        // When the user opens the expense's report and then the server accepts the create
+        mockGetFocusedReportId.mockReturnValue('report-1');
+        await flush(() => Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, {pendingAction: null}));
+
+        // Then no growl shows, because the report the user is viewing already shows the new expense
+        expect(mockGrowlContent).not.toHaveBeenCalled();
     });
 
     it("suppresses the growl when the user is already viewing the expense's report", async () => {
