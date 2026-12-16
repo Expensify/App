@@ -1,5 +1,3 @@
-import type {FileObject} from '@src/types/utils/Attachment';
-
 type CreateWorkspaceParams = {
     policyID: string;
     adminsChatReportID: string;
@@ -15,7 +13,7 @@ type CreateWorkspaceParams = {
     engagementChoice?: string;
     guidedSetupData?: string;
     currency: string;
-    file?: FileObject;
+    file?: File;
     companySize?: string;
     userReportedIntegration?: string;
     userReportedIntegrationName?: string;

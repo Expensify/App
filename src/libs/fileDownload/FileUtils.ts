@@ -1,6 +1,5 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
-import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types';
 import DateUtils from '@libs/DateUtils';
 import fileURIToPath from '@libs/fileURIToPath';
 import getPlatform from '@libs/getPlatform';
@@ -656,9 +655,8 @@ const getImageDimensionsAfterResize = async (file: FileObject): Promise<{width: 
     return calculateScaledDimensions(width, height);
 };
 
-const createFile = (file: (File & Pick<ImagePickerResponse, 'width' | 'height'>) | CustomRNImageManipulatorResult): FileObject => {
-    // An image manipulator result is not a Blob, so it can only be passed on by its uri, the way native files are
-    if (getPlatform() === CONST.PLATFORM.ANDROID || getPlatform() === CONST.PLATFORM.IOS || !(file instanceof Blob)) {
+const createFile = (file: File & Pick<ImagePickerResponse, 'width' | 'height'>): FileObject => {
+    if (getPlatform() === CONST.PLATFORM.ANDROID || getPlatform() === CONST.PLATFORM.IOS) {
         const nativeFile: FileObject = {
             uri: file.uri,
             name: file.name,

@@ -69,7 +69,7 @@ function DynamicWorkspaceConfirmationPage() {
             backTo: '',
             policyID,
             currency: params.currency,
-            file: params.avatarFile,
+            file: params.avatarFile as File,
             routeToNavigateAfterCreate: routeToNavigate,
             activePolicy,
             conciergeChat,
