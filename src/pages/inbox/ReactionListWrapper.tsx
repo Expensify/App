@@ -28,6 +28,7 @@ function getNativeMouseEvent(event: ReactionListEvent | undefined): {pageX: numb
         return {pageX: 0, pageY: 0};
     }
     const nativeEvent = event.nativeEvent;
+    // The native MouseEvent type omits page coordinates, so check each axis before reading it.
     const pageX = 'pageX' in nativeEvent && typeof nativeEvent.pageX === 'number' ? nativeEvent.pageX : 0;
     const pageY = 'pageY' in nativeEvent && typeof nativeEvent.pageY === 'number' ? nativeEvent.pageY : 0;
     return {pageX, pageY};
