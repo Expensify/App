@@ -62,7 +62,7 @@ function DynamicConfirmationPage() {
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.TRANSACTION_DUPLICATE_CONFIRMATION.path);
     const [reviewDuplicates] = useOnyx(ONYXKEYS.REVIEW_DUPLICATES);
     const [duplicatedTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(reviewDuplicates?.transactionID)}`);
-    // Until the kept expense is loaded there is no full expense to show, so the page stays on its loading screen
+    // Without the kept expense there is no full expense to show, so the expense details are built only when both are present
     const newTransaction = useMemo(
         () => (reviewDuplicates && duplicatedTransaction ? buildNewTransactionAfterReviewingDuplicates(reviewDuplicates, duplicatedTransaction) : undefined),
         [duplicatedTransaction, reviewDuplicates],
@@ -217,10 +217,17 @@ function DynamicConfirmationPage() {
 
     const isDismissingRef = useRef(false);
 
-    const shouldShowNotFoundPage =
-        isEmptyObject(report) || (!ReportUtils.isValidReport(report) && !isDismissingRef.current) || ReportUtils.isReportNotFound(report) || !doesTransactionBelongToReport;
+    // The review can outlive the expense it keeps (for example, that expense was deleted), and then there is nothing to confirm
+    const isKeptExpenseMissing = !!reviewDuplicates && !duplicatedTransaction;
 
-    if (!newTransaction?.transactionID) {
+    const shouldShowNotFoundPage =
+        isKeptExpenseMissing ||
+        isEmptyObject(report) ||
+        (!ReportUtils.isValidReport(report) && !isDismissingRef.current) ||
+        ReportUtils.isReportNotFound(report) ||
+        !doesTransactionBelongToReport;
+
+    if (!newTransaction?.transactionID && !isKeptExpenseMissing) {
         return <FullScreenLoadingIndicator onGoBack={() => Navigation.goBack(backPath, {compareParams: false})} />;
     }
 
