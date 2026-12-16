@@ -24,7 +24,7 @@ import {openWorkspaceAgentsPage} from '@libs/actions/Policy/Agent';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
-import {canMemberRead, canMemberWrite, getMemberAccountIDsForWorkspace} from '@libs/PolicyUtils';
+import {canMemberWrite, getMemberAccountIDsForWorkspace} from '@libs/PolicyUtils';
 
 import type {WorkspaceSplitNavigatorParamList} from '@navigation/types';
 
@@ -62,9 +62,6 @@ function WorkspaceAgentsPage({route}: WorkspaceAgentsPageProps) {
 
     const employeePersonalDetails = usePersonalDetailsByLogins(Object.keys(policy?.employeeList ?? {}));
     const getWorkspaceAgents = () => {
-        if (!canMemberRead(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.AGENTS)) {
-            return;
-        }
         const clientMemberEmails = Object.keys(getMemberAccountIDsForWorkspace(policy?.employeeList, employeePersonalDetails));
         openWorkspaceAgentsPage(route.params.policyID, clientMemberEmails);
     };
