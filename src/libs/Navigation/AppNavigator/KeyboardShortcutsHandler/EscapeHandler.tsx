@@ -8,6 +8,8 @@ import isSideModalNavigator from '@libs/Navigation/helpers/isSideModalNavigator'
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import type {NavigationRoute} from '@libs/Navigation/types';
 
+import {areAllModalsHidden} from '@userActions/Modal';
+
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -56,7 +58,8 @@ function EscapeHandler() {
         const unsubscribeEscapeKey = KeyboardShortcut.subscribe(
             shortcutConfig.shortcutKey,
             () => {
-                if (modal?.willAlertModalBecomeVisible) {
+                // Closing a modal clears this flag even while a popover beneath it stays open, so the open-modal registry is checked too
+                if (modal?.willAlertModalBecomeVisible || !areAllModalsHidden()) {
                     return;
                 }
 
