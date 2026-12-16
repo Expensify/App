@@ -80,7 +80,7 @@ function useReportPreviewCarousel({
     renderTransactionItem,
 }: UseReportPreviewCarouselParams) {
     const styles = useThemeStyles();
-    const {translate, localeCompare} = useLocalize();
+    const {translate} = useLocalize();
     const currentUserDetails = useCurrentUserPersonalDetails();
     const [ownerLogin] = usePersonalDetail(iouReport?.ownerAccountID, loginSelector);
     const isScreenVisible = useIsScreenVisible();
@@ -113,7 +113,13 @@ function useReportPreviewCarousel({
                 return aHasRBR ? -1 : 1;
             }
             // Tiebreak by date (ascending — oldest first) so position is stable across RBR state changes
-            return localeCompare(getCreated(a), getCreated(b));
+            // created starts with yyyy-MM-dd, so comparing the strings orders by date
+            const aCreated = getCreated(a);
+            const bCreated = getCreated(b);
+            if (aCreated === bCreated) {
+                return 0;
+            }
+            return aCreated < bCreated ? -1 : 1;
         });
     }
 
