@@ -80,8 +80,8 @@ jest.mock('@hooks/useEnvironment', () => ({
 jest.mock('@hooks/usePermissions', () => ({
     __esModule: true,
     default: jest.fn(() => ({
-        isBetaEnabled: () => false,
-        isBetaEnabledOrUnknown: () => false,
+        isBetaEnabled: (beta: string) => beta === 'bulkSubmitApprovePay',
+        isBetaEnabledOrUnknown: (beta: string) => beta === 'bulkSubmitApprovePay',
     })),
 }));
 
