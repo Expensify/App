@@ -3891,9 +3891,22 @@ ${amount} para ${merchant} - ${date}`,
         submitButton: 'Adicionar fluxo de trabalho',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: 'Escolha o fluxo de trabalho',
+        createNewWorkflow: 'Criar novo fluxo de trabalho',
+        memberNewWorkflowHeader: 'Adicione mais aprovadores e confirme.',
+        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) =>
+            `Adicionar um novo fluxo de trabalho para ${member}, com ${approver} como primeiro aprovador.`,
+        chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
+            `${approver} é o primeiro aprovador em mais de um fluxo de trabalho. Escolha qual deles ${member} deve entrar.`,
+        memberChangeDescription: ({member}: {member: string}) => `Alterar o primeiro aprovador move apenas ${member} para um fluxo de aprovação diferente.`,
+        memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} vai participar deste fluxo de trabalho.`,
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} será movido(a) para este novo fluxo de trabalho.`,
         title: 'Editar fluxo de aprovação',
         deleteTitle: 'Excluir fluxo de aprovação',
         deletePrompt: 'Tem certeza de que deseja excluir este fluxo de aprovação? Todos os membros passarão a seguir o fluxo padrão.',
+        hiddenRoutesTitle: 'Alguns relatórios serão encaminhados de forma diferente',
+        hiddenRoutesPrompt:
+            'Este fluxo de aprovação foi configurado com aprovadores que enviam alguns relatórios para outros aprovadores, dependendo do total do relatório. Ao salvar, só serão mantidos os aprovadores mostrados aqui, então todo relatório passará por eles.',
     },
     workflowsExpensesFromPage: {
         title: 'Despesas de',
@@ -11731,6 +11744,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `Extrato de ${monthName} de ${year}`,
+        notReadySubtitle: 'Este extrato ficará disponível após o fim do mês.',
     },
     keyboardShortcutsPage: {
         title: 'Atalhos de teclado',
