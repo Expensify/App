@@ -1680,7 +1680,6 @@ const CONST = {
         TRAVEL_APPROVAL: 'travelApproval',
         FLAT_NAV: 'flatNav',
         ACCOUNTING_WORKFLOWS: 'accountingWorkflows',
-        RECEIPT_TRANSLATION: 'receiptTranslation',
         RECEIPT_ENHANCEMENT: 'receiptEnhancement',
         MULTI_PAGE_RECEIPTS: 'multiPageReceipts',
         NEW_DOT_BILL_PAY: 'newDotBillPay',
