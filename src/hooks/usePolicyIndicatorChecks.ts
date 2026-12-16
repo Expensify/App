@@ -2,6 +2,7 @@ import {isConnectionInProgress} from '@libs/actions/connections';
 import {getDomainsWithErrors, hasPendingDomainAdminRequestsToReview} from '@libs/DomainUtils';
 import {isMergeHRCompleteSetupNeeded, shouldShowHRConnectionError} from '@libs/merge/HRUtils';
 import {
+    canCurrentUserWriteAccounting,
     getPoliciesToCheckForErrors,
     getUberConnectionErrorDirectlyFromPolicy,
     isPolicyAdmin,
@@ -57,7 +58,7 @@ const POLICY_ONLY_CHECKS = [
     {name: 'employeeListError', check: shouldShowEmployeeListError},
     {name: 'reimbursementExportError', check: (policy: Policy) => shouldShowReimbursableExportDestinationAccountError(policy)},
     {name: 'uberCredentialsError', check: getUberConnectionErrorDirectlyFromPolicy},
-    {name: 'mergeHRSetupNeeded', check: (policy: Policy) => isPolicyAdmin(policy) && isMergeHRCompleteSetupNeeded(policy)},
+    {name: 'mergeHRSetupNeeded', check: (policy: Policy) => canCurrentUserWriteAccounting(policy) && isMergeHRCompleteSetupNeeded(policy)},
 ] as const satisfies ReadonlyArray<{name: string; check: (policy: Policy) => boolean}>;
 
 type PolicyOnlyCheck = TupleToUnion<typeof POLICY_ONLY_CHECKS>['name'];
@@ -65,7 +66,7 @@ type PolicyOnlyCheck = TupleToUnion<typeof POLICY_ONLY_CHECKS>['name'];
 type PolicyCheckResults = {
     failedChecks: readonly PolicyOnlyCheck[];
 
-    /** Sync and HR connection errors also depend on sync progress, so they're checked each time the indicator selector runs, but only an admin's connected policy can have one */
+    /** Sync and HR connection errors also depend on sync progress, so they're checked each time the indicator selector runs, but only a connected policy where the user can write accounting can have one */
     canHaveConnectionError: boolean;
 };
 
@@ -80,7 +81,7 @@ function getPolicyCheckResults(policy: Policy): PolicyCheckResults {
     const failedChecks: PolicyOnlyCheck[] = POLICY_ONLY_CHECKS.filter(({check}) => check(policy)).map(({name}) => name);
     const results = {
         failedChecks: failedChecks.length > 0 ? failedChecks : NO_FAILED_CHECKS,
-        canHaveConnectionError: isPolicyAdmin(policy) && !isEmptyObject(policy.connections),
+        canHaveConnectionError: canCurrentUserWriteAccounting(policy) && !isEmptyObject(policy.connections),
     };
     checkResultsByPolicy.set(policy, results);
     return results;
@@ -167,7 +168,7 @@ function getPolicyIndicator(
             CONST.INDICATOR_STATUS.HAS_HR_CONNECTION_ERROR,
             () =>
                 policiesThatCanHaveConnectionErrors.find((cleanPolicy) =>
-                    shouldShowHRConnectionError(cleanPolicy, isConnectionInProgress(getConnectionSyncProgress(cleanPolicy), cleanPolicy), isPolicyAdmin(cleanPolicy)),
+                    shouldShowHRConnectionError(cleanPolicy, isConnectionInProgress(getConnectionSyncProgress(cleanPolicy), cleanPolicy), canCurrentUserWriteAccounting(cleanPolicy)),
                 ),
         ],
         [
