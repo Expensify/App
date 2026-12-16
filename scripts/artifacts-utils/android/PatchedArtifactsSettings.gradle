@@ -1,2 +1,2 @@
-// Settings scripts that apply this path keep working while they move to the Kotlin script.
+// Only Mobile-Expensify still applies this path. Delete this file once its settings.gradle.kts applies the Kotlin script.
 apply from: "PatchedArtifactsSettings.settings.gradle.kts"
