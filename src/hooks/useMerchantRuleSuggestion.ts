@@ -6,7 +6,6 @@ import {
     getRuleSuggestionTarget,
     isMerchantRuleSuggestionLive,
 } from '@libs/MerchantRuleSuggestionUtils';
-import {getAllTaxRatesNamesAndValues} from '@libs/PolicyUtils';
 import {getMerchant, isExpenseUnreported, isMerchantMissing} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
@@ -83,7 +82,7 @@ function useMerchantRuleSuggestion(reportID: string | undefined, policyID: strin
     const draftPolicy = isTrackedExpense ? policyForMovingExpenses : policy;
     const [draftPolicyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(draftPolicy?.id)}`);
     const [isTaxRateSafeForPersonalRule = false] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
-        selector: (policies) => canSeedPersonalRuleTax(transaction, draftPolicy, getAllTaxRatesNamesAndValues(policies)),
+        selector: (policies) => canSeedPersonalRuleTax(transaction, draftPolicy, policies),
     });
 
     // The personal rule page lists tags from the active workspace only, so a tag from any other workspace would show

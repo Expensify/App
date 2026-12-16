@@ -55,6 +55,7 @@ function mockOffer(isPersonalRule: boolean) {
         editedTagLevels: undefined,
         transaction,
         policy: undefined,
+        policyTags: undefined,
         isPersonalRule,
     });
 }

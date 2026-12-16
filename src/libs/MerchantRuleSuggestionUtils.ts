@@ -1,9 +1,9 @@
 import CONST from '@src/CONST';
 import type {ExpenseRuleForm, MerchantRuleForm} from '@src/types/form';
-import type {MerchantRuleSuggestion, MerchantRuleSuggestionConfirmation, Policy, PolicyCategories, PolicyTagLists, TaxRate, Transaction} from '@src/types/onyx';
+import type {MerchantRuleSuggestion, MerchantRuleSuggestionConfirmation, Policy, PolicyCategories, PolicyTagLists, Transaction} from '@src/types/onyx';
 import type {MerchantRuleSuggestionField} from '@src/types/onyx/MerchantRuleSuggestion';
 
-import type {OnyxEntry} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import Parser from './Parser';
 import {arePolicyRulesEnabled, findPolicyTagAtLevel, getTagLists, isControlPolicy, isPolicyAdmin, isPolicyEditor, matchesParentTagPath, resolveCurrentTaxCode} from './PolicyUtils';
@@ -136,9 +136,13 @@ function getCurrentTransactionTaxCode(transaction: OnyxEntry<Transaction>, polic
  * Whether a personal rule would save the expense's own tax rate. The personal rule form looks a rate up by its code
  * across every workspace, so a code another workspace holds at a different rate would be saved at that rate.
  */
-function canSeedPersonalRuleTax(transaction: OnyxEntry<Transaction>, policy: OnyxEntry<Policy>, allTaxRates: Record<string, TaxRate> | undefined): boolean {
+function canSeedPersonalRuleTax(transaction: OnyxEntry<Transaction>, policy: OnyxEntry<Policy>, policies: OnyxCollection<Policy>): boolean {
     const taxCode = getCurrentTransactionTaxCode(transaction, policy);
-    return !!taxCode && allTaxRates?.[taxCode]?.value === policy?.taxRates?.taxes?.[taxCode]?.value;
+    if (!taxCode) {
+        return false;
+    }
+    const formTaxRate = Object.values(policies ?? {}).find((workspace) => workspace?.taxRates?.taxes?.[taxCode])?.taxRates?.taxes?.[taxCode];
+    return formTaxRate?.value === policy?.taxRates?.taxes?.[taxCode]?.value;
 }
 
 /** The rule draft for one edited field, in the shape the rule form expects. */
