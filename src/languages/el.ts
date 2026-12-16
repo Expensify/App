@@ -1173,6 +1173,7 @@ const translations: TranslationDeepObject<typeof en> = {
             verifyWiseBankAccount: {
                 title: 'Επαληθεύστε τον τραπεζικό λογαριασμό',
                 subtitle: ({bankAccountLastFour}: {bankAccountLastFour: string}) => `Τραπεζικός λογαριασμός που λήγει σε ${bankAccountLastFour}`,
+                directDebitTitle: 'Εξουσιοδοτήστε άμεση χρέωση',
             },
         },
         freeTrialSection: {
@@ -3638,6 +3639,13 @@ const translations: TranslationDeepObject<typeof en> = {
                 heading: 'Ο συνεργάτης μας απέρριψε τον τραπεζικό σας λογαριασμό',
                 description: 'Συνομιλήστε με το Concierge για περισσότερες πληροφορίες.',
             },
+            directDebitRequired: {
+                headerTitle: 'Εξουσιοδοτήστε άμεση χρέωση',
+                title: 'Εξουσιοδοτήστε άμεση χρέωση',
+                subtitle:
+                    'Ο συνεργάτης μας για τις πληρωμές χρειάζεται την άδειά σας για να χρεώνει αυτόν τον τραπεζικό λογαριασμό όταν καταβάλλετε διεθνείς αποζημιώσεις. Αυτό θα πάρει μόνο ένα λεπτό.',
+                authorizationFailed: 'Δεν μπορέσαμε να επιβεβαιώσουμε την εξουσιοδότηση για αυτόν τον τραπεζικό λογαριασμό. Προσπαθήστε ξανά.',
+            },
         },
         wiseSetupRow: {
             inProgress: {message: 'Η ρύθμιση των παγκόσμιων αποζημιώσεων βρίσκεται σε εξέλιξη.'},
@@ -3659,6 +3667,7 @@ const translations: TranslationDeepObject<typeof en> = {
         wiseGlobalReimbursementsBanner: {title: 'Πληρώστε ανθρώπους παγκοσμίως', subtitle: 'Ενεργοποιήστε τις παγκόσμιες αποζημιώσεις στον λογαριασμό USD σας.'},
         wiseMoreInfoNeeded: 'Απαιτούνται περισσότερες πληροφορίες για την ενεργοποίηση των παγκόσμιων επιστροφών χρημάτων',
         globalReimbursementsEnabled: 'Έγινε ενεργοποίηση των παγκόσμιων αποζημιώσεων',
+        wiseDirectDebitRequired: 'Εξουσιοδοτήστε άμεση χρέωση για την ενεργοποίηση των παγκόσμιων επιστροφών χρημάτων',
     },
     addCardToDigitalWallet: {
         title: ({walletName}: {walletName: string}) => `Προσθήκη κάρτας στο ${walletName}`,
@@ -4386,6 +4395,11 @@ ${amount} για ${merchant} - ${date}`,
         accounting: {
             title: 'Χρησιμοποιείτε κάποιο λογιστικό λογισμικό;',
             otherAccountingSoftware: 'Όνομα λογισμικού',
+            soon: 'Σύντομα',
+            waitlistNotice: 'Συνεχίζοντας, εγγράφεστε στη λίστα αναμονής. Το Concierge θα σας στείλει μήνυμα όταν αυτή η διασύνδεση είναι έτοιμη.',
+            unsupportedTitle: (software: string) => `Δεν υποστηρίζουμε ακόμη το «${software}»`,
+            unsupportedSubtitle: 'Χρησιμοποιήστε το παρακάτω κουμπί και θα εξετάσουμε την υποστήριξή του στο μέλλον',
+            confirmSoftware: (software: string) => `Ναι, χρησιμοποιώ το «${software}»`,
         },
         interestedFeatures: {
             title: 'Επιλέξτε τις λειτουργίες που θέλετε',
@@ -5819,13 +5833,24 @@ ${amount} για ${merchant} - ${date}`,
             deadline: {
                 softApproval: (time: string) => `Αυτόματη έγκριση σε ${time}. Δυνατή η δωρεάν ακύρωση μέχρι τότε.`,
                 hardApproval: (time: string) => `Ακυρώνεται αυτόματα σε ${time} αν δεν εγκριθεί.`,
+                passed: 'Η προθεσμία έγκρισης έχει παρέλθει.',
             },
             genericError: 'Δεν ήταν δυνατή η ενημέρωση αυτής της κράτησης. Δοκιμάστε ξανά.',
+            noLongerNeedsApproval: 'Αυτή η κράτηση δεν χρειάζεται πλέον την έγκρισή σας.',
+            approveAll: 'Έγκριση όλων',
+            rejectBookingTitle: 'Απόρριψη κράτησης',
+            rejectBookingDescription: 'Εξηγήστε τους γιατί αυτή η κράτηση δεν μπορεί να προχωρήσει.',
+            rejectReasonOptional: 'Λόγος απόρριψης (προαιρετικό)',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: '1 κράτηση',
             other: `${count} κρατήσεις`,
         }),
+        flightBooking: {
+            roundTrip: 'Μετ’ επιστροφής',
+            oneWay: 'Μονής διαδρομής',
+            multiCity: 'Πολλαπλές πόλεις',
+        },
     },
     proactiveAppReview: {
         title: 'Σας αρέσει το νέο Expensify;',
@@ -12029,6 +12054,7 @@ ${reportName}`,
             unsupportedGrouping: 'Αυτή η αναζήτηση δεν υποστηρίζει ομαδοποίηση ή προβολή γραφήματος. Αφαίρεσε την ομαδοποίηση και χρησιμοποίησε την προβολή πίνακα.',
             invalidReportID: 'Εισήγαγε ένα έγκυρο αναγνωριστικό αναφοράς. Για να βρεις μη αναφερόμενα έξοδα, χρησιμοποίησε status:unreported.',
             unsupportedFilter: 'Το φίλτρο "is:" δεν υποστηρίζεται για αυτήν την αναζήτηση. Για να βρεις μη αναφερόμενα έξοδα, χρησιμοποίησε status:unreported.',
+            unsupportedFilterForType: 'Ένα ή περισσότερα φίλτρα δεν υποστηρίζονται για αυτήν την αναζήτηση.',
             emptyResults: {
                 title: 'Τίποτα προς εμφάνιση',
                 subtitle: `Δοκιμάστε να προσαρμόσετε τα κριτήρια αναζήτησής σας ή να δημιουργήσετε κάτι με το κουμπί +.`,
@@ -12106,6 +12132,11 @@ ${reportName}`,
         deleteSavedSearchConfirm: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτήν την αναζήτηση;',
         searchName: 'Αναζήτηση ονόματος',
         savedSearchesMenuItemTitle: 'Αποθηκεύτηκε',
+        savedSearchesEmptyState: {
+            title: 'Δεν υπάρχουν αποθηκευμένες προβολές',
+            subtitle: 'Φιλτράρετε τα έξοδα ή τις αναφορές σας και, στη συνέχεια, αποθηκεύστε την προβολή για να τη βρείτε εδώ.',
+            goToExpenses: 'Μετάβαση στα έξοδα',
+        },
         urlCopied: 'Το URL αντιγράφηκε',
         spendOverTime: 'Δαπάνες με την πάροδο του χρόνου',
         groupedExpenses: 'ομαδοποιημένες δαπάνες',

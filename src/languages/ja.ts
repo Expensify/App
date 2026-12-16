@@ -1121,7 +1121,11 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             emailDeliveryFailure: {title: 'メール通知をお送りできません', subtitle: 'アカウント'},
             upgradeNetSuiteConnection: {title: 'NetSuite 接続をアップグレードする'},
-            verifyWiseBankAccount: {title: '銀行口座を確認', subtitle: ({bankAccountLastFour}: {bankAccountLastFour: string}) => `末尾が ${bankAccountLastFour} の銀行口座`},
+            verifyWiseBankAccount: {
+                title: '銀行口座を確認',
+                subtitle: ({bankAccountLastFour}: {bankAccountLastFour: string}) => `末尾が ${bankAccountLastFour} の銀行口座`,
+                directDebitTitle: '口座振替を承認する',
+            },
         },
         forYouSection: {
             submit: ({count}: {count: number}) => ({
@@ -3538,6 +3542,12 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'アカウントが承認されました', heading: '世界中で支払い承認済み', description: 'メンバーがどこにいても支払いましょう。'},
             rejected: {title: '銀行口座が拒否されました', heading: 'パートナーがあなたの銀行口座を拒否しました', description: '詳しくは Concierge にチャットでお問い合わせください。'},
+            directDebitRequired: {
+                headerTitle: '口座振替を承認する',
+                title: '口座振替を承認する',
+                subtitle: 'グローバル払い戻しのお支払い時にこの銀行口座から引き落としを行うため、決済パートナーがお客様の許可を必要としています。所要時間は1分ほどです。',
+                authorizationFailed: 'この銀行口座の認証を確認できませんでした。もう一度お試しください。',
+            },
         },
         wiseSetupRow: {
             inProgress: {message: 'グローバル払い戻しの設定が進行中です。'},
@@ -3558,6 +3568,7 @@ const translations: TranslationDeepObject<typeof en> = {
         wiseGlobalReimbursementsBanner: {title: '世界中の人に支払いましょう', subtitle: 'USD アカウントでグローバル払い戻しを有効にします。'},
         wiseMoreInfoNeeded: 'グローバル払い戻しを有効にするには、さらに情報が必要です',
         globalReimbursementsEnabled: 'グローバル精算が有効になりました',
+        wiseDirectDebitRequired: 'グローバル払い戻しを有効にするには、口座振替を承認してください',
     },
     addCardToDigitalWallet: {
         title: ({walletName}: {walletName: string}) => `${walletName} にカードを追加`,
@@ -4274,6 +4285,11 @@ ${date} の ${merchant} への ${amount}`,
         accounting: {
             title: '会計ソフトを利用していますか？',
             otherAccountingSoftware: 'ソフトウェア名',
+            soon: '近日公開',
+            waitlistNotice: '続行するとウェイティングリストに登録されます。この連携の準備が整い次第、Conciergeからメッセージをお送りします。',
+            unsupportedTitle: (software: string) => `「${software}」にはまだ対応していません`,
+            unsupportedSubtitle: '下のボタンを使用してください。今後の対応を検討します',
+            confirmSoftware: (software: string) => `はい、「${software}」を使用しています`,
         },
         interestedFeatures: {
             title: 'ご希望の機能を選択してください',
@@ -5671,13 +5687,24 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             deadline: {
                 softApproval: (time: string) => `${time}後に自動承認されます。そこまでは無料でキャンセルできます。`,
                 hardApproval: (time: string) => `承認されない場合は ${time} で自動的にキャンセルされます。`,
+                passed: '承認期限が過ぎました。',
             },
             genericError: 'この予約を更新できませんでした。もう一度お試しください。',
+            noLongerNeedsApproval: 'この予約は、あなたの承認はもう不要です。',
+            approveAll: 'すべて承認',
+            rejectBookingTitle: '予約を拒否',
+            rejectBookingDescription: 'この予約が承認できない理由を伝えてください。',
+            rejectReasonOptional: '却下理由（任意）',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: '1件の予約',
             other: `${count}件の予約`,
         }),
+        flightBooking: {
+            roundTrip: '往復',
+            oneWay: '片道',
+            multiCity: '複数都市',
+        },
     },
     workspace: {
         common: {
@@ -11573,6 +11600,7 @@ ${reportName}`,
             unsupportedGrouping: 'この検索ではグループ化やグラフ表示は使用できません。グループ化を解除し、テーブル表示を使用してください。',
             invalidReportID: '有効なレポートIDを入力してください。未報告の経費を検索するには、status:unreported を使用してください。',
             unsupportedFilter: 'この検索では "is:" フィルターは使用できません。未報告の経費を検索するには、status:unreported を使用してください。',
+            unsupportedFilterForType: 'この検索では使用できないフィルターが含まれています。',
             emptyResults: {
                 title: '表示するものはありません',
                 subtitle: `検索条件を調整するか、＋ボタンを使って作成してみてください。`,
@@ -11646,6 +11674,11 @@ ${reportName}`,
         deleteSavedSearchConfirm: 'この検索を削除してもよろしいですか？',
         searchName: '名前を検索',
         savedSearchesMenuItemTitle: '保存済み',
+        savedSearchesEmptyState: {
+            title: '保存済みのビューはありません',
+            subtitle: '経費やレポートを絞り込み、ビューを保存すると、ここに表示されます。',
+            goToExpenses: '経費に移動',
+        },
         mySavedSearch: '自分の経費',
         urlCopied: 'URLをコピーしました',
         groupedExpenses: 'グループ化された経費',

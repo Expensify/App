@@ -1097,7 +1097,11 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             emailDeliveryFailure: {title: '我们无法向你发送电子邮件通知', subtitle: '账户'},
             upgradeNetSuiteConnection: {title: '升级您的 NetSuite 连接'},
-            verifyWiseBankAccount: {title: '验证银行账户', subtitle: ({bankAccountLastFour}: {bankAccountLastFour: string}) => `尾号为 ${bankAccountLastFour} 的银行账户`},
+            verifyWiseBankAccount: {
+                title: '验证银行账户',
+                subtitle: ({bankAccountLastFour}: {bankAccountLastFour: string}) => `尾号为 ${bankAccountLastFour} 的银行账户`,
+                directDebitTitle: '授权直接借记',
+            },
         },
         forYouSection: {
             submit: ({count}: {count: number}) => ({
@@ -3443,6 +3447,12 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: '账户已批准', heading: '获批可在全球范围内支付', description: '无论成员身在何处，都能支付给他们。'},
             rejected: {title: '银行账户已被拒绝', heading: '我们的合作伙伴拒绝了你的银行账户', description: '与 Concierge 聊天以获取更多信息。'},
+            directDebitRequired: {
+                headerTitle: '授权直接借记',
+                title: '授权直接借记',
+                subtitle: '我们的支付合作伙伴需要您授权在支付全球报销时从此银行账户扣款。这只需要一分钟左右。',
+                authorizationFailed: '我们无法确认该银行账户的授权。请重试。',
+            },
         },
         wiseSetupRow: {
             inProgress: {message: '全球报销设置进行中。'},
@@ -3463,6 +3473,7 @@ const translations: TranslationDeepObject<typeof en> = {
         wiseGlobalReimbursementsBanner: {title: '向全球付款', subtitle: '在您的美元账户中启用全球报销。'},
         wiseMoreInfoNeeded: '启用全球报销所需的更多信息',
         globalReimbursementsEnabled: '已启用全球报销',
+        wiseDirectDebitRequired: '授权直接借记以启用全球报销',
     },
     addCardToDigitalWallet: {
         title: ({walletName}: {walletName: string}) => `将卡添加到 ${walletName}`,
@@ -4166,6 +4177,11 @@ ${amount}，商户：${merchant} - 日期：${date}`,
         accounting: {
             title: '你是否使用任何会计软件？',
             otherAccountingSoftware: '软件名称',
+            soon: '即将推出',
+            waitlistNotice: '继续即表示加入等候名单。此集成准备就绪后，Concierge 会向你发送消息。',
+            unsupportedTitle: (software: string) => `我们暂不支持“${software}”`,
+            unsupportedSubtitle: '请使用下方按钮，我们会考虑在未来提供支持',
+            confirmSoftware: (software: string) => `是的，我使用的是“${software}”`,
         },
         interestedFeatures: {
             title: '选择你想要的功能',
@@ -5528,13 +5544,27 @@ ${amount}，商户：${merchant} - 日期：${date}`,
         },
         approval: {
             status: {outstanding: '未结', approved: '已批准', rejected: '已拒绝', canceled: '已取消'},
-            deadline: {softApproval: (time: string) => `将在 ${time} 后自动批准。在此之前可免费取消。`, hardApproval: (time: string) => `若未获批准，将在 ${time} 后自动取消。`},
+            deadline: {
+                softApproval: (time: string) => `将在 ${time} 后自动批准。在此之前可免费取消。`,
+                hardApproval: (time: string) => `若未获批准，将在 ${time} 后自动取消。`,
+                passed: '审批截止日期已过。',
+            },
             genericError: '无法更新此预订。请重试。',
+            noLongerNeedsApproval: '此预订不再需要你审批。',
+            approveAll: '全部批准',
+            rejectBookingTitle: '拒绝预订',
+            rejectBookingDescription: '告诉他们为什么这次预订行不通。',
+            rejectReasonOptional: '拒绝原因（可选）',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: '1 个预订',
             other: `${count} 个预订`,
         }),
+        flightBooking: {
+            roundTrip: '往返',
+            oneWay: '单程',
+            multiCity: '多城市',
+        },
     },
     workspace: {
         common: {
@@ -11277,6 +11307,7 @@ ${reportName}`,
             unsupportedGrouping: '此搜索不支持分组或图表视图。请移除分组并使用表格视图。',
             invalidReportID: '请输入有效的报告ID。如需查找未归入报告的费用，请使用 status:unreported。',
             unsupportedFilter: '此搜索不支持 "is:" 筛选条件。如需查找未归入报告的费用，请使用 status:unreported。',
+            unsupportedFilterForType: '此搜索不支持一个或多个筛选条件。',
             emptyResults: {
                 title: '暂无内容',
                 subtitle: `请尝试调整搜索条件，或使用 “+” 按钮创建新项目。`,
@@ -11340,6 +11371,11 @@ ${reportName}`,
         deleteSavedSearchConfirm: '确定要删除此搜索吗？',
         searchName: '搜索名称',
         savedSearchesMenuItemTitle: '已保存',
+        savedSearchesEmptyState: {
+            title: '没有已保存的视图',
+            subtitle: '筛选你的报销或报告，然后保存该视图，即可在这里找到它。',
+            goToExpenses: '前往报销',
+        },
         mySavedSearch: '我的报销费用',
         urlCopied: 'URL 已复制',
         groupedExpenses: '已分组的报销费用',
