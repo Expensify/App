@@ -6,10 +6,10 @@ import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import type {PersonalDetails} from '@src/types/onyx';
+
 import React from 'react';
 import {View} from 'react-native';
-
-import type {PersonalDetails} from '@src/types/onyx';
 
 import type {ExpenseReportListItemRowNarrowProps} from './ExpenseReportListItemRow/types';
 import type {ExpenseReportListItemType} from './types';
