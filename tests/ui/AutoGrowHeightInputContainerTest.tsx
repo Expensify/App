@@ -118,6 +118,7 @@ describe('AutoGrowHeightInputContainer', () => {
     });
 
     it('measures reserved content after clamping and tracks layout changes', async () => {
+        // Given an editor whose surrounding content can change height.
         const measuredContentHeights: number[] = [];
         mockMeasureContent.mockImplementation((_content, callback) => {
             callback(measuredContentHeights.shift() ?? 0);
@@ -144,38 +145,49 @@ describe('AutoGrowHeightInputContainer', () => {
         expect(container.props.keyboardShouldPersistTaps).toBe('handled');
         expect(container.props.nestedScrollEnabled).toBe(true);
 
+        // When the editor first gets a 420px slot.
         measuredContentHeights.push(420);
         fireEvent(container, 'layout', {
             nativeEvent: {layout: {height: 420}},
         });
+        // Then it fills the slot until other content needs space.
         expect(screen.getByTestId('measured-height').props.accessibilityLabel).toBe('420');
         await waitFor(() => expect(mockMeasureContent).toHaveBeenCalledTimes(1));
 
+        // When the content below the editor grows in two steps.
         measuredContentHeights.push(76);
         fireEvent(content, 'layout', {nativeEvent: {layout: {height: 444}}});
         await waitFor(() => expect(screen.getByTestId('measured-height').props.accessibilityLabel).toBe('396'));
 
         measuredContentHeights.push(100);
         fireEvent(content, 'layout', {nativeEvent: {layout: {height: 444}}});
+        // Then the editor leaves room for all 48px of extra content.
         await waitFor(() => expect(screen.getByTestId('measured-height').props.accessibilityLabel).toBe('372'));
 
+        // When that extra content disappears.
         measuredContentHeights.push(372);
         fireEvent(content, 'layout', {nativeEvent: {layout: {height: 372}}});
+        // Then the editor can fill the slot again.
         await waitFor(() => expect(screen.getByTestId('measured-height').props.accessibilityLabel).toBe('420'));
 
+        // When the slot shrinks and 24px is reserved below the editor.
         measuredContentHeights.push(284, 76);
         fireEvent(container, 'layout', {
             nativeEvent: {layout: {height: 260}},
         });
+        // Then the editor uses the remaining height.
         await waitFor(() => expect(screen.getByTestId('measured-height').props.accessibilityLabel).toBe('236'));
 
+        // When the slot collapses.
         measuredContentHeights.push(76);
         fireEvent(container, 'layout', {nativeEvent: {layout: {height: 0}}});
+        // Then the editor keeps at least one row.
         await waitFor(() => expect(screen.getByTestId('measured-height').props.accessibilityLabel).toBe(String(variables.componentSizeLarge)));
         expect(mockMeasureContent).toHaveBeenCalled();
     });
 
     it('recomputes the cap across keyboard shrink, dismissal, and reopen without a reduced container layout', async () => {
+        // Given a web editor with 24px of content below it.
         let currentWindowHeight = 800;
         let renderedMaxAutoGrowHeight: number = variables.textInputAutoGrowMaxHeight;
         mockUseWindowDimensions.mockImplementation(() => ({
@@ -209,9 +221,10 @@ describe('AutoGrowHeightInputContainer', () => {
         });
         await waitFor(() => expect(screen.getByTestId('keyboard-height').props.accessibilityLabel).toBe('776'));
 
-        // Each keyboard transition changes only the mocked viewport. No reduced container layout is emitted.
+        // When the keyboard shrinks the viewport without a new container layout.
         currentWindowHeight = 500;
         rerender(renderInput());
+        // Then the editor follows the viewport on open, dismissal and reopen.
         await waitFor(() => expect(screen.getByTestId('keyboard-height').props.accessibilityLabel).toBe('476'));
 
         currentWindowHeight = 800;
@@ -224,6 +237,7 @@ describe('AutoGrowHeightInputContainer', () => {
     });
 
     it('uses an exact container layout as the baseline after a viewport fallback', async () => {
+        // Given an 800px slot with 24px reserved below the input.
         let currentWindowHeight = 800;
         let renderedMaxAutoGrowHeight: number = variables.textInputAutoGrowMaxHeight;
         mockUseWindowDimensions.mockImplementation(() => ({
@@ -255,11 +269,12 @@ describe('AutoGrowHeightInputContainer', () => {
         });
         await waitFor(() => expect(screen.getByTestId('exact-layout-height').props.accessibilityLabel).toBe('776'));
 
+        // When the viewport shrinks before the exact layout arrives.
         currentWindowHeight = 500;
         rerender(renderInput());
         await waitFor(() => expect(screen.getByTestId('exact-layout-height').props.accessibilityLabel).toBe('476'));
 
-        // The exact layout for the contracted slot must replace, not compound, the viewport fallback.
+        // Then the exact layout replaces the estimate without subtracting the keyboard twice.
         fireEvent(container, 'layout', {
             nativeEvent: {layout: {height: 500, width: 300}},
         });
@@ -271,6 +286,7 @@ describe('AutoGrowHeightInputContainer', () => {
     });
 
     it('recomputes the cap across native keyboard will-show, did-show, will-hide, and reopen without a reduced container layout', async () => {
+        // Given an iOS editor measured before the keyboard opens.
         platformReplaceProperty.restore();
         platformReplaceProperty = jest.replaceProperty(Platform, 'OS', 'ios');
 
@@ -311,10 +327,11 @@ describe('AutoGrowHeightInputContainer', () => {
         });
         await waitFor(() => expect(screen.getByTestId('native-keyboard-height').props.accessibilityLabel).toBe('776'));
 
-        // keyboardWillShow: keyboardActiveHeight is available before keyboardHeight settles.
+        // When the keyboard starts opening before its final height is reported.
         isKeyboardActive = true;
         keyboardActiveHeight = 300;
         rerender(renderInput());
+        // Then the editor shrinks immediately and keeps that height until dismissal finishes.
         await waitFor(() => expect(screen.getByTestId('native-keyboard-height').props.accessibilityLabel).toBe('476'));
 
         // keyboardDidShow must not apply the same height a second time.
@@ -348,6 +365,7 @@ describe('AutoGrowHeightInputContainer', () => {
     });
 
     it('ignores stale repeated native layouts while the keyboard fallback waits for the exact allocation', async () => {
+        // Given an iOS editor that fills the available height above its footer.
         platformReplaceProperty.restore();
         platformReplaceProperty = jest.replaceProperty(Platform, 'OS', 'ios');
 
@@ -386,12 +404,13 @@ describe('AutoGrowHeightInputContainer', () => {
         });
         await waitFor(() => expect(screen.getByTestId('stale-native-layout-height').props.accessibilityLabel).toBe('776'));
 
+        // When the keyboard opens before the slot reports its new size.
         isKeyboardActive = true;
         keyboardActiveHeight = 300;
         rerender(renderInput());
         await waitFor(() => expect(screen.getByTestId('stale-native-layout-height').props.accessibilityLabel).toBe('476'));
 
-        // Intermediate animation frames are no more authoritative than a repeated stale allocation.
+        // Then intermediate and stale layouts leave the keyboard estimate intact.
         fireEvent(container, 'layout', {
             nativeEvent: {layout: {height: 620, width: 300}},
         });
@@ -634,6 +653,7 @@ describe('AutoGrowHeightInputContainer', () => {
     });
 
     it('does not reuse an unrelated settled layout for a coincident keyboard delta', async () => {
+        // Given a slot that shrinks by 300px for a reason unrelated to the keyboard.
         platformReplaceProperty.restore();
         platformReplaceProperty = jest.replaceProperty(Platform, 'OS', 'ios');
 
@@ -678,12 +698,13 @@ describe('AutoGrowHeightInputContainer', () => {
         });
         await waitFor(() => expect(screen.getByTestId('unrelated-layout-height').props.accessibilityLabel).toBe('476'));
 
-        // No second reduced layout arrives. The keyboard opens a second later, so the earlier resize was not the keyboard, and the 300px delta must still shrink the 500px slot.
+        // When a 300px keyboard opens a second later without another layout.
         const realDateNow = Date.now.bind(Date);
         const dateNowSpy = jest.spyOn(Date, 'now').mockImplementation(() => realDateNow() + 1000);
         isKeyboardActive = true;
         keyboardActiveHeight = 300;
         rerender(renderInput());
+        // Then the keyboard still takes space from the smaller slot.
         await waitFor(() => expect(screen.getByTestId('unrelated-layout-height').props.accessibilityLabel).toBe('176'));
         dateNowSpy.mockRestore();
     });
@@ -738,6 +759,7 @@ describe('AutoGrowHeightInputContainer', () => {
     });
 
     it('updates the exact baseline before recording a coincident keyboard layout', async () => {
+        // Given a slot that grows from 500px to 800px before the keyboard opens.
         platformReplaceProperty.restore();
         platformReplaceProperty = jest.replaceProperty(Platform, 'OS', 'ios');
 
@@ -783,14 +805,14 @@ describe('AutoGrowHeightInputContainer', () => {
         });
         await waitFor(() => expect(screen.getByTestId('coincident-keyboard-layout-height').props.accessibilityLabel).toBe('776'));
 
-        // The next keyboard layout returns to 500, which coincides with the old allocation.
+        // When the keyboard brings the slot back to its original 500px height.
         isKeyboardAnimatingRef.current = true;
         fireEvent(container, 'layout', {
             nativeEvent: {layout: {height: 500, width: 300}},
         });
         await waitFor(() => expect(screen.getByTestId('coincident-keyboard-layout-height').props.accessibilityLabel).toBe('476'));
 
-        // No second reduced layout arrives, so the exact keyboard layout must remain authoritative.
+        // Then the keyboard notification must not shrink the measured slot again.
         isKeyboardActive = true;
         keyboardActiveHeight = 300;
         rerender(renderInput());
@@ -798,6 +820,7 @@ describe('AutoGrowHeightInputContainer', () => {
     });
 
     it('keeps an exact contracted native layout authoritative when the keyboard state arrives afterward', async () => {
+        // Given an iOS editor measured before the keyboard opens.
         platformReplaceProperty.restore();
         platformReplaceProperty = jest.replaceProperty(Platform, 'OS', 'ios');
 
@@ -838,10 +861,11 @@ describe('AutoGrowHeightInputContainer', () => {
         });
         await waitFor(() => expect(screen.getByTestId('contracted-native-height').props.accessibilityLabel).toBe('776'));
 
-        // The OS layout can contract before the keyboard controller context publishes willShow.
+        // When the slot contracts before the keyboard controller reports the opening.
         fireEvent(container, 'layout', {
             nativeEvent: {layout: {height: 500, width: 300}},
         });
+        // Then the measured height holds through both keyboard notifications.
         await waitFor(() => expect(screen.getByTestId('contracted-native-height').props.accessibilityLabel).toBe('476'));
 
         isKeyboardActive = true;
@@ -856,6 +880,7 @@ describe('AutoGrowHeightInputContainer', () => {
     });
 
     it('keeps an exact expanded native layout authoritative when keyboard dismissal arrives afterward', async () => {
+        // Given an iOS editor with the keyboard already open.
         platformReplaceProperty.restore();
         platformReplaceProperty = jest.replaceProperty(Platform, 'OS', 'ios');
 
@@ -896,10 +921,11 @@ describe('AutoGrowHeightInputContainer', () => {
         });
         await waitFor(() => expect(screen.getByTestId('expanded-native-height').props.accessibilityLabel).toBe('476'));
 
-        // The OS layout can expand before keyboard controller context publishes willHide.
+        // When the slot expands before the keyboard controller reports dismissal.
         fireEvent(container, 'layout', {
             nativeEvent: {layout: {height: 800, width: 300}},
         });
+        // Then the measured height holds through both dismissal notifications.
         await waitFor(() => expect(screen.getByTestId('expanded-native-height').props.accessibilityLabel).toBe('776'));
 
         isKeyboardActive = false;
@@ -914,6 +940,7 @@ describe('AutoGrowHeightInputContainer', () => {
     });
 
     it('keeps an in-flight measurement valid when the same layout repeats', async () => {
+        // Given a container whose measurement callbacks can finish out of order.
         const measurementCallbacks: Array<(contentHeight: number) => void> = [];
         mockMeasureContent.mockImplementation((_content, callback) => {
             measurementCallbacks.push(callback);
@@ -936,12 +963,14 @@ describe('AutoGrowHeightInputContainer', () => {
             throw new Error('Expected the deferred input to have a content container');
         }
 
+        // When layout events repeat while earlier measurements are pending.
         fireEvent(container, 'layout', {
             nativeEvent: {layout: {height: 420, width: 300}},
         });
         fireEvent(container, 'layout', {
             nativeEvent: {layout: {height: 420, width: 300}},
         });
+        // Then identical layouts share a single measurement.
         await waitFor(() => expect(measurementCallbacks).toHaveLength(1));
 
         fireEvent(container, 'layout', {
@@ -983,12 +1012,14 @@ describe('AutoGrowHeightInputContainer', () => {
         await waitFor(() => expect(measurementCallbacks).toHaveLength(6));
         expect(screen.getByTestId('deferred-height').props.accessibilityLabel).toBe(String(variables.componentSizeLarge));
 
+        // When the same content layout arrives twice during a new measurement.
         fireEvent(content, 'layout', {
             nativeEvent: {layout: {height: 80, width: 280}},
         });
         fireEvent(content, 'layout', {
             nativeEvent: {layout: {height: 80, width: 280}},
         });
+        // Then only the latest measurement can set the final height.
         await waitFor(() => expect(measurementCallbacks).toHaveLength(7));
 
         act(() => measurementCallbacks[5](100));
