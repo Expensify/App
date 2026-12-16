@@ -695,7 +695,7 @@ describe('WorkspaceTravelBillingSection', () => {
             expect(getUpcomingHotelStaysForTravelBillingDeactivation).toHaveBeenCalledWith(POLICY_ID);
             expect(mockShowConfirmModal).toHaveBeenCalledWith(
                 expect.objectContaining({
-                    prompt: expect.stringContaining('2 upcoming hotel stays were booked with Expensify Travel Cards from this workspace.') as string,
+                    prompt: "2 upcoming hotel stays were booked with Expensify Travel Cards from this workspace. Turning off Consolidated Travel Billing deactivates those cards, and hotels may cancel reservations when the card on file is declined. Those travelers will need to rebook with a different card. We'll message each traveler letting them know that they need to rebook if you still decide to turn off Consolidated Travel Billing.",
                 }),
             );
             expect(deactivateTravelBilling).toHaveBeenCalledWith(POLICY_ID, WORKSPACE_ACCOUNT_ID);

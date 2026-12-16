@@ -594,18 +594,39 @@ describe('TravelBilling', () => {
             }),
         );
     });
+});
 
-    it('getUpcomingHotelStaysForTravelBillingDeactivation returns the count, or 0 without one', async () => {
-        // Given the API finds 3 upcoming hotel stays, then answers without a count
-        const spyAPISideEffects = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValueOnce({jsonCode: 200, upcomingHotelStayCount: 3}).mockResolvedValueOnce({jsonCode: 200});
+describe('getUpcomingHotelStaysForTravelBillingDeactivation', () => {
+    let spyAPISideEffects: jest.SpyInstance;
 
-        // When the count is requested twice for the workspace turning travel billing off
-        const firstCount = await getUpcomingHotelStaysForTravelBillingDeactivation('123');
-        const secondCount = await getUpcomingHotelStaysForTravelBillingDeactivation('123');
+    beforeEach(() => {
+        spyAPISideEffects = jest.spyOn(API, 'makeRequestWithSideEffects');
+    });
 
-        // Then the workspace is sent, and a missing count means there's nothing to warn about
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    it('returns the count for the workspace', async () => {
+        // Given the API finds 3 upcoming hotel stays on the cards turning travel billing off would deactivate
+        spyAPISideEffects.mockResolvedValueOnce({jsonCode: 200, upcomingHotelStayCount: 3});
+
+        // When the count is requested for the workspace
+        const upcomingHotelStayCount = await getUpcomingHotelStaysForTravelBillingDeactivation('123');
+
+        // Then the workspace is sent and the count comes back
         expect(spyAPISideEffects).toHaveBeenCalledWith('GetUpcomingHotelStaysForTravelBillingDeactivation', {policyID: '123'}, {});
-        expect(firstCount).toBe(3);
-        expect(secondCount).toBe(0);
+        expect(upcomingHotelStayCount).toBe(3);
+    });
+
+    it('returns 0 when the response has no count', async () => {
+        // Given an API that doesn't return the count yet
+        spyAPISideEffects.mockResolvedValueOnce({jsonCode: 200});
+
+        // When the count is requested
+        const upcomingHotelStayCount = await getUpcomingHotelStaysForTravelBillingDeactivation('123');
+
+        // Then there's nothing to warn about, so the generic confirmation shows
+        expect(upcomingHotelStayCount).toBe(0);
     });
 });
