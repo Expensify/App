@@ -78,13 +78,13 @@ function getChartLoadStates(charts: InsightsDashboardChart[]): Array<{isLoaded: 
     });
 }
 
-/** Checks whether the AI row shows: once any chart has data, or while cards already on screen wait for the charts to load. */
-function shouldShowAIRow(charts: InsightsDashboardChart[], hasCards: boolean): boolean {
+/** Checks whether the AI row shows: once any chart has data, and while the charts load, as it did before they started loading. */
+function shouldShowAIRow(charts: InsightsDashboardChart[], wasShown: boolean): boolean {
     const chartStates = getChartLoadStates(charts);
     if (chartStates.some(({hasRows}) => hasRows)) {
         return true;
     }
-    return hasCards && !chartStates.every(({isLoaded}) => isLoaded);
+    return wasShown && !chartStates.every(({isLoaded}) => isLoaded);
 }
 
 /** Checks whether the data the compare mode adds to the chart arrived, since the chart shows its loading state until then. */
