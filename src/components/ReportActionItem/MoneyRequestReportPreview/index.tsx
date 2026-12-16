@@ -29,7 +29,6 @@ import {
     getOriginalMessage,
     isDeletedAction,
     isMoneyRequestAction,
-    isSentMoneyReportAction,
     isSplitBillAction as isSplitBillActionReportActionsUtils,
     isTrackExpenseAction as isTrackExpenseActionReportActionsUtils,
 } from '@libs/ReportActionsUtils';
@@ -73,11 +72,12 @@ function isLiveIOUAction(reportAction: OnyxEntry<ReportAction>): reportAction is
 /**
  * Paying, approving or rejecting an expense adds more IOU actions for the same transaction, and their threads show a
  * system message instead of the expense. Any of them can be cached before the action that created the expense, so only
- * that action counts, or the pay action of a sent-money report, which is the expense's own action there.
+ * that action counts. A sent-money report has no such action, but its pay action makes the report open instead of the
+ * expense before this is asked.
  */
 function getExpenseIOUAction(transaction: Transaction): OnyxEntry<ReportAction> {
     const firstIOUAction = getIOUActionForReportID(transaction.reportID, transaction.transactionID);
-    if (!firstIOUAction || !!getExpenseCreationTransactionID(firstIOUAction) || isSentMoneyReportAction(firstIOUAction)) {
+    if (!firstIOUAction || !!getExpenseCreationTransactionID(firstIOUAction)) {
         return firstIOUAction;
     }
     return getExpenseCreationIOUActionForTransactionID(Object.values(getAllReportActions(transaction.reportID) ?? {}), transaction.transactionID);
