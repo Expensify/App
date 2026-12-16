@@ -149,6 +149,8 @@ function USDVerifiedBankAccountFlowPage({route}: USDVerifiedBankAccountFlowPageP
     };
 
     const onBackButtonPress = () => {
+        // Once validation attempts are exhausted, the validation form is disabled. Return to the bank account options
+        // instead of leaving the flow so the user can choose another way to finish setup.
         if (currentEntry?.pageName === PAGE_NAMES.VALIDATION && reimbursementAccount?.maxAttemptsReached) {
             Navigation.goBack(ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({policyID, backTo}));
             return;
