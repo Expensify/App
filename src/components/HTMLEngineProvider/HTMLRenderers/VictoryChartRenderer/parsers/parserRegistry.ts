@@ -2,6 +2,7 @@ import type {NodeParser} from '@components/HTMLEngineProvider/HTMLRenderers/Vict
 
 import parseVictoryAxisNode from './victoryAxisParser';
 import parseVictoryChartNode from './victoryChartParser';
+import parseVictoryGroupNode from './victoryGroupParser';
 import parseVictoryLabelNode from './victoryLabelParser';
 import parseVictoryLegendNode from './victoryLegendParser';
 import parseVictoryPieNode from './victoryPieParser';
@@ -19,6 +20,7 @@ const PARSER_REGISTRY: Partial<Record<string, NodeParser>> = {
     victorylabel: parseVictoryLabelNode,
     victorylegend: parseVictoryLegendNode,
     victorypie: parseVictoryPieNode,
+    victorygroup: parseVictoryGroupNode,
 };
 
 export default PARSER_REGISTRY;

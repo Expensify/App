@@ -32,6 +32,7 @@ import Onyx from 'react-native-onyx';
 import type * as MockUsePaymentContextUtil from '../../utils/mockUsePaymentContext';
 
 import {createRandomReport} from '../../utils/collections/reports';
+import createRandomTransaction from '../../utils/collections/transaction';
 
 // ---------------------------------------------------------------------------
 // Module mocks
@@ -1639,6 +1640,25 @@ describe('useSearchBulkActions - export options', () => {
         });
     });
 
+    it('keeps only the exports that can leave expenses out when a collapsed group has expenses unchecked out of it', async () => {
+        // Given a group checked while collapsed with one expense unchecked out of it, which a template export has no way to leave out
+        mockSelectedTransactions = {
+            [`${CONST.SEARCH.GROUP_PREFIX}category`]: makeSelectedTransaction({
+                uncheckedRows: {X: makeSelectedTransaction({transaction: createRandomTransaction(1)})},
+            }),
+        };
+
+        // When the export options are built
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: groupedExpenseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+        // Then the templates are hidden, as they are under Select all with unchecked expenses, so no export includes the unchecked expense
+        await waitFor(() => {
+            expect(getExportOptionTexts(result.current.headerButtonsOptions)).toContain('export.currentView');
+        });
+        expect(getExportOptionTexts(result.current.headerButtonsOptions)).not.toEqual(expect.arrayContaining(['Custom template']));
+        expect(getExportOptionTexts(result.current.headerButtonsOptions)).not.toEqual(expect.arrayContaining(['export.expenseLevelExport']));
+    });
+
     it('exports an expanded group through the group query when a template is picked', async () => {
         // Given an expanded group selected through its header, stored as one entry per loaded child rather than a `group_` stub
         mockSelectedTransactions = {
@@ -2084,6 +2104,36 @@ describe('useSearchBulkActions - export options', () => {
                 ]),
             });
             expect(searchViolationNameList).toEqual([CONST.VIOLATIONS.OVER_LIMIT, CONST.VIOLATIONS.MISSING_CATEGORY]);
+        });
+
+        it('leaves out by ID the expenses unchecked out of a group checked while collapsed', async () => {
+            // Given Missing category checked while collapsed, with X then unchecked out of it under another group
+            const queryJSON = buildSearchQueryJSON(`type:expense group-by:${CONST.SEARCH.GROUP_BY.VIOLATION}`);
+            if (!queryJSON) {
+                throw new Error('Failed to parse violation grouped search query');
+            }
+            const searchResults = makeSearchResults([]);
+            Object.assign(searchResults.data, {
+                [MISSING_CATEGORY_GROUP_KEY]: {violation: CONST.VIOLATIONS.MISSING_CATEGORY, count: 3, currency: 'USD', total: 300},
+            });
+            mockCurrentSearchResults = searchResults;
+            const uncheckedTransaction = {...createRandomTransaction(1), transactionID: 'X'};
+            mockSelectedTransactions = {
+                [MISSING_CATEGORY_GROUP_KEY]: makeSelectedTransaction({uncheckedRows: {X: makeSelectedTransaction({transaction: uncheckedTransaction})}}),
+            };
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON}), {wrapper: OnyxListItemProvider});
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')).toBeDefined();
+            });
+
+            // When the user exports the current view
+            getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')?.onSelected?.();
+            await waitFor(() => {
+                expect(exportSearchItemsToCSV).toHaveBeenCalled();
+            });
+
+            // Then the group's filter is sent with X left out, since the filter still matches X
+            expect(getLastCSVExportParameters()).toEqual(expect.objectContaining({isGroupExport: true, excludedTransactionIDList: ['X']}));
         });
 
         it('sends no violation names when the search has no violation filter', async () => {
