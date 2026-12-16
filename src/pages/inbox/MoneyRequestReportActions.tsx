@@ -58,6 +58,7 @@ function MoneyRequestReportActions({report}: MoneyRequestReportActionsProps) {
             <OneTransactionThreadCommentRedirectHandler
                 isReportShownAsTable={isReportShownAsTable}
                 hasOneExpense={reportTransactions.length === 1}
+                hasPendingAddedExpense={reportTransactions.some((transaction) => transaction.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD)}
             />
             {isReportShownAsTable ? <MoneyRequestReportActionsList /> : <ChatReportActions report={report} />}
         </>

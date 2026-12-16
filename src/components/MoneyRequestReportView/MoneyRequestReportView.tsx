@@ -237,6 +237,7 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
             <OneTransactionThreadCommentRedirectHandler
                 isReportShownAsTable={shouldDisplayMoneyRequestActionsList}
                 hasOneExpense={visibleTransactions.length === 1}
+                hasPendingAddedExpense={visibleTransactions.some((transaction) => transaction.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD)}
             />
             {/* Outermost, so its wrapper is a sibling of the list's and the sliding header can stack above the list. */}
             <CollapsibleReportHeader>

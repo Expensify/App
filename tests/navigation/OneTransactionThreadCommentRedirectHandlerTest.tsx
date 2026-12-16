@@ -84,6 +84,7 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
             <OneTransactionThreadCommentRedirectHandler
                 isReportShownAsTable
                 hasOneExpense
+                hasPendingAddedExpense={false}
             />,
         );
 
@@ -107,6 +108,7 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
             <OneTransactionThreadCommentRedirectHandler
                 isReportShownAsTable
                 hasOneExpense
+                hasPendingAddedExpense={false}
             />,
         );
 
@@ -123,6 +125,7 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
             <OneTransactionThreadCommentRedirectHandler
                 isReportShownAsTable
                 hasOneExpense
+                hasPendingAddedExpense={false}
             />,
         );
 
@@ -140,6 +143,7 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
             <OneTransactionThreadCommentRedirectHandler
                 isReportShownAsTable
                 hasOneExpense={false}
+                hasPendingAddedExpense={false}
             />,
         );
 
@@ -150,12 +154,13 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
         expect(mockSetParams).not.toHaveBeenCalled();
     });
 
-    it('keeps the user on the report and drops the link when an expense is added while the report shows the comment inline', () => {
+    it('keeps the user on the report and drops the link when the user leaves it to add an expense', () => {
         // Given a one-expense report that shows the linked comment of its transaction thread inline
         const {rerender} = render(
             <OneTransactionThreadCommentRedirectHandler
                 isReportShownAsTable={false}
                 hasOneExpense
+                hasPendingAddedExpense={false}
             />,
         );
 
@@ -165,12 +170,14 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
             <OneTransactionThreadCommentRedirectHandler
                 isReportShownAsTable={false}
                 hasOneExpense
+                hasPendingAddedExpense={false}
             />,
         );
         rerender(
             <OneTransactionThreadCommentRedirectHandler
                 isReportShownAsTable
                 hasOneExpense={false}
+                hasPendingAddedExpense={false}
             />,
         );
         mockIsFocused = true;
@@ -178,6 +185,7 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
             <OneTransactionThreadCommentRedirectHandler
                 isReportShownAsTable
                 hasOneExpense={false}
+                hasPendingAddedExpense={false}
             />,
         );
 
@@ -187,6 +195,48 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
         expect(mockSetParams).toHaveBeenCalledWith({reportActionID: undefined, transactionThreadReportID: undefined}, ROUTE_KEY, NAVIGATOR_KEY);
     });
 
+    it('keeps the user on the report and drops the link when an expense is duplicated on it', () => {
+        // Given a one-expense report that shows the linked comment of its transaction thread inline
+        const {rerender} = render(
+            <OneTransactionThreadCommentRedirectHandler
+                isReportShownAsTable={false}
+                hasOneExpense
+                hasPendingAddedExpense={false}
+            />,
+        );
+
+        // When the user duplicates the expense from the report, so it lists both in a table while the copy is being added
+        rerender(
+            <OneTransactionThreadCommentRedirectHandler
+                isReportShownAsTable
+                hasOneExpense={false}
+                hasPendingAddedExpense
+            />,
+        );
+
+        // Then the user stays on the report and the link is dropped, because the expense was added here
+        expect(mockNavigate).not.toHaveBeenCalled();
+        expect(mockSetParams).toHaveBeenCalledWith({reportActionID: undefined, transactionThreadReportID: undefined}, ROUTE_KEY, NAVIGATOR_KEY);
+    });
+
+    it('opens the thread when the link is opened on a report whose expense added on this device is still pending', () => {
+        // Given an expense added to the report earlier on this device that the server hasn't confirmed yet, as when it was
+        // created offline
+
+        // When the link is opened, so the report lists its expenses in a table without having shown the comment inline
+        render(
+            <OneTransactionThreadCommentRedirectHandler
+                isReportShownAsTable
+                hasOneExpense={false}
+                hasPendingAddedExpense
+            />,
+        );
+
+        // Then the thread's route replaces the report's, because the expense wasn't added while this screen showed the comment
+        expect(mockNavigate).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: THREAD_REPORT_ID, reportActionID: THREAD_COMMENT_ID, backTo: BACK_TO}), {forceReplace: true});
+        expect(mockSetParams).not.toHaveBeenCalled();
+    });
+
     it('opens the thread when a report cached with one expense loads with more', () => {
         // Given the link is opened in a browser that cached the report while it had one expense, so before the report
         // loads it shows that expense and the comment inline
@@ -194,6 +244,7 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
             <OneTransactionThreadCommentRedirectHandler
                 isReportShownAsTable={false}
                 hasOneExpense
+                hasPendingAddedExpense={false}
             />,
         );
 
@@ -202,6 +253,7 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
             <OneTransactionThreadCommentRedirectHandler
                 isReportShownAsTable
                 hasOneExpense={false}
+                hasPendingAddedExpense={false}
             />,
         );
 
@@ -216,6 +268,7 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
             <OneTransactionThreadCommentRedirectHandler
                 isReportShownAsTable={false}
                 hasOneExpense
+                hasPendingAddedExpense={false}
             />,
         );
 
@@ -224,6 +277,7 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
             <OneTransactionThreadCommentRedirectHandler
                 isReportShownAsTable
                 hasOneExpense
+                hasPendingAddedExpense={false}
             />,
         );
 
@@ -240,6 +294,7 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
             <OneTransactionThreadCommentRedirectHandler
                 isReportShownAsTable={false}
                 hasOneExpense
+                hasPendingAddedExpense={false}
             />,
         );
 
@@ -257,6 +312,7 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
             <OneTransactionThreadCommentRedirectHandler
                 isReportShownAsTable
                 hasOneExpense
+                hasPendingAddedExpense={false}
             />,
         );
 
@@ -274,6 +330,7 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
             <OneTransactionThreadCommentRedirectHandler
                 isReportShownAsTable
                 hasOneExpense
+                hasPendingAddedExpense={false}
             />,
         );
 
@@ -291,6 +348,7 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
             <OneTransactionThreadCommentRedirectHandler
                 isReportShownAsTable
                 hasOneExpense={false}
+                hasPendingAddedExpense={false}
             />,
         );
 
@@ -308,6 +366,7 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
             <OneTransactionThreadCommentRedirectHandler
                 isReportShownAsTable
                 hasOneExpense
+                hasPendingAddedExpense={false}
             />,
         );
 
@@ -324,6 +383,7 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
             <OneTransactionThreadCommentRedirectHandler
                 isReportShownAsTable
                 hasOneExpense
+                hasPendingAddedExpense={false}
             />,
         );
 

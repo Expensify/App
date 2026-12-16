@@ -284,25 +284,33 @@ describe('MoneyRequestReportView', () => {
 
         // Then the handler gets the table without remounting, so it still knows the comment was shown inline
         expect(mockMoneyRequestReportActionsList).toHaveBeenCalled();
-        expect(mockOneTransactionThreadCommentRedirectHandler.mock.calls.at(-1)?.at(0)).toEqual({isReportShownAsTable: true, hasOneExpense: false});
+        expect(mockOneTransactionThreadCommentRedirectHandler.mock.calls.at(-1)?.at(0)).toEqual({isReportShownAsTable: true, hasOneExpense: false, hasPendingAddedExpense: false});
         expect(mockOnCommentRedirectHandlerUnmount).not.toHaveBeenCalled();
     });
 
     it.each([
-        {layout: 'its one expense with the comments of its thread', isReportShownAsTable: false, transactionIDs: ['1'], hasOneExpense: true},
-        {layout: 'a table chosen for its one expense', isReportShownAsTable: true, transactionIDs: ['1'], hasOneExpense: true},
-        {layout: 'a table of several expenses', isReportShownAsTable: true, transactionIDs: ['1', '2'], hasOneExpense: false},
-    ])('tells the comment redirect handler that the report shows $layout', ({isReportShownAsTable, transactionIDs, hasOneExpense}) => {
-        // Given a report with these expenses, shown in this layout
+        {layout: 'its one expense with the comments of its thread', isReportShownAsTable: false, transactionIDs: ['1'], hasOneExpense: true, pendingAddTransactionID: undefined},
+        {layout: 'a table chosen for its one expense', isReportShownAsTable: true, transactionIDs: ['1'], hasOneExpense: true, pendingAddTransactionID: undefined},
+        {layout: 'a table of several expenses', isReportShownAsTable: true, transactionIDs: ['1', '2'], hasOneExpense: false, pendingAddTransactionID: undefined},
+        {layout: 'a table with an expense still being added', isReportShownAsTable: true, transactionIDs: ['1', '2'], hasOneExpense: false, pendingAddTransactionID: '2'},
+    ])('tells the comment redirect handler that the report shows $layout', ({isReportShownAsTable, transactionIDs, hasOneExpense, pendingAddTransactionID}) => {
+        // Given a report with these expenses, one of them maybe still being added from this device, shown in this layout
         jest.spyOn(MoneyRequestReportUtils, 'getAllNonDeletedTransactions').mockReturnValue(
-            transactionIDs.map((transactionID) => ({transactionID, reportID: REPORT_ID}) as OnyxTypes.Transaction),
+            transactionIDs.map(
+                (transactionID) =>
+                    ({
+                        transactionID,
+                        reportID: REPORT_ID,
+                        pendingAction: transactionID === pendingAddTransactionID ? CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD : undefined,
+                    }) as OnyxTypes.Transaction,
+            ),
         );
         jest.spyOn(MoneyRequestReportUtils, 'shouldDisplayReportTableView').mockReturnValue(isReportShownAsTable);
 
         // When the report is rendered
         renderMoneyRequestReportView(jest.fn());
 
-        // Then the handler gets the rendered layout and whether there is one expense, to tell a chosen table from added expenses
-        expect(mockOneTransactionThreadCommentRedirectHandler.mock.calls.at(-1)?.at(0)).toEqual({isReportShownAsTable, hasOneExpense});
+        // Then the handler gets the rendered layout, whether there is one expense and whether one is still being added, to tell a chosen table from added expenses
+        expect(mockOneTransactionThreadCommentRedirectHandler.mock.calls.at(-1)?.at(0)).toEqual({isReportShownAsTable, hasOneExpense, hasPendingAddedExpense: !!pendingAddTransactionID});
     });
 });

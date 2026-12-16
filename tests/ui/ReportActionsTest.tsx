@@ -271,7 +271,7 @@ describe('ReportActions', () => {
         setupTransactions(createTransactions(1));
         setupUseOnyx({report: {...mockReport, type: CONST.REPORT.TYPE.EXPENSE}});
         const {rerender} = render(<ReportActions />);
-        expect(mockOneTransactionThreadCommentRedirectHandler.mock.calls.at(-1)?.at(0)).toEqual({isReportShownAsTable: false, hasOneExpense: true});
+        expect(mockOneTransactionThreadCommentRedirectHandler.mock.calls.at(-1)?.at(0)).toEqual({isReportShownAsTable: false, hasOneExpense: true, hasPendingAddedExpense: false});
 
         // When a second expense is added on the same route
         setupTransactions(createTransactions(2));
@@ -280,7 +280,7 @@ describe('ReportActions', () => {
 
         // Then the handler gets the table without remounting, so it still knows the comment was shown inline
         expect(mockMoneyRequestList).toHaveBeenCalled();
-        expect(mockOneTransactionThreadCommentRedirectHandler.mock.calls.at(-1)?.at(0)).toEqual({isReportShownAsTable: true, hasOneExpense: false});
+        expect(mockOneTransactionThreadCommentRedirectHandler.mock.calls.at(-1)?.at(0)).toEqual({isReportShownAsTable: true, hasOneExpense: false, hasPendingAddedExpense: false});
         expect(mockOnCommentRedirectHandlerUnmount).not.toHaveBeenCalled();
     });
 
