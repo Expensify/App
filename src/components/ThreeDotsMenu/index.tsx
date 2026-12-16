@@ -32,7 +32,6 @@ import React, {useEffect, useImperativeHandle, useLayoutEffect, useRef, useState
 import {View} from 'react-native';
 
 import type ThreeDotsMenuProps from './types';
-import type {ThreeDotsMenuHandle} from './types';
 
 /**
  * FlashList writes an explicit pixel width onto each row after the window has already resized, which moves this

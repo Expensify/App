@@ -1,7 +1,7 @@
 import Text from '@components/Text';
 import Tooltip from '@components/Tooltip';
 
-import isHTMLElement from '@libs/isHTMLElement';
+import {isRecord} from '@libs/ObjectUtils';
 import {COPYABLE_TEXT_DATA_SET} from '@libs/SelectionScraper';
 
 import React, {useState} from 'react';
@@ -40,11 +40,14 @@ function TextWithTooltip({
                 numberOfLines={numberOfLines}
                 selectable={isSelectable}
                 onLayout={(e) => {
-                    if (!shouldShowTooltip || !('target' in e.nativeEvent) || !isHTMLElement(e.nativeEvent.target)) {
+                    if (!shouldShowTooltip || !('target' in e.nativeEvent) || !isRecord(e.nativeEvent.target)) {
                         return;
                     }
-                    const target = e.nativeEvent.target;
-                    if (target.scrollWidth > target.offsetWidth || target.scrollHeight > target.offsetHeight) {
+                    const {scrollWidth, offsetWidth, scrollHeight, offsetHeight} = e.nativeEvent.target;
+                    if (typeof scrollWidth !== 'number' || typeof offsetWidth !== 'number' || typeof scrollHeight !== 'number' || typeof offsetHeight !== 'number') {
+                        return;
+                    }
+                    if (scrollWidth > offsetWidth || scrollHeight > offsetHeight) {
                         setShowTooltip(true);
                         return;
                     }

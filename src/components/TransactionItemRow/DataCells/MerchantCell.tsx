@@ -104,7 +104,9 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
 
     const handleEscape = () => {
         cancelEditing();
-        inputRef.current?.blur();
+        if (isTextInputRef(inputRef.current)) {
+            inputRef.current.blur();
+        }
     };
 
     useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ESCAPE, handleEscape, {captureOnInputs: true, isActive: isEditing});
