@@ -4,6 +4,7 @@ import Log from './Log';
 import MoveFilesOutOfDocuments from './migrations/MoveFilesOutOfDocuments';
 import MoveSearchQueryByHashToSnapshots from './migrations/MoveSearchQueryByHashToSnapshots';
 import RemoveNonArrayFrequentlyUsedEmojis from './migrations/RemoveNonArrayFrequentlyUsedEmojis';
+import RemoveReportAttributesDerivedValue from './migrations/RemoveReportAttributesDerivedValue';
 import RemoveNonPersonalAndWorkspaceCardList from './migrations/RemoveNonPersonalAndWorkspaceCardList';
 import RemoveSearchRowFieldsFromTransactions from './migrations/RemoveSearchRowFieldsFromTransactions';
 import RenameLegacySageIntacctExportDate from './migrations/RenameLegacySageIntacctExportDate';
@@ -31,6 +32,7 @@ export default function () {
             RenameLegacySageIntacctExportDate,
             RemoveSearchRowFieldsFromTransactions,
             RemoveNonArrayFrequentlyUsedEmojis,
+            RemoveReportAttributesDerivedValue,
             RemoveNonPersonalAndWorkspaceCardList,
         ];
 
