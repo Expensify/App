@@ -838,6 +838,10 @@ const translations = {
             giveItAnotherTry: 'Give it another try',
             thankYouForConfirming: 'Thank you for confirming the transaction was yours. Please try again at the merchant.',
             ifYouCloseWeWillFreezeCard: "If you close this screen, we'll have to freeze your card. You'll need to unfreeze it to use it again.",
+            frozenCard: 'Frozen card',
+            yourCardHasBeenFrozen: 'Your card has been frozen',
+            weFrozeYourCard:
+                "We've frozen your card to prevent further charges. Please reach out to <concierge-link>Concierge</concierge-link> if you're concerned your card has been compromised.",
         },
         unsupportedDevice: {
             unsupportedDevice: 'Unsupported device',
@@ -1113,6 +1117,10 @@ const translations = {
             isReportDeleted
                 ? `created this report for any held expenses from deleted report #${reportID}`
                 : `created this report for any held expenses from <a href="${reportUrl}">${reportName}</a>`,
+        createdReportForPartialApproval: (reportUrl: string, reportName: string, reportID: string, isReportDeleted: boolean) =>
+            isReportDeleted
+                ? `created this report for expenses left for review from deleted report #${reportID}`
+                : `created this report for expenses left for review from <a href="${reportUrl}">${reportName}</a>`,
     },
     mentionSuggestions: {
         hereAlternateText: 'Notify everyone in this conversation',
@@ -1265,6 +1273,7 @@ const translations = {
             },
             verifyWiseBankAccount: {
                 title: 'Verify bank account',
+                directDebitTitle: 'Authorize direct debit',
                 subtitle: ({bankAccountLastFour}: {bankAccountLastFour: string}) => `Bank account ending ${bankAccountLastFour}`,
             },
             upgradeNetSuiteConnection: {
@@ -1807,6 +1816,7 @@ const translations = {
         viewOriginal: 'View original',
         translationDisclaimer: 'AI can make mistakes. Please double-check the original.',
         translationCurrency: ({currency}: {currency: string}) => `Currency: ${currency}`,
+        translationTotalWithExpenseAmount: ({total, expenseAmount}: {total: string; expenseAmount: string}) => `${total} (${expenseAmount})`,
         translationError: {
             unreadable: "We couldn't read this receipt clearly enough to translate it.",
             alreadyInLanguage: 'This receipt is already in your language.',
@@ -2964,6 +2974,7 @@ const translations = {
                 staging: {label: 'Staging', description: 'Mirror of production. Used for final validation'},
                 qa: {label: 'QA', description: 'Experimental environment used for testing'},
             },
+            confirmServerChangeDescription: "Switching to this server will sign you out, and you'll lose any offline changes.",
             serverPinnedDescription: 'This build always talks to one server, so it cannot be changed here.',
             qaAuth: 'QA auth (Cloudflare)',
             qaAuthRunProbe: 'Run probe',
@@ -3343,6 +3354,7 @@ const translations = {
     walletPage: {
         balance: 'Balance',
         wiseMoreInfoNeeded: 'More information needed to enable global reimbursements',
+        wiseDirectDebitRequired: 'Authorize direct debit to enable global reimbursements',
         paymentMethodsTitle: 'Payment methods',
         setDefaultConfirmation: 'Make default payment method',
         setDefaultSuccess: 'Default payment method set!',
@@ -3630,6 +3642,12 @@ const translations = {
                 headerTitle: 'More info needed',
                 title: 'Verify additional info',
                 subtitle: 'Our payments partner needs more info directly. This should only take a couple of minutes.',
+            },
+            directDebitRequired: {
+                headerTitle: 'Authorize direct debit',
+                title: 'Authorize direct debit',
+                subtitle: 'Our payments partner needs your permission to debit this bank account when you pay global reimbursements. This should only take a minute.',
+                authorizationFailed: "We couldn't confirm that authorization for this bank account. Please try again.",
             },
             inReview: {
                 title: 'In review',
@@ -4249,7 +4267,7 @@ const translations = {
         editAvatar: 'Edit avatar',
         defaultAgentName: (displayName: string) => `${displayName}'s Agent`,
         defaultPrompt:
-            'Categorize all expenses from coffee shops as Meals.\n\nFor every rideshare trip, set the description to "Client travel."\n\nTag anything I buy at the electronics store as Equipment.\n\nFlag any expense that\'s missing a receipt so I can add one before I submit.',
+            'For every hotel stay, set the description to the city I visited.\n\nFor every rideshare trip, set the description to "Client travel."\n\nComment on any meal over $100 asking who attended.\n\nFlag any expense that\'s missing a receipt so I can add one before I submit.',
         copilotNote: 'This agent will be added as a full copilot of your account, so it can act on your behalf.',
     },
     editAgentPage: {
@@ -4541,6 +4559,11 @@ const translations = {
         accounting: {
             title: 'Do you use any accounting software?',
             otherAccountingSoftware: 'Name of software',
+            soon: 'Soon',
+            waitlistNotice: 'Continuing joins the waitlist. Concierge will message you when this integration is ready.',
+            unsupportedTitle: (software: string) => `We don’t support “${software}” yet`,
+            unsupportedSubtitle: 'Use the button below and we’ll look into supporting it in the future',
+            confirmSoftware: (software: string) => `Yes, “${software}” is what I use`,
         },
         interestedFeatures: {
             title: 'Select the features you want',
@@ -5815,8 +5838,14 @@ const translations = {
             deadline: {
                 softApproval: (time: string) => `Auto-approves in ${time}. Free cancellation until then.`,
                 hardApproval: (time: string) => `Auto-cancels in ${time} if not approved.`,
+                passed: 'The approval deadline has passed.',
             },
             genericError: "Couldn't update this booking. Please try again.",
+            noLongerNeedsApproval: 'This booking no longer needs your approval.',
+            approveAll: 'Approve all',
+            rejectBookingTitle: 'Reject booking',
+            rejectBookingDescription: "Let them know why this booking won't fly.",
+            rejectReasonOptional: 'Rejection reason (optional)',
         },
         termsAndConditions: {
             header: 'Before we continue...',
@@ -5895,6 +5924,11 @@ const translations = {
             other: `${count} bookings`,
         }),
         tripSummary: 'Trip summary',
+        flightBooking: {
+            roundTrip: 'Round trip',
+            oneWay: 'One way',
+            multiCity: 'Multi-city',
+        },
         departs: 'Departs',
         errorMessage: 'Something went wrong. Please try again later.',
         phoneError: (phoneErrorMethodsRoute: string) => `<rbr>Please <a href="${phoneErrorMethodsRoute}">add a work email as your primary login</a> to book travel.</rbr>`,
@@ -7854,6 +7888,7 @@ const translations = {
             },
         },
         count: {
+            workspace: 'Workspace',
             importDescription: 'Choose which coding configurations to import from COUNT.',
             accountTypesDescription: 'Your active COUNT expense accounts will import as categories.',
             enableNewAccountsTitle: 'Enable newly imported accounts',
@@ -9296,6 +9331,7 @@ const translations = {
                 willBeReadyToUse: 'This card will be ready to use immediately.',
                 willBeReadyToShip: 'This card will be ready to ship immediately.',
                 cardholder: 'Cardholder',
+                cardholderName: 'Cardholder name',
                 cardholderContact: 'Cardholder contact',
                 cardType: 'Card type',
                 limit: 'Limit',
@@ -12220,6 +12256,8 @@ const translations = {
             held: 'Held',
             accounting: 'Accounting',
             monthEndClose: 'Month end close',
+            exceptions: 'Exceptions',
+            missingReceipt: 'Missing receipt',
             export: 'Awaiting export',
             unapprovedCash: 'Cash accruals',
             unapprovedCard: 'Card accruals',
@@ -12245,6 +12283,7 @@ const translations = {
             unsupportedGrouping: "This search doesn't support grouping or chart views. Remove the grouping and use table view.",
             invalidReportID: 'Enter a valid report ID. To find unreported expenses, use status:unreported.',
             unsupportedFilter: `The "is:" filter isn't supported for this search. To find unreported expenses, use status:unreported.`,
+            unsupportedFilterForType: "One or more filters aren't supported for this search.",
             emptyResults: {
                 title: 'Nothing to show',
                 subtitle: `Try adjusting your search criteria or creating something with the + button.`,
@@ -12299,6 +12338,10 @@ const translations = {
                 title: 'No expenses to approve',
                 subtitle: 'Zero expenses. Maximum chill. Well done!',
             },
+            emptyMissingReceiptResults: {
+                title: 'No missing receipts',
+                subtitle: 'Every draft and outstanding card expense has a receipt.',
+            },
             staleResults: {
                 title: 'Refresh needed',
                 subtitle: 'This page is out of date, refresh to see the latest',
@@ -12331,6 +12374,11 @@ const translations = {
         deleteSavedSearchConfirm: 'Are you sure you want to delete this search?',
         searchName: 'Search name',
         savedSearchesMenuItemTitle: 'Saved',
+        savedSearchesEmptyState: {
+            title: 'No saved views',
+            subtitle: 'Filter your expenses or reports, then save the view to find it here.',
+            goToExpenses: 'Go to expenses',
+        },
         mySavedSearch: 'My expenses',
         urlCopied: 'URL copied',
         spendOverTime: 'Spend over time',
@@ -14562,6 +14610,9 @@ const translations = {
 
             reportSuspiciousActivityPrompt: (email: string) =>
                 `Are you sure? This will lock <strong>${email}'s</strong> account. <br /><br /> Our team will then review the account and remove any unauthorized access. To regain access, they'll need to work with Concierge.`,
+            signOutAllDevicesConfirmation: 'This will sign out this member on every device. They’ll need to sign in again to use Expensify.',
+            signOutAllDevicesError: 'We couldn’t sign out this member. Please try again.',
+            signOutAllDevicesSuccess: 'This member has been signed out on all devices.',
             reportSuspiciousActivityConfirmationPrompt: 'We’ll review the account to verify it’s safe to unlock and reach out via Concierge with any questions.',
             membersFeatureList: {
                 subtitle: ({domainName}: {domainName: string}) => `<muted-text>Verify your domain for more control over <strong>${domainName}</strong> members in Expensify.</muted-text>`,

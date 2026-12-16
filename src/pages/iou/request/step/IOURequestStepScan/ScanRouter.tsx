@@ -36,6 +36,9 @@ type ScanRouterProps = {
     transaction: OnyxEntry<Transaction>;
     backTo: Route | undefined;
     backToReport: string | undefined;
+
+    /** Page of a draft receipt taken over several photos that the new photo replaces, counted from 1 */
+    receiptPage?: string;
 };
 
 type NonGlobalCreateProps = {
@@ -165,7 +168,7 @@ function ScanLocationPrompt({gpsRequired}: {gpsRequired: boolean}) {
  * and the layered ScanNewReceipt/ScanNonGlobalCreate components, which scope their subscriptions to the
  * narrowest variant that needs them.
  */
-function ScanRouter({report, action, iouType, reportID, transactionID, transaction, backTo, backToReport}: ScanRouterProps) {
+function ScanRouter({report, action, iouType, reportID, transactionID, transaction, backTo, backToReport, receiptPage}: ScanRouterProps) {
     const isEditing = action === CONST.IOU.ACTION.EDIT;
 
     if (backTo || isEditing) {
@@ -175,6 +178,7 @@ function ScanRouter({report, action, iouType, reportID, transactionID, transacti
                 transactionID={transactionID}
                 backTo={backTo}
                 isEditing={isEditing}
+                receiptPage={receiptPage}
             />
         );
     }

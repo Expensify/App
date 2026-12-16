@@ -86,6 +86,7 @@ import {getCardDescription} from './CardUtils';
 import getCollator from './CollatorUtils';
 import {convertToBackendAmount, convertToFrontendAmountAsInteger} from './CurrencyUtils';
 import DateUtils from './DateUtils';
+import isSyntaxFilterSupported from './isSyntaxFilterSupported';
 import Log from './Log';
 import {validateAmount} from './MoneyRequestUtils';
 import {getPreservedNavigatorState} from './Navigation/AppNavigator/createSplitNavigator/usePreserveNavigatorState';
@@ -1460,7 +1461,11 @@ function buildSearchQueryJSON(query: SearchQueryString, rawQuery?: SearchQuerySt
 }
 
 /** Returns the validation error for this query from the matching snapshot or from client checks. */
-function getSearchQueryError(queryJSON: Readonly<SearchQueryJSON>, search?: Pick<SearchResultsInfo, 'hash' | 'responseJsonCode' | 'errorTranslationKey'>): TranslationPaths | undefined {
+function getSearchQueryError(
+    queryJSON: Readonly<SearchQueryJSON>,
+    search?: Pick<SearchResultsInfo, 'hash' | 'responseJsonCode' | 'errorTranslationKey'>,
+    shouldReturnTripRooms = false,
+): TranslationPaths | undefined {
     if (search?.hash === queryJSON.hash && search.responseJsonCode === CONST.JSON_CODE.INVALID_SEARCH_QUERY) {
         return search.errorTranslationKey ?? 'errorPage.wrongTypeSubtitle';
     }
@@ -1483,6 +1488,9 @@ function getSearchQueryError(queryJSON: Readonly<SearchQueryJSON>, search?: Pick
         }
         if (filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.IS && type !== CONST.SEARCH.DATA_TYPES.CHAT) {
             return 'search.searchResults.unsupportedFilter';
+        }
+        if (!isSyntaxFilterSupported(filter.key, type, shouldReturnTripRooms)) {
+            return 'search.searchResults.unsupportedFilterForType';
         }
         if (
             filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID &&

@@ -830,6 +830,10 @@ const translations: TranslationDeepObject<typeof en> = {
             giveItAnotherTry: 'Spróbuj jeszcze raz',
             thankYouForConfirming: 'Dziękujemy za potwierdzenie, że to Twoja transakcja. Spróbuj ponownie u sprzedawcy.',
             ifYouCloseWeWillFreezeCard: 'Jeśli zamkniesz ten ekran, będziemy musieli zamrozić Twoją kartę. Aby ponownie jej użyć, trzeba będzie ją odmrozić.',
+            frozenCard: 'Zamrożona karta',
+            yourCardHasBeenFrozen: 'Twoja karta została zamrożona',
+            weFrozeYourCard:
+                'Zamroziliśmy Twoją kartę, aby zapobiec kolejnym obciążeniom. Skontaktuj się z <concierge-link>Concierge</concierge-link>, jeśli obawiasz się, że dane Twojej karty trafiły w niepowołane ręce.',
         },
         unsupportedDevice: {
             unsupportedDevice: 'Nieobsługiwane urządzenie',
@@ -1028,6 +1032,10 @@ const translations: TranslationDeepObject<typeof en> = {
             isReportDeleted
                 ? `utworzono ten raport dla wszystkich wstrzymanych wydatków z usuniętego raportu nr ${reportID}`
                 : `utworzył(-a) ten raport dla wszystkich wstrzymanych wydatków z <a href="${reportUrl}">${reportName}</a>`,
+        createdReportForPartialApproval: (reportUrl: string, reportName: string, reportID: string, isReportDeleted: boolean) =>
+            isReportDeleted
+                ? `utworzono ten raport dla wydatków oczekujących na weryfikację z usuniętego raportu nr ${reportID}`
+                : `utworzono ten raport dla wydatków oczekujących na weryfikację z <a href="${reportUrl}">${reportName}</a>`,
     },
     mentionSuggestions: {
         hereAlternateText: 'Powiadom wszystkich w tej konwersacji',
@@ -1142,6 +1150,7 @@ const translations: TranslationDeepObject<typeof en> = {
             verifyWiseBankAccount: {
                 title: 'Zweryfikuj konto bankowe',
                 subtitle: ({bankAccountLastFour}: {bankAccountLastFour: string}) => `Konto bankowe kończące się na ${bankAccountLastFour}`,
+                directDebitTitle: 'Autoryzuj polecenie zapłaty',
             },
         },
         forYouSection: {
@@ -1758,6 +1767,7 @@ const translations: TranslationDeepObject<typeof en> = {
             generic: 'Nie udało się przetłumaczyć tego paragonu. Spróbuj ponownie.',
         },
         translationCurrency: ({currency}: {currency: string}) => `Waluta: ${currency}`,
+        translationTotalWithExpenseAmount: ({total, expenseAmount}: {total: string; expenseAmount: string}) => `${total} (${expenseAmount})`,
     },
     quickAction: {
         scanReceipt: 'Zeskanuj paragon',
@@ -2884,6 +2894,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 staging: {label: 'Staging', description: 'Kopia produkcji. Używana do ostatecznej weryfikacji'},
                 qa: {label: 'QA', description: 'Eksperymentalne środowisko używane do testów'},
             },
+            confirmServerChangeDescription: 'Przełączenie na ten serwer spowoduje wylogowanie i utratę wszystkich niezapisanych zmian w trybie offline.',
             serverPinnedDescription: 'Ta wersja zawsze łączy się z jednym serwerem, więc nie można tego tutaj zmienić.',
             forceOffline: 'Wymuś tryb offline',
             simulatePoorConnection: 'Symuluj słabe połączenie internetowe',
@@ -3650,6 +3661,12 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'Konto zatwierdzone', heading: 'Zatwierdzone do płatności na całym świecie', description: 'Wypłacaj członkom wynagrodzenie, gdziekolwiek są.'},
             rejected: {title: 'Odrzucono konto bankowe', heading: 'Nasz partner odrzucił twoje konto bankowe', description: 'Porozmawiaj z Concierge, żeby dowiedzieć się więcej.'},
+            directDebitRequired: {
+                headerTitle: 'Autoryzuj polecenie zapłaty',
+                title: 'Autoryzuj polecenie zapłaty',
+                subtitle: 'Nasz partner płatniczy potrzebuje twojej zgody na obciążanie tego konta bankowego, gdy wypłacasz globalne zwroty. To powinno zająć tylko minutę.',
+                authorizationFailed: 'Nie udało się potwierdzić autoryzacji tego konta bankowego. Spróbuj ponownie.',
+            },
         },
         wiseSetupRow: {
             inProgress: {message: 'Konfiguracja globalnych zwrotów kosztów w toku.'},
@@ -3670,6 +3687,7 @@ const translations: TranslationDeepObject<typeof en> = {
         wiseGlobalReimbursementsBanner: {title: 'Płać ludziom na całym świecie', subtitle: 'Włącz globalne zwroty wydatków na swoim koncie w USD.'},
         wiseMoreInfoNeeded: 'Potrzeba więcej informacji, aby włączyć globalne zwroty kosztów',
         globalReimbursementsEnabled: 'Włączono globalne zwroty',
+        wiseDirectDebitRequired: 'Autoryzuj polecenie zapłaty, aby włączyć globalne zwroty kosztów',
     },
     addCardToDigitalWallet: {
         title: ({walletName}: {walletName: string}) => `Dodaj kartę do ${walletName}`,
@@ -4143,7 +4161,7 @@ ${amount} dla ${merchant} - ${date}`,
         editAvatar: 'Zmień awatar',
         defaultAgentName: (displayName: string) => `Agent ${displayName}`,
         defaultPrompt:
-            'Skategoryzuj wszystkie wydatki z kawiarni jako Posiłki.\n\nDla każdego przejazdu współdzielonego ustaw opis na „Podróż klienta”.\n\nOznacz wszystko, co kupuję w sklepie elektronicznym, jako Sprzęt.\n\nOznacz jako wymagające uwagi każdy wydatek bez paragonu, żebym mógł dodać go przed wysłaniem.',
+            'Dla każdego pobytu w hotelu ustaw opis na miasto, które odwiedziłem.\n\nDla każdego przejazdu rideshare ustaw opis na „Podróż klienta”.\n\nSkomentuj każdy posiłek powyżej 100 USD, pytając, kto uczestniczył.\n\nOznacz każdą transakcję bez paragonu, żebym mógł dodać jeden przed wysłaniem.',
         copilotNote: 'Ten agent zostanie dodany jako Copilot z pełnym dostępem do Twojego konta, aby mógł działać w Twoim imieniu.',
     },
     editAgentPage: {
@@ -4400,6 +4418,11 @@ ${amount} dla ${merchant} - ${date}`,
         accounting: {
             title: 'Czy korzystasz z jakiegoś oprogramowania księgowego?',
             otherAccountingSoftware: 'Nazwa oprogramowania',
+            soon: 'Wkrótce',
+            waitlistNotice: 'Kontynuując, dołączasz do listy oczekujących. Concierge wyśle Ci wiadomość, gdy ta integracja będzie gotowa.',
+            unsupportedTitle: (software: string) => `Nie obsługujemy jeszcze „${software}”`,
+            unsupportedSubtitle: 'Użyj przycisku poniżej, a rozważymy dodanie obsługi w przyszłości',
+            confirmSoftware: (software: string) => `Tak, używam „${software}”`,
         },
         interestedFeatures: {
             title: 'Wybierz funkcje, których potrzebujesz',
@@ -5801,8 +5824,14 @@ ${amount} dla ${merchant} - ${date}`,
             deadline: {
                 softApproval: (time: string) => `Zostanie automatycznie zatwierdzone za ${time}. Do tego czasu możesz bezpłatnie anulować.`,
                 hardApproval: (time: string) => `Automatycznie anuluje się za ${time}, jeśli nie zostanie zatwierdzone.`,
+                passed: 'Termin zatwierdzenia minął.',
             },
             genericError: 'Nie udało się zaktualizować tej rezerwacji. Spróbuj ponownie.',
+            noLongerNeedsApproval: 'Ta rezerwacja nie wymaga już twojej akceptacji.',
+            approveAll: 'Zatwierdź wszystko',
+            rejectBookingTitle: 'Odrzuć rezerwację',
+            rejectBookingDescription: 'Daj im znać, dlaczego ta rezerwacja nie wypali.',
+            rejectReasonOptional: 'Powód odrzucenia (opcjonalnie)',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: '1 rezerwacja',
@@ -5810,6 +5839,11 @@ ${amount} dla ${merchant} - ${date}`,
             many: `${count} rezerwacji`,
             other: `${count} rezerwacji`,
         }),
+        flightBooking: {
+            roundTrip: 'Podróż w obie strony',
+            oneWay: 'W jedną stronę',
+            multiCity: 'Wieloodcinkowa',
+        },
     },
     workspace: {
         common: {
@@ -8497,6 +8531,7 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                 willBeReadyToUse: 'Ta karta będzie gotowa do użycia od razu.',
                 willBeReadyToShip: 'Ta karta będzie gotowa do natychmiastowej wysyłki.',
                 cardholder: 'Posiadacz karty',
+                cardholderName: 'Imię i nazwisko posiadacza karty',
                 cardholderContact: 'Kontakt do posiadacza karty',
                 cardType: 'Typ karty',
                 limit: 'Limit',
@@ -10985,6 +11020,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             enableNewCategoriesDescription: 'Nowe konta Dynamics 365 Business Central będą dostępne jako kategorie.',
         },
         count: {
+            workspace: 'Przestrzeń robocza',
             importDescription: 'Wybierz, które konfiguracje kodowania zaimportować z COUNT.',
             accountTypesDescription: 'Twoje aktywne konta wydatków COUNT zostaną zaimportowane jako kategorie.',
             enableNewAccountsTitle: 'Włącz nowo zaimportowane konta',
@@ -11841,6 +11877,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             unsupportedGrouping: 'To wyszukiwanie nie obsługuje grupowania ani widoku wykresu. Usuń grupowanie i użyj widoku tabeli.',
             invalidReportID: 'Wpisz prawidłowy identyfikator raportu. Aby znaleźć niezgłoszone wydatki, użyj status:unreported.',
             unsupportedFilter: 'Filtr "is:" nie jest obsługiwany w tym wyszukiwaniu. Aby znaleźć niezgłoszone wydatki, użyj status:unreported.',
+            unsupportedFilterForType: 'Co najmniej jeden filtr nie jest obsługiwany w tym wyszukiwaniu.',
             emptyResults: {
                 title: 'Brak danych do wyświetlenia',
                 subtitle: `Spróbuj zmienić kryteria wyszukiwania lub utworzyć coś za pomocą przycisku +.`,
@@ -11892,6 +11929,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                 subtitle: 'Zero wydatków. Maksymalny luz. Dobra robota!',
             },
             staleResults: {title: 'Wymagane odświeżenie', subtitle: 'Ta strona jest nieaktualna, odśwież ją, żeby zobaczyć najnowszą wersję', buttonText: 'Odśwież'},
+            emptyMissingReceiptResults: {title: 'Brak brakujących paragonów', subtitle: 'Każdy szkic i każda nierozliczona płatność kartą ma paragon.'},
         },
         columns: 'Kolumny',
         editColumns: 'Edytuj kolumny',
@@ -11913,6 +11951,11 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         deleteSavedSearchConfirm: 'Na pewno chcesz usunąć to wyszukiwanie?',
         searchName: 'Wyszukaj nazwę',
         savedSearchesMenuItemTitle: 'Zapisano',
+        savedSearchesEmptyState: {
+            title: 'Brak zapisanych widoków',
+            subtitle: 'Przefiltruj wydatki lub raporty, a następnie zapisz widok, aby znaleźć go tutaj.',
+            goToExpenses: 'Przejdź do wydatków',
+        },
         mySavedSearch: 'Moje wydatki',
         urlCopied: 'URL skopiowany',
         groupedExpenses: 'zgrupowane wydatki',
@@ -12250,6 +12293,8 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             trips: 'Podróże',
             invoices: 'Faktury',
             monthEndClose: 'Zamknięcie miesiąca',
+            exceptions: 'Wyjątki',
+            missingReceipt: 'Brak paragonu',
         },
         mergeReports: {
             title: 'Połącz raporty',
@@ -14003,6 +14048,9 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
             cannotSetVacationDelegateForMember: (email: string) => `Nie możesz ustawić zastępstwa urlopowego dla ${email}, ponieważ jest on/ona obecnie zastępcą dla następujących członków:`,
             reportSuspiciousActivityPrompt: (email: string) =>
                 `Czy na pewno? To zablokuje konto użytkownika <strong>${email}</strong>. <br /><br /> Nasz zespół następnie przejrzy konto i usunie wszelki nieautoryzowany dostęp. Aby odzyskać dostęp, będą musieli współpracować z Concierge.`,
+            signOutAllDevicesConfirmation: 'Ten członek zostanie wylogowany ze wszystkich urządzeń. Aby korzystać z Expensify, będzie musiał zalogować się ponownie.',
+            signOutAllDevicesError: 'Nie udało się wylogować tego członka. Spróbuj ponownie.',
+            signOutAllDevicesSuccess: 'Ten członek został wylogowany ze wszystkich urządzeń.',
             reportSuspiciousActivityConfirmationPrompt: 'Przejrzymy konto, aby potwierdzić, że bezpiecznie je odblokować, i skontaktujemy się przez Concierge w razie pytań.',
             emptyMembers: {title: 'Brak członków w tej grupie', subtitle: 'Dodaj członka lub spróbuj zmienić filtr powyżej.'},
             moveToGroup: 'Przenieś do grupy',

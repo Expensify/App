@@ -277,9 +277,9 @@ const DYNAMIC_ROUTES = {
     WISE_ONBOARDING_STATUS: {
         path: 'status',
         entryScreens: [SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_GLOBAL_REIMBURSEMENTS_INTRO],
-        // Wise's redirect after its KYC form adds the form's outcome as `status`
-        getRoute: (kycReviewFormStatus: string) => getUrlWithParams('status', {status: kycReviewFormStatus}),
-        queryParams: ['status'],
+        // Wise's redirect after its hosted pages adds the outcome as `status`, and after the direct-debit page also the instrument's ID as `paymentInstrumentId`
+        getRoute: (embeddedFlowStatus: string, paymentInstrumentID?: string) => getUrlWithParams('status', {status: embeddedFlowStatus, paymentInstrumentId: paymentInstrumentID}),
+        queryParams: ['status', 'paymentInstrumentId'],
     },
     BANK_ACCOUNT_LINK_PLAID: {
         path: ':bankAccountID/link-plaid',
@@ -709,14 +709,14 @@ const DYNAMIC_ROUTES = {
             SCREENS.MONEY_REQUEST.DYNAMIC_SPLIT_EXPENSE_EDIT,
             SCREENS.SPLIT_DETAILS.DYNAMIC_ROOT,
         ],
-        getRoute: (action: IOUAction, iouType: IOUType, transactionID: string | undefined, reportID: string | undefined) => {
+        getRoute: (action: IOUAction, iouType: IOUType, transactionID: string | undefined, reportID: string | undefined, receiptPage?: number) => {
             if (!transactionID || !reportID) {
                 Log.warn('Invalid transactionID or reportID is used to build the MONEY_REQUEST_STEP_SCAN route');
             }
 
-            return getUrlWithParams('expense-scan', {action, iouType, transactionID, reportID});
+            return getUrlWithParams('expense-scan', {action, iouType, transactionID, reportID, receiptPage});
         },
-        queryParams: ['action', 'iouType', 'transactionID', 'reportID'],
+        queryParams: ['action', 'iouType', 'transactionID', 'reportID', 'receiptPage'],
     },
     MONEY_REQUEST_STEP_WAYPOINT: {
         path: 'expense-waypoint',
@@ -1974,6 +1974,11 @@ const DYNAMIC_ROUTES = {
             return `trip-details/${reportID}/${transactionID}/${pnr}/${sequenceIndex}` as const;
         },
     },
+    TRAVEL_BOOKING_REJECT: {
+        path: 'reject-booking/:reportID/:pnrID',
+        entryScreens: [SCREENS.REPORT, SCREENS.RIGHT_MODAL.SEARCH_REPORT],
+        getRoute: (reportID: string, pnrID: string) => `reject-booking/${reportID}/${pnrID}` as const,
+    },
     TRAVEL_TRIP_SUMMARY: {
         path: 'trip-summary/:reportID/:transactionID',
         entryScreens: [
@@ -2556,6 +2561,7 @@ const ROUTES = {
         },
     },
     SEARCH_SAVE: 'search/save',
+    SEARCH_SAVED: 'search/saved',
     SEARCH_SAVED_SEARCH_RENAME: {
         route: 'search/saved-search/rename/:id',
         getRoute: (id: string) => `search/saved-search/rename/${id}` as const,
