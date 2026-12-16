@@ -6,9 +6,9 @@ import Onyx from 'react-native-onyx';
 
 import type {AnyRequest} from '../../src/types/onyx/Request';
 
-// Importing the Report actions registers the handler for requests another tab finished
-import '../../src/libs/actions/Report';
 import * as PersistedRequests from '../../src/libs/actions/PersistedRequests';
+// Importing the Report actions registers the handler for requests another tab finished
+import {getExpectedOpenReportResultID} from '../../src/libs/actions/Report';
 import ONYXKEYS from '../../src/ONYXKEYS';
 import getOnyxValue from '../utils/getOnyxValue';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
@@ -207,5 +207,47 @@ describe('OpenReport finished in another tab', () => {
 
         // Then the report settles, since the copy isn't another pending request
         expect(await getOnyxValue(LOADING_STATE_KEY)).toEqual({isLoadingInitialReportActions: false, hasOnceLoadedReportActions: true});
+    });
+});
+
+describe('getExpectedOpenReportResultID', () => {
+    it('returns the result ID the leader will record', () => {
+        // Given an OpenReport whose flush data records a result for the report
+        const request = buildOpenReportRequest(1, LINKED_REPORT_ACTION_ID, 'result-1');
+
+        // When reading the expected result ID for that report's result key
+        const resultID = getExpectedOpenReportResultID(request, OPEN_REPORT_RESULT_KEY);
+
+        // Then it is the ID from the flush data, so the follower can match the result the leader writes
+        expect(resultID).toBe('result-1');
+    });
+
+    it('returns undefined when the flush data has no update for the result key', () => {
+        // Given an OpenReport whose flush data only records a result for another report
+        const request = buildOpenReportRequest(1, LINKED_REPORT_ACTION_ID, 'result-1');
+
+        // When reading the expected result ID for a different result key
+        const resultID = getExpectedOpenReportResultID(request, `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}2`);
+
+        // Then there is no ID, since the leader won't record a result for that report
+        expect(resultID).toBeUndefined();
+    });
+
+    it('returns undefined when the ID is not a string or there is no flush data', () => {
+        // Given one request whose result has a non-string ID and one with no flush data at all
+        const requestWithInvalidID: AnyRequest = {
+            command: 'OpenReport',
+            data: {reportID: REPORT_ID},
+            queueFlushedData: [{onyxMethod: Onyx.METHOD.SET, key: OPEN_REPORT_RESULT_KEY, value: {id: 1}}],
+        };
+        const requestWithoutFlushData = buildOpenReportRequest(1, LINKED_REPORT_ACTION_ID);
+
+        // When reading the expected result ID for each
+        const invalidResultID = getExpectedOpenReportResultID(requestWithInvalidID, OPEN_REPORT_RESULT_KEY);
+        const missingResultID = getExpectedOpenReportResultID(requestWithoutFlushData, OPEN_REPORT_RESULT_KEY);
+
+        // Then both are undefined, so the follower doesn't wait on a result it can't match
+        expect(invalidResultID).toBeUndefined();
+        expect(missingResultID).toBeUndefined();
     });
 });

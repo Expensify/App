@@ -91,6 +91,7 @@ import {getDBTimeWithSkew, getIsOffline as isOfflineNetwork, getServerAnchoredDB
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
 import LocalNotification from '@libs/Notification/LocalNotification';
 import {rand64} from '@libs/NumberUtils';
+import {isRecord} from '@libs/ObjectUtils';
 import {isSupportedInviteOnboardingChoice, isSupportedPendingInviteOnboarding} from '@libs/OnboardingUtils';
 import capturePageHTML from '@libs/PageHTMLCapture';
 import {prunePagesToNewestWindow} from '@libs/PaginationUtils';
@@ -681,6 +682,12 @@ Onyx.connectWithoutView({
     callback: (value) => (allReportLoadingStates = value),
 });
 
+/** The result ID the leader will record for this OpenReport, read from its flush data */
+function getExpectedOpenReportResultID(request: AnyRequest, resultKey: string): string | undefined {
+    const value: unknown = request.queueFlushedData?.find((update) => update.key === resultKey)?.value;
+    return isRecord(value) && typeof value.id === 'string' ? value.id : undefined;
+}
+
 // In a tab that isn't the leader, the leader sends OpenReport and applies the response only in its own memory, so the
 // RAM-only loading state never clears here. Settle it once the leader is done.
 onOngoingRequestFinishedByOtherTab((request) => {
@@ -716,8 +723,7 @@ onOngoingRequestFinishedByOtherTab((request) => {
     // We use connectWithoutView because this is a one-time wait in action code.
     // The message may never come (deleted, hidden, or the request failed), so also stop once the leader records the result.
     const openReportResultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${reportID}` as const;
-    const expectedResult: unknown = request.queueFlushedData?.find((update) => update.key === openReportResultKey)?.value;
-    const expectedResultID = expectedResult && typeof expectedResult === 'object' && 'id' in expectedResult && typeof expectedResult.id === 'string' ? expectedResult.id : undefined;
+    const expectedResultID = getExpectedOpenReportResultID(request, openReportResultKey);
     const connections: Connection[] = [];
     let isSettled = false;
     const settle = (hasFailed = false) => {
@@ -10550,6 +10556,7 @@ export {
     reExportFailedReports,
     joinReportViaSecureLink,
     flagComment,
+    getExpectedOpenReportResultID,
     getMostRecentReportID,
     getNewerActions,
     getOlderActions,
