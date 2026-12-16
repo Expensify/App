@@ -12372,6 +12372,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                     automaticActionTwo: 'Buchhaltungseinstellungen',
                     manual: (label: string) => `hat diesen Bericht als manuell nach ${label} exportiert markiert.`,
                     automaticActionThree: 'und erfolgreich einen Datensatz erstellt für',
+                    automaticActionThreeExistingRecord: 'und den vorhandenen Datensatz gefunden für',
                     reimburseableLink: 'Auslagen',
                     nonReimbursableLink: 'Firmenkarten-Ausgaben',
                     pending: (label: string) => `hat begonnen, diesen Bericht nach ${label} zu exportieren...`,

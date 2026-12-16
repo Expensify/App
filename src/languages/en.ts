@@ -12792,6 +12792,7 @@ const translations = {
                     automaticActionTwo: 'accounting settings',
                     manual: (label: string) => `marked this report as manually exported to ${label}.`,
                     automaticActionThree: 'and successfully created a record for',
+                    automaticActionThreeExistingRecord: 'and found the existing record for',
                     reimburseableLink: 'out-of-pocket expenses',
                     nonReimbursableLink: 'company card expenses',
                     travelCardLink: 'travel card expenses',
