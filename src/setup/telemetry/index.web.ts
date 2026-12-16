@@ -10,7 +10,7 @@ import setupSentry from './setupSentry';
 async function reportWebModuleInitTimes(): Promise<void> {
     // Rspack module timing path (ModuleInitTimingPlugin injected __moduleInitTimes).
     // Use typeof guard — bare identifier throws ReferenceError if ModuleInitTimingPlugin didn't run (e.g. Storybook, stale cache)
-    const initTimes = typeof __moduleInitTimes !== 'undefined' ? (__moduleInitTimes as Record<string, number>) : undefined;
+    const initTimes = typeof __moduleInitTimes !== 'undefined' ? __moduleInitTimes : undefined;
 
     // Fetch the moduleId → path map emitted at build time as a separate asset.
     // This avoids embedding the map in the runtime chunk (no startup cost).
