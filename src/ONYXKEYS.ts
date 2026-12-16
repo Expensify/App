@@ -737,6 +737,9 @@ const ONYXKEYS = {
     /** @deprecated The report attributes are computed through useOnyxState now. Only read by the RemoveReportAttributesDerivedValue migration. */
     LEGACY_REPORT_ATTRIBUTES: 'reportAttributes',
 
+    /** @deprecated The spend data signature is computed through useOnyxState now. Only read by the RemoveSpendDataSignatureDerivedValue migration. */
+    LEGACY_SPEND_DATA_SIGNATURE: 'spendDataSignature',
+
     /** Which server environment the app talks to */
     ACTIVE_SERVER: 'activeServer',
 
@@ -2175,6 +2178,8 @@ type OnyxValuesMapping = {
     [ONYXKEYS.SHOULD_USE_STAGING_SERVER]: boolean;
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
     [ONYXKEYS.LEGACY_REPORT_ATTRIBUTES]: OnyxTypes.ReportAttributesDerivedValue;
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
+    [ONYXKEYS.LEGACY_SPEND_DATA_SIGNATURE]: OnyxTypes.SpendDataSignatureDerivedValue;
     [ONYXKEYS.ACTIVE_SERVER]: ValueOf<typeof CONST.SERVER>;
     [ONYXKEYS.IS_DEBUG_MODE_ENABLED]: boolean;
     [ONYXKEYS.BETA_OVERRIDES]: OnyxTypes.BetaOverrides;
