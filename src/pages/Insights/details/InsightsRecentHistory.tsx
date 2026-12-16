@@ -91,7 +91,7 @@ function InsightsRecentHistory({query, history, summary, state, formatTotal, col
             {state === INSIGHTS_DETAILS_SECTION_STATE.LOADING && <InsightsRecentHistorySkeleton />}
             {state === INSIGHTS_DETAILS_SECTION_STATE.READY && (
                 <>
-                    <View style={[styles.ph4, styles.pv2, styles.gap5]}>
+                    <View style={[styles.ph4, styles.pt2, shouldShowAverageKey ? styles.pb2 : styles.pb4, styles.gap5]}>
                         {rows.map((row) => {
                             const amount = formatTotal(row.total);
                             return (
