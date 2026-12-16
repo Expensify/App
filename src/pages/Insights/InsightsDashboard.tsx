@@ -54,7 +54,6 @@ import type {InsightsHandledByStage, InsightsHandledByStages} from './insightsHa
 import type {InsightsChartQuery} from './insightsQueries';
 import type {InsightsTagLevelOption} from './insightsTagLevels';
 import type {InsightsDashboardChart, InsightsDashboardState} from './resolveDashboardState';
-import type {InsightsRankedRowCounts} from './useInsightsSortOrders';
 
 import getInsightsAICardRowContent from './ai/getInsightsAICardRowContent';
 import InsightsAICardRow from './ai/InsightsAICardRow';
@@ -83,7 +82,7 @@ import {getExclusionsByGraph} from './insightsExclusions';
 import {getQueryGroupBy, getShownGroupBy} from './insightsGroupByUtils';
 import {applyHandledByStage, getHandledByStage} from './insightsHandledByStage';
 import buildInsightsJsonQuery from './insightsQueries';
-import {getSortOrderSearchKey} from './insightsSortOrders';
+import {getRankedRowCount, getSelectedSortOrders, getSortOrderSearchKey} from './insightsSortOrders';
 import InsightsTabSelector from './InsightsTabSelector';
 import {isTagLevelFallbackPending} from './insightsTagLevels';
 import {getDashboardState, hasDashboardResponse, INSIGHTS_DASHBOARD_STATE, isDashboardContentVisible} from './resolveDashboardState';
@@ -93,7 +92,6 @@ import InsightsUpsellState from './states/InsightsUpsellState';
 import {getInsightsLoadKey} from './useInsightsDashboardSpans';
 import useInsightsExport from './useInsightsExport';
 import useInsightsFilters from './useInsightsFilters';
-import useInsightsSortOrders from './useInsightsSortOrders';
 import useInsightsTagLevelOptions from './useInsightsTagLevelOptions';
 import useReusableAverageGraph from './useReusableAverageGraph';
 
@@ -143,9 +141,6 @@ type InsightsDashboardContentProps = {
 
     /** Stores the stage picked on the given chart, which only charts with a violation stage control call */
     onViolationStageChange: (graphKey: InsightsGraphKey, stage: InsightsViolationStage) => void;
-
-    /** How many items each chart with a sort order control has to rank, which decides whether the control has anything to switch between */
-    rankedRowCounts: InsightsRankedRowCounts;
 
     /** Stores the order picked on the given chart, which only charts with a sort order control call */
     onSortOrderChange: (graphKey: InsightsGraphKey, sortOrder: SortOrder) => void;
@@ -201,7 +196,6 @@ function InsightsDashboardContent({
     onGroupByChange,
     violationStages,
     onViolationStageChange,
-    rankedRowCounts,
     onSortOrderChange,
     handledByStages,
     handledByStageOptions,
@@ -403,7 +397,7 @@ function InsightsDashboardContent({
                 </InsightsChartWidget.Controls>
             )}
             {/* With no more items than the chart shows, both orders list the same ones */}
-            {!!chart.hasSortOrderControl && !!chart.sortOrder && (rankedRowCounts[chart.graphKey] ?? 0) > (chart.limit ?? 0) && (
+            {!!chart.hasSortOrderControl && !!chart.sortOrder && (getRankedRowCount(snapshot, queryJSON) ?? 0) > (chart.limit ?? 0) && (
                 <InsightsChartWidget.Controls>
                     <InsightsSortOrderControl
                         sortOrder={chart.sortOrder}
@@ -542,13 +536,10 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     // Settled from the policies already in Onyx, so the charts are never requested for a dashboard the upsell stands in for
     const shouldUpsell = arePoliciesLoaded && shouldUpsellControlPlan(policyIndex.controlPlanCoverage, filters.policyIDs);
     const upgradeablePolicyIDs = shouldUpsell ? scopeEligibility.upgradeablePolicyIDs : [];
-    const declaredQuery = arePoliciesLoaded && !shouldUpsell ? buildInsightsJsonQuery(dashboardID, filters, eligibleCharts, violationStages, exclusions, handledByStages) : undefined;
-    // The sort orders stay out of the dashboard's hash, so its entry can be read before they are resolved
-    const hash = declaredQuery?.hash;
+    const [sortOrders] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: (searchFilters) => getSelectedSortOrders(searchFilters, eligibleCharts)});
+    const query = arePoliciesLoaded && !shouldUpsell ? buildInsightsJsonQuery(dashboardID, filters, eligibleCharts, violationStages, exclusions, handledByStages, sortOrders) : undefined;
+    const hash = query?.hash;
     const [dashboard] = useOnyx(`${ONYXKEYS.COLLECTION.INSIGHTS}${dashboardID}_${hash}`);
-    const {sortOrders, rankedRowCounts} = useInsightsSortOrders({dashboardID, filters, charts: eligibleCharts, exclusions, insightsResponseID: dashboard?.insightsResponseID});
-    const query =
-        declaredQuery && !isEmptyObject(sortOrders) ? buildInsightsJsonQuery(dashboardID, filters, eligibleCharts, violationStages, exclusions, handledByStages, sortOrders) : declaredQuery;
     const loadKey = getInsightsLoadKey(dashboardID, filters, violationStages, exclusions, pickedHandledByStages, sortOrders);
     const snapshotHashes = query?.snapshotHashes.join(',');
     // A dashboard shows several snapshots at once, which must stay cached even when they outnumber the cap
@@ -587,7 +578,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     const visibleChartQueries = query
         ? [query.headlineChart, ...query.supportingCharts]
         : [headlineSpec, ...eligibleCharts].map((chart): InsightsChartQuery => ({
-              chart: applySortOrder(applyHandledByStage(applyViolationStage(chart, violationStages[chart.graphKey]), handledByStages[chart.graphKey]), sortOrders[chart.graphKey]),
+              chart: applySortOrder(applyHandledByStage(applyViolationStage(chart, violationStages[chart.graphKey]), handledByStages[chart.graphKey]), sortOrders?.[chart.graphKey]),
               queryJSON: undefined,
           }));
     const snapshots = useMultipleSnapshots(
@@ -621,8 +612,16 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         const previousPeriodSnapshot = chartQuery.previousPeriodQueryJSON ? snapshots[chartQuery.previousPeriodQueryJSON.hash] : undefined;
         // A different dashboard query or Search can refresh shared rows without updating this dashboard record.
         const headlineSummary = insightsResponseID && snapshot?.insightsResponseID === insightsResponseID ? currentGraph?.headlineSummary : undefined;
+        const {chart, queryJSON, previousPeriodQueryJSON} = chartQuery;
+        // With no more items than the chart shows, the fastest-first snapshot holds every item, so they are listed slowest first like the default
+        const shouldListSlowestFirst =
+            !!chart.hasSortOrderControl && chart.sortOrder === CONST.SEARCH.SORT_ORDER.ASC && (getRankedRowCount(snapshot, queryJSON) ?? Infinity) <= (chart.limit ?? 0);
         return {
             ...chartQuery,
+            ...(shouldListSlowestFirst && {
+                queryJSON: queryJSON && {...queryJSON, sortOrder: CONST.SEARCH.SORT_ORDER.DESC},
+                previousPeriodQueryJSON: previousPeriodQueryJSON && {...previousPeriodQueryJSON, sortOrder: CONST.SEARCH.SORT_ORDER.DESC},
+            }),
             snapshot,
             previousPeriodSnapshot,
             averageSnapshot: chartQuery.averageQueryJSON ? snapshots[chartQuery.averageQueryJSON.hash] : undefined,
@@ -824,7 +823,6 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                             onGroupByChange={updateFilters}
                             violationStages={violationStages}
                             onViolationStageChange={updateViolationStage}
-                            rankedRowCounts={rankedRowCounts}
                             onSortOrderChange={updateSortOrder}
                             handledByStages={handledByStages}
                             handledByStageOptions={handledByStageOptions}

@@ -233,6 +233,7 @@ function InsightsChartWidget({
     const fullyAutomatedDescriptionKey = isShowingFullyAutomated ? chart.fullyAutomatedDescriptionKey : undefined;
     // The panel lists the items of the snapshot the chart shows, which depends on the order it ranks them in
     const sortOrder = chart.hasSortOrderControl ? chart.sortOrder : undefined;
+    const shownSortOrder = sortOrder && (queryJSON?.sortOrder ?? sortOrder);
     const openExcludePanel = () => Navigation.navigate(ROUTES.INSIGHTS_EXCLUDE.getRoute({dashboardID, graphKey: chart.graphKey, sortOrder}));
     const groupBy = chart.groupBy ?? getQueryGroupBy(filters);
     const isLoading = state === INSIGHTS_CHART_STATE.LOADING;
@@ -315,7 +316,7 @@ function InsightsChartWidget({
                     ...(explainViolationStage && {violationStage: explainViolationStage}),
                     ...(handledByStage && {handledByStage}),
                     ...(excludedItemKeys.length > 0 && {exclusions: {[chart.graphKey]: excludedItemKeys}}),
-                    ...(sortOrder && {graphKey: chart.graphKey, sortOrder}),
+                    ...(shownSortOrder && {graphKey: chart.graphKey, sortOrder: shownSortOrder}),
                 }}
             />
         ) : null;

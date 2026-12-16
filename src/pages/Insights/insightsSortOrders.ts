@@ -9,6 +9,8 @@ import type SearchResults from '@src/types/onyx/SearchResults';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
+import type {InsightsChartSpec} from './dashboardSpecs';
+
 function getSortOrderSearchKey(graphKey: InsightsGraphKey): InsightsSortOrderSearchKey {
     return `${CONST.INSIGHTS.SORT_ORDER_SEARCH_KEY_PREFIX}${graphKey}`;
 }
@@ -17,13 +19,13 @@ function isSortOrder(value: string | undefined): value is SortOrder {
     return value === CONST.SEARCH.SORT_ORDER.ASC || value === CONST.SEARCH.SORT_ORDER.DESC;
 }
 
-/** Reads the sort order saved for each given chart, leaving out the charts with no pick or an unreadable one. */
-function getSelectedSortOrders(searchFilters: OnyxEntry<SearchFilters>, graphKeys: InsightsGraphKey[]): InsightsSortOrders {
+/** Reads the sort order saved for each chart with a sort order control, leaving out the charts whose pick is missing, unreadable or the chart's own order. */
+function getSelectedSortOrders(searchFilters: OnyxEntry<SearchFilters>, charts: InsightsChartSpec[]): InsightsSortOrders {
     const sortOrders: InsightsSortOrders = {};
-    for (const graphKey of graphKeys) {
-        const sortOrder = getLastSearchQuery(searchFilters, getSortOrderSearchKey(graphKey));
-        if (isSortOrder(sortOrder)) {
-            sortOrders[graphKey] = sortOrder;
+    for (const chart of charts) {
+        const sortOrder = chart.hasSortOrderControl ? getLastSearchQuery(searchFilters, getSortOrderSearchKey(chart.graphKey)) : undefined;
+        if (isSortOrder(sortOrder) && sortOrder !== chart.sortOrder) {
+            sortOrders[chart.graphKey] = sortOrder;
         }
     }
     return sortOrders;
