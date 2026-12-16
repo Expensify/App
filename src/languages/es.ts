@@ -8858,6 +8858,11 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                 deactivateCard: 'Desactivar tarjeta',
                 deactivateConfirmation: 'Al desactivar esta tarjeta, se rechazarán todas las transacciones futuras y no se podrá deshacer.',
             },
+            deactivatedCard: {
+                title: 'Tarjeta desactivada',
+                heading: 'Tarjeta desactivada. ¿Emitir una nueva?',
+                description: 'La tarjeta se ha desactivado correctamente. ¿Quieres emitir una nueva tarjeta a este miembro?',
+            },
         },
         hr: {
             connectionsSubtitle:
