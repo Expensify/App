@@ -1,6 +1,6 @@
 import type {GuidedSetupTask} from '@libs/actions/Report';
 import * as APIModule from '@libs/API';
-import {WRITE_COMMANDS} from '@libs/API/types';
+import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import GoogleTagManager from '@libs/GoogleTagManager';
 import * as SequentialQueue from '@libs/Network/SequentialQueue';
 import * as NetworkState from '@libs/NetworkState';
@@ -13,8 +13,9 @@ import IntlStore from '@src/languages/IntlStore';
 import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
 import type {Part} from '@src/libs/actions/Policy/CopyPolicySettings';
 import {setWorkspaceDistanceAutoUpdate} from '@src/libs/actions/Policy/DistanceRate';
-import {askToJoinPolicy, joinAccessiblePolicy} from '@src/libs/actions/Policy/Member';
+import {askToJoinPolicy, joinAccessiblePolicy, openWorkspaceMembersPage} from '@src/libs/actions/Policy/Member';
 import * as Policy from '@src/libs/actions/Policy/Policy';
+import {getDefaultOnboardingFeaturesMap} from '@src/libs/actions/Welcome/OnboardingFeatures';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {
     BankAccountList,
@@ -109,6 +110,80 @@ describe('actions/Policy', () => {
         IntlStore.load(CONST.LOCALES.EN);
         jest.clearAllMocks();
         return Onyx.clear().then(waitForBatchedUpdates);
+    });
+
+    describe.each([
+        [READ_COMMANDS.OPEN_POLICY_INITIAL_PAGE, (policyID: string) => Policy.openPolicyInitialPage(policyID)],
+        [READ_COMMANDS.OPEN_POLICY_WORKFLOWS_PAGE, (policyID: string) => Policy.openPolicyWorkflowsPage(policyID)],
+        [READ_COMMANDS.OPEN_WORKSPACE, (policyID: string) => Policy.openWorkspace(policyID, [])],
+        [READ_COMMANDS.OPEN_WORKSPACE_MEMBERS_PAGE, (policyID: string) => openWorkspaceMembersPage(policyID, [])],
+        [READ_COMMANDS.OPEN_WORKSPACE_INVITE_PAGE, (policyID: string) => Policy.openWorkspaceInvitePage(policyID, [])],
+    ] as const)('member hydration through %s', (command, openPage) => {
+        it('certifies membership only after a successful response supplies the full list', async () => {
+            // Given an inactive policy initially contains only the current user
+            const policyID = '1';
+            const key = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+            const loadingStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${policyID}` as const;
+            await Onyx.set(key, createMock<PolicyType>({id: policyID, employeeList: {[TEST_EMAIL]: {email: TEST_EMAIL}}}));
+            mockFetch.mockAPICommand(command, () => ({
+                jsonCode: 200,
+                onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: {employeeList: {[TEST_EMAIL_2]: {email: TEST_EMAIL_2}}}}],
+            }));
+            mockFetch.pause();
+
+            // When a full member read is in flight
+            openPage(policyID);
+            await waitForBatchedUpdates();
+
+            // Then the partial list is not treated as complete yet
+            expect((await getOnyxValue(loadingStateKey))?.hasOnceLoaded).toBeFalsy();
+
+            // When the read succeeds
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then membership validation is available with the returned employees
+            expect((await getOnyxValue(loadingStateKey))?.hasOnceLoaded).toBe(true);
+            expect((await getOnyxValue(key))?.employeeList?.[TEST_EMAIL_2]?.email).toBe(TEST_EMAIL_2);
+        });
+
+        it.each([false, true])('does not certify a failed read or discard previously loaded members (%s)', async (hasOnceLoaded) => {
+            // Given a policy either has never loaded members or has loaded them earlier in the session
+            const policyID = '1';
+            const loadingStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${policyID}` as const;
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, createMock<PolicyType>({id: policyID}));
+            await Onyx.set(loadingStateKey, {hasOnceLoaded});
+            mockFetch.mockAPICommand(command, () => ({jsonCode: 400}));
+
+            // When the member request fails
+            openPage(policyID);
+            await waitForBatchedUpdates();
+
+            // Then failure neither claims completeness nor invalidates previously loaded data
+            expect((await getOnyxValue(loadingStateKey))?.hasOnceLoaded).toBe(hasOnceLoaded);
+        });
+    });
+
+    describe.each([
+        [READ_COMMANDS.OPEN_POLICY_INITIAL_PAGE, (policyID: string) => Policy.openPolicyInitialPage(policyID)],
+        [READ_COMMANDS.OPEN_WORKSPACE, (policyID: string) => Policy.openWorkspace(policyID, [])],
+        [READ_COMMANDS.OPEN_WORKSPACE_MEMBERS_PAGE, (policyID: string) => openWorkspaceMembersPage(policyID, [])],
+        [READ_COMMANDS.OPEN_WORKSPACE_INVITE_PAGE, (policyID: string) => Policy.openWorkspaceInvitePage(policyID, [])],
+    ] as const)('member hydration through %s on a deleted policy', (command, openPage) => {
+        it('does not recreate a policy the response deleted', async () => {
+            // Given the server answers the read for a deleted policy by clearing it
+            const policyID = '1';
+            const key = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+            await Onyx.set(key, createMock<PolicyType>({id: policyID}));
+            mockFetch.mockAPICommand(command, () => ({jsonCode: 200, onyxData: [{onyxMethod: Onyx.METHOD.SET, key, value: null}]}));
+
+            // When the read succeeds
+            openPage(policyID);
+            await waitForBatchedUpdates();
+
+            // Then the success data leaves the policy deleted instead of writing a stub back into it
+            expect(await getOnyxValue(key)).toBeUndefined();
+        });
     });
 
     describe('createWorkspace', () => {
@@ -895,6 +970,38 @@ describe('actions/Policy', () => {
             const duplicate = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${targetPolicyID}`);
             expect(duplicate?.areExpensifyCardsEnabled).toBe(shouldCopySettings);
             expect(duplicate?.areCompanyCardsEnabled).toBe(!shouldCopySettings);
+        });
+
+        it.each<{parts: Array<'members'>; isHidden: boolean}>([
+            {parts: [], isHidden: true},
+            {parts: ['members'], isHidden: false},
+        ])('duplicate Submit workspace hides #admins only when members are not copied: $parts', async ({parts, isHidden}) => {
+            // Given a Submit workspace, whose new copies Auth creates with #admins hidden and unpinned until a second admin joins
+            const source: PolicyType = createRandomPolicy(38, CONST.POLICY.TYPE.SUBMIT);
+            const targetPolicyID = Policy.generatePolicyID();
+            mockFetch.pause();
+
+            // When it is duplicated with or without its members
+            Policy.duplicateWorkspace(source, {
+                currentUserAccountID: ESH_ACCOUNT_ID,
+                currentUserEmail: ESH_EMAIL,
+                policyID: source.id,
+                targetPolicyID,
+                policyName: 'Submit duplicate',
+                localCurrency: 'USD',
+                parts,
+                personalDetailsByLogins: {},
+            });
+            await waitForBatchedUpdates();
+
+            // Then a copy without members, where the duplicator is the only admin, starts with #admins hidden and unpinned like Auth makes it,
+            // while a copy with members keeps the default because copied admins make the room visible
+            const duplicate = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${targetPolicyID}`);
+            const adminsChat = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${duplicate?.chatReportIDAdmins}`);
+            expect(adminsChat?.participants?.[ESH_ACCOUNT_ID]?.notificationPreference === CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN).toBe(isHidden);
+            if (isHidden) {
+                expect(adminsChat?.isPinned).toBe(false);
+            }
         });
 
         it('duplicate workspace retains backend creation defaults before the response', () => {
@@ -1959,6 +2066,50 @@ describe('actions/Policy', () => {
             );
 
             apiWriteSpy.mockRestore();
+        });
+
+        it.each([
+            {selection: 'selected', isHRSelected: true, expectedType: CONST.POLICY.TYPE.CORPORATE},
+            {selection: 'not selected', isHRSelected: false, expectedType: CONST.POLICY.TYPE.TEAM},
+        ])('should send isHREnabled $isHRSelected and create a $expectedType workspace when HR is $selection in onboarding', async ({isHRSelected, expectedType}) => {
+            await Onyx.set(ONYXKEYS.SESSION, {email: ESH_EMAIL, accountID: ESH_ACCOUNT_ID});
+            await waitForBatchedUpdates();
+
+            const apiWriteSpy = jest.spyOn(APIModule, 'write').mockImplementation(() => Promise.resolve());
+
+            // Given the onboarding features map, built from the onboarding feature list, with HR selected or left alone
+            const featuresMap = getDefaultOnboardingFeaturesMap().map((feature) => (feature.id === CONST.POLICY.MORE_FEATURES.IS_HR_ENABLED ? {...feature, enabled: isHRSelected} : feature));
+
+            try {
+                // When onboarding creates the workspace with that map
+                Policy.createWorkspace({
+                    conciergeChat: undefined,
+                    policyOwner: undefined,
+                    makeMeAdmin: true,
+                    policyName: WORKSPACE_NAME,
+                    policyID: Policy.generatePolicyID(),
+                    engagementChoice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM,
+                    currency: 'USD',
+                    featuresMap,
+                    introSelected: {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM},
+                    currentUserAccountIDParam: ESH_ACCOUNT_ID,
+                    currentUserEmailParam: ESH_EMAIL,
+                    isSelfTourViewed: false,
+                    hasActiveAdminPolicies: false,
+                    hasOwnedPaidPolicy: false,
+                    activePolicy: undefined,
+                    delegateAccountID: undefined,
+                });
+                await waitForBatchedUpdates();
+
+                // Then HR is sent to the backend in the features list, and only selecting it creates a Control workspace, because HR is Control-only
+                const apiCallArgs = apiWriteSpy.mock.calls.find((call) => call.at(0) === WRITE_COMMANDS.CREATE_WORKSPACE);
+                const params = requireRecord(requireCallArgument(apiCallArgs, 1));
+                expect(params.type).toBe(expectedType);
+                expect(parseJSONRecord(params.features, 'features')[CONST.POLICY.MORE_FEATURES.IS_HR_ENABLED]).toBe(isHRSelected);
+            } finally {
+                apiWriteSpy.mockRestore();
+            }
         });
 
         it('should pass isSelfTourViewed as true when creating workspace with selfTourViewed flag', async () => {
@@ -7843,7 +7994,7 @@ describe('actions/Policy', () => {
             mockFetch.pause();
 
             // When setting auto reporting frequency to monthly
-            Policy.setWorkspaceAutoReportingFrequency(policy.id, CONST.POLICY.AUTO_REPORTING_FREQUENCIES.MONTHLY, policy.autoReportingFrequency, policy.harvesting);
+            Policy.setWorkspaceAutoReportingFrequency(policy.id, CONST.POLICY.AUTO_REPORTING_FREQUENCIES.MONTHLY, policy);
 
             // Then optimistic data should be set in Onyx
             await waitForBatchedUpdates();
@@ -7870,7 +8021,7 @@ describe('actions/Policy', () => {
 
             // When setting auto reporting frequency to monthly but fail
             mockFetch.fail();
-            Policy.setWorkspaceAutoReportingFrequency(policy.id, CONST.POLICY.AUTO_REPORTING_FREQUENCIES.MONTHLY, policy.autoReportingFrequency, policy.harvesting);
+            Policy.setWorkspaceAutoReportingFrequency(policy.id, CONST.POLICY.AUTO_REPORTING_FREQUENCIES.MONTHLY, policy);
             await waitForBatchedUpdates();
 
             // Then the frequency should be reverted

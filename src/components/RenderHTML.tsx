@@ -4,9 +4,9 @@ import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import Parser from '@libs/Parser';
 
-import type {RenderersProps} from '@native-html/render';
+import type {CustomTagRendererRecord, RenderersProps} from '@native-html/render';
 
-import {RenderHTMLConfigProvider, RenderHTMLSource, useSharedProps} from '@native-html/render';
+import {RenderHTMLConfigProvider, RenderHTMLSource, useRendererProps, useSharedProps} from '@native-html/render';
 import React from 'react';
 
 import AccountManagerLinkRenderer from './HTMLEngineProvider/HTMLRenderers/AccountManagerLinkRenderer';
@@ -38,25 +38,67 @@ type RenderHTMLProps = {
     isSelectable?: boolean;
 };
 
-type SelectableHTMLConfigProviderProps = {
-    children: React.ReactNode;
-    isSelectable: boolean;
+const DEFAULT_LINK_RENDERERS: CustomTagRendererRecord = {
+    // Custom HTML renderer keys must use hyphenated tag names per @native-html/render API
+    /* eslint-disable @typescript-eslint/naming-convention */
+    'bullet-item': BulletItemRenderer,
+    'concierge-link': ConciergeLinkRenderer,
+    'account-manager-link': AccountManagerLinkRenderer,
+    'sparkles-icon': SparklesIconRenderer,
+    /* eslint-enable @typescript-eslint/naming-convention */
+    ol: OLRenderer,
+    ul: ULRenderer,
 };
 
-function SelectableHTMLConfigProvider({children, isSelectable}: SelectableHTMLConfigProviderProps) {
+type HTMLConfigOverrideProviderProps = {
+    children: React.ReactNode;
+} & Pick<RenderHTMLProps, 'isSelectable' | 'onLinkPress' | 'onConciergeLinkPress' | 'onAccountManagerLinkPress'>;
+
+function HTMLConfigOverrideProvider({children, isSelectable, onLinkPress, onConciergeLinkPress, onAccountManagerLinkPress}: HTMLConfigOverrideProviderProps) {
     const styles = useThemeStyles();
     const sharedProps = useSharedProps();
     const htmlRenderers = useHTMLRenderers();
+    const anchorProps = useRendererProps('a');
+    const conciergeProps = useRendererProps<RenderersProps & Record<'concierge-link', {onPress?: ConciergeLinkPressHandler}>, 'concierge-link'>('concierge-link');
+    const accountManagerProps = useRendererProps<RenderersProps & Record<'account-manager-link', {onPress?: AccountManagerLinkPressHandler}>, 'account-manager-link'>('account-manager-link');
+    const hasLinkOverrides = !!(onLinkPress ?? onConciergeLinkPress ?? onAccountManagerLinkPress);
+    let renderers = htmlRenderers;
+    if (hasLinkOverrides) {
+        renderers = {...DEFAULT_LINK_RENDERERS, ...htmlRenderers};
+        if (onLinkPress) {
+            // AnchorRenderer handles links itself; the built-in renderer honors renderersProps.a.onPress instead.
+            delete renderers.a;
+        }
+    }
+
+    const renderersProps = {
+        a: anchorProps,
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- HTML tag names require hyphens.
+        'concierge-link': conciergeProps,
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- HTML tag names require hyphens.
+        'account-manager-link': accountManagerProps,
+    };
+    if (onLinkPress) {
+        renderersProps.a = {...renderersProps.a, onPress: onLinkPress};
+    }
+    if (onConciergeLinkPress) {
+        renderersProps['concierge-link'] = {...renderersProps['concierge-link'], onPress: onConciergeLinkPress};
+    }
+    if (onAccountManagerLinkPress) {
+        renderersProps['account-manager-link'] = {...renderersProps['account-manager-link'], onPress: onAccountManagerLinkPress};
+    }
 
     return (
         <RenderHTMLConfigProvider
             {...sharedProps}
             defaultTextProps={{
                 ...sharedProps.defaultTextProps,
-                selectable: isSelectable,
+                selectable: isSelectable ?? true,
+                ...(hasLinkOverrides ? {allowFontScaling: false} : {}),
                 style: [sharedProps.defaultTextProps.style, styles.overflowVisible],
             }}
-            renderers={htmlRenderers}
+            renderers={renderers}
+            renderersProps={renderersProps}
         >
             {children}
         </RenderHTMLConfigProvider>
@@ -73,7 +115,6 @@ function RenderHTML({html: htmlParam, onLinkPress, onConciergeLinkPress, onAccou
         throw new Error('RenderHTML must not be rendered inside a <Text> component, as it will break the layout on iOS. Render it as a sibling instead.');
     }
 
-    const styles = useThemeStyles();
     const {windowWidth} = useWindowDimensions();
     const html = Parser.replace(htmlParam, {shouldEscapeText: false, filterRules: ['emoji']})
         // Escape brackets when pasting a link, since unescaped [] can break Markdown link syntax
@@ -83,30 +124,6 @@ function RenderHTML({html: htmlParam, onLinkPress, onConciergeLinkPress, onAccou
         // Strip orphaned <br/> tags inside <ul> and <ol> that would render as extra empty items
         .replaceAll(RE_BR_CLEANUP, '$1$2');
 
-    const renderersProps = {
-        a: {
-            onPress: onLinkPress,
-        },
-        // Custom HTML renderer keys must use hyphenated tag names per @native-html/render API
-        /* eslint-disable @typescript-eslint/naming-convention */
-        'concierge-link': {
-            onPress: onConciergeLinkPress,
-        },
-        'account-manager-link': {
-            onPress: onAccountManagerLinkPress,
-        },
-    };
-
-    const renderers = {
-        /* eslint-disable @typescript-eslint/naming-convention */
-        'bullet-item': BulletItemRenderer,
-        'concierge-link': ConciergeLinkRenderer,
-        'account-manager-link': AccountManagerLinkRenderer,
-        'sparkles-icon': SparklesIconRenderer,
-        ol: OLRenderer,
-        ul: ULRenderer,
-    };
-
     const htmlSource = (
         <RenderHTMLSource
             contentWidth={windowWidth * 0.8}
@@ -114,23 +131,20 @@ function RenderHTML({html: htmlParam, onLinkPress, onConciergeLinkPress, onAccou
         />
     );
 
-    if (onLinkPress || onConciergeLinkPress || onAccountManagerLinkPress) {
-        return (
-            <RenderHTMLConfigProvider
-                defaultTextProps={{selectable: isSelectable ?? true, allowFontScaling: false, style: styles.overflowVisible}}
-                renderersProps={renderersProps}
-                renderers={renderers}
-            >
-                {htmlSource}
-            </RenderHTMLConfigProvider>
-        );
-    }
-
-    if (isSelectable === undefined) {
+    if (!onLinkPress && !onConciergeLinkPress && !onAccountManagerLinkPress && isSelectable === undefined) {
         return htmlSource;
     }
 
-    return <SelectableHTMLConfigProvider isSelectable={isSelectable}>{htmlSource}</SelectableHTMLConfigProvider>;
+    return (
+        <HTMLConfigOverrideProvider
+            isSelectable={isSelectable}
+            onLinkPress={onLinkPress}
+            onConciergeLinkPress={onConciergeLinkPress}
+            onAccountManagerLinkPress={onAccountManagerLinkPress}
+        >
+            {htmlSource}
+        </HTMLConfigOverrideProvider>
+    );
 }
 
 export default RenderHTML;
