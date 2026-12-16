@@ -120,6 +120,9 @@ function DynamicIOURequestStepUpgrade({
     const hasViolations = hasViolationsReportUtils(undefined, transactionViolations, session?.accountID ?? CONST.DEFAULT_NUMBER_ID, session?.email ?? '');
     const ownerAccountID = selectedReport?.ownerAccountID ?? currentUserPersonalDetails.accountID;
 
+    // The lookup gives back partial details, without an accountID when the owner's details are not loaded. createNewReport types its
+    // owner as full personal details, so an honest type needs createNewReport and the optimistic report it builds retyped first.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     const ownerPersonalDetails = getPersonalDetailsForAccountID(ownerAccountID, personalDetails) as PersonalDetails;
 
     const feature = Object.values(CONST.UPGRADE_FEATURE_INTRO_MAPPING)

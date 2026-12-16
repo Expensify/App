@@ -5,6 +5,12 @@ declare module '*.png' {
     export default value;
 }
 
+// Used as a receipt path, not an image source: the bundler gives a URL string on web and a module id on native.
+declare module '@assets/images/receipt-generic.png' {
+    const value: string | number;
+    export default value;
+}
+
 declare module '*.jpg' {
     import type {ImageRequireSource, ImageURISource} from 'react-native';
 
@@ -31,11 +37,6 @@ declare module '*.lottie' {
 
     const value: LottieViewProps['source'];
     export default value;
-}
-
-// eslint-disable-next-line @typescript-eslint/consistent-type-definitions
-interface Window {
-    setSupportToken: (token: string, email: string, accountID: number) => void;
 }
 
 // Allows to add generic type in require

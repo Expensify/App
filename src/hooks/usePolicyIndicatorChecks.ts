@@ -27,6 +27,7 @@ import type IndicatorStatus from '@src/types/utils/IndicatorStatus';
 import type {OnyxCollection} from 'react-native-onyx';
 import type {TupleToUnion} from 'type-fest';
 
+import {loadedMembersPolicyIDsSelector} from '@selectors/Policy';
 import {accountIDSelector, emailSelector} from '@selectors/Session';
 
 import useCardFeedErrors from './useCardFeedErrors';
@@ -198,6 +199,7 @@ function usePolicyIndicatorChecks(): PolicyIndicatorChecksResult {
     const [allRules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const allRulesByPolicyID = groupRulesByPolicyID(allRules);
     const rulesByPolicyID = isMultipleApproversBetaEnabled ? allRulesByPolicyID : undefined;
+    const [loadedMembersPolicyIDs] = useOnyx(ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE, {selector: loadedMembersPolicyIDsSelector});
 
     // Building approval workflows is heavy on large accounts, so it runs in a selector and only reruns when its inputs change, not on every render
     const nonMemberApproverPolicyIDSelector = (policies: OnyxCollection<Policy>) =>
@@ -211,6 +213,7 @@ function usePolicyIndicatorChecks(): PolicyIndicatorChecksResult {
                     rules: rulesByPolicyID ? getApprovalWorkflowRulesForPolicy(rulesByPolicyID[policy.id], policy.id) : undefined,
                     hasPolicyApprovalWorkflowRules: hasApprovalWorkflowRules(allRulesByPolicyID[policy.id], policy.id),
                     isMultipleApproversBetaEnabled,
+                    hasLoadedMembers: !!loadedMembersPolicyIDs?.[policy.id],
                 }),
         )?.id;
     const [nonMemberApproverPolicyID] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: nonMemberApproverPolicyIDSelector});

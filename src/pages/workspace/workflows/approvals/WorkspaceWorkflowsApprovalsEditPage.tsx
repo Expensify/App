@@ -16,6 +16,7 @@ import usePressLoading from '@hooks/usePressLoading';
 import useShouldUseApprovalWorkflowRules from '@hooks/useShouldUseApprovalWorkflowRules';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
@@ -57,15 +58,21 @@ import type {ComponentRef} from 'react';
 import type {ScrollView} from 'react-native';
 import type {OnyxCollection} from 'react-native-onyx';
 
+import {hasLoadedPolicyMembersSelector} from '@selectors/Policy';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import ApprovalWorkflowEditor from './ApprovalWorkflowEditor';
+import MemberApprovalWorkflowPage from './MemberApprovalWorkflowPage';
 
 type WorkspaceWorkflowsApprovalsEditPageProps = WithPolicyAndFullscreenLoadingProps &
     PlatformStackScreenProps<WorkspaceSplitNavigatorParamList, typeof SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_EDIT>;
 
-function WorkspaceWorkflowsApprovalsEditPage({policy, isLoadingReportData = true, route}: WorkspaceWorkflowsApprovalsEditPageProps) {
+function WorkspaceWorkflowsApprovalsEditPage(props: WorkspaceWorkflowsApprovalsEditPageProps) {
+    return props.route.params.memberToMove ? <MemberApprovalWorkflowPage {...props} /> : <WorkspaceWorkflowsApprovalsEditPageContent {...props} />;
+}
+
+function WorkspaceWorkflowsApprovalsEditPageContent({policy, isLoadingReportData = true, route}: WorkspaceWorkflowsApprovalsEditPageProps) {
     const hasApprovalWorkflowRules = useHasApprovalWorkflowRules(route.params.policyID);
     const styles = useThemeStyles();
     const {translate, localeCompare} = useLocalize();
@@ -73,6 +80,9 @@ function WorkspaceWorkflowsApprovalsEditPage({policy, isLoadingReportData = true
     const [approvalWorkflow] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW);
     const policyRulesSelector = (rules: OnyxCollection<Rule>) => filterRulesForPolicy(rules, route.params.policyID);
     const [rulesCollection] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: policyRulesSelector});
+    const [hasLoadedMembers = false] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${getNonEmptyStringOnyxID(route.params.policyID)}`, {
+        selector: hasLoadedPolicyMembersSelector,
+    });
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
     const [initialApprovalWorkflow, setInitialApprovalWorkflow] = useState<ApprovalWorkflow | undefined>();
@@ -94,6 +104,7 @@ function WorkspaceWorkflowsApprovalsEditPage({policy, isLoadingReportData = true
             localeCompare,
             currentUserLogin,
             rules: getApprovalWorkflowRulesForPolicy(rulesCollection, route.params.policyID),
+            hasLoadedMembers,
         };
         const result = shouldUseApprovalWorkflowRules ? convertApprovalWorkflowRulesToWorkflows(conversionParams) : convertPolicyEmployeesToApprovalWorkflows(conversionParams);
 
@@ -199,7 +210,10 @@ function WorkspaceWorkflowsApprovalsEditPage({policy, isLoadingReportData = true
         }
 
         // Resume after a sub-page round-trip: keep onyx state to avoid wiping the user's pending edits.
-        const isResumingEdit = approvalWorkflow?.action === CONST.APPROVAL_WORKFLOW.ACTION.EDIT && approvalWorkflow?.originalApprovers?.at(0)?.email === route.params.firstApproverEmail;
+        const isResumingEdit =
+            !approvalWorkflow?.memberWorkflow &&
+            approvalWorkflow?.action === CONST.APPROVAL_WORKFLOW.ACTION.EDIT &&
+            approvalWorkflow?.originalApprovers?.at(0)?.email === route.params.firstApproverEmail;
         if (isResumingEdit) {
             // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time snapshot guarded by isResumingEdit + early return; runs at most once per mount
             setInitialApprovalWorkflow(currentApprovalWorkflow);
@@ -225,6 +239,7 @@ function WorkspaceWorkflowsApprovalsEditPage({policy, isLoadingReportData = true
         route.params.memberEmail,
         approvalWorkflow?.action,
         approvalWorkflow?.originalApprovers,
+        approvalWorkflow?.memberWorkflow,
     ]);
 
     return (
