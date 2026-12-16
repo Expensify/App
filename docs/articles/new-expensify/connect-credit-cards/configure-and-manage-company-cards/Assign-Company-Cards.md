@@ -14,7 +14,7 @@ Assigning company cards links company cards to workspace members so their transa
 
 ## Who can assign company cards
 
-Workspace admins, card admins, and their copilots can assign company cards after a company card feed is connected.
+Workspace admins, card admins, and their copilots with full access can assign company cards after a company card feed is connected.
 
 If you haven’t set up a company card feed yet, learn how to set one up:
 
@@ -62,7 +62,7 @@ Yes. A member can have multiple company cards assigned. Each card’s transactio
 
 ## Can members unassign their own company cards?
 
-No. Only workspace admins, card admins, and their Copilots can assign or reassign company cards.
+No. Only workspace admins, card admins, and their copilots with full access can assign or reassign company cards.
 
 ## Can I change the transaction start date on an assigned card?
 
