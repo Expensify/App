@@ -1,13 +1,12 @@
 import DateUtils from '@libs/DateUtils';
+import type {SpendDataSignature} from '@libs/SpendDataSignature';
+import {getSpendDataSignature} from '@libs/SpendDataSignature';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {CardList, Transaction} from '@src/types/onyx';
 
-import type {SpendDataSignature} from '@selectors/SpendDataSignature';
 import type {OnyxCollection} from 'react-native-onyx';
-
-import {getSpendDataSignature} from '@selectors/SpendDataSignature';
 
 import createRandomCard from '../utils/collections/card';
 import createRandomTransaction from '../utils/collections/transaction';

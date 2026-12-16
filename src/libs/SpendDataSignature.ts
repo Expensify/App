@@ -135,7 +135,10 @@ function resetSpendDataSignatureBaseline() {
     previousAccountID = undefined;
 }
 
-/** The first read for an account only records the snapshot, since consumers refresh on mount anyway. */
+/**
+ * The first read for an account only records the snapshot, since consumers refresh on mount anyway.
+ * It keeps one baseline shared by every caller, so read it through useSpendDataSignature only.
+ */
 function getSpendDataSignature(transactions: OnyxCollection<Transaction>, cardList: OnyxEntry<CardList>, accountID: number | undefined): SpendDataSignature {
     // No session means Onyx is still loading (the collection reads empty) or was cleared on sign-out, so start over.
     if (!accountID || !transactions) {

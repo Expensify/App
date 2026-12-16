@@ -1,8 +1,8 @@
+import type {SpendDataSignature} from '@libs/SpendDataSignature';
+import {getSpendDataSignature, resetSpendDataSignatureBaseline} from '@libs/SpendDataSignature';
+
 import ONYXKEYS from '@src/ONYXKEYS';
 
-import type {SpendDataSignature} from '@selectors/SpendDataSignature';
-
-import {getSpendDataSignature, resetSpendDataSignatureBaseline} from '@selectors/SpendDataSignature';
 import {useEffect} from 'react';
 
 import useOnyxState from './useOnyxState';

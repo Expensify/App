@@ -5,10 +5,11 @@ import {SearchScopeProvider} from '@components/Search/SearchScopeProvider';
 
 import useSpendDataSignature from '@hooks/useSpendDataSignature';
 
+import {getSpendDataSignature} from '@libs/SpendDataSignature';
+
 import ONYXKEYS from '@src/ONYXKEYS';
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
 
-import {getSpendDataSignature} from '@selectors/SpendDataSignature';
 import React, {use} from 'react';
 import Onyx from 'react-native-onyx';
 
