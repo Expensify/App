@@ -21,11 +21,11 @@ jobs:
     runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
       - name: Checkout
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        uses: useblacksmith/checkout@v1.7.0
 
       # Writes normalized-package-lock.json, which the transform cache key hashes.
       - name: Setup NodeJS
-        uses: ./.github/actions/composite/setupNode
+        uses: $/.github/actions/composite/setupNode
 
       # Keyed on the commit alone, so a PR run can look it up by its own base.sha. Nothing restores it
       # yet; a lookup that misses is a cold baseline, never a wrong one.

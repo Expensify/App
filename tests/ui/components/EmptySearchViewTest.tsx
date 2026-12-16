@@ -175,26 +175,31 @@ describe('EmptySearchView', () => {
         );
 
         it.each([
-            ['unchanged filters', false, true, 'search.searchResults.emptyMissingReceiptResults.title'],
-            ['edited filters', true, true, 'search.searchResults.emptyResults.title'],
-            ['unchanged filters without the betas', false, false, 'search.searchResults.emptyResults.title'],
-        ] as const)('shows the right copy for the Missing receipt query with %s', async (_, isEdited, hasBetas, expectedTitle) => {
-            // Given the Missing receipt search, whose copy names its default filter values, and a query that keeps or changes one of them.
+            ['Missing receipt', 'unchanged filters', CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, undefined, true, 'search.searchResults.emptyMissingReceiptResults'],
+            ['Missing receipt', 'edited filters', CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, ['expenseType:card', 'expenseType:cash'], true, 'search.searchResults.emptyResults'],
+            ['Missing receipt', 'unchanged filters without the betas', CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, undefined, false, 'search.searchResults.emptyResults'],
+            ['Out of policy', 'unchanged filters', CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY, undefined, true, 'search.searchResults.emptyOutOfPolicyResults'],
+            ['Out of policy', 'edited filters', CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY, ['anyApproval:last-30-days', 'anyApproval:last-month'], true, 'search.searchResults.emptyResults'],
+            ['Out of policy', 'unchanged filters without the betas', CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY, undefined, false, 'search.searchResults.emptyResults'],
+        ] as const)('shows the right copy for the %s query with %s', async (_, state, searchKey, edit, hasBetas, expectedCopy) => {
+            // Given a search whose copy names its default filter values, and a query that keeps or changes one of them.
             // Without the betas the search doesn't exist, so its query is a plain Expenses search.
             await Onyx.set(ONYXKEYS.BETAS, hasBetas ? [CONST.BETAS.FLAT_NAV, CONST.BETAS.ACCOUNTING_WORKFLOWS] : []);
-            const missingReceiptSearch = getSuggestedSearches(CURRENT_USER_ACCOUNT_ID)[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT];
-            const defaultQueryJSON = missingReceiptSearch.searchQueryJSON;
-            const queryJSON = buildSearchQueryJSON(isEdited ? missingReceiptSearch.searchQuery.replace('expenseType:card', 'expenseType:cash') : missingReceiptSearch.searchQuery);
+            const search = getSuggestedSearches(CURRENT_USER_ACCOUNT_ID)[searchKey];
+            const defaultQueryJSON = search.searchQueryJSON;
+            const queryJSON = buildSearchQueryJSON(edit ? search.searchQuery.replace(edit[0], edit[1]) : search.searchQuery);
             expect(queryJSON?.similarSearchHash).toBe(defaultQueryJSON?.similarSearchHash);
+            const emptyStatePath =
+                searchKey === CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT ? 'search.searchResults.emptyMissingReceiptResults' : 'search.searchResults.emptyOutOfPolicyResults';
             const menuSections = jest.spyOn(SearchTypeMenuSections, 'default').mockReturnValue([
                 {
                     translationPath: 'search.tabs.accounting',
                     menuItems: [
                         {
-                            ...missingReceiptSearch,
+                            ...search,
                             emptyState: {
-                                title: 'search.searchResults.emptyMissingReceiptResults.title',
-                                subtitle: 'search.searchResults.emptyMissingReceiptResults.subtitle',
+                                title: `${emptyStatePath}.title`,
+                                subtitle: `${emptyStatePath}.subtitle`,
                                 shouldMatchFilterValues: true,
                             },
                         },
@@ -218,8 +223,8 @@ describe('EmptySearchView', () => {
             );
             await waitForBatchedUpdatesWithAct();
 
-            // Then the copy that names the default filters shows only for the real Missing receipt search with those filters
-            expect(screen.getByText(translateLocal(expectedTitle))).toBeVisible();
+            // Then the copy that names the default filters shows only for the real search with those filters
+            expect(screen.getByText(translateLocal(`${expectedCopy}.title`))).toBeVisible();
             menuSections.mockRestore();
         });
 

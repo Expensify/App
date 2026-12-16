@@ -10186,6 +10186,7 @@ const CONST = {
             UNAPPROVED_CARD: 'unapprovedCard',
             RECONCILIATION: 'reconciliation',
             MISSING_RECEIPT: 'missingReceipt',
+            OUT_OF_POLICY: 'outOfPolicy',
             TOP_SPENDERS: 'topSpenders',
             TOP_CATEGORIES: 'topCategories',
             TOP_TAGS: 'topTags',
@@ -11447,6 +11448,12 @@ const CONST = {
                 REQUESTS: 0,
                 ADMINS: 1,
             },
+        },
+
+        /** Which domain change the payment card page runs once the card is added */
+        PAYMENT_CARD_FLOW: {
+            PRIMARY_CONTACT: 'primaryContact',
+            CONSOLIDATED_BILLING: 'consolidatedBilling',
         },
     },
 
