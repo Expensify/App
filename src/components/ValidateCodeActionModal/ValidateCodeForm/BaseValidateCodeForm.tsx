@@ -352,6 +352,10 @@ function BaseValidateCodeForm({
     // while validateError holds flow-specific errors
     const finalValidateError = !isEmptyObject(latestValidateCodeError) ? latestValidateCodeError : validateError;
     const codeSendError = !isEmptyObject(resendError) ? resendError : defaultValidateCodeError;
+    const shouldShowValidateError = canShowError && !isEmptyObject(finalValidateError);
+
+    // The disabled link needs an explanation once the user dismisses the send error, or when a validate error is shown in its place
+    const shouldShowThrottledMessage = isResendThrottled && (shouldShowValidateError || isEmptyObject(codeSendError));
     return (
         <>
             <ValidateCodeInput
@@ -361,7 +365,7 @@ function BaseValidateCodeForm({
                 value={validateCode}
                 onChangeText={onTextInput}
                 errorText={errorText}
-                hasError={canShowError && !isEmptyObject(finalValidateError)}
+                hasError={shouldShowValidateError}
                 onFulfill={validateAndSubmitForm}
                 autoFocus={false}
             />
@@ -394,6 +398,7 @@ function BaseValidateCodeForm({
                         >
                             <Text style={[StyleUtils.getDisabledLinkStyles(shouldDisableResendValidateCode)]}>{translate('validateCodeForm.securityCodeNotReceived')}</Text>
                         </PressableWithFeedback>
+                        {shouldShowThrottledMessage && <Text style={[styles.textLabelSupporting, styles.mt2]}>{translate('validateCodeForm.error.tooManyAttempts')}</Text>}
                     </View>
                 )}
             </OfflineWithFeedback>
@@ -414,7 +419,7 @@ function BaseValidateCodeForm({
             <OfflineWithFeedback
                 shouldDisplayErrorAbove
                 pendingAction={validatePendingAction}
-                errors={canShowError && !isEmptyObject(finalValidateError) ? finalValidateError : codeSendError}
+                errors={shouldShowValidateError ? finalValidateError : codeSendError}
                 errorRowStyles={[styles.mt2, styles.textWrap]}
                 onClose={() => {
                     clearError();

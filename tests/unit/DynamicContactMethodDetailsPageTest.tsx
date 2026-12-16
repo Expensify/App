@@ -15,6 +15,7 @@ import DynamicContactMethodDetailsPage from '@pages/settings/Profile/Contacts/Dy
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {Errors} from '@src/types/onyx/OnyxCommon';
 
 import {NavigationContainer} from '@react-navigation/native';
 import {AccessibilityInfo} from 'react-native';
@@ -130,23 +131,28 @@ describe('DynamicContactMethodDetailsPage', () => {
         });
     }
 
-    function renderThrottledForm(sendValidateCode: () => void) {
-        render(
+    function getThrottledForm(sendValidateCode: () => void, resendAvailableAt: number, resendError?: Errors) {
+        return (
             <NavigationContainer>
                 <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
                     <HTMLProviderWrapper>
                         <BaseValidateCodeForm
                             validateCodeActionErrorField="validateLogin"
                             hasValidateCodeBeenSent={false}
-                            resendAvailableAt={Date.now() + RETRY_DELAY_MS}
+                            resendAvailableAt={resendAvailableAt}
+                            resendError={resendError}
                             sendValidateCode={sendValidateCode}
                             clearError={jest.fn()}
                             handleSubmitForm={jest.fn()}
                         />
                     </HTMLProviderWrapper>
                 </ComposeProviders>
-            </NavigationContainer>,
+            </NavigationContainer>
         );
+    }
+
+    function renderThrottledForm(sendValidateCode: () => void) {
+        render(getThrottledForm(sendValidateCode, Date.now() + RETRY_DELAY_MS));
     }
 
     function ContactMethodDetailsPageRenderer() {
@@ -337,14 +343,16 @@ describe('DynamicContactMethodDetailsPage', () => {
         // Then the countdown is replaced by a disabled resend link, since a resend would only fail again
         expect(screen.UNSAFE_queryByType(ValidateCodeCountdown)).toBeNull();
         expect(screen.UNSAFE_getByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.RESEND_CODE}).props.disabled).toBe(true);
+        expect(screen.getByText(translateLocal('validateCodeForm.error.tooManyAttempts'))).toBeOnTheScreen();
         expect(countTimeExpiredAnnouncements()).toBe(0);
 
         // When the retry time passes
         await advanceTime(RETRY_DELAY_MS);
         await advanceTime(ANNOUNCEMENT_DELAY_MS);
 
-        // Then screen reader users hear that the wait is over, as they would when a countdown ends
+        // Then screen reader users hear that the wait is over, as they would when a countdown ends, and the explanation goes away
         expect(countTimeExpiredAnnouncements()).toBe(1);
+        expect(screen.queryByText(translateLocal('validateCodeForm.error.tooManyAttempts'))).toBeNull();
 
         // And the user can request a new code right away, without waiting for another countdown
         const resendLink = screen.UNSAFE_getByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.RESEND_CODE});
@@ -352,6 +360,26 @@ describe('DynamicContactMethodDetailsPage', () => {
         fireEvent.press(resendLink);
         expect(sendValidateCode).toHaveBeenCalledTimes(1);
         expect(screen.UNSAFE_queryByType(ValidateCodeCountdown)).not.toBeNull();
+    });
+
+    it('explains why resend is disabled once the rate limit error is dismissed', async () => {
+        // Given the server rejected the last code request and its error is shown
+        jest.useFakeTimers();
+        const resendAvailableAt = Date.now() + RETRY_DELAY_MS;
+        const sendError = {[Date.now()]: 'Rate limit error'};
+        const {rerender} = render(getThrottledForm(jest.fn(), resendAvailableAt, sendError));
+        await advanceTime();
+
+        // Then only the error explains the disabled link, so the two messages don't repeat each other
+        expect(screen.getByText('Rate limit error')).toBeOnTheScreen();
+        expect(screen.queryByText(translateLocal('validateCodeForm.error.tooManyAttempts'))).toBeNull();
+
+        // When the user dismisses the error while new codes are still rejected
+        rerender(getThrottledForm(jest.fn(), resendAvailableAt));
+        await advanceTime();
+
+        // Then the disabled link still says why it can't be used
+        expect(screen.getByText(translateLocal('validateCodeForm.error.tooManyAttempts'))).toBeOnTheScreen();
     });
 
     it('announces that resend is available only once the user is back online', async () => {
