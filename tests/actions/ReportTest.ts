@@ -27,6 +27,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
 import {getAccountIDsByLogins} from '@libs/PersonalDetailsUtils';
+import * as ReportActionsUtils from '@libs/ReportActionsUtils';
 import {getCombinedReportActions, getOriginalMessage, getReportActionMessage, isActionOfType, isDeletedAction} from '@libs/ReportActionsUtils';
 import {buildReportIDToNameMap, getMentionedReportIDs} from '@libs/ReportIDToNameMapUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
@@ -44,6 +45,7 @@ import * as User from '@src/libs/actions/User';
 import DateUtils from '@src/libs/DateUtils';
 import Log from '@src/libs/Log';
 import * as SequentialQueue from '@src/libs/Network/SequentialQueue';
+import * as NetworkState from '@src/libs/NetworkState';
 import {setHasRadio} from '@src/libs/NetworkState';
 import * as ReportUtils from '@src/libs/ReportUtils';
 import type * as SearchQueryUtilsType from '@src/libs/SearchQueryUtils';
@@ -5075,12 +5077,63 @@ describe('actions/Report', () => {
             markAllMessagesAsRead(undefined, [unreadReport.reportID, openedReport.reportID], undefined, {accountID: 1}, await getOnyxValue(ONYXKEYS.COLLECTION.REPORT), undefined);
             await waitForBatchedUpdates();
 
-            // Then both chats are in the event: the unread one with the new read time, the opened one with the time it was already read up to
+            // Then both chats are in the event: the unread one read up to its newest message, the opened one up to the time it was already read
             expect(emitSpy).toHaveBeenCalledWith(CONST.EVENTS.MARK_ALL_AS_READ, {
-                [unreadReport.reportID]: expect.not.stringContaining(olderTime),
+                [unreadReport.reportID]: currentTime,
                 [openedReport.reportID]: currentTime,
             });
             emitSpy.mockRestore();
+        });
+
+        it('should tell open chats they are read up to their newest message, not the device time', async () => {
+            // Given an unread chat, and a device clock that runs ahead of the server
+            const currentTime = DateUtils.getDBTime();
+            const unreadReport: OnyxTypes.Report = {
+                ...createRandomReport(10, undefined),
+                lastMessageText: 'test',
+                lastReadTime: DateUtils.subtractMillisecondsFromDateTime(currentTime, 1000),
+                lastVisibleActionCreated: currentTime,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${unreadReport.reportID}`, unreadReport);
+            const futureTime = DateUtils.getDBTime(Date.now() + 60 * 60 * 1000);
+            jest.spyOn(NetworkState, 'getDBTimeWithSkew').mockReturnValue(futureTime);
+            const emitSpy = jest.spyOn(DeviceEventEmitter, 'emit');
+
+            // When the user marks all as read
+            markAllMessagesAsRead(undefined, [unreadReport.reportID], undefined, {accountID: 1}, await getOnyxValue(ONYXKEYS.COLLECTION.REPORT), undefined);
+            await waitForBatchedUpdates();
+
+            // Then the open chat is read up to its newest message, so a message sent after this still shows the "New" line
+            expect(emitSpy).toHaveBeenCalledWith(CONST.EVENTS.MARK_ALL_AS_READ, {[unreadReport.reportID]: currentTime});
+            jest.restoreAllMocks();
+        });
+
+        it('should include the transaction thread of a single-expense report in the time it is read up to', async () => {
+            // Given a single-expense report that is read, but whose transaction thread has a newer comment shown inline
+            const currentTime = DateUtils.getDBTime();
+            const olderTime = DateUtils.subtractMillisecondsFromDateTime(currentTime, 1000);
+            const expenseReport: OnyxTypes.Report = {
+                ...createRandomReport(11, undefined),
+                lastReadTime: olderTime,
+                lastVisibleActionCreated: olderTime,
+            };
+            const transactionThread: OnyxTypes.Report = {
+                ...createRandomReport(12, undefined),
+                lastReadTime: currentTime,
+                lastVisibleActionCreated: currentTime,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${transactionThread.reportID}`, transactionThread);
+            jest.spyOn(ReportActionsUtils, 'getOneTransactionThreadReportID').mockReturnValue(transactionThread.reportID);
+            const emitSpy = jest.spyOn(DeviceEventEmitter, 'emit');
+
+            // When the user marks all as read
+            markAllMessagesAsRead(undefined, [expenseReport.reportID], undefined, {accountID: 1}, await getOnyxValue(ONYXKEYS.COLLECTION.REPORT), undefined);
+            await waitForBatchedUpdates();
+
+            // Then the expense report is read up to the thread's newest comment, so that comment loses its "New" line
+            expect(emitSpy).toHaveBeenCalledWith(CONST.EVENTS.MARK_ALL_AS_READ, {[expenseReport.reportID]: currentTime});
+            jest.restoreAllMocks();
         });
 
         it('should still tell open chats when there is nothing to mark as read', async () => {

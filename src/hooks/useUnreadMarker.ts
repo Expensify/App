@@ -137,10 +137,12 @@ function useUnreadMarker({
     if (oldestUnreadReportActionID && !hasOnceLoadedReportActions) {
         const visibleIndex = sortedVisibleReportActions.findIndex((action) => action.reportActionID === oldestUnreadReportActionID);
         const visibleAction = visibleIndex >= 0 ? sortedVisibleReportActions.at(visibleIndex) : undefined;
-        // Pagination must not bypass the current-user or informational-message checks.
+        // Pagination must not bypass the current-user or informational-message checks, and a message that
+        // "Mark all as read" covered no longer gets the "New" line from this stale anchor.
         if (
             visibleIndex >= 0 &&
             visibleAction &&
+            visibleAction.created > markedAllAsReadUpToTime &&
             !isReportActionFromCurrentUser(visibleAction, currentUserAccountID) &&
             canReportActionTriggerUnreadMarker(visibleAction, currentUserAccountID)
         ) {

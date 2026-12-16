@@ -16,6 +16,19 @@ import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 import {DeviceEventEmitter} from 'react-native';
 import Onyx from 'react-native-onyx';
 
+/**
+ * The newest time the user has read a report up to once it is marked read: its last read time or its newest visible
+ * message, and for a single-expense report also the newest message of its transaction thread, whose comments show
+ * inline. Based on the messages themselves, not the device clock, so a clock that runs ahead can't hide the "New" line
+ * of a later message.
+ */
+function getReadUpToTime(report: Report, oneTransactionThreadReport: OnyxEntry<Report>): string {
+    return [report.lastReadTime, report.lastVisibleActionCreated, oneTransactionThreadReport?.lastVisibleActionCreated].reduce<string>(
+        (latest, time) => (time && time > latest ? time : latest),
+        '',
+    );
+}
+
 // The archived state is passed in by the caller (read via useOnyx with reportNameValuePairsArchivedSelector) rather
 // than subscribed to here, so this action stays a plain function and callers only re-render when the archived flags
 // actually change.
@@ -59,10 +72,10 @@ function markAllMessagesAsRead(
         const oneTransactionThreadReportID = getOneTransactionThreadReportID(report, chatReport, allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`], isOffline);
         const oneTransactionThreadReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${oneTransactionThreadReportID}`];
         const isReportArchived = isArchivedReport(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`]);
+        const readUpToTime = getReadUpToTime(report, oneTransactionThreadReport);
         if (!isUnread(report, oneTransactionThreadReport, isReportArchived, reportAttributesDerived?.[report.reportID]?.isEmpty)) {
             // Already read, e.g. the chat that is open right now. Nothing to write, but its "New" line can still be
             // showing, so pass the time it's read up to without adding a new client time.
-            const readUpToTime = [report.lastReadTime ?? '', report.lastVisibleActionCreated ?? ''].reduce((latest, time) => (time > latest ? time : latest));
             if (readUpToTime) {
                 readUpToTimes[report.reportID] = readUpToTime;
             }
@@ -80,7 +93,9 @@ function markAllMessagesAsRead(
             reportKeysWithManualUnreadAnchor.push(reportKey);
         }
         reportIDList.push(report.reportID);
-        readUpToTimes[report.reportID] = newLastReadTime;
+        if (readUpToTime) {
+            readUpToTimes[report.reportID] = readUpToTime;
+        }
     }
 
     DeviceEventEmitter.emit(CONST.EVENTS.MARK_ALL_AS_READ, readUpToTimes);

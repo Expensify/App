@@ -156,6 +156,26 @@ describe('useUnreadMarker', () => {
         expect(result.current.unreadMarkerReportActionIndex).toBe(0);
     });
 
+    it('drops the oldestUnread anchor on first open once "Mark all as read" covers the anchored message', () => {
+        // Given a chat opened from cache while OpenReport is pending, with the "New" line on its pagination anchor
+        const anchoredAction = makeAction('a', {created: '2023-01-01 11:00:00.000'});
+        const {result} = renderUnreadMarker({
+            sortedVisibleReportActions: [anchoredAction],
+            oldestUnreadReportActionID: 'a',
+            hasOnceLoadedReportActions: false,
+        });
+        expect(result.current.unreadMarkerReportActionID).toBe('a');
+
+        // When "Mark all as read" reads this chat up to a time after the anchored message
+        act(() => {
+            DeviceEventEmitter.emit(CONST.EVENTS.MARK_ALL_AS_READ, {[REPORT_ID]: '2023-01-01 12:00:00.000'});
+        });
+
+        // Then the stale anchor no longer brings the "New" line back
+        expect(result.current.unreadMarkerReportActionID).toBeNull();
+        expect(result.current.unreadMarkerReportActionIndex).toBe(-1);
+    });
+
     it('ignores the oldestUnread anchor once the report actions have loaded', () => {
         const readAction = makeAction('a', {created: '2023-01-01 09:00:00.000'});
         const {result} = renderUnreadMarker({
