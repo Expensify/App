@@ -4,6 +4,7 @@ import * as API from '@libs/API';
 import type {
     ConfigureTravelBillingForPolicyParams,
     DeactivateTravelBillingParams,
+    GetUpcomingHotelStaysForTravelBillingDeactivationParams,
     OpenPolicyTravelPageParams,
     PayTravelBillingSpendParams,
     RetryTravelCardsProvisioningParams,
@@ -13,7 +14,7 @@ import type {
     UpdateTravelBillingMonthlyLimitParams,
     UpdateTravelBillingSettlementFrequencyParams,
 } from '@libs/API/parameters';
-import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import * as ApiUtils from '@libs/ApiUtils';
 import * as ErrorUtils from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
@@ -513,6 +514,18 @@ function deactivateTravelBilling(policyID: string, workspaceAccountID: number) {
 }
 
 /**
+ * Returns how many upcoming hotel stays are booked with the Expensify Travel Cards that turning off Consolidated Travel Billing for policyID would deactivate.
+ */
+async function getUpcomingHotelStaysForTravelBillingDeactivation(policyID: string): Promise<number> {
+    const parameters: GetUpcomingHotelStaysForTravelBillingDeactivationParams = {policyID};
+
+    // The count only decides which confirmation to show, so it isn't stored in Onyx.
+    // eslint-disable-next-line rulesdir/no-api-side-effects-method
+    const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.GET_UPCOMING_HOTEL_STAYS_FOR_TRAVEL_BILLING_DEACTIVATION, parameters, {});
+    return response?.upcomingHotelStayCount ?? 0;
+}
+
+/**
  * Clears any errors from the Travel Billing toggle action.
  */
 function clearTravelBillingErrors(workspaceAccountID: number) {
@@ -756,6 +769,7 @@ export {
     exportTravelBillingStatementCSV,
     configureTravelBillingForPolicy,
     deactivateTravelBilling,
+    getUpcomingHotelStaysForTravelBillingDeactivation,
     toggleTravelBillingContinuousReconciliation,
     setTravelBillingReconciliationBankAccount,
     clearTravelBillingErrors,
