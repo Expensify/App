@@ -1892,6 +1892,38 @@ describe('actions/PolicyMember', () => {
             // Then the request asks Web to submit them
             expect(sentShouldSubmitExpensifyCardReports).toBe('true');
         });
+
+        it('should clear the error of a member whose removal was blocked when removing them again', async () => {
+            // Given a workspace with a member whose removal was blocked, so they have an error
+            const policyID = '78901';
+            const ownerEmail = 'owner@gmail.com';
+            const userEmail = 'user@gmail.com';
+            const policy = {
+                ...createRandomPolicy(Number(policyID)),
+                owner: ownerEmail,
+                employeeList: {
+                    [ownerEmail]: {email: ownerEmail, role: CONST.POLICY.ROLE.ADMIN},
+                    [userEmail]: {
+                        email: userEmail,
+                        role: CONST.POLICY.ROLE.USER,
+                        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                        errors: {[DateUtils.getMicroseconds()]: 'Has outstanding Expensify Card expenses'},
+                    },
+                },
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+
+            // When we choose to submit the member's blocking expenses
+            mockFetch?.pause?.();
+            Member.removeMembers(policy, [userEmail], {[userEmail]: 2}, true);
+            await waitForBatchedUpdates();
+
+            // Then the old error is gone before the request finishes, because it no longer applies to this removal
+            const policyResult = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(policyResult?.employeeList?.[userEmail]?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+            expect(policyResult?.employeeList?.[userEmail]?.errors).toBeUndefined();
+            await mockFetch?.resume?.();
+        });
     });
 
     describe('importPolicyMembers', () => {

@@ -433,7 +433,7 @@ function removeMembers(policy: OnyxEntry<Policy>, selectedMemberEmails: string[]
     );
     const preferredExporterOnyxData = resetAccountingPreferredExporter(policy, selectedMemberEmails);
 
-    const optimisticMembersState: OnyxCollectionInputValue<PolicyEmployee> = {};
+    const optimisticMembersState: Record<string, NullishDeep<PolicyEmployee>> = {};
     const successMembersState: OnyxCollectionInputValue<PolicyEmployee> = {};
     const failureMembersState: OnyxCollectionInputValue<PolicyEmployee> = {};
     // Handles the case when there are multiple logins for the same account.
@@ -465,7 +465,7 @@ function removeMembers(policy: OnyxEntry<Policy>, selectedMemberEmails: string[]
     }
 
     for (const email of selectedMemberEmailsWithDuplicates) {
-        optimisticMembersState[email] = {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE};
+        optimisticMembersState[email] = {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, errors: null};
         successMembersState[email] = null;
         failureMembersState[email] = {
             pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
@@ -1569,6 +1569,10 @@ function clearBlockedRoleChange() {
     Onyx.set(ONYXKEYS.BLOCKED_ROLE_CHANGE, null);
 }
 
+function clearBlockedMemberRemoval() {
+    Onyx.set(ONYXKEYS.BLOCKED_MEMBER_REMOVAL, null);
+}
+
 function openWorkspaceMembersPage(policyID: string, clientMemberEmails: string[]) {
     if (!policyID || !clientMemberEmails) {
         Log.warn('openWorkspaceMembersPage invalid params', {policyID, clientMemberEmails});
@@ -1889,6 +1893,7 @@ export {
     clearAddMemberError,
     clearUpdateMemberRoleError,
     clearBlockedRoleChange,
+    clearBlockedMemberRemoval,
     openWorkspaceMembersPage,
     setWorkspaceInviteMembersDraft,
     inviteMemberToWorkspace,
