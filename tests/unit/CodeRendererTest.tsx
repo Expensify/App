@@ -5,9 +5,13 @@ import Text from '@components/Text';
 
 import FontUtils from '@styles/utils/FontUtils';
 
+import type {TText} from '@native-html/render';
+import type {ComponentProps} from 'react';
 import type {TextStyle} from 'react-native';
 
 import React from 'react';
+
+import createMock from '../utils/createMock';
 
 // The HTML engine splits the `code` tag style's border and radius into one property per side before a renderer gets them
 const CODE_TAG_STYLE = {
@@ -33,33 +37,24 @@ function MockDefaultRenderer({tnode, style, children}: {tnode: {data: string}; s
     return children ?? <Text style={style}>{tnode.data}</Text>;
 }
 
-const createMockTNode = (text: string, parentTagName?: string) => ({
-    type: 'text',
-    data: text,
-    tagName: 'code',
-    domNode: {name: 'code', attribs: {}},
-    children: [],
-    nodeIndex: 0,
-    parent: parentTagName ? {tagName: parentTagName, domNode: {name: parentTagName, attribs: {}}, parent: null} : null,
-});
+const buildTNode = (data: string, parentTagName?: string) =>
+    createMock<TText>({
+        data,
+        tagName: 'code',
+        domNode: {name: 'code'},
+        parent: parentTagName ? {tagName: parentTagName, domNode: {name: parentTagName}} : undefined,
+    });
 
-function renderCode(tnode: ReturnType<typeof createMockTNode>) {
-    render(
-        <CodeRenderer
-            // @ts-expect-error Ignoring type errors for testing purposes
-            tnode={tnode}
-            // @ts-expect-error Ignoring type errors for testing purposes
-            TDefaultRenderer={MockDefaultRenderer}
-            style={CODE_TAG_STYLE}
-        />,
-    );
+function renderCode(tnode: TText) {
+    const props = createMock<ComponentProps<typeof CodeRenderer>>({tnode, TDefaultRenderer: MockDefaultRenderer, style: CODE_TAG_STYLE});
+    render(<CodeRenderer {...props} />);
     return screen.getByText(tnode.data);
 }
 
 describe('CodeRenderer', () => {
     it('draws the inline code box for standalone inline code', () => {
         // Given a code element that is not inside a code block, like text a user wraps in single backticks
-        const tnode = createMockTNode('inline code');
+        const tnode = buildTNode('inline code');
 
         // When it is rendered
         const code = renderCode(tnode);
@@ -70,7 +65,7 @@ describe('CodeRenderer', () => {
 
     it('does not draw the inline code box for code inside a code block', () => {
         // Given a code element inside a pre, which is how Markdown converters such as the one Concierge replies go through write a code block
-        const tnode = createMockTNode('block code', 'pre');
+        const tnode = buildTNode('block code', 'pre');
 
         // When it is rendered
         const code = renderCode(tnode);
