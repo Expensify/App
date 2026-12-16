@@ -132,7 +132,7 @@ type CustomPickerStyle = PickerStyle & {icon?: ViewStyle};
 
 // Accepts both an Animated.Value and the card's progress interpolation. Calling .interpolate()
 // on a union of the two is a type error, because their signatures differ.
-type OverlayStylesParams = Pick<Animated.Value, 'interpolate'>;
+type OverlayStylesParams = Pick<Animated.AnimatedInterpolation<number>, 'interpolate'>;
 
 type OverlayPositionValue = number | Animated.Value | Animated.AnimatedAddition | Animated.AnimatedSubtraction;
 
