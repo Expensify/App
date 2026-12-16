@@ -185,11 +185,13 @@ jest.mock('@components/Form/FormProvider', () => {
 
 const mockInputWrapperProps = jest.fn<void, [{inputID: string; maxLength?: number}]>();
 const mockInputRefs: Record<string, unknown> = {};
+const mockInputOnFocus: Record<string, (() => void) | undefined> = {};
 
 jest.mock('@components/Form/InputWrapper', () => {
-    function MockInputWrapper({inputID, defaultValue, maxLength, ref}: {inputID: string; defaultValue?: string; maxLength?: number; ref?: unknown}) {
+    function MockInputWrapper({inputID, defaultValue, maxLength, ref, onFocus}: {inputID: string; defaultValue?: string; maxLength?: number; ref?: unknown; onFocus?: () => void}) {
         mockInputWrapperProps({inputID, maxLength});
         mockInputRefs[inputID] = ref;
+        mockInputOnFocus[inputID] = onFocus;
         return `${inputID}::${defaultValue ?? ''}`;
     }
     return MockInputWrapper;
@@ -266,6 +268,18 @@ describe('AddAgentPage', () => {
         expect(isActive).toBe(true);
         expect(promptRef).toBe(mockInputRefs.prompt);
         expect(mockScrollWithKeyboard).toHaveBeenLastCalledWith(0, {shouldIgnoreEarlierDrag: true});
+    });
+
+    it('brings the agent name back into view when it gets focus, as Android no longer scrolls to it', () => {
+        // Given the Build custom agent form, where Android's own scroll to the focused input is off
+        renderAddAgentPage();
+        mockScrollWithKeyboard.mockClear();
+
+        // When the agent name gets focus, e.g. with Tab back from the prompt after the form scrolled down
+        mockInputOnFocus.firstName?.();
+
+        // Then the form scrolls to its top, where the name is
+        expect(mockScrollWithKeyboard).toHaveBeenLastCalledWith(0, undefined);
     });
 
     it('renders page title', () => {

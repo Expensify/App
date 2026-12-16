@@ -304,6 +304,8 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
                             autoCapitalize="words"
                             spellCheck={false}
                             defaultValue={defaultAgentName}
+                            // Android's own focus scroll is off for this form, so Tab back from the prompt must bring the name into view
+                            onFocus={() => scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, 0)}
                         />
                         {isAddingCompanyAgent && (
                             <View style={[styles.mhn5]}>
@@ -326,9 +328,9 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
                             ]}
                             onLayout={(event) => {
                                 promptTopOffsetRef.current = event.nativeEvent.layout.y;
-                                // Rotation preserves focus, so reveal the prompt again after its new layout is measured.
+                                // Rotation and new lines keep focus, so reveal the prompt again after its new layout is measured, also after a drag, as the native caret scroll would.
                                 if (isPromptFocusedRef.current) {
-                                    scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current);
+                                    scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current, {shouldIgnoreEarlierDrag: true});
                                 }
                             }}
                         >

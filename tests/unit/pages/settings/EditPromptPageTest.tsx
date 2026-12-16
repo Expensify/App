@@ -190,8 +190,8 @@ describe('EditPromptPage', () => {
         // When rotation moves the still-focused field, the updated offset must be used without another focus event.
         fireEvent(promptContainer, 'layout', {nativeEvent: {layout: {x: 0, y: 120, width: 600, height: 76}}});
 
-        // Then the field is revealed using the newly measured position.
-        expect(scrollToMultilineInput).toHaveBeenLastCalledWith(expect.anything(), true, 120);
+        // Then the field is revealed using the newly measured position, also after a drag, since the user is still editing it.
+        expect(scrollToMultilineInput).toHaveBeenLastCalledWith(expect.anything(), true, 120, {shouldIgnoreEarlierDrag: true});
 
         // When editing ends, later layout changes should preserve the user's scroll position.
         act(() => mockPromptProps.mock.lastCall?.[0].onBlur?.());

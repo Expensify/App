@@ -152,9 +152,9 @@ function DynamicEditPromptPage({route, navigation}: DynamicEditPromptPageProps) 
                         ]}
                         onLayout={(event) => {
                             promptTopOffsetRef.current = event.nativeEvent.layout.y;
-                            // Rotation preserves focus, so reveal the prompt again after its new layout is measured.
+                            // Rotation and new lines keep focus, so reveal the prompt again after its new layout is measured, also after a drag, as the native caret scroll would.
                             if (isPromptFocusedRef.current) {
-                                scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current);
+                                scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current, {shouldIgnoreEarlierDrag: true});
                             }
                         }}
                     >
