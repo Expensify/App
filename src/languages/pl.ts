@@ -11017,6 +11017,8 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             noVendorsFoundDescription: 'Dodaj proszę dostawców w COUNT i zsynchronizuj połączenie ponownie',
             noAccountsFound: 'Nie znaleziono kont',
             noAccountsFoundDescription: 'Dodaj proszę rachunki bankowe lub karty kredytowe w COUNT i zsynchronizuj połączenie ponownie',
+            cardFeedsWithBankFeed:
+                'Włącz pobieranie danych kart firmowych, które mają już połączenie bankowe w COUNT. Ich wydatki są eksportowane jako potwierdzenia wydatków, a pozostałe jako transakcje.',
         },
     },
     getAssistancePage: {

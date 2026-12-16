@@ -11001,6 +11001,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             noVendorsFoundDescription: 'Bitte fügen Sie Lieferanten in COUNT hinzu und synchronisieren Sie die Verbindung erneut',
             noAccountsFound: 'Keine Konten gefunden',
             noAccountsFoundDescription: 'Bitte fügen Sie Bank- oder Kreditkartenkonten in COUNT hinzu und synchronisieren Sie die Verbindung erneut.',
+            cardFeedsWithBankFeed:
+                'Aktivieren Sie die Firmenkartenfeeds, die in COUNT bereits einen Bankfeed haben. Ihre Ausgaben werden als Ausgabenbelege exportiert, alle anderen als Transaktionen.',
         },
     },
     getAssistancePage: {

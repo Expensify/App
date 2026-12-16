@@ -10766,6 +10766,8 @@ ${reportName}`,
             noVendorsFoundDescription: 'COUNT に仕入先を追加して、もう一度同期してください',
             noAccountsFound: 'アカウントが見つかりません',
             noAccountsFoundDescription: 'COUNT で銀行口座またはクレジットカード口座を追加して、もう一度同期してください',
+            cardFeedsWithBankFeed:
+                'COUNT にすでに銀行フィードがある法人カードのカードフィードをオンにしてください。その経費は経費の領収書としてエクスポートされ、それ以外は取引としてエクスポートされます。',
         },
     },
     getAssistancePage: {

@@ -5,6 +5,7 @@ import CONST from '@src/CONST';
 import {
     clearCountErrorField,
     getCountSetupLink,
+    updateCountCardHasFeed,
     updateCountCreditCardAccount,
     updateCountDefaultVendor,
     updateCountEnableNewCategories,
@@ -263,6 +264,53 @@ describe('actions/connections/Count', () => {
                                         export: {[settingName]: oldValue},
                                         pendingFields: {[settingName]: null},
                                         errorFields: {[settingName]: ANY_VALUE},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                ],
+            });
+        });
+
+        it('saves whether a company card feed has a bank feed in COUNT, and turns it back off when the server rejects the first change', () => {
+            // Given a company card feed whose bank feed toggle was never changed
+            const feedKey = CONST.COMPANY_CARD.FEED_BANK_NAME.VISA;
+            const feedbackKey = `${CONST.COUNT_CONFIG.CARD_HAS_FEED_PREFIX}${feedKey}`;
+
+            // When the admin marks it as having a bank feed in COUNT
+            updateCountCardHasFeed(MOCK_POLICY_ID, feedKey, true);
+
+            // Then the backend gets the feed and the new value, so its expenses export as expense receipts
+            expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.UPDATE_COUNT_CARD_HAS_FEED, {policyID: MOCK_POLICY_ID, feedKey, enabled: true}, expect.anything());
+
+            // Then the toggle turns on right away with a pending indicator, and a failure clears it back to off with an error
+            expect(getFirstWriteOnyxData()).toMatchObject({
+                optimisticData: [
+                    {
+                        key: POLICY_KEY,
+                        value: {
+                            connections: {
+                                count: {
+                                    config: {
+                                        export: {cardHasFeed: {[feedKey]: true}},
+                                        pendingFields: {[feedbackKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                ],
+                failureData: [
+                    {
+                        key: POLICY_KEY,
+                        value: {
+                            connections: {
+                                count: {
+                                    config: {
+                                        export: {cardHasFeed: {[feedKey]: null}},
+                                        pendingFields: {[feedbackKey]: null},
+                                        errorFields: {[feedbackKey]: ANY_VALUE},
                                     },
                                 },
                             },

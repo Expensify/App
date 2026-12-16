@@ -5114,6 +5114,7 @@ const CONST = {
         EXPORT_DATE: 'exportDate',
         DEFAULT_VENDORID: 'defaultVendorID',
         CREDIT_CARD_ACCOUNT_ID: 'creditCardAccountID',
+        CARD_HAS_FEED_PREFIX: 'cardHasFeed_',
     },
 
     COUNT_EXPORT_DATE: {

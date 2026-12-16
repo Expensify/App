@@ -20,8 +20,7 @@ const EXISTING_CONNECTIONS = {sageIntacct: false, qbd: false, certinia: false, r
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- Translation parameters are required by the production callback signature; this stub intentionally returns only the key.
 const mockTranslate: LocaleContextProps['translate'] = <TPath extends TranslationPaths>(path: TPath, ...parameters: TranslationParameters<TPath>): string => path;
 
-function getCountIntegrationData() {
-    const policy = createMock<Policy>({id: POLICY_ID});
+function getCountIntegrationData(policy: Policy = createMock<Policy>({id: POLICY_ID})) {
     return getAccountingIntegrationData(CONST.POLICY.CONNECTIONS.NAME.COUNT, POLICY_ID, mockTranslate, EXISTING_CONNECTIONS, {policy});
 }
 
@@ -54,6 +53,18 @@ describe('COUNT Export row', () => {
             CONST.COUNT_CONFIG.DEFAULT_VENDORID,
             CONST.COUNT_CONFIG.CREDIT_CARD_ACCOUNT_ID,
         ]);
+    });
+
+    it('covers a bank feed toggle that is saving, so the Export row shows it as pending', () => {
+        // Given a workspace where the admin just turned on the bank feed toggle of one card feed
+        const feedbackKey = `${CONST.COUNT_CONFIG.CARD_HAS_FEED_PREFIX}${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}`;
+        const policy = createMock<Policy>({id: POLICY_ID, connections: {count: {config: {pendingFields: {[feedbackKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}}}});
+
+        // When the Connections page reads which settings the Export row covers
+        const integrationData = getCountIntegrationData(policy);
+
+        // Then the toggle is covered, so its pending state and any error show on the Export row
+        expect(integrationData?.subscribedExportSettings).toContain(feedbackKey);
     });
 
     it('sends links to the COUNT export settings to the COUNT Export page', () => {

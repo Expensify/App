@@ -7905,6 +7905,7 @@ const translations = {
             noVendorsFoundDescription: 'Please add vendors in COUNT and sync the connection again',
             noAccountsFound: 'No accounts found',
             noAccountsFoundDescription: 'Please add bank or credit card accounts in COUNT and sync the connection again',
+            cardFeedsWithBankFeed: 'Turn on the company card feeds that already have a bank feed in COUNT. Their expenses export as expense receipts, and the rest export as transactions.',
         },
         zohoBooks: {
             organization: 'Zoho Books organization',

@@ -3942,7 +3942,16 @@ type CountExport = {
 
     /** The COUNT account that company card expenses export to */
     creditCardAccountID: string;
+
+    /**
+     * Whether each company card feed already has a bank feed in COUNT, keyed by feed. Expenses from those feeds export
+     * as expense receipts, and the rest as transactions. Off when unset.
+     */
+    cardHasFeed: Record<CardFeedWithNumber, boolean>;
 };
+
+/** Offline feedback key for a company card feed's bank feed toggle */
+type CountExportCardHasFeedOfflineFeedbackKey = `${typeof CONST.COUNT_CONFIG.CARD_HAS_FEED_PREFIX}${string}`;
 
 /**
  * Automatic synchronization settings for COUNT.
@@ -3973,7 +3982,7 @@ type CountConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         errorFields?: OnyxCommon.ErrorFields;
     },
-    CountCodingFieldMappingsOfflineFeedbackKey | keyof CountExport
+    CountCodingFieldMappingsOfflineFeedbackKey | CountExportCardHasFeedOfflineFeedbackKey | keyof CountExport
 >;
 
 /** State of integration connection */

@@ -5,6 +5,7 @@
 import {write} from '@libs/API';
 import type {
     ConnectPolicyToCountParams,
+    UpdateCountCardHasFeedParams,
     UpdateCountCreditCardAccountParams,
     UpdateCountDefaultVendorParams,
     UpdateCountEnableNewCategoriesParams,
@@ -18,6 +19,7 @@ import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {CardFeedWithNumber} from '@src/types/onyx/CardFeeds';
 import type {CountConnectionsConfig, CountExport, CountMappingValue} from '@src/types/onyx/Policy';
 
 import type {OnyxUpdate} from 'react-native-onyx';
@@ -47,7 +49,9 @@ type CountConfigChange = {
     coding?: {
         fieldMappings?: Record<string, CountMappingValue | null>;
     };
-    export?: {[TSettingName in keyof CountExport]?: CountExport[TSettingName] | null};
+    export?: {[TSettingName in Exclude<keyof CountExport, 'cardHasFeed'>]?: CountExport[TSettingName] | null} & {
+        cardHasFeed?: Record<string, boolean | null>;
+    };
 };
 
 function prepareCountConfigOnyxData(policyID: string, offlineFeedbackKey: string, configChange: CountConfigChange, oldConfig: CountConfigChange) {
@@ -171,6 +175,22 @@ function updateCountCreditCardAccount(policyID: string, creditCardAccountID: Cou
     write(WRITE_COMMANDS.UPDATE_COUNT_CREDIT_CARD_ACCOUNT, parameters, onyxData);
 }
 
+/** Sets whether a company card feed already has a bank feed in COUNT. Unset means off, which a failed first change restores */
+function updateCountCardHasFeed(policyID: string, feedKey: CardFeedWithNumber, enabled: boolean, oldEnabled?: boolean) {
+    const onyxData = prepareCountConfigOnyxData(
+        policyID,
+        `${CONST.COUNT_CONFIG.CARD_HAS_FEED_PREFIX}${feedKey}`,
+        {export: {cardHasFeed: {[feedKey]: enabled}}},
+        {export: {cardHasFeed: {[feedKey]: oldEnabled ?? null}}},
+    );
+    const parameters: UpdateCountCardHasFeedParams = {
+        policyID,
+        feedKey,
+        enabled,
+    };
+    write(WRITE_COMMANDS.UPDATE_COUNT_CARD_HAS_FEED, parameters, onyxData);
+}
+
 export {
     getCountSetupLink,
     clearCountErrorField,
@@ -180,4 +200,5 @@ export {
     updateCountExportDate,
     updateCountDefaultVendor,
     updateCountCreditCardAccount,
+    updateCountCardHasFeed,
 };

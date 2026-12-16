@@ -174,6 +174,7 @@ export type {default as UpdateCountExporterParams} from './UpdateCountExporterPa
 export type {default as UpdateCountExportDateParams} from './UpdateCountExportDateParams';
 export type {default as UpdateCountDefaultVendorParams} from './UpdateCountDefaultVendorParams';
 export type {default as UpdateCountCreditCardAccountParams} from './UpdateCountCreditCardAccountParams';
+export type {default as UpdateCountCardHasFeedParams} from './UpdateCountCardHasFeedParams';
 export type {default as UpdateBusinessCentralCompanyParams} from './UpdateBusinessCentralCompanyParams';
 export type {default as UpdateBusinessCentralCustomerMappingParams} from './UpdateBusinessCentralCustomerMappingParams';
 export type {default as UpdateBusinessCentralEnableNewCategoriesParams} from './UpdateBusinessCentralEnableNewCategoriesParams';

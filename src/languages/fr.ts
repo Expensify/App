@@ -11024,6 +11024,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             noVendorsFoundDescription: 'Veuillez ajouter des fournisseurs dans COUNT et synchroniser à nouveau la connexion',
             noAccountsFound: 'Aucun compte trouvé',
             noAccountsFoundDescription: 'Veuillez ajouter des comptes bancaires ou de cartes de crédit dans COUNT, puis synchroniser à nouveau la connexion',
+            cardFeedsWithBankFeed:
+                'Activez les flux de cartes d’entreprise qui ont déjà un flux bancaire dans COUNT. Leurs dépenses sont exportées en tant que reçus de dépenses, et les autres en tant que transactions.',
         },
     },
     getAssistancePage: {

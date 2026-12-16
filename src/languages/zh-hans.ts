@@ -10487,6 +10487,7 @@ ${reportName}`,
             noVendorsFoundDescription: '请在 COUNT 中添加供应商，然后再次同步连接',
             noAccountsFound: '未找到账户',
             noAccountsFoundDescription: '请在 COUNT 中添加银行账户或信用卡账户，然后再次同步连接',
+            cardFeedsWithBankFeed: '开启已在 COUNT 中有银行数据导入的公司卡数据导入。这些卡的费用将作为费用收据导出，其余的将作为交易导出。',
         },
     },
     getAssistancePage: {

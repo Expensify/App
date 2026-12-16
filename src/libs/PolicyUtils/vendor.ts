@@ -8,7 +8,7 @@ import {getQuickbooksOnlineIntegrationName} from '@libs/AccountingUtils';
 
 import CONST from '@src/CONST';
 import type {Policy, PolicyVendor} from '@src/types/onyx';
-import type {ConnectionName, Vendor} from '@src/types/onyx/Policy';
+import type {ConnectionName, CountVendor, Vendor} from '@src/types/onyx/Policy';
 import type {TransactionCommentVendor} from '@src/types/onyx/Transaction';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
@@ -334,7 +334,7 @@ function getActiveVendorMatchingVendors(policy: OnyxEntry<Policy>): Vendor[] | u
         return policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.DIGITS]?.data?.vendors === undefined ? undefined : getDigitsVendors(policy);
     }
     if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.COUNT) {
-        return policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.COUNT]?.data?.vendors === undefined ? undefined : getCountVendors(policy);
+        return getCountVendorIndex(policy)?.vendors;
     }
     if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.CERTINIA) {
         return policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.CERTINIA]?.data?.vendors === undefined ? undefined : getCertiniaVendors(policy);
@@ -496,7 +496,11 @@ function findVendorByID(policy: OnyxEntry<Policy>, vendorID: string | undefined)
     if (!policy || !vendorID) {
         return undefined;
     }
-    const activeMatch = getMatchingVendors(policy).find((vendor) => vendor.id === vendorID);
+    // Every expense row looks its vendor up here, so COUNT vendors are read from an index instead of scanning the list per row
+    const activeMatch =
+        getActiveVendorMatchingIntegration(policy) === CONST.POLICY.CONNECTIONS.NAME.COUNT
+            ? getCountVendorIndex(policy)?.vendorsByID.get(vendorID)
+            : getMatchingVendors(policy).find((vendor) => vendor.id === vendorID);
     if (activeMatch) {
         return activeMatch;
     }
@@ -547,7 +551,7 @@ function findVendorByID(policy: OnyxEntry<Policy>, vendorID: string | undefined)
     if (digitsVendor) {
         return digitsVendor;
     }
-    const countVendor = getCountVendors(policy).find((vendor) => vendor.id === vendorID);
+    const countVendor = getCountVendorIndex(policy)?.vendorsByID.get(vendorID);
     if (countVendor) {
         return countVendor;
     }
@@ -736,10 +740,37 @@ function getDigitsVendors(policy: OnyxEntry<Policy>): Vendor[] {
     return (vendors ?? []).filter((vendor) => !!vendor.id).map((vendor) => ({id: vendor.id, name: vendor.name, currency: '', email: vendor.email ?? ''}));
 }
 
-/** COUNT export settings and vendor matching use every cached vendor, because COUNT vendors have no active flag or type */
+type CountVendorIndex = {
+    vendors: Vendor[];
+    vendorsByID: Map<string, Vendor>;
+};
+
+const countVendorIndexes = new WeakMap<CountVendor[], CountVendorIndex>();
+
+/**
+ * Normalizes the synced COUNT vendors once per list and indexes them by ID. Lists of expenses show each row's vendor
+ * name, so rebuilding or scanning the vendors on every lookup would cost rows × vendors. A new sync saves a new list,
+ * which gets its own entry. Returns undefined until a sync has saved the vendors.
+ */
+function getCountVendorIndex(policy: OnyxEntry<Policy>): CountVendorIndex | undefined {
+    const countVendors = policy?.connections?.[CONST.POLICY.CONNECTIONS.NAME.COUNT]?.data?.vendors;
+    if (!countVendors) {
+        return undefined;
+    }
+    const cachedIndex = countVendorIndexes.get(countVendors);
+    if (cachedIndex) {
+        return cachedIndex;
+    }
+    // COUNT vendors have no active flag or type, so every vendor with an ID is eligible
+    const vendors = countVendors.filter((vendor) => !!vendor.id).map((vendor) => ({id: vendor.id, name: vendor.name, currency: '', email: ''}));
+    const index = {vendors, vendorsByID: new Map(vendors.map((vendor) => [vendor.id, vendor]))};
+    countVendorIndexes.set(countVendors, index);
+    return index;
+}
+
+/** The COUNT vendors that export settings and vendor matching use. Callers must not change the returned list, because it's shared */
 function getCountVendors(policy: OnyxEntry<Policy>): Vendor[] {
-    const vendors = policy?.connections?.[CONST.POLICY.CONNECTIONS.NAME.COUNT]?.data?.vendors;
-    return (vendors ?? []).filter((vendor) => !!vendor.id).map((vendor) => ({id: vendor.id, name: vendor.name, currency: '', email: ''}));
+    return getCountVendorIndex(policy)?.vendors ?? [];
 }
 
 /** Zoho Books export settings and vendor matching use only active vendor-type records, never customers or inactive vendors */

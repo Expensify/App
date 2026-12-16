@@ -921,7 +921,16 @@ function getAccountingIntegrationData(
                     ...(policy?.connections?.count?.data?.tagGroups?.map((tagGroup) => `${CONST.COUNT_CONFIG.FIELD_MAPPING_PREFIX}${tagGroup.id}`) ?? []),
                 ],
                 onExportPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_COUNT_EXPORT.getRoute(policyID)),
-                subscribedExportSettings: [CONST.COUNT_CONFIG.EXPORTER, CONST.COUNT_CONFIG.EXPORT_DATE, CONST.COUNT_CONFIG.DEFAULT_VENDORID, CONST.COUNT_CONFIG.CREDIT_CARD_ACCOUNT_ID],
+                subscribedExportSettings: [
+                    CONST.COUNT_CONFIG.EXPORTER,
+                    CONST.COUNT_CONFIG.EXPORT_DATE,
+                    CONST.COUNT_CONFIG.DEFAULT_VENDORID,
+                    CONST.COUNT_CONFIG.CREDIT_CARD_ACCOUNT_ID,
+                    // A feed's bank feed toggle only has a pending or error state after it changes, so those keys cover every toggle that needs one
+                    ...Object.keys({...policy?.connections?.count?.config?.pendingFields, ...policy?.connections?.count?.config?.errorFields}).filter((settingName) =>
+                        settingName.startsWith(CONST.COUNT_CONFIG.CARD_HAS_FEED_PREFIX),
+                    ),
+                ],
                 // The Advanced page is added in a later release.
                 onAdvancedPagePress: () => null,
                 subscribedAdvancedSettings: [],

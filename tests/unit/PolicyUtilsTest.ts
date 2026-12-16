@@ -8094,6 +8094,46 @@ describe('PolicyUtils', () => {
                 expect(countVendors).toEqual([{id: 'count-vendor-1', name: 'Acme Supplies', currency: '', email: ''}]);
             });
 
+            it('builds the vendor list once per synced list, so expense rows reuse it', () => {
+                // Given a configured COUNT connection whose sync saved its vendors
+                const vendors: CountVendor[] = [{id: 'count-vendor-1', name: 'Acme Supplies'}];
+                const policy = createMock<Policy>({...createRandomPolicy(0), connections: {count: {config: {isConfigured: true}, data: {vendors}}}});
+
+                // When several expense rows read the vendors and their vendor names
+                const firstRead = getCountVendors(policy);
+                const secondRead = getCountVendors(policy);
+                const vendorName = getVendorDisplayName(policy, {externalID: 'count-vendor-1', wasManuallySet: true});
+
+                // Then they share one list instead of each row rebuilding it, and the vendor is still found by its ID
+                expect(secondRead).toBe(firstRead);
+                expect(vendorName).toBe('Acme Supplies');
+            });
+
+            it('rebuilds the vendor list after a sync saves new vendors', () => {
+                // Given a COUNT connection read before and after a sync that added a vendor
+                const policyBeforeSync = createMock<Policy>({...createRandomPolicy(0), connections: {count: {data: {vendors: [{id: 'count-vendor-1', name: 'Acme Supplies'}]}}}});
+                const policyAfterSync = createMock<Policy>({
+                    ...createRandomPolicy(0),
+                    connections: {
+                        count: {
+                            data: {
+                                vendors: [
+                                    {id: 'count-vendor-1', name: 'Acme Supplies'},
+                                    {id: 'count-vendor-2', name: 'Globex'},
+                                ],
+                            },
+                        },
+                    },
+                });
+
+                // When the vendors are read for each version
+                getCountVendors(policyBeforeSync);
+                const vendorsAfterSync = getCountVendors(policyAfterSync);
+
+                // Then the new vendor shows, because a sync saves a new list that isn't served from the old one
+                expect(vendorsAfterSync.map((vendor) => vendor.id)).toEqual(['count-vendor-1', 'count-vendor-2']);
+            });
+
             it('still names a COUNT vendor on a past expense after the connection stops being configured', () => {
                 // Given a COUNT connection that is no longer configured, but still has the vendor an expense was coded to
                 const vendors: CountVendor[] = [{id: 'count-vendor-1', name: 'Acme Supplies'}];

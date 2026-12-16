@@ -1,6 +1,7 @@
 /**
  * The COUNT Export page, where an admin chooses who exports reports and how expenses land in COUNT. Reimbursable
- * expenses always export as one vendor bill per report, so that row has no picker.
+ * expenses always export as one vendor bill per report, so that row has no picker. Company card expenses export as
+ * expense receipts for feeds the admin marks as already having a bank feed in COUNT, and as transactions otherwise.
  */
 import ConnectionLayout from '@components/ConnectionLayout';
 import MenuItem from '@components/MenuItem';
@@ -8,20 +9,59 @@ import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import Text from '@components/Text';
 
+import useCardFeeds from '@hooks/useCardFeeds';
+import useCardsLists from '@hooks/useCardsLists';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {clearCountErrorField, updateCountCardHasFeed} from '@libs/actions/connections/Count';
+import {findMatchingCards} from '@libs/CardFeedUtils';
+import {getCustomOrFormattedFeedName} from '@libs/CardUtils';
+import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {areSettingsInErrorFields, getCountVendors, settingsPendingAction} from '@libs/PolicyUtils';
 
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
+import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOptionRow';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
+import type {CombinedCardFeed} from '@src/types/onyx/CardFeeds';
+import type {CountConnectionsConfig} from '@src/types/onyx/Policy';
 
 import React from 'react';
 import {View} from 'react-native';
+
+type CountCardFeedHasFeedRowProps = {
+    policyID: string | undefined;
+    cardFeed: CombinedCardFeed;
+    countConfig: CountConnectionsConfig | undefined;
+};
+
+function CountCardFeedHasFeedRow({policyID, cardFeed, countConfig}: CountCardFeedHasFeedRowProps) {
+    const {translate} = useLocalize();
+    const styles = useThemeStyles();
+    const feedName = getCustomOrFormattedFeedName(translate, cardFeed.feed, cardFeed.customFeedName, false) ?? cardFeed.feed;
+    const savedHasFeed = countConfig?.export?.cardHasFeed?.[cardFeed.feed];
+    const hasFeed = savedHasFeed ?? false;
+    const offlineFeedbackKey = `${CONST.COUNT_CONFIG.CARD_HAS_FEED_PREFIX}${cardFeed.feed}`;
+
+    return (
+        <ToggleSettingOptionRow
+            title={feedName}
+            switchAccessibilityLabel={feedName}
+            switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.COUNT.CARD_HAS_FEED_SWITCH}
+            shouldPlaceSubtitleBelowSwitch
+            wrapperStyle={[styles.mv3, styles.mh5]}
+            isActive={hasFeed}
+            onToggle={() => policyID && updateCountCardHasFeed(policyID, cardFeed.feed, !hasFeed, savedHasFeed)}
+            pendingAction={settingsPendingAction([offlineFeedbackKey], countConfig?.pendingFields)}
+            errors={getLatestErrorField(countConfig ?? {}, offlineFeedbackKey)}
+            onCloseError={() => policyID && clearCountErrorField(policyID, offlineFeedbackKey)}
+        />
+    );
+}
 
 function CountExportPage({policy}: WithPolicyConnectionsProps) {
     const {translate} = useLocalize();
@@ -32,6 +72,16 @@ function CountExportPage({policy}: WithPolicyConnectionsProps) {
     const exportDate = countConfig?.export?.exportDate ?? CONST.COUNT_EXPORT_DATE.LAST_EXPENSE;
     const defaultCompanyCardVendor = getCountVendors(policy).find((vendor) => vendor.id === countConfig?.export?.defaultVendorID);
     const companyCardAccount = policy?.connections?.count?.data?.accounts?.find((account) => account.id === countConfig?.export?.creditCardAccountID);
+    const [cardFeeds] = useCardFeeds(policyID);
+    const [cardLists] = useCardsLists();
+    // The toggle is saved per feed, so a feed that's on several domains shows once
+    const cardFeedsWithActiveCards = [
+        ...new Map(
+            Object.values(cardFeeds ?? {})
+                .filter((cardFeed) => findMatchingCards(cardFeeds ?? {}, cardLists, cardFeed.feed).length > 0)
+                .map((cardFeed) => [cardFeed.feed, cardFeed]),
+        ).values(),
+    ];
 
     return (
         <ConnectionLayout
@@ -100,6 +150,22 @@ function CountExportPage({policy}: WithPolicyConnectionsProps) {
                     )}
                 </MenuItemField>
             </OfflineWithFeedback>
+            {cardFeedsWithActiveCards.length > 0 && (
+                <>
+                    <View style={[styles.mv3, styles.mh5, styles.borderTop]} />
+                    <View style={[styles.mv3, styles.mh5]}>
+                        <Text>{translate('workspace.count.cardFeedsWithBankFeed')}</Text>
+                    </View>
+                    {cardFeedsWithActiveCards.map((cardFeed) => (
+                        <CountCardFeedHasFeedRow
+                            key={cardFeed.feed}
+                            policyID={policyID}
+                            cardFeed={cardFeed}
+                            countConfig={countConfig}
+                        />
+                    ))}
+                </>
+            )}
         </ConnectionLayout>
     );
 }

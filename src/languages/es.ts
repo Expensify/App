@@ -10884,6 +10884,8 @@ ${reportName}`,
             noVendorsFoundDescription: 'Por favor, añade proveedores en COUNT y vuelve a sincronizar la conexión',
             noAccountsFound: 'No se encontraron cuentas',
             noAccountsFoundDescription: 'Añade cuentas bancarias o de tarjeta de crédito en COUNT y sincroniza la conexión de nuevo',
+            cardFeedsWithBankFeed:
+                'Activa los flujos de tarjetas de empresa que ya tienen un flujo bancario en COUNT. Sus gastos se exportan como recibos de gastos y el resto como transacciones.',
         },
     },
     getAssistancePage: {
