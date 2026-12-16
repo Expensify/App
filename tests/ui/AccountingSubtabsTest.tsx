@@ -186,6 +186,19 @@ describe('Accounting subtabs', () => {
             expect(getTabNames()).toEqual([label(SEARCH_KEYS.MISSING_RECEIPT)]);
         });
 
+        it('should title the Out of policy page Audit, with Out of policy as its only tab', async () => {
+            // Given a user on Out of policy who also sees the other Accounting searches
+            mockVisibleSearches([...ALL_ACCOUNTING_KEYS, SEARCH_KEYS.MISSING_RECEIPT, SEARCH_KEYS.OUT_OF_POLICY]);
+            mockCurrentSearch(SEARCH_KEYS.OUT_OF_POLICY);
+
+            // When the wide header renders
+            await renderWithProviders(<AccountingSubtabPageHeaderWide queryJSONType={CONST.SEARCH.DATA_TYPES.EXPENSE} />);
+
+            // Then the page is titled Audit and lists only its own search as a tab
+            expect(screen.getByText(`title:${FLAT_NAV.ACCOUNTING_SUBTAB.AUDIT}`)).toBeOnTheScreen();
+            expect(getTabNames()).toEqual([label(SEARCH_KEYS.OUT_OF_POLICY)]);
+        });
+
         it('should open the pressed tab through the shared navigation', async () => {
             // Given a user on Awaiting export
             mockVisibleSearches(ALL_ACCOUNTING_KEYS);
@@ -261,6 +274,22 @@ describe('Accounting subtabs', () => {
             // Then its first search, Missing receipt, opens on the mounted Search page
             expect(mockNavigationDispatch).toHaveBeenCalledWith(
                 expect.objectContaining({type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS, payload: {params: expect.objectContaining({searchKey: SEARCH_KEYS.MISSING_RECEIPT})}}),
+            );
+        });
+
+        it('should open Out of policy when Audit is picked in the sheet', async () => {
+            // Given a user on Missing receipt who also sees Out of policy, with the sheet open
+            mockVisibleSearches([...ALL_ACCOUNTING_KEYS, SEARCH_KEYS.MISSING_RECEIPT, SEARCH_KEYS.OUT_OF_POLICY]);
+            mockCurrentSearch(SEARCH_KEYS.MISSING_RECEIPT);
+            await renderWithProviders(<AccountingSubtabSwitcher fallbackTitle="Spend" />);
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: translateLocal('search.tabs.exceptions')}));
+
+            // When Audit, listed below Exceptions, is picked
+            fireEvent.press(screen.getByText(translateLocal('search.tabs.audit')));
+
+            // Then its first search, Out of policy, opens on the mounted Search page
+            expect(mockNavigationDispatch).toHaveBeenCalledWith(
+                expect.objectContaining({type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS, payload: {params: expect.objectContaining({searchKey: SEARCH_KEYS.OUT_OF_POLICY})}}),
             );
         });
 

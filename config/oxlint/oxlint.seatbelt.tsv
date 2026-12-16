@@ -22,7 +22,6 @@
 "../../.storybook/mocks/react-navigation-native.ts"	"import/export"	1
 "../../.storybook/mocks/react-navigation-stack.ts"	"import/export"	1
 "../../assets/emojis/index.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../jest/setup.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../jest/setup.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../jest/setupAfterEnv.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../modules/ExpensifyNitroUtils/src/index.ts"	"no-restricted-syntax"	1
@@ -372,7 +371,6 @@
 "../../src/components/ValuePicker/ValueSelectorModal.tsx"	"no-restricted-imports"	1
 "../../src/components/VideoPlayer/BaseVideoPlayer.tsx"	"react-hooks/refs"	13
 "../../src/components/VideoPlayer/BaseVideoPlayer.tsx"	"react-hooks/set-state-in-effect"	2
-"../../src/components/VideoPlayer/useHandleNativeVideoControls/index.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/components/VideoPlayerContexts/PlaybackContext/playbackContextReportIDUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/components/WalletStatementModal/index.native.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/components/WideRHPContextProvider/useShouldRenderOverlay.ts"	"react-hooks/set-state-in-effect"	1
@@ -565,7 +563,7 @@
 "../../src/libs/actions/Report/index.ts"	"@typescript-eslint/no-deprecated/reportAction.originalMessage"	1
 "../../src/libs/actions/Report/index.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../src/libs/actions/Report/index.ts"	"no-restricted-syntax"	7
-"../../src/libs/actions/Report/index.ts"	"rulesdir/no-onyx-connect"	2
+"../../src/libs/actions/Report/index.ts"	"rulesdir/no-onyx-connect"	1
 "../../src/libs/actions/Report/index.ts"	"unicorn/prefer-string-replace-all"	1
 "../../src/libs/actions/Report/MarkAllMessageAsRead.tsx"	"no-restricted-syntax"	1
 "../../src/libs/actions/ReportLayout.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1

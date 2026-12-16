@@ -4,7 +4,7 @@ import {SearchQueryContext} from '@components/Search/SearchContext';
 import {SearchScopeProvider} from '@components/Search/SearchScopeProvider';
 import type {SearchQueryContextValue} from '@components/Search/types';
 
-import useReportAttributes, {useDerivedIsEmptyReport, useDerivedReportNameByReportID, useDerivedReportNamesByReportIDs, useReportStatus} from '@hooks/useReportAttributes';
+import useReportAttributes, {useDerivedIsEmptyReport, useReportName, useReportNames, useReportStatus} from '@hooks/useReportAttributes';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -181,7 +181,7 @@ describe('useReportAttributes', () => {
             </SearchScopeProvider>
         );
         await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${SEARCH_HASH}`, {data: {[`${ONYXKEYS.COLLECTION.REPORT}${DM_ID}` as const]: {...dm, reportName: 'Snapshot name'}}});
-        const {result} = renderHook(() => useDerivedReportNameByReportID(DM_ID), {wrapper});
+        const {result} = renderHook(() => useReportName(DM_ID), {wrapper});
         await waitForBatchedUpdatesWithAct();
 
         // When the live report changes
@@ -197,7 +197,7 @@ describe('useReportAttributes', () => {
         let renderCount = 0;
         const {result} = renderHook(() => {
             renderCount++;
-            return useDerivedReportNameByReportID(DM_ID);
+            return useReportName(DM_ID);
         });
         await waitForBatchedUpdatesWithAct();
         const rendersAfterMount = renderCount;
@@ -213,7 +213,7 @@ describe('useReportAttributes', () => {
 
     it('should return the names of the requested reports only', async () => {
         // Given a component that shows the names of a DM and a report that does not exist
-        const {result} = renderHook(() => useDerivedReportNamesByReportIDs([DM_ID, 'missing', undefined]));
+        const {result} = renderHook(() => useReportNames([DM_ID, 'missing', undefined]));
         await waitForBatchedUpdatesWithAct();
 
         // Then it gets one entry per given reportID, with no name for the missing report
