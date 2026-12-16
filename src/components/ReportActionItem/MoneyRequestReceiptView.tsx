@@ -815,6 +815,7 @@ function MoneyRequestReceiptView({
                                                 filename={receiptURIs?.filename}
                                                 transaction={updatedTransaction ?? transaction}
                                                 enablePreviewModal
+                                                shouldUseCachedMapWhenOffline
                                                 readonly={readonly || !canEditReceipt}
                                                 mergeTransactionID={mergeTransactionID}
                                                 report={report}
