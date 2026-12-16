@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {describe, test} from 'node:test';
 
-import getCacheControl from '../src/cacheControl.ts';
+import getCacheControl from '../src/getCacheControl.ts';
 
 const HASHED_BUNDLE_PATH = '/main-0123456789abcdef.bundle.js';
 
