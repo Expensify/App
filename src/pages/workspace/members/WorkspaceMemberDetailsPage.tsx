@@ -632,7 +632,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                 </HeaderWithBackButtonAndTitle>
                 <ScrollView
                     addBottomSafeAreaPadding
-                    // Otherwise, while a custom field's keyboard is up, the first tap on another row only closes the keyboard
+                    // Otherwise, while a keyboard is up, the first tap only closes it. That includes taps in a picker's search, as its pop-over renders inside this page.
                     keyboardShouldPersistTaps="handled"
                 >
                     <View style={[styles.avatarSectionWrapper, styles.pt1, styles.pb0]}>
