@@ -126,6 +126,7 @@ import {isEmailPublicDomain} from './LoginUtils';
 import createDynamicRoute from './Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import getReportURLForCurrentContext from './Navigation/helpers/getReportURLForCurrentContext';
 import getStateFromPath from './Navigation/helpers/getStateFromPath';
+import isConciergeTopmostFullScreenRoute from './Navigation/helpers/isConciergeTopmostFullScreenRoute';
 import {isFullScreenName} from './Navigation/helpers/isNavigatorName';
 import isSearchTopmostFullScreenRoute from './Navigation/helpers/isSearchTopmostFullScreenRoute';
 import linkingPrefixes from './Navigation/linkingConfig/prefixes';
@@ -13007,15 +13008,20 @@ function navigateToLinkedReportAction(
         return;
     }
 
-    // Pop the thread report screen before navigating to the chat report.
-    Navigation.goBack(ROUTES.REPORT_WITH_ID.getRoute(ancestor.report.reportID));
-
     const reportID = ancestor.report.reportID;
+    // Going back to an Inbox route would take the user off the Concierge page
+    const isInConciergePage = isConciergeTopmostFullScreenRoute();
+    const getAncestorRoute = (reportActionID?: string) =>
+        isInConciergePage ? ROUTES.CONCIERGE_CONVERSATION.getRoute(reportID, reportActionID) : ROUTES.REPORT_WITH_ID.getRoute(reportID, reportActionID);
+
+    // Pop the thread report screen before navigating to the chat report.
+    Navigation.goBack(getAncestorRoute());
+
     const isVisibleAction = !!reportID && isReportActionVisible(ancestor.reportAction, reportID, canUserPerformWrite, visibleReportActionsData);
 
     if (isVisibleAction && !isOffline) {
         // Pop the chat report screen before navigating to the linked report action.
-        Navigation.goBack(ROUTES.REPORT_WITH_ID.getRoute(ancestor.report.reportID, ancestor.reportAction.reportActionID));
+        Navigation.goBack(getAncestorRoute(ancestor.reportAction.reportActionID));
     }
 }
 

@@ -54,11 +54,27 @@ function addSkipInitialSidebarParamToAction(action: NavigationAction): Navigatio
  */
 const ROOT_TAB_SCREENS = new Set<string>([SCREENS.HOME, SCREENS.INBOX, SCREENS.SEARCH.ROOT, SCREENS.INSIGHTS, SCREENS.SETTINGS.ROOT, SCREENS.WORKSPACES_LIST]);
 
+type StateWithRoutes = {index?: number; routes: ReadonlyArray<{name: string; state?: StateWithRoutes}>};
+
+/** The navigator that holds the focused route, found the way findFocusedRoute finds the route */
+function getFocusedRouteNavigatorName(state: StateWithRoutes | undefined): string | undefined {
+    let navigatorName: string | undefined;
+    let currentState = state;
+    let route = currentState?.routes.at(currentState.index ?? -1);
+    while (route?.state) {
+        navigatorName = route.name;
+        currentState = route.state;
+        route = currentState.routes.at(currentState.index ?? -1);
+    }
+    return navigatorName;
+}
+
 function areNamesAndParamsEqual(currentState: NavigationState, stateFromPath: PartialState<NavigationState>) {
     const currentFocusedRoute = findFocusedRoute(currentState);
     const targetFocusedRoute = findFocusedRoute(stateFromPath);
 
-    const areNamesEqual = currentFocusedRoute?.name === targetFocusedRoute?.name;
+    // The Inbox and the Concierge page both show a report as SCREENS.REPORT, so the navigator that holds it tells them apart
+    const areNamesEqual = currentFocusedRoute?.name === targetFocusedRoute?.name && getFocusedRouteNavigatorName(currentState) === getFocusedRouteNavigatorName(stateFromPath);
     const areParamsEqual = shallowCompare(
         isRecord(currentFocusedRoute?.params) ? currentFocusedRoute.params : undefined,
         isRecord(targetFocusedRoute?.params) ? targetFocusedRoute.params : undefined,

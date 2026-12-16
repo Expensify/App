@@ -1,5 +1,6 @@
 import {useCurrentReportIDState} from '@hooks/useCurrentReportID';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useIsInConciergePage from '@hooks/useIsInConciergePage';
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useIsOwnWorkspaceChatRef from '@hooks/useIsOwnWorkspaceChatRef';
 import useOnyx from '@hooks/useOnyx';
@@ -13,7 +14,7 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import isConciergeTopmostFullScreenRoute from '@libs/Navigation/helpers/isConciergeTopmostFullScreenRoute';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
-import {isDeletedParentAction} from '@libs/ReportActionsUtils';
+import {isDeletedAction, isDeletedParentAction} from '@libs/ReportActionsUtils';
 import {isAdminRoom, isAnnounceRoom, isGroupChat, isMoneyRequest, isMoneyRequestReport, isMoneyRequestReportPendingDeletion, isPolicyExpenseChat} from '@libs/ReportUtils';
 
 import type {ReportsSplitNavigatorParamList, RightModalNavigatorParamList} from '@navigation/types';
@@ -89,6 +90,10 @@ function ReportNavigateAwayHandler() {
     const parentReportAction = useParentReportAction(report);
     const deletedParentAction = isDeletedParentAction(parentReportAction);
     const prevDeletedParentAction = usePrevious(deletedParentAction);
+    // A Concierge conversation whose opening message was deleted before anyone replied has nothing left to show
+    const isInConciergePage = useIsInConciergePage();
+    const isParentActionRemoved = isInConciergePage && isDeletedAction(parentReportAction) && !deletedParentAction;
+    const prevIsParentActionRemoved = usePrevious(isParentActionRemoved);
 
     const prevReport = usePrevious(report);
     const prevUserLeavingStatus = usePrevious(userLeavingStatus);
@@ -209,7 +214,8 @@ function ReportNavigateAwayHandler() {
             didReportClose ||
             isRemovalExpectedForReportType ||
             isClosedTopLevelPolicyRoom ||
-            (prevDeletedParentAction && !deletedParentAction)
+            (prevDeletedParentAction && !deletedParentAction) ||
+            (reportIDFromRoute === lastReportIDFromRoute && !prevIsParentActionRemoved && isParentActionRemoved)
         ) {
             navigateAwayFromReport(prevOnyxReportID, prevReport?.parentReportID);
         }
@@ -227,6 +233,8 @@ function ReportNavigateAwayHandler() {
         isFocused,
         deletedParentAction,
         prevDeletedParentAction,
+        isParentActionRemoved,
+        prevIsParentActionRemoved,
     ]);
 
     // Navigate on deletion

@@ -12,7 +12,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {isUnreadConciergeMessage} from '@libs/ConciergeConversationUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getReportActionMessageText} from '@libs/ReportActionsUtils';
-import {isUnread} from '@libs/ReportUtils';
+import {isHiddenForCurrentUser, isUnread} from '@libs/ReportUtils';
 import StringUtils from '@libs/StringUtils';
 
 import CONST from '@src/CONST';
@@ -74,8 +74,9 @@ function getFirstLine(text: string): string {
     );
 }
 
+// Hidden tasks are listed but can't be unread
 function getThreadSummary(report: OnyxEntry<Report>) {
-    return {isUnread: isUnread(report, undefined, false, undefined), lastMessageText: report?.lastMessageText ?? ''};
+    return {isUnread: !isHiddenForCurrentUser(report) && isUnread(report, undefined, false, undefined), lastMessageText: report?.lastMessageText ?? ''};
 }
 
 function ConciergeConversationPressable({accessibilityLabel, isSelected, onPress, children}: ConciergeConversationPressableProps) {

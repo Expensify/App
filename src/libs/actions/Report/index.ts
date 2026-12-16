@@ -3224,7 +3224,9 @@ function navigateToAndOpenChildReport(
     }
 
     if (!isMoneyRequestOrInvoice) {
-        Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(report.reportID, undefined, undefined, backTo));
+        Navigation.navigate(
+            isConciergeTopmostFullScreenRoute() ? ROUTES.CONCIERGE_CONVERSATION.getRoute(report.reportID) : ROUTES.REPORT_WITH_ID.getRoute(report.reportID, undefined, undefined, backTo),
+        );
         return;
     }
 

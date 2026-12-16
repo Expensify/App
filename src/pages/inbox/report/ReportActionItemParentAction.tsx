@@ -156,8 +156,8 @@ function ReportActionItemParentAction({
                             reportsParentHierarchy={reportsParentHierarchy}
                             isConciergeThreadOpeningMessage={isConciergeThreadOpeningMessage}
                             isConciergeThreadOnScreen={ancestorReportAction.childReportID === report?.reportID}
-                            // A message that fails to send also fails to create its Concierge thread, so the thread's error is the one the user dismisses
-                            shouldHideErrors={isConciergeThreadOpeningMessage && !!threadError}
+                            // A message that fails to send also fails to create its thread, so on the Concierge page the thread's error is the one the user dismisses
+                            shouldHideErrors={isInConciergePage && !!threadError && ancestorReportAction.reportActionID === report?.parentReportActionID}
                         >
                             {!isConciergeThreadOpeningMessage && (
                                 <AncestorThreadDivider

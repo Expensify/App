@@ -1,3 +1,4 @@
+import isConciergeTopmostFullScreenRoute from '@libs/Navigation/helpers/isConciergeTopmostFullScreenRoute';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {isMoneyRequest, isMoneyRequestReport, isOneTransactionReport} from '@libs/ReportUtils';
@@ -205,13 +206,12 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
             // flow. Matched via route name + reportID param (not a path substring) since the carousel's nested
             // backTo can contain other report IDs. Without this, the report is cleared out from under the user
             // and ReportNavigateAwayHandler treats it as removed, dismissing the RHP and navigating to the parent.
-            const isOptimisticReportFocusedInSearchRHP =
-                screenName === SCREENS.RIGHT_MODAL.SEARCH_REPORT &&
-                !!currentRouteInfo?.params &&
-                typeof currentRouteInfo.params === 'object' &&
-                'reportID' in currentRouteInfo.params &&
-                currentRouteInfo.params.reportID === reportID;
-            const isOptimisticReportFocused = activeRoute.includes(`/r/${reportID}`) || isOptimisticReportFocusedInSearchRHP;
+            const isCurrentRouteForOptimisticReport =
+                !!currentRouteInfo?.params && typeof currentRouteInfo.params === 'object' && 'reportID' in currentRouteInfo.params && currentRouteInfo.params.reportID === reportID;
+            const isOptimisticReportFocusedInSearchRHP = screenName === SCREENS.RIGHT_MODAL.SEARCH_REPORT && isCurrentRouteForOptimisticReport;
+            // The Concierge page shows its conversations at concierge/:reportID
+            const isOptimisticReportFocusedInConciergePage = isConciergeTopmostFullScreenRoute() && screenName === SCREENS.REPORT && isCurrentRouteForOptimisticReport;
+            const isOptimisticReportFocused = activeRoute.includes(`/r/${reportID}`) || isOptimisticReportFocusedInSearchRHP || isOptimisticReportFocusedInConciergePage;
 
             // Fix specific case: https://github.com/Expensify/App/pull/77657#issuecomment-3678696730.
             // When user is editing a money request report (/e/:reportID route) and has

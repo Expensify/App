@@ -37,6 +37,9 @@ type ConciergeDMConversations = {
 
     /** The time of the message each thread with no replies was opened on, by the thread's reportID */
     emptyThreadMessageTimes: Record<string, string>;
+
+    /** The threads with no replies whose message was deleted, which leaves nothing to show */
+    deletedThreadReportIDs: Set<string>;
 };
 
 function buildThreadConversation(reportID: string, lastActivity: string): ConciergeThreadConversation {
@@ -69,10 +72,14 @@ function getConciergeThreadConversations(conciergeThreads: OnyxEntry<ConciergeTh
 function getConciergeDMConversations(reportActions: OnyxEntry<ReportActions>): ConciergeDMConversations {
     const messageConversations: ConciergeMessageConversation[] = [];
     const emptyThreadMessageTimes: Record<string, string> = {};
+    const deletedThreadReportIDs = new Set<string>();
     for (const reportAction of Object.values(reportActions ?? {})) {
         if (reportAction?.childReportID) {
             if (!reportAction.childVisibleActionCount) {
                 emptyThreadMessageTimes[reportAction.childReportID] = reportAction.created;
+                if (isDeletedAction(reportAction)) {
+                    deletedThreadReportIDs.add(reportAction.childReportID);
+                }
             }
             continue;
         }
@@ -85,7 +92,7 @@ function getConciergeDMConversations(reportActions: OnyxEntry<ReportActions>): C
             lastActivity: reportAction.created,
         });
     }
-    return {messageConversations, emptyThreadMessageTimes};
+    return {messageConversations, emptyThreadMessageTimes, deletedThreadReportIDs};
 }
 
 /** Whether a Concierge message without a thread was posted after the user last read the DM */
