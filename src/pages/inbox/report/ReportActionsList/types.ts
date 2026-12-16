@@ -1,5 +1,7 @@
-import type useReportActionsScroll from '@hooks/useReportActionsScroll';
+import type useReportActionsScrollBehavior from '@hooks/useReportActionsScrollBehavior';
 
+import type {useActionListRef} from '@pages/inbox/ActionListContext';
+import type {useReportActionsListActions, useReportActionsListState} from '@pages/inbox/report/ReportActionsListContext';
 import type useReportActionsPresentation from '@pages/inbox/report/useReportActionsPresentation';
 
 import type * as OnyxTypes from '@src/types/onyx';
@@ -22,8 +24,8 @@ type UseReportActionsListDataParams = {
     unreadMarkerReportActionID: string | null;
 };
 
-type UseReportActionsListScrollParams = Pick<
-    Parameters<typeof useReportActionsScroll>[0],
+type UseReportActionsListPropsParams = Pick<
+    Parameters<typeof useReportActionsScrollBehavior>[0],
     | 'reportID'
     | 'sortedVisibleReportActions'
     | 'renderedVisibleReportActions'
@@ -40,6 +42,16 @@ type UseReportActionsListScrollParams = Pick<
         actionBadgeTargetID: string | undefined;
         onScrolledOverThresholdChange: (isOverThreshold: boolean) => void;
     };
+
+type UseReportActionsListPagingParams = Pick<UseReportActionsListPropsParams, 'reportID'> &
+    Pick<ReturnType<typeof useReportActionsListState>, 'hasNewerActions'> &
+    Pick<ReturnType<typeof useReportActionsListActions>, 'loadOlderChats' | 'loadNewerChats'> & {
+        listRef: ReturnType<typeof useActionListRef>;
+    };
+
+type UseScrollReportActionIntoViewParams = Pick<UseReportActionsListPropsParams, 'renderedVisibleReportActions' | 'reportActionIDToDisplayIndex' | 'focusRequestedReportActionID'> & {
+    listRef: ReturnType<typeof useActionListRef>;
+};
 
 type UseReportActionsListRenderItemParams = Pick<
     ReturnType<typeof useReportActionsListData>,
@@ -65,4 +77,12 @@ type UseReportActionsListRenderItemParams = Pick<
 
 type UseReportActionsListTelemetryParams = Pick<ReportActionsListProps, 'reportID' | 'onLayout'>;
 
-export type {ReportActionsListProps, UseReportActionsListDataParams, UseReportActionsListScrollParams, UseReportActionsListRenderItemParams, UseReportActionsListTelemetryParams};
+export type {
+    ReportActionsListProps,
+    UseReportActionsListDataParams,
+    UseReportActionsListPropsParams,
+    UseReportActionsListPagingParams,
+    UseScrollReportActionIntoViewParams,
+    UseReportActionsListRenderItemParams,
+    UseReportActionsListTelemetryParams,
+};

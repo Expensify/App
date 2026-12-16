@@ -816,6 +816,10 @@ const translations: TranslationDeepObject<typeof en> = {
             giveItAnotherTry: 'Tente mais uma vez',
             thankYouForConfirming: 'Agradecemos por confirmar que você realizou a transação. Tente novamente no estabelecimento.',
             ifYouCloseWeWillFreezeCard: 'Se você fechar esta tela, teremos que bloquear seu cartão. Você precisará desbloqueá-lo para usá-lo novamente.',
+            frozenCard: 'Cartão bloqueado',
+            yourCardHasBeenFrozen: 'Seu cartão foi bloqueado',
+            weFrozeYourCard:
+                'Bloqueamos seu cartão para evitar novas cobranças. Entre em contato com o <concierge-link>Concierge</concierge-link> se você suspeitar que os dados do seu cartão foram comprometidos.',
         },
         unsupportedDevice: {
             unsupportedDevice: 'Dispositivo não compatível',
@@ -1131,6 +1135,7 @@ const translations: TranslationDeepObject<typeof en> = {
             verifyWiseBankAccount: {
                 title: 'Verificar conta bancária',
                 subtitle: ({bankAccountLastFour}: {bankAccountLastFour: string}) => `Conta bancária terminada em ${bankAccountLastFour}`,
+                directDebitTitle: 'Autorizar débito automático',
             },
         },
         forYouSection: {
@@ -1672,6 +1677,7 @@ const translations: TranslationDeepObject<typeof en> = {
             generic: 'Não foi possível traduzir este recibo. Tente novamente.',
         },
         translationCurrency: ({currency}: {currency: string}) => `Moeda: ${currency}`,
+        translationTotalWithExpenseAmount: ({total, expenseAmount}: {total: string; expenseAmount: string}) => `${total} (${expenseAmount})`,
     },
     quickAction: {
         scanReceipt: 'Digitalizar recibo',
@@ -2797,6 +2803,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 staging: {label: 'Homologação', description: 'Cópia da produção. Usada para a validação final'},
                 qa: {label: 'QA', description: 'Ambiente experimental usado para testes'},
             },
+            confirmServerChangeDescription: 'Mudar para este servidor encerrará sua sessão e você perderá todas as alterações offline.',
             serverPinnedDescription: 'Esta versão sempre se conecta a um único servidor, portanto não é possível alterá-lo aqui.',
             forceOffline: 'Forçar modo offline',
             simulatePoorConnection: 'Simular conexão de internet ruim',
@@ -3564,6 +3571,12 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'Conta aprovada', heading: 'Aprovado para pagar no mundo todo', description: 'Pague membros onde quer que estejam.'},
             rejected: {title: 'Conta bancária rejeitada', heading: 'Nosso parceiro recusou sua conta bancária', description: 'Converse com o Concierge para mais informações.'},
+            directDebitRequired: {
+                headerTitle: 'Autorizar débito automático',
+                title: 'Autorizar débito automático',
+                subtitle: 'Nosso parceiro de pagamentos precisa da sua permissão para debitar esta conta bancária quando você fizer reembolsos globais. Isso deve levar só um minuto.',
+                authorizationFailed: 'Não foi possível confirmar a autorização desta conta bancária. Tente novamente.',
+            },
         },
         wiseSetupRow: {
             inProgress: {message: 'Configuração de reembolsos globais em andamento.'},
@@ -3584,6 +3597,7 @@ const translations: TranslationDeepObject<typeof en> = {
         wiseGlobalReimbursementsBanner: {title: 'Pague pessoas no mundo todo', subtitle: 'Ative reembolsos globais na sua conta em USD.'},
         wiseMoreInfoNeeded: 'Mais informações necessárias para ativar reembolsos globais',
         globalReimbursementsEnabled: 'Reembolsos globais ativados',
+        wiseDirectDebitRequired: 'Autorize o débito automático para ativar reembolsos globais',
     },
     addCardToDigitalWallet: {
         title: ({walletName}: {walletName: string}) => `Adicionar cartão à ${walletName}`,
@@ -4311,6 +4325,11 @@ ${amount} para ${merchant} - ${date}`,
         accounting: {
             title: 'Você usa algum software de contabilidade?',
             otherAccountingSoftware: 'Nome do software',
+            soon: 'Em breve',
+            waitlistNotice: 'Ao continuar, você entra na lista de espera. O Concierge enviará uma mensagem quando esta integração estiver pronta.',
+            unsupportedTitle: (software: string) => `Ainda não oferecemos suporte a “${software}”`,
+            unsupportedSubtitle: 'Use o botão abaixo e vamos avaliar oferecer suporte no futuro',
+            confirmSoftware: (software: string) => `Sim, eu uso “${software}”`,
         },
         interestedFeatures: {
             title: 'Selecione os recursos que você deseja',
@@ -5716,13 +5735,24 @@ ${amount} para ${merchant} - ${date}`,
             deadline: {
                 softApproval: (time: string) => `Será aprovado automaticamente em ${time}. Cancelamento gratuito até lá.`,
                 hardApproval: (time: string) => `Cancela automaticamente em ${time} se não for aprovado.`,
+                passed: 'O prazo de aprovação expirou.',
             },
             genericError: 'Não foi possível atualizar esta reserva. Tente novamente.',
+            noLongerNeedsApproval: 'Esta reserva não precisa mais da sua aprovação.',
+            approveAll: 'Aprovar tudo',
+            rejectBookingTitle: 'Rejeitar reserva',
+            rejectBookingDescription: 'Explique por que essa reserva não vai dar certo.',
+            rejectReasonOptional: 'Motivo da rejeição (opcional)',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: `${count} reserva`,
             other: `${count} reservas`,
         }),
+        flightBooking: {
+            roundTrip: 'Ida e volta',
+            oneWay: 'Só ida',
+            multiCity: 'Várias cidades',
+        },
     },
     workspace: {
         common: {
@@ -10878,6 +10908,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             enableNewCategoriesDescription: 'Novas contas do Dynamics 365 Business Central estarão disponíveis como categorias.',
         },
         count: {
+            workspace: 'Espaço de trabalho',
             importDescription: 'Escolha quais configurações de codificação importar do COUNT.',
             accountTypesDescription: 'Suas contas de despesa ativas do COUNT serão importadas como categorias.',
             enableNewAccountsTitle: 'Ativar novas contas importadas',
@@ -11727,6 +11758,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             unsupportedGrouping: 'Esta pesquisa não permite agrupamentos nem visualizações em gráfico. Remova o agrupamento e use a visualização em tabela.',
             invalidReportID: 'Insira um ID de relatório válido. Para encontrar despesas não relatadas, use status:unreported.',
             unsupportedFilter: 'O filtro "is:" não é compatível com esta pesquisa. Para encontrar despesas não relatadas, use status:unreported.',
+            unsupportedFilterForType: 'Um ou mais filtros não são compatíveis com esta pesquisa.',
             emptyResults: {
                 title: 'Nada para mostrar',
                 subtitle: `Tente ajustar seus critérios de pesquisa ou criar algo com o botão +.`,
@@ -11778,6 +11810,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                 subtitle: 'Zero despesas. Máximo sossego. Muito bem!',
             },
             staleResults: {title: 'É preciso atualizar', subtitle: 'Esta página está desatualizada, atualize para ver a versão mais recente', buttonText: 'Atualizar'},
+            emptyMissingReceiptResults: {title: 'Nenhum recibo ausente', subtitle: 'Toda despesa em rascunho e pendente do cartão tem um recibo.'},
         },
         columns: 'Colunas',
         editColumns: 'Editar colunas',
@@ -11799,6 +11832,11 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         deleteSavedSearchConfirm: 'Tem certeza de que deseja excluir esta pesquisa?',
         searchName: 'Pesquisar nome',
         savedSearchesMenuItemTitle: 'Salvo',
+        savedSearchesEmptyState: {
+            title: 'Nenhuma visualização salva',
+            subtitle: 'Filtre suas despesas ou relatórios e salve a visualização para encontrá-la aqui.',
+            goToExpenses: 'Ir para despesas',
+        },
         mySavedSearch: 'Minhas despesas',
         urlCopied: 'URL copiado',
         groupedExpenses: 'despesas agrupadas',
@@ -12130,6 +12168,8 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             trips: 'Viagens',
             invoices: 'Faturas',
             monthEndClose: 'Fechamento de fim de mês',
+            exceptions: 'Exceções',
+            missingReceipt: 'Recibo ausente',
         },
         mergeReports: {
             title: 'Mesclar relatórios',
@@ -13818,6 +13858,20 @@ Aqui está um *comprovante de teste* para mostrar como funciona:`,
             consolidatedDomainBillingDescription: (domainName: string) =>
                 `<comment><muted-text-label>Quando ativado, o contato principal pagará por todos os espaços de trabalho pertencentes aos membros de <strong>${domainName}</strong> e receberá todos os recibos de cobrança.</muted-text-label></comment>`,
             consolidatedDomainBillingError: 'A cobrança consolidada de domínios não pôde ser alterada. Tente novamente mais tarde.',
+            consolidatedDomainBillingLockedMessage: 'Somente o contato principal pode ativar a cobrança consolidada do domínio. Para ativá-la, torne-se o contato principal primeiro.',
+            primaryContactConsolidatedBillingMessage: (domainName: string) =>
+                `<muted-text>A cobrança de domínio consolidada está ativada, então você só pode se tornar o contato principal. O contato principal paga por todos os espaços de trabalho de membros de <strong>${domainName}</strong>.</muted-text>`,
+            primaryContactPaymentCardTitle: 'Insira seu cartão de pagamento para se tornar o contato principal',
+            consolidatedBillingPaymentCardTitle: 'Insira seu cartão de pagamento para ativar a cobrança consolidada do domínio',
+            paymentCardSuccessTitle: 'Uhuu! Tudo pronto.',
+            primaryContactSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>Agora você é o contato principal de <strong>${domainName}</strong>. Seu cartão pagará por todos os espaços de trabalho pertencentes aos membros.</centered-text></muted-text>`,
+            consolidatedBillingSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>A cobrança consolidada de domínio está ativada para <strong>${domainName}</strong>. Seu cartão pagará por todos os espaços de trabalho pertencentes aos membros dele.</centered-text></muted-text>`,
+            primaryContactNoCardMobileMessage:
+                'Para se tornar o contato principal com a cobrança de domínio consolidada ativada, primeiro adicione um cartão de pagamento. Você não pode adicionar um cartão de pagamento pelo app móvel.',
+            consolidatedBillingNoCardMobileMessage:
+                'Para ativar o faturamento consolidado de domínio, primeiro adicione um cartão de pagamento. Você não pode adicionar um cartão de pagamento pelo app móvel.',
             addAdmin: 'Adicionar administrador',
             addAdminError: 'Não foi possível adicionar este membro como administrador. Tente novamente.',
             requests: 'Solicitações',
