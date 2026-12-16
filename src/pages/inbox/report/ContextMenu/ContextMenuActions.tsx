@@ -2041,8 +2041,8 @@ const ContextMenuActions: ContextMenuAction[] = [
         icon: 'ThreeDots',
         shouldShow: ({isMini}) => isMini,
         onPress: (closePopover, {openOverflowMenu, event, openContextMenu, anchorRef}) => {
-            // The mini menu is web-only, and its button turns Enter and Space into a click. The popover is placed from that pointer event,
-            // so a missing or raw key event, which this button never sends, keeps the menu closed.
+            // The mini menu is web-only, and its button turns Enter and Space into a click.
+            // A missing or raw key event, which this button never sends, keeps the menu closed.
             if (!event || 'key' in event) {
                 return;
             }
