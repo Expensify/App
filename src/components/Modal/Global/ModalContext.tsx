@@ -26,7 +26,8 @@ type ModalContextType = {
     /** Pending interactions are abandoned on session changes unless their caller explicitly opts into settlement. */
     showModal<P>(options: {
         component: React.FunctionComponent<P & ModalProps>;
-        props: NoInfer<P>;
+        /** The provider passes closeModal and resolveModal itself, so callers cannot set them */
+        props: NoInfer<P> & Partial<Record<keyof ModalProps, never>>;
         id?: string;
         isCloseable?: boolean;
         /** If true, this modal's promise resolves with DISMISS on sign-out or account switch. If false, the promise neither resolves nor rejects in that case. */

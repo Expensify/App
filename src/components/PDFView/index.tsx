@@ -9,7 +9,6 @@ import useOnyx from '@hooks/useOnyx';
 import usePrevious from '@hooks/usePrevious';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
-import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
@@ -156,7 +155,6 @@ function MobilePDFGestureCanvas({children, onScaleChanged}: MobilePDFGestureCanv
 
 function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged, sourceURL, isUsedInAttachmentModal, isUsedAsChatAttachment, onLoadError, rotation}: PDFViewProps) {
     const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
-    const theme = useTheme();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {windowHeight} = useWindowDimensions();
@@ -242,10 +240,8 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
         const outerContainerStyle = [styles.w100, styles.h100, styles.justifyContentCenter, styles.alignItemsCenter];
 
         const renderPDFPreviewer = (shouldDisablePDFScroll = false) => {
-            // react-fast-pdf styles a DOM element, so the CSS is built here with the values of styles.flex1 and, in the attachment modal, styles.imageModalPDF
             const contentContainerStyle: CSSProperties = {
-                flex: styles.flex1.flex,
-                ...(isUsedInAttachmentModal ? {backgroundColor: theme.modalBackground} : {}),
+                ...(isUsedInAttachmentModal ? styles.imageModalPDF : styles.flex1),
                 // While zoomed we hand vertical scrolling back to the browser (`pan-y`) instead of blocking all
                 // native scroll (`none`), so a multi-page PDF can still be scrolled to its other pages. The gesture
                 // canvas keeps owning horizontal panning and pinch zoom, and the browser's touch-action arbitration
