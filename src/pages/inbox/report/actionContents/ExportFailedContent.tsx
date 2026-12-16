@@ -23,7 +23,7 @@ import {getReportName} from '@libs/ReportNameUtils';
 import ReportActionItemBasicMessage from '@pages/inbox/report/ReportActionItemBasicMessage';
 
 import {close} from '@userActions/Modal';
-import {reExportFailedReports} from '@userActions/Report';
+import {openReport, reExportFailedReports} from '@userActions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -93,6 +93,34 @@ function ExportFailedContent({action, policyID, reportID}: ExportFailedContentPr
     useAccessibilityAnnouncement(skippedRetryMessage, !!skippedRetryMessage, {shouldAnnounceOnWeb: true, shouldAnnounceOnNative: true, politeness: 'polite'});
     const isRetryQueuedOffline = isOffline && !!retryState?.isLoading;
 
+    const showFailedReports = async () => {
+        setIsFailedReportsPickerOpen(true);
+        if (isOffline) {
+            return;
+        }
+
+        const reportKeys = failedReportIDs.map((failedReportID) => `${ONYXKEYS.COLLECTION.REPORT}${failedReportID}` as const);
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- The admins-room picker does not use Search snapshots; this press checks which report names need loading.
+        const cachedReports = await Onyx.multiGet(reportKeys);
+        for (const [index, failedReportID] of failedReportIDs.entries()) {
+            if (cachedReports.at(index)?.reportName) {
+                continue;
+            }
+
+            openReport({
+                reportID: String(failedReportID),
+                currentUserAccountID: accountID,
+                currentUserLogin: login,
+                // Loading picker names must not start guided onboarding or change unread markers.
+                introSelected: undefined,
+                conciergeChat: undefined,
+                hasReportActions: undefined,
+                shouldMarkAsRead: false,
+                shouldKeepManualUnreadMarker: true,
+            });
+        }
+    };
+
     const retryFailedExports = async () => {
         if (!canRetry || !exportDestination) {
             return;
@@ -123,7 +151,7 @@ function ExportFailedContent({action, policyID, reportID}: ExportFailedContentPr
             {canViewFailedReports && (
                 <ActionableItemButtons>
                     <Button
-                        onPress={() => setIsFailedReportsPickerOpen(true)}
+                        onPress={showFailedReports}
                         sentryLabel={CONST.SENTRY_LABEL.REPORT.VIEW_FAILED_EXPORT_REPORTS_BUTTON}
                     >
                         <Button.Text>{translate('bulkAction.viewFailedReports')}</Button.Text>

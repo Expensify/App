@@ -27,6 +27,7 @@ import ReportActionItemParentAction from '@pages/inbox/report/ReportActionItemPa
 import colors from '@styles/theme/colors';
 
 import {onModalDidClose} from '@userActions/Modal';
+import * as ReportActions from '@userActions/Report';
 
 import type CONFIGType from '@src/CONFIG';
 import type CONSTType from '@src/CONST';
@@ -3501,10 +3502,14 @@ describe('ReportActionItem', () => {
             expect(screen.queryAllByRole('link', {name: 'workspace settings'})).toHaveLength(0);
         });
 
-        it('lets an admin choose among failed reports from different chats', async () => {
+        it.each([false, true])('lets an admin choose among failed reports from different chats (offline: %s)', async (isOffline) => {
             // Given a manual retry alert with failures across chats and a cached policy that still has Auto Sync enabled
             const policyID = 'manual-export-policy';
-            const report = createMock<Report>({reportID: 'manual-export-room', policyID, type: CONST.REPORT.TYPE.CHAT});
+            const report = createMock<Report>({
+                reportID: 'manual-export-room',
+                policyID,
+                type: CONST.REPORT.TYPE.CHAT,
+            });
             const failedReportIDs = [123, 456, 789, ...Array.from({length: CONST.STANDARD_LIST_ITEM_LIMIT - 3}, (_unused, index) => 10_000 + index)];
             const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED, {
                 policyID,
@@ -3513,18 +3518,41 @@ describe('ReportActionItem', () => {
                 actionableForAccountIDs: [ACTOR_ACCOUNT_ID],
                 isManualRetryOnly: true,
             });
+            const openReport = jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
             const navigate = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
             const isTopmostRouteModalScreen = jest.spyOn(Navigation, 'isTopmostRouteModalScreen').mockReturnValue(false);
 
             await act(async () => {
-                await Onyx.merge(ONYXKEYS.SESSION, {accountID: ACTOR_ACCOUNT_ID, email: actorEmail});
+                await Onyx.merge(ONYXKEYS.SESSION, {
+                    accountID: ACTOR_ACCOUNT_ID,
+                    email: actorEmail,
+                });
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
                     id: policyID,
                     type: CONST.POLICY.TYPE.CORPORATE,
                     role: CONST.POLICY.ROLE.ADMIN,
-                    connections: {[CONST.POLICY.CONNECTIONS.NAME.QBO]: {config: {realmId: 'test-realm', autoSync: {enabled: true}}, lastSync: {isConnected: true}}},
+                    connections: {
+                        [CONST.POLICY.CONNECTIONS.NAME.QBO]: {
+                            config: {realmId: 'test-realm', autoSync: {enabled: true}},
+                            lastSync: {isConnected: true},
+                        },
+                    },
                 });
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}123`, {reportID: '123', reportName: '出張経費', parentReportID: '100', type: CONST.REPORT.TYPE.EXPENSE});
+                setHasRadio(!isOffline);
+                await Promise.all(
+                    failedReportIDs.slice(3).map((failedReportID) =>
+                        Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${failedReportID}`, {
+                            reportID: String(failedReportID),
+                            reportName: `Expense ${failedReportID}`,
+                        }),
+                    ),
+                );
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}123`, {
+                    reportID: '123',
+                    reportName: '出張経費',
+                    parentReportID: '100',
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                });
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}456`, {
                     reportID: '456',
                     reportName: 'Alice trip &amp; meals &lt;QBO&gt;',
@@ -3535,7 +3563,9 @@ describe('ReportActionItem', () => {
             // When the assigned admin views the reports
             const {unmount} = renderItemWithAction(action, false, report);
             await waitForBatchedUpdatesWithAct();
+            expect(openReport).not.toHaveBeenCalled();
             fireEvent.press(screen.getByText(translateLocal('bulkAction.viewFailedReports')));
+            await waitForBatchedUpdatesWithAct();
 
             // Then they can search reports from both chats by name or ID and open the result they choose
             expect(screen.queryByText(translateLocal('report.actions.type.reExportFailedReports'))).toBeNull();
@@ -3546,6 +3576,32 @@ describe('ReportActionItem', () => {
             expect(screen.getByText(invoiceReportLabel)).toBeOnTheScreen();
             expect(screen.getByText(uncachedReportLabel)).toBeOnTheScreen();
             expect(navigate).not.toHaveBeenCalled();
+
+            const loadedReportLabel = `Uncached trip (${translateLocal('common.reportID')} 789)`;
+            if (isOffline) {
+                expect(openReport).not.toHaveBeenCalled();
+            } else {
+                expect(openReport).toHaveBeenCalledTimes(1);
+                expect(openReport).toHaveBeenCalledWith({
+                    reportID: '789',
+                    currentUserAccountID: ACTOR_ACCOUNT_ID,
+                    currentUserLogin: actorEmail,
+                    introSelected: undefined,
+                    conciergeChat: undefined,
+                    hasReportActions: undefined,
+                    shouldMarkAsRead: false,
+                    shouldKeepManualUnreadMarker: true,
+                });
+                // The OpenReport response supplies the name while the picker stays open.
+                await act(async () => {
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}789`, {
+                        reportID: '789',
+                        reportName: 'Uncached trip',
+                        type: CONST.REPORT.TYPE.EXPENSE,
+                    });
+                });
+                expect(await screen.findByText(loadedReportLabel)).toBeOnTheScreen();
+            }
 
             const searchInput = screen.getByLabelText(translateLocal('common.search'));
             // Advance the search debounce explicitly so CI load cannot delay filtering past the assertions.
@@ -3561,7 +3617,12 @@ describe('ReportActionItem', () => {
                 expect(screen.queryByText(invoiceReportLabel)).toBeNull();
                 expect(screen.getByText(expenseReportLabel)).toBeOnTheScreen();
                 await search('789');
-                expect(screen.getByText(uncachedReportLabel)).toBeOnTheScreen();
+                expect(screen.getByText(isOffline ? uncachedReportLabel : loadedReportLabel)).toBeOnTheScreen();
+                if (!isOffline) {
+                    await search('Uncached trip');
+                    expect(screen.getByText(loadedReportLabel)).toBeOnTheScreen();
+                    expect(screen.queryByText(invoiceReportLabel)).toBeNull();
+                }
                 await search('trip & meals');
                 expect(screen.getByText(invoiceReportLabel)).toBeOnTheScreen();
                 expect(screen.queryByText(uncachedReportLabel)).toBeNull();
@@ -3576,6 +3637,7 @@ describe('ReportActionItem', () => {
                 jest.useRealTimers();
                 navigate.mockRestore();
                 isTopmostRouteModalScreen.mockRestore();
+                openReport.mockRestore();
             }
         });
 
