@@ -418,7 +418,12 @@ function startMemorySampler() {
 async function typecheckProject(project: string): Promise<ProjectOutcome> {
     const startedAt = performance.now();
     const checkers = path.normalize(project) === 'tsconfig.jest.json' ? JEST_CHECKERS : CHECKERS_PER_PROJECT;
-    const checkersArgs = checkers ? ['--checkers', checkers] : [];
+    let checkersArgs: string[] = [];
+    if (checkers === 'single') {
+        checkersArgs = ['--singleThreaded'];
+    } else if (checkers) {
+        checkersArgs = ['--checkers', checkers];
+    }
     const result = await $`${tsc} --build ${project} ${checkersArgs}`.cwd(projectRoot).quiet().nothrow();
     console.log(
         `[typecheck timing] ${project}: started t=${((startedAt - runStartedAt) / 1000).toFixed(1)}s, took ${((performance.now() - startedAt) / 1000).toFixed(1)}s, finished t=${secondsSinceStart()}s, exit code ${result.exitCode}`,
