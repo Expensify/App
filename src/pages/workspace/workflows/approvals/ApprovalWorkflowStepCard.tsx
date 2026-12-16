@@ -134,7 +134,7 @@ function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, 
                             src={icons.Pencil}
                             width={variables.iconSizeExtraSmall}
                             height={variables.iconSizeExtraSmall}
-                            additionalStyles={styles.ml1}
+                            additionalStyles={styles.ml2}
                             fill={theme.icon}
                         />
                     </PressableWithFeedback>
