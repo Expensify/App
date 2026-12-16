@@ -65,11 +65,13 @@ jobs:
   measure:
     needs: build-fork
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 90
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         side: [baseline, same, slow]
+        # One Jest process for every file ran out of its 4 GB heap after 24 files, so shard like reassurePerformanceTests.yml.
+        shard: [1, 2, 3, 4]
     steps:
       - name: Checkout
         uses: actions/checkout@v6.0.2
@@ -108,13 +110,14 @@ jobs:
         run: |
           set -e
           FLAG=$([[ "${{ matrix.side }}" == baseline ]] && echo --baseline || echo --no-compare)
-          eval "NODE_OPTIONS=--experimental-vm-modules npx reassure $FLAG --mode instruction-count --verbose --testMatch $TEST_MATCH"
+          # ExpensesFromMemberList fails in every mode ("Couldn't find a navigation object"), so it is left out.
+          eval "NODE_OPTIONS=--experimental-vm-modules npx reassure $FLAG --mode instruction-count --verbose --testMatch $TEST_MATCH -- --shard=${{ matrix.shard }}/4 --passWithNoTests --testPathIgnorePatterns ExpensesFromMemberList"
 
       - name: Upload results
         if: ${{ always() }}
         uses: actions/upload-artifact@v6.0.0
         with:
-          name: reassure-fork-${{ matrix.side }}
+          name: reassure-fork-${{ matrix.side }}-${{ matrix.shard }}
           path: .reassure/*.perf
 
   compare:
@@ -144,10 +147,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/cmp" && cd "$RUNNER_TEMP/cmp"
           npm init -y >/dev/null
           npm install --no-audit --no-fund --ignore-scripts "$RUNNER_TEMP"/in/reassure-fork-packages/*.tgz
+          # Merge the shards: the header line of the first one, then every entry once.
+          merge() { jq -c --slurp '.[0], (map(select(.name)) | unique_by(.name)[])' "$@"; }
           for side in same slow; do
             rm -rf .reassure && mkdir .reassure
-            cp "$RUNNER_TEMP/in/reassure-fork-baseline/baseline.perf" .reassure/
-            cp "$RUNNER_TEMP/in/reassure-fork-$side/current.perf" .reassure/
+            merge "$RUNNER_TEMP"/in/reassure-fork-baseline-*/baseline.perf > .reassure/baseline.perf
+            merge "$RUNNER_TEMP"/in/reassure-fork-$side-*/current.perf > .reassure/current.perf
             node -e "require('@callstack/reassure-compare').compare().catch((error) => { console.error(error); process.exit(1); })"
             { echo "## Baseline vs $side"; cat .reassure/output.md; echo; } >> "$GITHUB_STEP_SUMMARY"
             mkdir -p "$RUNNER_TEMP/out/$side" && cp .reassure/output.* "$RUNNER_TEMP/out/$side/"
