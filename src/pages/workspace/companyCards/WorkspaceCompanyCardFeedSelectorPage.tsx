@@ -11,7 +11,6 @@ import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelec
 import Text from '@components/Text';
 
 import useCardFeedErrors from '@hooks/useCardFeedErrors';
-import type {CombinedCardFeed, CompanyCardFeedWithDomainID} from '@hooks/useCardFeeds';
 import {useCompanyCardFeedIcons} from '@hooks/useCompanyCardIcons';
 import useCompanyCards from '@hooks/useCompanyCards';
 import useIsBlockedToAddFeed from '@hooks/useIsBlockedToAddFeed';
@@ -52,6 +51,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import {Str} from 'expensify-common';
 import React, {useState} from 'react';
@@ -92,9 +92,7 @@ function WorkspaceCompanyCardFeedSelectorPage({route}: WorkspaceCompanyCardFeedS
 
     const isUserFromPublicDomain = isEmailPublicDomain(primaryContactMethod);
 
-    // useCompanyCards types these feeds by feed name, but getCompanyFeeds keys them by feed and domain ID, with the Expensify Card feeds left out
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-    const feeds = (Object.entries(companyCardFeeds ?? {}) as Array<[CompanyCardFeedWithDomainID, CombinedCardFeed]>).map(([feedName, feedSettings]) => {
+    const feeds = (companyCardFeeds ? ObjectUtils.typedEntries(companyCardFeeds) : []).map(([feedName, feedSettings]) => {
         const plaidUrl = getPlaidInstitutionIconUrl(feedSettings.feed);
         const domain = allDomains?.[`${ONYXKEYS.COLLECTION.DOMAIN}${feedSettings.domainID}`];
         const domainName = domain?.email ? Str.extractEmailDomain(domain.email) : undefined;

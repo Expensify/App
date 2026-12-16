@@ -339,6 +339,9 @@ type CombinedCardFeed = CustomCardFeedData &
 /** Card feeds combined by domain ID into one object */
 type CombinedCardFeeds = Record<CardFeedWithDomainID, CombinedCardFeed>;
 
+/** Company card feeds combined by domain ID into one object, with the Expensify Card feeds left out */
+type CompanyCombinedCardFeeds = Record<CompanyCardFeedWithDomainID, CombinedCardFeed>;
+
 export default CardFeeds;
 export type {
     AddNewCardFeedStep,
@@ -368,5 +371,6 @@ export type {
     DomainSettings,
     CombinedCardFeed,
     CombinedCardFeeds,
+    CompanyCombinedCardFeeds,
     TravelBillingProvisioningErrors,
 };

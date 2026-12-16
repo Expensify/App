@@ -38,6 +38,7 @@ import type {
     CardTypeName,
     CompanyCardFeedWithDomainID,
     CompanyCardFeedWithNumber,
+    CompanyCombinedCardFeeds,
     CompanyFeeds,
     NonConnectableBankName,
     SelectableFeedReimbursable,
@@ -1010,7 +1011,7 @@ function getOriginalCompanyFeeds(cardFeeds: OnyxEntry<CardFeeds>, feedKeysWithCa
     );
 }
 
-function getCompanyFeeds(cardFeeds: OnyxEntry<CombinedCardFeeds>, shouldFilterOutRemovedFeeds = false, shouldFilterOutPendingFeeds = false): CombinedCardFeeds {
+function getCompanyFeeds(cardFeeds: OnyxEntry<CombinedCardFeeds>, shouldFilterOutRemovedFeeds = false, shouldFilterOutPendingFeeds = false): CompanyCombinedCardFeeds {
     return Object.fromEntries(
         Object.entries(cardFeeds ?? {}).filter(([, value]) => {
             if (shouldFilterOutRemovedFeeds && value.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
