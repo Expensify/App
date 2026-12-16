@@ -38,7 +38,13 @@ To find these, check the code around the change even when the diff has no beta c
 1. For every function, hook or component whose behavior the PR changes, Grep for its callers.
 2. Check whether each direct caller runs behind a beta check. Go at most one level up from the changed code; do not follow callers of callers.
 
+These checks read code outside the diff, but the advisory must still be anchored to a changed line.
+
 Require evidence of the relevant gated usage, not just a beta check elsewhere in the caller's file. `usePermissions()` is a discovery hint, not proof that every permission it exposes is a beta check.
+
+Only flag when the affected beta, its relevant gated usage and a concrete behavior change are all confirmed. If any of them can't be confirmed, do not flag, even when unsure.
+
+Before flagging, read the PR title and description (`gh pr view --json title,body`) to check the exclusions below. For a local review, use the draft PR title and description if they were supplied; if not, still post the advisory and note in its body that the PR description was not checked.
 
 **DO NOT flag if:**
 - The PR description already names the affected beta.
@@ -48,7 +54,15 @@ Require evidence of the relevant gated usage, not just a beta check elsewhere in
 
 Post one advisory per changed function, hook or component, grouping all affected betas rather than posting per caller. For a change outside those constructs, group by the changed beta check. Name each beta (`CONST.BETAS.*`), point to where its code uses the changed code (`file:line`), and describe the concrete impact on the affected users. Exclusion betas disable features, so the affected feature's users can be those without the beta; check the branch polarity.
 
-Use a `### ⚠️ BETA-1` heading and ask the author to test the affected flows and document the beta names and results in the PR's Tests section. Do not request changes to correct code merely to clear this advisory.
+Use this body instead of the reviewer's default ❌ format. Do not request changes to correct code merely to clear this advisory.
+
+```
+### ⚠️ BETA-1 [(docs)](https://github.com/Expensify/App/blob/main/.claude/skills/app-coding-standards/rules/beta-1-call-out-affected-betas.md)
+
+<Affected betas, their gated usage locations, and concrete impact on the affected users, grouped per changed function>
+
+Please test these affected flows and document the beta names and results in the PR's Tests section. No code change is required merely to clear this advisory.
+```
 
 **Search Patterns** (hints for reviewers):
 - `isBetaEnabled(` / `isBetaEnabledOrUnknown(`
