@@ -20,11 +20,12 @@ import useShouldFooterBeInsideList from '@hooks/useShouldFooterBeInsideList';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {fetchUnreportedExpenses} from '@libs/actions/UnreportedExpenses';
+import getEligibleTransactionsToAdd from '@libs/getEligibleTransactionsToAdd';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import type {AddExistingExpensesParamList} from '@libs/Navigation/types';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
-import {createUnreportedExpenses, getEligibleTransactionsToAdd} from '@libs/TransactionUtils';
+import {createUnreportedExpenses} from '@libs/TransactionUtils';
 
 import Navigation from '@navigation/Navigation';
 import type {PlatformStackScreenProps} from '@navigation/PlatformStackNavigation/types';
