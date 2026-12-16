@@ -9659,6 +9659,7 @@ describe('ReportActionsUtils', () => {
 
         it.each([false, true])('only includes settings links when Connections is accessible (Classic: %s)', (shouldShowOldDotLink) => {
             // Given a sync failure with an error and repeated attempts
+            const getConnectionsRoute = jest.spyOn(ROUTES.WORKSPACE_CONNECTIONS, 'getRoute');
             const action = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED>>({
                 actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED,
                 originalMessage: {label: 'QuickBooks Online', source: 'AUTOSYNC', errorMessage: 'Invalid &lt;token&gt; &amp; credentials', recurrenceCount: 3},
@@ -9666,9 +9667,12 @@ describe('ReportActionsUtils', () => {
 
             // When formatting for viewers with and without access to Connections
             const accessibleMessage = getIntegrationSyncFailedMessage(translateLocal, action, testPolicyID, shouldShowOldDotLink);
+            getConnectionsRoute.mockClear();
             const inaccessibleMessage = getIntegrationSyncFailedMessage(translateLocal, action, undefined, shouldShowOldDotLink);
 
             // Then authorized admins keep their preferred destination and everyone else receives readable text
+            expect(getConnectionsRoute).not.toHaveBeenCalled();
+            getConnectionsRoute.mockRestore();
             expect(accessibleMessage).toContain('<a href=');
             expect(accessibleMessage).toContain(
                 shouldShowOldDotLink ? '#connections' : ROUTES.WORKSPACE_CONNECTIONS.getRoute(testPolicyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.ACCOUNTING),

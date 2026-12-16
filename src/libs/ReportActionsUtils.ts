@@ -6437,10 +6437,12 @@ function getIntegrationSyncFailedMessage(translate: LocalizedTranslate, action: 
         errorMessage: '',
     };
 
-    const param = encodeURIComponent(`{"policyID": "${accessibleConnectionsPolicyID}"}`);
-    const workspaceAccountingLink = shouldShowOldDotLink
-        ? `${oldDotEnvironmentURL}/policy?param=${param}#connections`
-        : `${environmentURL}/${ROUTES.WORKSPACE_CONNECTIONS.getRoute(accessibleConnectionsPolicyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.ACCOUNTING)}`;
+    let workspaceAccountingLink = '';
+    if (accessibleConnectionsPolicyID) {
+        workspaceAccountingLink = shouldShowOldDotLink
+            ? `${oldDotEnvironmentURL}/policy?param=${encodeURIComponent(`{"policyID": "${accessibleConnectionsPolicyID}"}`)}#connections`
+            : `${environmentURL}/${ROUTES.WORKSPACE_CONNECTIONS.getRoute(accessibleConnectionsPolicyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.ACCOUNTING)}`;
+    }
     let message = translate('report.actions.type.integrationSyncFailed', label, errorMessage, workspaceAccountingLink);
     if (recurrenceCount && recurrenceCount > 1) {
         message += ` ${translate('report.actions.type.integrationSyncFailedRecurrence', {count: recurrenceCount})}`;
