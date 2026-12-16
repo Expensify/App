@@ -52,6 +52,7 @@ import {
     getDescriptionForPolicyDomainCard,
     hasActiveAdminWorkspaces,
     hasEligibleBankAccountShareRecipient,
+    isArchivedOrPendingDeletePolicy,
     isPaidGroupPolicy,
     sortPoliciesByName,
 } from '@libs/PolicyUtils';
@@ -168,7 +169,7 @@ function WalletPage() {
     const hasFailedOnfido = userWallet?.hasFailedOnfido ?? false;
     const selectedBankAccountID = paymentMethod?.selectedPaymentMethod?.bankAccountID;
     const hasEligibleShareRecipient = hasEligibleBankAccountShareRecipient(allPolicies, currentUserLogin, selectedBankAccountID ? bankAccountList[selectedBankAccountID] : undefined);
-    const paidGroupPolicy = Object.values(allPolicies ?? {}).find(isPaidGroupPolicy);
+    const paidGroupPolicy = Object.values(allPolicies ?? {}).find((policy) => isPaidGroupPolicy(policy) && !isArchivedOrPendingDeletePolicy(policy));
 
     const updateShouldShowLoadingSpinner = () => {
         // In order to prevent a loop, only update state of the spinner if there is a change
