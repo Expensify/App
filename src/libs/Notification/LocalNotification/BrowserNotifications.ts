@@ -243,7 +243,7 @@ export default {
     /**
      * Clears all open notifications where shouldClearNotification returns true
      *
-     * @param shouldClearNotification a function that receives notification.data and returns true/false if the notification should be cleared
+     * @param shouldClearNotification a function that receives the cached notification data and returns true/false if the notification should be cleared
      */
     clearNotifications(shouldClearNotification: (notificationData: LocalNotificationData) => boolean) {
         for (const {notification, data} of Object.values(notificationCache)) {

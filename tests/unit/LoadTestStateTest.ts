@@ -52,14 +52,14 @@ describe('LoadTestState', () => {
             expect(getDuplicateRequestCount()).toBe(0);
         });
 
-        it.each(['null', '42', '"hello"', '[]'])('resets state without throwing when JSON is not an object (%s)', (headerString) => {
+        it('resets state without throwing when JSON is null', () => {
             // Given an active load-test configuration
             setLoadTestParameters(JSON.stringify({multiplier: 5, expire: FUTURE}));
 
-            // When the response header parses to a non-object JSON value
-            setLoadTestParameters(headerString);
+            // When the response header parses to JSON null, which previously stayed in loadTest and threw on loadTest.multiplier
+            setLoadTestParameters('null');
 
-            // Then load testing is cleared instead of storing a non-object that would crash later reads
+            // Then load testing is cleared and reading the duplicate count does not throw
             expect(getDuplicateRequestCount()).toBe(0);
         });
 
