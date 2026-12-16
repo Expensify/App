@@ -308,9 +308,17 @@ async function checkNativeDomLibraries(): Promise<ProjectOutcome> {
     };
 }
 
+/**
+ * In CI, check each project with one checker thread instead of tsgo's default 4. Every checker keeps its own copy of
+ * the type state, so on the 16GB CI runner the concurrent projects need ~24GB at 4 checkers and swap ~10GB. At 1
+ * checker they fit in memory and the step runs in about half the time; no difference in diagnostics was found.
+ * Local machines have the memory and cores for the default, so it is left alone there.
+ */
+const checkersArgs = process.env.CI ? ['--checkers', '1'] : [];
+
 /** Type-check one project. Build mode doesn't check a project again when its build info file is current, and prints the errors recorded in that file. */
 async function typecheckProject(project: string): Promise<ProjectOutcome> {
-    const result = await $`${tsc} --build ${project}`.cwd(projectRoot).quiet().nothrow();
+    const result = await $`${tsc} --build ${project} ${checkersArgs}`.cwd(projectRoot).quiet().nothrow();
     const output = `${result.stdout.toString()}${result.stderr.toString()}`.trim();
     if (isNativeProject(project)) {
         return checkNativeBaseline(output, result.exitCode);
