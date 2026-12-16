@@ -84,7 +84,8 @@ function WalletStatementPage({route}: WalletStatementPageProps) {
             ? Promise.resolve(cachedFileName)
             : generateStatementPDF(yearMonth).then((response) => {
                   const statementUpdate = response?.onyxData?.find((update) => update.key === ONYXKEYS.WALLET_STATEMENT);
-                  const fileName = isRecord(statementUpdate?.value) ? statementUpdate.value[yearMonth] : undefined;
+                  const value: unknown = statementUpdate?.value;
+                  const fileName = isRecord(value) ? value[yearMonth] : undefined;
                   return typeof fileName === 'string' ? fileName : undefined;
               });
 
