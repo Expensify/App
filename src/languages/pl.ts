@@ -830,6 +830,10 @@ const translations: TranslationDeepObject<typeof en> = {
             giveItAnotherTry: 'Spróbuj jeszcze raz',
             thankYouForConfirming: 'Dziękujemy za potwierdzenie, że to Twoja transakcja. Spróbuj ponownie u sprzedawcy.',
             ifYouCloseWeWillFreezeCard: 'Jeśli zamkniesz ten ekran, będziemy musieli zamrozić Twoją kartę. Aby ponownie jej użyć, trzeba będzie ją odmrozić.',
+            frozenCard: 'Zamrożona karta',
+            yourCardHasBeenFrozen: 'Twoja karta została zamrożona',
+            weFrozeYourCard:
+                'Zamroziliśmy Twoją kartę, aby zapobiec kolejnym obciążeniom. Skontaktuj się z <concierge-link>Concierge</concierge-link>, jeśli obawiasz się, że dane Twojej karty trafiły w niepowołane ręce.',
         },
         unsupportedDevice: {
             unsupportedDevice: 'Nieobsługiwane urządzenie',
@@ -1146,6 +1150,7 @@ const translations: TranslationDeepObject<typeof en> = {
             verifyWiseBankAccount: {
                 title: 'Zweryfikuj konto bankowe',
                 subtitle: ({bankAccountLastFour}: {bankAccountLastFour: string}) => `Konto bankowe kończące się na ${bankAccountLastFour}`,
+                directDebitTitle: 'Autoryzuj polecenie zapłaty',
             },
         },
         forYouSection: {
@@ -1762,6 +1767,7 @@ const translations: TranslationDeepObject<typeof en> = {
             generic: 'Nie udało się przetłumaczyć tego paragonu. Spróbuj ponownie.',
         },
         translationCurrency: ({currency}: {currency: string}) => `Waluta: ${currency}`,
+        translationTotalWithExpenseAmount: ({total, expenseAmount}: {total: string; expenseAmount: string}) => `${total} (${expenseAmount})`,
     },
     quickAction: {
         scanReceipt: 'Zeskanuj paragon',
@@ -2888,6 +2894,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 staging: {label: 'Staging', description: 'Kopia produkcji. Używana do ostatecznej weryfikacji'},
                 qa: {label: 'QA', description: 'Eksperymentalne środowisko używane do testów'},
             },
+            confirmServerChangeDescription: 'Przełączenie na ten serwer spowoduje wylogowanie i utratę wszystkich niezapisanych zmian w trybie offline.',
             serverPinnedDescription: 'Ta wersja zawsze łączy się z jednym serwerem, więc nie można tego tutaj zmienić.',
             forceOffline: 'Wymuś tryb offline',
             simulatePoorConnection: 'Symuluj słabe połączenie internetowe',
@@ -3654,6 +3661,12 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'Konto zatwierdzone', heading: 'Zatwierdzone do płatności na całym świecie', description: 'Wypłacaj członkom wynagrodzenie, gdziekolwiek są.'},
             rejected: {title: 'Odrzucono konto bankowe', heading: 'Nasz partner odrzucił twoje konto bankowe', description: 'Porozmawiaj z Concierge, żeby dowiedzieć się więcej.'},
+            directDebitRequired: {
+                headerTitle: 'Autoryzuj polecenie zapłaty',
+                title: 'Autoryzuj polecenie zapłaty',
+                subtitle: 'Nasz partner płatniczy potrzebuje twojej zgody na obciążanie tego konta bankowego, gdy wypłacasz globalne zwroty. To powinno zająć tylko minutę.',
+                authorizationFailed: 'Nie udało się potwierdzić autoryzacji tego konta bankowego. Spróbuj ponownie.',
+            },
         },
         wiseSetupRow: {
             inProgress: {message: 'Konfiguracja globalnych zwrotów kosztów w toku.'},
@@ -3674,6 +3687,7 @@ const translations: TranslationDeepObject<typeof en> = {
         wiseGlobalReimbursementsBanner: {title: 'Płać ludziom na całym świecie', subtitle: 'Włącz globalne zwroty wydatków na swoim koncie w USD.'},
         wiseMoreInfoNeeded: 'Potrzeba więcej informacji, aby włączyć globalne zwroty kosztów',
         globalReimbursementsEnabled: 'Włączono globalne zwroty',
+        wiseDirectDebitRequired: 'Autoryzuj polecenie zapłaty, aby włączyć globalne zwroty kosztów',
     },
     addCardToDigitalWallet: {
         title: ({walletName}: {walletName: string}) => `Dodaj kartę do ${walletName}`,
@@ -3961,9 +3975,21 @@ ${amount} dla ${merchant} - ${date}`,
         submitButton: 'Dodaj proces',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: 'Wybierz przepływ pracy',
+        createNewWorkflow: 'Utwórz nowy proces',
+        memberNewWorkflowHeader: 'Dodaj więcej akceptujących i potwierdź.',
+        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) => `Dodaj nowy workflow dla ${member}, z ${approver} jako pierwszym zatwierdzającym.`,
+        chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
+            `${approver} jest pierwszym zatwierdzającym w więcej niż jednym obiegu. Wybierz ten, do którego ${member} powinien dołączyć.`,
+        memberChangeDescription: ({member}: {member: string}) => `Zmiana pierwszego akceptującego przenosi tylko ${member} do innego procesu zatwierdzania.`,
+        memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} dołączy do tego przepływu pracy.`,
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} przejdzie do tego nowego przepływu pracy.`,
         title: 'Edytuj proces zatwierdzania',
         deleteTitle: 'Usuń proces zatwierdzania',
         deletePrompt: 'Czy na pewno chcesz usunąć ten proces zatwierdzania? Wszyscy członkowie będą następnie korzystać z domyślnego procesu.',
+        hiddenRoutesTitle: 'Niektóre raporty będą kierowane inaczej',
+        hiddenRoutesPrompt:
+            'Ten przepływ zatwierdzania został skonfigurowany z osobami zatwierdzającymi, które w zależności od łącznej kwoty raportu przekazują część raportów dalej, do innych zatwierdzających. Zapisanie go spowoduje zachowanie tylko zatwierdzających pokazanych tutaj, więc każdy raport będzie przechodził wyłącznie przez nich.',
     },
     workflowsExpensesFromPage: {
         title: 'Wydatki od',
@@ -4404,6 +4430,11 @@ ${amount} dla ${merchant} - ${date}`,
         accounting: {
             title: 'Czy korzystasz z jakiegoś oprogramowania księgowego?',
             otherAccountingSoftware: 'Nazwa oprogramowania',
+            soon: 'Wkrótce',
+            waitlistNotice: 'Kontynuując, dołączasz do listy oczekujących. Concierge wyśle Ci wiadomość, gdy ta integracja będzie gotowa.',
+            unsupportedTitle: (software: string) => `Nie obsługujemy jeszcze „${software}”`,
+            unsupportedSubtitle: 'Użyj przycisku poniżej, a rozważymy dodanie obsługi w przyszłości',
+            confirmSoftware: (software: string) => `Tak, używam „${software}”`,
         },
         interestedFeatures: {
             title: 'Wybierz funkcje, których potrzebujesz',
@@ -5805,8 +5836,14 @@ ${amount} dla ${merchant} - ${date}`,
             deadline: {
                 softApproval: (time: string) => `Zostanie automatycznie zatwierdzone za ${time}. Do tego czasu możesz bezpłatnie anulować.`,
                 hardApproval: (time: string) => `Automatycznie anuluje się za ${time}, jeśli nie zostanie zatwierdzone.`,
+                passed: 'Termin zatwierdzenia minął.',
             },
             genericError: 'Nie udało się zaktualizować tej rezerwacji. Spróbuj ponownie.',
+            noLongerNeedsApproval: 'Ta rezerwacja nie wymaga już twojej akceptacji.',
+            approveAll: 'Zatwierdź wszystko',
+            rejectBookingTitle: 'Odrzuć rezerwację',
+            rejectBookingDescription: 'Daj im znać, dlaczego ta rezerwacja nie wypali.',
+            rejectReasonOptional: 'Powód odrzucenia (opcjonalnie)',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: '1 rezerwacja',
@@ -5814,6 +5851,11 @@ ${amount} dla ${merchant} - ${date}`,
             many: `${count} rezerwacji`,
             other: `${count} rezerwacji`,
         }),
+        flightBooking: {
+            roundTrip: 'Podróż w obie strony',
+            oneWay: 'W jedną stronę',
+            multiCity: 'Wieloodcinkowa',
+        },
     },
     workspace: {
         common: {
@@ -10970,6 +11012,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             enableNewCategoriesDescription: 'Nowe konta Dynamics 365 Business Central będą dostępne jako kategorie.',
         },
         count: {
+            workspace: 'Przestrzeń robocza',
             importDescription: 'Wybierz, które konfiguracje kodowania zaimportować z COUNT.',
             accountTypesDescription: 'Twoje aktywne konta wydatków COUNT zostaną zaimportowane jako kategorie.',
             enableNewAccountsTitle: 'Włącz nowo zaimportowane konta',
@@ -11795,6 +11838,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `Wyciąg za ${monthName} ${year}`,
+        notReadySubtitle: 'Ten wyciąg będzie dostępny po zakończeniu miesiąca.',
     },
     keyboardShortcutsPage: {
         title: 'Skróty klawiaturowe',
@@ -11826,6 +11870,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             unsupportedGrouping: 'To wyszukiwanie nie obsługuje grupowania ani widoku wykresu. Usuń grupowanie i użyj widoku tabeli.',
             invalidReportID: 'Wpisz prawidłowy identyfikator raportu. Aby znaleźć niezgłoszone wydatki, użyj status:unreported.',
             unsupportedFilter: 'Filtr "is:" nie jest obsługiwany w tym wyszukiwaniu. Aby znaleźć niezgłoszone wydatki, użyj status:unreported.',
+            unsupportedFilterForType: 'Co najmniej jeden filtr nie jest obsługiwany w tym wyszukiwaniu.',
             emptyResults: {
                 title: 'Brak danych do wyświetlenia',
                 subtitle: `Spróbuj zmienić kryteria wyszukiwania lub utworzyć coś za pomocą przycisku +.`,
@@ -11899,6 +11944,11 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         deleteSavedSearchConfirm: 'Na pewno chcesz usunąć to wyszukiwanie?',
         searchName: 'Wyszukaj nazwę',
         savedSearchesMenuItemTitle: 'Zapisano',
+        savedSearchesEmptyState: {
+            title: 'Brak zapisanych widoków',
+            subtitle: 'Przefiltruj wydatki lub raporty, a następnie zapisz widok, aby znaleźć go tutaj.',
+            goToExpenses: 'Przejdź do wydatków',
+        },
         mySavedSearch: 'Moje wydatki',
         urlCopied: 'URL skopiowany',
         groupedExpenses: 'zgrupowane wydatki',
@@ -13942,6 +13992,19 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
             consolidatedDomainBillingDescription: (domainName: string) =>
                 `<comment><muted-text-label>Po włączeniu główny kontakt będzie opłacać wszystkie przestrzenie robocze należące do członków <strong>${domainName}</strong> i otrzymywać wszystkie potwierdzenia rozliczeń.</muted-text-label></comment>`,
             consolidatedDomainBillingError: 'Nie można było zmienić zbiorczego rozliczania domeny. Spróbuj ponownie później.',
+            consolidatedDomainBillingLockedMessage: 'Tylko główny kontakt może włączyć zbiorcze rozliczanie dla domeny. Żeby je włączyć, najpierw ustaw siebie jako główny kontakt.',
+            primaryContactConsolidatedBillingMessage: (domainName: string) =>
+                `<muted-text>Skonsolidowane rozliczanie domeny jest włączone, więc możesz ustawić siebie tylko jako główną osobę kontaktową. Główna osoba kontaktowa płaci za wszystkie przestrzenie robocze należące do członków <strong>${domainName}</strong>.</muted-text>`,
+            primaryContactPaymentCardTitle: 'Podaj swoją kartę płatniczą, żeby zostać główną osobą kontaktową',
+            consolidatedBillingPaymentCardTitle: 'Podaj swoją kartę płatniczą, aby włączyć zbiorcze rozliczanie domeny',
+            paymentCardSuccessTitle: 'Juhu! Wszystko gotowe.',
+            primaryContactSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>Jesteś teraz główną osobą kontaktową dla <strong>${domainName}</strong>. Twoja karta będzie opłacać wszystkie przestrzenie robocze należące do jej członków.</centered-text></muted-text>`,
+            consolidatedBillingSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>Skonsolidowane rozliczanie dla domeny jest włączone dla <strong>${domainName}</strong>. Twoja karta będzie opłacać wszystkie przestrzenie robocze należące do jej członków.</centered-text></muted-text>`,
+            primaryContactNoCardMobileMessage:
+                'Aby zostać główną osobą kontaktową przy włączonym zbiorczym rozliczaniu domeny, najpierw dodaj kartę płatniczą. Nie możesz dodać karty płatniczej w aplikacji mobilnej.',
+            consolidatedBillingNoCardMobileMessage: 'Aby włączyć łączone rozliczanie dla domeny, najpierw dodaj kartę płatniczą. Nie możesz dodać karty płatniczej w aplikacji mobilnej.',
             addAdmin: 'Dodaj administratora',
             addAdminError: 'Nie można dodać tego członka jako administratora. Spróbuj ponownie.',
             requests: 'Prośby',

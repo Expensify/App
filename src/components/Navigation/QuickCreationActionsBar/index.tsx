@@ -141,7 +141,7 @@ function QuickCreationActionsBar() {
             </Button>
             <Button
                 size={CONST.BUTTON_SIZE.SMALL}
-                onPress={createReport}
+                onPress={() => createReport()}
                 style={styles.quickCreationActionsBarButton}
                 testID={CONST.TEST_ID.QUICK_CREATION_ACTIONS_BAR.REPORT}
                 sentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.QUICK_CREATE.REPORT}
