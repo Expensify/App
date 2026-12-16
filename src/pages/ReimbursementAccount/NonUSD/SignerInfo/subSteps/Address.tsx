@@ -5,9 +5,8 @@ import useOnyx from '@hooks/useOnyx';
 import useReimbursementAccountStepFormSubmit from '@hooks/useReimbursementAccountStepFormSubmit';
 import type {SubPageProps} from '@hooks/useSubPage/types';
 
-import {toCountryCode} from '@libs/CountryUtils';
-
 import CONST from '@src/CONST';
+import type {Country} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import React, {useState} from 'react';
@@ -33,14 +32,14 @@ function Address({onNext, isEditing, onMove}: NameProps) {
         city: String(reimbursementAccountDraft?.[inputKeys.city] ?? ''),
         state: String(reimbursementAccountDraft?.[inputKeys.state] ?? ''),
         zipCode: String(reimbursementAccountDraft?.[inputKeys.zipCode] ?? ''),
-        country: toCountryCode(reimbursementAccountDraft?.[inputKeys.country]),
+        country: (reimbursementAccountDraft?.[inputKeys.country] ?? '') as Country | '',
     };
 
     const formTitle = translate('ownershipInfoStep.whatsYourAddress');
 
     // Has to be stored in state and updated on country change due to the fact that we can't relay on onyxValues when user is editing the form (draft values are not being saved in that case)
     const [shouldDisplayStateSelector, setShouldDisplayStateSelector] = useState<boolean>(
-        defaultValues.country === CONST.COUNTRY.US || defaultValues.country === CONST.COUNTRY.CA || !reimbursementAccountDraft?.[inputKeys.country],
+        defaultValues.country === CONST.COUNTRY.US || defaultValues.country === CONST.COUNTRY.CA || defaultValues.country === '',
     );
     const [shouldValidateZipCodeFormat, setShouldValidateZipCodeFormat] = useState<boolean>(defaultValues.country === CONST.COUNTRY.US);
 

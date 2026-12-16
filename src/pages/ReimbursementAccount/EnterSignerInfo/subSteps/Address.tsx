@@ -5,9 +5,8 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import type {SubPageProps} from '@hooks/useSubPage/types';
 
-import {toCountryCode} from '@libs/CountryUtils';
-
 import CONST from '@src/CONST';
+import type {Country} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/EnterSignerInfoForm';
 
@@ -30,14 +29,14 @@ function Address({onNext, isEditing, onMove}: SubPageProps) {
         city: String(enterSignerInfoFormDraft?.[inputKeys.city] ?? ''),
         state: String(enterSignerInfoFormDraft?.[inputKeys.state] ?? ''),
         zipCode: String(enterSignerInfoFormDraft?.[inputKeys.zipCode] ?? ''),
-        country: toCountryCode(enterSignerInfoFormDraft?.[inputKeys.country]),
+        country: (enterSignerInfoFormDraft?.[inputKeys.country] ?? '') as Country | '',
     };
 
     const formTitle = translate('ownershipInfoStep.whatsYourAddress');
 
     // Has to be stored in state and updated on country change due to the fact that we can't relay on onyxValues when user is editing the form (draft values are not being saved in that case)
     const [shouldDisplayStateSelector, setShouldDisplayStateSelector] = useState<boolean>(
-        defaultValues.country === CONST.COUNTRY.US || defaultValues.country === CONST.COUNTRY.CA || !enterSignerInfoFormDraft?.[inputKeys.country],
+        defaultValues.country === CONST.COUNTRY.US || defaultValues.country === CONST.COUNTRY.CA || defaultValues.country === '',
     );
     const [shouldValidateZipCodeFormat, setShouldValidateZipCodeFormat] = useState<boolean>(defaultValues.country === CONST.COUNTRY.US);
 

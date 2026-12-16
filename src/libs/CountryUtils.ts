@@ -1,5 +1,3 @@
-import isCountryCode from '@components/DynamicForm/utils/isCountryCode';
-
 import CONST from '@src/CONST';
 import type {Country} from '@src/CONST';
 import {US_STATES} from '@src/CONST/STATES_BY_COUNTRY';
@@ -45,15 +43,4 @@ function resolveStateCode(stateValue: string, stateOptions: Record<string, strin
     return match ? match[0] : stateValue;
 }
 
-/** Returns the country code when value is a known ISO code or country name, or '' otherwise. */
-function toCountryCode(value: unknown): Country | '' {
-    if (typeof value !== 'string' || !value) {
-        return '';
-    }
-    if (isCountryCode(value)) {
-        return value;
-    }
-    return getCountryCode(value) ?? '';
-}
-
-export {normalizeCountryCode, getCountryCode, resolveStateCode, toCountryCode};
+export {normalizeCountryCode, getCountryCode, resolveStateCode};

@@ -1,4 +1,4 @@
-import {getCountryCode, normalizeCountryCode, resolveStateCode, toCountryCode} from '@libs/CountryUtils';
+import {getCountryCode, normalizeCountryCode, resolveStateCode} from '@libs/CountryUtils';
 
 import STATES_BY_COUNTRY from '@src/CONST/STATES_BY_COUNTRY';
 import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
@@ -192,29 +192,6 @@ describe('CountryUtils', () => {
             // When the state is resolved against that list
             // Then the picker gets the code it lists that state by
             expect(resolveStateCode('new south wales', STATES_BY_COUNTRY.AU)).toBe('NSW');
-        });
-    });
-
-    describe('toCountryCode', () => {
-        it.each([
-            {input: 'US', expected: 'US'},
-            {input: 'GB', expected: 'GB'},
-            {input: 'FR', expected: 'FR'},
-            {input: 'United States', expected: 'US'},
-            {input: 'France', expected: 'FR'},
-            {input: 'Bosnia & Herzegovina', expected: 'BA'},
-        ])('resolves known country code or name $input to $expected', ({input, expected}) => {
-            // Given a known ISO country code or saved country name in a form draft
-            // When narrowed to a Country value
-            // Then the corresponding ISO country code is returned
-            expect(toCountryCode(input)).toBe(expected);
-        });
-
-        it.each(['Invalid Country', 'XX', '', 'toString', 'constructor', 123, {}, [], null, undefined])('returns an empty string for invalid value %p', (input) => {
-            // Given a draft value that is not a known ISO country code or country name
-            // When narrowed to a Country value
-            // Then an empty string is returned so callers only receive a valid Country or ''
-            expect(toCountryCode(input)).toBe('');
         });
     });
 });
