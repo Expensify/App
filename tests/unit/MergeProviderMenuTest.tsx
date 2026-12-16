@@ -23,6 +23,7 @@ import React from 'react';
 import createMock from '../utils/createMock';
 
 const mockShowConfirmModal = jest.fn();
+const mockLogAlert = jest.spyOn(Log, 'alert');
 let mockIsOffline = false;
 
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key, datetimeToRelative: () => ''}));
@@ -235,8 +236,8 @@ describe('MergeProviderMenu manage connection', () => {
         });
 
         // Then the failure is logged once, without reopening confirmation or starting authentication
-        expect(Log.alert).toHaveBeenCalledTimes(1);
-        expect(Log.alert).toHaveBeenCalledWith('[MergeProviderMenu] Failed to run pending action', {error: String(error)});
+        expect(mockLogAlert).toHaveBeenCalledTimes(1);
+        expect(mockLogAlert).toHaveBeenCalledWith('[MergeProviderMenu] Failed to run pending action', {error: String(error)});
         expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
         expect(handleConnect).not.toHaveBeenCalled();
     });
@@ -256,8 +257,8 @@ describe('MergeProviderMenu manage connection', () => {
         });
 
         // Then the executor's rejection handler logs the failure instead of starting a sync
-        expect(Log.alert).toHaveBeenCalledTimes(1);
-        expect(Log.alert).toHaveBeenCalledWith('[MergeProviderMenu] Failed to run pending action', {error: String(error)});
+        expect(mockLogAlert).toHaveBeenCalledTimes(1);
+        expect(mockLogAlert).toHaveBeenCalledWith('[MergeProviderMenu] Failed to run pending action', {error: String(error)});
         expect(syncConnection).not.toHaveBeenCalled();
     });
 
