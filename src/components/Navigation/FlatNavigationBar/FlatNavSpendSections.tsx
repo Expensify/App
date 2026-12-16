@@ -62,7 +62,7 @@ function FlatNavSpendSections({isSearchSelected, isVisuallyCollapsed}: FlatNavSp
     const icons = useMemoizedLazyExpensifyIcons(FLAT_NAV_SECTION_ICON_NAMES);
     const sections = useFlatNavSectionRows(isSearchSelected);
     const activeItem = useActiveFlatNavItem(sections, isSearchSelected);
-    const {navigateToItem, getItemRoute, getSectionItemToOpen} = useFlatNavNavigation();
+    const {navigateToItem, getSectionRoute} = useFlatNavNavigation();
     const getSignedInLinkRoute = useSignedInLinkRoute();
     const pressSection = useFlatNavSectionPress({isSearchSelected, activeItem});
     const shouldUseAccountingSubtabs = useShouldUseAccountingSubtabs();
@@ -73,8 +73,7 @@ function FlatNavSpendSections({isSearchSelected, isVisuallyCollapsed}: FlatNavSp
                 const isActiveSection = activeItem?.sectionID === section.id;
                 const shouldShowSubnav = isActiveSection && shouldShowFlatNavSectionSubnav(section, shouldUseAccountingSubtabs);
                 const subnavContent = getFlatNavSubnavContent(section, activeItem?.itemKey, shouldUseAccountingSubtabs);
-                const itemToOpen = getSectionItemToOpen(section, isSearchSelected && isActiveSection);
-                const sectionRoute = itemToOpen ? getItemRoute(itemToOpen) : undefined;
+                const sectionRoute = getSectionRoute(section, isSearchSelected && isActiveSection);
                 // Pressing the row neither opens nor closes its subnav, so a row whose subnav is hidden is not announced as collapsed.
                 const isSubnavListed = shouldShowSubnav && !isVisuallyCollapsed;
                 const rowProps = {

@@ -1660,7 +1660,7 @@ function search({
         return;
     }
 
-    const queryError = getSearchQueryError(queryJSON);
+    const queryError = getSearchQueryError(queryJSON, undefined, shouldReturnTripRooms);
     if (queryError) {
         const {optimisticData, finallyData} = getOnyxLoadingData(queryJSON.hash, queryJSON, offset, true, shouldCalculateTotals, shouldShowLoading);
         // Settle the snapshot as if Auth had rejected the query. The loading updates move it to its final loaded state, so

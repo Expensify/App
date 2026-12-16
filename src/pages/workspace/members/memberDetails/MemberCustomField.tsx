@@ -2,7 +2,6 @@
 import DropdownFieldRow from '@components/DropdownFieldRow';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import TextInput from '@components/TextInput';
-import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import useLocalize from '@hooks/useLocalize';
 import useMirroredInputValue from '@hooks/useMirroredInputValue';
@@ -17,7 +16,7 @@ import type {CustomFieldType} from '@src/types/onyx/PolicyEmployee';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import React, {useRef, useState} from 'react';
+import React, {useState} from 'react';
 
 type MemberCustomFieldProps = {
     /** ID of the workspace the member belongs to */
@@ -43,7 +42,6 @@ const SENTRY_LABELS = {
 
 function MemberCustomField({policyID, memberLogin, member, customFieldType, canEdit}: MemberCustomFieldProps) {
     const {translate} = useLocalize();
-    const inputRef = useRef<BaseTextInputRef | null>(null);
     const customFieldKey = CONST.CUSTOM_FIELD_KEYS[customFieldType];
     const savedValue = member?.[customFieldKey] ?? '';
     const label = translate(`workspace.common.${customFieldType}`);
@@ -77,12 +75,11 @@ function MemberCustomField({policyID, memberLogin, member, customFieldType, canE
         >
             {canEdit ? (
                 <TextInput
-                    ref={inputRef}
                     value={inputValue}
                     onChangeText={setInputValue}
                     onFocus={startEditing}
                     onBlur={saveValue}
-                    onSubmitEditing={() => inputRef.current?.blur()}
+                    submitBehavior="blurAndSubmit"
                     label={label}
                     accessibilityLabel={label}
                     errorText={inputError}
