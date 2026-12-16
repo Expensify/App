@@ -1868,6 +1868,9 @@ function canReportActionTriggerUnreadMarker(reportAction: ReportAction, currentU
         // Older actions have no recipient metadata, so preserve their existing behavior.
         return !recipients || recipients.includes(currentUserAccountID);
     }
+    if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW)) {
+        return getOriginalMessage(reportAction)?.actionableForAccountIDs?.includes(currentUserAccountID) ?? false;
+    }
     return !(isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION) && getOriginalMessage(reportAction)?.label === CONST.EXPORT_LABELS.NETSUITE);
 }
 
