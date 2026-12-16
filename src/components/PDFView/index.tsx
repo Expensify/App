@@ -1,7 +1,7 @@
 import {useAttachmentCarouselPagerActions, useAttachmentCarouselPagerState} from '@components/Attachments/AttachmentCarousel/Pager/AttachmentCarouselPagerContext';
 import LoadingIndicator from '@components/LoadingIndicator';
 import MultiGestureCanvas from '@components/MultiGestureCanvas';
-import {PDF_DOCUMENT_OPTIONS} from '@components/PDFThumbnail';
+import PDF_DOCUMENT_OPTIONS from '@components/PDFThumbnail/pdfDocumentOptions';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 
 import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
