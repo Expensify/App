@@ -10,10 +10,14 @@ type EdgeFadeProps = {
 
     /** Where, from the transparent end (0) to the opaque edge (1), the fade turns fully opaque. The rest stays solid. */
     fadeEndOffset?: number;
+
+    /** The color faded into. Defaults to the app's background, for content drawn over a different one, like a highlighted row. */
+    color?: string;
 };
 
-function EdgeFade({side, fadeEndOffset = 1}: EdgeFadeProps) {
+function EdgeFade({side, fadeEndOffset = 1, color}: EdgeFadeProps) {
     const theme = useTheme();
+    const stopColor = color ?? theme.appBG;
     const gradientID = useId();
 
     return (
@@ -32,17 +36,17 @@ function EdgeFade({side, fadeEndOffset = 1}: EdgeFadeProps) {
                 >
                     <Stop
                         offset={0}
-                        stopColor={theme.appBG}
+                        stopColor={stopColor}
                         stopOpacity={0}
                     />
                     <Stop
                         offset={fadeEndOffset}
-                        stopColor={theme.appBG}
+                        stopColor={stopColor}
                         stopOpacity={1}
                     />
                     <Stop
                         offset={1}
-                        stopColor={theme.appBG}
+                        stopColor={stopColor}
                         stopOpacity={1}
                     />
                 </LinearGradient>

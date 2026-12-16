@@ -135,12 +135,6 @@ type ActiveFlatNavItem = {
     isEmptyState?: boolean;
 };
 
-/** Heights of the subnav's rows, which are fixed so the marker's position can be worked out without measuring */
-type FlatNavSubnavRowHeights = {
-    item: number;
-    marker: number;
-};
-
 export type {
     AccountingSubtab,
     AccountingSubtabDefinition,
@@ -153,5 +147,4 @@ export type {
     FlatNavSection,
     FlatNavSectionDefinition,
     FlatNavSectionID,
-    FlatNavSubnavRowHeights,
 };

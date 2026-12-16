@@ -4,23 +4,24 @@ import useSignedInLinkRoute from '@components/Navigation/NavigationTabBar/useSig
 import useLocalize from '@hooks/useLocalize';
 import useSingleExecution from '@hooks/useSingleExecution';
 
-import {getFlatNavSubnavMarkerTop} from '@libs/Navigation/FlatNav/FlatNavUtils';
+import {getFlatNavSubnavActiveRowTop} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {startInsightsDashboardContentLoadSpan} from '@libs/telemetry/insightsDashboardSpans';
 
 import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
-import useAccessibleDashboards from '@pages/Insights/useAccessibleDashboards';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type {InsightsDashboardID} from '@src/types/onyx';
-import getEmptyArray from '@src/types/utils/getEmptyArray';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
-import FlatNavSubnavContainer, {FLAT_NAV_SUBNAV_ROW_HEIGHTS} from './FlatNavSubnavContainer';
+import FlatNavSubnavContainer, {FLAT_NAV_SUBNAV_ITEM_HEIGHT} from './FlatNavSubnavContainer';
 import FlatNavSubnavItem from './FlatNavSubnavItem';
 
 type FlatNavInsightsSubnavProps = {
+    /** The dashboards the user can open, in render order. The Insights row reads the same list to tell whether a row here holds the highlight. */
+    dashboardIDs: InsightsDashboardID[];
+
     /** The dashboard on screen, undefined when the Insights tab has not shown one */
     activeDashboardID: InsightsDashboardID | undefined;
 
@@ -34,19 +35,20 @@ const DASHBOARD_SENTRY_LABELS: Record<InsightsDashboardID, SentryLabel> = {
     [CONST.INSIGHTS.DASHBOARD.COMPLIANCE]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.FLAT_NAV_INSIGHTS_DASHBOARD.COMPLIANCE,
 };
 
-/** Lists the dashboards the user can open and positions the marker of the one on screen. */
-function FlatNavInsightsSubnav({activeDashboardID, isVisible}: FlatNavInsightsSubnavProps) {
+/** Lists the dashboards the user can open and positions the indicator of the one on screen. */
+function FlatNavInsightsSubnav({dashboardIDs, activeDashboardID, isVisible}: FlatNavInsightsSubnavProps) {
     const {translate} = useLocalize();
     const getSignedInLinkRoute = useSignedInLinkRoute();
     const {singleExecution} = useSingleExecution();
-    const [accessibleDashboards = getEmptyArray<InsightsDashboardID>()] = useAccessibleDashboards();
-
-    const items = accessibleDashboards.map((dashboardID) => ({key: dashboardID, dashboardID}));
+    const items = dashboardIDs.map((dashboardID) => ({
+        key: dashboardID,
+        dashboardID,
+    }));
 
     return (
         <FlatNavSubnavContainer
             isVisible={isVisible}
-            markerTop={getFlatNavSubnavMarkerTop(items, activeDashboardID, FLAT_NAV_SUBNAV_ROW_HEIGHTS)}
+            activeRowTop={getFlatNavSubnavActiveRowTop(items, activeDashboardID, FLAT_NAV_SUBNAV_ITEM_HEIGHT)}
         >
             {items.map(({key, dashboardID}) => (
                 <FlatNavSubnavItem key={key}>

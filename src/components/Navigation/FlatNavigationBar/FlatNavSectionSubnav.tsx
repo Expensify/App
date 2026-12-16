@@ -5,14 +5,14 @@ import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
-import {getFlatNavSubnavItems, getFlatNavSubnavMarkerTop} from '@libs/Navigation/FlatNav/FlatNavUtils';
+import {getFlatNavSubnavItems, getFlatNavSubnavActiveRowTop} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import type {FlatNavItem} from '@libs/Navigation/FlatNav/types';
 import useFlatNavNavigation from '@libs/Navigation/FlatNav/useFlatNavNavigation';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {getSearchTypeMenuItemSentryLabel} from '@libs/SearchUIUtils';
 
 import FlatNavSavedSearchSubnavItem from './FlatNavSavedSearchSubnavItem';
-import FlatNavSubnavContainer, {FLAT_NAV_SUBNAV_ROW_HEIGHTS} from './FlatNavSubnavContainer';
+import FlatNavSubnavContainer, {FLAT_NAV_SUBNAV_ITEM_HEIGHT} from './FlatNavSubnavContainer';
 import FlatNavSubnavItem from './FlatNavSubnavItem';
 
 type FlatNavSectionSubnavProps = {
@@ -40,7 +40,7 @@ function FlatNavSectionSubnav({items, activeItemKey, isVisible, onItemPress}: Fl
     return (
         <FlatNavSubnavContainer
             isVisible={isVisible}
-            markerTop={getFlatNavSubnavMarkerTop(subnavItems, activeItemKey, FLAT_NAV_SUBNAV_ROW_HEIGHTS)}
+            activeRowTop={getFlatNavSubnavActiveRowTop(subnavItems, activeItemKey, FLAT_NAV_SUBNAV_ITEM_HEIGHT)}
         >
             {subnavItems.map((item) => {
                 const isSelected = item.key === activeItemKey;

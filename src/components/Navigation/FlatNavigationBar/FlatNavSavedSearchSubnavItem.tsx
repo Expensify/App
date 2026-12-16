@@ -44,7 +44,10 @@ function FlatNavSavedSearchSubnavItem({item, isSelected, onPress, linkRoute}: Fl
                     // The menu is drawn over the row's end, so the label scrolls clear of it.
                     endInset={variables.flatNavigationBarSubnavItemAccessoryWidth}
                 />
-                <FlatNavSavedSearchMenu item={item} />
+                <FlatNavSavedSearchMenu
+                    item={item}
+                    isSelected={isSelected}
+                />
             </FlatNavSubnavItem>
         </OfflineWithFeedback>
     );

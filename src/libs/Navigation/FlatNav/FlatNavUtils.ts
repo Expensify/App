@@ -35,7 +35,6 @@ import type {
     FlatNavSection,
     FlatNavSectionDefinition,
     FlatNavSectionID,
-    FlatNavSubnavRowHeights,
 } from './types';
 
 import FLAT_NAV from './FLAT_NAV';
@@ -414,22 +413,27 @@ function getFlatNavSubnavContent(section: FlatNavSection, activeItemKey: SearchK
 }
 
 /**
- * Online, a saved search pending delete hides its row, so it is left out here for the marker to count only visible rows.
+ * Online, a saved search pending delete hides its row, so it is left out here for the indicator to count only visible rows.
  */
 function getFlatNavSubnavItems(items: FlatNavItem[], isOffline: boolean): FlatNavItem[] {
     return items.filter((item) => item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH || isOffline || !item.isDisabled);
 }
 
+/** Whether one of the listed subnav rows is the active one, which then holds the highlight instead of the row above the subnav. */
+function isFlatNavSubnavRowActive(items: ReadonlyArray<{key: string}>, activeItemKey: string | undefined): boolean {
+    return !!activeItemKey && items.some((item) => item.key === activeItemKey);
+}
+
 /**
- * Where the marker of the active row starts, counted from the top of the subnav. Undefined when no row is active.
- * Rows have fixed heights, so this is a sum rather than a measurement.
+ * Where the active row starts, counted from the top of the subnav. Undefined when no row is active.
+ * Rows have a fixed height, so this is a sum rather than a measurement.
  */
-function getFlatNavSubnavMarkerTop(items: ReadonlyArray<{key: string}>, activeItemKey: string | undefined, rowHeights: FlatNavSubnavRowHeights): number | undefined {
+function getFlatNavSubnavActiveRowTop(items: ReadonlyArray<{key: string}>, activeItemKey: string | undefined, rowHeight: number): number | undefined {
     const activeIndex = activeItemKey ? items.findIndex((item) => item.key === activeItemKey) : -1;
     if (activeIndex === -1) {
         return undefined;
     }
-    return activeIndex * rowHeights.item + (rowHeights.item - rowHeights.marker) / 2;
+    return activeIndex * rowHeight;
 }
 
 /** Normalizes a query, so the same search written two ways compares equal. */
@@ -470,9 +474,10 @@ export {
     getFlatNavSectionIDForSearchKey,
     getFlatNavSubnavContent,
     getFlatNavSubnavItems,
-    getFlatNavSubnavMarkerTop,
+    getFlatNavSubnavActiveRowTop,
     hasFlatNavSectionTodoSearch,
     isSavedSearchOpenable,
+    isFlatNavSubnavRowActive,
     shouldShowFlatNavSectionSubnav,
 };
 export type {BuildFlatNavSectionsParams};
