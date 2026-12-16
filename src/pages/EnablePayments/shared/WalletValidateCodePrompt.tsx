@@ -38,6 +38,7 @@ function WalletValidateCodePrompt({onConfirm, onClose}: WalletValidateCodePrompt
             title={translate('delegate.makeSureItIsYou')}
             descriptionPrimary={translate('contacts.enterSecurityCode', primaryLogin ?? '')}
             sendValidateCode={() => requestValidateCodeAction({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_PERSONAL_DETAILS})}
+            validateCodeReasonCode={COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_PERSONAL_DETAILS}
             validateError={getLatestErrorMessageField(walletAdditionalDetails)}
             clearError={() => clearWalletAdditionalDetailsErrors(walletAdditionalDetails?.errorCode)}
             onClose={onClose}
