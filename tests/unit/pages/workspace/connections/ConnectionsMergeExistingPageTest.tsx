@@ -162,7 +162,7 @@ describe('ConnectionsMergeExistingPage', () => {
         fireEvent.press(screen.getByText('Workspace 2'));
 
         expect(enablePolicyFeatureForConnection).toHaveBeenCalledWith(expect.objectContaining({id: '1'}), CONST.POLICY.MORE_FEATURES.IS_HR_ENABLED);
-        expect(copyExistingPolicyConnection).toHaveBeenCalledWith('2', '1', CONST.POLICY.CONNECTIONS.NAME.MERGE_HR);
+        expect(copyExistingPolicyConnection).toHaveBeenCalledWith('2', '1', CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, {integration: 'workday', accountID: 'account-workday'});
         expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.WORKSPACE_CONNECTIONS.getRoute('1'));
         expect(ConnectToMergeFlow).not.toHaveBeenCalled();
     });
@@ -172,7 +172,7 @@ describe('ConnectionsMergeExistingPage', () => {
         fireEvent.press(screen.getByText('Workspace 4'));
 
         expect(enablePolicyFeatureForConnection).toHaveBeenCalledWith(expect.objectContaining({id: '1'}), CONST.POLICY.MORE_FEATURES.IS_RECRUITING_ENABLED);
-        expect(copyExistingPolicyConnection).toHaveBeenCalledWith('4', '1', CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS);
+        expect(copyExistingPolicyConnection).toHaveBeenCalledWith('4', '1', CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS, {integration: 'greenhouse', accountID: 'account-greenhouse'});
     });
 
     it('starts a new connection instead, and keeps its flow open after the connection arrives', () => {

@@ -14,6 +14,9 @@ type ReusableMergePolicy = {
     policyID: string;
     policyName: string;
 
+    /** ID of the Linked Account the workspace's connection uses */
+    accountID: string;
+
     /** When the workspace last synced its Merge connection, if it ever has */
     successfulDate?: string;
 };
@@ -52,15 +55,13 @@ function reusableMergeConnectionKeysSelector(policies: OnyxCollection<Policy>, c
 
 /** Returns the workspaces the user administers whose connection to the provider can be copied to this one. */
 function reusableMergePoliciesSelector(policies: OnyxCollection<Policy>, currentPolicyID: string, connectionName: MergeConnectionName, providerSlug: string): ReusableMergePolicy[] {
-    return Object.values(policies ?? {})
-        .filter(
-            (policy): policy is Policy => isReusableMergeConnection(policy, currentPolicyID, connectionName) && policy.connections?.[connectionName]?.config?.integration === providerSlug,
-        )
-        .map((policy) => ({
-            policyID: policy.id,
-            policyName: policy.name,
-            successfulDate: policy.connections?.[connectionName]?.lastSync?.successfulDate,
-        }));
+    return Object.values(policies ?? {}).flatMap((policy) => {
+        const connection = policy?.connections?.[connectionName];
+        if (!policy || !isReusableMergeConnection(policy, currentPolicyID, connectionName) || connection?.config?.integration !== providerSlug || !connection.config.accountID) {
+            return [];
+        }
+        return [{policyID: policy.id, policyName: policy.name, accountID: connection.config.accountID, successfulDate: connection.lastSync?.successfulDate}];
+    });
 }
 
 export {getReusableMergeConnectionKey, reusableMergeConnectionKeysSelector, reusableMergePoliciesSelector};

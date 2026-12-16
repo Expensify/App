@@ -117,7 +117,7 @@ function ConnectionsMergeExistingPage({route}: ConnectionsMergeExistingPageProps
 
     const goBackToConnections = () => Navigation.goBack(ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID));
 
-    const startConnection = (sourcePolicyID?: string) => {
+    const startConnection = (source?: {policyID: string; accountID: string}) => {
         if (!connectionName || !providerSlug || isOffline || isAlreadyConnected) {
             return;
         }
@@ -127,13 +127,13 @@ function ConnectionsMergeExistingPage({route}: ConnectionsMergeExistingPageProps
         }
 
         enablePolicyFeatureForConnection(policy, CONNECTION_CONFIG[connectionName].featureName);
-        if (!sourcePolicyID) {
+        if (!source) {
             setSetupFlowAttempt((attempt) => attempt + 1);
             return;
         }
 
         // The copy starts without the source's groups or filters, so the Connections page shows it as needing setup
-        copyExistingPolicyConnection(sourcePolicyID, policyID, connectionName);
+        copyExistingPolicyConnection(source.policyID, policyID, connectionName, {integration: providerSlug, accountID: source.accountID});
         goBackToConnections();
     };
 
@@ -148,7 +148,7 @@ function ConnectionsMergeExistingPage({route}: ConnectionsMergeExistingPageProps
                 : provider?.displayName,
         disabled: isOffline,
         sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.MERGE_COPY_EXISTING_CONNECTION,
-        onPress: () => startConnection(reusablePolicy.policyID),
+        onPress: () => startConnection({policyID: reusablePolicy.policyID, accountID: reusablePolicy.accountID}),
     }));
     menuItems.push({
         key: 'createNewConnection',

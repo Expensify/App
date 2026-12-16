@@ -375,7 +375,15 @@ function setConnectionError(policyID: string, connectionName: PolicyConnectionNa
     });
 }
 
-function copyExistingPolicyConnection(connectedPolicyID: string, targetPolicyID: string, connectionName: ConnectionName) {
+type MergeLinkedAccount = {
+    /** Provider slug of the Linked Account being shared */
+    integration: string;
+
+    /** ID of the Linked Account being shared */
+    accountID: string;
+};
+
+function copyExistingPolicyConnection(connectedPolicyID: string, targetPolicyID: string, connectionName: ConnectionName, mergeLinkedAccount?: MergeLinkedAccount) {
     let stageInProgress;
     switch (connectionName) {
         case CONST.POLICY.CONNECTIONS.NAME.NETSUITE:
@@ -415,7 +423,7 @@ function copyExistingPolicyConnection(connectedPolicyID: string, targetPolicyID:
             stageInProgress = null;
     }
 
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS>> = [
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS> | OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${targetPolicyID}`,
@@ -426,6 +434,29 @@ function copyExistingPolicyConnection(connectedPolicyID: string, targetPolicyID:
             },
         },
     ];
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
+
+    // A Merge copy has no sync progress to show, so the target gets the shared Linked Account up front. That keeps the provider from being offered again before the server answers.
+    if (mergeLinkedAccount && isMergeConnectionName(connectionName)) {
+        optimisticData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${targetPolicyID}`,
+            value: {
+                connections: {
+                    [connectionName]: {
+                        config: {integration: mergeLinkedAccount.integration, accountID: mergeLinkedAccount.accountID},
+                        lastSync: {syncStatus: CONST.MERGE.SYNC_STATUS.SYNCING, syncType: CONST.MERGE.SYNC_TYPE.INITIAL},
+                    },
+                },
+            },
+        });
+        failureData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${targetPolicyID}`,
+            value: {connections: {[connectionName]: null}},
+        });
+    }
+
     API.write(
         WRITE_COMMANDS.COPY_EXISTING_POLICY_CONNECTION,
         {
@@ -433,7 +464,7 @@ function copyExistingPolicyConnection(connectedPolicyID: string, targetPolicyID:
             targetPolicyID,
             connectionName,
         },
-        {optimisticData},
+        {optimisticData, failureData},
     );
 }
 
