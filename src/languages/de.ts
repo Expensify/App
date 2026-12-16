@@ -10128,6 +10128,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 findRule: 'Agentenregel finden',
                 addRuleTitle: 'Regel hinzufügen',
                 newRuleTitle: 'Neue Regel',
+                titleOptional: 'Titel (optional)',
                 editRuleTitle: 'Regel bearbeiten',
                 deleteRule: 'Regel löschen',
                 deleteRuleConfirmation: 'Sind Sie sicher, dass Sie diese Regel löschen möchten?',
