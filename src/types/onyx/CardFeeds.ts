@@ -20,9 +20,9 @@ type CompanyCardFeedWithDomainID = `${CompanyCardFeedWithNumber}${typeof CONST.C
 type CardFeed = CompanyCardFeed | typeof CONST.EXPENSIFY_CARD.BANK;
 
 /**
- * Either a company card feed name with a number or the Expensify card bank name, which never has a number.
+ * Either a company card feed name or the Expensify card bank name with a number.
  */
-type CardFeedWithNumber = CompanyCardFeedWithNumber | typeof CONST.EXPENSIFY_CARD.BANK;
+type CardFeedWithNumber = CompanyCardFeedWithNumber | typeof CONST.EXPENSIFY_CARD.BANK | `${typeof CONST.EXPENSIFY_CARD.BANK}${number}`;
 
 /**
  * Card feed name with domain ID
