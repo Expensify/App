@@ -7,6 +7,7 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
 import useParentReportAction from '@hooks/useParentReportAction';
+import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 
@@ -28,6 +29,8 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
+
+import {loginSelector} from '@selectors/PersonalDetails';
 
 import type {ReportDetailsRequestData} from './types';
 
@@ -81,6 +84,7 @@ function useReportDetailsRequestData(reportID: string): ReportDetailsRequestData
 
     const moneyRequestReport: OnyxEntry<OnyxTypes.Report> = caseID === CASES.MONEY_REQUEST ? parentReport : report;
     const isMoneyRequestReportArchived = useReportIsArchived(moneyRequestReport?.reportID);
+    const [moneyRequestReportManagerLogin] = usePersonalDetail(moneyRequestReport?.managerID, loginSelector);
     const [moneyRequestReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(moneyRequestReport?.reportID)}`);
 
     const iouTransactionID = isMoneyRequestAction(requestParentReportAction) ? getOriginalMessage(requestParentReportAction)?.IOUTransactionID : undefined;
@@ -94,7 +98,7 @@ function useReportDetailsRequestData(reportID: string): ReportDetailsRequestData
     });
     const canDeleteRequest =
         (isActionOwner || (isPolicyAdmin && isManagedCardTransaction(iouTransaction))) &&
-        (canDeleteTransaction(moneyRequestReport, rules, isMoneyRequestReportArchived) || isSelfDMTrackExpenseReport) &&
+        (canDeleteTransaction(moneyRequestReport, moneyRequestReportManagerLogin, rules, isMoneyRequestReportArchived) || isSelfDMTrackExpenseReport) &&
         !isDeletedParentAction;
     const shouldShowDeleteButton = (canDeleteRequest && canDeleteCardTransaction(iouTransaction, policy, cardList)) || isDemoTransaction(iouTransaction);
     const shouldShowEditSplitOnDeleteAction = iouTransactionID ? shouldOpenSplitExpenseEditFlowOnDelete([iouTransactionID]) : false;

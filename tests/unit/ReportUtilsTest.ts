@@ -16263,7 +16263,7 @@ describe('ReportUtils', () => {
             // When it's checked if the transactions can be added
             // Simulate how components determined if a report is archived by using this hook
             const {result: isReportArchived} = renderHook(() => useReportIsArchived(report?.reportID));
-            const result = canAddTransaction(report, undefined, isReportArchived.current);
+            const result = canAddTransaction(report, undefined, undefined, isReportArchived.current);
 
             // Then the result is true
             expect(result).toBe(true);
@@ -16287,9 +16287,9 @@ describe('ReportUtils', () => {
 
             // When it's checked if expenses can be added to each report
             // Then only the expense report accepts expenses, because a bill's expenses come only from the vendor's invoice
-            expect(canAddTransaction(expenseReport, undefined)).toBe(true);
-            expect(canAddTransaction(bill, undefined)).toBe(false);
-            expect(canAddTransaction(bill, undefined, false, true)).toBe(false);
+            expect(canAddTransaction(expenseReport, undefined, undefined)).toBe(true);
+            expect(canAddTransaction(bill, undefined, undefined)).toBe(false);
+            expect(canAddTransaction(bill, undefined, undefined, false, true)).toBe(false);
         });
 
         it('should return false for an expense report the current user is not the submitter', async () => {
@@ -16303,7 +16303,7 @@ describe('ReportUtils', () => {
 
             mockedPolicyUtils.isPaidGroupPolicy.mockReturnValue(true);
 
-            const result = canAddTransaction(report, undefined, false);
+            const result = canAddTransaction(report, undefined, undefined, false);
 
             // Then the result is false
             expect(result).toBe(false);
@@ -16350,13 +16350,13 @@ describe('ReportUtils', () => {
             mockedPolicyUtils.isPaidGroupPolicy.mockReturnValue(true);
 
             // If the canAddTransaction is used for the case of adding expense into the report
-            const result = canAddTransaction(report, undefined, isReportArchived.current);
+            const result = canAddTransaction(report, currentUserEmail, undefined, isReportArchived.current);
 
             // Then the result should be false
             expect(result).toBe(false);
 
             // If the canAddTransaction is used for the case of moving transaction into the report
-            const result2 = canAddTransaction(report, undefined, isReportArchived.current, true);
+            const result2 = canAddTransaction(report, currentUserEmail, undefined, isReportArchived.current, true);
 
             // Then the result should be true
             expect(result2).toBe(true);
@@ -16397,7 +16397,7 @@ describe('ReportUtils', () => {
 
             // When it's checked if the transactions can be added
             const {result: isReportArchived} = renderHook(() => useReportIsArchived(report?.reportID));
-            const result = canAddTransaction(report, undefined, isReportArchived.current);
+            const result = canAddTransaction(report, currentUserEmail, undefined, isReportArchived.current);
 
             // Then the result is true because the report has not moved past the first approver yet
             expect(result).toBe(true);
@@ -16438,7 +16438,7 @@ describe('ReportUtils', () => {
 
             // When it's checked if the transactions can be added
             const {result: isReportArchived} = renderHook(() => useReportIsArchived(report?.reportID));
-            const result = canAddTransaction(report, undefined, isReportArchived.current);
+            const result = canAddTransaction(report, undefined, undefined, isReportArchived.current);
 
             // Then the result is false because the report is now in a Dynamic External Workflow
             expect(result).toBe(false);
@@ -16456,7 +16456,7 @@ describe('ReportUtils', () => {
 
             // When it's checked if the transactions can be added
             const {result: isReportArchived} = renderHook(() => useReportIsArchived(report?.reportID));
-            const result = canAddTransaction(report, undefined, isReportArchived.current);
+            const result = canAddTransaction(report, undefined, undefined, isReportArchived.current);
 
             // Then the result is false
             expect(result).toBe(false);
@@ -16472,7 +16472,7 @@ describe('ReportUtils', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
 
             const {result: isReportArchived} = renderHook(() => useReportIsArchived(report?.reportID));
-            const result = canAddTransaction(report, undefined, isReportArchived.current);
+            const result = canAddTransaction(report, undefined, undefined, isReportArchived.current);
 
             // Then the result is false
             expect(result).toBe(false);
@@ -16491,7 +16491,7 @@ describe('ReportUtils', () => {
             // When it's checked if the transactions can be deleted
             // Simulate how components determined if a report is archived by using this hook
             const {result: isReportArchived} = renderHook(() => useReportIsArchived(report?.reportID));
-            const result = canDeleteTransaction(report, undefined, isReportArchived.current);
+            const result = canDeleteTransaction(report, undefined, undefined, isReportArchived.current);
 
             // Then the result is true
             expect(result).toBe(true);
@@ -16508,7 +16508,7 @@ describe('ReportUtils', () => {
 
             // When it's checked if the transactions can be deleted
             const {result: isReportArchived} = renderHook(() => useReportIsArchived(report?.reportID));
-            const result = canDeleteTransaction(report, undefined, isReportArchived.current);
+            const result = canDeleteTransaction(report, undefined, undefined, isReportArchived.current);
 
             // Then the result is false
             expect(result).toBe(false);
@@ -16524,7 +16524,7 @@ describe('ReportUtils', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
 
             const {result: isReportArchived} = renderHook(() => useReportIsArchived(report?.reportID));
-            const result = canDeleteTransaction(report, undefined, isReportArchived.current);
+            const result = canDeleteTransaction(report, undefined, undefined, isReportArchived.current);
 
             // Then the result is false
             expect(result).toBe(false);
@@ -16541,7 +16541,7 @@ describe('ReportUtils', () => {
 
             // When it's checked if the transactions can be deleted
             const {result: isReportArchived} = renderHook(() => useReportIsArchived(report?.reportID));
-            const result = canDeleteTransaction(report, undefined, isReportArchived.current);
+            const result = canDeleteTransaction(report, undefined, undefined, isReportArchived.current);
 
             // Then the result is true
             expect(result).toBe(true);
@@ -16574,7 +16574,7 @@ describe('ReportUtils', () => {
 
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${openReport.reportID}`, openReport);
 
-                expect(canDeleteTransaction(openReport, undefined, false)).toBe(true);
+                expect(canDeleteTransaction(openReport, undefined, undefined, false)).toBe(true);
             });
 
             it('should return false for closed report when workflow is disabled', async () => {
@@ -16587,7 +16587,7 @@ describe('ReportUtils', () => {
 
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${closedReport.reportID}`, closedReport);
 
-                expect(canDeleteTransaction(closedReport, undefined, false)).toBe(false);
+                expect(canDeleteTransaction(closedReport, undefined, undefined, false)).toBe(false);
             });
         });
     });

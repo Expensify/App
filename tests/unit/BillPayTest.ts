@@ -114,7 +114,7 @@ function getSecondaryActions(report: Report) {
         currentUserLogin: email,
         currentUserAccountID: accountID,
         submitterLogin: email,
-        managerLogin: undefined,
+        managerLogin: email,
         report,
         chatReport: undefined,
         reportTransactions: [transaction],
@@ -232,6 +232,7 @@ describe('Bill Pay', () => {
         expect(canIOUBePaid(approvedBill, undefined, policy, {}, email, accountID, transactions, false, false)).toBe(true);
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: false,
                 currentUserAccountID: accountID,
                 currentUserLogin: email,
@@ -529,8 +530,8 @@ describe('Bill Pay', () => {
 
         // When the owner checks whether they can delete the report or its expenses
         // Then only the expense report allows it, because a bill must keep the expenses of the vendor's invoice
-        expect(canDeleteTransaction(expenseReport, undefined)).toBe(true);
-        expect(canDeleteTransaction(bill, undefined)).toBe(false);
+        expect(canDeleteTransaction(expenseReport, email, undefined)).toBe(true);
+        expect(canDeleteTransaction(bill, email, undefined)).toBe(false);
         expect(
             canDeleteMoneyRequestReport({
                 report: expenseReport,
@@ -583,10 +584,10 @@ describe('Bill Pay', () => {
 
         // When the owner tries to add an expense, move one out, or pick the report as a destination
         // Then the bill allows none of them, because its expenses come only from the vendor's invoice
-        expect(canAddTransaction(expenseReport, undefined)).toBe(true);
-        expect(canAddTransaction(bill, undefined)).toBe(false);
-        expect(isReportOutstanding(expenseReport, policy.id, undefined, undefined, undefined)).toBe(true);
-        expect(isReportOutstanding(bill, policy.id, undefined, undefined, undefined)).toBe(false);
+        expect(canAddTransaction(expenseReport, email, undefined)).toBe(true);
+        expect(canAddTransaction(bill, email, undefined)).toBe(false);
+        expect(isReportOutstanding(expenseReport, policy.id, undefined, email, undefined)).toBe(true);
+        expect(isReportOutstanding(bill, policy.id, undefined, email, undefined)).toBe(false);
         expect(
             canEditFieldOfMoneyRequest({
                 reportAction: createIOUAction(bill),

@@ -1121,6 +1121,7 @@ describe('getExistingTransactionID', () => {
                     routeReport,
                     reportNameValuePair: nonArchivedReportNameValuePair,
                     rules: undefined,
+                    transactionReportManagerLogin: undefined,
                 }),
             ).toBeUndefined();
         });
@@ -1137,6 +1138,7 @@ describe('getExistingTransactionID', () => {
                     routeReport,
                     reportNameValuePair: nonArchivedReportNameValuePair,
                     rules: undefined,
+                    transactionReportManagerLogin: undefined,
                 })?.reportID,
             ).toBe('500');
         });
@@ -1148,7 +1150,9 @@ describe('getExistingTransactionID', () => {
             const reportNameValuePair: ReportNameValuePairs = {private_isArchived: testDate};
             jest.spyOn(ReportUtils, 'canAddTransaction').mockReturnValue(false);
 
-            expect(IOUUtils.resolveReportForMoneyRequest({transaction, transactionReport, routeReport, reportNameValuePair, rules: undefined})).toBeUndefined();
+            expect(
+                IOUUtils.resolveReportForMoneyRequest({transaction, transactionReport, routeReport, reportNameValuePair, rules: undefined, transactionReportManagerLogin: undefined}),
+            ).toBeUndefined();
         });
 
         it('returns undefined when canAddTransaction rejects the picked report and it differs from the route (forces a new optimistic IOU)', () => {
@@ -1166,6 +1170,7 @@ describe('getExistingTransactionID', () => {
                     routeReport,
                     reportNameValuePair: nonArchivedReportNameValuePair,
                     rules: undefined,
+                    transactionReportManagerLogin: undefined,
                 }),
             ).toBeUndefined();
         });
@@ -1181,6 +1186,7 @@ describe('getExistingTransactionID', () => {
                     routeReport,
                     reportNameValuePair: nonArchivedReportNameValuePair,
                     rules: undefined,
+                    transactionReportManagerLogin: undefined,
                 })?.reportID,
             ).toBe('100');
         });
@@ -1196,6 +1202,7 @@ describe('getExistingTransactionID', () => {
                     routeReport: undefined,
                     reportNameValuePair: nonArchivedReportNameValuePair,
                     rules: undefined,
+                    transactionReportManagerLogin: undefined,
                 })?.reportID,
             ).toBe('500');
         });
@@ -1217,6 +1224,7 @@ describe('getExistingTransactionID', () => {
                     routeReport,
                     reportNameValuePair: nonArchivedReportNameValuePair,
                     rules: undefined,
+                    transactionReportManagerLogin: undefined,
                 })?.reportID,
             ).toBe('500');
         });

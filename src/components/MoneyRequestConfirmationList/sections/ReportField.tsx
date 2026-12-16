@@ -89,8 +89,14 @@ function ReportField({selectedParticipants, iouType, reportID, reportActionID, a
     const iouReportIDFromMain = mainReport?.iouReportID;
     const [iouReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${iouReportIDFromMain}`);
 
+    const allOutstandingReports = useOutstandingReports(undefined, isFromGlobalCreate && !isPerDiemRequest ? undefined : policyID, ownerAccountID, false, ownerPersonalDetail?.login);
     const [managersPersonalDetails] = usePersonalDetailsByIDs(
-        [transactionReportEntry?.managerID, ...getOwnerReportsManagerIDs(outstandingReportsForPolicy, ownerAccountID)],
+        [
+            transactionReportEntry?.managerID,
+            iouReport?.managerID,
+            ...getOwnerReportsManagerIDs(outstandingReportsForPolicy, ownerAccountID),
+            ...allOutstandingReports.map((outstandingReport) => outstandingReport?.managerID),
+        ],
         loginListSelector,
     );
 
@@ -143,7 +149,7 @@ function ReportField({selectedParticipants, iouType, reportID, reportActionID, a
         } else {
             reportToUse = availableOutstandingReports.find((r) => r?.reportID === reportIDToUse);
         }
-        if (isCreatingExpense && reportToUse && !canAddTransaction(reportToUse, rules)) {
+        if (isCreatingExpense && reportToUse && !canAddTransaction(reportToUse, getLoginByAccountID(reportToUse.managerID, managersPersonalDetails), rules)) {
             return [generateReportID(), undefined] as const;
         }
         return [reportIDToUse, reportToUse ?? undefined] as const;
@@ -159,10 +165,11 @@ function ReportField({selectedParticipants, iouType, reportID, reportActionID, a
         return name;
     })();
 
-    const allOutstandingReports = useOutstandingReports(undefined, isFromGlobalCreate && !isPerDiemRequest ? undefined : policyID, ownerAccountID, false, ownerPersonalDetail?.login);
     // A tracked expense moved to a workspace can only join an open report, so the picker lists only those. Count the same reports here.
     const outstandingReports = isMovingTrackedExpense ? allOutstandingReports.filter(isOpenExpenseReport) : allOutstandingReports;
-    const eligibleOutstandingReports = isCreatingExpense ? outstandingReports.filter((report) => canAddTransaction(report, rules)) : outstandingReports;
+    const eligibleOutstandingReports = isCreatingExpense
+        ? outstandingReports.filter((report) => canAddTransaction(report, getLoginByAccountID(report?.managerID, managersPersonalDetails), rules))
+        : outstandingReports;
     // When creating an expense in an individual report, the report field becomes read-only
     // since the destination is already determined and there's no need to show a selectable list.
     // Use the default rather than the picked report, so picking the only outstanding report keeps the field editable to switch back.

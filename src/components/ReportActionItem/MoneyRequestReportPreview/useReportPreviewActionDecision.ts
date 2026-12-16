@@ -51,6 +51,7 @@ function useReportPreviewActionDecision({
     const [iouReportMetadata] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${iouReportID}`);
     const [isExpenseReportExportInProgress] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`, {selector: isExportInProgress});
     const [ownerLogin] = usePersonalDetail(iouReport?.ownerAccountID, loginSelector);
+    const [managerLogin] = usePersonalDetail(iouReport?.managerID, loginSelector);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: (allRules) => filterRulesForPolicy(allRules, iouReport?.policyID)});
 
     const isDEWPolicy = hasDynamicExternalWorkflow(policy);
@@ -102,6 +103,7 @@ function useReportPreviewActionDecision({
         reportMetadata: iouReportMetadata,
         isExportInProgress: isExpenseReportExportInProgress,
         ownerLogin,
+        managerLogin,
         rules,
     });
 
