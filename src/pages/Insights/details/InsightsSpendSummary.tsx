@@ -63,11 +63,13 @@ function InsightsSpendSummary({query, currency, summary, state}: InsightsSpendSu
     };
 
     return (
-        <InsightsSummary.Container
-            query={query}
-            state={state}
-        >
-            {!!summary && getContent(summary)}
+        <InsightsSummary.Container>
+            <InsightsSummary.Content
+                query={query}
+                state={state}
+            >
+                {!!summary && getContent(summary)}
+            </InsightsSummary.Content>
         </InsightsSummary.Container>
     );
 }
