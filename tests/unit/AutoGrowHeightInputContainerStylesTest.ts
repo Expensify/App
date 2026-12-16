@@ -1,18 +1,17 @@
 import getNativeAutoGrowHeightInputContainerStyles from '@src/styles/utils/autoGrowHeightInputContainerStyles/index.native';
+import type GetAutoGrowHeightInputContainerStyles from '@src/styles/utils/autoGrowHeightInputContainerStyles/types';
 import variables from '@src/styles/variables';
-
-import type {ViewStyle} from 'react-native';
 
 // Jest resolves platform files first, so the web file is loaded by its explicit path
 const getWebAutoGrowHeightInputContainerStyles = jest.requireActual<{
-    default: (shouldKeepMinimumHeight: boolean) => ViewStyle;
+    default: GetAutoGrowHeightInputContainerStyles;
 }>('@src/styles/utils/autoGrowHeightInputContainerStyles/index.ts').default;
 
 describe('getAutoGrowHeightInputContainerStyles', () => {
-    it('starts the native slot at one input row and lets it grow', () => {
+    it.each([false, true])('starts the native slot at one input row and lets it grow (minimum opted in: %s)', (shouldKeepMinimumHeight) => {
         // Given the iOS and Android slot style, used inside a form scroll view that sizes a `flex: 1` slot from its content
         // When the style is read
-        const style = getNativeAutoGrowHeightInputContainerStyles();
+        const style = getNativeAutoGrowHeightInputContainerStyles(shouldKeepMinimumHeight);
 
         // Then it starts from one input row instead of the input's content, so a tall input cannot make the form taller,
         // and it can still grow into free space but never shrink below that row on a short screen
