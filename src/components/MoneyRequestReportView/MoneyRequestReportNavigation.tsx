@@ -179,7 +179,6 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
                 search({
                     queryJSON,
                     offset: newOffset,
-                    prevReportsLength: effectiveAllReports.length,
                     shouldCalculateTotals: false,
                     searchKey: lastSearchQuery.searchKey,
                     isLoading: isSearchLoading,

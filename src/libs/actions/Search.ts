@@ -1622,7 +1622,6 @@ function search({
     searchKey,
     offset,
     shouldCalculateTotals = false,
-    prevReportsLength,
     isLoading,
     shouldUpdateLastSearchParams = false,
     skipWaitForWrites = false,
@@ -1634,7 +1633,6 @@ function search({
     searchKey: SearchKey | undefined;
     offset?: number;
     shouldCalculateTotals?: boolean;
-    prevReportsLength?: number;
     isLoading: boolean;
     shouldUpdateLastSearchParams?: boolean;
     /**
@@ -1721,7 +1719,6 @@ function search({
                     searchKey,
                     offset,
                     shouldCalculateTotals: inFlightRequest.pendingShouldCalculateTotals,
-                    prevReportsLength,
                     isLoading: false,
                     shouldUpdateLastSearchParams,
                     // A replacement for a stale snapshot must include the edit, even if the joining call skipped writes.
@@ -1746,7 +1743,6 @@ function search({
                 searchKey,
                 offset,
                 shouldCalculateTotals,
-                prevReportsLength,
                 isLoading: false,
                 shouldUpdateLastSearchParams,
                 shouldSaveRecentSearch,
@@ -1786,7 +1782,6 @@ function search({
         saveLastSearchParams({
             queryJSON,
             offset,
-            allowPostSearchRecount: false,
             searchKey,
         });
     }
@@ -1855,33 +1850,12 @@ function search({
                 }
 
                 if (shouldUpdateLastSearchParams) {
-                    const reports = Object.keys(response?.data ?? {})
-                        .filter((key) => key.startsWith(ONYXKEYS.COLLECTION.REPORT))
-                        .map((key) => key.replace(ONYXKEYS.COLLECTION.REPORT, ''));
-                    if (response?.search?.offset) {
-                        // Indicates that search results are extended from the Report view (with navigation between reports),
-                        // using previous results to enable correct counter behavior.
-                        if (prevReportsLength) {
-                            saveLastSearchParams({
-                                queryJSON,
-                                offset,
-                                hasMoreResults: !!response?.search?.hasMoreResults,
-                                previousLengthOfResults: prevReportsLength,
-                                allowPostSearchRecount: false,
-                                searchKey,
-                            });
-                        }
-                    } else {
-                        // Applies to all searches from the Search View
-                        saveLastSearchParams({
-                            queryJSON,
-                            offset,
-                            hasMoreResults: !!response?.search?.hasMoreResults,
-                            previousLengthOfResults: reports.length,
-                            allowPostSearchRecount: true,
-                            searchKey,
-                        });
-                    }
+                    saveLastSearchParams({
+                        queryJSON,
+                        offset,
+                        hasMoreResults: !!response?.search?.hasMoreResults,
+                        searchKey,
+                    });
                 }
 
                 return result?.jsonCode;
