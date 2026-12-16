@@ -40,7 +40,7 @@ import {
 import * as ReportActionsUtils from '@libs/ReportActionsUtils';
 import * as ReportUtils from '@libs/ReportUtils';
 import {getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
-import {buildApproverChainFromRules, getApproverChainKey, getApproversFromImportedApprovers} from '@libs/WorkflowUtils';
+import {buildApproverChainFromRules, getApproverChainKey, getApproversFromImportedApprovers, groupApprovalWorkflowRulesBySubmitter} from '@libs/WorkflowUtils';
 
 import {markExportInitiatedLocally} from '@userActions/Export';
 import * as FormActions from '@userActions/FormActions';
@@ -1299,7 +1299,8 @@ async function importPolicyMembers(
         Log.warn('importPolicyMembers called without a valid policy');
         return getImportFailedFinalModal();
     }
-    const approvalWorkflowRules = getApprovalWorkflowRulesForPolicy(rules, policy.id);
+    // Both import passes compare approvers. Skip grouping for spreadsheets without approver columns.
+    const rulesBySubmitter = members.some((member) => member.approvers) ? groupApprovalWorkflowRulesBySubmitter(getApprovalWorkflowRulesForPolicy(rules, policy.id)) : undefined;
     const hasApproversChange = (member: PolicyMember) => {
         if (!member.approvers) {
             return false;
@@ -1308,7 +1309,7 @@ async function importPolicyMembers(
         // A repeated approver ends the chain, the way imported approvers are read
         const currentApprovers = buildApproverChainFromRules({
             submitter: member.email,
-            rules: approvalWorkflowRules,
+            rules: rulesBySubmitter?.get(member.email) ?? {},
             employees: policy.employeeList ?? {},
             personalDetailsByEmail: {},
         }).filter((approver) => !approver.isCircularReference);
