@@ -12,12 +12,18 @@ const MOCK_JWT_AUTH_TOKEN = 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIxIn0.c2Vzc2lvbg';
 const AUTHORIZATION_HEADER = {Authorization: `Bearer ${MOCK_JWT_AUTH_TOKEN}`};
 const mockFetch = jest.fn<Promise<Response>, Parameters<typeof fetch>>();
 const mockBlobFetch = jest.fn<Promise<never>, [string, string, Record<string, string> | undefined]>();
+const mockBlobConfig = jest.fn<void, [Record<string, unknown>]>();
+const mockHasGalleryWritePermission = jest.fn<Promise<boolean>, []>();
+let mockAuthToken = MOCK_JWT_AUTH_TOKEN;
 
-jest.mock('@libs/Network/NetworkStore', () => ({getAuthToken: () => MOCK_JWT_AUTH_TOKEN}));
-jest.mock('@libs/fileDownload/hasGalleryWritePermission', () => ({__esModule: true, default: () => Promise.resolve(true)}));
+jest.mock('@libs/Network/NetworkStore', () => ({getAuthToken: () => mockAuthToken}));
+jest.mock('@libs/fileDownload/hasGalleryWritePermission', () => ({__esModule: true, default: () => mockHasGalleryWritePermission()}));
 jest.mock('react-native-blob-util', () => ({
-    config: () => ({fetch: (...args: [string, string, Record<string, string> | undefined]) => mockBlobFetch(...args)}),
-    fs: {dirs: {DownloadDir: '', CacheDir: ''}, unlink: () => Promise.resolve()},
+    config: (options: Record<string, unknown>) => {
+        mockBlobConfig(options);
+        return {fetch: (...args: [string, string, Record<string, string> | undefined]) => mockBlobFetch(...args)};
+    },
+    fs: {dirs: {DownloadDir: '/Download', CacheDir: '/cache'}, unlink: () => Promise.resolve()},
 }));
 jest.mock('react-native-fs', () => ({}));
 jest.mock('react-native-share', () => ({open: jest.fn()}));
@@ -28,6 +34,10 @@ beforeEach(() => {
     global.fetch = mockFetch;
     mockBlobFetch.mockReset();
     mockBlobFetch.mockRejectedValue(new Error('offline'));
+    mockBlobConfig.mockReset();
+    mockHasGalleryWritePermission.mockReset();
+    mockHasGalleryWritePermission.mockResolvedValue(true);
+    mockAuthToken = MOCK_JWT_AUTH_TOKEN;
 });
 
 const RULES_DOCUMENT_URL = getRulesDocumentSourceURL('https://s3.amazonaws.com/policy-documents/rules.pdf', '1', 'encryptedAuthToken');
@@ -105,5 +115,52 @@ describe.each(NATIVE_ATTACHMENT_MODULES)('downloadAttachmentFile on %s', (_platf
         // Then the request has no header, so the token only goes to API commands
         expect(mockBlobFetch).toHaveBeenCalledTimes(1);
         expect(mockBlobFetch.mock.calls.at(0)?.[2]).toBeUndefined();
+    });
+});
+
+describe('fileDownload on Android', () => {
+    const androidFileDownload = jest.requireActual<{default: FileDownload}>('@libs/fileDownload/index.android.ts').default;
+
+    it('downloads the rules document to the cache dir without DownloadManager', async () => {
+        // Given a session whose authToken is a JWT
+        // When the workspace rules document is downloaded, which is a GET to the API
+        await androidFileDownload(translateLocal, RULES_DOCUMENT_URL, 'rules.pdf');
+
+        // Then it skips DownloadManager, which would forward the header to another host on a redirect
+        expect(mockBlobConfig).toHaveBeenCalledTimes(1);
+        expect(mockBlobConfig.mock.calls.at(0)?.[0]).not.toHaveProperty('android');
+        expect(mockBlobConfig.mock.calls.at(0)?.[0]).toHaveProperty('path', expect.stringMatching(/^\/cache\//));
+        expect(mockBlobFetch.mock.calls.at(0)?.[2]).toEqual(AUTHORIZATION_HEADER);
+    });
+
+    it('keeps DownloadManager for a download without the header', async () => {
+        // Given a session whose authToken is a JWT
+        // When an attachment is downloaded from the API host, outside the API commands
+        await androidFileDownload(translateLocal, `${getApiRoot()}chat-attachments/1/receipt.pdf`, 'receipt.pdf');
+
+        // Then it still goes through DownloadManager, since no token is sent
+        expect(mockBlobConfig.mock.calls.at(0)?.[0]).toHaveProperty('android.downloadManager.useDownloadManager', true);
+        expect(mockBlobFetch.mock.calls.at(0)?.[2]).toBeUndefined();
+    });
+
+    it('sends the authToken from when the export started, even if it changes during the permission prompt', async () => {
+        // Given the permission prompt is still open when the export starts
+        let grantPermission: (hasPermission: boolean) => void = () => {};
+        mockHasGalleryWritePermission.mockReturnValue(
+            new Promise((resolve) => {
+                grantPermission = resolve;
+            }),
+        );
+        const exportURL = getCommandURL({command: WRITE_COMMANDS.EXPORT_REPORT_TO_CSV});
+        const download = androidFileDownload(translateLocal, exportURL, 'export.csv', '', false, new FormData(), CONST.NETWORK.METHOD.POST, jest.fn());
+
+        // When the session refreshes its authToken before the user grants the permission
+        mockAuthToken = 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIyIn0.cmVmcmVzaGVk';
+        grantPermission(true);
+        await download;
+
+        // Then the header keeps the token the caller put in the body, so the two never disagree
+        expect(mockFetch).toHaveBeenCalledTimes(1);
+        expect(mockFetch.mock.calls.at(0)?.[1]?.headers).toEqual(AUTHORIZATION_HEADER);
     });
 });
