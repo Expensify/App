@@ -74,8 +74,10 @@ describe('Merge selectors', () => {
     });
 
     it('returns each shareable provider once and ignores the current workspace', () => {
+        // Given the current workspace on Workday and two others, both on BambooHR
         const policies = toCollection([makeMergePolicy(1, {integration: 'workday'}), makeMergePolicy(2), makeMergePolicy(3)]);
 
+        // Then BambooHR is listed once and the current workspace's own provider is left out
         expect(reusableMergeConnectionKeysSelector(policies, '1')).toEqual(['merge_hris:bamboohr']);
         expect(reusableMergeConnectionKeysSelector(undefined, '1')).toEqual([]);
     });

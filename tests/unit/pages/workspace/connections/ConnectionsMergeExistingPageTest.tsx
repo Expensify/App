@@ -149,8 +149,11 @@ describe('ConnectionsMergeExistingPage', () => {
     });
 
     it('lists only the workspaces connected to the same provider, with when each last synced', () => {
+        // Given workspaces connected to Workday, BambooHR and Greenhouse, while this workspace opens the Workday list
+        // When the page renders
         renderPage();
 
+        // Then only the Workday workspace is listed, with when it last synced
         expect(screen.getByText('Workspace 2')).toBeOnTheScreen();
         expect(screen.queryByText('Workspace 3')).not.toBeOnTheScreen();
         expect(screen.queryByText('Workspace 4')).not.toBeOnTheScreen();
@@ -158,9 +161,13 @@ describe('ConnectionsMergeExistingPage', () => {
     });
 
     it('copies the chosen connection, turns the feature on, and goes back to Connections', () => {
+        // Given the admin opens the Workday list
         renderPage();
+
+        // When they pick the workspace to share from
         fireEvent.press(screen.getByText('Workspace 2'));
 
+        // Then the copy starts without a new Linked Account, and the admin lands back on Connections
         expect(enablePolicyFeatureForConnection).toHaveBeenCalledWith(expect.objectContaining({id: '1'}), CONST.POLICY.MORE_FEATURES.IS_HR_ENABLED);
         expect(copyExistingPolicyConnection).toHaveBeenCalledWith('2', '1', CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, {integration: 'workday', accountID: 'account-workday'});
         expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.WORKSPACE_CONNECTIONS.getRoute('1'));
@@ -168,24 +175,34 @@ describe('ConnectionsMergeExistingPage', () => {
     });
 
     it('shares a recruiting connection the same way', () => {
+        // Given the admin opens the Greenhouse list
         renderPage(CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS, 'greenhouse');
+
+        // When they pick the workspace to share from
         fireEvent.press(screen.getByText('Workspace 4'));
 
+        // Then recruiting is turned on and its connection is copied
         expect(enablePolicyFeatureForConnection).toHaveBeenCalledWith(expect.objectContaining({id: '1'}), CONST.POLICY.MORE_FEATURES.IS_RECRUITING_ENABLED);
         expect(copyExistingPolicyConnection).toHaveBeenCalledWith('4', '1', CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS, {integration: 'greenhouse', accountID: 'account-greenhouse'});
     });
 
     it('starts a new connection instead, and keeps its flow open after the connection arrives', () => {
+        // Given the admin prefers a separate Linked Account
         const page = renderPage();
+
+        // When they choose Create new connection
         fireEvent.press(screen.getByText('workspace.common.createNewConnection'));
 
+        // Then the setup flow opens and nothing is copied
         expect(getMergeSetupLink).toHaveBeenCalledWith('1', 'workday', CONST.MERGE.CATEGORY.HRIS);
         expect(ConnectToMergeFlow).toHaveBeenCalledWith(expect.objectContaining({setupLink: 'https://example.com/merge-link'}), undefined);
         expect(copyExistingPolicyConnection).not.toHaveBeenCalled();
 
-        // The new connection reaches Onyx while the flow is still open
+        // When the new connection reaches Onyx while the flow is still open
         jest.mocked(usePolicy).mockReturnValue(makeSourcePolicy(1, CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, 'workday'));
         page.rerender(buildPage(CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, 'workday'));
+
+        // Then the flow stays mounted, and finishing it returns to Connections
         expect(screen.queryByText('Not found')).not.toBeOnTheScreen();
 
         const [flowProps] = jest.mocked(ConnectToMergeFlow).mock.calls.at(-1) ?? [];
@@ -198,63 +215,89 @@ describe('ConnectionsMergeExistingPage', () => {
         [CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, 'constructor'],
         ['netsuite', 'workday'],
     ])('blocks a link with an unknown connection or provider (%s, %s)', (connectionName, providerSlug) => {
+        // Given a link naming a connection or provider this page doesn't support
+        // When the page renders
         renderPage(connectionName, providerSlug);
 
+        // Then it shows Not found and offers no copy
         expect(screen.getByText('Not found')).toBeOnTheScreen();
         expect(copyExistingPolicyConnection).not.toHaveBeenCalled();
     });
 
     it('blocks the page once the workspace already has that connection', () => {
+        // Given this workspace is already connected to BambooHR
         jest.mocked(usePolicy).mockReturnValue(makeSourcePolicy(1, CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, 'bamboohr'));
+
+        // When the page renders
         renderPage();
 
+        // Then it shows Not found, so the connection can't be replaced without the confirmation on Connections
         expect(screen.getByText('Not found')).toBeOnTheScreen();
     });
 
     it('blocks the page when the workspace already has a Gusto connection', () => {
+        // Given this workspace is connected to Gusto, which counts as its one HR provider
         jest.mocked(usePolicy).mockReturnValue({
             ...createRandomPolicy(1),
             id: '1',
             connections: {[CONST.POLICY.CONNECTIONS.NAME.GUSTO]: createMock<NonNullable<Policy['connections']>['gusto']>({})},
         });
+
+        // When the page renders
         renderPage();
 
+        // Then it shows Not found, the same as for a Merge connection
         expect(screen.getByText('Not found')).toBeOnTheScreen();
     });
 
     it('blocks an unreleased recruiting provider for a user outside its beta', () => {
+        // Given an admin without the Lever beta
         jest.mocked(usePermissions).mockReturnValue(createMock<ReturnType<typeof usePermissions>>({isBetaEnabled: () => false}));
+
+        // When they open the Lever link directly
         renderPage(CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS, 'lever');
 
+        // Then it shows Not found, so the link can't bypass the recruiting rollout
         expect(screen.getByText('Not found')).toBeOnTheScreen();
     });
 
     it('returns to Connections on web once the new connection arrives, since the setup tab never reports back', () => {
+        // Given web, where the setup opens in another tab, and the admin starts a new connection
         jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.WEB);
         const page = renderPage();
         fireEvent.press(screen.getByText('workspace.common.createNewConnection'));
         expect(Navigation.goBack).not.toHaveBeenCalled();
 
+        // When the new connection arrives
         jest.mocked(usePolicy).mockReturnValue(makeSourcePolicy(1, CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, 'workday'));
         page.rerender(buildPage(CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, 'workday'));
 
+        // Then the page returns to Connections on its own
         expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.WORKSPACE_CONNECTIONS.getRoute('1'));
     });
 
     it('does nothing offline', () => {
+        // Given the admin is offline
         jest.mocked(useNetwork).mockReturnValue({isOffline: true});
         renderPage();
+
+        // When they pick a workspace
         fireEvent.press(screen.getByText('Workspace 2'));
 
+        // Then the rows are disabled and nothing is copied
         expect(mockMenuItems.every((item) => item.disabled)).toBe(true);
         expect(copyExistingPolicyConnection).not.toHaveBeenCalled();
     });
 
     it('shows the read-only modal instead of copying without write access', () => {
+        // Given a member without write access to this feature
         jest.mocked(usePolicyFeatureWriteAccess).mockReturnValue({canWrite: false, showReadOnlyModal: mockShowReadOnlyModal, withReadOnlyFallback: jest.fn()});
         renderPage();
+
+        // When they pick a workspace
         fireEvent.press(screen.getByText('Workspace 2'));
 
+        // Then the read-only modal opens instead of copying
         expect(mockShowReadOnlyModal).toHaveBeenCalledTimes(1);
         expect(copyExistingPolicyConnection).not.toHaveBeenCalled();
     });
