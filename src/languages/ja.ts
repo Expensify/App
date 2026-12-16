@@ -1411,6 +1411,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'フラグ付き経費',
         noFlaggedExpensesInRange: 'この範囲にはフラグ付き経費はありません',
+        editRule: 'ルールを編集',
         biggestChanges: '主な変更点',
         noSpenderData: 'この期間の支出者データはありません。',
         chartEmptyState: {
@@ -3847,9 +3848,22 @@ ${date} の ${merchant} への ${amount}`,
         submitButton: 'ワークフローを追加',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: 'ワークフローを選択',
+        createNewWorkflow: '新しいワークフローを作成',
+        memberNewWorkflowHeader: '承認者を追加して確定してください。',
+        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) =>
+            `${member} に対して、新しいワークフローを追加し、最初の承認者として ${approver} を設定します。`,
+        chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
+            `${approver} は複数のワークフローで最初の承認者です。${member} が参加するワークフローを選択してください。`,
+        memberChangeDescription: ({member}: {member: string}) => `最初の承認者を変更すると、${member} だけが別のワークフローに移動します。`,
+        memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} はこのワークフローに参加します。`,
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} はこの新しいワークフローに移動します。`,
         title: '承認ワークフローを編集',
         deleteTitle: '承認ワークフローを削除',
         deletePrompt: 'この承認ワークフローを削除してもよろしいですか？すべてのメンバーは以後、デフォルトのワークフローに従うようになります。',
+        hiddenRoutesTitle: '一部のレポートは別の経路で処理されます',
+        hiddenRoutesPrompt:
+            'このワークフローでは、レポートの合計金額に応じて、一部の承認者がレポートを別の承認者に回付するように設定されています。これを保存すると、ここに表示されている承認者だけが残り、すべてのレポートは必ずこの承認者たちを経由するようになります。',
     },
     workflowsExpensesFromPage: {
         title: '経費（開始日）',
@@ -5925,6 +5939,9 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             },
         },
         connections: {
+            activeConnections: '有効な接続',
+            otherConnections: 'その他の接続',
+            connectionIdentifier: ({label, value}: {label: string; value: string}) => `${label}：${value}`,
             tabs: {
                 [CONST.TAB.CONNECTIONS.ALL]: 'すべて',
                 [CONST.TAB.CONNECTIONS.ACCOUNTING]: '会計',
@@ -6022,6 +6039,7 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             missingPerDiemUnit: 'このワークスペースでは日当が正しく設定されていません。ヘルプが必要な場合は Concierge までお問い合わせください。',
         },
         qbd: {
+            companyFile: '会社ファイル',
             exportOutOfPocketExpensesDescription: '自己負担経費を QuickBooks Desktop にエクスポートする方法を設定します。',
             exportOutOfPocketExpensesCheckToggle: '小切手を「後で印刷」にマーク',
             exportDescription: 'Expensify のデータを QuickBooks Desktop へエクスポートする方法を設定します。',
@@ -6425,6 +6443,7 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             fxExpenseAccountDescription: '海外で行った支払いについて、御社が為替換算コストを負担する場合、そのコストは仕訳として Sage Intacct のこの勘定科目に計上します。',
         },
         certinia: {
+            salesforceInstanceURL: 'SalesforceインスタンスのURL',
             title: 'Certinia',
             titleFFA: 'Certinia (FFA)',
             titlePSA: 'Certinia (PSA)',
@@ -8293,6 +8312,13 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 title: '新しいロールが利用可能です',
                 subtitle: '<label-text>新しく追加された<strong>承認のみ</strong>ロールと<strong>ゲスト</strong>ロールで、メンバーに必要なアクセス権だけを付与できます。</label-text>',
             },
+            memberDetailsPage: {
+                memberDetails: 'メンバー詳細',
+                workflow: 'ワークフロー',
+                expenseDetails: '経費の詳細',
+                addAName: '名前を追加',
+                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `末尾番号：${lastFour}`,
+            },
         },
         card: {
             getStartedIssuing: 'まずは最初のバーチャルカードまたは物理カードを発行しましょう。',
@@ -8368,6 +8394,11 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 deactivateConfirmation: 'このカードを無効化すると今後のすべての取引が拒否され、元に戻すことはできません。',
             },
             searchRules: '支出ルールを検索',
+            deactivatedCard: {
+                title: 'カードは無効化されました',
+                heading: 'カードを無効化しました。新しいカードを発行しますか？',
+                description: 'カードは正常に無効化されました。このメンバーに新しいカードを発行しますか？',
+            },
         },
         accounting: {
             settings: '設定',
@@ -10291,6 +10322,9 @@ ${reportName}`,
             syncNow: '今すぐ同期',
             disconnect: '切断',
             disconnectTitle: (providerName: string) => `${providerName}を切断`,
+            manageConnection: '接続を管理',
+            manageConnectionTitle: (providerName: string) => `${providerName}の接続を管理`,
+            manageConnectionPrompt: (providerName: string) => `${providerName}に再度サインインします。設定はそのまま保持されます。`,
             disconnectPrompt: (providerName: string) => `${providerName}を切断してもよろしいですか？`,
             lastSync: (relativeDate: string) => `最終同期: ${relativeDate}`,
             notSync: '未同期',
@@ -11569,6 +11603,7 @@ ${reportName}`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `${year}年${monthName}の明細書`,
+        notReadySubtitle: 'この明細書は月末以降にご利用いただけます。',
     },
     keyboardShortcutsPage: {
         title: 'キーボードショートカット',
@@ -11653,6 +11688,7 @@ ${reportName}`,
             },
             staleResults: {title: '再読み込みが必要です', subtitle: 'このページは古くなっています。最新の情報を見るには再読み込みしてください。', buttonText: '更新'},
             emptyMissingReceiptResults: {title: '不足しているレシートはありません', subtitle: 'すべての下書きおよび未清算のカード経費には領収書があります。'},
+            emptyOutOfPolicyResults: {title: 'ポリシー違反の経費はありません', subtitle: '過去30日間にポリシー違反のある経費は承認されていません。'},
         },
         columns: '列',
         editColumns: '列の編集',
@@ -12002,6 +12038,8 @@ ${reportName}`,
             monthEndClose: '月次決算締め',
             exceptions: '例外',
             missingReceipt: '領収書の欠如',
+            audit: '監査',
+            outOfPolicy: 'ポリシー違反',
         },
         mergeReports: {
             title: 'レポートをマージする',

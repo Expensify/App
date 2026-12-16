@@ -1,15 +1,13 @@
-import AutoUpdateTime from '@components/AutoUpdateTime';
 import UserAvatar from '@components/Avatar/UserAvatar';
 import Badge from '@components/Badge';
-import Button from '@components/Button';
-import ButtonDisabledWhenOffline from '@components/Button/composed/ButtonDisabledWhenOffline';
+import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
+import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
+import DropdownFieldRow from '@components/DropdownFieldRow';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import getBankIcon from '@components/Icon/BankIcons';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import MenuItem from '@components/MenuItem';
-import MenuItemField from '@components/MenuItem/presets/MenuItemField';
-import MenuItemNavigation from '@components/MenuItem/presets/MenuItemNavigation';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import {useSession} from '@components/OnyxListItemProvider';
@@ -27,13 +25,13 @@ import {useCompanyCardFeedIcons} from '@hooks/useCompanyCardIcons';
 import useConfirmModal from '@hooks/useConfirmModal';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
-import useEnvironment from '@hooks/useEnvironment';
 import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
 import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
 import useIsSupportalSession from '@hooks/useIsSupportalSession';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLoadPolicyCategories from '@hooks/useLoadPolicyCategories';
 import useLocalize from '@hooks/useLocalize';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import usePersonalDetailByLogin, {usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
@@ -43,30 +41,27 @@ import usePreferredPolicy from '@hooks/usePreferredPolicy';
 import usePrevious from '@hooks/usePrevious';
 import usePrivateIsArchivedMap from '@hooks/usePrivateIsArchivedMap';
 import useRuleBotGuardModal from '@hooks/useRuleBotGuardModal';
-import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeIllustrations from '@hooks/useThemeIllustrations';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setPolicyPreventSelfApproval} from '@libs/actions/Policy/Policy';
-import {clearApprovalWorkflow, saveApprovalWorkflowsOnApproversRemoval, setApprovalWorkflow} from '@libs/actions/Workflow';
+import {clearApprovalWorkflow, clearMemberApproverError, saveApprovalWorkflowsOnApproversRemoval, setApprovalWorkflow} from '@libs/actions/Workflow';
 import {isRuleBotEnforcingRules} from '@libs/AgentRulesUtils';
 import {getAllCardsForWorkspace, getCardFeedIcon, getCardFeedWithDomainID, getPlaidInstitutionIconUrl, lastFourNumbersFromCardName, maskCardNumber} from '@libs/CardUtils';
 import {getEnabledCategoriesCount, getMemberVisibleCategoryNames} from '@libs/CategoryUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
-import {getAssignableOfficeLocations, getMemberOfficeLocation, hasOfficeLocations} from '@libs/OfficeLocationUtils';
+import {hasOfficeLocations} from '@libs/OfficeLocationUtils';
 import {getPhoneNumber, temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
 import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
 import {isPolicyReimburser} from '@libs/PolicyMemberRoleUtils';
 import {
     areApprovalsEnabled,
     arePaymentsEnabled,
-    canMemberAssignRole,
     canMemberManageMemberWithRole,
     canChangeMemberTravelAccess,
     canMemberUseTravel,
     canMemberWrite,
-    canReimburserChangeRole,
     canLeaveWorkspace,
     goBackFromInvalidPolicy,
     hasActiveExpensifyCard,
@@ -76,7 +71,6 @@ import {
     isPolicyOwner,
     isWorkspaceProvisionedForTravel,
     shouldHideDynamicExternalWorkflowPeople,
-    tryNavigateToSubmitWorkspaceUpgrade,
 } from '@libs/PolicyUtils';
 import {getChatHistoryTranslationKey, navigateToChatHistory, shouldShowLocalTime as shouldShowLocalTimeUtil} from '@libs/ProfileUtils';
 import {getChatByParticipants, isApproverOfOutstandingPolicyReports} from '@libs/ReportUtils';
@@ -84,7 +78,7 @@ import shouldRenderTransferOwnerButton from '@libs/shouldRenderTransferOwnerButt
 import {startSpan} from '@libs/telemetry/activeSpans';
 import {getTravelMemberAccessName} from '@libs/TravelMemberOptionUtils';
 import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
-import {getEffectiveWorkArrangement, getMemberLoginByAccountID, getWorkArrangementLabel, isAccountIDGeneratedFromLogin} from '@libs/WorkArrangementUtils';
+import {getMemberLoginByAccountID, isAccountIDGeneratedFromLogin} from '@libs/WorkArrangementUtils';
 import {getFirstApproverLabel, hasApprovalWorkflowForks, INITIAL_APPROVAL_WORKFLOW, isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
 
 import Navigation from '@navigation/Navigation';
@@ -99,14 +93,13 @@ import variables from '@styles/variables';
 
 import {openPublicProfilePage} from '@userActions/PersonalDetails';
 import {clearPolicyMemberCategoryVisibilityError} from '@userActions/Policy/Category';
-import {clearWorkspaceOwnerChangeFlow, openPolicyMemberProfilePage, removeMembers} from '@userActions/Policy/Member';
+import {clearMemberFieldError, clearWorkspaceOwnerChangeFlow, openPolicyMemberProfilePage, removeMembers} from '@userActions/Policy/Member';
 import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import {authTokenTypeSelector} from '@src/selectors/Session';
 import type {CompanyCardFeedWithDomainID, Card as MemberCard, PersonalDetails, Report} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
@@ -119,11 +112,28 @@ import {Str} from 'expensify-common';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
+import MemberCustomField from './memberDetails/MemberCustomField';
+import MemberDetailsFieldList from './memberDetails/MemberDetailsFieldList';
+import MemberDetailsSection from './memberDetails/MemberDetailsSection';
+import MemberDetailsSections from './memberDetails/MemberDetailsSections';
+import MemberLocalTimePill from './memberDetails/MemberLocalTimePill';
+import MemberOfficeLocationField from './memberDetails/MemberOfficeLocationField';
+import MemberRoleField from './memberDetails/MemberRoleField';
+import MemberWorkArrangementField from './memberDetails/MemberWorkArrangementField';
+
 type WorkspaceMemberDetailsPageProps = Omit<WithPolicyAndFullscreenLoadingProps, 'route'> & PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.MEMBER_DETAILS>;
 
 function isNameValuePairsObject(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
+
+const MORE_MENU_ACTION = {
+    MESSAGE: 'message',
+    CHAT_HISTORY: 'chatHistory',
+    TRANSFER_OWNER: 'transferOwner',
+    LEAVE: 'leave',
+    REMOVE: 'remove',
+} as const;
 
 type AssignedCardRowProps = {
     card: MemberCard;
@@ -194,13 +204,12 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const policyID = route.params.policyID;
     const workspaceAccountID = policy?.policyAccountID ?? CONST.DEFAULT_NUMBER_ID;
 
-    const icons = useMemoizedLazyExpensifyIcons(['CommentBubbles', 'Exit', 'History', 'RemoveMembers', 'Transfer']);
+    const icons = useMemoizedLazyExpensifyIcons(['CommentBubbles', 'Exit', 'History', 'Pencil', 'RemoveMembers', 'Transfer']);
     const styles = useThemeStyles();
     const {isBetaEnabled} = usePermissions();
     const isWorkArrangementBetaEnabled = isBetaEnabled(CONST.BETAS.COMMUTER_EXCLUSIONS_ARRANGEMENTS);
-    const {formatPhoneNumber, translate, localeCompare, toLocaleOrdinalWithWords} = useLocalize();
-    const {environmentURL} = useEnvironment();
-    const StyleUtils = useStyleUtils();
+    const {formatPhoneNumber, translate, toLocaleOrdinalWithWords} = useLocalize();
+    const {isOffline} = useNetwork();
     const {accountID: currentUserAccountID, login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const [cardFeeds] = useCardFeeds(policyID);
     const [cardList] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}`);
@@ -230,8 +239,6 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const [selfDMReportID] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
     const [hasSelfDMReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`, {selector: Boolean});
     const member = policy?.employeeList?.[memberLogin];
-    const memberWorkArrangement = getEffectiveWorkArrangement(member?.hasOfficeWorkArrangement, policy?.commuterExclusions?.isOfficeWorkArrangement);
-    const memberOfficeLocation = getMemberOfficeLocation(getAssignableOfficeLocations(policy, translate, localeCompare), member?.officeID);
     const prevMember = usePrevious(member);
     const details: Partial<PersonalDetails> = memberPersonalDetails ?? {};
     const fallbackIcon = details.fallbackIcon ?? '';
@@ -242,7 +249,6 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const isCurrentUserAdmin = policy?.employeeList?.[currentUserLogin]?.role === CONST.POLICY.ROLE.ADMIN;
     const isCurrentUserOwner = policy?.owner === currentUserLogin;
     const shouldShowOfficeLocation = isBetaEnabled(CONST.BETAS.COMMUTER_EXCLUSIONS_ARRANGEMENTS) && hasOfficeLocations(policy);
-    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const canWriteMembers = canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.MEMBERS);
     const {canWrite: canWriteCategories} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.CATEGORIES);
     const canChangeOfficeLocation = shouldShowOfficeLocation && canWriteMembers;
@@ -259,7 +265,6 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         (!!memberLogin && isAccountIDGeneratedFromLogin(accountID, memberLogin)) ||
         (!memberPersonalDetails && !!memberLogin);
     const canChangeTravelSettings = canChangeMemberTravelAccess(policy, member, isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS)) && !isGeneratedAccountID;
-    const canManageSelectedMemberRole = canMemberAssignRole(policy, currentUserLogin, member?.role);
     const canRemoveSelectedMember = canWriteMembers && !isSelectedMemberOwner && !isSelectedMemberCurrentUser && canMemberManageMemberWithRole(policy, currentUserLogin, member?.role);
     const shouldShowLeave = isSelectedMemberCurrentUser && !isPolicyOwner(policy, currentUserAccountID);
     const canLeave = canLeaveWorkspace(policy, currentUserAccountID, preferredPolicy);
@@ -267,13 +272,9 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const policyOwnerDisplayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: ownerDetails, translate, formatPhoneNumber}) ?? policy?.owner ?? '';
     const {cardList: assignableCards, ...workspaceCards} = getAllCardsForWorkspace(workspaceAccountID, cardList, cardFeeds, expensifyCardSettings);
     const isSMSLogin = Str.isSMSLogin(memberLogin);
-    const phoneNumber = getPhoneNumber(memberPersonalDetails);
-    const memberLoginToCopy = isSMSLogin ? formatPhoneNumber(phoneNumber ?? '') : memberLogin;
+    const memberLoginToCopy = isSMSLogin ? formatPhoneNumber(getPhoneNumber(memberPersonalDetails) || memberLogin) : memberLogin;
     const isReimburser = isPolicyReimburser(policy, memberLogin);
     const isExpensifyCardholder = hasActiveExpensifyCard(policy, memberLogin);
-    const isReimburserRoleLocked = isReimburser && !canReimburserChangeRole(policy, currentUserLogin, member?.role);
-    const canEditSelectedMemberRole = !isSelectedMemberOwner && !isSelectedMemberCurrentUser && canManageSelectedMemberRole && !isReimburserRoleLocked;
-    const workspaceWorkflowsPageURL = `${environmentURL}/${ROUTES.WORKSPACE_WORKFLOWS.getRoute(policyID, CONST.TAB.WORKFLOWS.PAYMENTS)}`;
     const shouldShowCategoryVisibility = isControlPolicy(policy) && !!policy?.areCategoriesEnabled;
     const [policyCategoriesVisibility] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, {selector: policyCategoriesVisibilitySelector});
 
@@ -289,7 +290,8 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const {isAccountLocked} = useLockedAccountState();
     const {showLockedAccountModal} = useLockedAccountActions();
     const isCustomAgent = !!details.isCustomAgent;
-    const hasDisplayNameSet = !!details.firstName || !!details.lastName;
+    // Agents only have a display name, while a member without a name gets their login as one
+    const hasDisplayNameSet = !!details.firstName || !!details.lastName || (isCustomAgent && !!details.displayName);
     const canSetDisplayName = !hasDisplayNameSet && isPolicyAdmin(policy, currentUserLogin);
     const shouldShowLocalTime = shouldShowLocalTimeUtil({accountID, timezone: details.timezone, isCustomAgent, isValidated: !!details.validated});
 
@@ -327,42 +329,28 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const approverLabel = getFirstApproverLabel((memberApprovalWorkflow?.approvers.length ?? 0) > 1, translate, toLocaleOrdinalWithWords);
 
     const openMemberApprovalWorkflow = () => {
-        // Discard stale onyx edits or the Edit page's resume check would surface a prior abandoned session.
-        clearApprovalWorkflow();
-
-        // A member who approves their own expenses still has a workflow, so open it rather than offering to build a
-        // second one. The row names them as their own approver, and a blank create page would contradict that.
-        if (memberFirstApprover?.email) {
-            if (hasApprovalWorkflowForks(memberApprovalWorkflow)) {
-                Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_FORK.getRoute(policyID, memberFirstApprover.email));
-                return;
-            }
-
-            // The editor matches the member ahead of the approver, against workflows that are not filtered down to the
-            // enforced ones. A downgrade leaves a member on an inert workflow while the row already shows the default
-            // approver they submit to, so naming the member there would open a workflow the workspace no longer runs.
-            const memberWorkflow = approvalWorkflows.find((workflow) => workflow.members.some((workflowMember) => workflowMember.email === memberLogin));
-            const isMemberOnTheWorkflowShown = memberWorkflow?.approvers.at(0)?.email === memberFirstApprover.email;
-
-            Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policyID, memberFirstApprover.email, isMemberOnTheWorkflowShown ? memberLogin : undefined));
+        if (memberFirstApprover?.email && hasApprovalWorkflowForks(memberApprovalWorkflow)) {
+            clearApprovalWorkflow();
+            Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_FORK.getRoute(policyID, memberFirstApprover.email));
             return;
         }
 
-        // Seed the draft before the plan gates so the create page already has it when an upgrade lands there.
-        // This entry point goes straight to the create page, skipping the Expenses from and Approver steps that turn
-        // `isInitialFlow` off, and Expenses from discards the draft on the way out while that flag is still set.
+        const workflowMember = {email: memberLogin, displayName, avatar: details?.avatar};
+        // The opening screen previews the enforced chain, without editing the shared source workflow.
         setApprovalWorkflow({
             ...INITIAL_APPROVAL_WORKFLOW,
+            action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
+            approvers: memberApprovalWorkflow?.approvers ?? [],
+            originalApprovers: memberApprovalWorkflow?.approvers ?? [],
             isInitialFlow: false,
-            members: [{email: memberLogin, displayName, avatar: details?.avatar}],
+            members: [workflowMember],
             availableMembers,
             usedApproverEmails,
+            memberWorkflow: {policyID, member: workflowMember, isConfirmed: false},
         });
 
-        // Creating a workflow is plan-gated, the same way adding one from the Workflows tab is. The `approvals`
-        // upgrade is the only one that fits, since the create page this returns to runs on Control alone.
-        const backTo = ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_NEW.getRoute(policyID);
-        if (!isControlPolicy(policy)) {
+        const backTo = ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policyID, memberFirstApprover?.email ?? memberLogin, undefined, memberLogin);
+        if (!memberFirstApprover?.email && !isControlPolicy(policy)) {
             Navigation.navigate(ROUTES.WORKSPACE_UPGRADE.getRoute(policyID, CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvals.alias, backTo));
             return;
         }
@@ -553,6 +541,60 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         return <NotFoundPage />;
     }
 
+    const moreMenuOptions: Array<DropdownOption<ValueOf<typeof MORE_MENU_ACTION>>> = [];
+    if (shouldShowMessageButton) {
+        moreMenuOptions.push({
+            value: MORE_MENU_ACTION.MESSAGE,
+            text: translate('common.message'),
+            icon: icons.CommentBubbles,
+            onSelected: messageAction.onSelected,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_MESSAGE,
+        });
+    }
+    if (!isAnonymousUser) {
+        moreMenuOptions.push({
+            value: MORE_MENU_ACTION.CHAT_HISTORY,
+            text: translate(getChatHistoryTranslationKey(isCustomAgent, memberLogin)),
+            icon: icons.History,
+            onSelected: () => navigateToChatHistory(accountID),
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_CHAT_HISTORY,
+        });
+    }
+    if (isSelectedMemberOwner && isCurrentUserAdmin && !isCurrentUserOwner) {
+        if (shouldRenderTransferOwnerButton(fundList)) {
+            moreMenuOptions.push({
+                value: MORE_MENU_ACTION.TRANSFER_OWNER,
+                text: translate('workspace.people.transferOwner'),
+                icon: icons.Transfer,
+                onSelected: startChangeOwnershipFlow,
+                disabled: isOffline,
+                sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_TRANSFER_OWNER,
+            });
+        }
+    } else if (shouldShowLeave) {
+        moreMenuOptions.push({
+            value: MORE_MENU_ACTION.LEAVE,
+            text: translate('common.leaveWorkspace'),
+            icon: icons.Exit,
+            onSelected: leaveOrRemoveMember,
+            disabled: !canLeave,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_LEAVE_WORKSPACE,
+        });
+    } else if (canRemoveSelectedMember) {
+        moreMenuOptions.push({
+            value: MORE_MENU_ACTION.REMOVE,
+            text: translate('workspace.people.removeWorkspaceMemberButtonTitle'),
+            icon: icons.RemoveMembers,
+            onSelected: leaveOrRemoveMember,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_REMOVE,
+        });
+    }
+
+    const shouldShowWorkArrangement = policy?.commuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE && isWorkArrangementBetaEnabled;
+    const shouldShowApprover = isApprovalsEnabled && !shouldHideApprovalWorkflows;
+    const shouldShowExpenseDetails = shouldShowCategoryVisibility || isControlPolicy(policy);
+    const memberLoginTextStyle = hasDisplayNameSet ? [styles.textLabelSupporting, styles.lh16] : styles.textHeadline;
+
     return (
         <AccessOrNotFoundWrapper
             policyID={policyID}
@@ -571,277 +613,250 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                     />
                 )}
                 <HeaderWithBackButtonAndTitle
-                    title={displayName}
+                    title={translate('common.member')}
                     subtitle={policy?.name}
-                />
+                >
+                    {moreMenuOptions.length > 0 && (
+                        <ButtonWithDropdownMenu
+                            onPress={() => {}}
+                            shouldAlwaysShowDropdownMenu
+                            customText={translate('common.more')}
+                            options={moreMenuOptions}
+                            isSplitButton={false}
+                            wrapperStyle={styles.flexGrow0}
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_MORE_DROPDOWN}
+                        />
+                    )}
+                </HeaderWithBackButtonAndTitle>
                 <ScrollView addBottomSafeAreaPadding>
-                    <View style={[styles.containerWithSpaceBetween, styles.pointerEventsBoxNone, styles.justifyContentStart]}>
-                        <View style={[styles.avatarSectionWrapper, styles.pb0]}>
-                            <OfflineWithFeedback pendingAction={details.pendingFields?.avatar}>
-                                <UserAvatar
-                                    containerStyles={[styles.mb4, styles.noOutline]}
-                                    source={memberAvatarSource}
-                                    accountID={accountID}
-                                    size={CONST.AVATAR_SIZE.XXXX_LARGE}
-                                    fallbackIcon={fallbackIcon}
-                                />
-                            </OfflineWithFeedback>
-                            {!!(details.displayName ?? '') && (
+                    <View style={[styles.avatarSectionWrapper, styles.pt1, styles.pb0]}>
+                        <OfflineWithFeedback pendingAction={details.pendingFields?.avatar}>
+                            <UserAvatar
+                                containerStyles={[styles.mb4, styles.noOutline]}
+                                source={memberAvatarSource}
+                                accountID={accountID}
+                                size={CONST.AVATAR_SIZE.XXXX_LARGE}
+                                fallbackIcon={fallbackIcon}
+                            />
+                        </OfflineWithFeedback>
+                        <OfflineWithFeedback
+                            pendingAction={details.pendingFields?.displayName}
+                            style={styles.w100}
+                        >
+                            {hasDisplayNameSet && (
                                 <Text
-                                    style={[styles.textHeadline, styles.pre, styles.mb8, styles.w100, styles.textAlignCenter]}
+                                    style={[styles.textHeadline, styles.pre, styles.w100, styles.textAlignCenter, styles.mb2]}
                                     numberOfLines={1}
+                                    testID="member-display-name"
                                 >
                                     {displayName}
                                 </Text>
                             )}
-                            <View style={[styles.flexRow, styles.flexWrap, styles.justifyContentCenter, styles.gap2, styles.mb5]}>
-                                {isSelectedMemberOwner && isCurrentUserAdmin && !isCurrentUserOwner ? (
-                                    shouldRenderTransferOwnerButton(fundList) && (
-                                        <ButtonDisabledWhenOffline
-                                            onPress={startChangeOwnershipFlow}
-                                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_TRANSFER_OWNER}
-                                        >
-                                            <Button.Icon src={icons.Transfer} />
-                                            <Button.Text>{translate('workspace.people.transferOwner')}</Button.Text>
-                                        </ButtonDisabledWhenOffline>
-                                    )
-                                ) : (
-                                    <Button
-                                        onPress={leaveOrRemoveMember}
-                                        isDisabled={shouldShowLeave ? !canLeave : !canRemoveSelectedMember}
-                                        sentryLabel={shouldShowLeave ? CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_LEAVE_WORKSPACE : CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_REMOVE}
-                                    >
-                                        <Button.Icon src={shouldShowLeave ? icons.Exit : icons.RemoveMembers} />
-                                        <Button.Text>{translate(shouldShowLeave ? 'common.leaveWorkspace' : 'workspace.people.removeWorkspaceMemberButtonTitle')}</Button.Text>
-                                    </Button>
-                                )}
-                                {shouldShowMessageButton && (
-                                    <Button
-                                        onPress={messageAction.onSelected}
-                                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_MESSAGE}
-                                    >
-                                        <Button.Icon src={icons.CommentBubbles} />
-                                        <Button.Text>{translate('common.message')}</Button.Text>
-                                    </Button>
-                                )}
-                            </View>
-                        </View>
-                        <View style={styles.w100}>
-                            <MenuItemField
-                                name={translate(isSMSLogin ? 'common.phoneNumber' : 'common.email')}
-                                value={memberLoginToCopy}
-                            >
-                                <MenuItem.Copy value={memberLoginToCopy} />
-                            </MenuItemField>
-                            <OfflineWithFeedback pendingAction={details.pendingFields?.displayName}>
-                                <MenuItemField
-                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_DISPLAY_NAME}
-                                    name={translate('displayNamePage.headerTitle')}
-                                    value={hasDisplayNameSet ? displayName : ''}
-                                    onPress={canSetDisplayName ? () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_MEMBER_DISPLAY_NAME.path)) : undefined}
-                                    testID="member-display-name-menu-item"
-                                />
-                            </OfflineWithFeedback>
-                            {shouldShowLocalTime && !!details.timezone && <AutoUpdateTime timezone={details.timezone} />}
                             <MenuItem.Root
-                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_ROLE}
-                                testID="member-role-menu-item"
-                                style={isReimburserRoleLocked && styles.pb1}
-                                onPress={
-                                    canEditSelectedMemberRole
-                                        ? callIfAuthenticated(() => {
-                                              if (
-                                                  tryNavigateToSubmitWorkspaceUpgrade(
-                                                      policy,
-                                                      true,
-                                                      CONST.UPGRADE_FEATURE_INTRO_MAPPING.roles.alias,
-                                                      ROUTES.WORKSPACE_MEMBER_DETAILS.getRoute(policyID, accountID),
-                                                  )
-                                              ) {
-                                                  return;
-                                              }
-                                              Navigation.navigate(ROUTES.WORKSPACE_MEMBER_DETAILS_ROLE.getRoute(policyID, accountID));
-                                          }, session)
-                                        : undefined
-                                }
+                                shouldAllowTextSelection
+                                style={[styles.alignSelfCenter, styles.wAuto, styles.mw100, styles.ph2, styles.pt0, styles.pb1]}
                             >
-                                <MenuItemField.Row
-                                    name={translate('common.role')}
-                                    value={translate(`workspace.common.roleName`, member?.role)}
-                                >
-                                    {canEditSelectedMemberRole && <MenuItem.Chevron />}
-                                </MenuItemField.Row>
-                            </MenuItem.Root>
-                            {isReimburserRoleLocked && <MenuItem.HelpTextHTML>{translate('common.roleCannotBeChanged', workspaceWorkflowsPageURL)}</MenuItem.HelpTextHTML>}
-                            {shouldShowCategoryVisibility && (
-                                <OfflineWithFeedback
-                                    pendingAction={member?.pendingFields?.categoryVisibility}
-                                    errors={member?.errorFields?.categoryVisibility}
-                                    errorRowStyles={styles.ph5}
-                                    onClose={() => clearPolicyMemberCategoryVisibilityError(policyID, memberLogin)}
-                                >
-                                    <MenuItemField
-                                        name={translate('workspace.people.categoryVisibility')}
-                                        onPress={canEditCategoryVisibility ? navigateToCategoryVisibility : undefined}
-                                        testID="member-category-visibility-menu-item"
-                                        value={categoryVisibilityTitle}
-                                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.CATEGORY_VISIBILITY}
-                                    />
-                                </OfflineWithFeedback>
-                            )}
-                            {isApprovalsEnabled && !shouldHideApprovalWorkflows && (
-                                <OfflineWithFeedback pendingAction={approverPendingActionByMemberEmail[memberLogin]}>
-                                    <MenuItem.Root
-                                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_APPROVER}
-                                        onPress={shouldAllowApproverEdit ? openMemberApprovalWorkflow : undefined}
-                                        testID="member-approver-menu-item"
-                                    >
-                                        <MenuItem.Row>
-                                            <MenuItemField.Content name={approverLabel}>
-                                                {!!memberFirstApprover && (
-                                                    <View style={styles.pr3}>
-                                                        <UserPill
-                                                            avatar={memberFirstApprover.avatar}
-                                                            displayName={memberFirstApprover.displayName}
-                                                            email={memberFirstApprover.email}
-                                                            style={styles.userPillStandalone}
-                                                        />
-                                                    </View>
-                                                )}
-                                            </MenuItemField.Content>
-                                            {shouldAllowApproverEdit && (
-                                                <MenuItem.Trailing>
-                                                    <MenuItem.Chevron />
-                                                </MenuItem.Trailing>
-                                            )}
-                                        </MenuItem.Row>
-                                    </MenuItem.Root>
-                                </OfflineWithFeedback>
-                            )}
-                            {shouldShowOfficeLocation && (
-                                <MenuItemField
-                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_OFFICE_LOCATION}
-                                    name={translate('workspace.people.officeLocation')}
-                                    onPress={canChangeOfficeLocation ? () => Navigation.navigate(ROUTES.WORKSPACE_MEMBER_OFFICE_LOCATION.getRoute(policyID, accountID)) : undefined}
-                                    testID="member-office-location-menu-item"
-                                    value={
-                                        memberOfficeLocation
-                                            ? translate('workspace.people.officeLocationWithAddress', {name: memberOfficeLocation.name, address: memberOfficeLocation.address})
-                                            : ''
-                                    }
-                                />
-                            )}
-                            {policy?.commuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE && isWorkArrangementBetaEnabled && (
-                                <MenuItem.Root
-                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_WORK_ARRANGEMENT}
-                                    testID="member-work-arrangement-menu-item"
-                                    onPress={
-                                        canWriteMembers
-                                            ? callIfAuthenticated(() => Navigation.navigate(ROUTES.WORKSPACE_MEMBER_WORK_ARRANGEMENT.getRoute(policyID, accountID)), session)
-                                            : undefined
-                                    }
-                                >
-                                    <MenuItemField.Row
-                                        name={translate('workspace.people.workArrangement')}
-                                        value={getWorkArrangementLabel(translate, memberWorkArrangement)}
-                                    >
-                                        {canWriteMembers && <MenuItem.Chevron />}
-                                    </MenuItemField.Row>
-                                </MenuItem.Root>
-                            )}
-                            {shouldShowTravelSettings && (
-                                <OfflineWithFeedback pendingAction={member?.pendingFields?.canUseTravel}>
-                                    <MenuItemField
-                                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_TRAVEL_ACCESS}
-                                        name={translate('workspace.moreFeatures.travel.members.travelAccess')}
-                                        onPress={canChangeTravelSettings ? () => Navigation.navigate(ROUTES.WORKSPACE_MEMBER_TRAVEL_ACCESS.getRoute(policyID, accountID)) : undefined}
-                                        testID="member-travel-access-menu-item"
-                                        value={getTravelMemberAccessName(translate, canMemberUseTravel(policy, memberLogin))}
-                                    />
-                                </OfflineWithFeedback>
-                            )}
-                            {isControlPolicy(policy) && (
-                                <>
-                                    <OfflineWithFeedback pendingAction={member?.pendingFields?.employeeUserID}>
-                                        <MenuItemField
-                                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_CUSTOM_FIELD_1}
-                                            name={translate('workspace.common.customField1')}
-                                            onPress={canWriteMembers ? () => Navigation.navigate(ROUTES.WORKSPACE_CUSTOM_FIELDS.getRoute(policyID, accountID, 'customField1')) : undefined}
-                                            testID="member-customField1-menu-item"
-                                            value={member.employeeUserID}
-                                        />
-                                    </OfflineWithFeedback>
-                                    <OfflineWithFeedback pendingAction={member?.pendingFields?.employeePayrollID}>
-                                        <MenuItemField
-                                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_CUSTOM_FIELD_2}
-                                            name={translate('workspace.common.customField2')}
-                                            onPress={canWriteMembers ? () => Navigation.navigate(ROUTES.WORKSPACE_CUSTOM_FIELDS.getRoute(policyID, accountID, 'customField2')) : undefined}
-                                            testID="member-customField2-menu-item"
-                                            value={member.employeePayrollID}
-                                        />
-                                    </OfflineWithFeedback>
-                                </>
-                            )}
-                            {!isAnonymousUser && (
-                                <View style={styles.mb5}>
-                                    <MenuItemNavigation
-                                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_CHAT_HISTORY}
-                                        title={translate(getChatHistoryTranslationKey(isCustomAgent, memberLogin))}
-                                        icon={icons.History}
-                                        onPress={() => navigateToChatHistory(accountID)}
-                                        testID="member-chat-history-menu-item"
-                                    />
-                                </View>
-                            )}
-                            {memberCards.length > 0 && (
-                                <>
-                                    <View style={[styles.ph5, styles.pv3]}>
-                                        <Text style={StyleUtils.combineStyles([styles.sidebarLinkText, styles.optionAlternateText, styles.textLabelSupporting])}>
-                                            {translate('walletPage.assignedCards')}
+                                <MenuItem.Row>
+                                    <View style={[styles.flex1, styles.ph9]}>
+                                        <Text
+                                            style={[memberLoginTextStyle, styles.textAlignCenter]}
+                                            numberOfLines={1}
+                                        >
+                                            {memberLoginToCopy}
                                         </Text>
                                     </View>
-                                    {memberCards.map((memberCard) => (
+                                </MenuItem.Row>
+                                {/* The copy button sits in the row's padding so showing it on hover doesn't move the centered login */}
+                                <View style={[styles.pAbsolute, styles.r0, styles.t0, styles.b0, styles.justifyContentCenter]}>
+                                    <MenuItem.Copy value={memberLoginToCopy} />
+                                </View>
+                            </MenuItem.Root>
+                        </OfflineWithFeedback>
+                        {(canSetDisplayName || (shouldShowLocalTime && !!details.timezone)) && (
+                            <View style={[styles.flexRow, styles.flexWrap, styles.justifyContentCenter, styles.gap2, styles.mt2]}>
+                                {canSetDisplayName && (
+                                    <Badge
+                                        pressable
+                                        text={translate('workspace.people.memberDetailsPage.addAName')}
+                                        icon={icons.Pencil}
+                                        badgeStyles={styles.ml0}
+                                        onPress={() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_MEMBER_DISPLAY_NAME.path))}
+                                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_DISPLAY_NAME}
+                                    />
+                                )}
+                                {shouldShowLocalTime && !!details.timezone && <MemberLocalTimePill timezone={details.timezone} />}
+                            </View>
+                        )}
+                    </View>
+                    <MemberDetailsSections>
+                        <MemberDetailsSection title={translate('workspace.people.memberDetailsPage.memberDetails')}>
+                            <MemberDetailsFieldList>
+                                <OfflineWithFeedback
+                                    pendingAction={member?.pendingFields?.role}
+                                    errors={member?.errorFields?.role}
+                                    onClose={() => clearMemberFieldError(policyID, memberLogin, member, 'role')}
+                                >
+                                    <MemberRoleField
+                                        policy={policy}
+                                        memberLogin={memberLogin}
+                                        accountID={accountID}
+                                    />
+                                </OfflineWithFeedback>
+                                {shouldShowWorkArrangement && (
+                                    <OfflineWithFeedback
+                                        pendingAction={member?.pendingFields?.hasOfficeWorkArrangement}
+                                        errors={member?.errorFields?.hasOfficeWorkArrangement}
+                                        onClose={() => clearMemberFieldError(policyID, memberLogin, member, 'hasOfficeWorkArrangement')}
+                                    >
+                                        <MemberWorkArrangementField
+                                            policy={policy}
+                                            memberLogin={memberLogin}
+                                            accountID={accountID}
+                                            canEdit={canWriteMembers}
+                                        />
+                                    </OfflineWithFeedback>
+                                )}
+                                {shouldShowOfficeLocation && (
+                                    <OfflineWithFeedback
+                                        pendingAction={member?.pendingFields?.officeID}
+                                        errors={member?.errorFields?.officeID}
+                                        onClose={() => clearMemberFieldError(policyID, memberLogin, member, 'officeID')}
+                                    >
+                                        <MemberOfficeLocationField
+                                            policy={policy}
+                                            memberLogin={memberLogin}
+                                            accountID={accountID}
+                                            canEdit={canChangeOfficeLocation}
+                                        />
+                                    </OfflineWithFeedback>
+                                )}
+                                {shouldShowTravelSettings && (
+                                    <OfflineWithFeedback pendingAction={member?.pendingFields?.canUseTravel}>
+                                        <DropdownFieldRow
+                                            name={translate('workspace.moreFeatures.travel.members.travelAccess')}
+                                            value={getTravelMemberAccessName(translate, canMemberUseTravel(policy, memberLogin))}
+                                            onPress={() => Navigation.navigate(ROUTES.WORKSPACE_MEMBER_TRAVEL_ACCESS.getRoute(policyID, accountID))}
+                                            isInteractive={canChangeTravelSettings}
+                                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_TRAVEL_ACCESS}
+                                            testID="member-travel-access-menu-item"
+                                        />
+                                    </OfflineWithFeedback>
+                                )}
+                            </MemberDetailsFieldList>
+                        </MemberDetailsSection>
+                        {shouldShowApprover && (
+                            <MemberDetailsSection title={translate('workspace.people.memberDetailsPage.workflow')}>
+                                <MemberDetailsFieldList>
+                                    <OfflineWithFeedback
+                                        pendingAction={approverPendingActionByMemberEmail[memberLogin]}
+                                        errors={member?.errorFields?.submitsTo}
+                                        onClose={() => clearMemberApproverError(policyID, memberLogin, shouldUseApprovalWorkflowRules ? rulesCollection : undefined)}
+                                    >
+                                        <DropdownFieldRow
+                                            name={approverLabel}
+                                            valueComponent={
+                                                !!memberFirstApprover && (
+                                                    <UserPill
+                                                        avatar={memberFirstApprover.avatar}
+                                                        displayName={memberFirstApprover.displayName}
+                                                        email={memberFirstApprover.email}
+                                                        style={styles.userPillStandalone}
+                                                    />
+                                                )
+                                            }
+                                            hasValueComponent={!!memberFirstApprover}
+                                            accessibilityLabel={memberFirstApprover ? `${approverLabel}, ${memberFirstApprover.displayName}` : approverLabel}
+                                            onPress={openMemberApprovalWorkflow}
+                                            isInteractive={shouldAllowApproverEdit}
+                                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_APPROVER}
+                                            testID="member-approver-menu-item"
+                                        />
+                                    </OfflineWithFeedback>
+                                </MemberDetailsFieldList>
+                            </MemberDetailsSection>
+                        )}
+                        {shouldShowExpenseDetails && (
+                            <MemberDetailsSection title={translate('workspace.people.memberDetailsPage.expenseDetails')}>
+                                <MemberDetailsFieldList>
+                                    {shouldShowCategoryVisibility && (
                                         <OfflineWithFeedback
-                                            key={memberCard.cardID}
-                                            errorRowStyles={styles.ph5}
-                                            errors={memberCard.errors}
-                                            pendingAction={memberCard.pendingAction}
+                                            pendingAction={member?.pendingFields?.categoryVisibility}
+                                            errors={member?.errorFields?.categoryVisibility}
+                                            onClose={() => clearPolicyMemberCategoryVisibilityError(policyID, memberLogin)}
                                         >
-                                            <AssignedCardRow
-                                                card={memberCard}
-                                                onSelect={() => navigateToDetails(memberCard)}
+                                            <DropdownFieldRow
+                                                name={translate('workspace.people.categoryVisibility')}
+                                                value={categoryVisibilityTitle}
+                                                onPress={navigateToCategoryVisibility}
+                                                isInteractive={canEditCategoryVisibility}
+                                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.CATEGORY_VISIBILITY}
+                                                testID="member-category-visibility-menu-item"
                                             />
                                         </OfflineWithFeedback>
-                                    ))}
-                                </>
-                            )}
-                            {!!memberBankAccount && (
-                                <>
-                                    <View style={[styles.ph5, styles.pt3, styles.pb1]}>
-                                        <Text style={StyleUtils.combineStyles([styles.sidebarLinkText, styles.optionAlternateText, styles.textLabelSupporting])}>
-                                            {translate('common.bankAccount')}
-                                        </Text>
-                                    </View>
-                                    <MenuItem.Root>
-                                        <MenuItem.Row>
-                                            <MenuItem.Leading>
-                                                <Icon
-                                                    src={memberBankIcon.icon}
-                                                    width={memberBankIcon.iconSize}
-                                                    height={memberBankIcon.iconSize}
-                                                    additionalStyles={memberBankIcon.iconStyles}
-                                                />
-                                            </MenuItem.Leading>
-                                            <MenuItem.Content>
-                                                <MenuItem.Title>{memberBankName}</MenuItem.Title>
-                                                {!!memberBankAccount.bankAccountLastFour && <MenuItem.Description>{memberBankAccount.bankAccountLastFour}</MenuItem.Description>}
-                                            </MenuItem.Content>
-                                        </MenuItem.Row>
-                                    </MenuItem.Root>
-                                </>
-                            )}
-                        </View>
-                    </View>
+                                    )}
+                                    {isControlPolicy(policy) && (
+                                        <>
+                                            <MemberCustomField
+                                                policyID={policyID}
+                                                memberLogin={memberLogin}
+                                                member={member}
+                                                customFieldType="customField1"
+                                                canEdit={canWriteMembers}
+                                            />
+                                            <MemberCustomField
+                                                policyID={policyID}
+                                                memberLogin={memberLogin}
+                                                member={member}
+                                                customFieldType="customField2"
+                                                canEdit={canWriteMembers}
+                                            />
+                                        </>
+                                    )}
+                                </MemberDetailsFieldList>
+                            </MemberDetailsSection>
+                        )}
+                        {memberCards.length > 0 && (
+                            <MemberDetailsSection title={translate('walletPage.assignedCards')}>
+                                {memberCards.map((memberCard) => (
+                                    <OfflineWithFeedback
+                                        key={memberCard.cardID}
+                                        errorRowStyles={styles.ph5}
+                                        errors={memberCard.errors}
+                                        pendingAction={memberCard.pendingAction}
+                                    >
+                                        <AssignedCardRow
+                                            card={memberCard}
+                                            onSelect={() => navigateToDetails(memberCard)}
+                                        />
+                                    </OfflineWithFeedback>
+                                ))}
+                            </MemberDetailsSection>
+                        )}
+                        {!!memberBankAccount && (
+                            <MemberDetailsSection title={translate('common.bankAccount')}>
+                                <MenuItem.Root>
+                                    <MenuItem.Row>
+                                        <MenuItem.Leading>
+                                            <Icon
+                                                src={memberBankIcon.icon}
+                                                width={memberBankIcon.iconSize}
+                                                height={memberBankIcon.iconSize}
+                                                additionalStyles={memberBankIcon.iconStyles}
+                                            />
+                                        </MenuItem.Leading>
+                                        <MenuItem.Content>
+                                            <MenuItem.Title forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>{memberBankName}</MenuItem.Title>
+                                            {!!memberBankAccount.bankAccountLastFour && (
+                                                <MenuItem.Description forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
+                                                    {translate('workspace.people.memberDetailsPage.bankAccountEndingIn', {lastFour: memberBankAccount.bankAccountLastFour})}
+                                                </MenuItem.Description>
+                                            )}
+                                        </MenuItem.Content>
+                                    </MenuItem.Row>
+                                </MenuItem.Root>
+                            </MemberDetailsSection>
+                        )}
+                    </MemberDetailsSections>
                 </ScrollView>
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>
