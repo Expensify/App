@@ -85,6 +85,7 @@ function IOURequestStepVendor({
 
     useEffect(() => {
         fetchVendors();
+        // Re-run only when the policy becomes available or changes. fetchVendors is omitted to avoid re-fetching on every render.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isFeatureAvailable, policy?.id]);
     const emptyState = getVendorEmptyState(policy, translate);
