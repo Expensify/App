@@ -1481,6 +1481,7 @@ const translations = {
         topExpenses: 'Top expenses',
         flaggedExpenses: 'Flagged expenses',
         noFlaggedExpensesInRange: 'No flagged expenses in this range',
+        editRule: 'Edit rule',
         summary: {
             shareOfDay: (percentage: string) => `${percentage} of the day's spend`,
             shareOfWeek: (percentage: string) => `${percentage} of the week's spend`,
@@ -6298,6 +6299,9 @@ const translations = {
             },
         },
         connections: {
+            activeConnections: 'Active connections',
+            otherConnections: 'Other connections',
+            connectionIdentifier: ({label, value}: {label: string; value: string}) => `${label}: ${value}`,
             tabs: {
                 [CONST.TAB.CONNECTIONS.ALL]: 'All',
                 [CONST.TAB.CONNECTIONS.ACCOUNTING]: 'Accounting',
@@ -6395,6 +6399,7 @@ const translations = {
             missingPerDiemUnit: "Per diem isn't set up correctly on this workspace. Please reach out to Concierge for help.",
         },
         qbd: {
+            companyFile: 'Company file',
             exportOutOfPocketExpensesDescription: 'Set how out-of-pocket expenses export to QuickBooks Desktop.',
             exportOutOfPocketExpensesCheckToggle: 'Mark checks as “print later”',
             exportDescription: 'Configure how Expensify data exports to QuickBooks Desktop.',
@@ -6806,6 +6811,7 @@ const translations = {
             },
         },
         certinia: {
+            salesforceInstanceURL: 'Salesforce instance URL',
             title: 'Certinia',
             titleFFA: 'Certinia (FFA)',
             titlePSA: 'Certinia (PSA)',
@@ -9366,6 +9372,11 @@ const translations = {
                 deactivateCard: 'Deactivate card',
                 deactivateConfirmation: 'Deactivating this card will decline all future transactions and can’t be undone.',
             },
+            deactivatedCard: {
+                title: 'Card deactivated',
+                heading: 'Card deactivated. Issue a new one?',
+                description: 'The card has been successfully deactivated. Do you want to issue a new card to this member?',
+            },
         },
         accounting: {
             settings: 'settings',
@@ -9879,6 +9890,9 @@ const translations = {
             syncNow: 'Sync now',
             disconnect: 'Disconnect',
             disconnectTitle: (providerName: string) => `Disconnect ${providerName}`,
+            manageConnection: 'Manage connection',
+            manageConnectionTitle: (providerName: string) => `Manage ${providerName} connection`,
+            manageConnectionPrompt: (providerName: string) => `You'll sign in to ${providerName} again. Your settings stay the same.`,
             disconnectPrompt: (providerName: string) => `Are you sure you want to disconnect ${providerName}?`,
             lastSync: (relativeDate: string) => `Last synced ${relativeDate}`,
             notSync: 'Not synced',
@@ -12252,6 +12266,8 @@ const translations = {
             monthEndClose: 'Month end close',
             exceptions: 'Exceptions',
             missingReceipt: 'Missing receipt',
+            audit: 'Audit',
+            outOfPolicy: 'Out of policy',
             export: 'Awaiting export',
             unapprovedCash: 'Cash accruals',
             unapprovedCard: 'Card accruals',
@@ -12335,6 +12351,10 @@ const translations = {
             emptyMissingReceiptResults: {
                 title: 'No missing receipts',
                 subtitle: 'Every draft and outstanding card expense has a receipt.',
+            },
+            emptyOutOfPolicyResults: {
+                title: 'No out of policy expenses',
+                subtitle: 'No expenses were approved with a policy violation in the last 30 days.',
             },
             staleResults: {
                 title: 'Refresh needed',
