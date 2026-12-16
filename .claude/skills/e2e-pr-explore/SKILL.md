@@ -1,6 +1,6 @@
 ---
 name: e2e-pr-explore
-description: Writes test paths for an App PR from its code alone, before reading its description or QA steps, and returns up to 10 paths most likely to break, in Markdown. Use when asked to run /e2e-pr-explore <PR>, to find what a PR can break, or to suggest regression paths for a C+ review.
+description: Writes test paths for an App PR from its code alone, before reading its description or QA steps, and returns the paths most likely to break, in Markdown. Use when asked to run /e2e-pr-explore on a PR, to find what a PR can break, or to suggest regression paths for a C+ review.
 alwaysApply: false
 ---
 
@@ -50,7 +50,7 @@ First, without reading the PR description:
 - The `file:line` exists at the PR's head and the code there does what the path claims. Fix a wrong claim, or drop the path if its steps no longer make sense.
 - The expected result is what the code intends. If the code, its tests or its UI text say the behavior is deliberate, fix the path or drop it.
 - No two paths test the same flow.
-- Each path's reason points at a changed line or a direct reader of one. Drop the path if it doesn't.
+- Each path meets the pointer rule in subagent.md, step 2d. Drop the path if it doesn't.
 
 Then read the PR description. Drop any path its QA steps already cover in full. Keep paths they cover only in part. From here on, only drop paths or steps and renumber the rest: don't add or rewrite any.
 
@@ -61,7 +61,6 @@ If no path is left at any point in this step, say in one or two sentences why an
 Return them in full, not a summary, in this template, before cleanup:
 
 ```md
-<!-- e2e-pr-explore -->
 ## Paths this PR could break
 
 Written from the code only, without the PR description or QA steps. Run them along with the QA steps, by hand or by asking Melvin. This isn't a required check: if a path is wrong or out of scope, say so and move on.

@@ -94,7 +94,7 @@ Media upload with `gh pr create --attach` needs `gh` 2.99+. With an older `gh`, 
 
 ## 5. Add the e2e-pr-explore paths
 
-While the PR is a draft, run [e2e-pr-explore](../e2e-pr-explore/SKILL.md) on it. Verify each path it hands back the way step 2 does, then add them to the end of `### Tests` and `### QA Steps`, each time folded in `<details><summary>Paths from e2e-pr-explore</summary>` between `<!-- e2e-pr-explore -->` and `<!-- /e2e-pr-explore -->`. The toggle holds everything from the common setup to the last path, with each path's `###` title as a bold line so the template's sections stay intact. In `### Tests`, it also holds the "Why these paths" section, after the paths. Add their evidence to `### Screenshots/Videos`. Show the human the new body before you update the PR.
+Run [e2e-pr-explore](../e2e-pr-explore/SKILL.md) on the PR and add the paths it hands back, without running them, to the end of `### Tests` and `### QA Steps`, each time folded in `<details><summary>Paths from e2e-pr-explore</summary>` between `<!-- e2e-pr-explore -->` and `<!-- /e2e-pr-explore -->`. Only `### Tests` gets the "Why these paths" section. Show the human the new body before you update the PR.
 
 ## 6. Babysit
 

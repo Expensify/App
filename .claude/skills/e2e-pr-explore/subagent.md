@@ -58,7 +58,7 @@ If `<MERGED_AT>` is set, add `created:<YYYY-MM-DD` with its date to the search, 
 
 ## 2d. Pick the paths
 
-Rank paths by how likely they are to break and how much it would hurt, for example submitting, approving or paying a report, sending a message, or changing a member's role and then using the workspace. Base the number on what the change puts at risk, not on the diff's size: a one-line change to a shared helper can need many paths, a large change to one screen can need few.
+Rank paths by how likely they are to break and how much it would hurt, for example submitting, approving or paying a report, sending a message, or changing a member's role and then using the workspace. Base the number on what the change puts at risk, not on the diff's size: a large change to one screen can need few.
 
 - Write at most 5 paths. Most PRs need 1 to 3. Write more only when 2a shows the change reaching separate flows, for example through a shared helper, an Onyx key or an action.
 - If no path is left (for example the diff only changes tests, docs, CI, or logging and telemetry no user can see), write why in `<DIR>/paths.md` and stop.
@@ -75,7 +75,7 @@ Write the setup the paths share once, as a "Common setup" paragraph above path 1
 ```md
 **Common setup:** <accounts, roles, workspace type and settings, reports and their state>
 
-### <n>. <Short title: what might break, where>
+**<n>. <Short title: what might break, where>**
 
 **Setup:** <only what differs from the common setup>
 
@@ -83,7 +83,7 @@ Write the setup the paths share once, as a "Common setup" paragraph above path 1
 2. <Action>
 3. Verify <expected result>
 
-## Why these paths
+**Why these paths**
 
 - **<n>.** <one or two sentences on how the change can break it> (`src/path/File.tsx:123`). <Riskier variants worth trying, if any.>
 
