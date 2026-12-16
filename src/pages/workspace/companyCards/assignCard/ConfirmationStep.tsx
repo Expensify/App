@@ -165,9 +165,8 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
             await linkCardFeedToPolicy(companyCardFeedData.domainID, policyID, CONST.COMPANY_CARD.LINK_FEED_TYPE.COMPANY_CARD, companyCardFeedData.country, getCompanyCardFeed(feed));
         } catch {
             setCardError(getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'));
-        } finally {
-            setIsLinkingFeed(false);
         }
+        setIsLinkingFeed(false);
     };
 
     const editStep = (step: string) => {
