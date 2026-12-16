@@ -59,24 +59,21 @@ function useFlatListHandle<T>({ref, listRef, setCurrentDataId, remainingItemsToD
         };
 
         // The handle is the mounted list with its three scroll methods replaced, so it keeps the list's type.
-        return new Proxy(
-            mountedList,
-            {
-                get: (_target, prop): unknown => {
-                    if (prop === 'scrollToOffset') {
-                        return scrollToOffsetFn;
-                    }
-                    if (prop === 'scrollToEnd') {
-                        return scrollToEndFn;
-                    }
-                    if (prop === 'scrollToIndex') {
-                        return scrollToIndexFn;
-                    }
-                    const list = listRef.current;
-                    return list ? Reflect.get(list, prop) : undefined;
-                },
+        return new Proxy(mountedList, {
+            get: (_target, prop): unknown => {
+                if (prop === 'scrollToOffset') {
+                    return scrollToOffsetFn;
+                }
+                if (prop === 'scrollToEnd') {
+                    return scrollToEndFn;
+                }
+                if (prop === 'scrollToIndex') {
+                    return scrollToIndexFn;
+                }
+                const list = listRef.current;
+                return list ? Reflect.get(list, prop) : undefined;
             },
-        );
+        });
     });
 }
 
