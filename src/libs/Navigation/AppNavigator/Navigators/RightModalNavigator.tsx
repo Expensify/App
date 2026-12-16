@@ -443,6 +443,10 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
                                     component={ModalStackNavigators.DomainCardModalStackNavigator}
                                 />
                                 <Stack.Screen
+                                    name={SCREENS.RIGHT_MODAL.TRAVEL_CVV}
+                                    component={ModalStackNavigators.TravelCVVModalStackNavigator}
+                                />
+                                <Stack.Screen
                                     name={SCREENS.RIGHT_MODAL.PARTICIPANTS}
                                     component={ModalStackNavigators.ReportParticipantsModalStackNavigator}
                                 />

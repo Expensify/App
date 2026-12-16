@@ -1,4 +1,4 @@
-# cspell:ignore blocklist nvmrc
+# cspell:ignore blocklist nvmrc temurin
 name: Submit Gradle Dependency Graph
 
 on:
@@ -45,19 +45,19 @@ jobs:
 
       # Gradle loads React Native plugins and autolinked projects from node_modules.
       - name: Setup Node
-        uses: ./.github/actions/composite/setupNode
+        uses: $/.github/actions/composite/setupNode
 
       - name: Setup Bun for patched React Native artifact resolution
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
 
       - name: Get Java version
         id: get-java-version
-        uses: ./.github/actions/composite/getJavaVersion
+        uses: $/.github/actions/composite/getJavaVersion
 
       - name: Setup Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          distribution: oracle
+          distribution: temurin
           java-version: ${{ steps.get-java-version.outputs.version }}
 
       - name: Block compromised Java certificates
@@ -83,9 +83,8 @@ jobs:
         with:
           build-root-directory: android
           dependency-graph: generate-and-submit
-          # The certificate blocklist action initializes Gradle user home before dependency resolution.
+          # Cache only the caches and wrapper directories so the certificate blocklist settings stay in place.
           cache-provider: basic
-          cache-overwrite-existing: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
           ORG_GRADLE_PROJECT_MAPBOX_DOWNLOADS_TOKEN: ${{ secrets.MAPBOX_SDK_DOWNLOAD_TOKEN }}
