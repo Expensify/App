@@ -307,9 +307,7 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
         const reportedConnectionName = isIntuitEnterpriseSuite ? CONST.POLICY.CONNECTIONS.NAME.QBO : selectedIntegration;
         // During this connection's initial sync, open Connections to show progress and avoid briefly flashing the Connect screen.
         const connectPageRoute =
-            !isConnectAccountingComplete &&
-            isConnectPageConnectionName(reportedConnectionName) &&
-            (connectionSyncProgress?.connectionName !== reportedConnectionName || !isConnectionInProgress(connectionSyncProgress, policy))
+            !isConnectAccountingComplete && isConnectPageConnectionName(reportedConnectionName) && !isConnectionInProgress(connectionSyncProgress, policy, reportedConnectionName)
                 ? ROUTES.POLICY_ACCOUNTING_CONNECT.getRoute(activePolicyID, reportedConnectionName, isIntuitEnterpriseSuite)
                 : undefined;
         items.push({
