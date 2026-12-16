@@ -2,12 +2,12 @@ import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import MapViewImpl from '@components/MapView/MapViewImpl.web';
 import type {MapViewProps, WayPoint} from '@components/MapView/MapViewTypes';
+import utils from '@components/MapView/utils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import type * as ReactNavigation from '@react-navigation/native';
-import type * as ReactNative from 'react-native';
 
 import React from 'react';
 
@@ -18,6 +18,7 @@ type ResizeCallback = (entries: Array<{contentRect: {width: number; height: numb
 const mockFlyTo = jest.fn();
 const mockFitBounds = jest.fn();
 const mockUseOnyx = jest.fn();
+let mockOnDrag: (() => void) | undefined;
 
 // The camera calls the component makes are what these tests count, so the map only exposes those
 const mockMapRef = {
@@ -38,15 +39,18 @@ jest.mock('mapbox-gl/dist/mapbox-gl.css', () => ({}));
 jest.mock('@components/MapView/mapbox.css', () => ({}));
 jest.mock('react-map-gl/mapbox', () => {
     const ReactActual = jest.requireActual<typeof React>('react');
-    function MockMap({ref, children}: {ref?: React.Ref<typeof mockMapRef>; children?: React.ReactNode}) {
+    function MockMap({ref, onDrag, children}: {ref?: React.Ref<typeof mockMapRef>; onDrag?: () => void; children?: React.ReactNode}) {
         ReactActual.useImperativeHandle(ref, () => mockMapRef, []);
+        mockOnDrag = onDrag;
         return children;
     }
     return {__esModule: true, default: MockMap, Marker: () => null};
 });
 jest.mock('@components/Button', () => {
     const ReactActual = jest.requireActual<typeof React>('react');
-    const {Pressable} = jest.requireActual<typeof ReactNative>('react-native');
+    const {Pressable} = jest.requireActual<{
+        Pressable: React.ComponentType<{onPress: () => void; accessibilityLabel: string; accessibilityRole: string}>;
+    }>('react-native');
     function MockButton({onPress, accessibilityLabel}: {onPress: () => void; accessibilityLabel: string}) {
         return ReactActual.createElement(Pressable, {onPress, accessibilityLabel, accessibilityRole: 'button'});
     }
@@ -80,7 +84,21 @@ jest.mock('@react-navigation/native', () => ({
 let resizeCallbacks: ResizeCallback[] = [];
 let mockUserLocation: UserLocation | undefined;
 
+// Records every observer so a test can report a container size to the map's wrapper and to the map itself
+class MockResizeObserver {
+    observe = jest.fn();
+
+    unobserve = jest.fn();
+
+    disconnect = jest.fn();
+
+    constructor(callback: ResizeCallback) {
+        resizeCallbacks.push(callback);
+    }
+}
+
 const INITIAL_LOCATION: Coordinate = [-122.4194, 37.7749];
+const DEVICE_LOCATION: UserLocation = {longitude: -122.41, latitude: 37.77};
 const START: Coordinate = [-122.4, 37.78];
 const STOP: Coordinate = [-122.3, 37.8];
 const ROUTE: Coordinate[] = [START, [-122.35, 37.79], STOP];
@@ -107,10 +125,16 @@ function buildProps(overrides: Partial<MapViewProps> = {}): MapViewProps {
     };
 }
 
-// The map only mounts once its container reports a real size
+// The bounds the map should frame for these waypoints and route
+function expectedBounds(waypointCoordinates: Coordinate[], route: Coordinate[]) {
+    const {northEast, southWest} = utils.getBounds(waypointCoordinates, route);
+    return [northEast, southWest];
+}
+
+// Reports a real size to every observer registered so far: the wrapper then mounts the map, and a mounted map refits itself
 function reportContainerSize() {
     act(() => {
-        for (const callback of resizeCallbacks) {
+        for (const callback of [...resizeCallbacks]) {
             callback([{contentRect: {width: 400, height: 400}}]);
         }
     });
@@ -130,13 +154,11 @@ describe('MapViewImpl (web)', () => {
     beforeEach(() => {
         resizeCallbacks = [];
         mockUserLocation = undefined;
+        mockOnDrag = undefined;
         mockFlyTo.mockClear();
         mockFitBounds.mockClear();
         mockUseOnyx.mockImplementation((key: string) => [key === ONYXKEYS.USER_LOCATION ? mockUserLocation : undefined]);
-        global.ResizeObserver = jest.fn((callback: ResizeCallback) => {
-            resizeCallbacks.push(callback);
-            return {observe: jest.fn(), unobserve: jest.fn(), disconnect: jest.fn()};
-        }) as unknown as typeof ResizeObserver;
+        global.ResizeObserver = MockResizeObserver;
     });
 
     it('does not move the camera when the parent re-renders an empty map with new references', () => {
@@ -159,7 +181,7 @@ describe('MapViewImpl (web)', () => {
         // When the parent re-renders with new waypoint and route arrays holding the same coordinates
         rerender(<MapViewImpl {...buildProps({waypoints: buildWaypoints([START, STOP]), directionCoordinates: [...ROUTE]})} />);
 
-        // Then the map is not framed again, because nothing the camera depends on changed
+        // Then the map is not framed again, because the waypoints, route and padding the framing depends on are unchanged
         expect(mockFitBounds).not.toHaveBeenCalled();
         expect(mockFlyTo).not.toHaveBeenCalled();
     });
@@ -171,8 +193,21 @@ describe('MapViewImpl (web)', () => {
         // When the parent re-renders with a new waypoints array holding the same coordinate
         rerender(<MapViewImpl {...buildProps({waypoints: buildWaypoints([START])})} />);
 
-        // Then the camera stays where it is
+        // Then the camera stays where it is, because the waypoint's coordinate did not change
         expect(mockFlyTo).not.toHaveBeenCalled();
+    });
+
+    it('pans to the current position without animation when an empty map mounts', () => {
+        // Given an empty map whose container has no size yet, so the map has not mounted
+        render(<MapViewImpl {...buildProps()} />, {createNodeMock: () => ({})});
+        expect(mockFlyTo).not.toHaveBeenCalled();
+
+        // When the container reports a real size and the map mounts
+        reportContainerSize();
+
+        // Then the map is placed on the current position without animating, because there was no earlier position to move from
+        expect(mockFlyTo).toHaveBeenCalledTimes(1);
+        expect(mockFlyTo).toHaveBeenLastCalledWith(expect.objectContaining({center: INITIAL_LOCATION, animate: false}));
     });
 
     it('frames the route when the map mounts', () => {
@@ -183,8 +218,21 @@ describe('MapViewImpl (web)', () => {
         // When the container reports a real size and the map mounts
         reportContainerSize();
 
-        // Then the route is framed, as it was before re-renders stopped refitting it
+        // Then the route is framed, because a newly mounted map has not shown the waypoints yet
         expect(mockFitBounds).toHaveBeenCalledTimes(1);
+        expect(mockFitBounds).toHaveBeenLastCalledWith(expectedBounds([START, STOP], ROUTE), expect.objectContaining({padding: CONST.MAPBOX.PADDING}));
+    });
+
+    it('refits the route when the mounted map is resized', () => {
+        // Given a mounted map framing a route
+        renderMap(buildProps({waypoints: buildWaypoints([START, STOP]), directionCoordinates: [...ROUTE]}));
+
+        // When the map's container reports a size again, as it does after a resize
+        reportContainerSize();
+
+        // Then the route is framed again, because the earlier framing was made for the old size
+        expect(mockFitBounds).toHaveBeenCalledTimes(1);
+        expect(mockFitBounds).toHaveBeenLastCalledWith(expectedBounds([START, STOP], ROUTE), expect.objectContaining({padding: CONST.MAPBOX.PADDING}));
     });
 
     it('pans with an animation when the current position arrives after the map mounted', () => {
@@ -192,18 +240,31 @@ describe('MapViewImpl (web)', () => {
         const {rerender} = renderMap(buildProps());
 
         // When the device location is stored
-        mockUserLocation = {longitude: -122.41, latitude: 37.77};
+        mockUserLocation = DEVICE_LOCATION;
         rerender(<MapViewImpl {...buildProps()} />);
 
-        // Then the map pans to it with an animation, since it is a new position
+        // Then the map pans to it with an animation, because it is a new position
         expect(mockFlyTo).toHaveBeenCalledTimes(1);
-        expect(mockFlyTo).toHaveBeenLastCalledWith(expect.objectContaining({center: [-122.41, 37.77], animate: true}));
+        expect(mockFlyTo).toHaveBeenLastCalledWith(expect.objectContaining({center: [DEVICE_LOCATION.longitude, DEVICE_LOCATION.latitude], animate: true}));
 
         // When the parent re-renders again with new references and the same location
         rerender(<MapViewImpl {...buildProps()} />);
 
-        // Then the map does not pan again
+        // Then the map does not pan again, because the location did not change
         expect(mockFlyTo).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not pan to a new position after the user dragged the map', () => {
+        // Given an empty map that the user has dragged away
+        const {rerender} = renderMap(buildProps());
+        act(() => mockOnDrag?.());
+
+        // When the device location arrives afterwards
+        mockUserLocation = DEVICE_LOCATION;
+        rerender(<MapViewImpl {...buildProps()} />);
+
+        // Then the map stays where the user left it, because a drag turns off the automatic pan
+        expect(mockFlyTo).not.toHaveBeenCalled();
     });
 
     it('refits the route when a waypoint moves', () => {
@@ -214,8 +275,9 @@ describe('MapViewImpl (web)', () => {
         const newStop: Coordinate = [-122.2, 37.85];
         rerender(<MapViewImpl {...buildProps({waypoints: buildWaypoints([START, newStop]), directionCoordinates: [START, newStop]})} />);
 
-        // Then the map is framed again around the new waypoints
+        // Then the map frames the new waypoints, because the framing must follow the current route
         expect(mockFitBounds).toHaveBeenCalledTimes(1);
+        expect(mockFitBounds).toHaveBeenLastCalledWith(expectedBounds([START, newStop], [START, newStop]), expect.objectContaining({padding: CONST.MAPBOX.PADDING}));
     });
 
     it('refits the route when a waypoint is added', () => {
@@ -225,8 +287,21 @@ describe('MapViewImpl (web)', () => {
         // When a second waypoint is added
         rerender(<MapViewImpl {...buildProps({waypoints: buildWaypoints([START, STOP])})} />);
 
-        // Then the map is framed around both waypoints
+        // Then the map frames both waypoints, because a route now needs to be shown
         expect(mockFitBounds).toHaveBeenCalledTimes(1);
+        expect(mockFitBounds).toHaveBeenLastCalledWith(expectedBounds([START, STOP], []), expect.objectContaining({padding: CONST.MAPBOX.PADDING}));
+    });
+
+    it('flies to the remaining waypoint when the other one is removed', () => {
+        // Given a route with two waypoints
+        const {rerender} = renderMap(buildProps({waypoints: buildWaypoints([START, STOP]), directionCoordinates: [...ROUTE]}));
+
+        // When the stop is removed and the route goes away
+        rerender(<MapViewImpl {...buildProps({waypoints: buildWaypoints([START]), directionCoordinates: []})} />);
+
+        // Then the map flies to the remaining waypoint, because a single waypoint is shown zoomed in on its own
+        expect(mockFlyTo).toHaveBeenCalledTimes(1);
+        expect(mockFlyTo).toHaveBeenLastCalledWith(expect.objectContaining({center: START, zoom: CONST.MAPBOX.SINGLE_MARKER_ZOOM}));
     });
 
     it('refits the route when the route geometry arrives', () => {
@@ -234,10 +309,12 @@ describe('MapViewImpl (web)', () => {
         const {rerender} = renderMap(buildProps({waypoints: buildWaypoints([START, STOP]), directionCoordinates: []}));
 
         // When the route loads and reaches beyond the waypoints
-        rerender(<MapViewImpl {...buildProps({waypoints: buildWaypoints([START, STOP]), directionCoordinates: [START, [-122.1, 37.9], STOP]})} />);
+        const route: Coordinate[] = [START, [-122.1, 37.9], STOP];
+        rerender(<MapViewImpl {...buildProps({waypoints: buildWaypoints([START, STOP]), directionCoordinates: route})} />);
 
-        // Then the map is framed again to show the whole route
+        // Then the map frames the whole route, because the route now extends past the waypoints
         expect(mockFitBounds).toHaveBeenCalledTimes(1);
+        expect(mockFitBounds).toHaveBeenLastCalledWith(expectedBounds([START, STOP], route), expect.objectContaining({padding: CONST.MAPBOX.PADDING}));
     });
 
     it('refits the route when GPS trip trimming moves waypoints that keep the same IDs', () => {
@@ -249,8 +326,9 @@ describe('MapViewImpl (web)', () => {
         const trimmedStart: Coordinate = [-122.35, 37.79];
         rerender(<MapViewImpl {...buildProps({waypoints: buildWaypoints([trimmedStart, STOP], ids), directionCoordinates: [trimmedStart, STOP]})} />);
 
-        // Then the map is framed again, because the coordinates changed even though the IDs did not
+        // Then the map frames the trimmed trip, because the coordinates changed even though the IDs did not
         expect(mockFitBounds).toHaveBeenCalledTimes(1);
+        expect(mockFitBounds).toHaveBeenLastCalledWith(expectedBounds([trimmedStart, STOP], [trimmedStart, STOP]), expect.objectContaining({padding: CONST.MAPBOX.PADDING}));
     });
 
     it('pans back to the current position when all waypoints are cleared', () => {
@@ -260,7 +338,7 @@ describe('MapViewImpl (web)', () => {
         // When the waypoint is removed
         rerender(<MapViewImpl {...buildProps({waypoints: []})} />);
 
-        // Then the map pans back to the current position and does not try to frame waypoints
+        // Then the map pans back to the current position, because with no waypoints it follows the current position again
         expect(mockFlyTo).toHaveBeenCalledTimes(1);
         expect(mockFlyTo).toHaveBeenLastCalledWith(expect.objectContaining({center: INITIAL_LOCATION}));
         expect(mockFitBounds).not.toHaveBeenCalled();
@@ -268,15 +346,15 @@ describe('MapViewImpl (web)', () => {
 
     it('centers on the current position when the Center button is pressed', () => {
         // Given an empty map with a known device location
-        mockUserLocation = {longitude: -122.41, latitude: 37.77};
+        mockUserLocation = DEVICE_LOCATION;
         renderMap(buildProps());
 
         // When the user presses the Center button
         fireEvent.press(screen.getByLabelText('common.center'));
 
-        // Then the map flies to the device location
+        // Then the map flies to the device location, because it is the only center target
         expect(mockFlyTo).toHaveBeenCalledTimes(1);
-        expect(mockFlyTo).toHaveBeenLastCalledWith(expect.objectContaining({center: [-122.41, 37.77], zoom: CONST.MAPBOX.SINGLE_MARKER_ZOOM}));
+        expect(mockFlyTo).toHaveBeenLastCalledWith(expect.objectContaining({center: [DEVICE_LOCATION.longitude, DEVICE_LOCATION.latitude], zoom: CONST.MAPBOX.SINGLE_MARKER_ZOOM}));
     });
 
     it('frames the route when the Center button is pressed and there is no device location', () => {
@@ -286,7 +364,9 @@ describe('MapViewImpl (web)', () => {
         // When the user presses the Center button
         fireEvent.press(screen.getByLabelText('common.center'));
 
-        // Then the map frames the route
+        // Then the map frames the route, because the route is the only center target
+        const {northEast, southWest} = utils.getBounds([START, STOP], ROUTE);
         expect(mockFitBounds).toHaveBeenCalledTimes(1);
+        expect(mockFitBounds).toHaveBeenLastCalledWith([southWest, northEast], expect.objectContaining({padding: CONST.MAPBOX.PADDING}));
     });
 });

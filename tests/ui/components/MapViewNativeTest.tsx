@@ -1,4 +1,4 @@
-import {fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import MapView from '@components/MapView/MapView';
 import type {MapViewProps, WayPoint} from '@components/MapView/MapViewTypes';
@@ -7,7 +7,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import type * as ReactNavigation from '@react-navigation/native';
-import type * as ReactNative from 'react-native';
 
 import React from 'react';
 
@@ -16,10 +15,12 @@ type UserLocation = {longitude: number; latitude: number};
 
 const mockSetCamera = jest.fn();
 const mockUseOnyx = jest.fn();
+let mockOnTouchStart: (() => void) | undefined;
 
 jest.mock('@rnmapbox/maps', () => {
     const ReactActual = jest.requireActual<typeof React>('react');
-    function MockMapView({children}: {children?: React.ReactNode}) {
+    function MockMapView({onTouchStart, children}: {onTouchStart?: () => void; children?: React.ReactNode}) {
+        mockOnTouchStart = onTouchStart;
         return children;
     }
     // The camera calls the component makes are what these tests count, so the camera only exposes setCamera
@@ -31,7 +32,9 @@ jest.mock('@rnmapbox/maps', () => {
 });
 jest.mock('@components/Button', () => {
     const ReactActual = jest.requireActual<typeof React>('react');
-    const {Pressable} = jest.requireActual<typeof ReactNative>('react-native');
+    const {Pressable} = jest.requireActual<{
+        Pressable: React.ComponentType<{onPress: () => void; accessibilityLabel: string; accessibilityRole: string}>;
+    }>('react-native');
     function MockButton({onPress, accessibilityLabel}: {onPress: () => void; accessibilityLabel: string}) {
         return ReactActual.createElement(Pressable, {onPress, accessibilityLabel, accessibilityRole: 'button'});
     }
@@ -66,6 +69,7 @@ jest.mock('@react-navigation/native', () => ({
 let mockUserLocation: UserLocation | undefined;
 
 const INITIAL_LOCATION: Coordinate = [-122.4194, 37.7749];
+const DEVICE_LOCATION: UserLocation = {longitude: -122.41, latitude: 37.77};
 const START: Coordinate = [-122.4, 37.78];
 
 // Every parent render builds new arrays and objects, so each call returns fresh references for the same values
@@ -96,6 +100,7 @@ function renderMap(props: MapViewProps) {
 describe('MapView (native)', () => {
     beforeEach(() => {
         mockUserLocation = undefined;
+        mockOnTouchStart = undefined;
         mockSetCamera.mockClear();
         mockUseOnyx.mockImplementation((key: string) => [key === ONYXKEYS.USER_LOCATION ? mockUserLocation : undefined]);
     });
@@ -117,12 +122,25 @@ describe('MapView (native)', () => {
         const {rerender} = renderMap(buildProps());
 
         // When the device location is stored
-        mockUserLocation = {longitude: -122.41, latitude: 37.77};
+        mockUserLocation = DEVICE_LOCATION;
         rerender(<MapView {...buildProps()} />);
 
-        // Then the camera moves to it
+        // Then the camera moves to it, because it is a new position
         expect(mockSetCamera).toHaveBeenCalledTimes(1);
-        expect(mockSetCamera).toHaveBeenLastCalledWith(expect.objectContaining({centerCoordinate: [-122.41, 37.77]}));
+        expect(mockSetCamera).toHaveBeenLastCalledWith(expect.objectContaining({centerCoordinate: [DEVICE_LOCATION.longitude, DEVICE_LOCATION.latitude]}));
+    });
+
+    it('does not move the camera to a new position after the user touched the map', () => {
+        // Given an empty map that the user has touched
+        const {rerender} = renderMap(buildProps());
+        act(() => mockOnTouchStart?.());
+
+        // When the device location arrives afterwards
+        mockUserLocation = DEVICE_LOCATION;
+        rerender(<MapView {...buildProps()} />);
+
+        // Then the camera stays where the user left it, because touching the map turns off the automatic pan
+        expect(mockSetCamera).not.toHaveBeenCalled();
     });
 
     it('moves the camera back to the current position when all waypoints are cleared', () => {
@@ -132,21 +150,23 @@ describe('MapView (native)', () => {
         // When the waypoint is removed
         rerender(<MapView {...buildProps({waypoints: []})} />);
 
-        // Then the camera moves back to the current position
+        // Then the camera moves back to the current position, because with no waypoints it follows the current position again
         expect(mockSetCamera).toHaveBeenCalledTimes(1);
         expect(mockSetCamera).toHaveBeenLastCalledWith(expect.objectContaining({centerCoordinate: INITIAL_LOCATION}));
     });
 
     it('centers on the current position when the Center button is pressed', () => {
         // Given an empty map with a known device location
-        mockUserLocation = {longitude: -122.41, latitude: 37.77};
+        mockUserLocation = DEVICE_LOCATION;
         renderMap(buildProps());
 
         // When the user presses the Center button
         fireEvent.press(screen.getByLabelText('common.center'));
 
-        // Then the camera moves to the device location
+        // Then the camera moves to the device location, because it is the only center target
         expect(mockSetCamera).toHaveBeenCalledTimes(1);
-        expect(mockSetCamera).toHaveBeenLastCalledWith(expect.objectContaining({centerCoordinate: [-122.41, 37.77], zoomLevel: CONST.MAPBOX.SINGLE_MARKER_ZOOM}));
+        expect(mockSetCamera).toHaveBeenLastCalledWith(
+            expect.objectContaining({centerCoordinate: [DEVICE_LOCATION.longitude, DEVICE_LOCATION.latitude], zoomLevel: CONST.MAPBOX.SINGLE_MARKER_ZOOM}),
+        );
     });
 });
