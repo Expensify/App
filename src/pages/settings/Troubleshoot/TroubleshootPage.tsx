@@ -1,8 +1,8 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import ImportOnyxState from '@components/ImportOnyxState';
-import MenuItem from '@components/MenuItem';
-import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
+import LottieAnimations from '@components/LottieAnimations';
+import MenuItemList from '@components/MenuItemList';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
@@ -22,7 +22,7 @@ import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
-import useSingleExecution from '@hooks/useSingleExecution';
+import useSectionIllustrationWithMotion from '@hooks/useSectionIllustrationWithMotion';
 import useSwitchToClassic from '@hooks/useSwitchToClassic';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -40,27 +40,33 @@ import {isTryNewDotLoading, shouldHideOldAppRedirect} from '@libs/TryNewDotUtils
 import colors from '@styles/theme/colors';
 
 import {clearOnyxAndResetApp} from '@userActions/App';
-import {callIfAuthenticated} from '@userActions/Session';
 import {resetAllChecks} from '@userActions/Welcome';
 
 import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
+import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import {isTrackingSelector} from '@src/selectors/GPSDraftDetails';
+import type IconAsset from '@src/types/utils/IconAsset';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
-import {authTokenTypeSelector} from '@selectors/Session';
 import {differenceInDays} from 'date-fns';
 import React, {useEffect, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 
-import useTroubleshootSectionIllustration from './useTroubleshootSectionIllustration';
+type BaseMenuItem = WithRequiredSentryLabel & {
+    translationKey: TranslationPaths;
+    icon: IconAsset;
+    action: () => void | Promise<void>;
+    disabled?: boolean;
+};
 
 function TroubleshootPage() {
     const icons = useMemoizedLazyExpensifyIcons(['Download', 'ExpensifyLogoNew', 'RotateLeft']);
-    const troubleshootIllustration = useTroubleshootSectionIllustration();
     const {translate} = useLocalize();
     const styles = useThemeStyles();
+    const troubleshootIllustration = useSectionIllustrationWithMotion(LottieAnimations.Desk, 'WorkspaceScene', styles.troubleshootStaticIllustration);
     const {isDevelopment} = useEnvironment();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     useDocumentTitle(translate('initialSettingsPage.aboutPage.troubleshoot'));
@@ -69,8 +75,6 @@ function TroubleshootPage() {
     const [shouldMaskOnyxState = true] = useOnyx(ONYXKEYS.SHOULD_MASK_ONYX_STATE);
     const [tryNewDot] = useOnyx(ONYXKEYS.NVP_TRY_NEW_DOT);
     const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
-    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
-    const {singleExecution} = useSingleExecution();
     const {showConfirmModal} = useConfirmModal();
     const isLoadingTryNewDot = isTryNewDotLoading(tryNewDot, false, isLoadingApp);
     const shouldOpenSurveyReasonPage = tryNewDot?.classicRedirect?.dismissed === false;
@@ -135,29 +139,72 @@ function TroubleshootPage() {
     };
     const surveyCompletedWithinLastMonth = getSurveyCompletedWithinLastMonth();
 
-    const shouldShowClassicRedirect = !shouldHideOldAppRedirect(tryNewDot, isLoadingTryNewDot, CONFIG.IS_HYBRID_APP, isDevelopment);
-    // If the exit survey was completed recently, Classic opens only after the server saves the switch, which can't happen offline
-    const isClassicRedirectDisabled = !CONFIG.IS_HYBRID_APP && (isSwitchingToClassic || (isOffline && surveyCompletedWithinLastMonth));
-
-    const goToClassic = () => {
-        if (CONFIG.IS_HYBRID_APP) {
-            closeReactNativeApp({shouldSetNVP: true, isTrackingGPS});
-            return;
+    const getClassicRedirectMenuItem = (): BaseMenuItem | null => {
+        if (shouldHideOldAppRedirect(tryNewDot, isLoadingTryNewDot, CONFIG.IS_HYBRID_APP, isDevelopment)) {
+            return null;
         }
 
-        if (surveyCompletedWithinLastMonth) {
-            switchToClassic('');
-            return;
-        }
+        return {
+            translationKey: 'exitSurvey.goToExpensifyClassic',
+            icon: icons.ExpensifyLogoNew,
+            sentryLabel: CONST.SENTRY_LABEL.SETTINGS_TROUBLESHOOT.GO_TO_CLASSIC,
+            ...(CONFIG.IS_HYBRID_APP
+                ? {
+                      action: () => closeReactNativeApp({shouldSetNVP: true, isTrackingGPS}),
+                  }
+                : {
+                      // If the exit survey was completed recently, Classic opens only after the server saves the switch, which can't happen offline
+                      disabled: isSwitchingToClassic || (isOffline && surveyCompletedWithinLastMonth),
+                      action() {
+                          if (surveyCompletedWithinLastMonth) {
+                              switchToClassic('');
+                              return;
+                          }
 
-        resetExitSurveyForm(() => {
-            if (shouldOpenSurveyReasonPage) {
-                Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.EXIT_SURVEY_REASON.path));
-                return;
-            }
-            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.EXIT_SURVEY_CONFIRM.path));
-        });
+                          resetExitSurveyForm(() => {
+                              if (shouldOpenSurveyReasonPage) {
+                                  Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.EXIT_SURVEY_REASON.path));
+                                  return;
+                              }
+                              Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.EXIT_SURVEY_CONFIRM.path));
+                          });
+                      },
+                  }),
+        };
     };
+    const classicRedirectMenuItem = getClassicRedirectMenuItem();
+
+    const getMenuItems = () => {
+        const baseMenuItems: BaseMenuItem[] = [
+            {
+                translationKey: 'initialSettingsPage.troubleshoot.clearCacheAndRestart',
+                icon: icons.RotateLeft,
+                sentryLabel: CONST.SENTRY_LABEL.SETTINGS_TROUBLESHOOT.CLEAR_CACHE,
+                action: showResetAndRefreshModal,
+            },
+            {
+                translationKey: 'initialSettingsPage.troubleshoot.exportOnyxState',
+                icon: icons.Download,
+                sentryLabel: CONST.SENTRY_LABEL.SETTINGS_TROUBLESHOOT.EXPORT_ONYX,
+                action: exportOnyxState,
+            },
+        ];
+
+        const finalMenuItems = classicRedirectMenuItem ? [classicRedirectMenuItem, ...baseMenuItems] : baseMenuItems;
+
+        return finalMenuItems
+            .map((item) => ({
+                key: item.translationKey,
+                title: translate(item.translationKey),
+                icon: item.icon,
+                onPress: item.action,
+                wrapperStyle: [styles.sectionMenuItemTopDescription],
+                sentryLabel: item.sentryLabel,
+                disabled: item.disabled,
+            }))
+            .reverse();
+    };
+    const menuItems = getMenuItems();
 
     useEffect(() => {
         openTroubleshootSettingsPage();
@@ -199,42 +246,10 @@ function TroubleshootPage() {
                                     </TestToolRow>
                                 </View>
                                 <ImportOnyxState setIsLoading={setIsLoading} />
-                                <MenuItemSectionRoot
-                                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_TROUBLESHOOT.EXPORT_ONYX}
-                                    onPress={callIfAuthenticated(singleExecution(exportOnyxState), session)}
-                                >
-                                    <MenuItem.Row>
-                                        <MenuItem.Icon src={icons.Download} />
-                                        <MenuItem.Content>
-                                            <MenuItem.Title>{translate('initialSettingsPage.troubleshoot.exportOnyxState')}</MenuItem.Title>
-                                        </MenuItem.Content>
-                                    </MenuItem.Row>
-                                </MenuItemSectionRoot>
-                                <MenuItemSectionRoot
-                                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_TROUBLESHOOT.CLEAR_CACHE}
-                                    onPress={callIfAuthenticated(singleExecution(showResetAndRefreshModal), session)}
-                                >
-                                    <MenuItem.Row>
-                                        <MenuItem.Icon src={icons.RotateLeft} />
-                                        <MenuItem.Content>
-                                            <MenuItem.Title>{translate('initialSettingsPage.troubleshoot.clearCacheAndRestart')}</MenuItem.Title>
-                                        </MenuItem.Content>
-                                    </MenuItem.Row>
-                                </MenuItemSectionRoot>
-                                {shouldShowClassicRedirect && (
-                                    <MenuItemSectionRoot
-                                        sentryLabel={CONST.SENTRY_LABEL.SETTINGS_TROUBLESHOOT.GO_TO_CLASSIC}
-                                        onPress={callIfAuthenticated(singleExecution(goToClassic), session)}
-                                        isDisabled={isClassicRedirectDisabled}
-                                    >
-                                        <MenuItem.Row>
-                                            <MenuItem.Icon src={icons.ExpensifyLogoNew} />
-                                            <MenuItem.Content>
-                                                <MenuItem.Title>{translate('exitSurvey.goToExpensifyClassic')}</MenuItem.Title>
-                                            </MenuItem.Content>
-                                        </MenuItem.Row>
-                                    </MenuItemSectionRoot>
-                                )}
+                                <MenuItemList
+                                    menuItems={menuItems}
+                                    shouldUseSingleExecution
+                                />
                                 <View style={[styles.mt6]}>
                                     <TestToolMenu serverPageRoute={ROUTES.SETTINGS_TROUBLESHOOT_SERVER} />
                                 </View>
