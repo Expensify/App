@@ -37,7 +37,7 @@ function useSearchSections(): UseSearchSectionsResult {
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
-    const reportAttributesDerivedValue = useReportAttributes();
+    const reportAttributes = useReportAttributes();
     const accountIDToName = useAccountIDToNameMap();
 
     const {type, sortOrder, groupBy} = lastSearchQuery?.queryJSON ?? {};
@@ -69,7 +69,7 @@ function useSearchSections(): UseSearchSectionsResult {
             nonPersonalAndWorkspaceCardList: nonPersonalAndWorkspaceCards,
             conciergeReportID,
             convertToDisplayString,
-            reportAttributesDerivedValue,
+            reportAttributes,
             accountIDToName,
         });
         results = getSortedSections(type, searchData, localeCompare, translate, getEffectiveSortBy(lastSearchQuery?.queryJSON), sortOrder, groupBy).map((value) => value.reportID);
