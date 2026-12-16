@@ -59,7 +59,7 @@ function IntegrationWaitlistRow({integration, policy, style, titleWrapperStyle, 
             <MenuItem.Root
                 accessibilityLabel={accessibilityLabel}
                 // On iOS, disable row grouping so VoiceOver can focus the nested waitlist button.
-                shouldBeAccessible={getPlatform() !== CONST.PLATFORM.IOS}
+                accessible={getPlatform() !== CONST.PLATFORM.IOS}
                 style={style}
             >
                 <MenuItem.Row>

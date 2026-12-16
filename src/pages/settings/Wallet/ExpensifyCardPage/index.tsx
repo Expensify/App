@@ -528,7 +528,7 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
                                             }
                                         />
                                     ) : (
-                                        <MenuItem.Root shouldBeAccessible={isSignedInAsDelegate ? undefined : false}>
+                                        <MenuItem.Root accessible={isSignedInAsDelegate ? undefined : false}>
                                             <MenuItem.Row>
                                                 <MenuItem.Content>
                                                     <MenuItem.FieldName>{translate('cardPage.virtualCardNumber')}</MenuItem.FieldName>
@@ -585,7 +585,7 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
                                     {revealedCardDetails[String(card.cardID)]?.cvv ? (
                                         <CardDetails cvv={revealedCardDetails[String(card.cardID)]?.cvv} />
                                     ) : (
-                                        <MenuItem.Root shouldBeAccessible={isSignedInAsDelegate ? undefined : false}>
+                                        <MenuItem.Root accessible={isSignedInAsDelegate ? undefined : false}>
                                             <MenuItem.Row>
                                                 <MenuItem.Content>
                                                     <MenuItem.FieldName>{translate('cardPage.travelCardCvv')}</MenuItem.FieldName>

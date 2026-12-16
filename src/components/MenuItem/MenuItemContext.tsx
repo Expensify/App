@@ -38,6 +38,21 @@ const DEFAULT_INTERACTION: MenuItemInteraction = {
 
 const MenuItemConfigContext = createContext<MenuItemConfig | undefined>(undefined);
 const MenuItemInteractionContext = createContext<MenuItemInteraction | undefined>(undefined);
+/** State of a `MenuItem.SharedBackground`, which paints the background behind its row and the content under it */
+type MenuItemSharedBackgroundState = {
+    /** Whether the pointer is anywhere over the block */
+    isHovered: boolean;
+
+    /** Receives the row's press, so the block paints the pressed background */
+    reportPress: (isPressed: boolean) => void;
+};
+
+const DEFAULT_SHARED_BACKGROUND: MenuItemSharedBackgroundState = {
+    isHovered: false,
+    reportPress: () => {},
+};
+
+const MenuItemSharedBackgroundContext = createContext<MenuItemSharedBackgroundState | undefined>(undefined);
 
 function warnMissingProvider() {
     if (!__DEV__) {
@@ -64,4 +79,15 @@ function useMenuItemInteraction(): MenuItemInteraction {
     return state;
 }
 
-export {MenuItemConfigContext, MenuItemInteractionContext, useMenuItemConfig, useMenuItemInteraction};
+function useMenuItemSharedBackground(): MenuItemSharedBackgroundState {
+    const state = useContext(MenuItemSharedBackgroundContext);
+    if (!state) {
+        if (__DEV__) {
+            console.error('MenuItem.SharedBackgroundRoot must be rendered inside <MenuItem.SharedBackground>');
+        }
+        return DEFAULT_SHARED_BACKGROUND;
+    }
+    return state;
+}
+
+export {MenuItemConfigContext, MenuItemInteractionContext, MenuItemSharedBackgroundContext, useMenuItemConfig, useMenuItemInteraction, useMenuItemSharedBackground};

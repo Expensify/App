@@ -53,7 +53,7 @@ function GmailConnectionRow({connection, onRemove}: GmailConnectionRowProps) {
             onClose={() => clearOAuthConnectionErrors(connection.connectionID)}
         >
             {/* The row has no press action, so it stays out of the accessibility tree and the menu button stays reachable */}
-            <MenuItemSectionRoot shouldBeAccessible={false}>
+            <MenuItemSectionRoot accessible={false}>
                 <MenuItem.Row>
                     <MenuItem.Leading>
                         <GmailAvatar />

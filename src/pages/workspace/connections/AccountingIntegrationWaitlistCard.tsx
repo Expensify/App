@@ -114,7 +114,7 @@ function AccountingIntegrationWaitlistCard({connectionName, title, icon, policyI
                 <MenuItem.Root
                     accessibilityLabel={accessibilityLabel}
                     // On iOS, disable row grouping so VoiceOver can focus the nested waitlist button.
-                    shouldBeAccessible={!shouldBreakAccessibilityGrouping()}
+                    accessible={!shouldBreakAccessibilityGrouping()}
                     style={[styles.pv4, styles.ph4]}
                 >
                     <MenuItem.Row>

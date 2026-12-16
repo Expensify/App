@@ -31,6 +31,8 @@ import MenuItemContent from './layout/MenuItemContent';
 import MenuItemLeading from './layout/MenuItemLeading';
 import MenuItemRoot from './layout/MenuItemRoot';
 import MenuItemRow from './layout/MenuItemRow';
+import MenuItemSharedBackground from './layout/MenuItemSharedBackground';
+import MenuItemSharedBackgroundRoot from './layout/MenuItemSharedBackgroundRoot';
 import MenuItemTrailing from './layout/MenuItemTrailing';
 import MenuItemDescription from './leaves/content/MenuItemDescription';
 import MenuItemFieldName from './leaves/content/MenuItemFieldName';
@@ -57,6 +59,8 @@ import LegacyMenuItem from './MenuItem';
 // eslint-disable-next-line @typescript-eslint/no-deprecated -- The barrel attaches the compound API to the legacy component. This is not a usage.
 const MenuItem = Object.assign(LegacyMenuItem, {
     Root: MenuItemRoot,
+    SharedBackground: MenuItemSharedBackground,
+    SharedBackgroundRoot: MenuItemSharedBackgroundRoot,
     Row: MenuItemRow,
     Leading: MenuItemLeading,
     Content: MenuItemContent,

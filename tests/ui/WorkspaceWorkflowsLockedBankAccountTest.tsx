@@ -203,7 +203,7 @@ describe('WorkspaceWorkflowsPageRevamp - bank account row', () => {
 
         // Then Unlock is independently accessible, outside the bank row's press target.
         const unlockButton = screen.getByRole('button', {name: TestHelper.translateLocal('walletPage.bankAccountStatus.unlock')});
-        const bankRow = screen.UNSAFE_getAllByType(MenuItem.Root).find((row) => row.props.sentryLabel === CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.BANK_ACCOUNT);
+        const bankRow = screen.UNSAFE_getAllByType(MenuItem.SharedBackgroundRoot).find((row) => row.props.sentryLabel === CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.BANK_ACCOUNT);
         expect(bankRow).toBeDefined();
         expect(bankRow?.findAll((node) => node === unlockButton)).toHaveLength(0);
 

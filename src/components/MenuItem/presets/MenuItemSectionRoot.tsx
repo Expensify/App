@@ -14,7 +14,7 @@ type MenuItemSectionRootProps = MenuItemRootProps & {
 };
 
 /** A `MenuItem.Root` that spans the full width of a `Section`, ignoring the section's own horizontal padding */
-function MenuItemSectionRoot({children, onPress, linkRoute, isDisabled = false, sentryLabel, testID, accessibilityLabel, shouldBeAccessible, style, ref}: MenuItemSectionRootProps) {
+function MenuItemSectionRoot({children, onPress, linkRoute, isDisabled = false, sentryLabel, testID, accessibilityLabel, accessible, style, ref}: MenuItemSectionRootProps) {
     const {cardEdgeToEdge, cardMenuItemInset} = useLayoutSpacing();
     // Built in one object so TypeScript keeps sentryLabel tied to onPress, which MenuItemRoot requires together.
     const pressProps = onPress ? {onPress, sentryLabel} : {sentryLabel};
@@ -30,7 +30,7 @@ function MenuItemSectionRoot({children, onPress, linkRoute, isDisabled = false, 
                 isDisabled={isDisabled}
                 testID={testID}
                 accessibilityLabel={accessibilityLabel}
-                shouldBeAccessible={shouldBeAccessible}
+                accessible={accessible}
                 style={style}
             >
                 <View style={cardMenuItemInset}>{children}</View>

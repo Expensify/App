@@ -120,7 +120,7 @@ function ListField({rows, addTitle, addDescription, canAddMore = true, errorText
                 // The row itself does nothing, so it stays out of the accessibility tree and screen readers can reach its buttons
                 <MenuItem.Root
                     key={row.id}
-                    shouldBeAccessible={false}
+                    accessible={false}
                 >
                     <MenuItem.Row>
                         <MenuItem.Leading>

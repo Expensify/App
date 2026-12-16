@@ -101,7 +101,7 @@ function ConnectionsPage() {
                                         />
                                     ))
                                 ) : (
-                                    <MenuItemSectionRoot shouldBeAccessible={false}>
+                                    <MenuItemSectionRoot accessible={false}>
                                         <MenuItem.Row>
                                             <MenuItem.Leading>
                                                 <GmailAvatar />
