@@ -23,6 +23,7 @@ const useWebViewportBottomAnchor = jest.requireActual<{default: typeof useWebVie
 type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
 
 const VIEWPORT_SETTLE_DELAY = 100;
+const VIEWPORT_CORRECTION_SETTLE_DELAY = 200;
 
 const createLayoutEvent = (height: number) => createMock<LayoutChangeEvent>({nativeEvent: {layout: {x: 0, y: 0, width: 300, height}}, persist: jest.fn()});
 
@@ -279,6 +280,26 @@ describe('useViewportBottomAnchor on iOS and Android', () => {
         expect(getScrollView()).toMatchObject({height: undefined, raisedBy: 0});
     });
 
+    it('replays a deferred scroll event of a list aligned to the top after React Native reused it', () => {
+        // Given an expense thread whose offset the hook corrects for a keyboard that takes 300 pixels of the viewport.
+        const {hook} = renderViewportBottomAnchor({offset: 900, viewportHeight: 500, rowsHeight: 2000, shouldBeAlignedToTop: true});
+        act(() => hook.result.current.startViewportAnchor());
+        const replayScrollEvent = jest.fn<void, [ScrollEvent]>();
+        act(() => {
+            hook.result.current.preserveViewportBottom(200, replayScrollEvent);
+        });
+
+        // When a scroll event from an earlier keyboard frame waits for the correction, and React Native reuses the
+        // event once its handler returns, before the correction is ever reported.
+        const scrollEvent = createScrollEvent({offset: 900, contentHeight: 2000, viewportHeight: 500});
+        expect(hook.result.current.deferScrollUntilViewportCorrected(scrollEvent)).toBe(true);
+        Object.assign(scrollEvent, {nativeEvent: null});
+        act(() => jest.advanceTimersByTime(VIEWPORT_CORRECTION_SETTLE_DELAY));
+
+        // Then the list still receives the offset that event reported.
+        expect(replayScrollEvent.mock.calls.at(0)?.at(0)?.nativeEvent.contentOffset.y).toBe(900);
+    });
+
     it('keeps the same scroll view and anchors its current position when the parent action changes alignment', () => {
         // Given a positioned report whose parent action has not identified it as an expense thread yet.
         const {hook, listState, getScrollView, resizeContainer, settleContainer, scrollToOffset, getScrollOffsetShift} = renderViewportBottomAnchor({
@@ -522,6 +543,30 @@ describe('useViewportBottomAnchor on web', () => {
 
         // Then the list does not pull the reader back to the end.
         expect(isPassingEventDeferred).toBe(false);
+        expect(scrollToOffset).not.toHaveBeenCalled();
+    });
+
+    it('leaves the offset where the reader dragged it to the end of the taller viewport after a correction', () => {
+        // Given a chat that followed its end when the composer grew by a line.
+        jest.mocked(ReactNavigation.useIsFocused).mockReturnValue(true);
+        const state = {scroll: 2300, scrollLength: 180, contentLength: 2480};
+        const scrollToOffset = jest.fn();
+        const legendListRef = {current: createMock<LegendListRef>({getState: () => createMock<ReturnType<LegendListRef['getState']>>(state), scrollToOffset})};
+        const {result} = renderHook(() => useWebViewportBottomAnchor({legendListRef, listData: [], listID: 'chat', shouldBeAlignedToTop: false}));
+        act(() => result.current.startViewportAnchor());
+        state.scrollLength = 160;
+        act(() => {
+            result.current.preserveViewportBottom(state.scrollLength, jest.fn());
+        });
+        result.current.deferScrollUntilViewportCorrected(createScrollEvent({offset: 2320, contentHeight: 2480, viewportHeight: 160}));
+        scrollToOffset.mockClear();
+
+        // When the reader drags the list, and its first scroll event lands exactly on the end of the taller viewport.
+        result.current.finishViewportCorrection();
+        const isDraggedEventDeferred = result.current.deferScrollUntilViewportCorrected(createScrollEvent({offset: 2300, contentHeight: 2480, viewportHeight: 160}));
+
+        // Then the list does not mistake the drag for the browser moving the offset back.
+        expect(isDraggedEventDeferred).toBe(false);
         expect(scrollToOffset).not.toHaveBeenCalled();
     });
 
