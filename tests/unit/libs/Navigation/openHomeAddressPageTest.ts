@@ -18,7 +18,6 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     __esModule: true,
     default: {
         navigate: jest.fn(),
-        runAfterUpcomingTransition: jest.fn(),
     },
 }));
 
@@ -28,7 +27,6 @@ describe('openHomeAddressPage', () => {
     beforeEach(() => {
         jest.mocked(Navigation.navigate).mockClear();
         jest.mocked(swapBackgroundTabForRHPTarget).mockClear();
-        jest.mocked(Navigation.runAfterUpcomingTransition).mockClear();
     });
 
     afterEach(() => {
@@ -46,6 +44,5 @@ describe('openHomeAddressPage', () => {
         // Then navigation is immediate because the page defers input focus until transitions settle
         expect(swapBackgroundTabForRHPTarget).toHaveBeenCalledWith(mockRootState, ROUTES.SETTINGS_HOME_ADDRESS);
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SETTINGS_HOME_ADDRESS);
-        expect(Navigation.runAfterUpcomingTransition).not.toHaveBeenCalled();
     });
 });

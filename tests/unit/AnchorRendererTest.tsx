@@ -51,9 +51,8 @@ describe('AnchorRenderer', () => {
         // Given a scoped override for this message's anchor
         jest.mocked(isChildOfComment).mockReturnValue(true);
         const pressOverride = jest.fn();
-        const getOverride = jest.fn(() => pressOverride);
         render(
-            <AnchorPressOverrideContext.Provider value={getOverride}>
+            <AnchorPressOverrideContext.Provider value={pressOverride}>
                 <AnchorRenderer {...rendererProps} />
             </AnchorPressOverrideContext.Provider>,
         );
@@ -63,7 +62,6 @@ describe('AnchorRenderer', () => {
         props?.onPress();
 
         // Then only the message-specific navigation runs, preserving the shared anchor itself
-        expect(getOverride).toHaveBeenCalledWith(href);
         expect(pressOverride).toHaveBeenCalledTimes(1);
         expect(openLink).not.toHaveBeenCalled();
     });

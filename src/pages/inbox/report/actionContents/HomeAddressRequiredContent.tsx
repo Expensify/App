@@ -36,10 +36,6 @@ const createIsCommuteStillMeasuredSelector = (currentUserEmail: string | undefin
         policy.commuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE &&
         getEffectiveWorkArrangement(currentUserEmail ? policy.employeeList?.[currentUserEmail]?.hasOfficeWorkArrangement : undefined, policy.commuterExclusions.isOfficeWorkArrangement));
 
-function getHomeAddressPressOverride() {
-    return openHomeAddressPage;
-}
-
 function HomeAddressRequiredContent({action, reportID}: HomeAddressRequiredContentProps) {
     const {translate} = useLocalize();
     const [hasHomeAddress] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {selector: hasHomeAddressSelector});
@@ -56,7 +52,7 @@ function HomeAddressRequiredContent({action, reportID}: HomeAddressRequiredConte
 
     return (
         <ReportActionItemBasicMessage>
-            <AnchorPressOverrideContext.Provider value={getHomeAddressPressOverride}>
+            <AnchorPressOverrideContext.Provider value={openHomeAddressPage}>
                 <RenderHTML html={`<comment><muted-text>${getReportActionHtml(action) || getReportActionText(action)}</muted-text></comment>`} />
             </AnchorPressOverrideContext.Provider>
             {!isResolved && (

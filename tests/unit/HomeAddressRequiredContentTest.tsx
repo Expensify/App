@@ -8,7 +8,6 @@ import {getReportActionHtml, getReportActionText} from '@libs/ReportActionsUtils
 import HomeAddressRequiredContent from '@pages/inbox/report/actionContents/HomeAddressRequiredContent';
 
 import CONST from '@src/CONST';
-import ROUTES from '@src/ROUTES';
 
 import type {ReactNode} from 'react';
 
@@ -19,7 +18,7 @@ import createMock from '../utils/createMock';
 const mockRenderHTML = jest.fn();
 const mockReact = React;
 const mockAnchorPressOverrideContext = AnchorPressOverrideContext;
-const mockGetAnchorPressOverride = jest.fn<(() => void) | undefined, [string]>();
+let mockAnchorPressOverride: (() => void) | undefined;
 
 jest.mock('@libs/Navigation/helpers/openHomeAddressPage', () => ({
     __esModule: true,
@@ -30,7 +29,7 @@ jest.mock('@components/RenderHTML', () => ({
     __esModule: true,
     default: ({html}: {html: string}) => {
         mockRenderHTML(html);
-        mockGetAnchorPressOverride.mockImplementation(mockReact.useContext(mockAnchorPressOverrideContext));
+        mockAnchorPressOverride = mockReact.useContext(mockAnchorPressOverrideContext);
         return null;
     },
 }));
@@ -60,6 +59,7 @@ const mockReportAction = createMock<Parameters<typeof HomeAddressRequiredContent
 describe('HomeAddressRequiredContent', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        mockAnchorPressOverride = undefined;
     });
 
     it('renders the home address link from the report action HTML', () => {
@@ -98,12 +98,11 @@ describe('HomeAddressRequiredContent', () => {
             />,
         );
 
-        // When a message link is pressed, ignoring any existing query or fragment
-        const press = mockGetAnchorPressOverride(`${CONST.NEW_EXPENSIFY_URL}${ROUTES.SETTINGS_PRIVATE_PERSONAL_DETAILS.route}?existing=value#address`);
-        press?.();
+        // When the message link's press handler runs
+        mockAnchorPressOverride?.();
 
-        // Then both the message link and its button use the same address-only destination
-        expect(press).toBe(openHomeAddressPage);
+        // Then it uses the same address-only navigation helper as the button
+        expect(mockAnchorPressOverride).toBe(openHomeAddressPage);
         expect(openHomeAddressPage).toHaveBeenCalledTimes(1);
     });
 });
