@@ -121,9 +121,9 @@ function getArtifactUrlPrefix(packageName: string, artifactId: string, version: 
  * `fetch` follows the redirect and drops the Authorization header on the
  * cross-origin hop, so the token reaches only the initial host, never the object store.
  */
-async function fetchFromMaven(url: string, githubToken: string, method: 'GET' | 'HEAD', allowMissing: boolean): Promise<Response | null> {
+async function fetchFromMaven(url: string, githubToken: string, method: 'GET' | 'HEAD', shouldAllowMissing: boolean): Promise<Response | null> {
     const response = await fetch(url, {method, headers: {Authorization: `Bearer ${githubToken}`}});
-    if (allowMissing && response.status === 404) {
+    if (shouldAllowMissing && response.status === 404) {
         return null;
     }
     if (!response.ok) {
@@ -183,8 +183,8 @@ function readPomProperty(pom: string, name: string): string | null {
     return pom.match(new RegExp(`<${name}>([^<]+)</${name}>`))?.[1]?.trim() ?? null;
 }
 
-async function getRemotePomProperties(urlPrefix: string, githubToken: string, allowMissing: boolean): Promise<PomProperties | null> {
-    const response = await fetchFromMaven(`${urlPrefix}.pom`, githubToken, 'GET', allowMissing);
+async function getRemotePomProperties(urlPrefix: string, githubToken: string, shouldAllowMissing: boolean): Promise<PomProperties | null> {
+    const response = await fetchFromMaven(`${urlPrefix}.pom`, githubToken, 'GET', shouldAllowMissing);
     if (response === null) {
         return null;
     }
@@ -192,13 +192,18 @@ async function getRemotePomProperties(urlPrefix: string, githubToken: string, al
     return {patchesHash: readPomProperty(pom, 'patchesHash'), hermesVersion: readPomProperty(pom, 'hermesVersion')};
 }
 
-async function hasRequiredIosArchives(urlPrefix: string, githubToken: string): Promise<boolean> {
+async function hasRequiredIOSArchives(urlPrefix: string, githubToken: string): Promise<boolean> {
     const classifiers = Object.values(iosArchiveClassifiers.frameworks);
     if (process.env.RCT_SYMBOLICATE_PREBUILT_FRAMEWORKS === '1') {
         classifiers.push(...Object.values(iosArchiveClassifiers.symbols));
     }
     const responses = await Promise.all(classifiers.map((classifier) => fetchFromMaven(`${urlPrefix}-${classifier}.tar.gz`, githubToken, 'HEAD', true)));
-    return responses.every((response) => response !== null);
+    const missingClassifiers = classifiers.filter((_, index) => responses.at(index) === null);
+    if (missingClassifiers.length > 0) {
+        logWarn(`${LOG_PREFIX} Skipping ${urlPrefix}: Maven is missing the following iOS archives: ${missingClassifiers.join(', ')}.`);
+        return false;
+    }
+    return true;
 }
 
 /** Returns null when there is no usable artifact for the local patches and Hermes. */
@@ -223,8 +228,7 @@ async function findMatchingArtifactsVersion(options: ResolveOptions, artifactId:
             continue;
         }
         // GitHub Packages can list a version before all of its archives have been uploaded.
-        if (platform === 'ios' && !(await hasRequiredIosArchives(urlPrefix, githubToken))) {
-            logWarn(`${LOG_PREFIX} Skipping ${packageName}:${candidate}: required iOS archives are missing.`);
+        if (platform === 'ios' && !(await hasRequiredIOSArchives(urlPrefix, githubToken))) {
             continue;
         }
         return candidate;

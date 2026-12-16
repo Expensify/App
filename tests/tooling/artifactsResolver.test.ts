@@ -182,6 +182,7 @@ describe('artifactsResolver', () => {
         it('skips an iOS package with a matching POM but a missing release archive', async () => {
             // Given both POMs match but only the older version has both XCFramework archives.
             mockLocalRepo();
+            const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
             mockVersions(['0.85.3-2', '0.85.3-1']);
             mockFetchBodies([pomBody(LOCAL_HASH, HERMES_VERSION), pomBody(LOCAL_HASH, HERMES_VERSION)], '-0.85.3-2-reactnative-core-release.tar.gz');
 
@@ -190,6 +191,7 @@ describe('artifactsResolver', () => {
 
             // Then the installer receives a version with both archives.
             expect(result.version).toBe('0.85.3-1');
+            expect(loggedLines(consoleError)).toContain('Maven is missing the following iOS archives: reactnative-core-release.');
         });
 
         it('falls back to source build when no candidate matches the local patches hash', async () => {
