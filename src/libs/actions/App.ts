@@ -515,17 +515,6 @@ function openAppWithRefreshID() {
 }
 
 /**
- * Calls the callback each time an OpenApp or ReconnectApp succeeds, once its data has landed.
- * Returns an unsubscribe function.
- */
-function onAppDataRefreshed(callback: () => void): () => void {
-    appDataRefreshListeners.add(callback);
-    return () => {
-        appDataRefreshListeners.delete(callback);
-    };
-}
-
-/**
  * Sends the OpenApp that onboarding waits for. It replaces a ReconnectApp, so it must not cover a loaded app's cached data with loading states either.
  */
 function sendRequiredOpenApp(shouldKeepPublicRooms = false) {
@@ -843,7 +832,6 @@ export {
     openAppWithRefreshID,
     openAppOnceOnline,
     reconnectApp,
-    onAppDataRefreshed,
     loadPostDataForOpenOrReconnect,
     triggerFullReconnect,
     handleRestrictedEvent,

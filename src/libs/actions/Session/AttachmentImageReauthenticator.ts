@@ -1,4 +1,3 @@
-import {onAppDataRefreshed} from '@libs/actions/App';
 import {reconnect} from '@libs/actions/Reconnect';
 import Log from '@libs/Log';
 import {getIsOffline} from '@libs/NetworkState';
@@ -12,7 +11,8 @@ import Onyx from 'react-native-onyx';
 let active = false;
 let currentActiveSession: Session = {};
 let timer: NodeJS.Timeout;
-let unsubscribeFromAppDataRefresh: (() => void) | undefined;
+let isWaitingForReconnect = false;
+let appDataRefreshID: string | undefined;
 // Gives normal flows, like the Reauthentication middleware, time to refresh the session before we ask for it
 const TIMING_BEFORE_RECONNECT_MS = 3500; // 3.5s
 
@@ -29,6 +29,21 @@ Onyx.connectWithoutView({
     },
 });
 
+// Only used to know when OpenApp or ReconnectApp succeeded, not by the UI, so we can use `connectWithoutView`
+Onyx.connectWithoutView({
+    key: ONYXKEYS.APP_DATA_REFRESH_ID,
+    callback: (refreshID) => {
+        const hasRefreshed = refreshID !== appDataRefreshID;
+        appDataRefreshID = refreshID;
+        if (!hasRefreshed || !isWaitingForReconnect) {
+            return;
+        }
+        isWaitingForReconnect = false;
+        // The new session from the same answer can reach the session callback right after this one
+        timer = setTimeout(tryReauthenticate, 0);
+    },
+});
+
 function isSameSession(session: Session): boolean {
     return (
         currentActiveSession.authToken === session.authToken &&
@@ -39,8 +54,7 @@ function isSameSession(session: Session): boolean {
 
 function deactivate() {
     active = false;
-    unsubscribeFromAppDataRefresh?.();
-    unsubscribeFromAppDataRefresh = undefined;
+    isWaitingForReconnect = false;
     currentActiveSession = {};
     clearInterval(timer);
 }
@@ -72,13 +86,7 @@ function tryReconnect() {
 
     // The server sends back a new session while it still accepts this one, so SAML users aren't sent to their identity provider
     // A slow answer, or one held while the app is in the background, can still bring the new session, so wait for it
-    unsubscribeFromAppDataRefresh?.();
-    unsubscribeFromAppDataRefresh = onAppDataRefreshed(() => {
-        unsubscribeFromAppDataRefresh?.();
-        unsubscribeFromAppDataRefresh = undefined;
-        // The new session from the same answer can reach the session callback right after this one
-        timer = setTimeout(tryReauthenticate, 0);
-    });
+    isWaitingForReconnect = true;
     reconnect();
 }
 
