@@ -255,7 +255,6 @@ import type {
     IntroSelected,
     InvitedEmailsToAccountIDs,
     NewGroupChatDraft,
-    Onboarding,
     OnboardingPurpose,
     OnboardingRHPVariant,
     Pages,
@@ -410,8 +409,7 @@ type OpenReportActionBaseParams = {
     isSelfTourViewed?: boolean;
 
     /** Whether the user has completed the guided setup flow */
-    // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
-    hasCompletedGuidedSetupFlow?: boolean;
+    hasCompletedGuidedSetupFlow: boolean | undefined;
 
     hasReportActions: boolean | undefined;
 
@@ -654,17 +652,6 @@ const reasoningSubscriptions = new Map<string, ReturnType<typeof Pusher.subscrib
 let reportIDDeeplinkedFromOldDot: string | undefined;
 Linking.getInitialURL().then((url) => {
     reportIDDeeplinkedFromOldDot = processReportIDDeeplink(url ?? '');
-});
-
-let onboarding: OnyxEntry<Onboarding>;
-Onyx.connect({
-    key: ONYXKEYS.NVP_ONBOARDING,
-    callback: (val) => {
-        if (Array.isArray(val)) {
-            return;
-        }
-        onboarding = val;
-    },
 });
 
 // We use connectWithoutView because `allAttachments` doesn't affect the UI rendering, it's only used to retrieve attachment local source when deleting a comment
@@ -1859,16 +1846,14 @@ function getGuidedSetupDataForOpenReport(
     // TODO: undefined will be removed once all openReport callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
     currentUserAccountID: number | undefined,
     conciergeChat: OnyxEntry<Report>,
-    // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
-    isSelfTourViewed?: boolean,
-    // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
-    hasCompletedGuidedSetupFlow?: boolean,
+    isSelfTourViewed: boolean | undefined,
+    hasCompletedGuidedSetupFlow: boolean | undefined,
     // TODO: This will be made required once all callers thread the value. Refactor issue: https://github.com/Expensify/App/issues/66425
     delegateAccountID?: number,
     shouldAutoCompleteReviewWorkspaceSettingsTask?: boolean,
 ): GuidedSetupDataForOpenReport | undefined {
     const isInviteOnboardingComplete = introSelected?.isInviteOnboardingComplete ?? false;
-    const isOnboardingCompleted = hasCompletedGuidedSetupFlow ?? onboarding?.hasCompletedGuidedSetupFlow ?? false;
+    const isOnboardingCompleted = hasCompletedGuidedSetupFlow ?? false;
     const isPendingInviteOnboarding = isSupportedPendingInviteOnboarding(introSelected);
 
     // Some cases we can have two open report requests with guide setup data because isInviteOnboardingComplete is not updated completely.
@@ -2835,8 +2820,7 @@ type CreateTransactionThreadReportParams = {
     isSelfTourViewed?: boolean;
 
     /** Whether the user has completed the guided setup flow */
-    // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
-    hasCompletedGuidedSetupFlow?: boolean;
+    hasCompletedGuidedSetupFlow: boolean | undefined;
 
     conciergeChat: OnyxEntry<Report>;
 
