@@ -1,4 +1,5 @@
 import isCountryCode from '@components/DynamicForm/utils/isCountryCode';
+import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 import InteractiveStepWrapper from '@components/InteractiveStepWrapper';
 
 import useEnableGlobalReimbursementsNavigation from '@hooks/useEnableGlobalReimbursementsNavigation';
@@ -51,6 +52,7 @@ function EnableGlobalReimbursementsBusinessPage({route}: EnableGlobalReimburseme
     const {translate} = useLocalize();
     const bankAccountID = route.params?.bankAccountID;
     const [bankAccount] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: bankAccountByIDSelector(bankAccountID)});
+    const [isLoadingPaymentMethods = true] = useOnyx(ONYXKEYS.IS_LOADING_PAYMENT_METHODS);
     const routeBankCountry = route.params?.bankCountry;
     const bankAccountCountry = bankAccount?.bankCountry;
     const validRouteCountry = typeof routeBankCountry === 'string' && isCountryCode(routeBankCountry) ? routeBankCountry : undefined;
@@ -134,6 +136,15 @@ function EnableGlobalReimbursementsBusinessPage({route}: EnableGlobalReimburseme
     };
 
     if (!country && hasInvalidCountry) {
+        // On a cold direct link the account list can be empty until the payment-method fetch finishes, and its stored country may still make the link valid
+        if (!bankAccount && isLoadingPaymentMethods) {
+            return (
+                <FullScreenLoadingIndicator
+                    shouldUseGoBackButton
+                    onGoBack={navigateBackToEntry}
+                />
+            );
+        }
         return <NotFoundPage onBackButtonPress={navigateBackToEntry} />;
     }
 
