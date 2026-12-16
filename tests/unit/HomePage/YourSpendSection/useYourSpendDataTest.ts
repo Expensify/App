@@ -711,6 +711,21 @@ describe('useYourSpendData — third-party cardRows', () => {
         expect(result.current.cardRows.at(0)).toMatchObject({remainingLimit: 25000, spentFraction: 0.75});
     });
 
+    it('takes the limit currency of an Expensify Card without its own currency from its program settings', () => {
+        // Given a UK card with no currency of its own, whose program settings are in GBP
+        mockedGetDisplayableExpensifyCards.mockReturnValue(
+            makeDisplayableCards([{cardID: CARD_ID_1, lastFourPAN: CARD_LAST_FOUR_1, fundID: '4321', availableSpend: 25000, nameValuePairs: {unapprovedExpenseLimit: 100000}}]),
+        );
+        onyxData[`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}4321`] = {currency: CONST.CURRENCY.GBP};
+        setupCardGroups([{cardID: CARD_ID_1, count: 1, total: 100}]);
+
+        // When the hook renders
+        const {result} = renderHook(() => useYourSpendData());
+
+        // Then the limit is shown in the program's currency, as on the card's Wallet page
+        expect(result.current.cardRows.at(0)?.limitCurrency).toBe(CONST.CURRENCY.GBP);
+    });
+
     it('hides the limit of an Expensify Card without a known available spend', () => {
         // Given an Expensify Card with a limit but no `availableSpend`
         mockedGetDisplayableExpensifyCards.mockReturnValue(makeDisplayableCards([{cardID: CARD_ID_1, lastFourPAN: CARD_LAST_FOUR_1, nameValuePairs: {unapprovedExpenseLimit: 100000}}]));

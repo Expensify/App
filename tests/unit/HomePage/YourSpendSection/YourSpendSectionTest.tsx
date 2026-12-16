@@ -322,6 +322,12 @@ describe('YourSpendSection - Company spend', () => {
         jest.mocked(Navigation.navigate).mockClear();
     });
 
+    afterEach(() => {
+        // A test that switches to the narrow layout must not leave it on for the next one, even if it fails.
+        const responsiveLayout = jest.mocked(useResponsiveLayout);
+        responsiveLayout.mockReturnValue({...responsiveLayout(), shouldUseNarrowLayout: false, isSmallScreenWidth: false});
+    });
+
     it('shows Company spend alone when the member has no reimbursements', () => {
         // Given only company card spend
         mockHook({cardRows: [expensifyCardRow(), companyCardRow()]});
@@ -374,13 +380,11 @@ describe('YourSpendSection - Company spend', () => {
     it('drops "Expensify" from the card label on narrow layouts', () => {
         // Given a narrow layout, where a card stat only gets half the row
         const responsiveLayout = jest.mocked(useResponsiveLayout);
-        const wideLayout = responsiveLayout();
-        responsiveLayout.mockReturnValue({...wideLayout, shouldUseNarrowLayout: true, isSmallScreenWidth: true});
+        responsiveLayout.mockReturnValue({...responsiveLayout(), shouldUseNarrowLayout: true, isSmallScreenWidth: true});
         mockHook({cardRows: [expensifyCardRow()]});
 
         // When the section renders
         render(<YourSpendSection />);
-        responsiveLayout.mockReturnValue(wideLayout);
 
         // Then the Expensify Card uses the shorter card label
         expect(within(screen.getByTestId('your-spend-card-row-1')).getByText('homePage.yourSpend.card')).toBeOnTheScreen();

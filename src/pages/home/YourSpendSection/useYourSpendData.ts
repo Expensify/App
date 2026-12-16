@@ -422,7 +422,7 @@ function buildCardRows({displayableCards, cardTotalsByCardID, accountID, getCard
             spentFraction,
             remainingLimit,
             // A UK/EU card may carry no currency of its own, so its program settings decide the limit's currency, as on the card's Wallet page.
-            limitCurrency: getCardOrFeedCurrency(card, card.fundID ? getCardSettings(card.fundID) : undefined),
+            limitCurrency: getCardOrFeedCurrency(card, kind === YOUR_SPEND_CARD_KIND.EXPENSIFY && card.fundID ? getCardSettings(card.fundID) : undefined),
             kind,
             bank: card.bank,
             fundID: card.fundID,
@@ -521,7 +521,7 @@ function useYourSpendData(): UseYourSpendDataReturn {
     const cardGroupSnapshotKey = cardGroupQueryJSON ? (`${ONYXKEYS.COLLECTION.SNAPSHOT}${cardGroupQueryJSON.hash}` as const) : undefined;
     useShowSearchSnapshots([approvalQueryJSON?.hash, paymentQueryJSON?.hash, cardGroupQueryJSON?.hash].filter((hash): hash is number => hash !== undefined));
 
-    // One selector reads the card-group snapshot and only the shown cards' program settings, so an unrelated
+    // One selector reads the card-group snapshot and only the shown Expensify Cards' program settings, so an unrelated
     // card-program update doesn't rerender Home.
     const cardRows = useOnyxState((state) =>
         buildCardRows({
