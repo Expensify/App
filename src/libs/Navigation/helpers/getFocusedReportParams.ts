@@ -7,28 +7,12 @@ import SCREENS from '@src/SCREENS';
 
 import type {NavigationState, PartialState} from '@react-navigation/native';
 
-import getTopmostReportParams from './getTopmostReportParams';
+import getTopmostReportParams, {getReportParamsFromRoute} from './getTopmostReportParams';
+import type {FocusedReportParams} from './getTopmostReportParams';
 
 // This function is in a separate file than Navigation.ts to avoid cyclic dependency.
 
 type State = NavigationState | NavigationState<RootNavigatorParamList> | PartialState<NavigationState>;
-
-type FocusedReportParams = {
-    reportID: string;
-    reportActionID?: string;
-};
-
-function getReportParamsFromRoute(route: {params?: unknown} | undefined): FocusedReportParams | undefined {
-    const params = route?.params;
-    if (!params || typeof params !== 'object' || !('reportID' in params) || typeof params.reportID !== 'string') {
-        return;
-    }
-
-    return {
-        reportID: params.reportID,
-        reportActionID: 'reportActionID' in params && typeof params.reportActionID === 'string' ? params.reportActionID : undefined,
-    };
-}
 
 /**
  * Returns the focused child route of TAB_NAVIGATOR based on its index.
