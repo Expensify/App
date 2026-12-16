@@ -7,7 +7,7 @@ declare module 'react-native' {
 
     namespace Animated {
         interface AnimatedInterpolation<OutputT extends number | string> extends AnimatedWithChildren {
-            interpolate(config: InterpolationConfigType): AnimatedInterpolation<OutputT>;
+            interpolate<T extends number | string = OutputT>(config: Omit<InterpolationConfigType, 'outputRange'> & {outputRange: T[]}): AnimatedInterpolation<T>;
             // eslint-disable-next-line @typescript-eslint/naming-convention
             __getValue: () => OutputT;
         }

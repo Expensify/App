@@ -1,23 +1,28 @@
-import StatusBar from './types';
+// eslint-disable-next-line no-restricted-imports
+import {StatusBar as StatusBarRN} from 'react-native';
 
-StatusBar.getBackgroundColor = () => {
-    const element = document.querySelector<HTMLMetaElement>('meta[name=theme-color]');
+import type StatusBarExtended from './types';
 
-    if (!element?.content) {
-        return null;
-    }
+const StatusBar: StatusBarExtended = Object.assign(StatusBarRN, {
+    getBackgroundColor: (): string | null => {
+        const element = document.querySelector<HTMLMetaElement>('meta[name=theme-color]');
 
-    return element.content;
-};
+        if (!element?.content) {
+            return null;
+        }
 
-StatusBar.setBackgroundColor = (backgroundColor) => {
-    const element = document.querySelector<HTMLMetaElement>('meta[name=theme-color]');
+        return element.content;
+    },
 
-    if (!element) {
-        return;
-    }
+    setBackgroundColor: (backgroundColor: string): void => {
+        const element = document.querySelector<HTMLMetaElement>('meta[name=theme-color]');
 
-    element.content = backgroundColor;
-};
+        if (!element) {
+            return;
+        }
+
+        element.content = backgroundColor;
+    },
+});
 
 export default StatusBar;
