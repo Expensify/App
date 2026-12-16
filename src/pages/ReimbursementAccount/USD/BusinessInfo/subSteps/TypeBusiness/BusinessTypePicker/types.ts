@@ -5,4 +5,4 @@ type BusinessTypeItemType = {
     isSelected: boolean;
 };
 
-export type {BusinessTypeItemType};
+export default BusinessTypeItemType;

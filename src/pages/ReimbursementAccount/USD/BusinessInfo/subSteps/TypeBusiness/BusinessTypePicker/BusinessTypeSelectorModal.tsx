@@ -14,7 +14,7 @@ import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import React from 'react';
 
-import type {BusinessTypeItemType} from './types';
+import type BusinessTypeItemType from './types';
 
 type BusinessTypeSelectorModalProps = {
     isVisible: boolean;

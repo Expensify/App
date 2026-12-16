@@ -69,7 +69,6 @@ function BankInfo({onBackButtonPress, onSubmit, policyID}: BankInfoProps) {
         const routingNumber = getStringField(submitData, BANK_INFO_STEP_KEYS.ROUTING_NUMBER);
         const accountNumber = getStringField(submitData, BANK_INFO_STEP_KEYS.ACCOUNT_NUMBER);
         const bankName = getStringField(submitData, BANK_INFO_STEP_KEYS.BANK_NAME);
-        const plaidAccountID = getStringField(submitData, BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID);
         const plaidAccessToken = getStringField(submitData, BANK_INFO_STEP_KEYS.PLAID_ACCESS_TOKEN);
         const plaidMask = getStringField(submitData, BANK_INFO_STEP_KEYS.PLAID_MASK);
         const isSavings = typeof submitData[BANK_INFO_STEP_KEYS.IS_SAVINGS] === 'boolean' ? submitData[BANK_INFO_STEP_KEYS.IS_SAVINGS] : false;
@@ -85,7 +84,7 @@ function BankInfo({onBackButtonPress, onSubmit, policyID}: BankInfoProps) {
                     [BANK_INFO_STEP_KEYS.ROUTING_NUMBER]: routingNumber ?? '',
                     [BANK_INFO_STEP_KEYS.ACCOUNT_NUMBER]: accountNumber ?? '',
                     [BANK_INFO_STEP_KEYS.BANK_NAME]: bankName ?? values?.bankName ?? '',
-                    [BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID]: plaidAccountID ?? values?.plaidAccountID,
+                    [BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID]: getStringField(submitData, BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID) ?? values?.plaidAccountID,
                     [BANK_INFO_STEP_KEYS.PLAID_ACCESS_TOKEN]: plaidAccessToken ?? values?.plaidAccessToken ?? '',
                     [BANK_INFO_STEP_KEYS.PLAID_MASK]: plaidMask ?? values?.mask ?? '',
                     [BANK_INFO_STEP_KEYS.IS_SAVINGS]: isSavings,
@@ -95,7 +94,7 @@ function BankInfo({onBackButtonPress, onSubmit, policyID}: BankInfoProps) {
             didStartRequest = true;
         } else if (setupType === CONST.BANK_ACCOUNT.SETUP_TYPE.PLAID) {
             const previousPlaidAccountID = reimbursementAccount?.achData?.plaidAccountID;
-            const newPlaidAccountID = plaidAccountID;
+            const newPlaidAccountID = getStringField(submitData, BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID);
             const plaidAccountIDChanged = !!bankAccountID && !!previousPlaidAccountID && previousPlaidAccountID !== newPlaidAccountID;
             if (plaidAccountIDChanged) {
                 deletePaymentBankAccount(bankAccountID, undefined);
@@ -106,7 +105,7 @@ function BankInfo({onBackButtonPress, onSubmit, policyID}: BankInfoProps) {
                     [BANK_INFO_STEP_KEYS.ROUTING_NUMBER]: routingNumber ?? '',
                     [BANK_INFO_STEP_KEYS.ACCOUNT_NUMBER]: accountNumber ?? '',
                     [BANK_INFO_STEP_KEYS.BANK_NAME]: bankName ?? '',
-                    [BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID]: plaidAccountID ?? '',
+                    [BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID]: getStringField(submitData, BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID) ?? '',
                     [BANK_INFO_STEP_KEYS.PLAID_ACCESS_TOKEN]: plaidAccessToken ?? '',
                     [BANK_INFO_STEP_KEYS.PLAID_MASK]: plaidMask ?? '',
                     [BANK_INFO_STEP_KEYS.IS_SAVINGS]: isSavings,

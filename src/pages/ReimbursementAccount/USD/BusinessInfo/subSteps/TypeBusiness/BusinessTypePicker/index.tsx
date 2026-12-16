@@ -17,7 +17,7 @@ import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useState} from 'react';
 import {View} from 'react-native';
 
-import type {BusinessTypeItemType} from './types';
+import type BusinessTypeItemType from './types';
 
 import BusinessTypeSelectorModal from './BusinessTypeSelectorModal';
 

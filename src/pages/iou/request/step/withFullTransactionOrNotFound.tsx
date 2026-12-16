@@ -66,11 +66,13 @@ type WithFullTransactionOrNotFoundProps<RouteName extends MoneyRequestRouteName>
 type WithFullTransactionOrNotFoundImplProps<TProps extends Pick<PlatformStackScreenProps<MoneyRequestNavigatorParamList, MoneyRequestRouteName>, 'route'>> = {
     WrappedComponent: ComponentType<TProps & WithFullTransactionOrNotFoundOnyxProps>;
     wrappedProps: TProps;
+    shouldHideHeader?: boolean;
 };
 
 function WithFullTransactionOrNotFoundImpl<TProps extends Pick<PlatformStackScreenProps<MoneyRequestNavigatorParamList, MoneyRequestRouteName>, 'route'>>({
     WrappedComponent,
     wrappedProps,
+    shouldHideHeader,
 }: WithFullTransactionOrNotFoundImplProps<TProps>) {
     const {route} = wrappedProps;
     const transactionID = route.params.transactionID;
@@ -96,6 +98,7 @@ function WithFullTransactionOrNotFoundImpl<TProps extends Pick<PlatformStackScre
 
     return (
         <WrappedComponent
+            {...(shouldHideHeader !== undefined ? {shouldHideHeader} : {})}
             {...wrappedProps}
             transaction={shouldUseTransactionDraft(userAction, userType) ? transactionDraftData : transaction}
         />
@@ -110,6 +113,7 @@ export default function <TProps extends WithFullTransactionOrNotFoundProps<Money
             <WithFullTransactionOrNotFoundImpl
                 WrappedComponent={WrappedComponent}
                 wrappedProps={props}
+                shouldHideHeader={props.shouldHideHeader}
             />
         );
     }
