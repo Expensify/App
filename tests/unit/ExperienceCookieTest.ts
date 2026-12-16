@@ -30,7 +30,8 @@ jest.mock('@libs/Log', () => ({
 }));
 
 // The React Native preset resolves index.native.ts first, so the web implementation is loaded by its file name
-const {writeExperienceCookie, clearExperienceCookie, readExperienceCookie, isSharedProductHost} = jest.requireActual<typeof WebExperienceCookie>('@libs/ExperienceCookie/index.ts');
+const {writeExperienceCookie, clearExperienceCookie, readExperienceCookie, isSharedProductHost, getSharedProductOrigin} =
+    jest.requireActual<typeof WebExperienceCookie>('@libs/ExperienceCookie/index.ts');
 
 const HOST_ONLY_DELETE = 'experience=; Max-Age=0; Path=/; Secure; SameSite=Lax';
 
@@ -152,6 +153,22 @@ describe('ExperienceCookie', () => {
         expect(didWrite).toBe(false);
         expect(didClear).toBe(false);
         expect(getCookieWrites()).toEqual([]);
+    });
+
+    it.each([
+        [CONST.ENVIRONMENT.DEV, 'https://expensify.com.dev'],
+        [CONST.ENVIRONMENT.STAGING, 'https://staging.expensify.com'],
+        [CONST.ENVIRONMENT.PRODUCTION, 'https://expensify.com'],
+        [CONST.ENVIRONMENT.ADHOC, undefined],
+    ])('derives the shared product origin for %s', (environment, origin) => {
+        // Given a build for the environment
+        arrangeBuildForEnvironment(environment);
+
+        // When the shared product origin is read
+        const sharedProductOrigin = getSharedProductOrigin();
+
+        // Then it is the https origin of that environment's shared host, if it has one
+        expect(sharedProductOrigin).toBe(origin);
     });
 
     it.each([CONST.ENVIRONMENT.DEV, CONST.ENVIRONMENT.STAGING, CONST.ENVIRONMENT.PRODUCTION])(

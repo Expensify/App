@@ -86,6 +86,7 @@ import {getCardDescription} from './CardUtils';
 import getCollator from './CollatorUtils';
 import {convertToBackendAmount, convertToFrontendAmountAsInteger} from './CurrencyUtils';
 import DateUtils from './DateUtils';
+import isSyntaxFilterSupported from './isSyntaxFilterSupported';
 import Log from './Log';
 import {validateAmount} from './MoneyRequestUtils';
 import {getPreservedNavigatorState} from './Navigation/AppNavigator/createSplitNavigator/usePreserveNavigatorState';
@@ -233,6 +234,7 @@ const WORKFLOW_FILTER_KEYS = new Set<SearchFilterKey>([
     CONST.SEARCH.SYNTAX_FILTER_KEYS.SUBMITTED,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVED,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.DECLINED_UNRESOLVED,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED,
 ]);
 const SERVER_MATCHED_FILTER_KEYS = new Set<SearchFilterKey>([CONST.SEARCH.SYNTAX_FILTER_KEYS.DECLINED_UNRESOLVED, CONST.SEARCH.SYNTAX_FILTER_KEYS.HELD]);
 const VIOLATION_HAS_VALUES = [CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION, CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION] as const;
@@ -1007,7 +1009,7 @@ function getPositiveHasFilterValues(queryJSON: SearchQueryJSON | undefined): Has
 
 /**
  * Whether the query's results depend on report state that only report actions reveal, so adding a workflow action
- * must refetch it: grouping by approver or violation, an `approver:`, `anyApproval:`, `submitted:`, `approved:` or `declinedUnresolved:` filter,
+ * must refetch it: grouping by approver or violation, an `approver:`, `anyApproval:`, `submitted:`, `approved:`, `declinedUnresolved:` or `exportFailed:` filter,
  * or a `submitted-violation` or `approved-violation` filter. Violation groups count the violations saved when a report is
  * submitted or approved, so those actions change them even with no `has:` filter. Negated filters count too, because
  * submitting or approving a report moves its expenses out of a `-has:submitted-violation` or `-has:approved-violation` search.
@@ -1460,7 +1462,11 @@ function buildSearchQueryJSON(query: SearchQueryString, rawQuery?: SearchQuerySt
 }
 
 /** Returns the validation error for this query from the matching snapshot or from client checks. */
-function getSearchQueryError(queryJSON: Readonly<SearchQueryJSON>, search?: Pick<SearchResultsInfo, 'hash' | 'responseJsonCode' | 'errorTranslationKey'>): TranslationPaths | undefined {
+function getSearchQueryError(
+    queryJSON: Readonly<SearchQueryJSON>,
+    search?: Pick<SearchResultsInfo, 'hash' | 'responseJsonCode' | 'errorTranslationKey'>,
+    shouldReturnTripRooms = false,
+): TranslationPaths | undefined {
     if (search?.hash === queryJSON.hash && search.responseJsonCode === CONST.JSON_CODE.INVALID_SEARCH_QUERY) {
         return search.errorTranslationKey ?? 'errorPage.wrongTypeSubtitle';
     }
@@ -1483,6 +1489,9 @@ function getSearchQueryError(queryJSON: Readonly<SearchQueryJSON>, search?: Pick
         }
         if (filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.IS && type !== CONST.SEARCH.DATA_TYPES.CHAT) {
             return 'search.searchResults.unsupportedFilter';
+        }
+        if (!isSyntaxFilterSupported(filter.key, type, shouldReturnTripRooms)) {
+            return 'search.searchResults.unsupportedFilterForType';
         }
         if (
             filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID &&
