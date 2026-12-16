@@ -1,8 +1,9 @@
-import shouldSuggestMergeReports from '@libs/shouldSuggestMergeReports';
+import shouldSuggestMergeReports, {getCurrentMergeSelection} from '@libs/shouldSuggestMergeReports';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, PolicyReportField, Report, ReportAction, ReportActions, Transaction} from '@src/types/onyx';
+import type {PersonalDetails, Policy, PolicyReportField, Report, ReportAction, Transaction} from '@src/types/onyx';
+import type SearchResults from '@src/types/onyx/SearchResults';
 
 import createRandomPolicy from '../utils/collections/policies';
 import createRandomTransaction from '../utils/collections/transaction';
@@ -12,6 +13,7 @@ import createMock from '../utils/createMock';
 jest.mock('@expensify/react-native-hybrid-app', () => ({__esModule: true, default: {isHybridApp: () => false}}));
 
 const CURRENT_USER_ACCOUNT_ID = 1;
+const MANAGER_USER_ACCOUNT_ID = 2;
 const POLICY_ID = 'policy1';
 const SOURCE_REPORT_ID = 'report1';
 const DESTINATION_REPORT_ID = 'report2';
@@ -21,6 +23,7 @@ function createReport(reportID: string, overrides: Partial<Report> = {}): Report
         reportID,
         type: CONST.REPORT.TYPE.EXPENSE,
         ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+        managerID: MANAGER_USER_ACCOUNT_ID,
         policyID: POLICY_ID,
         stateNum: CONST.REPORT.STATE_NUM.OPEN,
         statusNum: CONST.REPORT.STATUS_NUM.OPEN,
@@ -52,25 +55,41 @@ function createParams() {
         selectedTransactions,
         allTransactions: undefined,
         currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
-        reportOwnerLogin: 'owner@example.com',
-        reportManagerLogin: 'manager@example.com',
-        policy,
+        personalDetails: {
+            [CURRENT_USER_ACCOUNT_ID]: createMock<PersonalDetails>({login: 'owner@example.com'}),
+            [MANAGER_USER_ACCOUNT_ID]: createMock<PersonalDetails>({login: 'manager@example.com'}),
+        },
+        allPolicies: {[`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`]: policy},
+        allReportActions: {},
         rules: undefined,
         reportNameValuePairs: undefined,
-        sourceReportExportData: {
-            liveReport: sourceReport,
-            liveReportActions: {},
-            snapshotReport: undefined as Report | undefined,
-            snapshotReportActions: undefined as ReportActions | undefined,
-        },
-        destinationReportExportData: {
-            liveReport: destinationReport,
-            liveReportActions: {},
-            snapshotReport: undefined as Report | undefined,
-            snapshotReportActions: undefined as ReportActions | undefined,
-        },
+        searchData: undefined,
     };
 }
+
+describe('getCurrentMergeSelection', () => {
+    it('uses live edits without restoring removed expenses from Search', () => {
+        // Given an updated expense, a removed expense and two expenses that were never in live Onyx
+        const selectedTransactions = ['1', '2', '3', '4'].map((id) => createTransaction(id));
+        const initialTransactions = {
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}1`]: selectedTransactions[0],
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}2`]: selectedTransactions[1],
+        };
+        const liveExpense = {...selectedTransactions[0], amount: 100};
+        const currentTransactions = {[`${ONYXKEYS.COLLECTION.TRANSACTION}1`]: liveExpense};
+        const searchExpense = {...selectedTransactions[2], amount: 200};
+        const searchData: SearchResults['data'] = {};
+        searchData[`${ONYXKEYS.COLLECTION.TRANSACTION}1`] = selectedTransactions[0];
+        searchData[`${ONYXKEYS.COLLECTION.TRANSACTION}2`] = selectedTransactions[1];
+        searchData[`${ONYXKEYS.COLLECTION.TRANSACTION}3`] = searchExpense;
+
+        // When resolving the selection at confirmation
+        const selection = getCurrentMergeSelection({selectedTransactions, initialTransactions, currentTransactions, searchData});
+
+        // Then live edits win, removed expenses stay removed, and Search-only expenses keep their latest available data
+        expect(selection).toEqual([liveExpense, searchExpense, selectedTransactions[3]]);
+    });
+});
 
 describe('shouldSuggestMergeReports', () => {
     it('suggests merging when every expense from one eligible report is explicitly selected', () => {
@@ -135,8 +154,9 @@ describe('shouldSuggestMergeReports', () => {
             defaultValue: '',
             deletable: true,
         });
-        params.policy.areReportFieldsEnabled = true;
-        params.policy.fieldList = {field1: policyField};
+        const policy = params.allPolicies[`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`];
+        policy.areReportFieldsEnabled = true;
+        policy.fieldList = {field1: policyField};
         params.sourceReport.fieldList = {field1: {...policyField, value: 'Alpha'}};
         params.destinationReport.fieldList = {field1: {...policyField, value: 'Beta'}};
 
@@ -171,6 +191,21 @@ describe('shouldSuggestMergeReports', () => {
         expect(result).toBe(false);
     });
 
+    it('does not let a matching Search snapshot hide a live workspace change', () => {
+        // Given Search still shows both reports in the same workspace
+        const params = createParams();
+        const searchData: SearchResults['data'] = {};
+        searchData[`${ONYXKEYS.COLLECTION.REPORT}${SOURCE_REPORT_ID}`] = params.sourceReport;
+        searchData[`${ONYXKEYS.COLLECTION.REPORT}${DESTINATION_REPORT_ID}`] = params.destinationReport;
+
+        // When the live destination has moved to a different workspace
+        const destinationReport = {...params.destinationReport, policyID: 'other'};
+        const result = shouldSuggestMergeReports({...params, destinationReport, searchData});
+
+        // Then the ordinary move remains available but a cross-workspace merge is not offered
+        expect(result).toBe(false);
+    });
+
     it('does not suggest merging when only the snapshot contains export history', () => {
         // Given live actions are present but only the snapshot retains the legacy export action
         const params = createParams();
@@ -180,11 +215,12 @@ describe('shouldSuggestMergeReports', () => {
             created: '2026-01-01 00:00:00.000',
             message: {html: '', text: '', markedManually: true},
         });
-        params.sourceReportExportData.snapshotReport = createReport(SOURCE_REPORT_ID);
-        params.sourceReportExportData.snapshotReportActions = {[exportAction.reportActionID]: exportAction};
+        const searchData: SearchResults['data'] = {};
+        searchData[`${ONYXKEYS.COLLECTION.REPORT}${SOURCE_REPORT_ID}`] = createReport(SOURCE_REPORT_ID);
+        searchData[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${SOURCE_REPORT_ID}`] = {[exportAction.reportActionID]: exportAction};
 
         // When suggestion eligibility is checked
-        const result = shouldSuggestMergeReports(params);
+        const result = shouldSuggestMergeReports({...params, searchData});
 
         // Then snapshot export history still prevents bypassing the existing warning
         expect(result).toBe(false);

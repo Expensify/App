@@ -7,18 +7,17 @@ import {mergeReports} from '@libs/actions/Report';
 import {dismissProductTraining} from '@libs/actions/Welcome';
 import {trackFullstoryEvent} from '@libs/Fullstory/utils';
 import Log from '@libs/Log';
-import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {isArchivedReport} from '@libs/ReportUtils';
-import shouldSuggestMergeReports, {canHaveFullSourceReportSelection} from '@libs/shouldSuggestMergeReports';
+import type {SourceReportSelection} from '@libs/shouldSuggestMergeReports';
+import shouldSuggestMergeReports, {canHaveFullSourceReportSelection, getCurrentMergeSelection} from '@libs/shouldSuggestMergeReports';
 import wouldExceedMaxTransactions from '@libs/wouldExceedMaxTransactions';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {isTrackIntentUserSelector} from '@src/selectors/Onboarding';
-import type {DismissedProductTraining, Policy, Report, ReportActions, ReportNameValuePairs, Rule, Transaction} from '@src/types/onyx';
-import type SearchResults from '@src/types/onyx/SearchResults';
+import type {DismissedProductTraining, Report} from '@src/types/onyx';
 
-import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
+import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {useLayoutEffect, useRef} from 'react';
@@ -40,11 +39,7 @@ import useShouldSuppressPromotionalUI from './useShouldSuppressPromotionalUI';
 const mergeReportsSuggestionDismissedSelector = (dismissedProductTraining: OnyxEntry<DismissedProductTraining>): boolean =>
     !!dismissedProductTraining?.[CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL];
 
-type SuggestMergeReportsParams = {
-    sourceReport: OnyxEntry<Report>;
-    destinationReport: OnyxEntry<Report>;
-    selectedTransactionIDs: string[];
-    selectedTransactions: Transaction[];
+type SuggestMergeReportsParams = SourceReportSelection & {
     hash?: number;
     /** True once the move has been dispatched, even if it is queued offline. */
     onMove: () => boolean | Promise<boolean>;
@@ -54,16 +49,6 @@ type SuggestMergeReportsParams = {
 
 function isReportAvailable(report: OnyxEntry<Report>): report is Report {
     return !!report?.reportID && report.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
-}
-
-function getReportForMergeValidation(liveReport: Report, snapshotReport: OnyxEntry<Report>): Report {
-    const report = snapshotReport ? {...snapshotReport, ...liveReport} : liveReport;
-    // Search displays the snapshot report state, while selection and report fields must reflect current edits.
-    return {
-        ...report,
-        fieldList: liveReport.fieldList ?? snapshotReport?.fieldList,
-        transactionCount: liveReport.transactionCount,
-    };
 }
 
 function didReportWorkflowChange(initialReport: Report, currentReport: Report): boolean {
@@ -114,51 +99,8 @@ function useMergeReportsSuggestion() {
         const {sourceReport, destinationReport, selectedTransactionIDs, selectedTransactions, hash, onMove, onMerge, navigateBeforeMerge} = params;
         const sourceReportKey = `${ONYXKEYS.COLLECTION.REPORT}${sourceReport.reportID}` as const;
         const destinationReportKey = `${ONYXKEYS.COLLECTION.REPORT}${destinationReport.reportID}` as const;
-        const sourceReportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${sourceReport.reportID}` as const;
-        const destinationReportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${destinationReport.reportID}` as const;
         // Use the results of the originating query when the picker is opened from Search.
         const getSearchData = () => (searchResultsRef.current.hash === hash ? searchResultsRef.current.data : undefined);
-        const isEligible = (
-            liveSourceReport: Report,
-            liveDestinationReport: Report,
-            selection: Transaction[],
-            allTransactions: OnyxCollection<Transaction>,
-            allReportActions: OnyxCollection<ReportActions>,
-            allPolicies: OnyxCollection<Policy>,
-            reportNameValuePairs: OnyxCollection<ReportNameValuePairs>,
-            rules: OnyxCollection<Rule>,
-            searchResultsData: SearchResults['data'] | undefined,
-        ) => {
-            const snapshotSourceReport = searchResultsData?.[sourceReportKey];
-            const snapshotDestinationReport = searchResultsData?.[destinationReportKey];
-            const sourceReportForValidation = getReportForMergeValidation(liveSourceReport, snapshotSourceReport);
-            const destinationReportForValidation = getReportForMergeValidation(liveDestinationReport, snapshotDestinationReport);
-            return shouldSuggestMergeReports({
-                sourceReport: sourceReportForValidation,
-                destinationReport: destinationReportForValidation,
-                selectedTransactionIDs,
-                selectedTransactions: selection,
-                allTransactions,
-                currentUserAccountID: currentUserPersonalDetails.accountID,
-                reportOwnerLogin: getLoginByAccountID(sourceReportForValidation.ownerAccountID, personalDetails),
-                reportManagerLogin: getLoginByAccountID(sourceReportForValidation.managerID, personalDetails),
-                policy: allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${sourceReportForValidation.policyID}`],
-                rules,
-                reportNameValuePairs,
-                sourceReportExportData: {
-                    liveReport: liveSourceReport,
-                    liveReportActions: allReportActions?.[sourceReportActionsKey],
-                    snapshotReport: snapshotSourceReport,
-                    snapshotReportActions: searchResultsData?.[sourceReportActionsKey],
-                },
-                destinationReportExportData: {
-                    liveReport: liveDestinationReport,
-                    liveReportActions: allReportActions?.[destinationReportActionsKey],
-                    snapshotReport: snapshotDestinationReport,
-                    snapshotReportActions: searchResultsData?.[destinationReportActionsKey],
-                },
-            });
-        };
 
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- The report picker screens mount outside SearchScopeProvider. The previous subscriptions read live Onyx and Search results come from context.
         const [initialReports, initialReportActions, initialPolicies, initialReportNameValuePairs, initialRules, initialTransactions] = await Onyx.multiGet([
@@ -176,17 +118,20 @@ function useMergeReportsSuggestion() {
             !isReportAvailable(initialSourceReport) ||
             !isReportAvailable(initialDestinationReport) ||
             !initialDestinationReport.policyID ||
-            !isEligible(
-                initialSourceReport,
-                initialDestinationReport,
+            !shouldSuggestMergeReports({
+                sourceReport: initialSourceReport,
+                destinationReport: initialDestinationReport,
                 selectedTransactions,
-                initialTransactions,
-                initialReportActions,
-                initialPolicies,
-                initialReportNameValuePairs,
-                initialRules,
-                getSearchData(),
-            )
+                selectedTransactionIDs,
+                currentUserAccountID: currentUserPersonalDetails.accountID,
+                personalDetails,
+                allTransactions: initialTransactions,
+                allReportActions: initialReportActions,
+                allPolicies: initialPolicies,
+                reportNameValuePairs: initialReportNameValuePairs,
+                rules: initialRules,
+                searchData: getSearchData(),
+            })
         ) {
             return false;
         }
@@ -286,12 +231,7 @@ function useMergeReportsSuggestion() {
                 return;
             }
 
-            const currentSelection = selectedTransactions.flatMap((transaction) => {
-                const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}` as const;
-                const currentTransaction = currentTransactions?.[transactionKey];
-                // Search-only expenses can lack a live entry. An expense that disappeared from live Onyx has been removed.
-                return currentTransaction ?? (initialTransactions?.[transactionKey] ? [] : (confirmedSearchData?.[transactionKey] ?? transaction));
-            });
+            const currentSelection = getCurrentMergeSelection({selectedTransactions, initialTransactions, currentTransactions, searchData: confirmedSearchData});
             const wouldExceedExpenseLimit = wouldExceedMaxTransactions(currentDestinationReport, currentSelection.length);
             const currentDestinationPolicyID = currentDestinationReport.policyID;
             const destinationPolicy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${currentDestinationPolicyID}`];
@@ -303,17 +243,20 @@ function useMergeReportsSuggestion() {
                 wouldExceedExpenseLimit ||
                 (!!confirmedSearchData?.[sourceReportKey] && didReportWorkflowChange(initialSourceReport, currentSourceReport)) ||
                 (!!confirmedSearchData?.[destinationReportKey] && didReportWorkflowChange(initialDestinationReport, currentDestinationReport)) ||
-                !isEligible(
-                    currentSourceReport,
-                    currentDestinationReport,
-                    currentSelection,
-                    currentTransactions,
+                !shouldSuggestMergeReports({
+                    sourceReport: currentSourceReport,
+                    destinationReport: currentDestinationReport,
+                    selectedTransactions: currentSelection,
+                    selectedTransactionIDs,
+                    currentUserAccountID: currentUserPersonalDetails.accountID,
+                    personalDetails,
+                    allTransactions: currentTransactions,
                     allReportActions,
                     allPolicies,
                     reportNameValuePairs,
                     rules,
-                    confirmedSearchData,
-                )
+                    searchData: confirmedSearchData,
+                })
             ) {
                 trackOutcome(CONST.FULLSTORY.MERGE_REPORTS_SUGGESTION_OUTCOME.MERGE_BLOCKED);
                 await showDecisionModal({

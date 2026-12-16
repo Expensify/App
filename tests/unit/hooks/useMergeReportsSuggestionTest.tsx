@@ -2,8 +2,7 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import useMergeReportsSuggestion from '@hooks/useMergeReportsSuggestion';
 
-import type * as MergeReportsSuggestionUtils from '@libs/shouldSuggestMergeReports';
-import type {ShouldSuggestMergeReportsParams} from '@libs/shouldSuggestMergeReports';
+import type {canMergeReports} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -15,7 +14,7 @@ import type {ReactElement} from 'react';
 import createRandomTransaction from '../../utils/collections/transaction';
 import createMock from '../../utils/createMock';
 
-const mockShouldSuggestMergeReports = jest.fn<boolean, [ShouldSuggestMergeReportsParams]>();
+const mockCanMergeReports = jest.fn<boolean, Parameters<typeof canMergeReports>>();
 const mockShouldSuppressPromotionalUI = jest.fn<boolean, []>();
 const mockMergeReports = jest.fn<void, [unknown]>();
 const mockDismissProductTraining = jest.fn<void, [string]>();
@@ -34,6 +33,8 @@ const mockMultiGet = jest.fn<Promise<unknown[]>, [unknown[]]>();
 let mockOnyxValues: Record<string, unknown> & {[ONYXKEYS.COLLECTION.REPORT]?: Record<string, Report | undefined>} = {};
 const mockSearchHash = 123;
 let mockSearchData: SearchResults['data'] | undefined;
+const CURRENT_USER_ACCOUNT_ID = 1;
+const MANAGER_USER_ACCOUNT_ID = 2;
 
 jest.mock('@components/Search/SearchContext', () => ({
     useSearchQueryContext: () => ({currentSearchHash: mockSearchHash}),
@@ -60,19 +61,13 @@ jest.mock('@components/MergeReportsSuggestionModalContent', () => ({
 
 jest.mock('@components/Modal/Global/ModalContext', () => ({ModalActions}));
 
-jest.mock('@libs/PersonalDetailsUtils', () => ({getLoginByAccountID: () => 'owner@example.com'}));
+jest.mock('@libs/PersonalDetailsUtils', () => ({getLoginByAccountID: (accountID: number) => (accountID === CURRENT_USER_ACCOUNT_ID ? 'owner@example.com' : 'manager@example.com')}));
 jest.mock('@libs/Fullstory/utils', () => ({trackFullstoryEvent: (eventName: string, eventProperties: Record<string, unknown>) => mockTrackFullstoryEvent(eventName, eventProperties)}));
 jest.mock('@libs/ReportUtils', () => ({
     isArchivedReport: () => false,
-    canMergeReports: () => true,
+    canMergeReports: (...args: Parameters<typeof canMergeReports>) => mockCanMergeReports(...args),
     doReportsHaveMatchingReportFieldValues: () => true,
     isReportExportedOrPending: () => false,
-}));
-
-jest.mock('@libs/shouldSuggestMergeReports', () => ({
-    ...jest.requireActual<typeof MergeReportsSuggestionUtils>('@libs/shouldSuggestMergeReports'),
-    __esModule: true,
-    default: (params: ShouldSuggestMergeReportsParams) => mockShouldSuggestMergeReports(params),
 }));
 
 jest.mock('@libs/actions/Report', () => ({
@@ -124,8 +119,8 @@ jest.mock('@hooks/useOnyx', () => ({
     default: (key: string, options?: {selector?: (value: unknown) => unknown}) => [options?.selector ? options.selector(mockOnyxValues[key]) : mockOnyxValues[key]],
 }));
 
-const sourceReport = createMock<Report>({reportID: '1', ownerAccountID: 1, policyID: 'policy', transactionCount: 1});
-const destinationReport = createMock<Report>({reportID: '2', ownerAccountID: 1, policyID: 'policy', parentReportID: 'chat'});
+const sourceReport = createMock<Report>({reportID: '1', ownerAccountID: CURRENT_USER_ACCOUNT_ID, managerID: MANAGER_USER_ACCOUNT_ID, policyID: 'policy', transactionCount: 1});
+const destinationReport = createMock<Report>({reportID: '2', ownerAccountID: CURRENT_USER_ACCOUNT_ID, managerID: MANAGER_USER_ACCOUNT_ID, policyID: 'policy', parentReportID: 'chat'});
 const transaction: Transaction = {...createRandomTransaction(1), transactionID: 'transaction', reportID: sourceReport.reportID};
 
 const getParams = () => ({
@@ -156,7 +151,7 @@ describe('useMergeReportsSuggestion', () => {
         };
         mockMultiGet.mockImplementation(async (keys) => keys.map((key) => mockOnyxValues[String(key)] ?? mockOnyxValues[ONYXKEYS.COLLECTION.REPORT]?.[String(key)]));
         mockShouldSuppressPromotionalUI.mockReturnValue(false);
-        mockShouldSuggestMergeReports.mockReturnValue(true);
+        mockCanMergeReports.mockReturnValue(true);
         mockShowFeatureTrainingModal.mockResolvedValue({action: ModalActions.CLOSE});
         mockShowDecisionModal.mockResolvedValue({action: ModalActions.CLOSE});
     });
@@ -265,35 +260,27 @@ describe('useMergeReportsSuggestion', () => {
         });
 
         // Then live report fields override stale Search snapshot fields, while snapshot-only data is retained
-        const expectedEligibility = expect.objectContaining({
-            sourceReport: expect.objectContaining({
-                ...snapshotSourceReport,
-                ...liveSourceReport,
-                fieldList: liveSourceReport.fieldList,
-                transactionCount: liveSourceReport.transactionCount,
-            }),
-            destinationReport: expect.objectContaining({
+        const expectedReports = [
+            expect.objectContaining({...snapshotSourceReport, ...liveSourceReport, fieldList: liveSourceReport.fieldList}),
+            expect.objectContaining({
                 ...snapshotDestinationReport,
                 ...liveDestinationReport,
                 fieldList: snapshotDestinationReport.fieldList,
                 transactionCount: liveDestinationReport.transactionCount,
             }),
-            sourceReportExportData: expect.objectContaining({snapshotReport: snapshotSourceReport}),
-            destinationReportExportData: expect.objectContaining({snapshotReport: snapshotDestinationReport}),
-            policy: livePolicy,
-            reportNameValuePairs: {
-                [sourceReportNameValuePairsKey]: liveSourceReportNameValuePairs,
-                [destinationReportNameValuePairsKey]: liveDestinationReportNameValuePairs,
-                [destinationParentReportNameValuePairsKey]: liveDestinationParentReportNameValuePairs,
-            },
-        });
-        expect(mockShouldSuggestMergeReports).toHaveBeenNthCalledWith(1, expectedEligibility);
+        ];
+        const expectedNameValuePairs = {
+            [sourceReportNameValuePairsKey]: liveSourceReportNameValuePairs,
+            [destinationReportNameValuePairsKey]: liveDestinationReportNameValuePairs,
+            [destinationParentReportNameValuePairsKey]: liveDestinationParentReportNameValuePairs,
+        };
+        expect(mockCanMergeReports).toHaveBeenNthCalledWith(1, expectedReports, 1, {}, 'owner@example.com', 'manager@example.com', expectedNameValuePairs, livePolicy);
         if (didWorkflowChange) {
-            expect(mockShouldSuggestMergeReports).toHaveBeenCalledTimes(1);
+            expect(mockCanMergeReports).toHaveBeenCalledTimes(1);
             expect(mockMergeReports).not.toHaveBeenCalled();
             return;
         }
-        expect(mockShouldSuggestMergeReports).toHaveBeenNthCalledWith(2, expectedEligibility);
+        expect(mockCanMergeReports).toHaveBeenNthCalledWith(2, expectedReports, 1, {}, 'owner@example.com', 'manager@example.com', expectedNameValuePairs, livePolicy);
         expect(mockMergeReports).toHaveBeenCalledTimes(1);
     });
 
@@ -316,8 +303,8 @@ describe('useMergeReportsSuggestion', () => {
         await suggestionPromise;
 
         // Then each validation uses the report visible in Search at that point
-        expect(mockShouldSuggestMergeReports).toHaveBeenNthCalledWith(1, expect.objectContaining({sourceReport: expect.objectContaining({reportName: 'Initial Search report'})}));
-        expect(mockShouldSuggestMergeReports).toHaveBeenNthCalledWith(2, expect.objectContaining({sourceReport: expect.objectContaining({reportName: 'Updated Search report'})}));
+        expect(mockCanMergeReports.mock.calls.at(0)?.[0].at(0)?.reportName).toBe('Initial Search report');
+        expect(mockCanMergeReports.mock.calls.at(1)?.[0].at(0)?.reportName).toBe('Updated Search report');
         expect(mockMergeReports).toHaveBeenCalledTimes(1);
     });
 
@@ -351,8 +338,6 @@ describe('useMergeReportsSuggestion', () => {
             [sourceReportKey]: liveSourceReport,
             [`${ONYXKEYS.COLLECTION.REPORT}${destinationReport.reportID}`]: destinationReport,
         };
-        const actualEligibility = jest.requireActual<typeof MergeReportsSuggestionUtils>('@libs/shouldSuggestMergeReports');
-        mockShouldSuggestMergeReports.mockImplementation(actualEligibility.default);
         const {result} = renderHook(useMergeReportsSuggestion);
 
         // When the move is checked through both selection and merge eligibility
@@ -370,10 +355,10 @@ describe('useMergeReportsSuggestion', () => {
     });
 
     it('uses the live destination workspace data for the merge payload', async () => {
-        // Given snapshot reports validate against one workspace while the live destination belongs to another
+        // Given Search still shows both reports in their previous workspace
         const snapshotPolicyID = 'snapshot-policy';
         const liveDestinationPolicyID = 'live-destination-policy';
-        const liveSourceReport = createMock<Report>({...sourceReport, policyID: snapshotPolicyID});
+        const liveSourceReport = createMock<Report>({...sourceReport, policyID: liveDestinationPolicyID});
         const liveDestinationReport = createMock<Report>({...destinationReport, policyID: liveDestinationPolicyID});
         const snapshotSourceReport = createMock<Report>({...sourceReport, policyID: snapshotPolicyID});
         const snapshotDestinationReport = createMock<Report>({...destinationReport, policyID: snapshotPolicyID});
@@ -402,8 +387,8 @@ describe('useMergeReportsSuggestion', () => {
         // When the suggestion is confirmed
         await result.current.suggestMergeReports({...getParams(), sourceReport: liveSourceReport, destinationReport: liveDestinationReport, hash: mockSearchHash});
 
-        // Then validation uses the snapshot workspace but optimistic merge data uses the live destination workspace
-        expect(mockShouldSuggestMergeReports).toHaveBeenCalledWith(expect.objectContaining({policy: validationPolicy}));
+        // Then eligibility and optimistic updates use the same live workspace
+        expect(mockCanMergeReports.mock.calls.at(0)?.[6]).toEqual(destinationPolicy);
         expect(mockMergeReports).toHaveBeenCalledWith(
             expect.objectContaining({
                 policy: destinationPolicy,
@@ -482,8 +467,6 @@ describe('useMergeReportsSuggestion', () => {
 
     it.each(['selection', 'confirmation', 'navigation'])('rejects an unselected live expense at %s even when the source count is stale', async (stage) => {
         // Given the source count still matches the selection after a new expense arrives
-        const actualEligibility = jest.requireActual<typeof MergeReportsSuggestionUtils>('@libs/shouldSuggestMergeReports');
-        mockShouldSuggestMergeReports.mockImplementation(actualEligibility.default);
         const addExpense = () => {
             mockOnyxValues[ONYXKEYS.COLLECTION.TRANSACTION] = {
                 [`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`]: transaction,
@@ -524,8 +507,6 @@ describe('useMergeReportsSuggestion', () => {
         mockShowFeatureTrainingModal.mockResolvedValue({action: ModalActions.CONFIRM});
         const navigateBeforeMerge = jest.fn<void, [() => void]>();
         const params = {...getParams(), navigateBeforeMerge};
-        const actualEligibility = jest.requireActual<typeof MergeReportsSuggestionUtils>('@libs/shouldSuggestMergeReports');
-        mockShouldSuggestMergeReports.mockImplementation(actualEligibility.default);
         const {result} = renderHook(useMergeReportsSuggestion);
         await result.current.suggestMergeReports(params);
 
@@ -633,8 +614,6 @@ describe('useMergeReportsSuggestion', () => {
 
     it('cancels merging when the source gains an unselected expense while the modal is open', async () => {
         // Given the original complete selection becomes incomplete while the user is reading the suggestion
-        const actualEligibility = jest.requireActual<typeof MergeReportsSuggestionUtils>('@libs/shouldSuggestMergeReports');
-        mockShouldSuggestMergeReports.mockImplementation(actualEligibility.default);
         const modal = Promise.withResolvers<ModalResult>();
         mockShowFeatureTrainingModal.mockReturnValue(modal.promise);
         const params = getParams();
@@ -660,7 +639,7 @@ describe('useMergeReportsSuggestion', () => {
 
     it('only explains why the merge was blocked when eligibility changes', async () => {
         // Given the reports become ineligible after the suggestion opens
-        mockShouldSuggestMergeReports.mockReturnValueOnce(true).mockReturnValueOnce(false);
+        mockCanMergeReports.mockReturnValueOnce(true).mockReturnValueOnce(false);
         mockShowFeatureTrainingModal.mockResolvedValue({action: ModalActions.CONFIRM});
         mockShowDecisionModal.mockResolvedValue({action: ModalActions.CONFIRM});
         const params = getParams();
@@ -821,7 +800,7 @@ describe('useMergeReportsSuggestion', () => {
 
     it('intercepts repeated presses when the first pending check is ineligible', async () => {
         // Given a candidate fails merge eligibility before the first caller continues
-        mockShouldSuggestMergeReports.mockReturnValue(false);
+        mockCanMergeReports.mockReturnValue(false);
         const {result} = renderHook(useMergeReportsSuggestion);
 
         // When the caller checks the same move twice before the first check finishes
@@ -829,7 +808,7 @@ describe('useMergeReportsSuggestion', () => {
 
         // Then only the first caller is allowed to continue the original move
         expect(results).toEqual([false, true]);
-        expect(mockShouldSuggestMergeReports).toHaveBeenCalledTimes(1);
+        expect(mockCanMergeReports).toHaveBeenCalledTimes(1);
         expect(mockShowFeatureTrainingModal).not.toHaveBeenCalled();
     });
 });

@@ -1,40 +1,68 @@
 import CONST from '@src/CONST';
-import type {Policy, Report, ReportActions, ReportNameValuePairs, Rule, Transaction} from '@src/types/onyx';
+import ONYXKEYS from '@src/ONYXKEYS';
+import type {PersonalDetailsList, Policy, Report, ReportActions, ReportNameValuePairs, Rule, Transaction} from '@src/types/onyx';
+import type SearchResults from '@src/types/onyx/SearchResults';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
+import {getLoginByAccountID} from './PersonalDetailsUtils';
 import {canMergeReports, doReportsHaveMatchingReportFieldValues, isReportExportedOrPending} from './ReportUtils';
 
-type ShouldSuggestMergeReportsParams = {
+type SourceReportSelection = {
     sourceReport: OnyxEntry<Report>;
     destinationReport: OnyxEntry<Report>;
     selectedTransactionIDs: string[];
     selectedTransactions: Transaction[];
+};
+
+type MergeReportSelection = SourceReportSelection & {sourceReport: Report; destinationReport: Report};
+
+type ShouldSuggestMergeReportsParams = MergeReportSelection & {
     allTransactions?: OnyxCollection<Transaction>;
     currentUserAccountID: number | undefined;
-    reportOwnerLogin: string | undefined;
-    reportManagerLogin: string | undefined;
-    policy: OnyxEntry<Policy>;
+    personalDetails: OnyxEntry<PersonalDetailsList>;
+    allPolicies: OnyxCollection<Policy>;
+    allReportActions: OnyxCollection<ReportActions>;
     rules: OnyxCollection<Rule>;
     reportNameValuePairs: OnyxCollection<ReportNameValuePairs>;
-    sourceReportExportData: ReportExportData;
-    destinationReportExportData: ReportExportData;
+    searchData: SearchResults['data'] | undefined;
 };
 
-type ReportExportData = {
-    liveReport: OnyxEntry<Report>;
-    liveReportActions: OnyxEntry<ReportActions>;
-    snapshotReport: OnyxEntry<Report>;
-    snapshotReportActions: OnyxEntry<ReportActions>;
+type CurrentMergeSelectionParams = {
+    selectedTransactions: Transaction[];
+    initialTransactions: OnyxCollection<Transaction>;
+    currentTransactions: OnyxCollection<Transaction>;
+    searchData: SearchResults['data'] | undefined;
 };
 
-type SourceReportSelection = Pick<ShouldSuggestMergeReportsParams, 'sourceReport' | 'destinationReport' | 'selectedTransactionIDs' | 'selectedTransactions' | 'allTransactions'>;
-
-function isReportExportedFromAnySource({liveReport, liveReportActions, snapshotReport, snapshotReportActions}: ReportExportData): boolean {
-    return isReportExportedOrPending(liveReportActions, liveReport) || isReportExportedOrPending(snapshotReportActions, snapshotReport);
+function getCurrentMergeSelection({selectedTransactions, initialTransactions, currentTransactions, searchData}: CurrentMergeSelectionParams): Transaction[] {
+    return selectedTransactions.flatMap((transaction) => {
+        const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}` as const;
+        const currentTransaction = currentTransactions?.[transactionKey];
+        // An expense missing from live Onyx may exist only in Search, unless it disappeared after the suggestion opened.
+        return currentTransaction ?? (initialTransactions?.[transactionKey] ? [] : (searchData?.[transactionKey] ?? transaction));
+    });
 }
 
-function canHaveFullSourceReportSelection(selection: Omit<SourceReportSelection, 'allTransactions'>): selection is SourceReportSelection & {sourceReport: Report; destinationReport: Report} {
+function getReportForMergeValidation(liveReport: Report, searchData: SearchResults['data'] | undefined): Report {
+    const snapshotReport = searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${liveReport.reportID}`];
+    const report = snapshotReport ? {...snapshotReport, ...liveReport} : liveReport;
+    // Search displays the snapshot report state, while selection and report fields must reflect current edits.
+    return {
+        ...report,
+        fieldList: liveReport.fieldList ?? snapshotReport?.fieldList,
+        transactionCount: liveReport.transactionCount,
+    };
+}
+
+function isReportExportedFromAnySource(report: Report, allReportActions: OnyxCollection<ReportActions>, searchData: SearchResults['data'] | undefined): boolean {
+    const actionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}` as const;
+    const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${report.reportID}` as const;
+
+    return isReportExportedOrPending(allReportActions?.[actionsKey], report) || isReportExportedOrPending(searchData?.[actionsKey], searchData?.[reportKey]);
+}
+
+function canHaveFullSourceReportSelection(selection: SourceReportSelection): selection is MergeReportSelection {
     const {sourceReport, destinationReport, selectedTransactionIDs, selectedTransactions} = selection;
     return (
         !!sourceReport?.reportID &&
@@ -48,12 +76,12 @@ function canHaveFullSourceReportSelection(selection: Omit<SourceReportSelection,
     );
 }
 
-function hasFullSourceReportSelection(selection: SourceReportSelection): boolean {
+function hasFullSourceReportSelection(selection: SourceReportSelection, allTransactions: OnyxCollection<Transaction>): boolean {
     if (!canHaveFullSourceReportSelection(selection)) {
         return false;
     }
 
-    const {sourceReport, selectedTransactionIDs, selectedTransactions, allTransactions} = selection;
+    const {sourceReport, selectedTransactionIDs, selectedTransactions} = selection;
     // Count equality can hide duplicate IDs or pending deletions, so both inputs must describe the same full active source set.
     const uniqueSelectedTransactionIDs = new Set(selectedTransactionIDs);
     const selectedTransactionIDSet = new Set(selectedTransactions.map((transaction) => transaction.transactionID));
@@ -77,35 +105,39 @@ function hasFullSourceReportSelection(selection: SourceReportSelection): boolean
 }
 
 function shouldSuggestMergeReports({
-    sourceReport,
-    destinationReport,
+    sourceReport: currentSourceReport,
+    destinationReport: currentDestinationReport,
     selectedTransactionIDs,
     selectedTransactions,
     allTransactions,
     currentUserAccountID,
-    reportOwnerLogin,
-    reportManagerLogin,
-    policy,
+    personalDetails,
+    allPolicies,
+    allReportActions,
     rules,
     reportNameValuePairs,
-    sourceReportExportData,
-    destinationReportExportData,
+    searchData,
 }: ShouldSuggestMergeReportsParams): boolean {
-    if (!hasFullSourceReportSelection({sourceReport, destinationReport, selectedTransactionIDs, selectedTransactions, allTransactions})) {
+    const sourceReport = getReportForMergeValidation(currentSourceReport, searchData);
+    const destinationReport = getReportForMergeValidation(currentDestinationReport, searchData);
+    if (!hasFullSourceReportSelection({sourceReport, destinationReport, selectedTransactionIDs, selectedTransactions}, allTransactions)) {
         return false;
     }
 
-    if (isReportExportedFromAnySource(sourceReportExportData) || isReportExportedFromAnySource(destinationReportExportData)) {
+    if (isReportExportedFromAnySource(currentSourceReport, allReportActions, searchData) || isReportExportedFromAnySource(currentDestinationReport, allReportActions, searchData)) {
         return false;
     }
 
+    const policy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${sourceReport.policyID}`];
     if (!doReportsHaveMatchingReportFieldValues([sourceReport, destinationReport], policy)) {
         return false;
     }
 
+    const reportOwnerLogin = getLoginByAccountID(sourceReport.ownerAccountID, personalDetails);
+    const reportManagerLogin = getLoginByAccountID(sourceReport.managerID, personalDetails);
     return canMergeReports([sourceReport, destinationReport], currentUserAccountID, rules, reportOwnerLogin, reportManagerLogin, reportNameValuePairs, policy);
 }
 
 export default shouldSuggestMergeReports;
-export {canHaveFullSourceReportSelection};
-export type {ShouldSuggestMergeReportsParams};
+export {canHaveFullSourceReportSelection, getCurrentMergeSelection};
+export type {SourceReportSelection};
