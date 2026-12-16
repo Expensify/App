@@ -175,6 +175,7 @@ function SearchMergeReports() {
             currentUserPersonalDetails.accountID,
             rules,
             getLoginByAccountID(reportItems.at(0)?.ownerAccountID, personalDetails),
+            getLoginByAccountID(reportItems.at(0)?.managerID, personalDetails),
             reportNameValuePairs,
             selectedPolicy,
         );

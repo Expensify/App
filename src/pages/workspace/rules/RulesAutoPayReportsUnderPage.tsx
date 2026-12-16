@@ -1,7 +1,6 @@
 import AmountFormInline from '@components/AmountFormAdapters/AmountFormInline';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
-import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
@@ -15,7 +14,7 @@ import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceS
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isWiseEnabledOrOnboarding} from '@libs/BankAccountUtils';
-import {convertToBackendAmount, convertToFrontendAmountAsString} from '@libs/CurrencyUtils';
+import {convertToFrontendAmountAsString} from '@libs/CurrencyUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
@@ -45,11 +44,10 @@ function RulesAutoPayReportsUnderPage({route}: RulesAutoPayReportsUnderPageProps
     const {inputCallbackRef} = useAutoFocusInput();
     const {translate} = useLocalize();
     const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
-    const {getCurrencySymbol, getCurrencyDecimals} = useCurrencyListActions();
+    const {getCurrencyDecimals} = useCurrencyListActions();
     const styles = useThemeStyles();
 
     const currency = policy?.outputCurrency ?? CONST.CURRENCY.USD;
-    const currencySymbol = getCurrencySymbol(currency);
     const autoPayApprovedReportsUnavailable = getReimbursementChoice(policy) === CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO;
     const isWorkflowsEnabled = isPolicyFeatureEnabled(policy, CONST.POLICY.MORE_FEATURES.ARE_WORKFLOWS_ENABLED);
     const defaultValue = convertToFrontendAmountAsString(
@@ -61,14 +59,6 @@ function RulesAutoPayReportsUnderPage({route}: RulesAutoPayReportsUnderPageProps
     const bankAccountID = policy?.achAccount?.bankAccountID;
     const shouldShowWiseFeesSelector = (bankAccountList: OnyxEntry<BankAccountList>) => !!bankAccountID && isWiseEnabledOrOnboarding(bankAccountList?.[bankAccountID]);
     const [shouldShowWiseFees = false] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: shouldShowWiseFeesSelector});
-
-    const validateLimit = ({maxExpenseAutoPayAmount}: FormOnyxValues<typeof ONYXKEYS.FORMS.RULES_AUTO_PAY_REPORTS_UNDER_MODAL_FORM>) => {
-        const errors: FormInputErrors<typeof ONYXKEYS.FORMS.RULES_AUTO_PAY_REPORTS_UNDER_MODAL_FORM> = {};
-        if (convertToBackendAmount(parseFloat(maxExpenseAutoPayAmount)) > CONST.POLICY.AUTO_REIMBURSEMENT_MAX_LIMIT_CENTS) {
-            errors[INPUT_IDS.MAX_EXPENSE_AUTO_PAY_AMOUNT] = translate('workspace.rules.expenseReportRules.autoPayApprovedReportsLimitError', currencySymbol);
-        }
-        return errors;
-    };
 
     return (
         <AccessOrNotFoundWrapper
@@ -88,7 +78,6 @@ function RulesAutoPayReportsUnderPage({route}: RulesAutoPayReportsUnderPageProps
                 <FormProvider
                     style={[styles.flexGrow1, styles.mh5]}
                     formID={ONYXKEYS.FORMS.RULES_AUTO_PAY_REPORTS_UNDER_MODAL_FORM}
-                    validate={validateLimit}
                     onSubmit={({maxExpenseAutoPayAmount}) => {
                         setPolicyAutoReimbursementLimit(
                             policyID,

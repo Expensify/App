@@ -1,4 +1,5 @@
 import {
+    DiscardStaleReadUpdates,
     DiscardStaleSearchSnapshot,
     MembersNeedCategoryError,
     FailureTracking,
@@ -54,6 +55,7 @@ const EXPECTED_ORDER: RequestModule.Middleware[] = [
     LoadPostDataForOpenOrReconnect,
     HandleMovedScanFailedExpenses,
     DiscardStaleSearchSnapshot,
+    DiscardStaleReadUpdates,
     ReconcileBulkEditReportAction,
     FlagSearchTransactionWrites,
     ReconcileConciergeProcessingStatus,

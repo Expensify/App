@@ -13,6 +13,7 @@ import {
     arePolicyRulesEnabled,
     areSettingsInErrorFields,
     canAdminPayReport,
+    canChangeMemberTravelAccess,
     canCreateCategoryInSitu,
     canEditWorkspaceSettings,
     canMemberAssignRole,
@@ -59,6 +60,7 @@ import {
     getZohoBooksVendors,
     getEligibleBankAccountShareRecipientEmails,
     getExcludedUsers,
+    getExportReadyIntegration,
     getExpensifyTeamExclusions,
     getForwardsToAccount,
     getForwardsToFromRules,
@@ -86,6 +88,7 @@ import {
     getSageIntacctVendors,
     arePaymentsEnabled,
     canPayViaABA,
+    isPolicyPayingViaABA,
     getPolicyBankAccountCountry,
     getReimbursementAccountCountries,
     getReimbursementChoice,
@@ -2313,6 +2316,73 @@ describe('PolicyUtils', () => {
                     },
                 };
                 expect([...getPolicyApproverLogins(policy)]).toEqual(['director@test.com']);
+            });
+
+            it.each([undefined, ''])('does not include the owner automatically when approver is %p', (approver) => {
+                // Given an owner who is not explicitly configured as an approver
+                const policy: Policy = {...createRandomPolicy(0), owner: 'owner@test.com', approver, employeeList: {}};
+
+                // When collecting approvers for the Members filter
+                const result = getPolicyApproverLogins(policy);
+
+                // Then ownership alone does not make them an approver
+                expect([...result]).toEqual([]);
+            });
+
+            it('includes rules-only approvers alongside legacy approvers without duplicates', () => {
+                // Given an optimistic workflow whose approvers have no employee routing fields
+                const policy: Policy = {
+                    ...createRandomPolicy(0),
+                    approver: 'boss@test.com',
+                    employeeList: {'employee@test.com': {email: 'employee@test.com', submitsTo: 'manager@test.com'}},
+                };
+                const rulesCollection: OnyxCollection<Rule> = {
+                    [`${ONYXKEYS.COLLECTION.RULE}1`]: {
+                        scope: CONST.RULES.SCOPE.POLICY,
+                        scopeID: policy.id,
+                        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                        triggers: {'1': CONST.RULES.TRIGGERS.REPORT_SUBMIT},
+                        filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, right: 'employee@test.com'},
+                        actions: {
+                            '1': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'rules-only@test.com'},
+                            '2': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'manager@test.com'},
+                            '3': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'director@test.com'},
+                            '4': {name: CONST.RULES.ACTIONS.APPROVE_REPORT},
+                            '5': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: ''},
+                        },
+                    },
+                };
+
+                // When collecting approvers before the workflow save completes
+                const result = getPolicyApproverLogins(policy, rulesCollection);
+
+                // Then every forwarding target is available in the filter, but empty targets are not
+                expect([...result].sort()).toEqual(['boss@test.com', 'director@test.com', 'manager@test.com', 'rules-only@test.com']);
+            });
+
+            it.each<Partial<Pick<Rule, 'scopeID' | 'scope' | 'pendingAction'>>>([
+                {scopeID: 'other-policy'},
+                {scope: CONST.RULES.SCOPE.ACCOUNT},
+                {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+            ])('excludes approvers from unrelated or deleted rules: %p', (overrides) => {
+                // Given a ForwardTo action outside an active approval workflow on this policy
+                const policy: Policy = {...createRandomPolicy(0), approver: 'boss@test.com', employeeList: {}};
+                const rulesCollection: OnyxCollection<Rule> = {
+                    [`${ONYXKEYS.COLLECTION.RULE}1`]: {
+                        scope: CONST.RULES.SCOPE.POLICY,
+                        scopeID: policy.id,
+                        triggers: {'1': CONST.RULES.TRIGGERS.REPORT_SUBMIT},
+                        filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, right: 'employee@test.com'},
+                        actions: {'1': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'unrelated@test.com'}},
+                        ...overrides,
+                    },
+                };
+
+                // When collecting approvers for this workspace
+                const result = getPolicyApproverLogins(policy, rulesCollection);
+
+                // Then the unrelated action cannot add a member to this workspace's Approvers filter
+                expect([...result]).toEqual(['boss@test.com']);
             });
         });
     });
@@ -5384,6 +5454,33 @@ describe('PolicyUtils', () => {
             });
         });
 
+        describe('isPolicyPayingViaABA', () => {
+            it('should return true when the AU withdrawal account was set up for ABA files', () => {
+                // Given a workspace whose AU withdrawal account was added through the ABA form
+                const policy = createMock<Policy>({id: '1', reimbursement: {countries: {[CONST.COUNTRY.AU]: {bankAccountID: 1, additionalData: {isForABA: true}}}}});
+
+                // When checking whether it pays via ABA
+                const result = isPolicyPayingViaABA(policy);
+
+                // Then it does, so its members are sent to the ABA deposit account form
+                expect(result).toBe(true);
+            });
+
+            it.each([
+                ['the workspace has no AU withdrawal account', {countries: {}}],
+                ['the AU withdrawal account was not set up for ABA files', {countries: {[CONST.COUNTRY.AU]: {bankAccountID: 1, additionalData: {}}}}],
+            ])('should return false when %s', (_, reimbursement: Policy['reimbursement']) => {
+                // Given a workspace without an AU withdrawal account made for ABA files
+                const policy = createMock<Policy>({id: '1', reimbursement});
+
+                // When checking whether it pays via ABA
+                const result = isPolicyPayingViaABA(policy);
+
+                // Then it doesn't, so its members get the usual deposit account form
+                expect(result).toBe(false);
+            });
+        });
+
         describe('isPolicyPayer', () => {
             // The owner is the payer under Indirect reimbursement, so both values have to resolve to the same payer.
             it.each([CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL, CONST.POLICY.DEPRECATED_REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL])(
@@ -7617,11 +7714,11 @@ describe('PolicyUtils', () => {
             });
 
         describe('Business Central vendors', () => {
-            it('requires a configured connection and the matching beta', () => {
+            it('requires a configured connection', () => {
                 const policy = buildBusinessCentralPolicy();
                 expect(isBusinessCentralVendorMatchingActive(policy)).toBe(true);
                 expect(hasVendorFeature(policy, true)).toBe(true);
-                expect(hasVendorFeature(policy, false)).toBe(false);
+                expect(hasVendorFeature(policy, false)).toBe(true);
                 expect(hasVendorFeature(buildBusinessCentralPolicy(undefined, {isConfigured: false}), true)).toBe(false);
                 expect(isBusinessCentralVendorMatchingActive(undefined)).toBe(false);
             });
@@ -8049,15 +8146,15 @@ describe('PolicyUtils', () => {
                     },
                 });
 
-            it('requires Codat apiProvider and CREDIT_CARD_CHARGE export to activate', () => {
+            it('requires Codat apiProvider and CREDIT_CARD_CHARGE export for matching predicate while workspace Vendors is available without beta', () => {
                 // Given a QBD workspace correctly configured for vendor matching
                 const policy = buildQBDPolicy(CONST.QUICKBOOKS_DESKTOP_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD);
 
                 // When checking activation
-                // Then the predicate is true and the feature requires the vendor matching beta
+                // Then the predicate is true and workspace Vendors is available regardless of beta
                 expect(isQuickbooksDesktopVendorMatchingActive(policy)).toBe(true);
                 expect(hasVendorFeature(policy, true)).toBe(true);
-                expect(hasVendorFeature(policy, false)).toBe(false);
+                expect(hasVendorFeature(policy, false)).toBe(true);
                 expect(isQuickbooksDesktopVendorMatchingActive(undefined)).toBe(false);
             });
 
@@ -8235,19 +8332,19 @@ describe('PolicyUtils', () => {
                 });
             };
 
-            it('requires REST oauth2 and CREDIT_CARD_CHARGE export and the vendorMatching beta', () => {
+            it('requires REST oauth2 and CREDIT_CARD_CHARGE export for matching predicate while workspace Vendors is available without beta', () => {
                 // Given NetSuite REST workspaces with authType in options.config or root config
                 const optionsAuthPolicy = buildNetSuitePolicy(CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE);
                 const rootAuthPolicy = buildNetSuitePolicy(CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE, undefined, {shouldPlaceAuthTypeAtRoot: true});
 
-                // When checking activation and beta gating
-                // Then both activate only when the vendorMatching beta is enabled
+                // When checking activation
+                // Then both activate for matching and workspace Vendors is available regardless of beta
                 expect(isNetSuiteVendorMatchingActive(optionsAuthPolicy)).toBe(true);
                 expect(isNetSuiteVendorMatchingActive(rootAuthPolicy)).toBe(true);
                 expect(hasVendorFeature(optionsAuthPolicy, true)).toBe(true);
-                expect(hasVendorFeature(optionsAuthPolicy, false)).toBe(false);
+                expect(hasVendorFeature(optionsAuthPolicy, false)).toBe(true);
                 expect(hasVendorFeature(rootAuthPolicy, true)).toBe(true);
-                expect(hasVendorFeature(rootAuthPolicy, false)).toBe(false);
+                expect(hasVendorFeature(rootAuthPolicy, false)).toBe(true);
                 expect(isNetSuiteVendorMatchingActive(undefined)).toBe(false);
             });
 
@@ -8495,20 +8592,20 @@ describe('PolicyUtils', () => {
                 expect(hasVendorFeature(buildQBOPolicy(CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.DEBIT_CARD), false)).toBe(true);
             });
 
-            it('returns false when beta is disabled and QBO non-reimbursable export is Vendor Bill because GA did not widen the export mode gate', () => {
-                expect(hasVendorFeature(buildQBOPolicy(CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.VENDOR_BILL), false)).toBe(false);
+            it('returns true when beta is disabled and QBO non-reimbursable export is Vendor Bill', () => {
+                expect(hasVendorFeature(buildQBOPolicy(CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.VENDOR_BILL), false)).toBe(true);
             });
 
             it('returns true when beta is disabled and Intacct non-reimbursable export is Credit Card Charge because Intacct (R2) is generally available', () => {
                 expect(hasVendorFeature(buildIntacctPolicy(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.CREDIT_CARD_CHARGE), false)).toBe(true);
             });
 
-            it('returns false when beta is disabled and Intacct non-reimbursable export is Vendor Bill because GA did not widen the export mode gate', () => {
-                expect(hasVendorFeature(buildIntacctPolicy(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.VENDOR_BILL), false)).toBe(false);
+            it('returns true when beta is disabled and Intacct non-reimbursable export is Vendor Bill', () => {
+                expect(hasVendorFeature(buildIntacctPolicy(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.VENDOR_BILL), false)).toBe(true);
             });
 
-            it('returns false when beta is disabled and the Intacct non-reimbursable export destination is not set', () => {
-                expect(hasVendorFeature(buildIntacctPolicy(undefined), false)).toBe(false);
+            it('returns true when beta is disabled and the Intacct non-reimbursable export destination is not set', () => {
+                expect(hasVendorFeature(buildIntacctPolicy(undefined), false)).toBe(true);
             });
 
             it('returns true when beta is disabled and Xero is connected because Xero (R3) is generally available', () => {
@@ -8598,16 +8695,16 @@ describe('PolicyUtils', () => {
                 expect(hasVendorFeature(buildRilletPolicy(undefined, {isConfigured: false}), false)).toBe(false);
             });
 
-            it('returns false when QBO non-reimbursable export is Vendor Bill', () => {
-                expect(hasVendorFeature(buildQBOPolicy(CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.VENDOR_BILL), true)).toBe(false);
+            it('returns true when QBO non-reimbursable export is Vendor Bill', () => {
+                expect(hasVendorFeature(buildQBOPolicy(CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.VENDOR_BILL), true)).toBe(true);
             });
 
-            it('returns false when Intacct non-reimbursable export is Vendor Bill', () => {
-                expect(hasVendorFeature(buildIntacctPolicy(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.VENDOR_BILL), true)).toBe(false);
+            it('returns true when Intacct non-reimbursable export is Vendor Bill', () => {
+                expect(hasVendorFeature(buildIntacctPolicy(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.VENDOR_BILL), true)).toBe(true);
             });
 
-            it('returns false when QBO export destination is not set', () => {
-                expect(hasVendorFeature(buildQBOPolicy(undefined), true)).toBe(false);
+            it('returns true when QBO export destination is not set', () => {
+                expect(hasVendorFeature(buildQBOPolicy(undefined), true)).toBe(true);
             });
 
             it('returns false when no supported connection exists on the policy', () => {
@@ -8619,7 +8716,7 @@ describe('PolicyUtils', () => {
                 expect(hasVendorFeature(undefined, true)).toBe(false);
             });
 
-            it('returns true for QBD Codat + CREDIT_CARD_CHARGE when beta is enabled', () => {
+            it('returns true for QBD Codat + CREDIT_CARD_CHARGE regardless of beta', () => {
                 // Given a QBD workspace correctly configured for vendor matching
                 const policy = createMock<Policy>({
                     connections: {
@@ -8633,12 +8730,12 @@ describe('PolicyUtils', () => {
                 });
 
                 // When checking with the beta on and off
-                // Then QBD requires the beta
+                // Then QBD workspace Vendors is available
                 expect(hasVendorFeature(policy, true)).toBe(true);
-                expect(hasVendorFeature(policy, false)).toBe(false);
+                expect(hasVendorFeature(policy, false)).toBe(true);
             });
 
-            it('returns false for QBD CHECK export even when beta is enabled', () => {
+            it('returns true for QBD CHECK export', () => {
                 // Given a QBD workspace in CHECK export mode
                 const policy = createMock<Policy>({
                     connections: {
@@ -8651,9 +8748,9 @@ describe('PolicyUtils', () => {
                     },
                 });
 
-                // When checking with the beta on
-                // Then CHECK mode does not qualify
-                expect(hasVendorFeature(policy, true)).toBe(false);
+                // When checking workspace Vendors availability
+                // Then CHECK mode still exposes workspace Vendors
+                expect(hasVendorFeature(policy, true)).toBe(true);
             });
         });
 
@@ -8887,15 +8984,15 @@ describe('PolicyUtils', () => {
                 expect(isVendorFeatureAvailable).toBe(true);
             });
 
-            it('ignores beta-gated integrations while the beta is off', () => {
-                // Given only a Business Central workspace, an integration that still depends on the beta
+            it('is true for a Business Central workspace without the beta', () => {
+                // Given only a configured Business Central workspace
                 const policies = {[businessCentralKey]: businessCentralPolicy};
 
                 // When the vendor feature is checked across the workspaces without the vendorMatching beta
                 const isVendorFeatureAvailable = hasVendorFeatureOnAnyPolicy(policies, false);
 
-                // Then the feature is not available on any workspace because Business Central still depends on the beta
-                expect(isVendorFeatureAvailable).toBe(false);
+                // Then the feature is available across connected accounting workspaces
+                expect(isVendorFeatureAvailable).toBe(true);
             });
 
             it('lists the workspaces that have the vendor feature', () => {
@@ -8906,9 +9003,9 @@ describe('PolicyUtils', () => {
                 const policyIDsWithBeta = getVendorFeaturePolicyIDs(policies, true);
                 const policyIDsWithoutBeta = getVendorFeaturePolicyIDs(policies, false);
 
-                // Then every connected workspace is listed with the beta, and Business Central is dropped without it because it still depends on the beta
+                // Then every connected workspace is listed regardless of beta
                 expect(policyIDsWithBeta.toSorted()).toEqual(['businessCentral', 'qbo', 'xero']);
-                expect(policyIDsWithoutBeta.toSorted()).toEqual(['qbo', 'xero']);
+                expect(policyIDsWithoutBeta.toSorted()).toEqual(['businessCentral', 'qbo', 'xero']);
             });
         });
 
@@ -9275,7 +9372,7 @@ describe('PolicyUtils', () => {
                 expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.XERO);
             });
 
-            it('returns undefined when no integration is configured for vendor matching', () => {
+            it('falls back to connected QBO when no export-active integration is configured', () => {
                 const policy = createMock<Policy>({
                     ...createRandomPolicy(0),
                     connections: {
@@ -9287,7 +9384,7 @@ describe('PolicyUtils', () => {
                         },
                     },
                 });
-                expect(getActiveVendorMatchingIntegration(policy)).toBeUndefined();
+                expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.QBO);
             });
 
             it('returns undefined when policy is undefined', () => {
@@ -9312,7 +9409,7 @@ describe('PolicyUtils', () => {
                 expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.QBD);
             });
 
-            it('returns undefined when QBD is connected but not in CREDIT_CARD_CHARGE mode', () => {
+            it('returns QBD when QBD is connected outside CREDIT_CARD_CHARGE mode', () => {
                 // Given a QBD workspace in CHECK mode
                 const policy = createMock<Policy>({
                     connections: {
@@ -9325,9 +9422,9 @@ describe('PolicyUtils', () => {
                     },
                 });
 
-                // When resolving the active integration
-                // Then no vendor matching integration is active
-                expect(getActiveVendorMatchingIntegration(policy)).toBeUndefined();
+                // When resolving the workspace vendor integration
+                // Then QBD is returned
+                expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.QBD);
             });
         });
 
@@ -9426,15 +9523,15 @@ describe('PolicyUtils', () => {
                 });
             });
 
-            it('falls back to QBO default copy when no supported integration is active', () => {
+            it('falls back to generic empty state copy when no supported integration is active', () => {
                 // Given a policy with no active vendor-matching integration
                 const policy = createMock<Policy>({...createRandomPolicy(0), connections: {}});
 
                 // When retrieving the vendor empty state
-                // Then the QBO default messages are returned
+                // Then the generic default messages are returned
                 expect(getVendorEmptyState(policy, translate)).toEqual({
-                    title: translate('workspace.qbo.noAccountsFound'),
-                    subtitle: translate('workspace.qbo.noAccountsFoundDescription', 'QuickBooks Online'),
+                    title: translate('workspace.common.noVendorsFound'),
+                    subtitle: translate('workspace.common.noVendorsFoundDescription'),
                 });
             });
         });
@@ -9536,6 +9633,7 @@ describe('PolicyUtils', () => {
                         [CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT]: {
                             config: {
                                 export: {
+                                    nonReimbursable: CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.CREDIT_CARD_CHARGE,
                                     nonReimbursableCreditCardChargeDefaultVendor: 'intacct_vendor_1',
                                 },
                             },
@@ -9905,6 +10003,97 @@ describe('PolicyUtils', () => {
             });
         });
 
+        describe('getExportReadyIntegration', () => {
+            const quickbooksOnline = {config: {realmId: 'qbo-company', autoSync: {enabled: true}}, lastSync: {isConnected: true}};
+            const netsuite = {accountID: 'netsuite-company', config: {autoSync: {enabled: true}}, verified: true};
+            const count = {config: {autoSync: {enabled: true}}, data: {workspace: {id: 'count-workspace'}}, lastSync: {isConnected: true}};
+
+            it('uses Auth’s first export-ready connection when multiple connections qualify', () => {
+                // Given QBO appears before NetSuite in the workspace data, but both can auto-export
+                const policy = createMock<Policy>({connections: {quickbooksOnline, netsuite}});
+
+                // When selecting the destination, use Auth’s ordering
+                const integration = getExportReadyIntegration(policy);
+
+                // Then the retry goes to NetSuite
+                expect(integration).toBe(CONST.POLICY.CONNECTIONS.NAME.NETSUITE);
+            });
+
+            it.each([
+                {autoSync: {enabled: false}, accountID: netsuite.accountID},
+                {autoSync: {enabled: true, syncOnly: true}, accountID: netsuite.accountID},
+                {autoSync: {enabled: true, syncOnly: 2}, accountID: netsuite.accountID},
+                {autoSync: {enabled: true}, accountID: ''},
+            ])('ignores a connection that Auth cannot export to (%o)', ({autoSync, accountID}) => {
+                // Given the first connection cannot auto-export and QBO can
+                const policy = createMock<Policy>({connections: {netsuite: {...netsuite, accountID, config: {autoSync}}, quickbooksOnline}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then use the same fallback as Auth
+                expect(integration).toBe(CONST.POLICY.CONNECTIONS.NAME.QBO);
+            });
+
+            it('does not fall through to a different ledger when Auth’s selected connection needs repair', () => {
+                // Given the preferred destination is still configured but rejected authentication
+                const policy = createMock<Policy>({connections: {netsuite: {...netsuite, lastSync: {isAuthenticationError: true}}, quickbooksOnline}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then hide the retry until the intended ledger is available again
+                expect(integration).toBeUndefined();
+            });
+
+            it('retries reports against COUNT when Auth selects it', () => {
+                // Given a verified COUNT workspace whose connection takes precedence over NetSuite
+                const policy = createMock<Policy>({connections: {netsuite, count}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then the retry uses COUNT
+                expect(integration).toBe(CONST.POLICY.CONNECTIONS.NAME.COUNT);
+            });
+
+            it('keeps retry unavailable when COUNT needs repair', () => {
+                // Given Auth selects COUNT but the connection has an authentication error
+                const policy = createMock<Policy>({connections: {count: {...count, lastSync: {isConnected: true, isAuthenticationError: true}}, netsuite}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then the retry stays unavailable until COUNT is repaired
+                expect(integration).toBeUndefined();
+            });
+
+            it('requires the Codat provider for QuickBooks Desktop', () => {
+                // Given both QuickBooks connections have company IDs, but Desktop uses a legacy provider
+                const quickbooksDesktop = {config: {apiProvider: 'legacy', credentials: {companyID: 'qbd-company'}, autoSync: {enabled: true}}, lastSync: {isConnected: true}};
+                const policy = createMock<Policy>({connections: {quickbooksDesktop, quickbooksOnline}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then pick QuickBooks Online because Desktop is ineligible
+                expect(integration).toBe(CONST.POLICY.CONNECTIONS.NAME.QBO);
+            });
+
+            it('ignores malformed connection config in the local cache', () => {
+                // Given NetSuite has malformed cached config and QBO can still export
+                const cachedNetSuite = createMock<Connections['netsuite']>({...netsuite});
+                Object.assign(cachedNetSuite, {config: 'invalid'});
+                const policy = createMock<Policy>({connections: {netsuite: cachedNetSuite, quickbooksOnline}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then the malformed config is skipped
+                expect(integration).toBe(CONST.POLICY.CONNECTIONS.NAME.QBO);
+            });
+        });
+
         describe('getConnectionExporters', () => {
             it('includes the Business Central preferred exporter', () => {
                 // Given a workspace connected to Business Central with a preferred exporter
@@ -9940,6 +10129,24 @@ describe('PolicyUtils', () => {
 
                 // Then the Digits exporter is listed, so that member gets the Export button and the warnings when they leave the workspace
                 expect(exporters).toContain('digits-exporter@example.com');
+            });
+
+            it('includes the Odoo preferred exporter', () => {
+                // Given a workspace connected to Odoo whose preferred exporter isn't an admin
+                const policy = createMock<Policy>({
+                    ...createRandomPolicy(0),
+                    connections: {
+                        [CONST.POLICY.CONNECTIONS.NAME.ODOO]: {
+                            config: {export: {exporter: 'odoo-exporter@example.com'}},
+                        },
+                    },
+                });
+
+                // When the workspace's connection exporters are read
+                const exporters = getConnectionExporters(policy);
+
+                // Then the Odoo exporter is listed, so that member gets the Export button and the warnings when they leave the workspace
+                expect(exporters).toContain('odoo-exporter@example.com');
             });
         });
     });
@@ -10230,6 +10437,36 @@ describe('PolicyUtils', () => {
                 // Then the user starts from the beginning
                 expect(getTravelStep(travelPolicy, travelSettings, false, travelPolicies, currentUserLogin)).toBe(CONST.TRAVEL.STEPS.GET_STARTED_TRAVEL);
             });
+        });
+    });
+    describe('canChangeMemberTravelAccess', () => {
+        const travelPolicy = {
+            ...createRandomPolicy(1),
+            role: CONST.POLICY.ROLE.ADMIN,
+            travelSettings: {spotnanaCompanyID: 'spotnana-company-uuid'},
+        } as Policy;
+        const member = {email: 'member@example.com', role: CONST.POLICY.ROLE.USER};
+
+        it('lets an admin of a workspace set up for travel change a member who has joined, with the beta on', () => {
+            // Given an admin, a workspace set up for travel, a member who has joined, and the beta
+            // When checking whether the admin can change that member's travel access
+            // Then they can
+            expect(canChangeMemberTravelAccess(travelPolicy, member, true)).toBe(true);
+        });
+
+        it('blocks the change without the beta, for a non-admin, before travel is set up, or while the member is being added', () => {
+            // Given each condition that should hide the control, one at a time
+            const nonAdminPolicy = {...travelPolicy, role: CONST.POLICY.ROLE.USER} as Policy;
+            const unprovisionedPolicy = {...travelPolicy, travelSettings: undefined} as Policy;
+            const invitedMember = {...member, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD};
+
+            // When checking whether the change is allowed
+            // Then each is blocked, since the server would reject it or the member has no accountID the server knows yet
+            expect(canChangeMemberTravelAccess(travelPolicy, member, false)).toBe(false);
+            expect(canChangeMemberTravelAccess(nonAdminPolicy, member, true)).toBe(false);
+            expect(canChangeMemberTravelAccess(unprovisionedPolicy, member, true)).toBe(false);
+            expect(canChangeMemberTravelAccess(travelPolicy, invitedMember, true)).toBe(false);
+            expect(canChangeMemberTravelAccess(travelPolicy, undefined, true)).toBe(false);
         });
     });
 });

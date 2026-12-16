@@ -1,5 +1,4 @@
 import useLocalize from '@hooks/useLocalize';
-import usePermissions from '@hooks/usePermissions';
 
 import {isMergeConnected} from '@libs/merge/MergeUtils';
 import {getConnectedATSProvider} from '@libs/merge/RecruitingUtils';
@@ -25,7 +24,6 @@ function MergeATSFinalApproverPage({
     },
 }: MergeATSFinalApproverPageProps) {
     const {translate} = useLocalize();
-    const {isBetaEnabled} = usePermissions();
     const {finalApprover} = useMergeATSApprovalDraftState(policyID);
     const {setDraftFinalApprover} = useMergeATSApprovalDraftActions();
 
@@ -34,7 +32,6 @@ function MergeATSFinalApproverPage({
         isConnected: (policy) => isMergeConnected(policy, CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS),
         featureName: CONST.POLICY.MORE_FEATURES.IS_RECRUITING_ENABLED,
         backRoute: ROUTES.WORKSPACE_RECRUITING_MERGE_APPROVAL_MODE.getRoute(policyID),
-        shouldBeBlocked: !isBetaEnabled(CONST.BETAS.MERGE_ATS),
         getCurrentFinalApprover: () => finalApprover ?? null,
         getProviderName: (policy) => getConnectedATSProvider(policy)?.displayName ?? CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.merge_ats,
         getHeaderTitle: () => translate('workspace.recruiting.finalApprover'),
