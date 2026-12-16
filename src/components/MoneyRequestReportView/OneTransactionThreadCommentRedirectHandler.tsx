@@ -1,11 +1,11 @@
 /**
- * Renders nothing. When a report's route links a comment of one of its expense threads but the report is shown as a
- * table, opens the thread's route instead, which shows the comment. Mount it above the switch between the table and the
- * single expense, so it keeps its state when the view changes.
+ * Renders nothing. When a report's route links a comment of one of its expense threads (the route names the thread,
+ * see navigateToLinkedReportAction) but the report is shown as a table, opens the thread's route instead, which shows
+ * the comment. Mount it above the switch between the table and the single expense, so it keeps its state when the view
+ * changes.
  */
 import {useWideRHPActions} from '@components/WideRHPContextProvider';
 
-import useLinkedCommentTransactionThreadReportID from '@hooks/useLinkedCommentTransactionThreadReportID';
 import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 
 import Navigation from '@libs/Navigation/Navigation';
@@ -37,23 +37,22 @@ function OneTransactionThreadCommentRedirectHandler({isReportShownAsTable, hasOn
     const {markReportRHPWidth} = useWideRHPActions();
     const {isLoading: isViewPreferenceLoading} = useSingleExpenseReportView();
 
-    const reportID = route.params?.reportID;
-    // Not all of these routes declare reportActionID, but navigateToLinkedReportAction can set it on any of them
+    // Not all of these routes declare these params, but navigateToLinkedReportAction can set them on any of them
     const reportActionID = route.params && 'reportActionID' in route.params ? route.params.reportActionID : undefined;
+    const linkedTransactionThreadReportID = route.params && 'transactionThreadReportID' in route.params ? route.params.transactionThreadReportID : undefined;
+    // Only the RHP reuses the report screen for a thread comment
+    const transactionThreadReportID = !isViewPreferenceLoading && !!reportActionID && route.name !== SCREENS.REPORT ? linkedTransactionThreadReportID : undefined;
 
-    // Only the RHP reuses the report screen for a thread comment (see navigateToLinkedReportAction)
-    const shouldLookForThreadComment = !isViewPreferenceLoading && !!reportActionID && route.name !== SCREENS.REPORT;
-    const transactionThreadReportID = useLinkedCommentTransactionThreadReportID(reportID, shouldLookForThreadComment ? reportActionID : undefined);
-
-    // The linked comment this screen showed inline, to tell expenses added or removed here from a link opened after they changed
-    const [inlineReportActionID, setInlineReportActionID] = useState<string>();
-    if (!!transactionThreadReportID && !isReportShownAsTable && inlineReportActionID !== reportActionID) {
-        setInlineReportActionID(reportActionID);
+    // The linked comment this screen showed inline when the user left it, as they do to add an expense. Expenses that
+    // change while it stays open (a cached report loading, or another device adding one) don't count.
+    const [inlineReportActionIDOnLeave, setInlineReportActionIDOnLeave] = useState<string>();
+    if (!isFocused && !!transactionThreadReportID && !isReportShownAsTable && inlineReportActionIDOnLeave !== reportActionID) {
+        setInlineReportActionIDOnLeave(reportActionID);
     }
 
-    // If the expenses changed on this screen, stay on the report and only drop the link
+    // If expenses were added after leaving the report, stay on it and only drop the link
     const isThreadCommentLinkedToTable = !!transactionThreadReportID && isReportShownAsTable;
-    const shouldDropLink = isThreadCommentLinkedToTable && !hasOneExpense && inlineReportActionID === reportActionID;
+    const shouldDropLink = isThreadCommentLinkedToTable && !hasOneExpense && inlineReportActionIDOnLeave === reportActionID;
     const threadReportIDToOpen = isThreadCommentLinkedToTable && !shouldDropLink ? transactionThreadReportID : undefined;
     const backTo = route.params?.backTo;
     // Keeps the previous/next arrows of Spend > Expenses on the thread
@@ -77,7 +76,7 @@ function OneTransactionThreadCommentRedirectHandler({isReportShownAsTable, hasOn
         }
 
         // A thread comment can't anchor the report's pages, which would come back empty
-        Navigation.setParams({reportActionID: undefined}, route.key, navigatorKey);
+        Navigation.setParams({reportActionID: undefined, transactionThreadReportID: undefined}, route.key, navigatorKey);
     }, [navigatorKey, route.key, shouldDropLink]);
 
     return null;

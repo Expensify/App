@@ -5,9 +5,9 @@ import useOneTransactionThreadReportID from './useOneTransactionThreadReportID';
 import useReportAction from './useReportAction';
 
 function useOneTransactionThreadLinkedAction(reportID: string | undefined, reportActionID: string | undefined) {
-    const oneTransactionThreadReportID = useOneTransactionThreadReportID(reportActionID ? reportID : undefined);
-    const linkedAction = useReportAction(oneTransactionThreadReportID, reportActionID);
-    return {linkedAction, transactionThreadReportID: linkedAction ? oneTransactionThreadReportID : undefined};
+    const transactionThreadReportID = useOneTransactionThreadReportID(reportActionID ? reportID : undefined);
+    const linkedAction = useReportAction(transactionThreadReportID, reportActionID);
+    return {linkedAction, transactionThreadReportID};
 }
 
 export default useOneTransactionThreadLinkedAction;

@@ -10,6 +10,7 @@ import {isReportActionVisible, isWhisperAction} from '@libs/ReportActionsUtils';
 import {canUserPerformWriteAction} from '@libs/ReportUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
+import SCREENS from '@src/SCREENS';
 import {isLoadingInitialReportActionsSelector} from '@src/selectors/ReportMetaData';
 
 import type {ReactNode} from 'react';
@@ -52,7 +53,7 @@ function LinkedActionNotFoundGate({reportActionIDFromRoute}: LinkedActionNotFoun
     const route = useRoute();
     const navigation = useNavigation();
     const navigatorKey = navigation.getState()?.key;
-    const routeParams = route.params as {reportID?: string; reportActionID?: string} | undefined;
+    const routeParams = route.params as {reportID?: string; reportActionID?: string; transactionThreadReportID?: string} | undefined;
     const reportIDFromRoute = getNonEmptyStringOnyxID(routeParams?.reportID);
 
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
@@ -62,8 +63,14 @@ function LinkedActionNotFoundGate({reportActionIDFromRoute}: LinkedActionNotFoun
         selector: isLoadingInitialReportActionsSelector,
     });
     const reportLinkedAction = useReportAction(reportIDFromRoute, reportActionIDFromRoute);
-    const {linkedAction: oneTransactionThreadLinkedAction} = useOneTransactionThreadLinkedAction(reportIDFromRoute, reportLinkedAction ? undefined : reportActionIDFromRoute);
+    const {linkedAction: oneTransactionThreadLinkedAction, transactionThreadReportID: oneTransactionThreadReportID} = useOneTransactionThreadLinkedAction(
+        reportIDFromRoute,
+        reportLinkedAction ? undefined : reportActionIDFromRoute,
+    );
     const linkedAction = reportLinkedAction ?? oneTransactionThreadLinkedAction;
+
+    // A report with several expenses opens its expense thread's comment in that thread (see OneTransactionThreadCommentRedirectHandler)
+    const isOpenedInTransactionThread = route.name !== SCREENS.REPORT && !linkedAction && !!routeParams?.transactionThreadReportID && !oneTransactionThreadReportID;
     const [visibleReportActionsData] = useOnyx(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
 
     const isReportArchived = useReportIsArchived(reportIDFromRoute);
@@ -102,26 +109,39 @@ function LinkedActionNotFoundGate({reportActionIDFromRoute}: LinkedActionNotFoun
     //
     // Note: the inaccessible whisper case is handled separately by the whisper effect.
     const isLinkedActionUnavailable =
-        !wasEverVisible && !isLinkedActionInaccessibleWhisper && (isLinkedActionDeleted || (hasSeenLoadingCycle && !isLoadingInitialReportActions && !linkedAction));
+        !wasEverVisible &&
+        !isLinkedActionInaccessibleWhisper &&
+        !isOpenedInTransactionThread &&
+        (isLinkedActionDeleted || (hasSeenLoadingCycle && !isLoadingInitialReportActions && !linkedAction));
 
     // Action was deleted or completely removed while we were viewing it — navigate away.
     // This handles both: (1) action exists but is hidden/deleted, and (2) action was
     // removed from Onyx entirely (e.g. REPORT_PREVIEW nulled out when moving IOU to workspace).
     useEffect(() => {
-        if (!wasEverVisible) {
+        if (!wasEverVisible || isOpenedInTransactionThread) {
             return;
         }
         const isActionGone = isLinkedActionDeleted || (!linkedAction && !isLoadingInitialReportActions);
         if (!isActionGone) {
             return;
         }
-        Navigation.setParams({reportActionID: undefined}, route.key, navigatorKey);
+        Navigation.setParams({reportActionID: undefined, transactionThreadReportID: undefined}, route.key, navigatorKey);
         // Also strip the stale reportActionID from any `backTo` params on sibling routes
         // (e.g. the IOU report screen that was navigated to FROM this deep link).
         if (reportIDFromRoute) {
             cleanStaleReportActionBackToParam(reportIDFromRoute, reportActionIDFromRoute);
         }
-    }, [isLinkedActionDeleted, wasEverVisible, linkedAction, isLoadingInitialReportActions, route.key, navigatorKey, reportIDFromRoute, reportActionIDFromRoute]);
+    }, [
+        isLinkedActionDeleted,
+        isOpenedInTransactionThread,
+        wasEverVisible,
+        linkedAction,
+        isLoadingInitialReportActions,
+        route.key,
+        navigatorKey,
+        reportIDFromRoute,
+        reportActionIDFromRoute,
+    ]);
 
     // Handle inaccessible whisper
     useEffect(() => {
@@ -133,7 +153,7 @@ function LinkedActionNotFoundGate({reportActionIDFromRoute}: LinkedActionNotFoun
             if (ignore) {
                 return;
             }
-            Navigation.setParams({reportActionID: undefined}, route.key, navigatorKey);
+            Navigation.setParams({reportActionID: undefined, transactionThreadReportID: undefined}, route.key, navigatorKey);
         });
         return () => {
             ignore = true;
@@ -141,7 +161,7 @@ function LinkedActionNotFoundGate({reportActionIDFromRoute}: LinkedActionNotFoun
     }, [isLinkedActionInaccessibleWhisper, route.key, navigatorKey]);
 
     const navigateToEndOfReport = () => {
-        Navigation.setParams({reportActionID: undefined}, route.key, navigatorKey);
+        Navigation.setParams({reportActionID: undefined, transactionThreadReportID: undefined}, route.key, navigatorKey);
     };
 
     useAutoNavigateForDeletedLinkedAction(isLinkedActionUnavailable, navigateToEndOfReport);

@@ -106,7 +106,12 @@ describe('navigateToLinkedReportAction in the RHP', () => {
         navigateToLinkedReportAction({report: transactionThread, reportAction: threadComment, shouldDisplayNewMarker: false}, true, true, false);
 
         // Then the screen below gets the comment linked and is revealed, so its back button returns to Spend
-        expect(Navigation.setParams).toHaveBeenCalledWith({reportActionID: threadComment.reportActionID}, 'screen-below-key', 'rhp-state-key');
+        // And the link names the thread holding the comment, so it still finds the comment after more expenses join the report
+        expect(Navigation.setParams).toHaveBeenCalledWith(
+            {reportActionID: threadComment.reportActionID, transactionThreadReportID: transactionThread.reportID},
+            'screen-below-key',
+            'rhp-state-key',
+        );
         expect(Navigation.goBack).toHaveBeenCalledTimes(1);
         expect(Navigation.navigate).not.toHaveBeenCalled();
     });
@@ -135,7 +140,12 @@ describe('navigateToLinkedReportAction in the RHP', () => {
         navigateToLinkedReportAction({report: transactionThread, reportAction: threadComment, shouldDisplayNewMarker: false}, true, true, false);
 
         // Then the existing exact match behaves as before
-        expect(Navigation.setParams).toHaveBeenCalledWith({reportActionID: threadComment.reportActionID}, 'screen-below-key', 'rhp-state-key');
+        // And a thread named by an earlier link is cleared, because the comment is this report's own
+        expect(jest.mocked(Navigation.setParams).mock.calls.at(0)).toStrictEqual([
+            {reportActionID: threadComment.reportActionID, transactionThreadReportID: undefined},
+            'screen-below-key',
+            'rhp-state-key',
+        ]);
         expect(Navigation.goBack).toHaveBeenCalledTimes(1);
         expect(Navigation.navigate).not.toHaveBeenCalled();
     });
@@ -161,7 +171,11 @@ describe('navigateToLinkedReportAction in the RHP', () => {
         navigateToLinkedReportAction({report: transactionThread, reportAction: threadComment, shouldDisplayNewMarker: false}, true, true, false);
 
         // Then the expense screen gets the comment linked and every thread above it is popped, so back returns to Spend
-        expect(Navigation.setParams).toHaveBeenCalledWith({reportActionID: threadComment.reportActionID}, 'expense-key', 'rhp-state-key');
+        expect(Navigation.setParams).toHaveBeenCalledWith(
+            {reportActionID: threadComment.reportActionID, transactionThreadReportID: transactionThread.reportID},
+            'expense-key',
+            'rhp-state-key',
+        );
         expect(Navigation.popToRHPRoute).toHaveBeenCalledWith('expense-key');
         expect(Navigation.goBack).not.toHaveBeenCalled();
         expect(Navigation.navigate).not.toHaveBeenCalled();

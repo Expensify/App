@@ -3,6 +3,7 @@ import {act, render, screen} from '@testing-library/react-native';
 
 import CONST from '@src/CONST';
 import LinkedActionNotFoundGuard from '@src/pages/inbox/LinkedActionNotFoundGuard';
+import SCREENS from '@src/SCREENS';
 import type {ReportAction} from '@src/types/onyx';
 
 import React, {useEffect, useLayoutEffect} from 'react';
@@ -33,7 +34,8 @@ jest.mock('@src/pages/inbox/cleanStaleReportActionBackToParam', () => ({
     default: (...args: unknown[]) => mockCleanStaleBackToParam(...args),
 }));
 
-const mockRouteParams: {reportID?: string; reportActionID?: string} = {
+let mockRouteName: string = SCREENS.REPORT;
+const mockRouteParams: {reportID?: string; reportActionID?: string; transactionThreadReportID?: string} = {
     reportID: REPORT_ID,
     reportActionID: REPORT_ACTION_ID,
 };
@@ -44,7 +46,7 @@ jest.mock('@react-navigation/native', () => {
         ...actual,
         useRoute: () => ({
             key: ROUTE_KEY,
-            name: 'Report',
+            name: mockRouteName,
             params: {...mockRouteParams},
         }),
         useNavigation: () => ({
@@ -191,6 +193,8 @@ describe('LinkedActionNotFoundGuard', () => {
         mockChildrenUnmount.mockClear();
         mockRouteParams.reportID = REPORT_ID;
         mockRouteParams.reportActionID = REPORT_ACTION_ID;
+        mockRouteParams.transactionThreadReportID = undefined;
+        mockRouteName = SCREENS.REPORT;
         mockLinkedAction = createReportAction();
         mockIsLoadingInitialReportActions = false;
         mockIsReportActionVisible = true;
@@ -237,6 +241,93 @@ describe('LinkedActionNotFoundGuard', () => {
         });
 
         // Then the missing comment is still treated as unavailable, as before
+        expect(mockSetParams).toHaveBeenCalledWith({reportActionID: undefined}, ROUTE_KEY, NAVIGATOR_KEY);
+    });
+
+    it('keeps reportActionID when a report with several expenses links a comment of one of their threads', () => {
+        // Given a link made on a one-expense report in the RHP names the thread holding its comment, and the report now has
+        // more expenses, so it shows none of them inline and the thread's comments may never have been loaded
+        mockRouteName = SCREENS.RIGHT_MODAL.SEARCH_REPORT;
+        mockRouteParams.transactionThreadReportID = 'expense-thread';
+        mockLinkedAction = undefined;
+        mockIsLoadingInitialReportActions = true;
+        render(
+            <LinkedActionNotFoundGuard>
+                <TestChildren />
+            </LinkedActionNotFoundGuard>,
+        );
+
+        // When the report's actions finish loading without the comment
+        updateOnyx(() => {
+            mockIsLoadingInitialReportActions = false;
+        });
+
+        // Then the link is kept, so the report can open the comment in its thread
+        expect(mockSetParams).not.toHaveBeenCalled();
+    });
+
+    it('still clears reportActionID when a report in the central pane names a thread, which only the RHP opens', () => {
+        // Given a central pane report route names an expense thread, as only a hand-edited URL can
+        mockRouteParams.transactionThreadReportID = 'expense-thread';
+        mockLinkedAction = undefined;
+        mockIsLoadingInitialReportActions = true;
+        render(
+            <LinkedActionNotFoundGuard>
+                <TestChildren />
+            </LinkedActionNotFoundGuard>,
+        );
+
+        // When the report's actions finish loading without the comment
+        updateOnyx(() => {
+            mockIsLoadingInitialReportActions = false;
+        });
+
+        // Then the comment is treated as unavailable, because nothing opens it in the thread from the central pane
+        expect(mockSetParams).toHaveBeenCalledWith({reportActionID: undefined, transactionThreadReportID: undefined}, ROUTE_KEY, NAVIGATOR_KEY);
+    });
+
+    it('still clears reportActionID when the report now has one other expense than the one named by the link', () => {
+        // Given a link names an expense thread, but the report's only expense is now another one, so the report shows that
+        // other expense inline and neither the report nor that expense's thread has the comment
+        mockRouteParams.transactionThreadReportID = 'expense-thread';
+        mockOneTransactionThreadReportID = 'other-expense-thread';
+        mockOneTransactionThreadLinkedAction = undefined;
+        mockLinkedAction = undefined;
+        mockIsLoadingInitialReportActions = true;
+        render(
+            <LinkedActionNotFoundGuard>
+                <TestChildren />
+            </LinkedActionNotFoundGuard>,
+        );
+
+        // When the report's actions finish loading
+        updateOnyx(() => {
+            mockIsLoadingInitialReportActions = false;
+        });
+
+        // Then the comment is treated as unavailable, because nothing opens it in a thread and the report can't be anchored on it
+        expect(mockSetParams).toHaveBeenCalledWith({reportActionID: undefined}, ROUTE_KEY, NAVIGATOR_KEY);
+    });
+
+    it('still clears reportActionID when the thread named by the link is shown inline without the comment', () => {
+        // Given a link names the one-expense report's transaction thread, which the report shows inline, but that thread doesn't have the comment
+        mockRouteParams.transactionThreadReportID = 'one-transaction-thread';
+        mockOneTransactionThreadReportID = 'one-transaction-thread';
+        mockOneTransactionThreadLinkedAction = undefined;
+        mockLinkedAction = undefined;
+        mockIsLoadingInitialReportActions = true;
+        render(
+            <LinkedActionNotFoundGuard>
+                <TestChildren />
+            </LinkedActionNotFoundGuard>,
+        );
+
+        // When the report's actions finish loading
+        updateOnyx(() => {
+            mockIsLoadingInitialReportActions = false;
+        });
+
+        // Then the missing comment is treated as unavailable, so the report doesn't stay anchored on it
         expect(mockSetParams).toHaveBeenCalledWith({reportActionID: undefined}, ROUTE_KEY, NAVIGATOR_KEY);
     });
 
@@ -304,6 +395,50 @@ describe('LinkedActionNotFoundGuard', () => {
         expect(screen.getByTestId('test-children')).toBeTruthy();
         expect(mockSetParams).toHaveBeenCalledWith({reportActionID: undefined}, ROUTE_KEY, NAVIGATOR_KEY);
         expect(mockCleanStaleBackToParam).toHaveBeenCalledWith(REPORT_ID, REPORT_ACTION_ID);
+    });
+
+    it('keeps reportActionID when a comment shown inline leaves the report as another expense joins it', () => {
+        // Given a one-expense report in the RHP shows the linked comment of its transaction thread inline, and the route names that thread
+        mockRouteName = SCREENS.RIGHT_MODAL.SEARCH_REPORT;
+        mockRouteParams.transactionThreadReportID = 'one-transaction-thread';
+        mockOneTransactionThreadReportID = 'one-transaction-thread';
+        mockOneTransactionThreadLinkedAction = createReportAction({reportID: 'one-transaction-thread'});
+        mockLinkedAction = undefined;
+        render(
+            <LinkedActionNotFoundGuard>
+                <TestChildren />
+            </LinkedActionNotFoundGuard>,
+        );
+
+        // When another expense joins the report, so it no longer shows that thread's comments
+        updateOnyx(() => {
+            mockOneTransactionThreadReportID = undefined;
+            mockOneTransactionThreadLinkedAction = undefined;
+        });
+
+        // Then the link is kept, so the report can open the comment in its thread
+        expect(mockSetParams).not.toHaveBeenCalled();
+    });
+
+    it('still clears reportActionID when a comment shown inline leaves the report and the route names no thread', () => {
+        // Given a one-expense report shows the linked comment of its transaction thread inline, with no thread named by the route
+        mockOneTransactionThreadReportID = 'one-transaction-thread';
+        mockOneTransactionThreadLinkedAction = createReportAction({reportID: 'one-transaction-thread'});
+        mockLinkedAction = undefined;
+        render(
+            <LinkedActionNotFoundGuard>
+                <TestChildren />
+            </LinkedActionNotFoundGuard>,
+        );
+
+        // When another expense joins the report, so it no longer shows that thread's comments
+        updateOnyx(() => {
+            mockOneTransactionThreadReportID = undefined;
+            mockOneTransactionThreadLinkedAction = undefined;
+        });
+
+        // Then the link is cleared as before, since nothing can open the comment elsewhere
+        expect(mockSetParams).toHaveBeenCalledWith({reportActionID: undefined}, ROUTE_KEY, NAVIGATOR_KEY);
     });
 
     it('clears reportActionID when linked action is completely removed from Onyx', () => {

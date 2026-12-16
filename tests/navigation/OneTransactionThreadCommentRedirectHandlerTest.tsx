@@ -48,23 +48,10 @@ jest.mock('@hooks/useSingleExpenseReportView', () => ({
     default: () => ({isLoading: mockIsViewPreferenceLoading}),
 }));
 
-let mockIsThreadComment = true;
-const mockThreadLookups: Array<string | undefined> = [];
-
-jest.mock('@hooks/useLinkedCommentTransactionThreadReportID', () => ({
-    __esModule: true,
-    default: (reportID: string | undefined, reportActionID: string | undefined) => {
-        mockThreadLookups.push(reportActionID);
-        return mockIsThreadComment && reportID === EXPENSE_REPORT_ID && reportActionID === THREAD_COMMENT_ID ? THREAD_REPORT_ID : undefined;
-    },
-}));
-
 let mockRouteName: string = SCREENS.RIGHT_MODAL.SEARCH_REPORT;
-let mockRouteParams: {reportID: string; reportActionID?: string; backTo: string; anchorTransactionID?: string} = {
-    reportID: EXPENSE_REPORT_ID,
-    reportActionID: THREAD_COMMENT_ID,
-    backTo: BACK_TO,
-};
+// The route navigateToLinkedReportAction leaves on a one-expense report: the comment and the expense thread holding it
+const THREAD_COMMENT_ROUTE_PARAMS = {reportID: EXPENSE_REPORT_ID, reportActionID: THREAD_COMMENT_ID, transactionThreadReportID: THREAD_REPORT_ID, backTo: BACK_TO};
+let mockRouteParams: {reportID: string; reportActionID?: string; transactionThreadReportID?: string; backTo: string; anchorTransactionID?: string} = THREAD_COMMENT_ROUTE_PARAMS;
 let mockIsFocused = true;
 
 jest.mock('@react-navigation/native', () => {
@@ -82,11 +69,9 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
         mockNavigate.mockClear();
         mockSetParams.mockClear();
         mockMarkReportRHPWidth.mockClear();
-        mockThreadLookups.length = 0;
         mockIsViewPreferenceLoading = false;
-        mockIsThreadComment = true;
         mockRouteName = SCREENS.RIGHT_MODAL.SEARCH_REPORT;
-        mockRouteParams = {reportID: EXPENSE_REPORT_ID, reportActionID: THREAD_COMMENT_ID, backTo: BACK_TO};
+        mockRouteParams = THREAD_COMMENT_ROUTE_PARAMS;
         mockIsFocused = true;
     });
 
@@ -147,7 +132,8 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
     });
 
     it('opens a thread comment linked on the report in its thread when the link is opened after more expenses joined the report', () => {
-        // Given a link made while the report had one expense, which pairs the report with a comment of that expense's thread
+        // Given a link made while the report had one expense, which names the comment and the expense thread holding it,
+        // so nothing about the thread has to be loaded, as in a browser that never opened it
 
         // When it is opened after another expense joined the report, so the report lists its expenses in a table
         render(
@@ -173,7 +159,21 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
             />,
         );
 
-        // When an expense is added from this screen, so the report lists its expenses in a table
+        // When the user leaves it to add an expense, so the report lists its expenses in a table when they come back
+        mockIsFocused = false;
+        rerender(
+            <OneTransactionThreadCommentRedirectHandler
+                isReportShownAsTable={false}
+                hasOneExpense
+            />,
+        );
+        rerender(
+            <OneTransactionThreadCommentRedirectHandler
+                isReportShownAsTable
+                hasOneExpense={false}
+            />,
+        );
+        mockIsFocused = true;
         rerender(
             <OneTransactionThreadCommentRedirectHandler
                 isReportShownAsTable
@@ -184,7 +184,30 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
         // Then the user stays on the report and the link is dropped, since a thread comment can't anchor the report's pages
         expect(mockNavigate).not.toHaveBeenCalled();
         expect(mockSetParams).toHaveBeenCalledTimes(1);
-        expect(mockSetParams).toHaveBeenCalledWith({reportActionID: undefined}, ROUTE_KEY, NAVIGATOR_KEY);
+        expect(mockSetParams).toHaveBeenCalledWith({reportActionID: undefined, transactionThreadReportID: undefined}, ROUTE_KEY, NAVIGATOR_KEY);
+    });
+
+    it('opens the thread when a report cached with one expense loads with more', () => {
+        // Given the link is opened in a browser that cached the report while it had one expense, so before the report
+        // loads it shows that expense and the comment inline
+        const {rerender} = render(
+            <OneTransactionThreadCommentRedirectHandler
+                isReportShownAsTable={false}
+                hasOneExpense
+            />,
+        );
+
+        // When the report loads with the expense that joined it since, while the user stays on it, so it lists its expenses in a table
+        rerender(
+            <OneTransactionThreadCommentRedirectHandler
+                isReportShownAsTable
+                hasOneExpense={false}
+            />,
+        );
+
+        // Then the thread's route replaces the report's, because the user didn't leave the report to add an expense
+        expect(mockNavigate).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: THREAD_REPORT_ID, reportActionID: THREAD_COMMENT_ID, backTo: BACK_TO}), {forceReplace: true});
+        expect(mockSetParams).not.toHaveBeenCalled();
     });
 
     it('opens the thread when the table is chosen after the report showed the comment inline', () => {
@@ -225,7 +248,7 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
         expect(mockSetParams).not.toHaveBeenCalled();
     });
 
-    it('keeps a report in the central pane and reads nothing', () => {
+    it('keeps a report in the central pane', () => {
         // Given a central pane report route linking a thread comment, which only the RHP creates
         mockRouteName = SCREENS.REPORT;
 
@@ -237,9 +260,9 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
             />,
         );
 
-        // Then the route is kept and the thread isn't looked up
+        // Then the route is kept
         expect(mockNavigate).not.toHaveBeenCalled();
-        expect(mockThreadLookups.every((reportActionID) => reportActionID === undefined)).toBe(true);
+        expect(mockSetParams).not.toHaveBeenCalled();
     });
 
     it('waits while the saved view is still loading', () => {
@@ -254,14 +277,14 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
             />,
         );
 
-        // Then the route is kept and the thread isn't looked up, so a report that turns out to show the thread inline isn't sent away
+        // Then the route is kept, so a report that turns out to show the thread inline isn't sent away
         expect(mockNavigate).not.toHaveBeenCalled();
-        expect(mockThreadLookups.every((reportActionID) => reportActionID === undefined)).toBe(true);
+        expect(mockSetParams).not.toHaveBeenCalled();
     });
 
     it("keeps a link to one of the report's own comments", () => {
-        // Given a link to a comment that isn't in one of the report's expense threads
-        mockIsThreadComment = false;
+        // Given a link to a comment that isn't in one of the report's expense threads, so the route names no thread
+        mockRouteParams = {reportID: EXPENSE_REPORT_ID, reportActionID: THREAD_COMMENT_ID, backTo: BACK_TO};
 
         // When the report is shown as a table
         render(
@@ -304,9 +327,8 @@ describe('OneTransactionThreadCommentRedirectHandler', () => {
             />,
         );
 
-        // Then nothing navigates and the thread isn't looked up, because no thread comment has to be shown elsewhere
+        // Then nothing navigates, because no thread comment has to be shown elsewhere
         expect(mockNavigate).not.toHaveBeenCalled();
         expect(mockSetParams).not.toHaveBeenCalled();
-        expect(mockThreadLookups.every((reportActionID) => reportActionID === undefined)).toBe(true);
     });
 });

@@ -13061,7 +13061,13 @@ function navigateToLinkedReportAction(
             return isOneTransactionReport(getReport(reportIDBelow, deprecatedAllReports)) && reportIDBelow === getDisplayedAncestorReportID();
         });
         if (ancestorRoute?.key) {
-            Navigation.setParams({reportActionID: ancestor.reportAction.reportActionID}, ancestorRoute.key, rhpState?.key);
+            // The link names the thread too, so it still finds the comment after more expenses join the report
+            const isAncestorShownInline = (ancestorRoute.params as {reportID?: string} | undefined)?.reportID !== ancestor.report.reportID;
+            Navigation.setParams(
+                {reportActionID: ancestor.reportAction.reportActionID, transactionThreadReportID: isAncestorShownInline ? ancestor.report.reportID : undefined},
+                ancestorRoute.key,
+                rhpState?.key,
+            );
 
             // goBack keeps its transition handling, so it's used when the screen is right below
             if (ancestorRoute.key === routesBelow.at(-1)?.key) {
