@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
+import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -10,6 +10,7 @@ import * as SearchTypeMenuSections from '@hooks/useSearchTypeMenuSections';
 import * as MoneyRequest from '@libs/actions/IOU/MoneyRequest';
 import Navigation from '@libs/Navigation/Navigation';
 import {buildQueryStringFromFilterFormValues, buildQueryStringWithResetFilters, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
+import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 
 import EmptySearchView from '@pages/Search/EmptySearchView';
 
@@ -67,6 +68,8 @@ const createPolicy = (type: Policy['type'] = CONST.POLICY.TYPE.TEAM) => ({
 
 describe('EmptySearchView', () => {
     afterEach(async () => {
+        // Unmount before clearing Onyx, or that change re-renders the view with the real hooks some tests mocked
+        cleanup();
         jest.restoreAllMocks();
         jest.clearAllMocks();
         await act(async () => {
@@ -176,6 +179,55 @@ describe('EmptySearchView', () => {
                 setParams.mockRestore();
             },
         );
+
+        it.each([
+            ['unchanged filters', false, true, 'search.searchResults.emptyMissingReceiptResults.title'],
+            ['edited filters', true, true, 'search.searchResults.emptyResults.title'],
+            ['unchanged filters without the betas', false, false, 'search.searchResults.emptyResults.title'],
+        ] as const)('shows the right copy for the Missing receipt query with %s', async (_, isEdited, hasBetas, expectedTitle) => {
+            // Given the Missing receipt search, whose copy names its default filter values, and a query that keeps or changes one of them.
+            // Without the betas the search doesn't exist, so its query is a plain Expenses search.
+            await Onyx.set(ONYXKEYS.BETAS, hasBetas ? [CONST.BETAS.FLAT_NAV, CONST.BETAS.ACCOUNTING_WORKFLOWS] : []);
+            const missingReceiptSearch = getSuggestedSearches(CURRENT_USER_ACCOUNT_ID)[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT];
+            const defaultQueryJSON = missingReceiptSearch.searchQueryJSON;
+            const queryJSON = buildSearchQueryJSON(isEdited ? missingReceiptSearch.searchQuery.replace('expenseType:card', 'expenseType:cash') : missingReceiptSearch.searchQuery);
+            expect(queryJSON?.similarSearchHash).toBe(defaultQueryJSON?.similarSearchHash);
+            const menuSections = jest.spyOn(SearchTypeMenuSections, 'default').mockReturnValue([
+                {
+                    translationPath: 'search.tabs.accounting',
+                    menuItems: [
+                        {
+                            ...missingReceiptSearch,
+                            emptyState: {
+                                title: 'search.searchResults.emptyMissingReceiptResults.title',
+                                subtitle: 'search.searchResults.emptyMissingReceiptResults.subtitle',
+                                shouldMatchFilterValues: true,
+                            },
+                        },
+                    ],
+                },
+            ]);
+
+            // When the search has no results
+            render(
+                <Wrapper
+                    queryJSON={queryJSON}
+                    defaultQueryJSON={defaultQueryJSON}
+                >
+                    <EmptySearchView
+                        similarSearchHash={queryJSON?.similarSearchHash ?? -1}
+                        type={CONST.SEARCH.DATA_TYPES.EXPENSE}
+                        hasResults
+                        queryJSON={queryJSON}
+                    />
+                </Wrapper>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the copy that names the default filters shows only for the real Missing receipt search with those filters
+            expect(screen.getByText(translateLocal(expectedTitle))).toBeVisible();
+            menuSections.mockRestore();
+        });
 
         it('does not offer reset when the filters match the view default', async () => {
             // Given a view with unchanged default filters

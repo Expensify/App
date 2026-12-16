@@ -107,6 +107,8 @@ function TaskPreview({action, chatReportID, currentUserPersonalDetails, isHovere
         taskAccessibilityLabel,
         taskCheckboxAccessibilityLabel,
         taskCheckboxAccessibilityHint,
+        taskCheckboxAccessibilityDescribedBy,
+        taskTitleNativeID,
         titlePressableAccessibilityHint,
         updateTaskCheckboxStateForAccessibility,
     } = useTaskCheckboxAccessibility(isTaskCompletedFromOnyx, taskTitlePlainText);
@@ -145,7 +147,10 @@ function TaskPreview({action, chatReportID, currentUserPersonalDetails, isHovere
                     containerStyle={[styles.mr2, isTaskCompleted ? styles.opacitySemiTransparent : undefined]}
                 />
             )}
-            <View style={[styles.alignSelfCenter, styles.flex1, styles.textAlignLeft]}>
+            <View
+                style={[styles.alignSelfCenter, styles.flex1, styles.textAlignLeft]}
+                nativeID={taskTitleNativeID}
+            >
                 <RenderHTML html={getTaskHTML()} />
             </View>
         </>
@@ -189,6 +194,7 @@ function TaskPreview({action, chatReportID, currentUserPersonalDetails, isHovere
                             }, session)}
                             accessibilityLabel={taskCheckboxAccessibilityLabel}
                             accessibilityHint={taskCheckboxAccessibilityHint}
+                            accessibilityDescribedBy={taskCheckboxAccessibilityDescribedBy}
                             sentryLabel={CONST.SENTRY_LABEL.TASK.PREVIEW_CHECKBOX}
                         />
                     </View>

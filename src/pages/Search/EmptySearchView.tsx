@@ -31,6 +31,7 @@ import {canSendInvoice, isWorkspaceProvisionedForTravel} from '@libs/PolicyUtils
 import {generateReportID} from '@libs/ReportUtils';
 import {TODO_SEARCH_KEYS} from '@libs/SearchKeyUtils';
 import {getAllPolicyValues, getFilterFromQuery, isDefaultExpenseReportsQuery, isDefaultExpensesQuery, isSearchBeforeViolationsSnapshotStarted} from '@libs/SearchQueryUtils';
+import {omitAccountingWorkflowsMenuItems} from '@libs/SearchUIUtils';
 import type {SearchTypeMenuSection} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -222,7 +223,10 @@ function EmptySearchViewContent({
         }, session);
     };
 
-    const typeMenuItems = typeMenuSections.flatMap((section) => section.menuItems);
+    // Without both betas the Missing receipt query opens as plain Expenses, so its empty state copy must not match it
+    const areAccountingWorkflowsEnabled = isBetaEnabled(CONST.BETAS.FLAT_NAV) && isBetaEnabled(CONST.BETAS.ACCOUNTING_WORKFLOWS);
+    const availableTypeMenuSections = areAccountingWorkflowsEnabled ? typeMenuSections : omitAccountingWorkflowsMenuItems(typeMenuSections);
+    const typeMenuItems = availableTypeMenuSections.flatMap((section) => section.menuItems);
 
     // Default 'Folder' illustration styles
     const defaultViewItemHeader = useSearchEmptyStateIllustration();
@@ -255,7 +259,10 @@ function EmptySearchViewContent({
     // if it exists. Use fireworks for celebratory items (To-do, Unapproved Cash), folder for everything else.
     if (!content) {
         for (const menuItem of typeMenuItems) {
-            if (menuItem.similarSearchHash === similarSearchHash && menuItem.emptyState) {
+            const isMenuItemSearch = menuItem.emptyState?.shouldMatchFilterValues
+                ? menuItem.recentSearchHash === queryJSON?.recentSearchHash
+                : menuItem.similarSearchHash === similarSearchHash;
+            if (isMenuItemSearch && menuItem.emptyState) {
                 const useFireworks = TODO_SEARCH_KEYS.has(menuItem.key) || menuItem.key === CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH;
                 content = {
                     ...(useFireworks ? defaultViewItemHeader.fireworks : defaultViewItemHeader.folder),
@@ -330,7 +337,7 @@ function EmptySearchViewContent({
                             {
                                 buttonText: translate('quickAction.createReport'),
                                 sentryLabel: CONST.SENTRY_LABEL.SEARCH.EMPTY_STATE.CREATE_REPORT,
-                                buttonAction: createReport,
+                                buttonAction: () => createReport(),
                                 buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
                             },
                         ],

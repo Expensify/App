@@ -32,8 +32,8 @@ type UseCreateReportParams = {
     shouldHandleNavigationBack?: boolean;
 };
 
-/** The callback to trigger when the user clicks "Create report" */
-type UseCreateReportResult = () => Promise<void>;
+/** The callback to trigger when the user clicks "Create report". The FAB menu passes menuHidden, which it awaits after the Onyx read and before it acts. */
+type UseCreateReportResult = (menuHidden?: Promise<void>) => Promise<void>;
 
 /**
  * Hook that encapsulates the shared "create report" branching logic used across
@@ -68,7 +68,7 @@ export default function useCreateReport({onCreateReport, onNavigateToWorkspaceSe
         shouldHandleNavigationBack,
     });
 
-    const createReport = async () => {
+    const createReport = async (menuHidden?: Promise<void>) => {
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- none of this hook's callers render inside a SearchScopeProvider (EmptySearchView calls it above its provider), so useOnyx would read the same live data here. POLICY already had this disable, since it replaced a live read.
         const [session, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, activePolicy, hasDismissedConfirmation, transactions, reports] = await Onyx.multiGet([
             ONYXKEYS.SESSION,
@@ -80,6 +80,7 @@ export default function useCreateReport({onCreateReport, onNavigateToWorkspaceSe
             ONYXKEYS.COLLECTION.TRANSACTION,
             ONYXKEYS.COLLECTION.REPORT,
         ]);
+        await menuHidden;
         interceptAnonymousUser(() => {
             // No valid policy at all → upgrade + create workspace flow
             if (shouldNavigateToUpgradePath) {

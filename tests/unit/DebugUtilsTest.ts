@@ -9,6 +9,7 @@ import {getObjectKeys} from '@libs/ObjectUtils';
 import {getAllReportErrors} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report, ReportAction, ReportActions, Transaction} from '@src/types/onyx';
 import type {ReportCollectionDataSet} from '@src/types/onyx/Report';
@@ -24,6 +25,7 @@ import createRandomReportAction from '../utils/collections/reportActions';
 import {createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
+import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const MOCK_REPORT: Report = {
@@ -904,6 +906,32 @@ describe('DebugUtils', () => {
                     },
                 }),
             );
+        });
+    });
+    describe('getValidationErrorMessage', () => {
+        beforeAll(() => IntlStore.load(CONST.LOCALES.EN));
+
+        it.each([
+            ['a missing required property', () => DebugUtils.validateTransactionViolationJSON('{}'), 'Missing type'],
+            [
+                'a property of the wrong kind',
+                () => DebugUtils.validateReportActionJSON(DebugUtils.onyxDataToString({...MOCK_REPORT_ACTION, isLoading: 2})),
+                'Invalid property: isLoading - Expected: true | false | undefined',
+            ],
+        ])('shows the translated text for %s in the JSON of a Create page', (_, validate, expectedMessage) => {
+            // Given the error a Create page JSON validator throws, which names the property in its cause
+            let error: unknown;
+            try {
+                validate();
+            } catch (e) {
+                error = e;
+            }
+
+            // When it is turned into the message shown under the JSON
+            const message = DebugUtils.getValidationErrorMessage(error, translateLocal);
+
+            // Then the property and the expected type are filled into the translated text, not shown as a translation key
+            expect(message).toBe(expectedMessage);
         });
     });
     describe('getReasonForShowingRowInLHN', () => {
