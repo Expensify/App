@@ -49,7 +49,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/EditExpensifyCardLimitTypeForm';
-import type {CardLimitType} from '@src/types/onyx/Card';
 
 import {useFocusEffect} from '@react-navigation/native';
 import {emailSelector} from '@selectors/Session';
@@ -259,7 +258,8 @@ function DynamicExpensifyCardLimitTypePage({route}: WorkspaceEditCardLimitTypePa
                             defaultValue={initialLimitType}
                             items={data}
                             onValueChange={(value) => {
-                                setTypeSelected(value as CardLimitType);
+                                // The picker only offers limit types, so the matching constant gives the typed value
+                                setTypeSelected(Object.values(CONST.EXPENSIFY_CARD.LIMIT_TYPES).find((limitType) => limitType === value) ?? typeSelected);
                             }}
                             shouldShowModal={false}
                             addBottomSafeAreaPadding={false}

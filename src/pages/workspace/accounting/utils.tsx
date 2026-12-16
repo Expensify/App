@@ -23,6 +23,7 @@ import {isAuthenticationError} from '@libs/actions/connections';
 import {getCardsCustomExportPendingAction, areCardsCustomExportInErrorFields} from '@libs/CardFeedUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import {canUseTaxNetSuite} from '@libs/NetSuiteUtils';
+import {hasKey} from '@libs/ObjectUtils';
 import {getConnectedIntegration, getCurrentConnectionName} from '@libs/PolicyUtils';
 
 import Navigation from '@navigation/Navigation';
@@ -933,12 +934,12 @@ function getSynchronizationErrorMessage(
         return (
             <Text style={[styles?.formError]}>
                 <Text style={[styles?.formError]}>{translate('workspace.common.authenticationError', connectionDisplayName)} </Text>
-                {connectionName in CONST.POLICY.CONNECTIONS.AUTH_HELP_LINKS && (
+                {hasKey(CONST.POLICY.CONNECTIONS.AUTH_HELP_LINKS, connectionName) && (
                     <>
                         <TextLink
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.AUTHENTICATION_ERROR_LEARN_MORE_LINK}
                             style={[styles?.link, styles?.fontSizeLabel]}
-                            href={CONST.POLICY.CONNECTIONS.AUTH_HELP_LINKS[connectionName as keyof typeof CONST.POLICY.CONNECTIONS.AUTH_HELP_LINKS]}
+                            href={CONST.POLICY.CONNECTIONS.AUTH_HELP_LINKS[connectionName]}
                         >
                             {translate('workspace.common.learnMore')}
                         </TextLink>
