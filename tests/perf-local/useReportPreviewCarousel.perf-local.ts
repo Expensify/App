@@ -65,12 +65,6 @@ function buildExpenses(count: number) {
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: 1, login: 'carousel@test.com'}));
 
-// The app's localeCompare, so expenses with the same RBR state are ordered by date as in the app
-jest.mock('@hooks/useLocalize', () => {
-    const collator = new Intl.Collator('en', {sensitivity: 'variant', ignorePunctuation: false});
-    return () => ({translate: (key: string) => key, localeCompare: (first: string, second: string) => collator.compare(first, second)});
-});
-
 describe('useReportPreviewCarousel', () => {
     beforeAll(async () => {
         Onyx.init({keys: ONYXKEYS});
