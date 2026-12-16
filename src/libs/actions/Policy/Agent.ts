@@ -31,4 +31,8 @@ function openWorkspaceAgentsPage(policyID: string, clientMemberEmails: string[])
     API.read(READ_COMMANDS.OPEN_WORKSPACE_AGENTS_PAGE, params, {finallyData});
 }
 
-export {openWorkspaceAgentsPage};
+export {
+    // Action files export named functions.
+    // eslint-disable-next-line import/prefer-default-export
+    openWorkspaceAgentsPage,
+};
