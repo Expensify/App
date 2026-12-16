@@ -113,7 +113,7 @@ const chatTypes = {
     SYSTEM: 'system',
 } as const;
 
-// Options on the onboarding accounting step, in display order. BaseOnboardingAccounting needs an icon and label for each key.
+// Canonical onboarding answer values. Additional catalog products report interest using Other and a software name.
 const ONBOARDING_ACCOUNTING_MAPPING = {
     quickbooksOnline: 'QuickBooks Online',
     intuitEnterpriseSuite: 'Intuit Enterprise Suite',
@@ -130,25 +130,6 @@ const ONBOARDING_ACCOUNTING_MAPPING = {
 };
 
 type OnboardingAccountingOption = keyof typeof ONBOARDING_ACCOUNTING_MAPPING;
-
-/** Accounting connections not offered on the onboarding accounting step. Remove one from this union to offer it. */
-type UnofferedOnboardingAccountingConnection =
-    | typeof CONST.POLICY.CONNECTIONS.NAME.DUALENTRY
-    | typeof CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE
-    // Covered by the Microsoft Dynamics option, and still behind the BUSINESS_CENTRAL beta.
-    | typeof CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL
-    | typeof CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS
-    | typeof CONST.POLICY.CONNECTIONS.NAME.DIGITS
-    // Still behind the ODOO beta.
-    | typeof CONST.POLICY.CONNECTIONS.NAME.ODOO
-    // Still behind the COUNT beta.
-    | typeof CONST.POLICY.CONNECTIONS.NAME.COUNT;
-
-type UnhandledAccountingConnection = Exclude<TupleToUnion<typeof CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES>, OnboardingAccountingOption | UnofferedOnboardingAccountingConnection>;
-
-// Fails typecheck if an accounting connection is neither offered on the onboarding step nor listed above.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-type AssertEveryAccountingConnectionIsHandled<T extends never = UnhandledAccountingConnection> = T;
 
 // Explicit type annotation is required
 const cardActiveStates: number[] = [2, 3, 4, 7];
@@ -1126,6 +1107,15 @@ const CONST = {
         /** The value of that param when the user finished the form */
         KYC_REVIEW_REDIRECT_STATUS_SUCCESS: 'success',
 
+        /**
+         * The query param Wise adds to the redirect URL when the admin authorizes direct debit on its hosted page, holding the ID of the payment instrument it created.
+         * Routes can't import this constant, so the status route's query params and its param list spell it out too.
+         */
+        PAYMENT_INSTRUMENT_REDIRECT_ID_PARAM: 'paymentInstrumentId',
+
+        /** The bank account's field for the authorization being recorded, which marks it pending until the server answers and holds its error when the authorization fails */
+        PAYMENT_INSTRUMENT_FIELD: 'wisePaymentInstrument',
+
         /** Countries missing from Wise's supported list, so the bank account picker leaves them out */
         EXCLUDED_BANK_ACCOUNT_COUNTRIES: [
             'AC',
@@ -1181,6 +1171,8 @@ const CONST = {
             ACTION_REQUIRED: 'ACTION_REQUIRED',
             APPROVED: 'APPROVED',
             NOT_APPROVED: 'NOT_APPROVED',
+            /** Wise's review passed or is processing without needing the admin's answers, and Wise waits for the admin to authorize it to debit the bank account on its hosted page */
+            DIRECT_DEBIT_REQUIRED: 'DIRECT_DEBIT_REQUIRED',
         },
         /** How long the terms page waits after Submit for Wise to decide whether it needs more info */
         ONBOARDING_STATUS_WAIT_AFTER_SUBMIT_MS: 8000,
@@ -8909,13 +8901,23 @@ const CONST = {
 
     EXPERIENCE_COOKIE,
 
+    SHARED_PRODUCT_HOST_REDIRECT: {
+        // A tab that left for the shared host, or failed to get a token for it, is not moved again within this time.
+        TAB_GUARD_DURATION_MS: 10 * 60 * 1000,
+
+        // Startup waits at most this long for the request queue and the short-lived token before staying on this host
+        TIMEOUT_MS: 10 * 1000,
+    },
+
     SESSION_STORAGE_KEYS: {
         INITIAL_URL: 'INITIAL_URL',
         RETRY_LAZY_REFRESHED: 'RETRY_LAZY_REFRESHED',
+        SHARED_PRODUCT_HOST_REDIRECT: 'SHARED_PRODUCT_HOST_REDIRECT',
         EXPERIENCE_COOKIE_REPAIR: 'EXPERIENCE_COOKIE_REPAIR',
         UPDATE_REQUIRED_RELOADED_VERSION: 'UPDATE_REQUIRED_RELOADED_VERSION',
         LAST_REFRESH_TIMESTAMP: 'LAST_REFRESH_TIMESTAMP',
         CLASSIC_SIGN_IN_OPENED_AT: 'CLASSIC_SIGN_IN_OPENED_AT',
+        CLASSIC_SIGN_IN_DESTINATION: 'CLASSIC_SIGN_IN_DESTINATION',
         HOME_TODO_REVIEW: 'HOME_TODO_REVIEW',
         HOME_REVIEW_FLAGGED_TRANSACTION_IDS: 'HOME_REVIEW_FLAGGED_TRANSACTION_IDS',
         LAST_VISITED_PATH: {
@@ -9007,6 +9009,7 @@ const CONST = {
             TOO_MANY_KEYWORDS: '0e6765b2-f874-4750-b437-0a9b02ecf1d7',
             INVALID_REPORT_ID: '4a98efa5-a7f8-4413-9b52-8dbee6aaa651',
             UNSUPPORTED_FILTER: '59f73192-0ecc-4af4-8192-96fb2bb3d42a',
+            UNSUPPORTED_FILTER_FOR_TYPE: 'c0f7a62d-f888-48ac-87a1-47e1787a219d',
         },
         TAG_FILTER_PAGE_SIZE: 200,
         USER_FILTER_PAGE_SIZE: 50,
@@ -10182,6 +10185,8 @@ const CONST = {
             UNAPPROVED_CASH: 'unapprovedCash',
             UNAPPROVED_CARD: 'unapprovedCard',
             RECONCILIATION: 'reconciliation',
+            MISSING_RECEIPT: 'missingReceipt',
+            OUT_OF_POLICY: 'outOfPolicy',
             TOP_SPENDERS: 'topSpenders',
             TOP_CATEGORIES: 'topCategories',
             TOP_TAGS: 'topTags',
@@ -11122,6 +11127,7 @@ const CONST = {
                 PASSIVE: 'PASSIVE_APPROVAL',
                 PRE: 'PRE_APPROVAL',
             },
+            DEADLINE_REFRESH_INTERVAL_MS: 60 * 1000,
         },
         /**
          * The Travel Billing feed type constant.
@@ -11398,6 +11404,10 @@ const CONST = {
         /** Local-only marker, cleared on sign-out, for members with a submitted unlock request */
         PRIVATE_UNLOCK_REQUESTED_PREFIX: 'private_unlockRequested_',
 
+        REVOKE_MEMBER_SESSIONS_STATUS: {
+            COMPLETED: 'completed',
+        },
+
         MEMBERS: {
             SECONDARY_ACTIONS: {
                 SETTINGS: 'settings',
@@ -11428,6 +11438,12 @@ const CONST = {
                 REQUESTS: 0,
                 ADMINS: 1,
             },
+        },
+
+        /** Which domain change the payment card page runs once the card is added */
+        PAYMENT_CARD_FLOW: {
+            PRIMARY_CONTACT: 'primaryContact',
+            CONSOLIDATED_BILLING: 'consolidatedBilling',
         },
     },
 
@@ -11538,6 +11554,8 @@ const CONST = {
         BIGGEST_CHANGES_LIMIT: 5,
         /** Changes from an average this large or larger are too big to read as a percentage, matching the AI insight cards */
         MAX_SHOWN_CHANGE_PERCENT: 1000,
+        /** Minimum share of the headline total that future-dated spend needs for the future expenses note to show */
+        FUTURE_EXPENSES_NOTE_MIN_SHARE: 0.05,
     },
 
     SECTION_LIST_ITEM_TYPE: {

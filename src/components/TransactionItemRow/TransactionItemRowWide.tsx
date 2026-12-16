@@ -9,6 +9,7 @@ import {useSearchColumnStyles} from '@components/Search/SearchColumnWidthsContex
 import DeferredActionCell from '@components/Search/SearchList/ListItem/ActionCell/DeferredActionCell';
 import AttendeesCell from '@components/Search/SearchList/ListItem/AttendeesCell';
 import DateCell from '@components/Search/SearchList/ListItem/DateCell';
+import EditableDateCell from '@components/Search/SearchList/ListItem/EditableDateCell';
 import ExportedIconCell from '@components/Search/SearchList/ListItem/ExportedIconCell';
 import StatusCell from '@components/Search/SearchList/ListItem/StatusCell';
 import TextCell from '@components/Search/SearchList/ListItem/TextCell';
@@ -166,7 +167,7 @@ function TransactionItemRowWide({
     const getSearchColumnStyles = useSearchColumnStyles();
     // The row's `ph3` padding, which the pinned group covers and the error line starts after.
     const rowPaddingHorizontal = styles.ph3.paddingHorizontal;
-    const pinnedLineStyle = usePinnedLineStyle(rowPaddingHorizontal);
+    const pinnedLineStyle = usePinnedLineStyle(rowPaddingHorizontal, isSelected);
     const theme = useTheme();
     const [hasFilterValues] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM, {selector: searchHasFilterSelector});
     const expensicons = useMemoizedLazyExpensifyIcons(['ArrowRight']);
@@ -307,7 +308,7 @@ function TransactionItemRowWide({
                         key={column}
                         style={[columnStyle, styles.editableCellColumn]}
                     >
-                        <DateCell
+                        <EditableDateCell
                             canEdit={canEditDate}
                             date={createdAt}
                             onSave={onEditDate}
@@ -823,6 +824,7 @@ function TransactionItemRowWide({
                 <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.gap3, fullHeightMainRowStyle]}>
                     <PinnedGroup
                         edgeInset={rowPaddingHorizontal}
+                        isSelected={isSelected}
                         style={[styles.alignItemsCenter, pinnedGroupFlexStyle]}
                     >
                         {!shouldShowRadioButton && (
