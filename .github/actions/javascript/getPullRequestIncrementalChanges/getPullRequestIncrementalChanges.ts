@@ -1,11 +1,9 @@
-import {getJSONInput} from '@github/libs/ActionUtils';
+import {convertToNumber, getJSONInput} from '@github/libs/ActionUtils';
 import CONST from '@github/libs/CONST';
 import GitHubUtils from '@github/libs/GithubUtils';
 
 import Git from '@scripts/utils/Git';
 import type {FileDiff} from '@scripts/utils/Git';
-
-import type {PullRequestEvent, PullRequestSynchronizeEvent} from '@octokit/webhooks-types';
 
 import * as core from '@actions/core';
 import {context} from '@actions/github';
@@ -15,8 +13,9 @@ import {RequestError} from '@octokit/request-error';
  * Main function to check all specified files
  */
 async function run(): Promise<void> {
-    const filePathsInput = getJSONInput('FILE_PATHS', {required: false}) as string[] | undefined;
-    const pullRequestNumberInput = getJSONInput('PULL_REQUEST_NUMBER', {required: false}) as number | undefined;
+    const filePathsJSON = getJSONInput('FILE_PATHS', {required: false});
+    const filePathsInput = Array.isArray(filePathsJSON) ? filePathsJSON.filter((filePath): filePath is string => typeof filePath === 'string') : undefined;
+    const pullRequestNumberInput = convertToNumber(getJSONInput('PULL_REQUEST_NUMBER', {required: false}));
 
     let prNumber: number;
     let isOpenedAction = false;
@@ -28,17 +27,18 @@ async function run(): Promise<void> {
         console.log(`🔢 Using provided PR number ${prNumber} - treating as opened action`);
     } else {
         // No PULL_REQUEST_NUMBER - must be a pull_request event
-        if (context.eventName !== 'pull_request') {
+        const pullRequest = context.payload.pull_request;
+        if (context.eventName !== 'pull_request' || !pullRequest) {
             throw new Error(`This action can only be run on pull_request events, but was run on: ${context.eventName}. Provide PULL_REQUEST_NUMBER input to use with other event types.`);
         }
 
-        const eventPayload = context.payload as PullRequestEvent;
-        prNumber = eventPayload.pull_request.number;
-        isOpenedAction = eventPayload.action === 'opened';
+        const eventAction = context.payload.action;
+        prNumber = pullRequest.number;
+        isOpenedAction = eventAction === 'opened';
 
         // Validate that it's an opened or synchronize action
-        if (eventPayload.action !== 'opened' && eventPayload.action !== 'synchronize') {
-            throw new Error(`This action can only be run on pull_request opened or synchronize events, but was run on: ${eventPayload.action}`);
+        if (eventAction !== 'opened' && eventAction !== 'synchronize') {
+            throw new Error(`This action can only be run on pull_request opened or synchronize events, but was run on: ${eventAction}`);
         }
     }
 
@@ -63,13 +63,11 @@ async function run(): Promise<void> {
         console.log('🔄 PR was updated, checking only the new commits');
 
         // For synchronize events, we need before/after SHAs from the payload
-        if (context.eventName !== 'pull_request' || context.payload.action !== 'synchronize') {
+        const beforeSha: unknown = context.payload.before;
+        const afterSha: unknown = context.payload.after;
+        if (context.eventName !== 'pull_request' || context.payload.action !== 'synchronize' || typeof beforeSha !== 'string' || typeof afterSha !== 'string') {
             throw new Error('Synchronize logic requires pull_request event context');
         }
-
-        const eventPayload = context.payload as PullRequestSynchronizeEvent;
-        const beforeSha = eventPayload.before;
-        const afterSha = eventPayload.after;
 
         // Ensure we have valid git refs, fetching them if needed
         console.log(`🔍 Checking for local changes with push range ${beforeSha}..${afterSha}${filePathsInput ? `, looking for files ${JSON.stringify(filePathsInput)}` : ''}`);
@@ -103,7 +101,8 @@ async function run(): Promise<void> {
                 typeof error.response?.data === 'object' &&
                 error.response.data !== null &&
                 'errors' in error.response.data &&
-                ((error.response.data as {errors?: Array<{code?: string}>}).errors ?? []).some((e) => e.code === 'too_large');
+                Array.isArray(error.response.data.errors) &&
+                error.response.data.errors.some((e: unknown) => typeof e === 'object' && e !== null && 'code' in e && e.code === 'too_large');
 
             if (!isTooLarge) {
                 throw error;
