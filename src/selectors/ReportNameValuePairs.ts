@@ -92,6 +92,19 @@ function isCardStatementReportSelector(reportNameValuePairs: OnyxEntry<ReportNam
     return !!reportNameValuePairs?.expensify_statementCardID;
 }
 
+/** Only the trip's booking approvals and end date, so trip room UI doesn't deep-compare Spotnana's whole trip payload on every update */
+function tripBookingApprovalSelector(reportNameValuePairs: OnyxEntry<ReportNameValuePairs>): ReportNameValuePairs['tripData'] {
+    const tripData = reportNameValuePairs?.tripData;
+    if (!tripData?.bookingApprovalState) {
+        return undefined;
+    }
+    return {
+        tripID: tripData.tripID,
+        endDate: tripData.endDate,
+        bookingApprovalState: tripData.bookingApprovalState,
+    };
+}
+
 export {
     getAgentZeroProcessingLabel,
     agentZeroProcessingAgentIDsSelector,
@@ -100,5 +113,6 @@ export {
     isLinkedToBillSelector,
     latestCalendlyCallSelector,
     reportNameValuePairsArchivedSelector,
+    tripBookingApprovalSelector,
 };
 export type {ReportNameValuePairsArchivedState};
