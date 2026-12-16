@@ -1858,7 +1858,7 @@ const translations: TranslationDeepObject<typeof en> = {
         scanMultipleReceipts: 'Σαρώστε πολλές αποδείξεις',
         scanMultipleReceiptsDescription: 'Βγάλτε φωτογραφία όλες τις αποδείξεις σας ταυτόχρονα και μετά επιβεβαιώστε οι ίδιοι τα στοιχεία ή αφήστε μας να το κάνουμε για εσάς.',
         receiptScanInProgress: 'Σάρωση απόδειξης σε εξέλιξη',
-        failedExportToRetry: ({integrationName}: {integrationName: string}) => `Αυτή η αναφορά δεν έγινε εξαγωγή στο ${integrationName}. Μπορείτε να την εξαγάγετε ξανά τώρα.`,
+        failedExportToRetry: ({integrationName}: {integrationName: string}) => `Αυτή η αναφορά δεν εξήχθη στο ${integrationName}. Μπορείτε να την εξαγάγετε ξανά τώρα.`,
         receiptScanInProgressDescription: 'Σάρωση απόδειξης σε εξέλιξη. Επιστρέψτε αργότερα ή εισαγάγετε τώρα τα στοιχεία.',
         removeFromReport: 'Αφαίρεση από αναφορά',
         moveToPersonalSpace: 'Μεταφέρετε τα έξοδα στον προσωπικό σας χώρο',
