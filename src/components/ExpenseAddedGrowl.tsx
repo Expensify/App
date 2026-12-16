@@ -1,5 +1,6 @@
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useReportTransactions from '@hooks/useReportTransactions';
@@ -53,8 +54,8 @@ type ExpenseAddedGrowlContentProps = {
 };
 
 /**
- * Watches the "an expense was just added" Onyx signal and shows an "Expense added" growl with a "View" action.
- * If the server rejects the expense while the growl is up, the growl turns into an error that still opens the expense.
+ * Watches the "an expense was just added" Onyx signal and, once the server answers, shows a growl with a "View" action:
+ * "Expense added" when the create succeeds, or an error when the server rejects it. Offline it shows "Expense added" right away.
  */
 function ExpenseAddedGrowl() {
     const [active, setActive] = useState<ActiveGrowl | null>(null);
@@ -79,6 +80,7 @@ function ExpenseAddedGrowlContent({transactionID, signal, active, setActive}: Ex
     const nonceRef = useRef(0);
 
     const {translate} = useLocalize();
+    const {isOffline} = useNetwork();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
@@ -119,6 +121,14 @@ function ExpenseAddedGrowlContent({transactionID, signal, active, setActive}: Ex
             return;
         }
 
+        // Wait for the server's answer, so a single growl says whether the expense was added. A rejected create is
+        // dropped from Spend by the next Search refetch, so the growl is the only place on screen that shows the failure.
+        // Offline, nothing answers until the queue syncs and the expense already counts as added, so the growl shows now.
+        const isCreatePending = transaction.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD && isEmptyObject(transaction.errors);
+        if (isCreatePending && !isOffline) {
+            return;
+        }
+
         // Clear every pending ID but surface only the latest: rapid creations that pile up before this runs
         // collapse into a single growl for the newest expense.
         mergeExpenseAddedGrowlTransactionIDs(Object.fromEntries(pendingTransactionIDs.map((id) => [id, null])));
@@ -129,7 +139,7 @@ function ExpenseAddedGrowlContent({transactionID, signal, active, setActive}: Ex
         }
         nonceRef.current += 1;
         setActive({transactionID: latestTransactionID, dataType, nonce: nonceRef.current});
-    }, [signal, active, transaction, setActive]);
+    }, [signal, active, transaction, isOffline, setActive]);
 
     if (!active) {
         return null;
@@ -171,21 +181,17 @@ function ExpenseAddedGrowlContent({transactionID, signal, active, setActive}: Ex
         );
     };
 
-    // A create the server rejects keeps its optimistic transaction with `errors`, but the next Search refetch drops it
-    // from Spend. Turning the growl into an error is then the only sign on screen that the expense wasn't added.
     const hasCreateFailed = !isEmptyObject(transaction?.errors);
     let bodyText = translate(isInvoice ? 'iou.invoiceSent' : 'iou.expenseAdded');
     if (hasCreateFailed) {
         bodyText = translate(isInvoice ? 'iou.error.genericCreateInvoiceFailureMessage' : 'iou.error.genericCreateFailureMessage');
     }
-    const type = hasCreateFailed ? CONST.GROWL.ERROR : CONST.GROWL.SUCCESS;
 
     return (
         <GrowlNotificationContent
-            // The type is part of the key so the error growl remounts: it slides in again, restarts its timer and is announced to screen readers.
-            key={`${active.nonce}-${type}`}
+            key={active.nonce}
             nonce={active.nonce}
-            type={type}
+            type={hasCreateFailed ? CONST.GROWL.ERROR : CONST.GROWL.SUCCESS}
             duration={CONST.GROWL.DURATION_WITH_ACTION}
             bodyText={bodyText}
             action={{label: translate('common.view'), onPress: navigateToExpense}}
