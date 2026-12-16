@@ -2,7 +2,7 @@ import type ImageManipulatorConfig from '@libs/fileDownload/getImageManipulator/
 
 import createMock from '../utils/createMock';
 
-// Jest resolves `index.native.ts` first, so the web implementation is loaded by its explicit path.
+// Jest resolves the native `index.ts`, so the web implementation is loaded by its explicit path.
 const getImageManipulator = jest.requireActual<{
     default: (config: ImageManipulatorConfig) => Promise<File>;
 }>('@libs/fileDownload/getImageManipulator/index.web.ts').default;
