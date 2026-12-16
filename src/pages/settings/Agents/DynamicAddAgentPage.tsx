@@ -304,6 +304,7 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
                             autoCapitalize="words"
                             spellCheck={false}
                             defaultValue={defaultAgentName}
+                            sentryLabel={CONST.SENTRY_LABEL.ADD_AGENT_PAGE.AGENT_NAME}
                             // Android's own focus scroll is off for this form, so Tab back from the prompt must bring the name into view
                             onFocus={() => scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, 0)}
                         />
