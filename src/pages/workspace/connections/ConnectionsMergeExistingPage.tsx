@@ -39,6 +39,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import {reusableMergePoliciesSelector} from '@src/selectors/Merge';
+import type Policy from '@src/types/onyx/Policy';
 
 import type {ValueOf} from 'type-fest';
 
@@ -118,7 +119,7 @@ function ConnectionsMergeExistingPage({route}: ConnectionsMergeExistingPageProps
 
     const goBackToConnections = () => Navigation.goBack(ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID));
 
-    const startConnection = (source?: {policyID: string; accountID: string}) => {
+    const startConnection = (source?: {policyID: string; connections: Policy['connections']}) => {
         if (!connectionName || !providerSlug || isOffline || isAlreadyConnected) {
             return;
         }
@@ -135,7 +136,7 @@ function ConnectionsMergeExistingPage({route}: ConnectionsMergeExistingPageProps
 
         // The copy starts without the source's groups or filters, so the Connections page shows it as needing setup
         setHasStartedCopy(true);
-        copyExistingPolicyConnection(source.policyID, policyID, connectionName, {integration: providerSlug, accountID: source.accountID});
+        copyExistingPolicyConnection(source.policyID, policyID, connectionName, source.connections);
         goBackToConnections();
     };
 
@@ -150,7 +151,7 @@ function ConnectionsMergeExistingPage({route}: ConnectionsMergeExistingPageProps
                 : provider?.displayName,
         disabled: isOffline,
         sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.MERGE_COPY_EXISTING_CONNECTION,
-        onPress: () => startConnection({policyID: reusablePolicy.policyID, accountID: reusablePolicy.accountID}),
+        onPress: () => startConnection({policyID: reusablePolicy.policyID, connections: reusablePolicy.connections}),
     }));
     menuItems.push({
         key: 'createNewConnection',

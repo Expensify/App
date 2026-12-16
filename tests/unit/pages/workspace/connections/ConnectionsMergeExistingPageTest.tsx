@@ -169,7 +169,7 @@ describe('ConnectionsMergeExistingPage', () => {
 
         // Then the copy starts without a new Linked Account, and the admin lands back on Connections
         expect(enablePolicyFeatureForConnection).toHaveBeenCalledWith(expect.objectContaining({id: '1'}), CONST.POLICY.MORE_FEATURES.IS_HR_ENABLED);
-        expect(copyExistingPolicyConnection).toHaveBeenCalledWith('2', '1', CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, {integration: 'workday', accountID: 'account-workday'});
+        expect(copyExistingPolicyConnection).toHaveBeenCalledWith('2', '1', CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, mockPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}2`]?.connections);
         expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.WORKSPACE_CONNECTIONS.getRoute('1'));
         expect(ConnectToMergeFlow).not.toHaveBeenCalled();
     });
@@ -196,7 +196,7 @@ describe('ConnectionsMergeExistingPage', () => {
 
         // Then recruiting is turned on and its connection is copied
         expect(enablePolicyFeatureForConnection).toHaveBeenCalledWith(expect.objectContaining({id: '1'}), CONST.POLICY.MORE_FEATURES.IS_RECRUITING_ENABLED);
-        expect(copyExistingPolicyConnection).toHaveBeenCalledWith('4', '1', CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS, {integration: 'greenhouse', accountID: 'account-greenhouse'});
+        expect(copyExistingPolicyConnection).toHaveBeenCalledWith('4', '1', CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS, mockPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}4`]?.connections);
     });
 
     it('starts a new connection instead, and keeps its flow open after the connection arrives', () => {

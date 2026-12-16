@@ -60,7 +60,9 @@ describe('Merge selectors', () => {
         const reusablePolicies = reusableMergePoliciesSelector(policies, '1', CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, 'bamboohr');
 
         // Then only workspace 2 qualifies, since the rest are the current one, another provider, not admin, unlinked or broken
-        expect(reusablePolicies).toEqual([{policyID: '2', policyName: 'Workspace 2', accountID: 'account-2', successfulDate: '2026-11-30 10:00:00'}]);
+        expect(reusablePolicies).toEqual([
+            {policyID: '2', policyName: 'Workspace 2', connections: policies?.[`${ONYXKEYS.COLLECTION.POLICY}2`]?.connections, successfulDate: '2026-11-30 10:00:00'},
+        ]);
     });
 
     it('keeps HR and recruiting connections apart', () => {
