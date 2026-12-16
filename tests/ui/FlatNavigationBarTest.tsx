@@ -13,6 +13,7 @@ import {signOutAndRedirectToSignIn} from '@libs/actions/Session';
 import {getIsSearchTabHovered, setIsSearchTabHovered} from '@libs/Navigation/helpers/searchTabPreloadStore';
 import Navigation from '@libs/Navigation/Navigation';
 
+import colors from '@styles/theme/colors';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -51,6 +52,8 @@ jest.mock('@pages/Insights/useAccessibleDashboards', () => ({
     __esModule: true,
     default: () => [mockAccessibleDashboards],
 }));
+let mockActiveInsightsDashboard: string | undefined;
+jest.mock('@components/Navigation/NavigationTabBar/useActiveInsightsDashboard', () => () => mockActiveInsightsDashboard);
 jest.mock('@hooks/useInboxTabIndicatorStatus', () => () => mockInboxIndicator);
 jest.mock('@hooks/useWorkspacesTabIndicatorStatus', () => () => mockWorkspacesIndicator);
 jest.mock('@react-navigation/native', () => ({
@@ -202,6 +205,7 @@ describe('FlatNavigationBar', () => {
         mockInboxIndicator = NO_INDICATOR;
         mockWorkspacesIndicator = NO_INDICATOR;
         mockAccessibleDashboards = [CONST.INSIGHTS.DASHBOARD.SPEND, CONST.INSIGHTS.DASHBOARD.EFFICIENCY];
+        mockActiveInsightsDashboard = undefined;
         setIsSearchTabHovered(false);
         await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
         await Onyx.set(ONYXKEYS.SESSION, {accountID: ACCOUNT_ID, email: 'user@example.com'});
@@ -276,6 +280,21 @@ describe('FlatNavigationBar', () => {
 
         // Then the sub-items go
         expect(screen.queryByRole(CONST.ROLE.TAB, {name: 'Spend'})).toBeNull();
+    });
+
+    it('moves the highlight from the Insights row to the dashboard on screen', async () => {
+        // Given the bar on the Insights tab while the Efficiency dashboard is on screen
+        mockActiveInsightsDashboard = CONST.INSIGHTS.DASHBOARD.EFFICIENCY;
+        renderBar(NAVIGATION_TABS.INSIGHTS);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the rows are read
+        const selectedRows = screen.getAllByRole(CONST.ROLE.TAB, {selected: true});
+
+        // Then the Insights row stays the selected tab but hands its highlight to the dashboard, so the two are not highlighted at once
+        expect(selectedRows).toHaveLength(2);
+        expect(getRow('Insights')).toBeSelected();
+        expect(getRow('Insights')).not.toHaveStyle({backgroundColor: colors.productDark300});
     });
 
     it('lists no dashboards under the Insights row when the user can open only Spend', async () => {

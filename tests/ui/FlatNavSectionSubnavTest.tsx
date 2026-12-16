@@ -39,9 +39,9 @@ jest.mock('@hooks/useShareSavedSearch', () => () => ({
     copiedID: null,
     handleShare: mockHandleShare,
 }));
-// The marker's slide is Reanimated's work. What the subnav owns is the position it hands the marker.
-const mockSubnavMarker = jest.fn<null, [{top: number | undefined}]>(() => null);
-jest.mock('@components/Navigation/FlatNavigationBar/FlatNavSubnavMarker', () => (props: {top: number | undefined}) => mockSubnavMarker(props));
+// The indicator's slide is Reanimated's work. What the subnav owns is the position it hands the indicator.
+const mockSubnavIndicator = jest.fn<null, [{top: number | undefined}]>(() => null);
+jest.mock('@components/Navigation/FlatNavigationBar/FlatNavSubnavIndicator', () => (props: {top: number | undefined}) => mockSubnavIndicator(props));
 jest.mock('@pages/Search/SavedSearchItemThreeDotMenu', () => {
     // The factory is hoisted above the imports, so it loads what it renders itself.
     // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment
@@ -168,25 +168,25 @@ describe('FlatNavSectionSubnav', () => {
         expect(getRow(translateLocal('common.approve')).props.accessibilityState).toMatchObject({selected: false});
     });
 
-    it('should point the marker at the active row', async () => {
+    it('should point the indicator at the active row', async () => {
         // Given Reports is active, the second row
         // When the subnav renders
         render(<SubnavUnderTest activeItemKey={SEARCH_KEYS.REPORTS} />);
         await waitForBatchedUpdatesWithAct();
 
-        // Then the marker sits below the Expenses row, centred on the Reports row
-        const {flatNavigationBarSubnavItemHeight: itemHeight, flatNavigationBarSubnavMarkerHeight: markerHeight} = variables;
-        expect(mockSubnavMarker).toHaveBeenLastCalledWith({top: itemHeight + (itemHeight - markerHeight) / 2});
+        // Then the indicator sits below the Expenses row, on the Reports row
+        const {flatNavigationBarSubnavItemHeight: itemHeight} = variables;
+        expect(mockSubnavIndicator).toHaveBeenLastCalledWith({top: itemHeight});
     });
 
-    it('should give the marker no position when no row is active', async () => {
+    it('should give the indicator no position when no row is active', async () => {
         // Given a current search that has no row in the section
         // When the subnav renders without an active item
         render(<SubnavUnderTest activeItemKey={undefined} />);
         await waitForBatchedUpdatesWithAct();
 
-        // Then the marker has nowhere to point, which fades it out
-        expect(mockSubnavMarker).toHaveBeenLastCalledWith({top: undefined});
+        // Then the indicator has nowhere to point, which fades it out
+        expect(mockSubnavIndicator).toHaveBeenLastCalledWith({top: undefined});
     });
 
     it('should hand the pressed canned search to the caller', async () => {
@@ -251,7 +251,7 @@ describe('FlatNavSectionSubnav', () => {
         expect(screen.getByText(`menu:${translateLocal('common.rename')}`)).toBeOnTheScreen();
     });
 
-    it('should drop a saved search that is pending delete while online and not count it for the marker', async () => {
+    it('should drop a saved search that is pending delete while online and not count it for the indicator', async () => {
         // Given an online user with a saved search pending delete above the active one
         const pendingDeleteItem = createSavedItem('1', {isDisabled: true, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
 
@@ -264,10 +264,9 @@ describe('FlatNavSectionSubnav', () => {
         );
         await waitForBatchedUpdatesWithAct();
 
-        // Then its row is gone, as in the Spend column, and the marker sits on the first row on screen
-        const {flatNavigationBarSubnavItemHeight: itemHeight, flatNavigationBarSubnavMarkerHeight: markerHeight} = variables;
+        // Then its row is gone, as in the Spend column, and the indicator sits on the first row on screen
         expect(screen.queryByRole(CONST.ROLE.TAB, {name: pendingDeleteItem.title})).toBeNull();
-        expect(mockSubnavMarker).toHaveBeenLastCalledWith({top: (itemHeight - markerHeight) / 2});
+        expect(mockSubnavIndicator).toHaveBeenLastCalledWith({top: 0});
     });
 
     it('should show a saved search that is pending delete as disabled while offline', async () => {

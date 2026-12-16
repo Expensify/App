@@ -3,6 +3,7 @@ import useSignedInLinkRoute from '@components/Navigation/NavigationTabBar/useSig
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useNetwork from '@hooks/useNetwork';
 import useSingleExecution from '@hooks/useSingleExecution';
 
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
@@ -10,7 +11,9 @@ import {
     doesRouteOpenPreloadedSearch,
     FLAT_NAV_SECTION_DEFINITIONS,
     getFlatNavSubnavContent,
+    getFlatNavSubnavItems,
     hasFlatNavSectionTodoSearch,
+    isFlatNavSubnavRowActive,
     shouldShowFlatNavSectionSubnav,
 } from '@libs/Navigation/FlatNav/FlatNavUtils';
 import type {FlatNavSectionID} from '@libs/Navigation/FlatNav/types';
@@ -58,6 +61,7 @@ const SECTION_SENTRY_LABELS: Record<FlatNavSectionID, SentryLabel> = {
  */
 function FlatNavSpendSections({isSearchSelected, isVisuallyCollapsed}: FlatNavSpendSectionsProps) {
     const {translate} = useLocalize();
+    const {isOffline} = useNetwork();
     const {singleExecution} = useSingleExecution();
     const icons = useMemoizedLazyExpensifyIcons(FLAT_NAV_SECTION_ICON_NAMES);
     const sections = useFlatNavSectionRows(isSearchSelected);
@@ -76,11 +80,14 @@ function FlatNavSpendSections({isSearchSelected, isVisuallyCollapsed}: FlatNavSp
                 const sectionRoute = getSectionRoute(section, isSearchSelected && isActiveSection);
                 // Pressing the row neither opens nor closes its subnav, so a row whose subnav is hidden is not announced as collapsed.
                 const isSubnavListed = shouldShowSubnav && !isVisuallyCollapsed;
+                // The highlight moves to the selected subnav row while the subnav is listed, so the section row is not highlighted twice.
+                const isSubnavItemSelected = isSubnavListed && isFlatNavSubnavRowActive(getFlatNavSubnavItems(subnavContent.section.items, isOffline), subnavContent.activeItemKey);
                 const rowProps = {
                     isCollapsed: isVisuallyCollapsed,
                     label: translate(section.translationPath),
                     icon: icons[section.iconName],
                     isSelected: isActiveSection,
+                    isHighlighted: isActiveSection && !isSubnavItemSelected,
                     isExpanded: isSubnavListed || undefined,
                     sentryLabel: SECTION_SENTRY_LABELS[section.id],
                     onPress: singleExecution(() => pressSection(section)),

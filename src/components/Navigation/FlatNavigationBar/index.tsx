@@ -35,6 +35,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspacesTabIndicatorStatus from '@hooks/useWorkspacesTabIndicatorStatus';
 
 import isHTMLElement from '@libs/isHTMLElement';
+import {isFlatNavSubnavRowActive} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import {setIsSearchTabHovered} from '@libs/Navigation/helpers/searchTabPreloadStore';
 
 import useCreateMenuVisibility from '@pages/inbox/sidebar/FABPopoverContent/useCreateMenuVisibility';
@@ -43,6 +44,8 @@ import useAccessibleDashboards from '@pages/Insights/useAccessibleDashboards';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import type {InsightsDashboardID} from '@src/types/onyx';
+import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import type {ComponentRef} from 'react';
 import type {NativeSyntheticEvent, TargetedEvent} from 'react-native';
@@ -86,9 +89,18 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
     const navigateToInbox = useWideInboxNavigation(selectedTab === NAVIGATION_TABS.INBOX);
     const getSignedInLinkRoute = useSignedInLinkRoute();
     const isInsightsSelected = selectedTab === NAVIGATION_TABS.INSIGHTS;
-    const [accessibleDashboards] = useAccessibleDashboards();
-    const shouldShowInsightsSubnav = isInsightsSelected && (accessibleDashboards?.length ?? 0) > 1;
+    // One list feeds both the Insights subnav and the check below, so the row and the subnav never disagree on which holds the highlight.
+    const [insightsDashboardIDs = getEmptyArray<InsightsDashboardID>()] = useAccessibleDashboards();
+    const shouldShowInsightsSubnav = isInsightsSelected && insightsDashboardIDs.length > 1;
     const activeInsightsDashboardID = useActiveInsightsDashboard();
+    // The highlight moves to the dashboard's subnav row while the subnav is listed, so the Insights row is not highlighted twice.
+    const isInsightsSubnavItemSelected =
+        shouldShowInsightsSubnav &&
+        !isVisuallyCollapsed &&
+        isFlatNavSubnavRowActive(
+            insightsDashboardIDs.map((dashboardID) => ({key: dashboardID})),
+            activeInsightsDashboardID,
+        );
     // Selecting Insights opens Spend, so the press has nothing to do only when Spend is already on screen.
     const navigateToInsights = useInsightsTabNavigation(isInsightsSelected && activeInsightsDashboardID === CONST.INSIGHTS.DASHBOARD.SPEND, CONST.INSIGHTS.DASHBOARD.SPEND);
     const navigateToWorkspaces = useRestoreWorkspacesTabOnNavigate();
@@ -267,6 +279,7 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
                                             label={translate('common.insights')}
                                             icon={icons.PieChart}
                                             isSelected={isInsightsSelected}
+                                            isHighlighted={isInsightsSelected && !isInsightsSubnavItemSelected}
                                             isExpanded={(shouldShowInsightsSubnav && !isVisuallyCollapsed) || undefined}
                                             sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.INSIGHTS}
                                             onPress={navigateToInsights}
@@ -274,6 +287,7 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
                                         />
                                         {shouldShowInsightsSubnav && (
                                             <FlatNavInsightsSubnav
+                                                dashboardIDs={insightsDashboardIDs}
                                                 activeDashboardID={activeInsightsDashboardID}
                                                 isVisible={!isVisuallyCollapsed}
                                             />

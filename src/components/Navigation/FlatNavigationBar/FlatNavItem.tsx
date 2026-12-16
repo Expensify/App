@@ -38,6 +38,9 @@ type FlatNavItemProps = {
 
     isSelected: boolean;
 
+    /** Whether the row draws the selected background. Defaults to isSelected. A tab whose subnav row is selected stays selected but hands the highlight to that row. */
+    isHighlighted?: boolean;
+
     /** Role of the row, a tab unless it does something else, like opening a popover */
     role?: Role;
 
@@ -81,6 +84,7 @@ function FlatNavItem({
     renderLeftElement,
     children,
     isSelected,
+    isHighlighted = isSelected,
     role = CONST.ROLE.TAB,
     isExpanded,
     isCollapsed = false,
@@ -97,7 +101,7 @@ function FlatNavItem({
     const theme = useTheme();
 
     const getRowBackgroundStyle = (isHovered: boolean) => {
-        if (isSelected) {
+        if (isHighlighted) {
             return styles.hoveredComponentBG;
         }
         return isHovered ? styles.highlightBG : undefined;

@@ -364,6 +364,9 @@ describe('FlatNavSpendSections', () => {
             expect(getRow(EXPENSES())).toBeSelected();
             expect(getRow(translateLocal('search.tabs.myExpenses'))).toBeSelected();
             expect(screen.getAllByRole(CONST.ROLE.TAB, {selected: true}).map((row) => getAccessibilityLabel(row.props))).toEqual([EXPENSES(), translateLocal('search.tabs.myExpenses')]);
+
+            // And the Expenses row hands its highlight to the listed My expenses row, so the two are not highlighted at once
+            expect(getRow(EXPENSES())).not.toHaveStyle({backgroundColor: colors.productDark300});
         });
 
         it('should select only the Expenses row while all expenses are open', async () => {
@@ -382,6 +385,9 @@ describe('FlatNavSpendSections', () => {
             // Then Expenses is the only selected row, and its subnav offers My expenses without selecting it
             expect(screen.getAllByRole(CONST.ROLE.TAB, {selected: true}).map((row) => getAccessibilityLabel(row.props))).toEqual([EXPENSES()]);
             expect(getRow(translateLocal('search.tabs.myExpenses'))).not.toBeSelected();
+
+            // And the Expenses row keeps the highlight, since no listed row holds the selection
+            expect(getRow(EXPENSES())).toHaveStyle({backgroundColor: colors.productDark300});
         });
 
         it('should list no subnav under Expenses for a user without My expenses', async () => {

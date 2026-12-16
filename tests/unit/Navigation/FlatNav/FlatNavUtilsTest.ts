@@ -15,7 +15,7 @@ import {
     getFlatNavSectionItemToOpen,
     getFlatNavSectionIDForSearchKey,
     getFlatNavSubnavContent,
-    getFlatNavSubnavMarkerTop,
+    getFlatNavSubnavActiveRowTop,
     hasFlatNavSectionTodoSearch,
     isSavedSearchOpenable,
     shouldShowFlatNavSectionSubnav,
@@ -730,7 +730,7 @@ describe('FlatNavUtils', () => {
 
             // Then Reports is active and its key marks no listed row, so pressing the row again does not reopen it
             expect(activeItem).toEqual({sectionID: FLAT_NAV.SECTION.REPORTS, itemKey: SEARCH_KEYS.REPORTS});
-            expect(getFlatNavSubnavMarkerTop(getRequiredSection(sections, FLAT_NAV.SECTION.REPORTS).items, activeItem?.itemKey, {item: 36, marker: 16})).toBeUndefined();
+            expect(getFlatNavSubnavActiveRowTop(getRequiredSection(sections, FLAT_NAV.SECTION.REPORTS).items, activeItem?.itemKey, 36)).toBeUndefined();
         });
 
         it('should find the Expenses item of "My expenses" when the user has it', () => {
@@ -762,7 +762,7 @@ describe('FlatNavUtils', () => {
 
             // Then Expenses is active and its key marks no listed row, so My expenses is not highlighted
             expect(activeItem).toEqual({sectionID: FLAT_NAV.SECTION.EXPENSES, itemKey: SEARCH_KEYS.EXPENSES});
-            expect(getFlatNavSubnavMarkerTop(getRequiredSection(sectionsWithMyExpenses, FLAT_NAV.SECTION.EXPENSES).items, activeItem?.itemKey, {item: 36, marker: 16})).toBeUndefined();
+            expect(getFlatNavSubnavActiveRowTop(getRequiredSection(sectionsWithMyExpenses, FLAT_NAV.SECTION.EXPENSES).items, activeItem?.itemKey, 36)).toBeUndefined();
         });
 
         it('should find the section and item of a visible saved search', () => {
@@ -973,26 +973,26 @@ describe('FlatNavUtils', () => {
         });
     });
 
-    describe('getFlatNavSubnavMarkerTop', () => {
-        // Arbitrary heights, so the test checks the arithmetic and not the current design values
-        const rowHeights = {item: 36, marker: 16};
+    describe('getFlatNavSubnavActiveRowTop', () => {
+        // Arbitrary height, so the test checks the arithmetic and not the current design values
+        const rowHeight = 36;
         const items = [createSavedSearchItem('1'), createSavedSearchItem('2'), createSavedSearchItem('3')];
 
-        it('should centre the marker on the active row', () => {
+        it('should place the indicator on the active row', () => {
             // Given three rows of a fixed height
             // When the third row is active
-            const top = getFlatNavSubnavMarkerTop(items, savedSearchIDToSearchKey('3'), rowHeights);
+            const top = getFlatNavSubnavActiveRowTop(items, savedSearchIDToSearchKey('3'), rowHeight);
 
-            // Then the marker sits below the two rows above it, centred in its own row, since rows are never measured
-            expect(top).toBe(2 * rowHeights.item + (rowHeights.item - rowHeights.marker) / 2);
+            // Then the active row starts below the two rows above it, since rows are never measured
+            expect(top).toBe(2 * rowHeight);
         });
 
-        it('should place no marker when no listed row is active', () => {
+        it('should place no indicator when no listed row is active', () => {
             // Given the same rows
             // When there is no active search, or the active one has no row, such as a deleted saved search
-            // Then there is nothing to mark, which fades the marker out
-            expect(getFlatNavSubnavMarkerTop(items, undefined, rowHeights)).toBeUndefined();
-            expect(getFlatNavSubnavMarkerTop(items, savedSearchIDToSearchKey('404'), rowHeights)).toBeUndefined();
+            // Then there is nothing to mark, which fades the indicator out
+            expect(getFlatNavSubnavActiveRowTop(items, undefined, rowHeight)).toBeUndefined();
+            expect(getFlatNavSubnavActiveRowTop(items, savedSearchIDToSearchKey('404'), rowHeight)).toBeUndefined();
         });
     });
 

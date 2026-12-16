@@ -23,12 +23,8 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 const {SPEND, EFFICIENCY, COMPLIANCE} = CONST.INSIGHTS.DASHBOARD;
 
-let mockAccessibleDashboards: InsightsDashboardID[] = [SPEND, EFFICIENCY, COMPLIANCE];
+let accessibleDashboards: InsightsDashboardID[] = [SPEND, EFFICIENCY, COMPLIANCE];
 
-jest.mock('@pages/Insights/useAccessibleDashboards', () => ({
-    __esModule: true,
-    default: () => [mockAccessibleDashboards],
-}));
 jest.mock('@libs/Navigation/Navigation', () => ({
     __esModule: true,
     default: {navigate: jest.fn()},
@@ -36,14 +32,15 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 jest.mock('@libs/telemetry/insightsDashboardSpans', () => ({
     startInsightsDashboardContentLoadSpan: jest.fn(),
 }));
-// The marker's slide is Reanimated's work. What the subnav owns is the position it hands the marker.
-const mockSubnavMarker = jest.fn<null, [{top: number | undefined}]>(() => null);
-jest.mock('@components/Navigation/FlatNavigationBar/FlatNavSubnavMarker', () => (props: {top: number | undefined}) => mockSubnavMarker(props));
+// The indicator's slide is Reanimated's work. What the subnav owns is the position it hands the indicator.
+const mockSubnavIndicator = jest.fn<null, [{top: number | undefined}]>(() => null);
+jest.mock('@components/Navigation/FlatNavigationBar/FlatNavSubnavIndicator', () => (props: {top: number | undefined}) => mockSubnavIndicator(props));
 
 function SubnavUnderTest({activeDashboardID}: {activeDashboardID?: InsightsDashboardID}) {
     return (
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
             <FlatNavInsightsSubnav
+                dashboardIDs={accessibleDashboards}
                 activeDashboardID={activeDashboardID}
                 isVisible
             />
@@ -62,7 +59,7 @@ describe('FlatNavInsightsSubnav', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
-        mockAccessibleDashboards = [SPEND, EFFICIENCY, COMPLIANCE];
+        accessibleDashboards = [SPEND, EFFICIENCY, COMPLIANCE];
         await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
         await waitForBatchedUpdatesWithAct();
     });
@@ -79,27 +76,27 @@ describe('FlatNavInsightsSubnav', () => {
         expect(getRow(translateLocal('insightsPage.compliance')).props.accessibilityState).toMatchObject({selected: false});
     });
 
-    it('points the marker at the row of the dashboard on screen', async () => {
+    it('points the indicator at the row of the dashboard on screen', async () => {
         // Given Compliance, the third row, on screen
         render(<SubnavUnderTest activeDashboardID={COMPLIANCE} />);
         await waitForBatchedUpdatesWithAct();
 
-        // When the marker is read
-        // Then it sits below the two rows above it, centred on its own row
-        const {flatNavigationBarSubnavItemHeight: itemHeight, flatNavigationBarSubnavMarkerHeight: markerHeight} = variables;
-        expect(mockSubnavMarker).toHaveBeenLastCalledWith({
-            top: 2 * itemHeight + (itemHeight - markerHeight) / 2,
+        // When the indicator is read
+        // Then it sits below the two rows above it, on its own row
+        const {flatNavigationBarSubnavItemHeight: itemHeight} = variables;
+        expect(mockSubnavIndicator).toHaveBeenLastCalledWith({
+            top: 2 * itemHeight,
         });
     });
 
-    it('hides the marker when no dashboard is on screen', async () => {
+    it('hides the indicator when no dashboard is on screen', async () => {
         // Given the Insights tab has not shown a dashboard yet
         render(<SubnavUnderTest />);
         await waitForBatchedUpdatesWithAct();
 
-        // When the marker is read
+        // When the indicator is read
         // Then it has no row to point at
-        expect(mockSubnavMarker).toHaveBeenLastCalledWith({top: undefined});
+        expect(mockSubnavIndicator).toHaveBeenLastCalledWith({top: undefined});
     });
 
     it('opens the dashboard of the row that is pressed', async () => {

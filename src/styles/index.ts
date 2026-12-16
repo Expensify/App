@@ -1002,10 +1002,25 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.border,
         },
 
-        flatNavigationBarSubnavMarker: {
+        // The size of a row, behind the rows so it shows through them. It slides to the active row, and the highlight and marker in it go along.
+        flatNavigationBarSubnavIndicator: {
             position: 'absolute',
             top: 0,
-            left: flatNavigationBarSubnavRuleLeft - Math.floor(variables.flatNavigationBarSubnavMarkerWidth / 2),
+            left: variables.flatNavigationBarRowInset,
+            right: variables.flatNavigationBarRowInset,
+            height: variables.flatNavigationBarSubnavItemHeight,
+        },
+
+        flatNavigationBarSubnavHighlight: {
+            ...StyleSheet.absoluteFill,
+            borderRadius: variables.componentBorderRadiusNormal,
+            backgroundColor: theme.hoverComponentBG,
+        },
+
+        flatNavigationBarSubnavMarker: {
+            position: 'absolute',
+            top: (variables.flatNavigationBarSubnavItemHeight - variables.flatNavigationBarSubnavMarkerHeight) / 2,
+            left: flatNavigationBarSubnavRuleLeft - variables.flatNavigationBarRowInset - Math.floor(variables.flatNavigationBarSubnavMarkerWidth / 2),
             width: variables.flatNavigationBarSubnavMarkerWidth,
             height: variables.flatNavigationBarSubnavMarkerHeight,
             borderRadius: variables.componentBorderRadiusRounded,
