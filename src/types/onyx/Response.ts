@@ -56,6 +56,9 @@ type Response<TKey extends OnyxKey> = {
 
     reportID?: string;
 
+    /** Reports the caller can access from Get with returnValueList set to reportListBeta. */
+    reportListBeta?: Array<{reportID: number | string; reportName: string}>;
+
     /** The actual reply destination and display decision, including when no Concierge job starts. */
     conciergeProcessingStatus?: ConciergeProcessingStatus;
 

@@ -12,6 +12,8 @@ import {PlaybackContextProvider} from '@components/VideoPlayerContexts/PlaybackC
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {openLink} from '@libs/actions/Link';
+import * as API from '@libs/API';
+import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
 import DateUtils from '@libs/DateUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {setHasRadio} from '@libs/NetworkState';
@@ -3502,7 +3504,11 @@ describe('ReportActionItem', () => {
             expect(screen.queryAllByRole('link', {name: 'workspace settings'})).toHaveLength(0);
         });
 
-        it.each([false, true])('lets an admin choose among failed reports from different chats (offline: %s)', async (isOffline) => {
+        it.each([
+            {isOffline: false, didFetchNames: true},
+            {isOffline: false, didFetchNames: false},
+            {isOffline: true, didFetchNames: false},
+        ])('lets an admin choose among failed reports from different chats (offline: $isOffline, loaded names: $didFetchNames)', async ({isOffline, didFetchNames}) => {
             // Given a manual retry alert with failures across chats and a cached policy that still has Auto Sync enabled
             const policyID = 'manual-export-policy';
             const report = createMock<Report>({
@@ -3510,7 +3516,8 @@ describe('ReportActionItem', () => {
                 policyID,
                 type: CONST.REPORT.TYPE.CHAT,
             });
-            const failedReportIDs = [123, 456, 789, ...Array.from({length: CONST.STANDARD_LIST_ITEM_LIMIT - 3}, (_unused, index) => 10_000 + index)];
+            const cachedReportIDs = Array.from({length: CONST.STANDARD_LIST_ITEM_LIMIT - 4}, (_unused, index) => 10_000 + index);
+            const failedReportIDs = [123, 456, 789, 790, ...cachedReportIDs];
             const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED, {
                 policyID,
                 failedReportCount: failedReportIDs.length,
@@ -3519,6 +3526,16 @@ describe('ReportActionItem', () => {
                 isManualRetryOnly: true,
             });
             const openReport = jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
+            const fetchReportList = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(
+                didFetchNames
+                    ? {
+                          reportListBeta: [
+                              {reportID: 789, reportName: 'Uncached trip'},
+                              {reportID: 790, reportName: 'Uncached invoice'},
+                          ],
+                      }
+                    : {jsonCode: 404},
+            );
             const navigate = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
             const isTopmostRouteModalScreen = jest.spyOn(Navigation, 'isTopmostRouteModalScreen').mockReturnValue(false);
 
@@ -3540,7 +3557,7 @@ describe('ReportActionItem', () => {
                 });
                 setHasRadio(!isOffline);
                 await Promise.all(
-                    failedReportIDs.slice(3).map((failedReportID) =>
+                    cachedReportIDs.map((failedReportID) =>
                         Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${failedReportID}`, {
                             reportID: String(failedReportID),
                             reportName: `Expense ${failedReportID}`,
@@ -3574,33 +3591,21 @@ describe('ReportActionItem', () => {
             const uncachedReportLabel = `${translateLocal('common.reportID')} 789`;
             expect(await screen.findByText(expenseReportLabel)).toBeOnTheScreen();
             expect(screen.getByText(invoiceReportLabel)).toBeOnTheScreen();
-            expect(screen.getByText(uncachedReportLabel)).toBeOnTheScreen();
             expect(navigate).not.toHaveBeenCalled();
+            expect(openReport).not.toHaveBeenCalled();
 
             const loadedReportLabel = `Uncached trip (${translateLocal('common.reportID')} 789)`;
             if (isOffline) {
-                expect(openReport).not.toHaveBeenCalled();
+                expect(fetchReportList).not.toHaveBeenCalled();
             } else {
-                expect(openReport).toHaveBeenCalledTimes(1);
-                expect(openReport).toHaveBeenCalledWith({
-                    reportID: '789',
-                    currentUserAccountID: ACTOR_ACCOUNT_ID,
-                    currentUserLogin: actorEmail,
-                    introSelected: undefined,
-                    conciergeChat: undefined,
-                    hasReportActions: undefined,
-                    shouldMarkAsRead: false,
-                    shouldKeepManualUnreadMarker: true,
-                });
-                // The OpenReport response supplies the name while the picker stays open.
-                await act(async () => {
-                    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}789`, {
-                        reportID: '789',
-                        reportName: 'Uncached trip',
-                        type: CONST.REPORT.TYPE.EXPENSE,
-                    });
-                });
+                expect(fetchReportList).toHaveBeenCalledTimes(1);
+                expect(fetchReportList).toHaveBeenCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.GET_REPORT_LIST, {returnValueList: 'reportListBeta', reportIDList: '789,790'});
+            }
+            if (didFetchNames) {
                 expect(await screen.findByText(loadedReportLabel)).toBeOnTheScreen();
+                expect(screen.getByText(`Uncached invoice (${translateLocal('common.reportID')} 790)`)).toBeOnTheScreen();
+            } else {
+                expect(screen.getByText(uncachedReportLabel)).toBeOnTheScreen();
             }
 
             const searchInput = screen.getByLabelText(translateLocal('common.search'));
@@ -3617,8 +3622,8 @@ describe('ReportActionItem', () => {
                 expect(screen.queryByText(invoiceReportLabel)).toBeNull();
                 expect(screen.getByText(expenseReportLabel)).toBeOnTheScreen();
                 await search('789');
-                expect(screen.getByText(isOffline ? uncachedReportLabel : loadedReportLabel)).toBeOnTheScreen();
-                if (!isOffline) {
+                expect(screen.getByText(didFetchNames ? loadedReportLabel : uncachedReportLabel)).toBeOnTheScreen();
+                if (didFetchNames) {
                     await search('Uncached trip');
                     expect(screen.getByText(loadedReportLabel)).toBeOnTheScreen();
                     expect(screen.queryByText(invoiceReportLabel)).toBeNull();
@@ -3638,6 +3643,7 @@ describe('ReportActionItem', () => {
                 navigate.mockRestore();
                 isTopmostRouteModalScreen.mockRestore();
                 openReport.mockRestore();
+                fetchReportList.mockRestore();
             }
         });
 

@@ -23,7 +23,7 @@ import {getReportName} from '@libs/ReportNameUtils';
 import ReportActionItemBasicMessage from '@pages/inbox/report/ReportActionItemBasicMessage';
 
 import {close} from '@userActions/Modal';
-import {openReport, reExportFailedReports} from '@userActions/Report';
+import {fetchReportNames, reExportFailedReports} from '@userActions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -49,6 +49,7 @@ function ExportFailedContent({action, policyID, reportID}: ExportFailedContentPr
     const {accountID, login} = useCurrentUserPersonalDetails();
     const [didSkipRetry, setDidSkipRetry] = useState(false);
     const [isFailedReportsPickerOpen, setIsFailedReportsPickerOpen] = useState(false);
+    const [fetchedReportNames, setFetchedReportNames] = useState<Record<string, string>>({});
     const isReportArchived = useReportIsArchived(reportID);
     const originalMessage = getOriginalMessage(action);
     const [exportSettings] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(originalMessage?.policyID || policyID)}`, {
@@ -80,7 +81,7 @@ function ExportFailedContent({action, policyID, reportID}: ExportFailedContentPr
 
         return failedReportIDs.map((failedReportID) => {
             const value = String(failedReportID);
-            const reportName = Str.htmlDecode(getReportName(state[`${ONYXKEYS.COLLECTION.REPORT}${value}`] ?? undefined));
+            const reportName = Str.htmlDecode(getReportName(state[`${ONYXKEYS.COLLECTION.REPORT}${value}`] ?? undefined) || fetchedReportNames[value] || '');
             const reportIDText = `${reportIDLabel} ${value}`;
             return {
                 value,
@@ -99,26 +100,17 @@ function ExportFailedContent({action, policyID, reportID}: ExportFailedContentPr
             return;
         }
 
-        const reportKeys = failedReportIDs.map((failedReportID) => `${ONYXKEYS.COLLECTION.REPORT}${failedReportID}` as const);
+        const reportIDs = failedReportIDs.map(String);
+        const reportKeys = reportIDs.map((failedReportID) => `${ONYXKEYS.COLLECTION.REPORT}${failedReportID}` as const);
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- The admins-room picker does not use Search snapshots; this press checks which report names need loading.
         const cachedReports = await Onyx.multiGet(reportKeys);
-        for (const [index, failedReportID] of failedReportIDs.entries()) {
-            if (cachedReports.at(index)?.reportName) {
-                continue;
-            }
-
-            openReport({
-                reportID: String(failedReportID),
-                currentUserAccountID: accountID,
-                currentUserLogin: login,
-                // Loading picker names must not start guided onboarding or change unread markers.
-                introSelected: undefined,
-                conciergeChat: undefined,
-                hasReportActions: undefined,
-                shouldMarkAsRead: false,
-                shouldKeepManualUnreadMarker: true,
-            });
+        const missingReportIDs = reportIDs.filter((failedReportID, index) => !cachedReports.at(index)?.reportName && !fetchedReportNames[failedReportID]);
+        if (!missingReportIDs.length) {
+            return;
         }
+
+        const reportNames = await fetchReportNames(missingReportIDs);
+        setFetchedReportNames((previousReportNames) => ({...previousReportNames, ...reportNames}));
     };
 
     const retryFailedExports = async () => {
