@@ -88,15 +88,15 @@ function getQuadArea(corners: DocumentQuad): number {
 
 /**
  * The part of the preview its container shows. A portrait preview can be larger than its container so it fills the screen:
- * CameraViewport centres it across and lines it up with the top, so the extra width is cut evenly from both sides and the
- * extra height from the bottom. Before the container is measured, the whole preview counts as visible.
+ * CameraViewport centres it both ways, so the extra width is cut evenly from both sides and the extra height evenly from the
+ * top and bottom. Before the container is measured, the whole preview counts as visible.
  */
 function getVisiblePreviewArea(previewWidth: number, previewHeight: number, containerWidth: number, containerHeight: number): PreviewArea {
     'worklet';
 
     const width = containerWidth > 0 ? Math.min(previewWidth, containerWidth) : previewWidth;
     const height = containerHeight > 0 ? Math.min(previewHeight, containerHeight) : previewHeight;
-    return {x: (previewWidth - width) / 2, y: 0, width, height};
+    return {x: (previewWidth - width) / 2, y: (previewHeight - height) / 2, width, height};
 }
 
 function areCornersOnScreen(corners: DocumentQuad, area: PreviewArea): boolean {

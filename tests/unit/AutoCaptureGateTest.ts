@@ -72,13 +72,13 @@ describe('getVisiblePreviewArea', () => {
         expect(area).toEqual({x: 100, y: 0, width: 400, height: 800});
     });
 
-    it('cuts a preview taller than its container from the bottom', () => {
-        // Given a preview 1000 tall in an 800-tall container, lined up with the top
+    it('cuts a preview taller than its container evenly from the top and bottom', () => {
+        // Given a preview 1000 tall in an 800-tall container, as on a tablet where the box is wider than the camera's 3:4
         // When the visible part is worked out
         const area = getVisiblePreviewArea(400, 1000, 400, 800);
 
-        // Then the top 800 points show
-        expect(area).toEqual({x: 0, y: 0, width: 400, height: 800});
+        // Then the middle 800 points show, because the viewport centres the preview up and down as well
+        expect(area).toEqual({x: 0, y: 100, width: 400, height: 800});
     });
 
     it('counts the whole preview before its container is measured', () => {
