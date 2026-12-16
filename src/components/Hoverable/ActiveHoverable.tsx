@@ -10,10 +10,6 @@ import type HoverableProps from './types';
 
 type ActiveHoverableProps = Omit<HoverableProps, 'disabled'>;
 
-type MouseEvents = 'onMouseEnter' | 'onMouseLeave' | 'onMouseMove';
-
-type OnMouseEvents = Record<MouseEvents, (e: React.MouseEvent) => void>;
-
 function ActiveHoverable({onHoverIn, onHoverOut, shouldHandleScroll, isFocused = true, shouldFreezeCapture, shouldUseNativeHoverEvents = false, children, ref}: ActiveHoverableProps) {
     const [isHovered, setIsHovered] = useState(false);
     const elementRef = useRef<HTMLElement | null>(null);
@@ -113,20 +109,20 @@ function ActiveHoverable({onHoverIn, onHoverOut, shouldHandleScroll, isFocused =
 
     const child = getReturnValue(children, isHovered);
 
-    const {onMouseEnter, onMouseLeave} = child.props as OnMouseEvents;
+    const {onMouseEnter, onMouseLeave} = child.props;
 
     return (
         <child.type
             {...child.props}
             key={child.key}
             ref={mergeRefs(elementRef, ref, child.props.ref)}
-            onMouseEnter={(e: React.MouseEvent) => {
+            onMouseEnter={(e: React.MouseEvent<HTMLElement>) => {
                 if (!shouldUseNativeHoverEvents) {
                     handleMouseEvents('enter')();
                 }
                 onMouseEnter?.(e);
             }}
-            onMouseLeave={(e: React.MouseEvent) => {
+            onMouseLeave={(e: React.MouseEvent<HTMLElement>) => {
                 if (!shouldUseNativeHoverEvents) {
                     handleMouseEvents('leave')();
                 }

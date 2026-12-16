@@ -1,9 +1,8 @@
 import {useChartTypefaces} from '@components/Charts/context/ChartFontsContext';
-import {POLAR_CONTAINER_HEIGHT_RATIO} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/constants';
+import {LABEL_KEY, POLAR_CONTAINER_HEIGHT_RATIO} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/constants';
 import {useVictoryChartContext} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/context/VictoryChartContext';
 import parseShiftedLineSegmentNode from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/parsers/shiftedLineSegmentParser';
 import parseVictoryLabelNode from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/parsers/victoryLabelParser';
-import type {PolarChartData} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/types';
 import computePieLabelLayout, {
     computeLabelBlockHeight,
     computeSliceAngles,
@@ -88,10 +87,12 @@ function VictoryChartPie({tnode, renderEngine}: VictoryChartPieProps) {
     const sliceValues: PieSliceValue[] = [];
 
     for (const [index, entry] of Object.values(data).entries()) {
-        const polarEntry = entry as PolarChartData;
-        const dataLabel = String(polarEntry.label);
+        if (!(LABEL_KEY in entry)) {
+            continue;
+        }
+        const dataLabel = String(entry.label);
         customLabelByDataLabel[dataLabel] = pieLabels?.[index];
-        sliceValues.push({label: dataLabel, value: polarEntry.value});
+        sliceValues.push({label: dataLabel, value: entry.value});
     }
 
     let resolvedLabelLayout;

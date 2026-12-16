@@ -24,14 +24,27 @@ export default function ImportOnyxState({setIsLoading}: ImportOnyxStateProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
 
+    const showInvalidFileModal = () => {
+        showDecisionModal({
+            title: translate('initialSettingsPage.troubleshoot.invalidFile'),
+            prompt: translate('initialSettingsPage.troubleshoot.invalidFileDescription'),
+            secondOptionText: translate('common.ok'),
+        });
+    };
+
     const handleFileRead = (file: FileObject) => {
         if (!file.uri) {
             return;
         }
 
+        if (!(file instanceof Blob)) {
+            showInvalidFileModal();
+            return;
+        }
+
         setIsLoading(true);
 
-        const blob = new Blob([file as BlobPart]);
+        const blob = new Blob([file]);
         const response = new Response(blob);
 
         response
@@ -60,11 +73,7 @@ export default function ImportOnyxState({setIsLoading}: ImportOnyxStateProps) {
             })
             .catch((error) => {
                 console.error('Error importing state:', error);
-                showDecisionModal({
-                    title: translate('initialSettingsPage.troubleshoot.invalidFile'),
-                    prompt: translate('initialSettingsPage.troubleshoot.invalidFileDescription'),
-                    secondOptionText: translate('common.ok'),
-                });
+                showInvalidFileModal();
             })
             .finally(() => {
                 setIsLoading(false);

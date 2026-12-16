@@ -14,6 +14,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import DomUtils from '@libs/DomUtils';
 import FS from '@libs/Fullstory';
+import isHTMLElement from '@libs/isHTMLElement';
 import ReportActionComposeFocusManager from '@libs/ReportActionComposeFocusManager';
 import type {OptionData} from '@libs/ReportUtils';
 import {startSpan} from '@libs/telemetry/activeSpans';
@@ -171,8 +172,9 @@ function Pressable({
                     onSecondaryInteraction={(event) => {
                         showPopover(event);
                         // Ensure that we blur the composer when opening context menu, so that only one component is focused at a time
-                        if (DomUtils.getActiveElement()) {
-                            (DomUtils.getActiveElement() as HTMLElement | null)?.blur();
+                        const activeElement = DomUtils.getActiveElement();
+                        if (isHTMLElement(activeElement) || (typeof SVGElement !== 'undefined' && activeElement instanceof SVGElement)) {
+                            activeElement.blur();
                         }
                     }}
                     withoutFocusOnSecondaryInteraction

@@ -6,6 +6,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import {isCancellingDndKeyboardDrag} from '@libs/cancelDndKeyboardDrag';
 import {isTextFieldElement} from '@libs/FormElementUtils';
+import isHTMLElement from '@libs/isHTMLElement';
 import mergeRefs from '@libs/mergeRefs';
 import {isSidebarScreenName} from '@libs/Navigation/helpers/isNavigatorName';
 import sharedTrapStack from '@libs/sharedTrapStack';
@@ -67,11 +68,13 @@ function FocusTrapForScreen({children, focusTrapSettings}: FocusTrapProps) {
             containerElements={containerElements}
             focusTrapOptions={{
                 onActivate: () => {
-                    const activeElement = document?.activeElement as HTMLElement;
+                    const activeElement = document?.activeElement;
                     if (isTextFieldElement(activeElement)) {
                         return;
                     }
-                    activeElement?.blur();
+                    if (isHTMLElement(activeElement) || (typeof SVGElement !== 'undefined' && activeElement instanceof SVGElement)) {
+                        activeElement.blur();
+                    }
                 },
                 trapStack: sharedTrapStack,
                 allowOutsideClick: true,
