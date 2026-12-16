@@ -4,46 +4,37 @@
  */
 import type {ReportScrollManagerData} from '@hooks/useReportScrollManager/types';
 
-import Navigation from '@libs/Navigation/Navigation';
-
-import type {ReportsSplitNavigatorParamList} from '@navigation/types';
-
 import CONST from '@src/CONST';
-import ROUTES from '@src/ROUTES';
-import type SCREENS from '@src/SCREENS';
 
 import type {UseReportActionsScrollBehaviorParams, UseReportActionsScrollBehaviorResult} from './types';
 
-type UseReportActionsJumpActionsParams = Pick<UseReportActionsScrollBehaviorParams, 'reportID' | 'markNewestActionAsRead' | 'unreadMarkerReportActionIndex' | 'actionBadgeTargetIndex'> &
-    Pick<ReportsSplitNavigatorParamList[typeof SCREENS.REPORT], 'backTo'> & {
-        reportScrollManager: ReportScrollManagerData;
+type UseReportActionsJumpActionsParams = Pick<UseReportActionsScrollBehaviorParams, 'markNewestActionAsRead' | 'unreadMarkerReportActionIndex' | 'actionBadgeTargetIndex'> & {
+    reportScrollManager: ReportScrollManagerData;
 
-        /** Whether the loaded actions reach the newest action of the report */
-        hasNewestReportAction: boolean;
+    /** Whether the loaded actions reach the newest action of the report */
+    hasNewestReportAction: boolean;
 
-        /** Whether the composer is expanded over the list */
-        isComposerFullSize: boolean;
+    /** Whether the composer is expanded over the list */
+    isComposerFullSize: boolean;
 
-        /** Opens the report at its newest page when the loaded actions don't reach it */
-        openReportAtLiveTail: () => Promise<void>;
+    /** Loads the newest page when the loaded actions don't reach it, and leaves the list on it once it has arrived */
+    requestLiveTailJump: () => void;
 
-        setIsFloatingMessageCounterVisible: (isVisible: boolean) => void;
+    setIsFloatingMessageCounterVisible: (isVisible: boolean) => void;
 
-        setIsActionBadgeAboveViewport: (isAbove: boolean) => void;
+    setIsActionBadgeAboveViewport: (isAbove: boolean) => void;
 
-        setIsActionBadgeBelowViewport: (isBelow: boolean) => void;
-    };
+    setIsActionBadgeBelowViewport: (isBelow: boolean) => void;
+};
 
 function useReportActionsJumpActions({
-    reportID,
     markNewestActionAsRead,
     unreadMarkerReportActionIndex,
     actionBadgeTargetIndex,
-    backTo,
     reportScrollManager,
     hasNewestReportAction,
     isComposerFullSize,
-    openReportAtLiveTail,
+    requestLiveTailJump,
     setIsFloatingMessageCounterVisible,
     setIsActionBadgeAboveViewport,
     setIsActionBadgeBelowViewport,
@@ -60,11 +51,8 @@ function useReportActionsJumpActions({
         }
 
         if (!hasNewestReportAction) {
-            if (!Navigation.getReportRHPActiveRoute()) {
-                Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(reportID, undefined, undefined, backTo));
-            }
-            openReportAtLiveTail();
-            reportScrollManager.scrollToBottom();
+            // Scrolling now would only reach the end of the loaded page, so the list leaves it once the newest page has arrived.
+            requestLiveTailJump();
             return;
         }
         reportScrollManager.scrollToBottom();
