@@ -1024,7 +1024,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
         it('should recalculate a formula report title from the passed parent report RNVP', async () => {
             // Given the expense report's RNVP marks its title as a formula, but only the caller has it and Onyx doesn't,
             // so the title can only be recalculated if the RNVP entry is passed on to the write
-            const {policy, parentReport, transactionThreadReport, transaction, parentReportNameValuePairs, expectedReportName} = await setUpFormulaTitleExpense();
+            const {policy, parentReport, transactionThreadReport, transaction, parentReportNameValuePairs} = await setUpFormulaTitleExpense();
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Installing a test spy blocks requests; it does not execute API commands.
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
@@ -1658,7 +1658,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
         it('should recalculate a formula report title from the passed parent report RNVP', async () => {
             // Given the expense report's RNVP marks its title as a formula, but only the caller has it and Onyx doesn't,
             // so the title can only be recalculated if the RNVP entry is passed on to the write
-            const {policy, parentReport, transactionThreadReport, transaction, parentReportNameValuePairs, expectedReportName} = await setUpFormulaTitleExpense();
+            const {policy, parentReport, transactionThreadReport, transaction, parentReportNameValuePairs} = await setUpFormulaTitleExpense();
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Installing a test spy blocks requests; it does not execute API commands.
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
@@ -2523,7 +2523,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
         it('should recalculate a formula report title from the passed parent report RNVP', async () => {
             // Given the expense report's RNVP marks its title as a formula, but only the caller has it and Onyx doesn't,
             // so the title can only be recalculated if the RNVP entry is passed on to the write
-            const {policy, parentReport, transactionThreadReport, transaction, parentReportNameValuePairs, expectedReportName} = await setUpFormulaTitleExpense();
+            const {policy, parentReport, transactionThreadReport, transaction, parentReportNameValuePairs} = await setUpFormulaTitleExpense();
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Installing a test spy blocks requests; it does not execute API commands.
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
