@@ -9,7 +9,7 @@ import {isMerchantRequired, isValidMoneyRequestAmount} from '@libs/MoneyRequestU
 import {hasEnabledOptions} from '@libs/OptionsListUtils';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {getTagLists, isGroupPolicy, isMultiLevelTags, resolveCurrentTaxCode} from '@libs/PolicyUtils';
-import {isMoneyRequestAction} from '@libs/ReportActionsUtils';
+import {getIOUActionForTransactionID, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {
     applyRules,
     canUserPerformWriteAction,
@@ -401,6 +401,16 @@ function editTransactionTagInline(params: TransactionInlineEditParams, newTag: s
 }
 
 /**
+ * The parent money request action an expense's inline edit permissions are checked against, looked up in the parent
+ * report's live actions, since the Search snapshot can miss the workflow actions canEditMoneyRequest needs. A Search row
+ * links the action's ID from the snapshot, which saves scanning the actions. The rows and the table's edit mode both use
+ * it, so they agree on which expenses can be edited. Callers fall back to the linked action when the live actions lack it.
+ */
+function getTransactionEditParentReportAction(transactionID: string, parentReportActions: OnyxEntry<ReportActions>, linkedReportActionID: string | undefined): OnyxEntry<ReportAction> {
+    return linkedReportActionID ? parentReportActions?.[linkedReportActionID] : getIOUActionForTransactionID(Object.values(parentReportActions ?? {}), transactionID);
+}
+
+/**
  * Core inline-edit permission check, shared by the Search table and the Expense Report page.
  * Mirrors MoneyRequestView's permission logic:
  * 1. isEditable = canUserPerformWriteAction(transactionThreadReport)
@@ -576,6 +586,7 @@ export {
     editTransactionTagInline,
     getTransactionEditPermissions,
     resolveTransactionEditPermissions,
+    getTransactionEditParentReportAction,
 };
 
 export type {TransactionInlineEditParams, TransactionEditPermissions, TransactionEditPermissionsParams};

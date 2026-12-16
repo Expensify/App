@@ -44,6 +44,7 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'Nous n’avons pas pu payer cette facture. Veuillez réessayer.',
     },
     common: {
+        discard: 'Ignorer',
         durationDays: ({count}: {count: number}) => ({
             one: `${count} jour`,
             other: `${count} jours`,
@@ -13787,6 +13788,13 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         markAllAsRead: '<tooltip>Faites un clic droit pour <strong>tout marquer comme lu</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Faites un appui long pour <strong>tout marquer comme lu</strong>.</tooltip>',
         connectionsMoved: 'Toutes vos connexions au même endroit',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `${count} dépense mise à jour`,
+            other: `${count} dépenses mises à jour`,
+        }),
+        nothingToEdit: 'Il n’y a rien à modifier dans cette vue.',
     },
     discardChangesConfirmation: {
         title: 'Ignorer les modifications ?',

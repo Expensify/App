@@ -40,6 +40,7 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'Δεν μπορέσαμε να πληρώσουμε αυτόν τον λογαριασμό. Δοκιμάστε ξανά.',
     },
     common: {
+        discard: 'Απόρριψη',
         durationDays: ({count}: {count: number}) => ({
             one: `1 ημέρα`,
             other: `${count} ημέρες`,
@@ -13948,6 +13949,13 @@ ${reportName}`,
         markAllAsRead: '<tooltip>Δεξί κλικ για <strong>επισήμανση όλων ως αναγνωσμένων</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Παρατεταμένο πάτημα για <strong>επισήμανση όλων ως αναγνωσμένων</strong>.</tooltip>',
         connectionsMoved: 'Όλες οι συνδέσεις σας σε ένα σημείο',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `1 δαπάνη ενημερώθηκε`,
+            other: `${count} δαπάνες ενημερώθηκαν`,
+        }),
+        nothingToEdit: 'Δεν υπάρχει τίποτα για επεξεργασία σε αυτήν την προβολή.',
     },
     discardChangesConfirmation: {
         title: 'Απόρριψη αλλαγών;',

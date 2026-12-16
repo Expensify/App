@@ -2,6 +2,7 @@ import {useSearchQueryContext} from '@components/Search/SearchContext';
 import type {SearchQueryJSON} from '@components/Search/types';
 import TextInput from '@components/TextInput';
 
+import useExpenseTableEditMode from '@hooks/useExpenseTableEditMode';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -35,6 +36,7 @@ function SearchPageInput({queryJSON, onFocus}: SearchPageInputProps) {
     const theme = useTheme();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {currentSearchKey} = useSearchQueryContext();
+    const {isActive: isTableEditActive} = useExpenseTableEditMode();
 
     const [textInputValue, setTextInputValue] = useState('');
 
@@ -48,6 +50,10 @@ function SearchPageInput({queryJSON, onFocus}: SearchPageInputProps) {
     }
 
     function submitSearch(query: string) {
+        // Like during bulk actions, the input stays usable in table edit mode, but a search there does nothing.
+        if (isTableEditActive) {
+            return;
+        }
         const queryWithContext = getKeywordQueryWithCurrentSearchContext(query, queryJSON);
         // queryWithContext is derived from queryJSON whose amount filters are already in backend cents,
         // so skip the amount conversion to avoid multiplying the value by 100 again on every keyword change.
