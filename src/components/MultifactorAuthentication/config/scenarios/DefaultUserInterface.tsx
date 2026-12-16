@@ -39,7 +39,7 @@ function customConfig<const T extends MultifactorAuthenticationScenarioCustomCon
         defaultClientFailureScreen: config.defaultClientFailureScreen ?? DEFAULT_CONFIG.defaultClientFailureScreen,
         defaultServerFailureScreen: config.defaultServerFailureScreen ?? DEFAULT_CONFIG.defaultServerFailureScreen,
         failureScreens: {...DEFAULT_CONFIG.failureScreens, ...config.failureScreens},
-    } as const;
+    };
 }
 
 export default customConfig;

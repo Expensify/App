@@ -178,9 +178,17 @@ function PressableWithDelayToggle({
         // for elements that are supposed to be inline, we need to use a Text element instead
         // of a Pressable
         <Text
-            // Using `ref as any` due to variable component (Text or View) based on 'inline' prop; TypeScript workaround.
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-assignment
-            ref={ref as any}
+            ref={
+                ref
+                    ? (node) => {
+                          if (typeof ref === 'function') {
+                              return ref(node);
+                          }
+                          // eslint-disable-next-line no-param-reassign
+                          ref.current = node;
+                      }
+                    : undefined
+            }
             onPress={() => {
                 updatePressState();
             }}
