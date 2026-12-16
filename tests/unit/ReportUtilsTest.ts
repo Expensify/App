@@ -37,7 +37,7 @@ import {
     getReportPreviewMessageForCopy,
     getUnreportedTransactionMessage,
 } from '@libs/ReportNameMessageUtils';
-import {buildReportNameFromParticipantNames, getGroupChatName, getPolicyExpenseChatName, getReportName} from '@libs/ReportNameUtils';
+import {buildReportNameFromParticipantNames, getPolicyExpenseChatName, getReportName} from '@libs/ReportNameUtils';
 import type {OptionData} from '@libs/ReportUtils';
 import {
     applyLabelToUploadingAttachmentHtml,
@@ -137,6 +137,7 @@ import {
     getIndicatedMissingPaymentMethod,
     getInvoiceReceiverPersonalDetail,
     getIOUReportActionDisplayMessage,
+    getGroupChatName,
     getLatestStandingApprovalAction,
     getLinkedIOUTransaction,
     getMissingPaymentMethodForQueuedPayment,

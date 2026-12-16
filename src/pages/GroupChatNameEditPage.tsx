@@ -14,7 +14,7 @@ import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/crea
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {NewChatNavigatorParamList} from '@libs/Navigation/types';
-import {getGroupChatName} from '@libs/ReportNameUtils';
+import {getGroupChatName} from '@libs/ReportUtils';
 import StringUtils from '@libs/StringUtils';
 
 import {setGroupDraft, updateChatName} from '@userActions/Report';

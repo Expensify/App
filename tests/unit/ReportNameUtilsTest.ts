@@ -11,15 +11,8 @@ import {
     getUpdatedMemberWorkArrangementMessage,
     getUpdatedOfficeLocationMessage,
 } from '@libs/ReportActionsUtils';
-import {
-    buildReportNameFromParticipantNames,
-    getGroupChatName,
-    getInvoicePayerName,
-    getInvoicesChatName,
-    getMoneyRequestReportName,
-    getPolicyExpenseChatName,
-    getReportName,
-} from '@libs/ReportNameUtils';
+import {buildReportNameFromParticipantNames, getInvoicePayerName, getInvoicesChatName, getMoneyRequestReportName, getPolicyExpenseChatName, getReportName} from '@libs/ReportNameUtils';
+import {getGroupChatName} from '@libs/ReportUtils';
 import {buildTransactionsByReportID} from '@libs/TodosUtils';
 
 import CONST from '@src/CONST';
