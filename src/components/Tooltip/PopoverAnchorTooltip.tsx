@@ -15,6 +15,7 @@ function PopoverAnchorTooltip({shouldRender = true, children, ...props}: Tooltip
     const isPopoverRelatedToTooltipOpen = useMemo(() => {
         // eslint-disable-next-line @typescript-eslint/dot-notation
         const childNode: unknown = tooltipRef.current?.['_childNode'];
+        // Native leaves the tooltip ref unset, so check the child before evaluating the DOM Node constructor.
         const tooltipNode = typeof childNode === 'object' && childNode !== null && childNode instanceof Node ? childNode : null;
 
         if (isOpen && popoverAnchor && tooltipNode && ((popoverAnchor instanceof Node && tooltipNode.contains(popoverAnchor)) || tooltipNode === popoverAnchor)) {
