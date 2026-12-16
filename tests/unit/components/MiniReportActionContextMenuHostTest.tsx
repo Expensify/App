@@ -1,6 +1,6 @@
 import {render} from '@testing-library/react-native';
 
-import type * as MiniReportActionContextMenuWebModule from '@pages/inbox/report/ContextMenu/MiniReportActionContextMenu/index.tsx';
+import type * as MiniReportActionContextMenuWebModule from '@pages/inbox/report/ContextMenu/MiniReportActionContextMenu/index.web.tsx';
 import MiniReportActionContextMenuHostContext from '@pages/inbox/report/ContextMenu/MiniReportActionContextMenuHost/MiniReportActionContextMenuHostContext';
 
 import React from 'react';
@@ -14,7 +14,7 @@ jest.mock('react-dom', () => ({
 jest.mock('@pages/inbox/report/ContextMenu/BaseReportActionContextMenu', () => () => null);
 
 // The React Native Jest preset resolves index.native.tsx first, so the web variant is loaded explicitly by file name
-const MiniReportActionContextMenu = jest.requireActual<typeof MiniReportActionContextMenuWebModule>('@pages/inbox/report/ContextMenu/MiniReportActionContextMenu/index.tsx').default;
+const MiniReportActionContextMenu = jest.requireActual<typeof MiniReportActionContextMenuWebModule>('@pages/inbox/report/ContextMenu/MiniReportActionContextMenu/index.web.tsx').default;
 
 const anchor = {current: document.createElement('div')};
 
