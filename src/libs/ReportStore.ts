@@ -1,5 +1,5 @@
 /**
- * Report and report draft collections for non-React code that ReportUtils imports (ReportActionsUtils, Parser).
+ * Report and report draft collections for non-React code that ReportUtils imports (ReportActionsUtils, TransactionUtils, Parser).
  * Those modules would form an import cycle by importing ReportUtils, so this module must never import ReportUtils.
  */
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -12,7 +12,7 @@ import Onyx from 'react-native-onyx';
 let allReports: OnyxCollection<Report>;
 let reportIDToNameMap: Record<string, string> = {};
 
-// connectWithoutView is justified: Parser and ReportActionsUtils read reports outside React, and getting them from ReportUtils would form an import cycle.
+// connectWithoutView is justified: Parser, ReportActionsUtils and TransactionUtils read reports outside React, and getting them from ReportUtils would form an import cycle.
 Onyx.connectWithoutView({
     key: ONYXKEYS.COLLECTION.REPORT,
     callback: (value) => {
