@@ -1,5 +1,6 @@
 import Button from '@components/Button';
 import ButtonDisabledWhenOffline from '@components/Button/composed/ButtonDisabledWhenOffline';
+import DotIndicatorMessage from '@components/DotIndicatorMessage';
 import InteractiveStepWrapper from '@components/InteractiveStepWrapper';
 import MenuItemAvatarNavigation from '@components/MenuItem/presets/MenuItemAvatarNavigation';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
@@ -21,6 +22,7 @@ import {
     getPlaidCountryForFeed,
     getPlaidInstitutionId,
     isCardAlreadyAssigned,
+    isCompanyCardFeedLinkedToPolicy,
     isSelectedFeedExpired,
     maskCardNumber,
 } from '@libs/CardUtils';
@@ -71,6 +73,12 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
     const {currencyList} = useCurrencyListState();
     const bankName = assignCard?.cardToAssign?.bankName ?? getCompanyCardFeed(feed);
     const [cardFeeds] = useCardFeeds(policyID);
+    const companyCardFeedData = cardFeeds?.[feed];
+    const workspaceAccountID = policy?.policyAccountID ?? CONST.DEFAULT_NUMBER_ID;
+
+    // NewDot can show a domain feed on a workspace it isn't linked to, but the server only assigns cards from a domain
+    // feed to a workspace it is linked to
+    const isFeedNotLinkedToPolicy = !!companyCardFeedData?.domainID && companyCardFeedData.domainID !== workspaceAccountID && !isCompanyCardFeedLinkedToPolicy(companyCardFeedData, policyID);
 
     const cardToAssign = assignCard?.cardToAssign;
 
@@ -109,8 +117,6 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
 
         const [workspaceCardFeeds, countryByIp, session] = await Onyx.multiGet([ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST, ONYXKEYS.COUNTRY, ONYXKEYS.SESSION]);
         const currentUserAccountID = accountIDSelector(session) ?? CONST.DEFAULT_NUMBER_ID;
-        const companyCardFeedData = cardFeeds?.[feed];
-        const workspaceAccountID = policy?.policyAccountID ?? CONST.DEFAULT_NUMBER_ID;
         const domainOrWorkspaceAccountID = getDomainOrWorkspaceAccountID(workspaceAccountID, companyCardFeedData);
 
         const isFeedExpired = isSelectedFeedExpired(companyCardFeedData);
@@ -233,6 +239,15 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
                         value={cardToAssign?.customCardName}
                     />
                     <View style={[styles.mh5, styles.pb5, styles.mt3, styles.flexGrow1, styles.justifyContentEnd]}>
+                        {isFeedNotLinkedToPolicy && (
+                            <View style={[styles.flexRow, styles.alignItemsCenter, styles.mb3]}>
+                                <DotIndicatorMessage
+                                    style={[styles.flex1, styles.mr3]}
+                                    messages={{error: translate('workspace.companyCards.feedNotLinkedError')}}
+                                    type="error"
+                                />
+                            </View>
+                        )}
                         <OfflineWithFeedback
                             shouldDisplayErrorAbove
                             errors={assignCard?.errors ?? cardError}
