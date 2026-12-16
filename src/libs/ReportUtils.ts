@@ -28,7 +28,6 @@ import type {
     BankAccountList,
     Card,
     CardList,
-    GuideAccountIDsDerivedValue,
     IntroSelected,
     OnyxInputOrEntry,
     OutstandingReportsByPolicyIDDerivedValue,
@@ -169,6 +168,7 @@ import {
     hasReadOnlyAllReportsAccess,
     hasDynamicExternalWorkflow,
     isArchivedOrPendingDeletePolicy,
+    isArchivedPolicy,
     isExpensifyTeam,
     isGroupPolicy as isGroupPolicyPolicyUtils,
     isGroupPolicyByType,
@@ -2625,7 +2625,7 @@ function isHiddenForCurrentUser(reportOrPreference: OnyxEntry<Report> | string |
  * by cross-referencing the accountIDs with personalDetails since guides that are participants
  * of the user's chats should have their personal details in Onyx.
  */
-function hasExpensifyGuidesEmails(accountIDs: number[], guideAccountIDs: GuideAccountIDsDerivedValue | undefined): boolean {
+function hasExpensifyGuidesEmails(accountIDs: number[], guideAccountIDs: number[] | undefined): boolean {
     if (guideAccountIDs) {
         return accountIDs.some((accountID) => guideAccountIDs.includes(accountID));
     }
@@ -2662,7 +2662,7 @@ function toLastAccessedReport(report: OnyxEntry<Report>): LastAccessedReport | u
  */
 function findLastAccessedReport(
     ignoreDomainRooms: boolean,
-    guideAccountIDs: GuideAccountIDsDerivedValue | undefined,
+    guideAccountIDs: number[] | undefined,
     isAnonymousUser: boolean,
     openOnAdminRoom: boolean | undefined,
     excludeReportID: string | undefined,
@@ -2976,14 +2976,6 @@ function isTripRoomTraveler(report: OnyxEntry<Report>, parentReport: OnyxInputOr
         return false;
     }
     return accountID === parentReport?.ownerAccountID;
-}
-
-/**
- * Checks if a report aligns its action list to the top (transaction threads, money request / invoice reports).
- */
-function shouldReportAlignToTop(report: OnyxEntry<Report>, parentReportAction: OnyxEntry<ReportAction>): boolean {
-    const isTransactionThreadReport = isTransactionThread(parentReportAction) && !isSentMoneyReportAction(parentReportAction);
-    return isTransactionThreadReport || isMoneyRequestReport(report) || isInvoiceReport(report);
 }
 
 /**
@@ -6482,7 +6474,9 @@ function resolveCanEditMoneyRequest(
 
     const moneyRequestReport = report ?? getReportOrDraftReport({reportID: String(moneyRequestReportID), reportDraft: {}});
     const moneyRequestReportNVPKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${moneyRequestReport?.reportID}` as const;
-    if (isArchivedReport(reportNameValuePairs?.[moneyRequestReportNVPKey])) {
+    // This will be fixed as part of https://github.com/Expensify/Expensify/issues/507850
+    const reportPolicy = policy ?? getPolicy(moneyRequestReport?.policyID);
+    if (isArchivedReport(reportNameValuePairs?.[moneyRequestReportNVPKey]) && isArchivedPolicy(reportPolicy)) {
         return false;
     }
     // Without an IOU action, the submitter of an expense report stands in for the requester, because only they can add expenses to it.
@@ -6495,8 +6489,6 @@ function resolveCanEditMoneyRequest(
     if (isIOUReport(moneyRequestReport)) {
         return isSubmitted && isRequestor;
     }
-    // This will be fixed as part of https://github.com/Expensify/Expensify/issues/507850
-    const reportPolicy = policy ?? getPolicy(moneyRequestReport?.policyID);
     const isManagerOfReport = deprecatedCurrentUserAccountID === moneyRequestReport?.managerID;
 
     if (isInvoiceReport(moneyRequestReport) && (isManagerOfReport || isChatReportArchived)) {
@@ -13130,7 +13122,6 @@ function navigateToLinkedReportAction(
     ancestor: Ancestor,
     isInNarrowPaneModal: boolean,
     canUserPerformWrite: boolean | undefined,
-    isOffline: boolean,
     visibleReportActionsData?: VisibleReportActionsDerivedValue,
 ) {
     if (isInNarrowPaneModal) {
@@ -13163,7 +13154,7 @@ function navigateToLinkedReportAction(
     const reportID = ancestor.report.reportID;
     const isVisibleAction = !!reportID && isReportActionVisible(ancestor.reportAction, reportID, canUserPerformWrite, visibleReportActionsData);
 
-    if (isVisibleAction && !isOffline) {
+    if (isVisibleAction) {
         // Pop the chat report screen before navigating to the linked report action.
         Navigation.goBack(ROUTES.REPORT_WITH_ID.getRoute(ancestor.report.reportID, ancestor.reportAction.reportActionID));
     }
@@ -17196,7 +17187,6 @@ export {
     isMoneyRequest,
     isMoneyRequestReport,
     isMoneyRequestReportPendingDeletion,
-    shouldReportAlignToTop,
     isReportPendingDelete,
     isOneOnOneChat,
     isOneTransactionThread,
