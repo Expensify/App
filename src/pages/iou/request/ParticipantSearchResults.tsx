@@ -55,8 +55,6 @@ import React, {useContext, useEffect} from 'react';
 import Onyx from 'react-native-onyx';
 import {RESULTS} from 'react-native-permissions';
 
-import type {ParticipantPickerOption} from './ParticipantPickerListItem';
-
 import ImportContactButton from './ImportContactButton';
 import ParticipantPickerListItem from './ParticipantPickerListItem';
 import ParticipantSelectorFooter from './ParticipantSelectorFooter';
@@ -97,9 +95,6 @@ type ParticipantSearchResultsProps = {
 
     /** Whether to exclude P2P recipients (and the invite-by-email option) from the list. Used for negative amounts, which P2P chats don't support. */
     shouldExcludeP2P?: boolean;
-
-    /** Amount of the expense being created, in cents, so a workspace row names the approver for that amount */
-    expenseAmount?: number;
 
     /** Forwarded ref for the SelectionList — used by the parent's useImperativeHandle */
     selectionListRef: Ref<SelectionListWithSectionsHandle | null>;
@@ -145,7 +140,6 @@ function ParticipantSearchResults({
     isNative,
     isTransactionFromCreditCardImport,
     shouldExcludeP2P = false,
-    expenseAmount,
     selectionListRef,
     textInputAutoFocus,
     setTextInputAutoFocus,
@@ -315,9 +309,7 @@ function ParticipantSearchResults({
      * Returns the sections needed for the OptionsSelector
      * @returns {Array}
      */
-    const sections: Array<Section<ParticipantPickerOption>> = [];
-    const withExpenseAmount = (options: OptionWithKey[]): ParticipantPickerOption[] =>
-        expenseAmount === undefined ? options : options.map((option) => (option.isPolicyExpenseChat ? {...option, expenseAmount} : option));
+    const sections: Array<Section<OptionWithKey>> = [];
     let header = '';
     if (areOptionsInitialized && didScreenTransitionEnd) {
         const selectedParticipantKeys = new Set(participants.map((participant) => getParticipantOptionKey(participant)).filter(Boolean));
@@ -334,7 +326,7 @@ function ParticipantSearchResults({
             personalDetails,
             reportAttributesDerived,
         });
-        sections.push({...formatResults.section, data: withExpenseAmount(formatResults.section.data), sectionIndex: 0});
+        sections.push({...formatResults.section, sectionIndex: 0});
 
         const workspaceChats = (availableOptions.workspaceChats ?? []).filter(
             (option) => !selectedParticipantKeys.has(getParticipantOptionKey(option)) && !isTeachersUnitePolicyID(option.policyID),
@@ -342,7 +334,7 @@ function ParticipantSearchResults({
         if (workspaceChats.length > 0) {
             sections.push({
                 title: translate('workspace.common.workspace'),
-                data: withExpenseAmount(workspaceChats),
+                data: workspaceChats,
                 sectionIndex: 1,
             });
         }
@@ -362,7 +354,7 @@ function ParticipantSearchResults({
             if (recentReports.length > 0) {
                 sections.push({
                     title: translate('common.recents'),
-                    data: withExpenseAmount(recentReports.filter((option) => !selectedParticipantKeys.has(getParticipantOptionKey(option)))),
+                    data: recentReports.filter((option) => !selectedParticipantKeys.has(getParticipantOptionKey(option))),
                     sectionIndex: 3,
                 });
             }

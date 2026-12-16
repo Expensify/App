@@ -10,16 +10,10 @@ import type {OptionWithKey} from '@libs/OptionsListUtils/types';
 
 import React from 'react';
 
-/** A row of the participant picker */
-type ParticipantPickerOption = OptionWithKey & {
-    /** Amount of the expense being created, in cents, so a workspace row names the approver for that amount */
-    expenseAmount?: number;
-};
-
-type ParticipantPickerListItemProps = ListItemProps<ParticipantPickerOption>;
+type ParticipantPickerListItemProps = ListItemProps<OptionWithKey>;
 
 function WorkspaceChatPickerListItem({item, ...props}: ParticipantPickerListItemProps) {
-    const alternateText = useWorkspaceChatSubtitle(item.reportID, item.expenseAmount);
+    const alternateText = useWorkspaceChatSubtitle(item.reportID);
 
     return (
         <InviteMemberListItem
@@ -48,4 +42,3 @@ function ParticipantPickerListItem({item, ...props}: ParticipantPickerListItemPr
 }
 
 export default ParticipantPickerListItem;
-export type {ParticipantPickerOption};

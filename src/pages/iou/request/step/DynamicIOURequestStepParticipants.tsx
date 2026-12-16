@@ -10,7 +10,6 @@ import usePolicyForTransaction from '@hooks/usePolicyForTransaction';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getIsWorkspacesOnlyForTransaction, isMovingTransactionFromTrackExpense as isMovingTransactionFromTrackExpenseIOUUtils} from '@libs/IOUUtils';
-import {getConfirmationAmount} from '@libs/MoneyRequestUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {getReportOrDraftReport} from '@libs/ReportUtils';
 import {endSpan} from '@libs/telemetry/activeSpans';
@@ -254,7 +253,6 @@ function DynamicIOURequestStepParticipants({route, navigation, transaction: init
                 shouldExcludeWorkspaces={shouldExcludeWorkspaces}
                 isTransactionFromCreditCardImport={isTransactionFromCreditCardImport}
                 shouldExcludeP2P={(initialTransaction?.amount ?? 0) < 0}
-                expenseAmount={getConfirmationAmount(initialTransaction)}
                 initiallySelectedReportID={selectedParticipant?.reportID}
                 shouldMoveSelectedToTop
                 shouldBlockParticipantSelection={blockDistanceRequestIfNeeded}

@@ -14,7 +14,7 @@ import type {MoneyRequestConfirmationListItem} from './types';
 type ConfirmationParticipantListItemProps = BareUserListItemProps<MoneyRequestConfirmationListItem>;
 
 function WorkspaceChatParticipantListItem({item, ...props}: ConfirmationParticipantListItemProps) {
-    const alternateText = useWorkspaceChatSubtitle(item.reportID, item.expenseAmount);
+    const alternateText = useWorkspaceChatSubtitle(item.reportID);
 
     return (
         <BareUserListItem

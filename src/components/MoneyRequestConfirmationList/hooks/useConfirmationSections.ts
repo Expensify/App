@@ -42,9 +42,6 @@ type UseConfirmationSectionsParams = {
     /** Other participants the IOU is split between or sent to */
     selectedParticipants: Participant[];
 
-    /** Amount of the expense being confirmed, in cents */
-    iouAmount?: number;
-
     /** Render-prop returning the split section header */
     getSplitSectionHeader: () => ReactElement;
 };
@@ -67,7 +64,6 @@ function useConfirmationSections({
     payeePersonalDetails,
     splitParticipants,
     selectedParticipants,
-    iouAmount,
     getSplitSectionHeader,
 }: UseConfirmationSectionsParams) {
     const {translate, formatPhoneNumber} = useLocalize();
@@ -96,7 +92,6 @@ function useConfirmationSections({
                       keyForList: `${participant.keyForList ?? participant.accountID ?? participant.reportID}`,
                       isInteractive: canEditParticipant,
                       shouldShowRightCaret: canEditParticipant,
-                      expenseAmount: iouAmount,
                       ...(participantRowErrors ? {errors: participantRowErrors} : {}),
                   }))
                 : [
