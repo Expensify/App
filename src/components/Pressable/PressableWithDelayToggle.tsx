@@ -10,11 +10,13 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import useThrottledPress from '@hooks/useThrottledPress';
 
 import getButtonState from '@libs/getButtonState';
+import mergeRefs from '@libs/mergeRefs';
 
 import CONST from '@src/CONST';
 import type IconAsset from '@src/types/utils/IconAsset';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
+import type {ComponentRef} from 'react';
 import type {StyleProp, TextProps, TextStyle, ViewStyle} from 'react-native';
 import type {DistributedOmit} from 'type-fest';
 
@@ -173,22 +175,14 @@ function PressableWithDelayToggle({
         </>
     );
 
+    const setInlineRef = (node: ComponentRef<typeof Text> | null) => mergeRefs(ref)(node);
+
     return inline ? (
         // Due to limitations in RN regarding the vertical text alignment of non-Text elements,
         // for elements that are supposed to be inline, we need to use a Text element instead
         // of a Pressable
         <Text
-            ref={
-                ref
-                    ? (node) => {
-                          if (typeof ref === 'function') {
-                              return ref(node);
-                          }
-                          // eslint-disable-next-line no-param-reassign
-                          ref.current = node;
-                      }
-                    : undefined
-            }
+            ref={ref ? setInlineRef : undefined}
             onPress={() => {
                 updatePressState();
             }}
