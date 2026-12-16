@@ -1463,6 +1463,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Oznaczone wydatki',
         noFlaggedExpensesInRange: 'Brak oznaczonych wydatków w tym zakresie',
+        editRule: 'Edytuj regułę',
         biggestChanges: 'Największe zmiany',
         noSpenderData: 'Brak danych o wydających w tym okresie.',
         chartEmptyState: {
