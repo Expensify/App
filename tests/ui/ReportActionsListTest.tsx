@@ -91,6 +91,10 @@ jest.mock('@pages/inbox/report/ReportActionsList/useViewportBottomAnchor', () =>
     const webHook = jest.requireActual<{default: typeof UseViewportBottomAnchor}>('@pages/inbox/report/ReportActionsList/useViewportBottomAnchor/index.ts');
     return (params: Parameters<typeof UseViewportBottomAnchor>[0]) => (mockShouldUseWebViewportAnchor ? webHook.default(params) : nativeHook.default(params));
 });
+// Jest resolves the native hook, which does nothing. The web hook checks the platform itself, so the tests that switch to web get its key and pointer handling.
+jest.mock('@pages/inbox/report/ReportActionsList/useReportActionsListWebInput', () =>
+    jest.requireActual<Record<string, unknown>>('@pages/inbox/report/ReportActionsList/useReportActionsListWebInput/index.web.ts'),
+);
 jest.mock('@hooks/useNetwork', () => jest.fn());
 jest.mock('@pages/inbox/report/AskConciergeWelcome', () => {
     const {View} = jest.requireActual<typeof ReactNative>('react-native');
@@ -1878,8 +1882,6 @@ describe('ReportActionsList (body)', () => {
             const scrollToBottom = jest.fn();
             const scrollToIndex = jest.fn();
             const requestLiveTailJump = jest.fn();
-            const activeRouteSpy = jest.spyOn(Navigation, 'getReportRHPActiveRoute').mockReturnValue('');
-            const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
             const scrollManagerSpy = jest.spyOn(ReportScrollManager, 'default').mockReturnValue(createMock<ReturnType<typeof ReportScrollManager.default>>({scrollToBottom, scrollToIndex}));
             const trackingSpy = jest.spyOn(ReportUnreadMessageScrollTracking, 'default').mockReturnValue(
                 createMock<ReturnType<typeof ReportUnreadMessageScrollTracking.default>>({
@@ -1941,8 +1943,6 @@ describe('ReportActionsList (body)', () => {
                 scrollManagerSpy.mockRestore();
                 trackingSpy.mockRestore();
                 liveTailSpy.mockRestore();
-                activeRouteSpy.mockRestore();
-                navigateSpy.mockRestore();
                 mockUseReportActionsScrollBehavior.mockReset();
                 if (defaultScrollImplementation) {
                     mockUseReportActionsScrollBehavior.mockImplementation(defaultScrollImplementation);

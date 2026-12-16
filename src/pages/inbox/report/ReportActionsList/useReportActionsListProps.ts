@@ -59,7 +59,7 @@ function useReportActionsListProps({
     } = useReportActionsListState();
     const {setTreatAsNoPaginationAnchor, loadOlderChats, loadNewerChats} = useReportActionsListActions();
     const shouldAlignListToTop = useIsFinancialReportOrExpenseThread(reportID);
-    const emitComposerScrollEvents = useEmitComposerScrollEvents({enabled: true});
+    const emitComposerScrollEvents = useEmitComposerScrollEvents();
     const recordScrollForFrameDrops = useRecordScrollForFrameDrops();
 
     // Clearing a link after sending returns to the live tail of the same list. Only opening a link

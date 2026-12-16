@@ -126,7 +126,7 @@ describe('useReportScrollManager', () => {
     });
 
     describe('on web', () => {
-        const useWebReportScrollManager = jest.requireActual<{default: typeof useReportScrollManager}>('@hooks/useReportScrollManager/index.ts').default;
+        const useWebReportScrollManager = jest.requireActual<{default: typeof useReportScrollManager}>('@hooks/useReportScrollManager/index.web.ts').default;
         const scrollEndDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'onscrollend');
 
         afterEach(() => {

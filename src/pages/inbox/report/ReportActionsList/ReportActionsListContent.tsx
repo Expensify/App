@@ -1,4 +1,5 @@
 /** Renders report messages with history controls, unread indicators, and loading states. */
+import LegendList from '@components/LegendList';
 import MerchantRuleSuggestionBanner from '@components/MerchantRuleSuggestionBanner';
 import {ReportActionsAnimatedSkeletonCover} from '@components/ReportActionsSkeletonCover';
 import ReportActionsSkeletonView from '@components/ReportActionsSkeletonView';
@@ -39,7 +40,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 
-import {LegendList} from '@legendapp/list/react-native';
 import {useRoute} from '@react-navigation/native';
 import React, {useEffect, useState} from 'react';
 import {Platform, StyleSheet, View} from 'react-native';

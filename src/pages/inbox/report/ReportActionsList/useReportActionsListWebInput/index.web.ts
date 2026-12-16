@@ -1,3 +1,5 @@
+import type {UseReportActionsListWebInputParams} from '@pages/inbox/report/ReportActionsList/types';
+
 /**
  * On web, jumps to the latest messages on the End key, and stops holding a linked message in place once the reader
  * moves the list with the keyboard, a scrollbar or a drag selection, which LegendList doesn't report as a user scroll.
@@ -5,8 +7,6 @@
 import {useIsFocused} from '@react-navigation/native';
 import {useEffect, useEffectEvent} from 'react';
 import {Platform} from 'react-native';
-
-import type {UseReportActionsListWebInputParams} from './types';
 
 function useReportActionsListWebInput({legendListRef, listID, loadedInitialViewportListID, scrollToLatest, stopLinkedMessagePositioning}: UseReportActionsListWebInputParams) {
     const isFocused = useIsFocused();
