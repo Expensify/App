@@ -463,18 +463,16 @@ function compareDuplicateTransactionFields(
     return {keep, change};
 }
 
-/** The saved review is partial: a field the user has not picked yet, such as a merchant that differs between the duplicates, is missing */
-function buildNewTransactionAfterReviewingDuplicates(reviewDuplicateTransaction: Partial<ReviewDuplicates>, duplicatedTransaction: Transaction): Transaction {
-    const {duplicates, taxAmount, ...restReviewDuplicateTransaction} = reviewDuplicateTransaction;
-    const hasUpdatedTaxCode = reviewDuplicateTransaction.taxCode !== undefined && reviewDuplicateTransaction.taxCode !== duplicatedTransaction.taxCode;
+function buildNewTransactionAfterReviewingDuplicates(reviewDuplicateTransaction: OnyxEntry<ReviewDuplicates>, duplicatedTransaction: OnyxEntry<Transaction>): Partial<Transaction> {
+    const {duplicates, taxAmount, ...restReviewDuplicateTransaction} = reviewDuplicateTransaction ?? {};
+    const hasUpdatedTaxCode = reviewDuplicateTransaction?.taxCode !== undefined && reviewDuplicateTransaction?.taxCode !== duplicatedTransaction?.taxCode;
 
     return {
         ...duplicatedTransaction,
         ...restReviewDuplicateTransaction,
-        modifiedMerchant: reviewDuplicateTransaction.merchant,
-        // A merchant not picked yet is sent as '' by the merge request (buildMergeDuplicatesParams), so the preview shows the same
-        merchant: reviewDuplicateTransaction.merchant ?? '',
-        comment: {...reviewDuplicateTransaction.comment, comment: reviewDuplicateTransaction.description},
+        modifiedMerchant: reviewDuplicateTransaction?.merchant,
+        merchant: reviewDuplicateTransaction?.merchant,
+        comment: {...reviewDuplicateTransaction?.comment, comment: reviewDuplicateTransaction?.description},
         // If the taxCode changes, apply the reviewed tax amount and clear stale taxName/taxValue so MoneyRequestView derives them fresh from the policy.
         ...(hasUpdatedTaxCode && {taxAmount, taxName: undefined, taxValue: undefined}),
     };

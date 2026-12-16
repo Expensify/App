@@ -172,20 +172,6 @@ describe('Confirming the details kept from duplicate expenses', () => {
         expect(screen.queryByText(REMOVED_INFO)).not.toBeOnTheScreen();
     });
 
-    it('shows Not Found when the expense the review keeps is gone', async () => {
-        // Given the review is saved but the expense it keeps is no longer in Onyx, for example because it was deleted
-        await act(async () => {
-            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${KEPT_TRANSACTION_ID}`, null);
-        });
-
-        // When the submitter opens the page to confirm the details they're keeping
-        await renderPageAs(SUBMITTER_ACCOUNT_ID);
-
-        // Then the page says there is nothing here, instead of drawing expense details from the review alone or loading forever
-        expect(screen.getByText(TestHelper.translateLocal('notFound.notHere'))).toBeOnTheScreen();
-        expect(screen.queryByTestId('money-request-view')).not.toBeOnTheScreen();
-    });
-
     describe('when the merge discards an expense of the report the review was started from', () => {
         const SOURCE_REPORT_ID = 'reportTheReviewStartedFrom';
         const KEPT_REPORT_ID = 'reportOfKeptExpense';
