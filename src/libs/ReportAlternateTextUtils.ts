@@ -33,6 +33,7 @@ import Onyx from 'react-native-onyx';
 import type {ReportIDToNameMap} from './ReportIDToNameMapUtils';
 
 import {getAddAgentRuleMessage, getDeleteAgentRuleMessage, getUpdateAgentRuleMessage} from './AgentRuleChangeLogUtils';
+import getWorkspaceCategoryUpdateMessage from './getWorkspaceCategoryUpdateMessage';
 import {isReportMessageAttachment} from './isReportMessageAttachment';
 import {formatList} from './Localize';
 import {getForReportAction, getMovedReportID} from './ModifiedExpenseMessage';
@@ -155,7 +156,6 @@ import {
     getUpdatedTimeRateMessage,
     getWorkspaceAttendeeTrackingUpdateMessage,
     getWorkspaceCategoriesUpdatedMessage,
-    getWorkspaceCategoryUpdateMessage,
     getWorkspaceCurrencyUpdateMessage,
     getWorkspaceCustomUnitRateAddedMessage,
     getWorkspaceCustomUnitRateDeletedMessage,

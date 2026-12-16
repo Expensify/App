@@ -253,6 +253,7 @@ import {getMentionedReportIDs, hasMentionedReportIDs} from './ReportIDToNameMapU
 // eslint-disable-next-line import/no-cycle
 import {getGroupChatName, getInvoicePayerName, getInvoiceReportName, getReportName} from './ReportNameUtils';
 import {isCurrentUserSubmitter as isCurrentUserSubmitterState, isReportManager as isReportManagerState} from './ReportRoles';
+import {getReportDraftFromStore} from './ReportStore';
 import {getReportTransactions} from './ReportTransactions';
 import {
     isInvoiceReport as isInvoiceReportState,
@@ -1132,12 +1133,6 @@ Onyx.connect({
     },
 });
 
-let deprecatedAllReportsDraft: OnyxCollection<Report>;
-Onyx.connect({
-    key: ONYXKEYS.COLLECTION.REPORT_DRAFT,
-    callback: (value) => (deprecatedAllReportsDraft = value),
-});
-
 let allPolicies: OnyxCollection<Policy>;
 let policiesArray: Policy[] = [];
 Onyx.connect({
@@ -1298,9 +1293,9 @@ type GetReportOrDraftReportParams = {
 function getReportOrDraftReport({reportID, searchReports, fallbackReport, reportDraft, report}: GetReportOrDraftReportParams): OnyxEntry<Report> {
     const searchReport = searchReports?.find((searchItem) => searchItem?.reportID === reportID);
     const onyxReport = report ?? deprecatedAllReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
-    // TODO: Remove shouldSkipDraft and deprecatedAllReportsDraft fallback once all callers are migrated (https://github.com/Expensify/App/issues/66414).
+    // TODO: Remove shouldSkipDraft and the getReportDraftFromStore fallback once all callers are migrated (https://github.com/Expensify/App/issues/66414).
     const shouldSkipDraft = reportDraft !== undefined && isEmptyObject(reportDraft);
-    const resolvedDraft = shouldSkipDraft ? undefined : ((reportDraft as OnyxEntry<Report>) ?? deprecatedAllReportsDraft?.[`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${reportID}`]);
+    const resolvedDraft = shouldSkipDraft ? undefined : ((reportDraft as OnyxEntry<Report>) ?? getReportDraftFromStore(reportID));
     return searchReport ?? onyxReport ?? resolvedDraft ?? fallbackReport;
 }
 
