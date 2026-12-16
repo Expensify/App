@@ -5,14 +5,15 @@ import type {HostInstance} from 'react-native';
 // jsdom does not lay out elements, so give the input the scroll geometry a browser would report.
 function createScrollableInput(scrollHeight: number, clientHeight: number, scrollTop: number) {
     const input = document.createElement('div');
+    input.setAttribute('contenteditable', 'true');
     input.tabIndex = 0;
     let currentScrollTop = scrollTop;
     Object.defineProperty(input, 'scrollHeight', {value: scrollHeight});
-    Object.defineProperty(input, 'clientHeight', {value: clientHeight});
+    Object.defineProperty(input, 'clientHeight', {value: clientHeight, configurable: true});
     Object.defineProperty(input, 'scrollTop', {
         get: () => currentScrollTop,
         set: (value: number) => {
-            currentScrollTop = Math.min(value, scrollHeight - clientHeight);
+            currentScrollTop = Math.min(value, scrollHeight - input.clientHeight);
         },
     });
     return input;
@@ -120,7 +121,37 @@ describe('captureInputScrolledToEnd on web', () => {
         expect(restore).toBeUndefined();
     });
 
-    it('ignores an input that is not focused', () => {
+    it.each([98, 540])('keeps the last line visible when Save takes focus and an error shrinks a %ipx description', (height) => {
+        // Given a description showing its last line when the user clicks Save
+        const input = createScrollableInput(540, height, 540 - height);
+        const content = mountContent(input);
+        const save = document.body.appendChild(document.createElement('button'));
+        input.focus();
+        save.focus();
+
+        // When the validation message takes up space below the editor
+        const restore = captureInputScrolledToEndWeb(content, true);
+        Object.defineProperty(input, 'clientHeight', {value: height - 24});
+        restore?.();
+
+        // Then the last line stays visible without pulling focus back from Save
+        expect(input.scrollTop).toBe(540 - height + 24);
+        expect(document.activeElement).toBe(save);
+    });
+
+    it('keeps the reading position when an error appears after the user scrolled up', () => {
+        // Given a description scrolled away from the end before Save takes focus
+        const input = createScrollableInput(540, 98, 100);
+        const content = mountContent(input);
+
+        // When the error forces the container to measure again
+        const restore = captureInputScrolledToEndWeb(content, true);
+
+        // Then the container leaves the user in the middle of the text
+        expect(restore).toBeUndefined();
+    });
+
+    it('ignores an unfocused input during a regular resize', () => {
         // Given an input scrolled to its end while focus is somewhere else
         const input = createScrollableInput(540, 98, 442);
         const content = mountContent(input);

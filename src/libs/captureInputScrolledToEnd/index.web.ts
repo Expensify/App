@@ -25,15 +25,26 @@ const END_OF_TEXT_TOLERANCE_PX = 4;
 
 // A browser keeps an input's scrollTop when its height changes, and can reset it to 0 when the box grows. Autofocus places the caret at the end of the value,
 // so a cap change, such as the mobile keyboard shrinking the slot, could leave that end and the caret below the box. The container captures that state before
-// it changes the cap. An input that overflows counts when it is scrolled to the end, so a user reading the middle keeps their place. One that fits counts when the caret is at the end.
-const captureInputScrolledToEnd: CaptureInputScrolledToEnd = (content: HostInstance | null) => {
-    const input = document.activeElement;
-    if (!(content instanceof HTMLElement) || !(input instanceof HTMLElement) || !content.contains(input)) {
+// it changes the cap. An input that overflows counts when it is scrolled to the end, so a user reading the middle keeps their place.
+const captureInputScrolledToEnd: CaptureInputScrolledToEnd = (content: HostInstance | null, shouldIncludeUnfocusedInput = false) => {
+    if (!(content instanceof HTMLElement)) {
         return undefined;
     }
 
+    const activeElement = document.activeElement;
+    const isFocused = activeElement instanceof HTMLElement && content.contains(activeElement);
+    if (!isFocused && !shouldIncludeUnfocusedInput) {
+        return undefined;
+    }
+
+    const input = isFocused ? activeElement : content.querySelector<HTMLElement>('textarea, [contenteditable="true"]');
+    if (!input) {
+        return undefined;
+    }
+
+    // When the whole value fits, keep the focused caret in view. After Save takes focus there is no caret, but the last line was visible.
     const maxScrollTop = input.scrollHeight - input.clientHeight;
-    const isShowingEnd = maxScrollTop < 1 ? isCaretAtEnd(input) : input.scrollTop >= maxScrollTop - END_OF_TEXT_TOLERANCE_PX;
+    const isShowingEnd = maxScrollTop < 1 ? !isFocused || isCaretAtEnd(input) : input.scrollTop >= maxScrollTop - END_OF_TEXT_TOLERANCE_PX;
     if (!isShowingEnd) {
         return undefined;
     }

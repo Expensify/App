@@ -160,19 +160,22 @@ describe('RHP rejection reason inputs', () => {
         expectMeasuredHeightPropagation();
     });
 
-    it('passes the measured available height to the transaction rejection input', () => {
-        // Given the expense rejection form, whose single reason input should fill the panel.
+    it('preserves a custom rejection label while passing the measured height to the input', () => {
+        // Given a caller that supplies its own reason label.
+        const label = 'Reason (optional)';
+
         // When it renders inside the measuring container.
         render(
             <RejectReasonFormView
+                label={label}
                 onSubmit={jest.fn()}
                 validate={jest.fn(() => ({}))}
             />,
         );
 
-        // Then the submit button stays at its own size and the input grows up to the measured height.
+        // Then the growing input uses the same label for display and accessibility.
         expect(mockFormProvider.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({submitFlexEnabled: false}));
-        expect(mockInputWrapper.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({autoGrowHeight: true}));
+        expect(mockInputWrapper.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({autoGrowHeight: true, label, accessibilityLabel: label}));
         expectMeasuredHeightPropagation();
     });
 

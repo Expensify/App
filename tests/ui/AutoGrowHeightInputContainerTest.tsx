@@ -7,6 +7,7 @@ import useKeyboardState from '@hooks/useKeyboardState';
 import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
+import captureInputScrolledToEnd from '@libs/captureInputScrolledToEnd';
 import measureAutoGrowContent from '@libs/measureAutoGrowContent';
 
 import variables from '@styles/variables';
@@ -33,6 +34,7 @@ jest.mock('@hooks/useKeyboardState', () =>
         isKeyboardAnimatingRef: {current: false},
     })),
 );
+jest.mock('@libs/captureInputScrolledToEnd', () => jest.fn());
 jest.mock('@libs/measureAutoGrowContent', () => jest.fn());
 jest.mock('@hooks/useSafeAreaInsets', () => jest.fn(() => ({top: 0, right: 0, bottom: 0, left: 0})));
 jest.mock('@hooks/useThemeStyles', () => () => ({flex1: {flex: 1}}));
@@ -94,6 +96,25 @@ describe('AutoGrowHeightInputContainer', () => {
         fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', {nativeEvent: {layout: {height: 180, width: 300}}});
         // Then the input adopts that actual available height.
         expect(screen.getByTestId('popup-height').props.accessibilityLabel).toBe('180');
+    });
+
+    it('includes a blurred editor when a validation error makes the settled content overflow', () => {
+        // Given an editor that fills its slot, where a normal resize only follows the focused input
+        mockMeasureContent.mockImplementationOnce((_content, callback) => callback(420));
+        render(<AutoGrowHeightInputContainer>{() => <View testID="editor" />}</AutoGrowHeightInputContainer>);
+        fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', {nativeEvent: {layout: {height: 420, width: 300}}});
+        expect(jest.mocked(captureInputScrolledToEnd).mock.calls.at(-1)?.[1]).toBe(false);
+
+        // When Save takes focus and the error adds 24px below the editor
+        const content = screen.getByTestId('editor').parent;
+        if (!content) {
+            throw new Error('Expected the editor to have a content container');
+        }
+        mockMeasureContent.mockImplementationOnce((_content, callback) => callback(variables.componentSizeLarge + 24));
+        fireEvent(content, 'layout', {nativeEvent: {layout: {height: 444, width: 300}}});
+
+        // Then the container captures the end of the text even though the editor lost focus
+        expect(jest.mocked(captureInputScrolledToEnd).mock.calls.at(-1)?.[1]).toBe(true);
     });
 
     it('measures reserved content after clamping and tracks layout changes', async () => {
@@ -1008,6 +1029,37 @@ describe('AutoGrowHeightInputContainer', () => {
         // Then the input is not regrown to the full allocation, which is what starts the visible clamp and probe flicker loop.
         expect(screen.getByTestId('settled-height').props.accessibilityLabel).toBe('396');
         expect(mockMeasureContent).toHaveBeenCalledTimes(measurementCount);
+    });
+
+    it('never drops a capped Android input to one row as the keyboard opens in steps', async () => {
+        // Given a long input that fills its cap with another 24px reserved for helper text
+        platformReplaceProperty.replaceValue('android');
+        const renderedCaps: number[] = [];
+        mockMeasureContent.mockImplementation((_content, callback) => {
+            callback((renderedCaps.at(-1) ?? variables.textInputAutoGrowMaxHeight) + 24);
+        });
+        render(
+            <AutoGrowHeightInputContainer>
+                {(maxAutoGrowHeight) => {
+                    renderedCaps.push(maxAutoGrowHeight);
+                    return <View />;
+                }}
+            </AutoGrowHeightInputContainer>,
+        );
+        const container = screen.UNSAFE_getByType(ScrollView);
+        fireEvent(container, 'layout', {nativeEvent: {layout: {height: 800, width: 300}}});
+        await waitFor(() => expect(renderedCaps.at(-1)).toBe(776));
+        expect(renderedCaps).toContain(variables.componentSizeLarge);
+        const initialRenderCount = renderedCaps.length;
+
+        // When Android shrinks the available height twice while the keyboard opens
+        fireEvent(container, 'layout', {nativeEvent: {layout: {height: 650, width: 300}}});
+        await waitFor(() => expect(renderedCaps.at(-1)).toBe(626));
+        fireEvent(container, 'layout', {nativeEvent: {layout: {height: 500, width: 300}}});
+        await waitFor(() => expect(renderedCaps.at(-1)).toBe(476));
+
+        // Then neither step repeats the initial one-row measurement, even for a single render
+        expect(renderedCaps.slice(initialRenderCount)).not.toContain(variables.componentSizeLarge);
     });
 
     it('follows only exact layouts on Android so the keyboard is never counted twice', async () => {
