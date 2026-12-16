@@ -2332,7 +2332,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-skia (2.15.5):
+  - react-native-skia (2.15.7):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -3272,7 +3272,7 @@ PODS:
     - ReactNativeDependencies
     - RNWorklets
     - Yoga
-  - RNScreens (4.28.0):
+  - RNScreens (4.31.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -3295,9 +3295,9 @@ PODS:
     - ReactCodegen
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
-    - RNScreens/common (= 4.28.0)
+    - RNScreens/common (= 4.31.0)
     - Yoga
-  - RNScreens/common (4.28.0):
+  - RNScreens/common (4.31.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -4259,7 +4259,7 @@ SPEC CHECKSUMS:
   react-native-plaid-link-sdk: 267e3ac3419b4a6be3ebf3e647ea01e905914e40
   react-native-quick-base64: 1bbfcdb9cbb818193c39087d6d0767acb08abc87
   react-native-safe-area-context: f54c903d3a8c8ddd602e85d4e5bcfe9944de85bc
-  react-native-skia: 8357184e313e2445a9eecc6c66e93a336ff4776b
+  react-native-skia: e5555b61c7dac011c26de8d91318d45d19c4e60f
   react-native-view-shot: f83971d76a9246e84c5a3b0d0d59ff608c13e2b5
   react-native-wallet: 5afb1e6a3640c74ab153e6f777d4d7ec54a155f5
   react-native-webview: 55736f4d580fbfe0fef21558c3a90793ee38f261
@@ -4323,7 +4323,7 @@ SPEC CHECKSUMS:
   RNPermissions: 39fc0dae40ae159119330fa88ef3d0bb267c9016
   RNReactNativeHapticFeedback: 8304814aeaf457ff618b68e4a1af509e3a14dd92
   RNReanimated: 231c1b7ed69598f621cdb02e869c9a00bcf23179
-  RNScreens: 79f648b45411882349444a9dd7453ca23c62356e
+  RNScreens: 422f8dcfcf3a21f9b0cb4f52832db10f76415728
   RNSentry: 0af7f5dcc58718822d0d23f4deffb9d5e4ebc9a9
   RNShare: fc6745e17f0e69f98f8fbd6d1f8951a5a740b914
   RNSVG: 1120cfc2a27e5561fed703e5daaec7484d6021e5

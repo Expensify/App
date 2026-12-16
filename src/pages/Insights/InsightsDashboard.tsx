@@ -60,6 +60,7 @@ import useIsAIRowShown from './ai/useIsAIRowShown';
 import useShownAIInsights from './ai/useShownAIInsights';
 import InsightsChartWidget from './charts/InsightsChartWidget';
 import InsightsFutureExpensesNote from './charts/InsightsFutureExpensesNote';
+import shouldShowInsightsFutureExpensesNote from './charts/shouldShowInsightsFutureExpensesNote';
 import InsightsFlatNavControls from './controls/InsightsFlatNavControls';
 import InsightsHandledByStageControl from './controls/InsightsHandledByStageControl';
 import InsightsPageControls from './controls/InsightsPageControls';
@@ -388,7 +389,7 @@ function InsightsDashboardContent({
                     />
                 </InsightsChartWidget.Controls>
             )}
-            {isHeadline && !!asOfDate && !!futureExpenses?.count && (
+            {isHeadline && !!asOfDate && !!futureExpenses && shouldShowInsightsFutureExpensesNote(futureExpenses, headlineSummary) && (
                 <InsightsFutureExpensesNote
                     futureExpenses={futureExpenses}
                     asOfDate={asOfDate}

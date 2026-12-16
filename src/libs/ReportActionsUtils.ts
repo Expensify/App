@@ -49,7 +49,7 @@ import type {OptimisticIOUReportAction, PartialReportAction} from './ReportUtils
 
 import {isBillPayHistoryAction} from './BillPayReportActionUtils';
 import {getBankName, getCustomOrFormattedFeedName, getEffectiveFeedReimbursable, isCardPendingActivate} from './CardUtils';
-import {getDecodedCategoryName} from './CategoryUtils';
+import {getDecodedCategoryName, normalizeCategoryAuditName} from './CategoryUtils';
 import {convertAmountToDisplayString, convertToBackendAmount, convertToShortDisplayString} from './CurrencyUtils';
 import DateUtils from './DateUtils';
 import {getFormattedDistanceInUnits} from './DistanceDisplayUtils';
@@ -3323,7 +3323,10 @@ function getMessageTextOfOldDotReportAction(translate: LocalizedTranslate, oldDo
     return Parser.htmlToText(getMessageOfOldDotReportAction(translate, oldDotAction, withMarkdown));
 }
 
-function getReportActionMessageFragments(translate: LocalizedTranslate, action: ReportAction, isSupportTicketReport = false): Message[] {
+/**
+ * @param reportIDToName - names for the rooms a workspace description changelog's own message mentions, used when the description was cleared, see getWorkspaceDescriptionUpdatedMessage
+ */
+function getReportActionMessageFragments(translate: LocalizedTranslate, action: ReportAction, isSupportTicketReport = false, reportIDToName?: Record<string, string>): Message[] {
     if (isOldDotReportAction(action)) {
         const oldDotMessage = getMessageOfOldDotReportAction(translate, action);
         const html = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.SELECTED_FOR_RANDOM_AUDIT) ? Parser.replace(oldDotMessage) : oldDotMessage;
@@ -3341,7 +3344,7 @@ function getReportActionMessageFragments(translate: LocalizedTranslate, action: 
     }
 
     if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DESCRIPTION)) {
-        const message = getWorkspaceDescriptionUpdatedMessage(translate, action);
+        const message = getWorkspaceDescriptionUpdatedMessage(translate, action, reportIDToName);
         return [{text: message, html: `<muted-text>${message}</muted-text>`, type: 'COMMENT'}];
     }
 
@@ -4125,10 +4128,16 @@ function isPolicyChangeLogDeleteMemberMessage(
     return isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_EMPLOYEE);
 }
 
-function getWorkspaceDescriptionUpdatedMessage(translate: LocalizedTranslate, action: ReportAction) {
+/**
+ * @param reportIDToName - names for the rooms the action's message mentions. A cleared description falls back to that message, which is converted to text here,
+ * so the caller's own htmlToText can no longer name them.
+ */
+function getWorkspaceDescriptionUpdatedMessage(translate: LocalizedTranslate, action: ReportAction, reportIDToName?: Record<string, string>) {
     const {oldDescription, newDescription} = (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DESCRIPTION) ? getOriginalMessage(action) : undefined) ?? {};
     const message =
-        typeof oldDescription === 'string' && newDescription ? translate('workspaceActions.updateWorkspaceDescription', newDescription, oldDescription) : getReportActionText(action);
+        typeof oldDescription === 'string' && newDescription
+            ? translate('workspaceActions.updateWorkspaceDescription', newDescription, oldDescription)
+            : getReportActionText(action, reportIDToName);
     return message;
 }
 
@@ -4191,8 +4200,13 @@ function getCategoryVisibilityUpdateMessage(
         return undefined;
     }
 
+    const normalizedCategoryNames = categoryNames.map(normalizeCategoryAuditName);
+    if (!normalizedCategoryNames.every((name) => name !== undefined)) {
+        return undefined;
+    }
+
     const maxListedItems = CONST.POLICY.CATEGORY_VISIBILITY.MAX_LISTED_ITEMS;
-    const getQuotedCategoryNames = () => categoryNames.map((name) => translate('workspaceActions.quotedCategoryName', getDecodedCategoryName(name)));
+    const getQuotedCategoryNames = () => normalizedCategoryNames.map((name) => translate('workspaceActions.quotedCategoryName', getDecodedCategoryName(name)));
     const getMemberNames = () => {
         const hiddenTranslation = translate('common.hidden');
         return accountIDs.map((accountID) => getDisplayNameForParticipant({accountID, personalDetailsData: personalDetails, formatPhoneNumber, hiddenTranslation}));
@@ -4259,17 +4273,18 @@ function getWorkspaceCategoryUpdateMessage(
             : undefined;
     const {categoryName, oldValue, newName, oldName, updatedField, newValue, currency} = categoryOriginalMessage ?? {};
 
-    const decodedOptionName = getDecodedCategoryName(categoryName ?? '');
+    const normalizedCategoryName = normalizeCategoryAuditName(categoryName);
+    const decodedOptionName = normalizedCategoryName ? getDecodedCategoryName(normalizedCategoryName) : '';
 
-    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CATEGORY && categoryName) {
+    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CATEGORY && normalizedCategoryName) {
         return translate('workspaceActions.addCategory', decodedOptionName);
     }
 
-    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_CATEGORY && categoryName) {
+    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_CATEGORY && normalizedCategoryName) {
         return translate('workspaceActions.deleteCategory', decodedOptionName);
     }
 
-    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY && categoryName) {
+    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY && normalizedCategoryName) {
         if (updatedField === 'commentHint') {
             // Description hints are stored as HTML, so they have to be converted back to plain text to read correctly in a message
             const newHint = typeof newValue === 'string' && newValue ? Parser.htmlToText(newValue) : undefined;
@@ -4355,8 +4370,12 @@ function getWorkspaceCategoryUpdateMessage(
         }
     }
 
-    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME && oldName && newName) {
-        return translate('workspaceActions.setCategoryName', getDecodedCategoryName(oldName), getDecodedCategoryName(newName));
+    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME) {
+        const normalizedOldName = normalizeCategoryAuditName(oldName);
+        const normalizedNewName = normalizeCategoryAuditName(newName);
+        if (normalizedOldName && normalizedNewName) {
+            return translate('workspaceActions.setCategoryName', getDecodedCategoryName(normalizedOldName), getDecodedCategoryName(normalizedNewName));
+        }
     }
 
     if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_VISIBILITY)) {
@@ -4947,7 +4966,8 @@ function getCategoryTaxRateMessage(translate: LocalizedTranslate, action: Report
     const {categoryName, oldTaxName, oldTaxPercentage, newTaxName, newTaxPercentage} =
         (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY_TAX_RATE) ? getOriginalMessage(action) : undefined) ?? {};
 
-    if (!categoryName || !newTaxName || !oldTaxName) {
+    const normalizedCategoryName = normalizeCategoryAuditName(categoryName);
+    if (!normalizedCategoryName || !newTaxName || !oldTaxName) {
         return getReportActionText(action);
     }
 
@@ -4955,7 +4975,7 @@ function getCategoryTaxRateMessage(translate: LocalizedTranslate, action: Report
     const newTax = formatTax(newTaxName, newTaxPercentage);
 
     return translate('workspaceActions.updatedCategoryTaxRate', {
-        categoryName: getDecodedCategoryName(categoryName),
+        categoryName: getDecodedCategoryName(normalizedCategoryName),
         oldTax,
         newTax,
     });
