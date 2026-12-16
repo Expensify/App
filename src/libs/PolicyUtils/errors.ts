@@ -20,7 +20,7 @@ import type {ValueOf} from 'type-fest';
 
 import {getAccountingConnectionNames, getCurrentConnectionName} from './connections';
 import {getDistanceRateCustomUnit} from './customUnits';
-import {isPolicyAdmin} from './permissions';
+import {canMemberWrite, isPolicyAdmin} from './permissions';
 import {isPolicyTaxImported, isSelectableTaxCode, isTaxTrackingEnabled} from './tax';
 
 /** Returns enabled UK fuel bands whose VAT mapping needs an admin's attention. */
@@ -100,7 +100,9 @@ function hasPolicyRulesError(policy: OnyxEntry<Policy>, hasMerchantRuleErrors: b
  */
 function shouldShowSyncError(policy: OnyxEntry<Policy>, isSyncInProgress: boolean, connectionNames?: readonly ConnectionName[]): boolean {
     const connectionsToCheck = connectionNames ?? (Object.keys(policy?.connections ?? {}) as ConnectionName[]);
-    return isPolicyAdmin(policy) && connectionsToCheck.some((connection) => !!hasSynchronizationErrorMessage(policy, connection, isSyncInProgress));
+    return (
+        canMemberWrite(policy, '', CONST.POLICY.POLICY_FEATURE.ACCOUNTING) && connectionsToCheck.some((connection) => !!hasSynchronizationErrorMessage(policy, connection, isSyncInProgress))
+    );
 }
 
 /**
@@ -125,7 +127,7 @@ function shouldShowCustomUnitsError(policy: OnyxEntry<Policy>): boolean {
 }
 
 function shouldShowReimbursableExportDestinationAccountError(policy: OnyxEntry<Policy>, connectionNames?: readonly ConnectionName[]): boolean {
-    if (!isPolicyAdmin(policy)) {
+    if (!canMemberWrite(policy, '', CONST.POLICY.POLICY_FEATURE.ACCOUNTING)) {
         return false;
     }
     const connectionsToCheck = connectionNames ?? getAccountingConnectionNames();
@@ -163,7 +165,7 @@ function getPolicyBrickRoadIndicatorStatus(policy: OnyxEntry<Policy>, isConnecti
         shouldShowPolicyErrorFields(policy) ||
         shouldShowSyncError(policy, isConnectionInProgress, getAccountingConnectionNames()) ||
         shouldShowReimbursableExportDestinationAccountError(policy) ||
-        shouldShowHRConnectionError(policy, isConnectionInProgress, isPolicyAdmin(policy))
+        shouldShowHRConnectionError(policy, isConnectionInProgress, canMemberWrite(policy, '', CONST.POLICY.POLICY_FEATURE.ACCOUNTING))
     ) {
         return CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR;
     }
@@ -178,7 +180,7 @@ const isMergeHRCompleteSetupNeededSelector = (policy: OnyxEntry<Policy>) => isMe
 /**
  * Returns whether an admin should be warned that the workspace's QuickBooks Online connection is about to expire.
  */
-const isQBORefreshTokenExpiringSoonSelector = (policy: OnyxEntry<Policy>) => isPolicyAdmin(policy) && isQBORefreshTokenExpiringSoon(policy);
+const isQBORefreshTokenExpiringSoonSelector = (policy: OnyxEntry<Policy>) => canMemberWrite(policy, '', CONST.POLICY.POLICY_FEATURE.ACCOUNTING) && isQBORefreshTokenExpiringSoon(policy);
 
 function areSettingsInErrorFields(settings?: string[], errorFields?: ErrorFields) {
     if (settings === undefined || errorFields === undefined) {
