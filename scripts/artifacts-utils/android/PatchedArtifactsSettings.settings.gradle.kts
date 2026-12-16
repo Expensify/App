@@ -68,4 +68,11 @@ fun PatchedArtifactsConfig.resolve() {
     logLifecycle("Using patched react-native artifacts: $packageName:$version")
 }
 
-extensions.create<PatchedArtifactsConfig>("patchedArtifacts").resolve()
+val patchedArtifacts = extensions.create<PatchedArtifactsConfig>("patchedArtifacts").apply { resolve() }
+
+// Kotlin scripts can't reference PatchedArtifactsConfig, so they read these plain values instead of the extension
+gradle.extra["patchedArtifactsBuildFromSource"] = patchedArtifacts.buildFromSource
+gradle.extra["patchedArtifactsPackageName"] = patchedArtifacts.packageName
+gradle.extra["patchedArtifactsVersion"] = patchedArtifacts.version
+gradle.extra["patchedArtifactsGithubUsername"] = patchedArtifacts.githubUsername
+gradle.extra["patchedArtifactsGithubToken"] = patchedArtifacts.githubToken
