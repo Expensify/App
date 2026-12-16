@@ -28,9 +28,10 @@ function Template(props: AddressSearchProps) {
             inputID="addressLine1"
             value={value}
             onInputChange={(inputValue) => {
-                if (typeof inputValue === 'string') {
-                    setValue(inputValue);
+                if (typeof inputValue !== 'string') {
+                    return;
                 }
+                setValue(inputValue);
             }}
             {...props}
         />

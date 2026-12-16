@@ -58,9 +58,10 @@ function Default() {
                         if (file?.type.includes('image')) {
                             const reader = new FileReader();
                             reader.addEventListener('load', () => {
-                                if (typeof reader.result === 'string') {
-                                    setFileURL(reader.result);
+                                if (typeof reader.result !== 'string') {
+                                    return;
                                 }
+                                setFileURL(reader.result);
                             });
                             reader.readAsDataURL(file);
                         }
