@@ -90,9 +90,10 @@ describe('ApprovalWorkflowSection', () => {
 
         // Then both member and approver rows retain a minimum height without fixing their height.
         expect(rows).toHaveLength(2);
+        const anyHeight: unknown = expect.anything();
         for (const row of rows) {
             expect(row.props.style).toEqual(expect.arrayContaining([expect.objectContaining({minHeight: 40})]));
-            expect(row.props.style).not.toEqual(expect.arrayContaining([expect.objectContaining({height: expect.anything()})]));
+            expect(row.props.style).not.toEqual(expect.arrayContaining([expect.objectContaining({height: anyHeight})]));
         }
     });
 

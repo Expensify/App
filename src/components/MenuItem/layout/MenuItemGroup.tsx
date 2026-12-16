@@ -42,4 +42,3 @@ function MenuItemGroup({children, style}: MenuItemGroupProps) {
 }
 
 export default MenuItemGroup;
-export type {MenuItemGroupProps};
