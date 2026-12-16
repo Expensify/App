@@ -667,26 +667,27 @@ function isReceivedPaymentAction(report: Report, currentAccountID: number, repor
     return !hasBankPaymentAction;
 }
 
-function isExportAction(currentUserLogin: string, report: Report, policy?: Policy): boolean {
+function isExportAction(currentUserLogin: string, report: Report, policy?: Policy, reportActions?: OnyxEntry<ReportActions> | ReportAction[]): boolean {
     if (!policy) {
         return false;
     }
 
-    const hasAccountingConnection = !!getValidConnectedIntegration(policy);
-    if (!hasAccountingConnection) {
+    const connectedIntegration = getValidConnectedIntegration(policy);
+    if (!connectedIntegration) {
         return false;
     }
 
     const isInvoiceReport = isInvoiceReportUtils(report);
 
-    // We don't allow export to accounting for invoice reports in OD so we want to align with that here.
-    if (isInvoiceReport) {
-        return false;
-    }
-
+    // Failed QuickBooks invoices need a manual retry when Auto Sync is off.
+    const canRetryInvoice =
+        isInvoiceReport &&
+        connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.QBO &&
+        (report.stateNum ?? CONST.REPORT.STATE_NUM.OPEN) >= CONST.REPORT.STATE_NUM.SUBMITTED &&
+        hasExportErrorUtils(reportActions, report);
     const isExpenseReport = isExpenseReportUtils(report);
 
-    if (!isExpenseReport) {
+    if (!isExpenseReport && !canRetryInvoice) {
         return false;
     }
 
@@ -696,8 +697,8 @@ function isExportAction(currentUserLogin: string, report: Report, policy?: Polic
     const isReportReimbursed = report.statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED;
     const isReportFinished = isReportApproved || isReportClosed || isReportReimbursed || isReportSettled;
 
-    // If the report is not in a finished state, don't show the export action
-    if (!isReportFinished) {
+    // Expense reports must be finished before they can be exported.
+    if (!isReportFinished && !canRetryInvoice) {
         return false;
     }
 
@@ -1461,7 +1462,7 @@ function getReportAccountingExportActions(
     reportActions?: OnyxEntry<ReportActions> | ReportAction[],
 ): Array<ValueOf<typeof CONST.REPORT.EXPORT_OPTIONS>> {
     const options: Array<ValueOf<typeof CONST.REPORT.EXPORT_OPTIONS>> = [];
-    if (isExportAction(currentUserLogin, report, policy) && !isExportInProgress(reportActions)) {
+    if (isExportAction(currentUserLogin, report, policy, reportActions) && !isExportInProgress(reportActions)) {
         options.push(CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION);
     }
 
