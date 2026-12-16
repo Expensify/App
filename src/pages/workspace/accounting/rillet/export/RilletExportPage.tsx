@@ -44,12 +44,9 @@ function RilletExportPage({policy}: WithPolicyConnectionsProps) {
     const defaultCompanyCardVendor = rilletData?.vendors?.find((vendor) => vendor.id === rilletConfig?.export?.defaultVendorID);
     const companyCardAccount = rilletData?.accounts?.find((account) => account.code === rilletConfig?.export?.creditCardAccountCode);
     const exportToMultipleAccounts = rilletConfig?.export?.exportToMultipleAccounts ?? false;
-    // A feed can be connected under more than one domain, so count each feed once
-    const cardProgramsUsingCustomAccountsCount = new Set(
-        Object.values(cardFeeds ?? {})
-            .map((cardFeed) => cardFeed.feed)
-            .filter((feed) => !!rilletConfig?.export?.cardProgramAccounts?.[feed] && findMatchingCards(cardFeeds ?? {}, cardLists, feed).length > 0),
-    ).size;
+    // Saved feed keys are plain strings, so they are matched against the feeds of the active cards, found in one scan
+    const activeCardFeeds = new Set<string>(findMatchingCards(cardFeeds ?? {}, cardLists).map((card) => card.bank));
+    const cardProgramsUsingCustomAccountsCount = Object.keys(rilletConfig?.export?.cardProgramAccounts ?? {}).filter((cardFeed) => activeCardFeeds.has(cardFeed)).length;
     const cardProgramsOfflineFeedbackKeys = Object.values(cardFeeds ?? {}).map((program) => `${CONST.RILLET_CONFIG.CARD_PROGRAM_ACCOUNT_PREFIX}${program.feed}`);
     const cardsUsingCustomAccountsCount = getCardsUsingCustomExportCount(cardFeeds ?? {}, cardLists, CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_RILLET_EXPORT_ACCOUNT);
     const hasActiveCards = findMatchingCards(cardFeeds ?? {}, cardLists).length > 0;

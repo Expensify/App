@@ -20,6 +20,7 @@ import {getCardSettings, getConnectionBankAccountsForReconciliation, isExpensify
 import {getExpensifyCardFeedDescription} from '@libs/ExpensifyCardFeedSelectorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
+import {hasIntegrationAutoSync} from '@libs/PolicyUtils';
 
 import Navigation from '@navigation/Navigation';
 import type {SettingsNavigatorParamList} from '@navigation/types';
@@ -81,9 +82,7 @@ function CardReconciliationPage({policy, route}: CardReconciliationPageProps) {
 
     const {connection} = route.params;
     const connectionName = getConnectionNameFromRouteParam(connection);
-    // Only accounting connections have an auto-sync setting
-    const accountingConnectionName = CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES.find((name) => name === connectionName);
-    const autoSync = !!accountingConnectionName && !!policy?.connections?.[accountingConnectionName]?.config?.autoSync?.enabled;
+    const autoSync = !!hasIntegrationAutoSync(policy, connectionName);
     const shouldShow = isExpensifyCardFullySetUp(policy, cardSettings);
 
     const connectionBankAccounts = getConnectionBankAccountsForReconciliation(policy?.connections, connectionName);
