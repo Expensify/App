@@ -47,16 +47,21 @@ function WiseOnboardingStatusPage({route, navigation}: WiseOnboardingStatusPageP
     const entryPath = useWiseOnboardingEntryPath();
     const embeddedFlowStatus = route.params.status;
     const paymentInstrumentID = route.params.paymentInstrumentId;
+    const [hasBankAccount] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: (bankAccountList) => !!bankAccountList?.[bankAccountID]});
+    const [onboardingStatus] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: (bankAccountList) => bankAccountList?.[bankAccountID]?.accountData?.additionalData?.wise?.status});
+    const [isLoadingPaymentMethods = true] = useOnyx(ONYXKEYS.IS_LOADING_PAYMENT_METHODS);
+    const [displayedStatus] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: (bankAccountList) => getDisplayedWiseOnboardingStatus(bankAccountList?.[bankAccountID])});
 
     // The page drops the hosted page's outcome from the URL once applied, so it keeps the last one to show an error until Wise sends a new outcome
     const [lastEmbeddedFlowStatus, setLastEmbeddedFlowStatus] = useState(embeddedFlowStatus);
     if (embeddedFlowStatus && embeddedFlowStatus !== lastEmbeddedFlowStatus) {
         setLastEmbeddedFlowStatus(embeddedFlowStatus);
     }
-    const [hasBankAccount] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: (bankAccountList) => !!bankAccountList?.[bankAccountID]});
-    const [onboardingStatus] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: (bankAccountList) => bankAccountList?.[bankAccountID]?.accountData?.additionalData?.wise?.status});
-    const [isLoadingPaymentMethods = true] = useOnyx(ONYXKEYS.IS_LOADING_PAYMENT_METHODS);
-    const [displayedStatus] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: (bankAccountList) => getDisplayedWiseOnboardingStatus(bankAccountList?.[bankAccountID])});
+
+    // The page stays mounted, so an outcome left over once the onboarding stops asking for the form would hide a later request for more info behind its error
+    if (!embeddedFlowStatus && lastEmbeddedFlowStatus && displayedStatus !== CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED) {
+        setLastEmbeddedFlowStatus(undefined);
+    }
 
     const {translate} = useLocalize();
     const {isBetaEnabledOrUnknown} = usePermissions();

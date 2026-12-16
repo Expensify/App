@@ -149,6 +149,22 @@ describe('WiseOnboardingStatusPage', () => {
         expect(screen.queryByText('walletPage.wiseOnboarding.kycReviewError.description')).not.toBeOnTheScreen();
     });
 
+    it('asks for more info instead of an old error when Wise asks again after the onboarding moved on', async () => {
+        // Given an old error redirect from Wise's form opened the page while Wise reviewed the business
+        await renderPage(CONST.WISE.ONBOARDING_STATUS.IN_REVIEW, CONST.WISE.KYC_REVIEW_REDIRECT_STATUS_ERROR);
+        expect(screen.getByText('walletPage.wiseOnboarding.inReview.heading')).toBeOnTheScreen();
+
+        // When Wise later asks for more info while the page is still open
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {[BANK_ACCOUNT_ID]: {accountData: {additionalData: {wise: {status: CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED}}}}});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the page shows the new request, since the old error belongs to a form the onboarding already left
+        expect(screen.getByText('walletPage.wiseOnboarding.moreInfoNeeded.title')).toBeOnTheScreen();
+        expect(screen.queryByText('walletPage.wiseOnboarding.kycReviewError.description')).not.toBeOnTheScreen();
+    });
+
     it('keeps the status the server sent when Wise returns after the onboarding moved on', async () => {
         // Given Wise already approved the business
 
