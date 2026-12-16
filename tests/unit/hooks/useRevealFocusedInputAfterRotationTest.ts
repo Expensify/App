@@ -13,7 +13,7 @@ const useRevealFocusedInputAfterRotation = jest.requireActual<HookModule>('@hook
 
 const VISIBLE_HEIGHT = 50;
 
-const visualViewport = Object.assign(new EventTarget(), {offsetTop: 0, height: VISIBLE_HEIGHT});
+const visualViewport = Object.assign(new EventTarget(), {offsetTop: 0, pageTop: 0, height: VISIBLE_HEIGHT});
 Object.defineProperty(window, 'visualViewport', {configurable: true, value: visualViewport});
 
 const scrollBySpy = jest.fn();
@@ -36,19 +36,18 @@ function createPrompt(rect: DOMRect, parent: HTMLElement = document.body): HTMLE
     return prompt;
 }
 
-/** jsdom has no layout and no range rects, so the caret rect is given by the test */
-let getCaretRect: ((range: Range) => DOMRect) | undefined;
+/** jsdom has no layout and no range rects, so the rects of the caret and of other ranges are given by the test */
+let getRangeRects: ((range: Range) => DOMRect[]) | undefined;
 const rangeRectsDescriptor = Object.getOwnPropertyDescriptor(Range.prototype, 'getClientRects');
 Object.defineProperty(Range.prototype, 'getClientRects', {
     configurable: true,
     value(this: Range) {
-        const caretRect = getCaretRect?.(this);
-        return caretRect ? [caretRect] : [];
+        return getRangeRects?.(this) ?? [];
     },
 });
 
 function placeCaret(prompt: HTMLElement, getRect?: () => DOMRect) {
-    getCaretRect = getRect;
+    getRangeRects = getRect ? () => [getRect()] : undefined;
     const range = document.createRange();
     range.setStart(prompt.querySelector('p')?.firstChild ?? prompt, 0);
     // jsdom keeps the selection that focusing made, so it has to go first
@@ -61,6 +60,28 @@ function rotateToLandscape() {
     window.dispatchEvent(new Event('resize'));
 }
 
+/** Scrolls the page the way iOS 26 Safari reports it, with offsetTop matching the page scroll */
+function scrollPage(scrollY: number) {
+    Object.defineProperty(window, 'scrollY', {configurable: true, value: scrollY});
+    visualViewport.offsetTop = scrollY;
+    visualViewport.pageTop = scrollY;
+}
+
+/** A form scroll view with a fixed rect, which clamps scrollTop to its range like browsers do */
+function createScrollView(scrollHeight: number, initialScrollTop = 0) {
+    const scrollView = document.createElement('div');
+    scrollView.style.overflowY = 'auto';
+    let scrollTop = initialScrollTop;
+    Object.defineProperties(scrollView, {
+        scrollHeight: {value: scrollHeight},
+        clientHeight: {value: 200},
+        scrollTop: {get: () => scrollTop, set: (value: number) => (scrollTop = Math.min(Math.max(value, 0), scrollHeight - 200))},
+    });
+    scrollView.getBoundingClientRect = () => createRect(0, 200);
+    document.body.appendChild(scrollView);
+    return scrollView;
+}
+
 function resizeVisualViewport() {
     visualViewport.dispatchEvent(new Event('resize'));
     jest.runOnlyPendingTimers();
@@ -71,13 +92,13 @@ describe('useRevealFocusedInputAfterRotation', () => {
         jest.useFakeTimers();
         mockIsLandscape = false;
         scrollBySpy.mockClear();
-        getCaretRect = undefined;
+        getRangeRects = undefined;
+        scrollPage(0);
         window.getSelection()?.removeAllRanges();
         document.body.innerHTML = '';
     });
 
     afterEach(() => {
-        jest.restoreAllMocks();
         jest.useRealTimers();
     });
 
@@ -187,30 +208,163 @@ describe('useRevealFocusedInputAfterRotation', () => {
         expect(scrollBySpy).toHaveBeenCalledWith(0, 300 - VISIBLE_HEIGHT);
     });
 
-    it('scrolls the form scroll view before the page, as the scroll view clips the caret line however far the page scrolls', () => {
-        // Given a focused prompt inside a form scroll view whose bottom edge hides the caret line
+    it('reveals the last row of a wrapped line when the caret with no rect sits at its end', () => {
+        // Given a focused tall prompt whose line wraps over rows taller together than the space above the keyboard, with
+        // the caret after its last child, where the browser gives the caret no rect and the line one box around all rows
         renderHook(() => useRevealFocusedInputAfterRotation());
-        const scrollView = document.createElement('div');
-        scrollView.style.overflowY = 'auto';
-        let scrollTop = 0;
-        Object.defineProperties(scrollView, {
-            scrollHeight: {value: 500},
-            clientHeight: {value: 200},
-            scrollTop: {get: () => scrollTop, set: (value: number) => (scrollTop = value)},
-        });
-        scrollView.getBoundingClientRect = () => createRect(0, 200);
-        document.body.appendChild(scrollView);
-        const prompt = createPrompt(createRect(150, 300), scrollView);
+        const prompt = createPrompt(createRect(100, 400));
+        const line = prompt.querySelector('p');
+        if (!line) {
+            throw new Error('The prompt line is missing');
+        }
+        Object.defineProperty(line, 'getClientRects', {value: () => [createRect(200, 300)]});
+        getRangeRects = (range) => (range.collapsed ? [] : [createRect(200, 250), createRect(250, 280), createRect(280, 300)]);
         prompt.focus();
-        placeCaret(prompt, () => createRect(230 - scrollTop, 250 - scrollTop));
+        const range = document.createRange();
+        range.setStart(line, line.childNodes.length);
+        window.getSelection()?.removeAllRanges();
+        window.getSelection()?.addRange(range);
 
         // When the phone is rotated to landscape and the keyboard settles
         rotateToLandscape();
         resizeVisualViewport();
 
-        // Then the scroll view brings the caret line inside its edge, and the page brings it above the keyboard
-        expect(scrollTop).toBe(50);
-        expect(scrollBySpy).toHaveBeenCalledWith(0, 200 - VISIBLE_HEIGHT);
+        // Then the page scrolls until the row holding the caret sits above the keyboard, not the line's first row
+        expect(scrollBySpy).toHaveBeenCalledWith(0, 300 - VISIBLE_HEIGHT);
+    });
+
+    it('scrolls the form scroll view before the page, as the scroll view clips the caret line however far the page scrolls', () => {
+        // Given a focused prompt inside a form scroll view whose bottom edge hides the caret line, and which can scroll 150 more
+        renderHook(() => useRevealFocusedInputAfterRotation());
+        const scrollView = createScrollView(350);
+        const prompt = createPrompt(createRect(150, 300), scrollView);
+        prompt.focus();
+        placeCaret(prompt, () => createRect(230 - scrollView.scrollTop, 250 - scrollView.scrollTop));
+
+        // When the phone is rotated to landscape and the keyboard settles
+        rotateToLandscape();
+        resizeVisualViewport();
+
+        // Then the scroll view scrolls as far as it can, and the page brings the caret line the rest of the way above the keyboard
+        expect(scrollView.scrollTop).toBe(150);
+        expect(scrollBySpy).toHaveBeenCalledWith(0, 100 - VISIBLE_HEIGHT);
+    });
+
+    it('scrolls the form scroll view until the caret line is above the keyboard, as the scroll view runs behind the keyboard', () => {
+        // Given a focused prompt inside a form scroll view that runs behind the keyboard, with the caret line inside the
+        // scroll view's edges but under the keyboard, where Safari pinned the page at its end
+        renderHook(() => useRevealFocusedInputAfterRotation());
+        const scrollView = createScrollView(500);
+        const prompt = createPrompt(createRect(50, 200), scrollView);
+        prompt.focus();
+        placeCaret(prompt, () => createRect(100 - scrollView.scrollTop, 120 - scrollView.scrollTop));
+
+        // When the phone is rotated to landscape and the keyboard settles
+        rotateToLandscape();
+        resizeVisualViewport();
+
+        // Then the scroll view brings the caret line above the keyboard by itself, so the page, which can't scroll further, isn't asked to
+        expect(scrollView.scrollTop).toBe(120 - VISIBLE_HEIGHT);
+        expect(scrollBySpy).not.toHaveBeenCalled();
+    });
+
+    it('measures the space above the keyboard from pageTop, as iOS 26 Safari reports the page scroll as offsetTop', () => {
+        // Given a scrolled page, for which iOS 26 Safari gives offsetTop as the page scroll while rects start at the visible top
+        renderHook(() => useRevealFocusedInputAfterRotation());
+        scrollPage(200);
+        const prompt = createPrompt(createRect(100, 400));
+        prompt.focus();
+        placeCaret(prompt, () => createRect(300, 320));
+
+        // When the phone is rotated to landscape and the keyboard settles
+        rotateToLandscape();
+        resizeVisualViewport();
+
+        // Then the page scrolls until the caret line sits above the keyboard, measured from the visible top
+        expect(scrollBySpy).toHaveBeenCalledWith(0, 320 - VISIBLE_HEIGHT);
+    });
+
+    it('reveals a prompt focused in landscape, as Safari can pan the page so the tapped line ends up under the keyboard', () => {
+        // Given the phone already in landscape
+        renderHook(() => useRevealFocusedInputAfterRotation());
+        rotateToLandscape();
+
+        // When a tall prompt gets focus with the caret on a line under the keyboard, and the keyboard settles
+        const prompt = createPrompt(createRect(100, 400));
+        prompt.focus();
+        placeCaret(prompt, () => createRect(300, 320));
+        resizeVisualViewport();
+
+        // Then the page scrolls until the caret line sits above the keyboard
+        expect(scrollBySpy).toHaveBeenCalledWith(0, 320 - VISIBLE_HEIGHT);
+    });
+
+    it('leaves the page alone once the keyboard has opened after a focus in landscape, as later resizes, like a pinch zoom, come from the user', () => {
+        // Given the phone already in landscape and a tall prompt focused with the caret on a line under the keyboard
+        renderHook(() => useRevealFocusedInputAfterRotation());
+        rotateToLandscape();
+        const prompt = createPrompt(createRect(100, 400));
+        prompt.focus();
+        placeCaret(prompt, () => createRect(300, 320));
+
+        // When the viewport resizes after the keyboard had time to open
+        jest.advanceTimersByTime(1001);
+        resizeVisualViewport();
+
+        // Then the page keeps the position the user left it at
+        expect(scrollBySpy).not.toHaveBeenCalled();
+    });
+
+    it('reveals a prompt focused in landscape again when Safari pans the page after the keyboard opened', () => {
+        // Given the phone already in landscape and a prompt focused with the caret line above the keyboard
+        renderHook(() => useRevealFocusedInputAfterRotation());
+        rotateToLandscape();
+        const prompt = createPrompt(createRect(0, 100));
+        prompt.focus();
+        placeCaret(prompt, () => createRect(20 - window.scrollY, 40 - window.scrollY));
+        resizeVisualViewport();
+
+        // When Safari then pans the page past the caret line, which scrolls the page without resizing the viewport
+        scrollPage(200);
+        window.dispatchEvent(new Event('scroll'));
+        jest.runOnlyPendingTimers();
+
+        // Then the page scrolls back until the caret line is visible
+        expect(scrollBySpy).toHaveBeenCalledWith(0, -180);
+    });
+
+    it('leaves the page scroll to the user after a rotation, as Safari does not pan the page then', () => {
+        // Given a focused prompt revealed after a rotation
+        renderHook(() => useRevealFocusedInputAfterRotation());
+        const prompt = createPrompt(createRect(0, 100));
+        prompt.focus();
+        placeCaret(prompt, () => createRect(20 - window.scrollY, 40 - window.scrollY));
+        rotateToLandscape();
+        resizeVisualViewport();
+
+        // When the user scrolls the page past the caret line
+        scrollPage(200);
+        window.dispatchEvent(new Event('scroll'));
+        jest.runOnlyPendingTimers();
+
+        // Then the page stays where the user scrolled it
+        expect(scrollBySpy).not.toHaveBeenCalled();
+    });
+
+    it('leaves a plain text area focused in landscape to Safari, as its caret is unknown and revealing it whole would hide the caret line', () => {
+        // Given the phone already in landscape
+        renderHook(() => useRevealFocusedInputAfterRotation());
+        rotateToLandscape();
+
+        // When a text area taller than the space above the keyboard gets focus and the keyboard settles
+        const textArea = document.createElement('textarea');
+        textArea.getBoundingClientRect = () => createRect(100, 400);
+        document.body.appendChild(textArea);
+        textArea.focus();
+        resizeVisualViewport();
+
+        // Then the page keeps the position Safari scrolled to for the caret
+        expect(scrollBySpy).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -229,7 +383,7 @@ describe('useRevealFocusedInputAfterRotation', () => {
         if (!firstLineText || !lastLineText) {
             throw new Error('The prompt lines are missing');
         }
-        getCaretRect = (range) => (range.startContainer === lastLineText ? createRect(330, 350) : createRect(120, 140));
+        getRangeRects = (range) => [range.startContainer === lastLineText ? createRect(330, 350) : createRect(120, 140)];
         const [anchorNode, focusNode] = direction === 'forward' ? [firstLineText, lastLineText] : [lastLineText, firstLineText];
         window.getSelection()?.setBaseAndExtent(anchorNode, 0, focusNode, 5);
 
@@ -244,53 +398,34 @@ describe('useRevealFocusedInputAfterRotation', () => {
     it('scrolls an inverted list the other way, as raising its scrollTop moves the content down', () => {
         // Given a focused composer inside a flipped chat list whose bottom edge hides the caret line
         renderHook(() => useRevealFocusedInputAfterRotation());
-        const invertedList = document.createElement('div');
-        invertedList.style.overflowY = 'auto';
-        let scrollTop = 100;
-        Object.defineProperties(invertedList, {
-            scrollHeight: {value: 500},
-            clientHeight: {value: 200},
-            scrollTop: {get: () => scrollTop, set: (value: number) => (scrollTop = value)},
-        });
-        invertedList.getBoundingClientRect = () => createRect(0, 200);
-        document.body.appendChild(invertedList);
+        const invertedList = createScrollView(500, 100);
         const composer = createPrompt(createRect(150, 300), invertedList);
         composer.focus();
-        placeCaret(composer, () => createRect(130 + scrollTop, 150 + scrollTop));
+        placeCaret(composer, () => createRect(130 + invertedList.scrollTop, 150 + invertedList.scrollTop));
 
         // When the phone is rotated to landscape and the keyboard settles
         rotateToLandscape();
         resizeVisualViewport();
 
-        // Then the list scrolls toward older messages until the caret line is inside its edge
-        expect(scrollTop).toBe(50);
-        expect(scrollBySpy).toHaveBeenCalledWith(0, 200 - VISIBLE_HEIGHT);
+        // Then the list scrolls toward older messages as far as it can, and the page brings the caret line above the keyboard
+        expect(invertedList.scrollTop).toBe(0);
+        expect(scrollBySpy).toHaveBeenCalledWith(0, 150 - VISIBLE_HEIGHT);
     });
 
     it('scrolls an inverted list resting at its newest messages, where the first try is clamped and moves nothing', () => {
         // Given a focused composer inside a flipped chat list at scrollTop 0, with the caret line above the list's top edge
         renderHook(() => useRevealFocusedInputAfterRotation());
-        const invertedList = document.createElement('div');
-        invertedList.style.overflowY = 'auto';
-        let scrollTop = 0;
-        Object.defineProperties(invertedList, {
-            scrollHeight: {value: 500},
-            clientHeight: {value: 200},
-            // Browsers clamp scrollTop to its range
-            scrollTop: {get: () => scrollTop, set: (value: number) => (scrollTop = Math.min(Math.max(value, 0), 300))},
-        });
-        invertedList.getBoundingClientRect = () => createRect(0, 200);
-        document.body.appendChild(invertedList);
+        const invertedList = createScrollView(500);
         const composer = createPrompt(createRect(-100, 150), invertedList);
         composer.focus();
-        placeCaret(composer, () => createRect(-80 + scrollTop, -60 + scrollTop));
+        placeCaret(composer, () => createRect(-80 + invertedList.scrollTop, -60 + invertedList.scrollTop));
 
         // When the phone is rotated to landscape and the keyboard settles
         rotateToLandscape();
         resizeVisualViewport();
 
         // Then the list scrolls toward older messages until the caret line is at its top edge, above the keyboard
-        expect(scrollTop).toBe(80);
+        expect(invertedList.scrollTop).toBe(80);
         expect(scrollBySpy).not.toHaveBeenCalled();
     });
 
@@ -300,18 +435,19 @@ describe('useRevealFocusedInputAfterRotation', () => {
         const prompt = createPrompt(createRect(300, 400));
         prompt.focus();
         rotateToLandscape();
-        // Safari sends no focusout for the removed prompt, nor when the next one takes focus from the page, while jsdom does
+        // Safari sends no focusout for the removed prompt, nor when the next element takes focus from the page, while jsdom does
         const blockFocusOut = (event: Event) => event.stopImmediatePropagation();
         window.addEventListener('focusout', blockFocusOut, true);
         prompt.remove();
 
-        // When another prompt gets focus and the keyboard resizes the viewport
-        const nextPrompt = createPrompt(createRect(300, 400));
-        nextPrompt.focus();
+        // When a button gets focus and the keyboard resizes the viewport
+        const button = document.createElement('button');
+        document.body.appendChild(button);
+        button.focus();
         window.removeEventListener('focusout', blockFocusOut, true);
         resizeVisualViewport();
 
-        // Then the page is left to Safari, which already pans the newly focused prompt into view
+        // Then the page isn't scrolled toward the removed prompt
         expect(scrollBySpy).not.toHaveBeenCalled();
     });
 });
