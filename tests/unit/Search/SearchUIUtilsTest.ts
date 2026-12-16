@@ -3508,10 +3508,15 @@ describe('SearchUIUtils', () => {
             const violationsTransactionID = 'formatted-violations-transaction';
 
             /** Builds the expense rows for a query, with the violations Search returned for one expense. */
-            const getViolationsRow = (query: string, searchViolations: Pick<SearchTransaction, 'submittedViolations' | 'approvedViolations'>) => {
+            const getViolationsRow = (
+                query: string,
+                searchViolations: Pick<SearchTransaction, 'submittedViolations' | 'approvedViolations'>,
+                reportActions: OnyxTypes.ReportActions = {},
+            ) => {
                 const data = {
                     ...searchResults.data,
                     [`${ONYXKEYS.COLLECTION.REPORT}${violationsReportID}`]: {...report1, reportID: violationsReportID},
+                    [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${violationsReportID}`]: reportActions,
                     [`${ONYXKEYS.COLLECTION.TRANSACTION}${violationsTransactionID}`]: {
                         ...searchResults.data[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID2}`],
                         transactionID: violationsTransactionID,
@@ -3570,6 +3575,24 @@ describe('SearchUIUtils', () => {
                 // Then each violation is listed once
                 expect(violationsTransaction?.formattedViolations).toBe(`${translateLocal('violations.shortName.missingCategory')}, ${translateLocal('violations.shortName.overLimit')}`);
                 expect(violationsTransaction?.violationNames).toEqual([CONST.VIOLATIONS.OVER_LIMIT, CONST.VIOLATIONS.MISSING_CATEGORY]);
+            });
+
+            it('should leave formattedViolations blank when Search returned no violations, even if the submit action holds some', () => {
+                // Given an expense Search returned no submitted violations for, whose report's submit action still holds one
+                const query = `type:expense has:${CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION}`;
+                const submittedAction = {
+                    reportActionID: 'formatted-violations-submitted',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
+                    created: '2025-01-01 00:00:00',
+                    originalMessage: {amount: 100, currency: CONST.CURRENCY.USD, violations: {transactions: {[violationsTransactionID]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY}]}}},
+                } as OnyxTypes.ReportAction;
+
+                // When the expense rows are built for that query
+                const violationsTransaction = getViolationsRow(query, {submittedViolations: []}, {[submittedAction.reportActionID]: submittedAction});
+
+                // Then the row lists no violations, since only the violations Search matched count
+                expect(violationsTransaction?.formattedViolations).toBeUndefined();
+                expect(violationsTransaction?.violationNames).toEqual([]);
             });
         });
 
@@ -14928,6 +14951,32 @@ describe('SearchUIUtils', () => {
 
             // Then the Violations column is shown
             expect(columns).toContain(CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS);
+        });
+
+        test('Should not show Violations for a query filtered to violations when no expense has any', () => {
+            // Given an expense with no violations, which a query like has:receipt,submitted-violation matches by its receipt
+            const baseTransaction = searchResults.data[`transactions_${transactionID}`];
+            const tx = {
+                ...baseTransaction,
+                transactionID: 'without-search-violations',
+                merchant: 'Test Merchant',
+                modifiedMerchant: '',
+                reportID,
+                submittedViolations: [],
+            };
+
+            // @ts-expect-error minimal dataset for getColumnsToShow
+            const data: OnyxTypes.SearchResults['data'] = {
+                [`report_${reportID}`]: searchResults.data[`report_${reportID}`],
+                [`transactions_${tx.transactionID}`]: tx,
+                personalDetailsList: searchResults.data.personalDetailsList,
+            };
+
+            // When the columns are picked for a query filtered to violations
+            const columns = SearchUIUtils.getColumnsToShow({currentAccountID: submitterAccountID, data, visibleColumns: [], shouldShowViolationsColumn: true});
+
+            // Then the Violations column stays hidden, since it would be empty
+            expect(columns).not.toContain(CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS);
         });
 
         test('Should inject Violations into custom column layouts for a query filtered to violations', () => {
