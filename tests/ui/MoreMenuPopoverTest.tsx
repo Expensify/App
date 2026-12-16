@@ -4,6 +4,7 @@ import FocusableMenuItem from '@components/FocusableMenuItem';
 import type {MenuItemProps} from '@components/MenuItem';
 import {createMoreMenuCardVisibility} from '@components/Navigation/MoreMenu/moreMenuCardMotion';
 import MoreMenuPopover from '@components/Navigation/MoreMenu/MoreMenuPopover';
+import ScrollView from '@components/ScrollView';
 
 import {willAlertModalBecomeVisible} from '@libs/actions/Modal';
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
@@ -14,6 +15,8 @@ import MORE_MENU from '@libs/Navigation/MoreMenu/MORE_MENU';
 import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 import {startNavigateToReportsTabSpans} from '@libs/telemetry/startTabNavigationSpans';
 
+import variables from '@styles/variables';
+
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import SCREENS from '@src/SCREENS';
@@ -22,7 +25,7 @@ import type {HardwareBackPressEvent} from '@src/types/utils/ReactNativeCompat';
 import type {GestureResponderEvent} from 'react-native';
 
 import React from 'react';
-import {BackHandler} from 'react-native';
+import {BackHandler, StyleSheet} from 'react-native';
 
 import createMock from '../utils/createMock';
 
@@ -42,6 +45,10 @@ jest.mock('@hooks/useRestoreWorkspacesTabOnNavigate', () => () => mockNavigateTo
 jest.mock('@hooks/useWorkspacesTabIndicatorStatus', () => () => ({indicatorColor: '#ff0000', status: 'hasPolicyErrors'}));
 jest.mock('@libs/telemetry/startTabNavigationSpans', () => ({startNavigateToReportsTabSpans: jest.fn()}));
 jest.mock('@libs/actions/Modal', () => ({willAlertModalBecomeVisible: jest.fn()}));
+
+// A status bar inset, so the test can tell whether the card keeps clear of it.
+const MOCK_TOP_INSET = 24;
+jest.mock('@hooks/useSafeAreaInsets', () => () => ({top: MOCK_TOP_INSET, bottom: 0, left: 0, right: 0}));
 
 // The keyboard shortcut manager listens for real key events, which the test renderer never dispatches, so the menu's
 // active handlers are captured by key to be invoked directly.
@@ -360,5 +367,21 @@ describe('MoreMenuPopover', () => {
 
         // Then no popover stays reported, which would keep every tooltip hidden
         expect(willAlertModalBecomeVisible).toHaveBeenLastCalledWith(false);
+    });
+
+    it('keeps the card below the status bar and scrolls its rows where they do not fit', () => {
+        // Given the menu open over Home on a device with a status bar
+        renderMenu(true, SCREENS.HOME);
+
+        // When the area the card sits in is laid out
+        // Then it keeps the card the card gap below the status bar, as a short landscape window would otherwise push the card under it
+        expect(StyleSheet.flatten(screen.getByTestId('MoreMenuArea').props.style)).toEqual(expect.objectContaining({paddingTop: MOCK_TOP_INSET + variables.moreMenuCardGap}));
+        // And the card and the view around it can shrink below their content height, so the card stays inside the area
+        const cardWrapper = screen.getByTestId('MoreMenuCard');
+        expect(StyleSheet.flatten(cardWrapper.props.style)).toEqual(expect.objectContaining({flexShrink: 1}));
+        const card = cardWrapper.findAll((node) => typeof node.type === 'string' && node !== cardWrapper).at(0);
+        expect(StyleSheet.flatten(card?.props.style)).toEqual(expect.objectContaining({flexShrink: 1}));
+        // And the rows sit in a scroll view inside the card, so the ones a shrunk card cuts off can be scrolled to
+        expect(card?.findAll((node) => node.type === ScrollView)).toHaveLength(1);
     });
 });
