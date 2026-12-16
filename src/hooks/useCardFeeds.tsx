@@ -47,6 +47,8 @@ const useCardFeeds = (policyID: string | undefined): [CombinedCardFeeds | undefi
             if (!companyCards) {
                 return false;
             }
+            // Linked policy IDs can differ in casing, so match the case-insensitive filter below.
+            // Otherwise domain discovery leaves the account ID at 0 and hides other feeds from that domain.
             return Object.values(companyCards).some(
                 (feedSettings) =>
                     feedSettings?.preferredPolicy === policyID || (feedSettings?.linkedPolicyIDs ?? []).some((linkedPolicyID) => linkedPolicyID.toUpperCase() === upperPolicyID),
