@@ -138,6 +138,8 @@ export default {
     iconNativeTabBarIOSLandscape: 18,
     /** Icon box size in the iOS native tab bar in landscape. */
     nativeTabIconBoxIOSLandscape: 21,
+    /** Glyph size in the iPad floating tab bar, which clips every tab image to a 24pt circle: the largest square that fits inside it. */
+    iconNativeTabBarIPad: 17,
     /** Radius of the status dot drawn into a native tab bar icon. */
     nativeTabIconDotRadius: 4,
     /** Width of the ring cut out of a native tab bar icon around its status dot, as the JS tab bar's dot border does, and around a glyph drawn over its corner. */
@@ -489,6 +491,9 @@ export default {
     workspaceTypeIconWidth: 34,
     workspaceSectionMaxWidth: 680,
     sectionIllustrationHeight: 220,
+    onboardingAccountingItemBorderRadius: 12,
+    onboardingAccountingIllustrationWidth: 168,
+    onboardingAccountingIllustrationHeight: 112,
     earlyRenewalOfferHeroWidth: 268,
     earlyRenewalOfferHeroHeight: 194,
     earlyRenewalOfferOptionIllustrationSize: 68,
@@ -500,7 +505,10 @@ export default {
     restrictedActionIllustrationHeight: 136,
     photoUploadPopoverWidth: 335,
     featureTrainingModalWidth: 500,
+    // The multi-scan illustration's 375x220 viewBox, so its image scales with the modal width instead of being cropped
+    multiScanIllustrationAspectRatio: 375 / 220,
     onboardingModalWidth: 640,
+    wideMobileBottomDockedModalMaxWidth: 640,
     productMarketingWindowWidth: 320,
     productMarketingWindowMaxWidthNarrow: 450,
     productMarketingWindowVisualAspectRatio: 7 / 4,
@@ -737,9 +745,8 @@ export default {
     paddingOdometerPhotoInformationContainer: 13.5,
 
     // Camera permission view padding
-    permissionViewPaddingVertical: 108,
+    permissionViewPaddingVertical: 16,
     permissionViewPaddingHorizontal: 61,
-    permissionViewPaddingVerticalLandscape: 16,
 
     // Search table chrome, shared by the dynamic column sizing and the horizontal scroller.
     // The gap a row renders between two adjacent columns, matching its `gap3` styling.

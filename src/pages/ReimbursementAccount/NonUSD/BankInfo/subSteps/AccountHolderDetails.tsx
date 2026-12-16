@@ -1,7 +1,7 @@
 import AddressSearch from '@components/AddressSearch';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
-import type {FormInputErrors, FormOnyxKeys, FormOnyxValues} from '@components/Form/types';
+import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
 import FSClassView from '@components/FSClassView';
 import PushRowWithModal from '@components/PushRowWithModal';
 import Text from '@components/Text';
@@ -13,17 +13,17 @@ import useReimbursementAccountStepFormSubmit from '@hooks/useReimbursementAccoun
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getTextInputAutocorrectProps from '@libs/getTextInputAutocorrectProps';
+import {hasOwnKey} from '@libs/ObjectUtils';
 
 import type BankInfoSubStepProps from '@pages/ReimbursementAccount/NonUSD/BankInfo/types';
 import {getBankInfoStepValues} from '@pages/ReimbursementAccount/NonUSD/utils/getBankInfoStepValues';
 import getInputForValueSet from '@pages/ReimbursementAccount/NonUSD/utils/getInputForValueSet';
+import getInputKeysForBankInfoStep from '@pages/ReimbursementAccount/NonUSD/utils/getInputKeysForBankInfoStep';
 
 import {setDraftValues} from '@userActions/FormActions';
 
 import CONST from '@src/CONST';
-import type {Country} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ReimbursementAccountForm} from '@src/types/form/ReimbursementAccountForm';
 import INPUT_IDS from '@src/types/form/ReimbursementAccountForm';
 import type {CorpayFormField} from '@src/types/onyx';
 
@@ -46,37 +46,30 @@ function AccountHolderDetails({onNext, isEditing, corpayFields, accountHolderCou
     const styles = useThemeStyles();
 
     const accountHolderDetailsFields = corpayFields?.formFields?.filter((field) => field.id.includes(CONST.NON_USD_BANK_ACCOUNT.BANK_INFO_STEP_ACCOUNT_HOLDER_KEY_PREFIX));
-    const fieldIds = accountHolderDetailsFields?.map((field) => field.id);
-
-    const subStepKeys = accountHolderDetailsFields?.reduce(
-        (acc, field) => {
-            acc[field.id as keyof ReimbursementAccountForm] = field.id as keyof ReimbursementAccountForm;
-            return acc;
-        },
-        {} as Record<keyof ReimbursementAccountForm, keyof ReimbursementAccountForm>,
-    );
+    const inputKeys = getInputKeysForBankInfoStep(corpayFields);
+    const fieldIds = accountHolderDetailsFields?.map((field) => inputKeys[field.id]);
 
     const [reimbursementAccount] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT);
     const [reimbursementAccountDraft] = useOnyx(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM_DRAFT);
-    const defaultValues = getBankInfoStepValues(subStepKeys ?? {}, reimbursementAccountDraft, reimbursementAccount);
+    const defaultValues = getBankInfoStepValues(inputKeys, reimbursementAccountDraft, reimbursementAccount);
     const defaultBankAccountCountry = reimbursementAccount?.achData?.[COUNTRY] ?? reimbursementAccountDraft?.[COUNTRY] ?? '';
     const holderCountry = accountHolderCountry || defaultValues[ACCOUNT_HOLDER_COUNTRY] || defaultBankAccountCountry;
     const [holderRegionOverride, setHolderRegion] = useState<string>();
     const holderRegion = holderRegionOverride ?? SafeString(defaultValues[ACCOUNT_HOLDER_REGION]);
 
     const changeHolderCountry = (value: string) => {
-        if (value === holderCountry || !Object.hasOwn(CONST.ALL_COUNTRIES, value)) {
+        if (value === holderCountry || !hasOwnKey(CONST.ALL_COUNTRIES, value)) {
             return;
         }
         setHolderRegion('');
         if (!isEditing) {
             setDraftValues(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM, {[ACCOUNT_HOLDER_REGION]: ''});
         }
-        onAccountHolderCountryChange?.(value as Country | '');
+        onAccountHolderCountryChange?.(value);
     };
 
     const handleSubmit = useReimbursementAccountStepFormSubmit({
-        fieldIds: fieldIds as Array<FormOnyxKeys<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM>>,
+        fieldIds: fieldIds ?? [],
         onNext,
         shouldSaveDraft: true,
     });
@@ -86,7 +79,7 @@ function AccountHolderDetails({onNext, isEditing, corpayFields, accountHolderCou
 
         if (accountHolderDetailsFields) {
             for (const field of accountHolderDetailsFields) {
-                const fieldID = field.id as keyof FormOnyxValues<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM>;
+                const fieldID = inputKeys[field.id];
 
                 if (field.isRequired && !values[fieldID]) {
                     errors[fieldID] = translate('common.error.fieldRequired');
@@ -110,7 +103,7 @@ function AccountHolderDetails({onNext, isEditing, corpayFields, accountHolderCou
     };
 
     const inputs = accountHolderDetailsFields?.map((field) => {
-        const fieldID = field.id as keyof typeof defaultValues;
+        const fieldID = inputKeys[field.id];
         if (field.id === ACCOUNT_HOLDER_COUNTRY) {
             return (
                 <FSClassView

@@ -30,6 +30,7 @@ import type {
     TransactionPaidByGroupListItemType,
     TransactionWithdrawalIDGroupListItemType,
     TransactionWorkflowStageGroupListItemType,
+    TransactionHandledByGroupListItemType,
     TransactionYearGroupListItemType,
     TripListItemType,
 } from '@components/Search/SearchList/ListItem/types';
@@ -95,6 +96,7 @@ import type {
     SearchGroupBase,
     SearchDayGroup,
     SearchGroup,
+    SearchHandledByGroup,
     SearchMonthGroup,
     SearchQuarterGroup,
     SearchResultDataType,
@@ -129,11 +131,11 @@ import type {SearchTypeMenuItem} from './SearchSuggestionUtils';
 import {getExportedToDisplayName} from './AccountingUtils';
 import {startMoneyRequest} from './actions/IOU/MoneyRequest';
 import {createTransactionThreadReport} from './actions/Report';
-import {getReportActionsFromSearchSnapshot, setOptimisticDataForTransactionThreadPreview} from './actions/Search';
+import {getReportActionsFromSearchSnapshot, getReportFromSearchSnapshot, setOptimisticDataForTransactionThreadPreview} from './actions/Search';
 import {convertAttendeesToArray} from './AttendeeUtils';
 import {isBillReport} from './BillUtils';
 import {getCardFeedsForDisplay} from './CardFeedUtils';
-import {getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard} from './CardUtils';
+import {getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard, isTravelCardTransaction} from './CardUtils';
 import {getCategoryGLCode, getDecodedCategoryName} from './CategoryUtils';
 import getCollator from './CollatorUtils';
 import {convertToBackendAmount} from './CurrencyUtils';
@@ -240,7 +242,7 @@ import {
 } from './ReportUtils';
 import {getAmountFilterDisplayValue} from './SearchAmountFilterUtils';
 import {getCustomColumns, getSortByForColumn, groupByRequiredColumns, isColumnAvailableForViolationFilter} from './SearchColumnsUtils';
-import {FLAT_NAV_ONLY_SEARCH_KEYS, isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
+import {ACCOUNTING_WORKFLOWS_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS, isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {
     buildSearchQueryJSON,
     buildSearchQueryString,
@@ -340,6 +342,7 @@ type TransactionApproverGroupSorting = ColumnSortMapping<TransactionApproverGrou
 type TransactionViolationGroupSorting = ColumnSortMapping<TransactionViolationGroupListItemType>;
 type TransactionPaidByGroupSorting = ColumnSortMapping<TransactionPaidByGroupListItemType>;
 type TransactionWorkflowStageGroupSorting = ColumnSortMapping<TransactionWorkflowStageGroupListItemType>;
+type TransactionHandledByGroupSorting = ColumnSortMapping<TransactionHandledByGroupListItemType>;
 
 type GetReportSectionsParams = {
     data: OnyxTypes.SearchResults['data'];
@@ -548,6 +551,11 @@ const transactionViolationGroupColumnNamesToSortingProperty: TransactionViolatio
 };
 
 const transactionWorkflowStageGroupColumnNamesToSortingProperty: TransactionWorkflowStageGroupSorting = {
+    [CONST.SEARCH.SORT_BY_COLUMNS.AVERAGE_TIME]: 'averageDuration' as const,
+    ...transactionGroupBaseSortingProperties,
+};
+
+const transactionHandledByGroupColumnNamesToSortingProperty: TransactionHandledByGroupSorting = {
     [CONST.SEARCH.SORT_BY_COLUMNS.AVERAGE_TIME]: 'averageDuration' as const,
     ...transactionGroupBaseSortingProperties,
 };
@@ -781,7 +789,7 @@ type GetSectionsParams = {
      * Only `getReportActionsSections` (CHAT) and `getTaskSections` (TASK) read it — if you consume it in another
      * branch, remove that gating in the caller first, otherwise it will silently be `undefined`.
      */
-    reportAttributesDerivedValue: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined;
+    reportAttributes: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined;
     /** Whether a trip search returns trip rooms, which it only does with the TravelApproval beta */
     shouldReturnTripRooms?: boolean;
     accountIDToName?: Record<string, string>;
@@ -835,6 +843,23 @@ function isTodoSearchKey(searchKey: SearchKey): searchKey is keyof TodoCounts {
 function isEligibleForApproveSuggestion(approvalMode: string | undefined, isApprover: boolean, isSubmittedToTarget: boolean): boolean {
     const isApprovalEnabled = approvalMode ? approvalMode !== CONST.POLICY.APPROVAL_MODE.OPTIONAL : false;
     return isApprovalEnabled && (isApprover || isSubmittedToTarget);
+}
+
+/** Whether the approval workflow of a workspace lists "Needs approval" for the user, whatever reports await them. */
+function isPolicyEligibleForApproveSuggestion(policy: OnyxTypes.Policy, currentUserEmail: string | undefined): boolean {
+    if (!currentUserEmail || !isGroupPolicy(policy)) {
+        return false;
+    }
+    const isSubmittedTo = Object.values(policy.employeeList ?? {}).some((employee) => employee?.submitsTo === currentUserEmail || employee?.forwardsTo === currentUserEmail);
+    return isEligibleForApproveSuggestion(policy.approvalMode, isPolicyApprover(policy, currentUserEmail), isSubmittedTo);
+}
+
+/**
+ * Whether an approval workflow alone lists "Needs approval" for the user. The reports awaiting their approval then
+ * cannot change whether the suggestion is shown.
+ */
+function isApproveSuggestedByPolicies(policies: OnyxCollection<OnyxTypes.Policy>, currentUserEmail: string | undefined): boolean {
+    return Object.values(policies ?? {}).some((policy) => !!policy && isPolicyEligibleForApproveSuggestion(policy, currentUserEmail));
 }
 
 function isPolicyEligibleForSpendOverTime(policy: OnyxTypes.Policy, currentUserEmail: string | undefined): boolean {
@@ -913,8 +938,6 @@ function getSuggestedSearchesVisibility(
         const isCardAdmin = policy.role === CONST.POLICY.ROLE.CARD_ADMIN;
         const isExporter = !!currentUserEmail && isPreferredExporter(policy, currentUserEmail);
 
-        const isSubmittedTo =
-            !!currentUserEmail && Object.values(policy.employeeList ?? {}).some((employee) => employee?.submitsTo === currentUserEmail || employee?.forwardsTo === currentUserEmail);
         const isUserApprover = !!currentUserEmail && isPolicyApprover(policy, currentUserEmail);
         const isApprovalEnabled = policy.approvalMode ? policy.approvalMode !== CONST.POLICY.APPROVAL_MODE.OPTIONAL : false;
 
@@ -925,7 +948,6 @@ function getSuggestedSearchesVisibility(
 
         const isEligibleForSubmitSuggestion = isGroupPolicyEligible;
         const isEligibleForPaySuggestion = isPaidPolicy && isPayer;
-        const isPolicyEligibleForApproveSuggestion = isGroupPolicyEligible && isEligibleForApproveSuggestion(policy.approvalMode, isUserApprover, isSubmittedTo);
         // A sync error does not stop the user exporting by hand, and the server still lists those reports
         const isEligibleForExportSuggestion = isExporter && !!getValidConnectedIntegration(policy);
         const isEligibleForStatementsSuggestion = isPaidPolicy && (hasCardFeed || !!defaultExpensifyCard);
@@ -949,7 +971,7 @@ function getSuggestedSearchesVisibility(
         isApprover ||= hasApprovalFlow(policy) && isUserApprover;
         shouldShowSubmitSuggestion ||= isEligibleForSubmitSuggestion;
         shouldShowPaySuggestion ||= isEligibleForPaySuggestion;
-        shouldShowApproveSuggestion ||= isPolicyEligibleForApproveSuggestion;
+        shouldShowApproveSuggestion ||= isPolicyEligibleForApproveSuggestion(policy, currentUserEmail);
         shouldShowExportSuggestion ||= isEligibleForExportSuggestion;
         shouldShowStatementsSuggestion ||= isEligibleForStatementsSuggestion;
         shouldShowUnapprovedCashSuggestion ||= isEligibleForUnapprovedCashSuggestion;
@@ -987,6 +1009,9 @@ function getSuggestedSearchesVisibility(
             [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH]: shouldShowUnapprovedCashSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: shouldShowUnapprovedCardSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: shouldShowExpensifyCardSuggestion || shouldShowReimbursementsSuggestion,
+            // createTypeMenuSections adds these only next to another Accounting search, so they have no rule of their own
+            [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: true,
+            [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: true,
             [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: shouldShowTopSpendersSuggestion && !isTrackIntentWithWorkflowsDisabled,
             [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: shouldShowTopCategoriesSuggestion,
             // Home builds this chart from the dashboard's saved level, not a canned Search suggestion.
@@ -1071,6 +1096,14 @@ function isTransactionEntry(key: string): key is TransactionKey {
  */
 function isTransactionReportGroupListItemType(item: ListItem): item is TransactionReportGroupListItemType {
     return isTransactionGroupListItemType(item) && 'groupedBy' in item && item.groupedBy === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
+}
+
+function isTransactionMemberGroupListItemType(item: ListItem): item is TransactionMemberGroupListItemType {
+    return isTransactionGroupListItemType(item) && 'groupedBy' in item && item.groupedBy === CONST.SEARCH.GROUP_BY.FROM;
+}
+
+function isTransactionCardGroupListItemType(item: ListItem): item is TransactionCardGroupListItemType {
+    return isTransactionGroupListItemType(item) && 'groupedBy' in item && item.groupedBy === CONST.SEARCH.GROUP_BY.CARD;
 }
 
 /**
@@ -2266,6 +2299,21 @@ function getTransactionsByReportID(data: Partial<Record<TransactionKey, OnyxType
     return transactionsByReportID;
 }
 
+/** Returns the chat that a report being bulk paid belongs to, from the search results if they have it and from Onyx if not */
+function getChatReportForBulkPay(
+    iouReport: OnyxTypes.Report,
+    chatReportID: string | undefined,
+    searchData: SearchResultDataType | undefined,
+    allReports: OnyxCollection<OnyxTypes.Report> | undefined,
+): OnyxEntry<OnyxTypes.Report> {
+    const resolvedChatReportID = chatReportID ?? iouReport.chatReportID ?? iouReport.parentReportID;
+    if (!resolvedChatReportID) {
+        return undefined;
+    }
+
+    return getReportFromSearchSnapshot(resolvedChatReportID, searchData, allReports) ?? getReportOrDraftReport({reportID: resolvedChatReportID});
+}
+
 /**
  * @private
  * Retrieves a report from the search data based on the provided key.
@@ -2373,8 +2421,8 @@ function getSearchReportAvatarProps(
  * keys hold reports/transactions/policies). Narrowing to violation keys via `isViolationEntry` yields a
  * collection `getActions` can consume without an `unknown` cast.
  */
-function getViolationsFromSearchData(data: OnyxTypes.SearchResults['data']): OnyxCollection<OnyxTypes.TransactionViolation[]> {
-    const violations: OnyxCollection<OnyxTypes.TransactionViolation[]> = {};
+function getViolationsFromSearchData(data: OnyxTypes.SearchResults['data']): Record<string, OnyxTypes.TransactionViolation[] | undefined> {
+    const violations: Record<string, OnyxTypes.TransactionViolation[] | undefined> = {};
     for (const key of Object.keys(data)) {
         if (!isViolationEntry(key)) {
             continue;
@@ -2674,7 +2722,7 @@ function getTaskSections(
     translate: LocalizedTranslate,
     conciergeReportID: string | undefined,
     reportNameValuePairs?: OnyxCollection<OnyxTypes.ReportNameValuePairs>,
-    reportAttributesDerivedValue?: OnyxTypes.ReportAttributesDerivedValue['reports'],
+    reportAttributes?: OnyxTypes.ReportAttributesDerivedValue['reports'],
     queryJSON?: SearchQueryJSON,
     accountIDToName?: Record<string, string>,
 ): [TaskListItemType[], number] {
@@ -2726,7 +2774,7 @@ function getTaskSections(
             if (parentReport && personalDetails) {
                 const policy = data[`${ONYXKEYS.COLLECTION.POLICY}${parentReport.policyID}`];
                 const isParentReportArchived = isArchivedReport(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport?.reportID}`]);
-                const parentReportName = getReportName(parentReport, parentReport?.reportID ? reportAttributesDerivedValue?.[parentReport.reportID]?.reportName : undefined);
+                const parentReportName = getReportName(parentReport, parentReport?.reportID ? reportAttributes?.[parentReport.reportID]?.reportName : undefined);
                 // The search snapshot does not always carry the report metadata. Pass undefined rather than an empty array in that case,
                 // otherwise getGroupChatName treats it as "nothing is pending delete" and skips its own Onyx fallback.
                 const parentReportMetadata = data[`${ONYXKEYS.COLLECTION.REPORT_METADATA}${parentReport.reportID}`];
@@ -2911,7 +2959,7 @@ function createAndOpenSearchTransactionThread({
  */
 function getReportActionsSections(
     data: OnyxTypes.SearchResults['data'],
-    reportAttributesDerivedValue: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined,
+    reportAttributes: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined,
     visibleReportActionsData?: OnyxTypes.VisibleReportActionsDerivedValue,
 ): [ReportActionListItemType[], number] {
     const reportActionItems: ReportActionListItemType[] = [];
@@ -2957,7 +3005,7 @@ function getReportActionsSections(
                     ...reportAction,
                     reportID,
                     from,
-                    reportName: getReportName(report, report?.reportID ? reportAttributesDerivedValue?.[report.reportID]?.reportName : undefined),
+                    reportName: getReportName(report, report?.reportID ? reportAttributes?.[report.reportID]?.reportName : undefined),
                     formattedFrom: from?.displayName ?? from?.login ?? '',
                     date: reportAction.created,
                     keyForList: reportAction.reportActionID,
@@ -3500,11 +3548,13 @@ function getTagGroupFilterValue(tag: string): string {
  */
 function getSelectedGroupFilterEntry(groupBy: SearchGroupBy, group: SearchGroup): SelectedGroupFilterEntry | undefined {
     switch (groupBy) {
-        // The backend reads an account ID that isn't positive as -1, so from:0 / approver:0 never match anything and a group of 0 (only from incomplete data) gets no filter
+        // A Handled by group's accountID is an agent's and optional, so it's left out. The backend reads an account ID that isn't positive as -1, so from:0 / approver:0 never match anything and a group of 0 (only from incomplete data) gets no filter
         case CONST.SEARCH.GROUP_BY.FROM:
-            return 'accountID' in group && group.accountID > 0 ? {kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, value: group.accountID} : undefined;
+            return 'accountID' in group && !('handledBy' in group) && group.accountID > 0 ? {kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, value: group.accountID} : undefined;
         case CONST.SEARCH.GROUP_BY.APPROVER:
-            return 'accountID' in group && group.accountID > 0 ? {kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVER, value: group.accountID} : undefined;
+            return 'accountID' in group && !('handledBy' in group) && group.accountID > 0
+                ? {kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVER, value: group.accountID}
+                : undefined;
         case CONST.SEARCH.GROUP_BY.VIOLATION:
             return 'violation' in group ? {kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION, value: group.violation} : undefined;
         case CONST.SEARCH.GROUP_BY.CARD:
@@ -3728,7 +3778,8 @@ function getMemberSections(
     for (const key in data) {
         if (isGroupEntry(key)) {
             const memberGroup = data[key];
-            if (!('accountID' in memberGroup)) {
+            // A Handled by group can carry an agent's accountID, but it isn't a member group
+            if (!('accountID' in memberGroup) || 'handledBy' in memberGroup) {
                 continue;
             }
 
@@ -3808,8 +3859,81 @@ function getWorkflowStageSections(data: OnyxTypes.SearchResults['data'], transla
     return [workflowStageSections, workflowStageSections.length, hasDeletedTransactionInData(data)];
 }
 
+/** Merges the AI agents' groups into one, weighting each agent's average time by its report count */
+function mergeHandledByAgentGroups(agentGroups: SearchHandledByGroup[], totalReportCount: number): SearchHandledByGroup {
+    let count = 0;
+    let total = 0;
+    let durationSum = 0;
+    let timedCount = 0;
+    for (const agentGroup of agentGroups) {
+        count += agentGroup.count;
+        total += agentGroup.total;
+        if (agentGroup.averageDuration !== null) {
+            durationSum += agentGroup.averageDuration * agentGroup.count;
+            timedCount += agentGroup.count;
+        }
+    }
+    return {
+        handledBy: CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT,
+        count,
+        total,
+        currency: agentGroups.at(0)?.currency ?? '',
+        // Each agent's share arrives rounded, so adding them up can be off by a tenth of a point
+        percentOfTotal: totalReportCount > 0 ? (count / totalReportCount) * 100 : 0,
+        averageDuration: timedCount > 0 ? durationSum / timedCount : null,
+    };
+}
+
+/** Builds Insights sections grouped by who finished a workflow stage; call only via `getSections()`. */
+function getHandledBySections(data: OnyxTypes.SearchResults['data'], translate: LocalizedTranslate): [TransactionHandledByGroupListItemType[], number, boolean] {
+    const handledBySections: TransactionHandledByGroupListItemType[] = [];
+    const agentGroups: SearchHandledByGroup[] = [];
+    let totalReportCount = 0;
+
+    for (const key in data) {
+        if (!isGroupEntry(key)) {
+            continue;
+        }
+        const handledByGroup = data[key];
+        if (!('handledBy' in handledByGroup)) {
+            continue;
+        }
+        totalReportCount += handledByGroup.count;
+        if (handledByGroup.handledBy === CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT) {
+            agentGroups.push(handledByGroup);
+            continue;
+        }
+        handledBySections.push({
+            groupedBy: CONST.SEARCH.GROUP_BY.HANDLED_BY,
+            transactions: [],
+            ...handledByGroup,
+            formattedHandledBy: translate(`insightsPage.handledBy.source.${handledByGroup.handledBy}`),
+            keyForList: key,
+        });
+    }
+
+    if (agentGroups.length > 0) {
+        handledBySections.push({
+            groupedBy: CONST.SEARCH.GROUP_BY.HANDLED_BY,
+            transactions: [],
+            ...mergeHandledByAgentGroups(agentGroups, totalReportCount),
+            formattedHandledBy: translate(`insightsPage.handledBy.source.${CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT}`),
+            keyForList: `${CONST.SEARCH.GROUP_PREFIX}${CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT}`,
+        });
+    }
+
+    return [handledBySections, handledBySections.length, hasDeletedTransactionInData(data)];
+}
+
 function formattedCardNameWithDotAndLastFour(formattedCardName: string, lastFour: string): string {
     return `${formattedCardName} ${CONST.DOT_SEPARATOR} ${lastFour}`;
+}
+
+/**
+ * Search sends "Expensify Card" as the group's card name when an Expensify Card has no title, so that value is not a title.
+ */
+function getSearchExpensifyCardTitle(searchCardName?: string): string | undefined {
+    return searchCardName && searchCardName !== CONST.EXPENSIFY_CARD.BANK ? searchCardName : undefined;
 }
 
 /**
@@ -3839,7 +3963,13 @@ function getCardSections(
             const personalDetails = data.personalDetailsList?.[cardGroup.accountID] ?? emptyPersonalDetails;
             const transactionsQueryJSON = getGroupTransactionsQueryJSON(queryJSON, CONST.SEARCH.GROUP_BY.CARD, cardGroup);
 
-            let formattedCardName = customCardNames?.[cardGroup.cardID];
+            const card = cardList?.[cardGroup.cardID];
+            // Travel cards are skipped because Search sends a fixed label for them instead of a title.
+            let expensifyCardTitle: string | undefined;
+            if (cardGroup.bank === CONST.EXPENSIFY_CARD.BANK && !isTravelCardTransaction(cardGroup.feedCountry, card)) {
+                expensifyCardTitle = card?.nameValuePairs?.cardTitle ?? getSearchExpensifyCardTitle(cardGroup.cardName);
+            }
+            let formattedCardName = customCardNames?.[cardGroup.cardID] ?? expensifyCardTitle;
             if (formattedCardName === undefined) {
                 const cached = cardDescriptionByCardID.get(cardGroup.cardID);
                 if (cached !== undefined) {
@@ -3860,7 +3990,6 @@ function getCardSections(
                 formattedCardName = formattedCardNameWithDotAndLastFour(formattedCardName, cardGroup.lastFourPAN);
             }
 
-            const card = cardList?.[cardGroup.cardID];
             // Read by the group's raw bank, which can be a Plaid feed (plaid.ins_123) outside the typed nickname keys
             const companyCardNicknames: Readonly<Record<string, string | undefined>> | undefined = card?.fundID
                 ? cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${card.fundID}`]?.settings?.companyCardNicknames
@@ -4346,17 +4475,17 @@ function getSections({
     isAttendeesEnabledForMovingPolicy,
     convertToDisplayString,
     optimisticTransactionID,
-    reportAttributesDerivedValue,
+    reportAttributes,
     shouldReturnTripRooms = false,
     accountIDToName,
 }: GetSectionsParams): GetSectionsResult {
     if (type === CONST.SEARCH.DATA_TYPES.CHAT) {
         // The count keeps the omitted bill pay actions, because paging compares it with the server offset, which counts them.
-        const [reportActionRows, reportActionCount] = getReportActionsSections(data, reportAttributesDerivedValue, visibleReportActionsData);
+        const [reportActionRows, reportActionCount] = getReportActionsSections(data, reportAttributes, visibleReportActionsData);
         return [omitBillPayReportActionRows(reportActionRows, data), reportActionCount, false];
     }
     if (type === CONST.SEARCH.DATA_TYPES.TASK) {
-        return [...getTaskSections(data, formatPhoneNumber, translate, conciergeReportID, reportNameValuePairs, reportAttributesDerivedValue, queryJSON, accountIDToName), false];
+        return [...getTaskSections(data, formatPhoneNumber, translate, conciergeReportID, reportNameValuePairs, reportAttributes, queryJSON, accountIDToName), false];
     }
     if (type === CONST.SEARCH.DATA_TYPES.TRIP && shouldReturnTripRooms) {
         return [...getTripSections(data, formatPhoneNumber, translate), false];
@@ -4417,6 +4546,8 @@ function getSections({
                 return getMemberSections(data, queryJSON, formatPhoneNumber, translate, onyxPersonalDetailsList, CONST.SEARCH.GROUP_BY.PAID_BY);
             case CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE:
                 return getWorkflowStageSections(data, translate);
+            case CONST.SEARCH.GROUP_BY.HANDLED_BY:
+                return getHandledBySections(data, translate);
         }
     }
 
@@ -4493,6 +4624,9 @@ const groupBySortFunction: Record<SearchGroupBy, GroupBySortFunction> = {
     ),
     [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: createGroupSortFunction(CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE, transactionWorkflowStageGroupColumnNamesToSortingProperty, (a, b, lc) =>
         lc(a.formattedWorkflowStage, b.formattedWorkflowStage),
+    ),
+    [CONST.SEARCH.GROUP_BY.HANDLED_BY]: createGroupSortFunction(CONST.SEARCH.GROUP_BY.HANDLED_BY, transactionHandledByGroupColumnNamesToSortingProperty, (a, b, lc) =>
+        lc(a.formattedHandledBy, b.formattedHandledBy),
     ),
 };
 
@@ -5448,6 +5582,8 @@ const SEARCH_TYPE_MENU_TAB_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearchK
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.UNAPPROVED_CASH,
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.UNAPPROVED_CARD,
     [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.RECONCILIATION,
+    [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.MISSING_RECEIPT,
+    [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.OUT_OF_POLICY,
     [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_SPENDERS,
     [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_CATEGORIES,
     [CONST.SEARCH.SEARCH_KEYS.TOP_MERCHANTS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_MERCHANTS,
@@ -5481,6 +5617,8 @@ const SEARCH_TYPE_MENU_ITEM_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearch
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.UNAPPROVED_CASH,
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.UNAPPROVED_CARD,
     [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.RECONCILIATION,
+    [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.MISSING_RECEIPT,
+    [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.OUT_OF_POLICY,
     [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_SPENDERS,
     [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_CATEGORIES,
     [CONST.SEARCH.SEARCH_KEYS.TOP_MERCHANTS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_MERCHANTS,
@@ -5851,6 +5989,29 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
                 },
             });
         }
+        // Shown to everyone who sees another Accounting search, so they grant no access the section doesn't
+        if (accountingSection.menuItems.length > 0) {
+            if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]) {
+                accountingSection.menuItems.push({
+                    ...suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT],
+                    emptyState: {
+                        title: 'search.searchResults.emptyMissingReceiptResults.title',
+                        subtitle: 'search.searchResults.emptyMissingReceiptResults.subtitle',
+                        shouldMatchFilterValues: true,
+                    },
+                });
+            }
+            if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]) {
+                accountingSection.menuItems.push({
+                    ...suggestedSearches[CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY],
+                    emptyState: {
+                        title: 'search.searchResults.emptyOutOfPolicyResults.title',
+                        subtitle: 'search.searchResults.emptyOutOfPolicyResults.subtitle',
+                        shouldMatchFilterValues: true,
+                    },
+                });
+            }
+        }
 
         if (accountingSection.menuItems.length > 0) {
             typeMenuSections.push(accountingSection);
@@ -5924,13 +6085,10 @@ function omitFlatNavOnlyMenuItems(sections: SearchTypeMenuSection[]): SearchType
 }
 
 /**
- * Removes the suggested searches that exist only for the flatNav beta (or a subset of them). The searches keep their
- * lazy getters, because only the top level is copied.
+ * Removes the suggested searches that exist only for a beta. The searches keep
+ * their lazy getters, because only the top level is copied.
  */
-function omitFlatNavOnlySuggestedSearches(
-    suggestedSearches: Record<SearchKey, SearchTypeMenuItem>,
-    keysToOmit: ReadonlySet<SearchKey> = FLAT_NAV_ONLY_SEARCH_KEYS,
-): Partial<Record<SearchKey, SearchTypeMenuItem>> {
+function omitSuggestedSearches(suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>, keysToOmit: ReadonlySet<SearchKey>): Partial<Record<SearchKey, SearchTypeMenuItem>> {
     const availableSearches: Partial<Record<SearchKey, SearchTypeMenuItem>> = {};
     for (const searchKey of ObjectUtils.typedKeys(suggestedSearches)) {
         if (!keysToOmit.has(searchKey)) {
@@ -5938,6 +6096,11 @@ function omitFlatNavOnlySuggestedSearches(
         }
     }
     return availableSearches;
+}
+
+/** Removes the items that exist only for the flatNav and accountingWorkflows betas */
+function omitAccountingWorkflowsMenuItems(sections: SearchTypeMenuSection[]): SearchTypeMenuSection[] {
+    return omitMenuItems(sections, ACCOUNTING_WORKFLOWS_SEARCH_KEYS);
 }
 
 /**
@@ -7936,6 +8099,7 @@ function getColumnsToShow({
             [CONST.SEARCH.GROUP_BY.VIOLATION]: CONST.SEARCH.GROUP_CUSTOM_COLUMNS.VIOLATION,
             [CONST.SEARCH.GROUP_BY.PAID_BY]: CONST.SEARCH.GROUP_CUSTOM_COLUMNS.PAID_BY,
             [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: CONST.SEARCH.GROUP_CUSTOM_COLUMNS.WORKFLOW_STAGE,
+            [CONST.SEARCH.GROUP_BY.HANDLED_BY]: CONST.SEARCH.GROUP_CUSTOM_COLUMNS.HANDLED_BY,
         }[groupBy];
 
         const defaultCustomColumns = {
@@ -7954,6 +8118,7 @@ function getColumnsToShow({
             [CONST.SEARCH.GROUP_BY.VIOLATION]: CONST.SEARCH.GROUP_DEFAULT_COLUMNS.VIOLATION,
             [CONST.SEARCH.GROUP_BY.PAID_BY]: CONST.SEARCH.GROUP_DEFAULT_COLUMNS.PAID_BY,
             [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: CONST.SEARCH.GROUP_DEFAULT_COLUMNS.WORKFLOW_STAGE,
+            [CONST.SEARCH.GROUP_BY.HANDLED_BY]: CONST.SEARCH.GROUP_DEFAULT_COLUMNS.HANDLED_BY,
         }[groupBy];
 
         const filteredVisibleColumns = customColumns ? visibleColumns.filter((column) => Object.values(customColumns).some((customColumn) => customColumn === column)) : [];
@@ -8389,8 +8554,8 @@ function getSearchTableDataColumns(columns: SearchTableColumn[]): SearchColumnTy
  * than each keeping a copy: the two disagreeing is what makes a table scroll while it still has room, or reserve a band
  * of width at the end of the row that no column ever fills.
  */
-function getSearchTableRowInsetWidth(columnCount: number): number {
-    const {totalGapWidth, rowMarginWidth} = getSearchTableRowChromeWidths(columnCount);
+function getSearchTableRowInsetWidth(columnCount: number, pinnedGroupTrailingInset = 0): number {
+    const {totalGapWidth, rowMarginWidth} = getSearchTableRowChromeWidths(columnCount, pinnedGroupTrailingInset);
 
     return totalGapWidth + rowMarginWidth;
 }
@@ -8398,11 +8563,13 @@ function getSearchTableRowInsetWidth(columnCount: number): number {
 /**
  * Search row inset in the shape column resizing reads, so resizing works against the same room as the scroller. The
  * checkbox and the arrow are sized as columns of their own, so no selection width is reserved here.
+ *
+ * @param pinnedGroupTrailingInset Room the pinned group keeps after its last column, which the row spends like one more gap.
  */
-function getSearchTableRowChromeWidths(columnCount: number): RowChromeWidths {
+function getSearchTableRowChromeWidths(columnCount: number, pinnedGroupTrailingInset = 0): RowChromeWidths {
     return {
         selectionColumnWidth: 0,
-        totalGapWidth: Math.max(columnCount - 1, 0) * variables.searchTableColumnGap,
+        totalGapWidth: Math.max(columnCount - 1, 0) * variables.searchTableColumnGap + pinnedGroupTrailingInset,
         rowMarginWidth: variables.searchTableRowChromeWidth,
         rowPaddingWidth: 0,
     };
@@ -8414,6 +8581,7 @@ function getTableMinWidth(
     isActionColumnWide?: boolean,
     columnMinWidths?: Partial<Record<SearchTableColumn, number>>,
     shouldIncludeRowChrome = false,
+    pinnedGroupTrailingInset = 0,
 ) {
     // The row lays out every entry of `columns`, its checkbox and arrow included, as flex children of one gapped row, so
     // it spends a gap between each adjacent pair: one fewer than there are entries. Those gaps and the row's own margin
@@ -8423,7 +8591,7 @@ function getTableMinWidth(
     // table scrolls at all. Only a caller that also passes real column widths has the rest of the arithmetic right;
     // adding it on top of the estimates below, which already run several columns over, makes a table reserve room twice
     // and scroll while it still has space.
-    let minWidth = shouldIncludeRowChrome ? getSearchTableRowInsetWidth(columns.length) : variables.tableCheckboxColumnWidth;
+    let minWidth = shouldIncludeRowChrome ? getSearchTableRowInsetWidth(columns.length, pinnedGroupTrailingInset) : variables.tableCheckboxColumnWidth;
 
     for (const column of columns) {
         // The estimates below already allow for the checkbox and the arrow, so they only count once the row chrome does.
@@ -8986,13 +9154,17 @@ export {
     getSuggestedSearches,
     getSections,
     getSuggestedSearchesVisibility,
+    isApproveSuggestedByPolicies,
     getSortedSections,
     getSortedTransactionData,
     getViolationsFromSearchData,
     getTransactionsByReportID,
+    getChatReportForBulkPay,
     isTransactionMatchWithGroupItem,
     isTransactionGroupListItemType,
     isTransactionReportGroupListItemType,
+    isTransactionMemberGroupListItemType,
+    isTransactionCardGroupListItemType,
     isTransactionWithdrawalIDGroupListItemType,
     isCashBackWithdrawalGroup,
     isTransactionCategoryGroupListItemType,
@@ -9026,7 +9198,8 @@ export {
     omitInsightsPageMenuItems,
     omitTravelApprovalMenuItems,
     omitFlatNavOnlyMenuItems,
-    omitFlatNavOnlySuggestedSearches,
+    omitSuggestedSearches,
+    omitAccountingWorkflowsMenuItems,
     formatBadgeText,
     getSectionBadgeText,
     getItemBadgeText,

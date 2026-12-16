@@ -10,6 +10,7 @@ import * as SearchTypeMenuSections from '@hooks/useSearchTypeMenuSections';
 import * as MoneyRequest from '@libs/actions/IOU/MoneyRequest';
 import Navigation from '@libs/Navigation/Navigation';
 import {buildQueryStringFromFilterFormValues, buildQueryStringWithResetFilters, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
+import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 
 import EmptySearchView from '@pages/Search/EmptySearchView';
 
@@ -172,6 +173,60 @@ describe('EmptySearchView', () => {
                 setParams.mockRestore();
             },
         );
+
+        it.each([
+            ['Missing receipt', 'unchanged filters', CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, undefined, true, 'search.searchResults.emptyMissingReceiptResults'],
+            ['Missing receipt', 'edited filters', CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, ['expenseType:card', 'expenseType:cash'], true, 'search.searchResults.emptyResults'],
+            ['Missing receipt', 'unchanged filters without the betas', CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, undefined, false, 'search.searchResults.emptyResults'],
+            ['Out of policy', 'unchanged filters', CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY, undefined, true, 'search.searchResults.emptyOutOfPolicyResults'],
+            ['Out of policy', 'edited filters', CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY, ['anyApproval:last-30-days', 'anyApproval:last-month'], true, 'search.searchResults.emptyResults'],
+            ['Out of policy', 'unchanged filters without the betas', CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY, undefined, false, 'search.searchResults.emptyResults'],
+        ] as const)('shows the right copy for the %s query with %s', async (_, state, searchKey, edit, hasBetas, expectedCopy) => {
+            // Given a search whose copy names its default filter values, and a query that keeps or changes one of them.
+            // Without the betas the search doesn't exist, so its query is a plain Expenses search.
+            await Onyx.set(ONYXKEYS.BETAS, hasBetas ? [CONST.BETAS.FLAT_NAV, CONST.BETAS.ACCOUNTING_WORKFLOWS] : []);
+            const search = getSuggestedSearches(CURRENT_USER_ACCOUNT_ID)[searchKey];
+            const defaultQueryJSON = search.searchQueryJSON;
+            const queryJSON = buildSearchQueryJSON(edit ? search.searchQuery.replace(edit[0], edit[1]) : search.searchQuery);
+            expect(queryJSON?.similarSearchHash).toBe(defaultQueryJSON?.similarSearchHash);
+            const emptyStatePath =
+                searchKey === CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT ? 'search.searchResults.emptyMissingReceiptResults' : 'search.searchResults.emptyOutOfPolicyResults';
+            const menuSections = jest.spyOn(SearchTypeMenuSections, 'default').mockReturnValue([
+                {
+                    translationPath: 'search.tabs.accounting',
+                    menuItems: [
+                        {
+                            ...search,
+                            emptyState: {
+                                title: `${emptyStatePath}.title`,
+                                subtitle: `${emptyStatePath}.subtitle`,
+                                shouldMatchFilterValues: true,
+                            },
+                        },
+                    ],
+                },
+            ]);
+
+            // When the search has no results
+            render(
+                <Wrapper
+                    queryJSON={queryJSON}
+                    defaultQueryJSON={defaultQueryJSON}
+                >
+                    <EmptySearchView
+                        similarSearchHash={queryJSON?.similarSearchHash ?? -1}
+                        type={CONST.SEARCH.DATA_TYPES.EXPENSE}
+                        hasResults
+                        queryJSON={queryJSON}
+                    />
+                </Wrapper>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the copy that names the default filters shows only for the real search with those filters
+            expect(screen.getByText(translateLocal(`${expectedCopy}.title`))).toBeVisible();
+            menuSections.mockRestore();
+        });
 
         it('does not offer reset when the filters match the view default', async () => {
             // Given a view with unchanged default filters

@@ -50,7 +50,7 @@ import {isSubmitterAndApprover} from '@src/libs/PolicyUtils';
 import * as ReportActionsUtils from '@src/libs/ReportActionsUtils';
 import {findSelfDMReportID} from '@src/libs/ReportUtils';
 import {getCustomColumns} from '@src/libs/SearchColumnsUtils';
-import {savedSearchIDToSearchKey, TODO_SEARCH_KEYS} from '@src/libs/SearchKeyUtils';
+import {FLAT_NAV_ONLY_SEARCH_KEYS, savedSearchIDToSearchKey, TODO_SEARCH_KEYS} from '@src/libs/SearchKeyUtils';
 import {buildSearchQueryJSON, getDateRangeForPreset, getQueryHashes, getUserFriendlyValue} from '@src/libs/SearchQueryUtils';
 import * as SearchQueryUtils from '@src/libs/SearchQueryUtils';
 import * as SearchUIUtils from '@src/libs/SearchUIUtils';
@@ -2526,7 +2526,7 @@ describe('SearchUIUtils', () => {
                 approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributesDerivedValue: undefined,
+                reportAttributes: undefined,
             });
             const transaction = sections.filter(SearchUIUtils.isTransactionListItemType).find((item) => item.transactionID === transactionID3);
 
@@ -3052,7 +3052,7 @@ describe('SearchUIUtils', () => {
                 approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributesDerivedValue: undefined,
+                reportAttributes: undefined,
             });
             const transaction = sections.filter(SearchUIUtils.isTransactionListItemType).find((item) => item.transactionID === transactionID);
             expect(transaction?.action).toStrictEqual(CONST.SEARCH.ACTION_TYPES.VIEW);
@@ -3072,7 +3072,7 @@ describe('SearchUIUtils', () => {
                 approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributesDerivedValue: undefined,
+                reportAttributes: undefined,
             });
             const reportSection = sections.filter(SearchUIUtils.isTransactionReportGroupListItemType).find((item) => item.reportID === reportID);
             expect(reportSection?.action).toStrictEqual(CONST.SEARCH.ACTION_TYPES.VIEW);
@@ -3093,7 +3093,7 @@ describe('SearchUIUtils', () => {
                 approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributesDerivedValue: undefined,
+                reportAttributes: undefined,
             });
             const reportSection = sections.filter(SearchUIUtils.isTransactionReportGroupListItemType).find((item) => item.reportID === reportID);
             expect(reportSection?.action).toStrictEqual(CONST.SEARCH.ACTION_TYPES.SUBMIT);
@@ -3114,7 +3114,7 @@ describe('SearchUIUtils', () => {
                 approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributesDerivedValue: {},
+                reportAttributes: {},
             });
             expect(filteredReportActions).toStrictEqual(reportActionListItems);
             expect(allReportActionsLength).toBe(6);
@@ -3161,7 +3161,7 @@ describe('SearchUIUtils', () => {
                 approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributesDerivedValue: {},
+                reportAttributes: {},
             });
 
             // Then neither action is listed or reaches the visibility check, because the action type alone already leaves them out
@@ -3213,7 +3213,7 @@ describe('SearchUIUtils', () => {
                 approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributesDerivedValue: {},
+                reportAttributes: {},
             });
 
             // Then only the PAY action is listed, because the snapshot is used to find the sibling of the MARKED_REIMBURSED action
@@ -3238,7 +3238,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 })[0],
             ).toEqual(transactionsListItems);
         });
@@ -3282,7 +3282,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 });
 
             it('should leave out comments on a bill and previews that link to a bill', () => {
@@ -3359,7 +3359,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionListItemType,
             )[0];
@@ -3400,7 +3400,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionGroupListItemType,
             )[0];
@@ -3438,7 +3438,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionReportGroupListItemType,
             )[0];
@@ -3491,7 +3491,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionListItemType,
             )[0];
@@ -3563,7 +3563,7 @@ describe('SearchUIUtils', () => {
                     queryJSON,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionListItemType,
             )[0];
@@ -3593,7 +3593,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 })[0],
             ).toStrictEqual(transactionReportGroupListItems);
         });
@@ -3623,7 +3623,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionReportGroupListItemType,
             )[0];
@@ -3653,7 +3653,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionReportGroupListItemType,
             )[0];
@@ -3686,7 +3686,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionReportGroupListItemType,
             )[0];
@@ -3730,7 +3730,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionReportGroupListItemType,
             );
@@ -3752,7 +3752,7 @@ describe('SearchUIUtils', () => {
                     conciergeReportID: undefined,
                     onyxPersonalDetailsList,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionReportGroupListItemType,
             );
@@ -3798,7 +3798,7 @@ describe('SearchUIUtils', () => {
                     conciergeReportID: undefined,
                     onyxPersonalDetailsList,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionReportGroupListItemType,
             );
@@ -3846,7 +3846,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionReportGroupListItemType,
             );
@@ -3868,7 +3868,7 @@ describe('SearchUIUtils', () => {
                     conciergeReportID: undefined,
                     onyxPersonalDetailsList,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionReportGroupListItemType,
             );
@@ -3907,7 +3907,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionReportGroupListItemType,
             );
@@ -3930,7 +3930,7 @@ describe('SearchUIUtils', () => {
                     conciergeReportID: undefined,
                     onyxPersonalDetailsList,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionReportGroupListItemType,
             );
@@ -3977,7 +3977,7 @@ describe('SearchUIUtils', () => {
                     conciergeReportID: undefined,
                     onyxPersonalDetailsList,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionReportGroupListItemType,
             );
@@ -4028,7 +4028,7 @@ describe('SearchUIUtils', () => {
                 approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributesDerivedValue: {},
+                reportAttributes: {},
             })[0];
             const resultReportFirst = SearchUIUtils.getSections({
                 dateFnsLocale: undefined,
@@ -4042,7 +4042,7 @@ describe('SearchUIUtils', () => {
                 approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributesDerivedValue: {},
+                reportAttributes: {},
             })[0];
 
             expect(resultTransactionFirst).toBeDefined();
@@ -4070,7 +4070,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.FROM,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 })[0],
             ).toStrictEqual(transactionMemberGroupListItems);
         });
@@ -4091,7 +4091,7 @@ describe('SearchUIUtils', () => {
                 groupBy: CONST.SEARCH.GROUP_BY.FROM,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributesDerivedValue: undefined,
+                reportAttributes: undefined,
             });
 
             expect(result.length).toBeGreaterThan(0);
@@ -4121,7 +4121,7 @@ describe('SearchUIUtils', () => {
                     cardFeeds: mockCardFeeds,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 })[0],
             ).toStrictEqual(transactionCardGroupListItems);
         });
@@ -4219,7 +4219,7 @@ describe('SearchUIUtils', () => {
                     nonPersonalAndWorkspaceCardList,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: undefined,
+                    reportAttributes: undefined,
                 }),
                 (item): item is TransactionCardGroupListItemType => SearchUIUtils.isTransactionGroupListItemType(item) && 'cardID' in item,
             );
@@ -4232,6 +4232,64 @@ describe('SearchUIUtils', () => {
             // A workspace-feed company card without a fundID must NOT be mislabeled as a personal card.
             expect(feedNameByCardID.get(workspaceFeedCardID)).not.toBe('Personal card');
             expect(feedNameByCardID.get(workspaceFeedCardID)).not.toBe('Deleted feed');
+        });
+
+        it('should name an Expensify Card group by the title an admin gave the card', () => {
+            const loadedCardID = 80808080;
+            const unloadedCardID = 80808081;
+            const untitledCardID = 80808082;
+            const travelCardID = 90909090;
+            const cardholderAccountID = 12345;
+            const expensifyCardGroup = {accountID: cardholderAccountID, bank: CONST.EXPENSIFY_CARD.BANK, count: 1, currency: 'USD', total: 10};
+
+            // Given renamed Expensify Cards with and without the card loaded, a card with no title, which Search names after
+            // the bank, and a travel card with a title
+            const data: OnyxTypes.SearchResults['data'] = {
+                personalDetailsList: {[cardholderAccountID]: {accountID: cardholderAccountID, displayName: 'Alexandra Woodward'}},
+                [`${CONST.SEARCH.GROUP_PREFIX}${loadedCardID}` as const]: {...expensifyCardGroup, cardID: loadedCardID, cardName: 'Old name', lastFourPAN: '8782'},
+                [`${CONST.SEARCH.GROUP_PREFIX}${unloadedCardID}` as const]: {...expensifyCardGroup, cardID: unloadedCardID, cardName: 'Virtual - BK', lastFourPAN: '2324'},
+                [`${CONST.SEARCH.GROUP_PREFIX}${untitledCardID}` as const]: {...expensifyCardGroup, cardID: untitledCardID, cardName: CONST.EXPENSIFY_CARD.BANK, lastFourPAN: '6877'},
+                [`${CONST.SEARCH.GROUP_PREFIX}${travelCardID}` as const]: {
+                    ...expensifyCardGroup,
+                    cardID: travelCardID,
+                    cardName: 'Travel billing',
+                    lastFourPAN: '1234',
+                    feedCountry: CONST.TRAVEL.PROGRAM_TRAVEL_US,
+                },
+            };
+            const cardList = createMock<OnyxTypes.CardList>({
+                [loadedCardID]: {cardID: loadedCardID, bank: CONST.EXPENSIFY_CARD.BANK, nameValuePairs: {cardTitle: 'Virtual - AW'}},
+                [travelCardID]: {cardID: travelCardID, bank: CONST.EXPENSIFY_CARD.BANK, nameValuePairs: {cardTitle: 'Trips', feedCountry: CONST.TRAVEL.PROGRAM_TRAVEL_US}},
+            });
+
+            // When the expenses are grouped by card
+            const [sections] = getSectionsByType(
+                SearchUIUtils.getSections({
+                    dateFnsLocale: undefined,
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                    data,
+                    currentAccountID: cardholderAccountID,
+                    currentUserEmail: '',
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                    bankAccountList: {},
+                    approvalRulesByPolicyID: undefined,
+                    groupBy: CONST.SEARCH.GROUP_BY.CARD,
+                    cardList,
+                    conciergeReportID: undefined,
+                    convertToDisplayString,
+                    reportAttributes: undefined,
+                }),
+                (item): item is TransactionCardGroupListItemType => SearchUIUtils.isTransactionGroupListItemType(item) && 'cardID' in item,
+            );
+            const cardNameByCardID = new Map(sections.map((section) => [section.cardID, section.formattedCardName]));
+
+            // Then a loaded card shows its title from the card list, as its card details page does, an unloaded card shows the
+            // title Search sent, a card with no title keeps the cardholder name, and the travel card does not use its title
+            expect(cardNameByCardID.get(loadedCardID)).toBe('Virtual - AW • 8782');
+            expect(cardNameByCardID.get(unloadedCardID)).toBe('Virtual - BK • 2324');
+            expect(cardNameByCardID.get(untitledCardID)).toBe("Alexandra Woodward's card • 6877");
+            expect(cardNameByCardID.get(travelCardID)).not.toContain('Trips');
         });
 
         it('should return getWithdrawalIDSections result when type is EXPENSE and groupBy is withdrawal-id', () => {
@@ -4249,7 +4307,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 })[0],
             ).toStrictEqual(transactionWithdrawalIDGroupListItems);
         });
@@ -4279,7 +4337,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionGroupListItemType,
             );
@@ -4302,7 +4360,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 })[0],
             ).toStrictEqual(transactionCategoryGroupListItems);
         });
@@ -4338,7 +4396,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionCategoryGroupListItemType,
             );
@@ -4375,7 +4433,7 @@ describe('SearchUIUtils', () => {
                 groupBy,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributesDerivedValue: {},
+                reportAttributes: {},
             });
 
             // Then only the group of the right shape gets a section, because the other one cannot be labelled or opened
@@ -4417,7 +4475,7 @@ describe('SearchUIUtils', () => {
                 groupBy: CONST.SEARCH.GROUP_BY.DAY,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributesDerivedValue: {},
+                reportAttributes: {},
                 queryJSON: {...parsedQuery},
             });
             expect(sections).toHaveLength(1);
@@ -4480,7 +4538,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                     queryJSON: {...parsedQuery},
                 }),
                 SearchUIUtils.isTransactionCategoryGroupListItemType,
@@ -4520,7 +4578,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.APPROVER,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                     queryJSON: {...parsedQuery},
                 }),
                 SearchUIUtils.isTransactionApproverGroupListItemType,
@@ -4571,7 +4629,7 @@ describe('SearchUIUtils', () => {
                 groupBy,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributesDerivedValue: {},
+                reportAttributes: {},
                 queryJSON: {...parsedQuery},
             });
 
@@ -4659,7 +4717,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.MONTH,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 })[0],
             ).toStrictEqual(transactionMonthGroupListItems);
         });
@@ -4697,7 +4755,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.MONTH,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionMonthGroupListItemType,
             );
@@ -4730,7 +4788,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.MONTH,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionMonthGroupListItemType,
             );
@@ -4762,7 +4820,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.QUARTER,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionQuarterGroupListItemType,
             );
@@ -4794,7 +4852,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.MONTH,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionMonthGroupListItemType,
             );
@@ -4827,7 +4885,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.WEEK,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionWeekGroupListItemType,
             );
@@ -4863,7 +4921,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.WEEK,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                     queryJSON: parsedQuery,
                 }),
                 SearchUIUtils.isTransactionWeekGroupListItemType,
@@ -4888,7 +4946,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.MONTH,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionMonthGroupListItemType,
             );
@@ -4935,6 +4993,28 @@ describe('SearchUIUtils', () => {
             expect(SearchUIUtils.isTransactionWeekGroupListItemType(weekItem)).toBe(true);
         });
 
+        const [memberGroup] = transactionMemberGroupListItems;
+        const [cardGroup] = transactionCardGroupListItems;
+        const {transactions: memberTransactions, ...memberRowWithoutTransactions} = memberGroup;
+        const {transactions: cardTransactions, ...cardRowWithoutTransactions} = cardGroup;
+
+        it.each([
+            {row: 'a From group', item: memberGroup, isMemberGroup: true, isCardGroup: false},
+            {row: 'a Card group', item: cardGroup, isMemberGroup: false, isCardGroup: true},
+            {row: 'a From row with no transactions', item: memberRowWithoutTransactions, isMemberGroup: false, isCardGroup: false},
+            {row: 'a Card row with no transactions', item: cardRowWithoutTransactions, isMemberGroup: false, isCardGroup: false},
+        ])('should tell From and Card group rows apart for $row', ({item, isMemberGroup, isCardGroup}) => {
+            // Given a Search row, which the group list item renders as a From or Card header only when the matching guard passes
+
+            // When both guards check the same row, so a guard that also accepts the other grouping fails the row of that grouping
+            const isMember = SearchUIUtils.isTransactionMemberGroupListItemType(item);
+            const isCard = SearchUIUtils.isTransactionCardGroupListItemType(item);
+
+            // Then only the guard for the row's own grouping passes, and neither passes for a row without transactions, because it is not a group row
+            expect(isMember).toBe(isMemberGroup);
+            expect(isCard).toBe(isCardGroup);
+        });
+
         it('should return getYearSections result when type is EXPENSE and groupBy is year', () => {
             const transactionYearGroupListItems: TransactionYearGroupListItemType[] = [
                 {
@@ -4977,7 +5057,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.YEAR,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 })[0],
             ).toStrictEqual(transactionYearGroupListItems);
         });
@@ -5013,7 +5093,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.YEAR,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionYearGroupListItemType,
             );
@@ -5038,7 +5118,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.YEAR,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionYearGroupListItemType,
             );
@@ -5465,7 +5545,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.QUARTER,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 })[0],
             ).toStrictEqual(transactionQuarterGroupListItems);
         });
@@ -5503,7 +5583,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.QUARTER,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionQuarterGroupListItemType,
             );
@@ -5528,7 +5608,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.QUARTER,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionQuarterGroupListItemType,
             );
@@ -5600,7 +5680,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.WEEK,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 })[0],
             ).toStrictEqual(transactionWeekGroupListItems);
         });
@@ -5636,7 +5716,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.WEEK,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionWeekGroupListItemType,
             );
@@ -5670,7 +5750,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.WEEK,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionWeekGroupListItemType,
             );
@@ -5729,7 +5809,7 @@ describe('SearchUIUtils', () => {
                     },
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionCategoryGroupListItemType,
             );
@@ -5779,7 +5859,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionCategoryGroupListItemType,
             );
@@ -5827,7 +5907,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionCategoryGroupListItemType,
             );
@@ -5864,7 +5944,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionCategoryGroupListItemType,
             );
@@ -5906,7 +5986,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionCategoryGroupListItemType,
             );
@@ -5936,7 +6016,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 })[0],
             ).toStrictEqual(transactionMerchantGroupListItems);
         });
@@ -5973,7 +6053,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionMerchantGroupListItemType,
             );
@@ -6025,7 +6105,7 @@ describe('SearchUIUtils', () => {
                     },
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionMerchantGroupListItemType,
             );
@@ -6080,7 +6160,7 @@ describe('SearchUIUtils', () => {
                     },
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionMerchantGroupListItemType,
             );
@@ -6134,7 +6214,7 @@ describe('SearchUIUtils', () => {
                     },
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionMerchantGroupListItemType,
             );
@@ -6188,7 +6268,7 @@ describe('SearchUIUtils', () => {
                     },
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionMerchantGroupListItemType,
             );
@@ -6263,7 +6343,7 @@ describe('SearchUIUtils', () => {
                     },
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionMerchantGroupListItemType,
             );
@@ -6314,7 +6394,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionMerchantGroupListItemType,
             );
@@ -6363,7 +6443,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionMerchantGroupListItemType,
             );
@@ -6390,7 +6470,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.TAG,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 })[0],
             ).toStrictEqual(transactionTagGroupListItems);
         });
@@ -6419,7 +6499,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                     dateFnsLocale: undefined,
                 }),
                 SearchUIUtils.isTransactionTagGroupListItemType,
@@ -6460,7 +6540,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.TAG,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionTagGroupListItemType,
             );
@@ -6502,7 +6582,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.TAG,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionTagGroupListItemType,
             );
@@ -6537,7 +6617,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.TAG,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionTagGroupListItemType,
             );
@@ -6609,7 +6689,7 @@ describe('SearchUIUtils', () => {
                     },
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionTagGroupListItemType,
             );
@@ -6672,7 +6752,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: '999',
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTaskListItemType,
             );
@@ -6745,7 +6825,7 @@ describe('SearchUIUtils', () => {
                 approvalRulesByPolicyID: undefined,
                 conciergeReportID: '999',
                 convertToDisplayString,
-                reportAttributesDerivedValue: undefined,
+                reportAttributes: undefined,
             });
 
             expect(result).toHaveLength(1);
@@ -6789,7 +6869,7 @@ describe('SearchUIUtils', () => {
                 approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
-                reportAttributesDerivedValue: undefined,
+                reportAttributes: undefined,
             });
 
             expect(result).toHaveLength(1);
@@ -6814,7 +6894,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: '999',
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTaskListItemType,
             );
@@ -6887,7 +6967,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: '999',
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTaskListItemType,
             );
@@ -6947,7 +7027,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: '999',
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTaskListItemType,
             );
@@ -7006,7 +7086,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: '999',
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTaskListItemType,
             );
@@ -7067,7 +7147,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTaskListItemType,
             );
@@ -7129,7 +7209,7 @@ describe('SearchUIUtils', () => {
                         approvalRulesByPolicyID: undefined,
                         conciergeReportID: '999',
                         convertToDisplayString,
-                        reportAttributesDerivedValue: {},
+                        reportAttributes: {},
                         queryJSON: buildSearchQueryJSON(query),
                     }),
                     SearchUIUtils.isTaskListItemType,
@@ -7265,7 +7345,7 @@ describe('SearchUIUtils', () => {
                         approvalRulesByPolicyID: undefined,
                         conciergeReportID: '999',
                         convertToDisplayString,
-                        reportAttributesDerivedValue: {},
+                        reportAttributes: {},
                         queryJSON: buildSearchQueryJSON(query),
                     }),
                     SearchUIUtils.isTaskListItemType,
@@ -7349,7 +7429,7 @@ describe('SearchUIUtils', () => {
                         approvalRulesByPolicyID: undefined,
                         conciergeReportID: undefined,
                         convertToDisplayString,
-                        reportAttributesDerivedValue: {},
+                        reportAttributes: {},
                     }),
                     SearchUIUtils.isTransactionReportGroupListItemType,
                 )[0];
@@ -7469,7 +7549,7 @@ describe('SearchUIUtils', () => {
                         approvalRulesByPolicyID: undefined,
                         conciergeReportID: undefined,
                         convertToDisplayString,
-                        reportAttributesDerivedValue: {},
+                        reportAttributes: {},
                     }),
                     SearchUIUtils.isTransactionReportGroupListItemType,
                 )[0];
@@ -7624,7 +7704,7 @@ describe('SearchUIUtils', () => {
                         conciergeReportID: undefined,
                         ...options,
                         convertToDisplayString,
-                        reportAttributesDerivedValue: {},
+                        reportAttributes: {},
                     }),
                     SearchUIUtils.isTransactionListItemType,
                 );
@@ -8267,7 +8347,7 @@ describe('SearchUIUtils', () => {
                         conciergeReportID: undefined,
                         ...options,
                         convertToDisplayString,
-                        reportAttributesDerivedValue: {},
+                        reportAttributes: {},
                     }),
                     SearchUIUtils.isTransactionReportGroupListItemType,
                 );
@@ -9520,7 +9600,7 @@ describe('SearchUIUtils', () => {
                     queryJSON: buildSearchQueryJSON('type:expense groupBy:merchant'),
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionMerchantGroupListItemType,
             );
@@ -10274,7 +10354,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                     approvalRulesByPolicyID: undefined,
                 }),
                 SearchUIUtils.isTransactionGroupListItemType,
@@ -10783,7 +10863,7 @@ describe('SearchUIUtils', () => {
                     groupBy: CONST.SEARCH.GROUP_BY.TAG,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 }),
                 SearchUIUtils.isTransactionTagGroupListItemType,
             );
@@ -12234,6 +12314,7 @@ describe('SearchUIUtils', () => {
             expect(sectionKeys).toContain(CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD);
             expect(sectionKeys).toContain(CONST.SEARCH.SEARCH_KEYS.STATEMENTS);
             expect(sectionKeys).toContain(CONST.SEARCH.SEARCH_KEYS.RECONCILIATION);
+            expect(sectionKeys).toContain(CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT);
         });
 
         it('should show submit/approve/pay/export when policy has approvals and payments enabled', () => {
@@ -12503,6 +12584,92 @@ describe('SearchUIUtils', () => {
             });
         });
 
+        describe('Missing receipt and Out of policy searches', () => {
+            const createSections = (role: ValueOf<typeof CONST.POLICY.ROLE>) =>
+                SearchUIUtils.createTypeMenuSections({
+                    currentUserEmail: adminEmail,
+                    currentUserAccountID: adminAccountID,
+                    cardFeedsByPolicy: {},
+                    defaultCardFeed: undefined,
+                    policies: {
+                        [`${ONYXKEYS.COLLECTION.POLICY}1`]: {
+                            ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+                            role,
+                            areExpensifyCardsEnabled: true,
+                            pendingAction: null,
+                            archivedDate: undefined,
+                        },
+                    },
+                    savedSearches: {},
+                    isOffline: false,
+                    defaultExpensifyCard: undefined,
+                    draftTransactionIDs: [],
+                    isTrackIntentUser: false,
+                    session: undefined,
+                });
+            const getAccountingKeys = (sections: SearchUIUtils.SearchTypeMenuSection[]) =>
+                sections.find((section) => section.translationPath === 'search.tabs.accounting')?.menuItems.map((item) => item.key) ?? [];
+
+            it('should list Missing receipt and Out of policy last in Accounting for a user who sees another Accounting search', () => {
+                // Given an admin of a workspace with the Expensify Card, who sees Bank reconciliation
+                const sections = createSections(CONST.POLICY.ROLE.ADMIN);
+
+                // When reading the Accounting section of the Spend menu
+                const accountingKeys = getAccountingKeys(sections);
+
+                // Then they follow the Month end close searches in subtab order, because they add no visibility rule of their own
+                expect(accountingKeys).toContain(CONST.SEARCH.SEARCH_KEYS.RECONCILIATION);
+                expect(accountingKeys.slice(-2)).toEqual([CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]);
+            });
+
+            it('should not show Missing receipt to a user who sees no other Accounting search', () => {
+                // Given a member of the same workspace, who sees none of the Month end close searches
+                const sections = createSections(CONST.POLICY.ROLE.USER);
+
+                // When looking for Missing receipt in the Spend menu
+                const menuKeys = sections.flatMap((section) => section.menuItems.map((item) => item.key));
+
+                // Then it is hidden along with the rest of Accounting, so the search gives no new access, and so is Out of policy
+                expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT);
+                expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY);
+            });
+
+            it('should remove Missing receipt for users without the accountingWorkflows beta', () => {
+                // Given an admin who sees Missing receipt
+                const sections = createSections(CONST.POLICY.ROLE.ADMIN);
+
+                // When the menu drops the items behind the accountingWorkflows beta, as it does when the beta is off
+                const accountingKeys = getAccountingKeys(SearchUIUtils.omitAccountingWorkflowsMenuItems(sections));
+
+                // Then Missing receipt and Out of policy are gone and the other Accounting searches stay
+                expect(accountingKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT);
+                expect(accountingKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY);
+                expect(accountingKeys).toContain(CONST.SEARCH.SEARCH_KEYS.RECONCILIATION);
+            });
+
+            it('should build the Missing receipt query from the existing filters and columns', () => {
+                // Given the Missing receipt suggested search
+                const {searchQuery} = SearchUIUtils.getSuggestedSearches(adminAccountID)[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT];
+
+                // When it is read as a query
+                // Then it matches the spec, newest card expenses without a receipt first, with the spec's columns
+                expect(searchQuery).toBe(
+                    'sortBy:date sortOrder:desc type:expense columns:receipt,date,status,merchant,card,from,amount,action expenseType:card -has:receipt status:drafts,outstanding',
+                );
+            });
+
+            it('should build the Out of policy query from the existing filters and columns', () => {
+                // Given the Out of policy suggested search
+                const {searchQuery} = SearchUIUtils.getSuggestedSearches(adminAccountID)[CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY];
+
+                // When it is read as a query
+                // Then it matches the spec, expenses approved in the last 30 days with one of the 34 policy violations, with the spec's columns
+                expect(searchQuery).toBe(
+                    'sortBy:date sortOrder:desc type:expense columns:receipt,date,status,merchant,description,from,to,category,violations,amount,action violationName:allTagLevelsRequired,overLimit,overLimitAttendee,overTripLimit,receiptGeneratedWithAI,prohibitedExpense,customUnitRateOutOfDateRange,receiptNotSmartScanned,receiptRequired,smartscanFailed,fieldRequired,someTagLevelsRequired,perDayLimit,overCategoryLimit,noRoute,taxRequired,missingTag,missingCategory,itemizedReceiptRequired,futureDate,increasedDistance,missingComment,maxAge,companyCardRequired,categoryNotAllowed,missingAttendees has:approved-violation status:approved,paid anyApproval:last-30-days',
+                );
+            });
+        });
+
         describe('Invoices section', () => {
             const createSections = ({role, areInvoicesEnabled}: {role: ValueOf<typeof CONST.POLICY.ROLE>; areInvoicesEnabled: boolean}) =>
                 SearchUIUtils.createTypeMenuSections({
@@ -12709,7 +12876,7 @@ describe('SearchUIUtils', () => {
             const suggestedSearches = SearchUIUtils.getSuggestedSearches(adminAccountID);
 
             // When the flatNav only searches are removed
-            const availableSearches = SearchUIUtils.omitFlatNavOnlySuggestedSearches(suggestedSearches);
+            const availableSearches = SearchUIUtils.omitSuggestedSearches(suggestedSearches, FLAT_NAV_ONLY_SEARCH_KEYS);
 
             // Then My expenses, My reports and Invoices are gone and Expenses is untouched
             expect(availableSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBeUndefined();
@@ -14157,6 +14324,78 @@ describe('SearchUIUtils', () => {
 
             const response = SearchUIUtils.getSuggestedSearchesVisibility(adminEmail, cardFeedsByPolicy, policies, undefined);
             expect(response.visibility.statements).toBe(true);
+        });
+    });
+
+    describe('Test isApproveSuggestedByPolicies', () => {
+        const createApprovalPolicy = (overrides: Partial<OnyxTypes.Policy>): OnyxCollection<OnyxTypes.Policy> => ({
+            [`policy_${policyID}`]: {
+                ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+                id: policyID,
+                role: CONST.POLICY.ROLE.USER,
+                owner: 'owner@policy.com',
+                approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                approver: 'someoneelse@policy.com',
+                employeeList: {},
+                ...overrides,
+            },
+        });
+
+        test('Should be true for the approver of a workspace with approvals on', () => {
+            // Given a workspace with approvals on whose approver is the user
+            const policies = createApprovalPolicy({approver: adminEmail});
+
+            // When the workflows are checked for the user
+            const isSuggested = SearchUIUtils.isApproveSuggestedByPolicies(policies, adminEmail);
+
+            // Then the workflow alone lists Needs approval, as it does in the suggested searches
+            expect(isSuggested).toBe(true);
+            expect(SearchUIUtils.getSuggestedSearchesVisibility(adminEmail, {}, policies, undefined, false).visibility.approve).toBe(true);
+        });
+
+        test('Should be true when a member submits or forwards reports to the user', () => {
+            // Given workspaces where the user is not the approver, but a member submits or forwards to them
+            const submitsToPolicies = createApprovalPolicy({employeeList: {'employee@policy.com': {email: 'employee@policy.com', submitsTo: adminEmail}}});
+            const forwardsToPolicies = createApprovalPolicy({employeeList: {'employee@policy.com': {email: 'employee@policy.com', forwardsTo: adminEmail}}});
+
+            // When the workflows are checked for the user
+            // Then both list Needs approval, since those reports reach the user through the workflow
+            expect(SearchUIUtils.isApproveSuggestedByPolicies(submitsToPolicies, adminEmail)).toBe(true);
+            expect(SearchUIUtils.isApproveSuggestedByPolicies(forwardsToPolicies, adminEmail)).toBe(true);
+        });
+
+        test('Should be false for a user outside the approval workflow', () => {
+            // Given a workspace with approvals on where the user neither approves nor receives reports
+            const policies = createApprovalPolicy({employeeList: {'employee@policy.com': {email: 'employee@policy.com', submitsTo: 'someoneelse@policy.com'}}});
+
+            // When the workflows are checked for the user
+            const isSuggested = SearchUIUtils.isApproveSuggestedByPolicies(policies, adminEmail);
+
+            // Then no workflow lists Needs approval, so only a report awaiting the user can
+            expect(isSuggested).toBe(false);
+            expect(SearchUIUtils.getSuggestedSearchesVisibility(adminEmail, {}, policies, undefined, false).visibility.approve).toBe(false);
+        });
+
+        test('Should be false when approvals are optional or the workspace is personal', () => {
+            // Given the user as the approver of a workspace without approvals, and of a personal workspace
+            const optionalApprovalPolicies = createApprovalPolicy({approver: adminEmail, approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL});
+            const personalPolicies = createApprovalPolicy({approver: adminEmail, type: CONST.POLICY.TYPE.PERSONAL});
+
+            // When the workflows are checked for the user
+            // Then neither lists Needs approval, since nothing is submitted for approval there
+            expect(SearchUIUtils.isApproveSuggestedByPolicies(optionalApprovalPolicies, adminEmail)).toBe(false);
+            expect(SearchUIUtils.isApproveSuggestedByPolicies(personalPolicies, adminEmail)).toBe(false);
+        });
+
+        test('Should be false without a user email or policies', () => {
+            // Given a workspace whose approver is the user
+            const policies = createApprovalPolicy({approver: adminEmail});
+
+            // When the user email or the policies are not loaded yet
+            // Then no workflow is matched, and a null policy left by Onyx is skipped
+            expect(SearchUIUtils.isApproveSuggestedByPolicies(policies, undefined)).toBe(false);
+            expect(SearchUIUtils.isApproveSuggestedByPolicies(undefined, adminEmail)).toBe(false);
+            expect(SearchUIUtils.isApproveSuggestedByPolicies({[`policy_${policyID}`]: undefined}, adminEmail)).toBe(false);
         });
     });
 
@@ -19203,7 +19442,7 @@ describe('Trip search', () => {
             approvalRulesByPolicyID: undefined,
             conciergeReportID: undefined,
             convertToDisplayString,
-            reportAttributesDerivedValue: undefined,
+            reportAttributes: undefined,
             shouldReturnTripRooms,
         });
 

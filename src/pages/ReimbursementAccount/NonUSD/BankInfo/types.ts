@@ -8,6 +8,7 @@ type BankInfoSubStepProps = SubPageProps & {
     preferredMethod?: string;
     accountHolderCountry?: Country | '';
     onAccountHolderCountryChange?: (country: Country | '') => void;
+    policyID?: string;
 };
 
 export default BankInfoSubStepProps;
