@@ -204,7 +204,12 @@ function forwardLogsToSentry(logPacket: string | undefined) {
             continue;
         }
 
-        const params = prepareParametersForSentry(isPlainObject(logLine.parameters) ? logLine.parameters : undefined, prefix);
+        let params: Record<string, unknown> | undefined;
+        if (isPlainObject(logLine.parameters)) {
+            params = prepareParametersForSentry(logLine.parameters, prefix);
+        } else if (logLine.parameters) {
+            params = {};
+        }
         const level = mapLogMessageToSentryLevel(logLine.message);
         const logMethod = Sentry.logger[level];
         if (logMethod) {

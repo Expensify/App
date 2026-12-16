@@ -1,9 +1,5 @@
 import type UpdateMultilineInputRange from './types';
 
-function isSelectableInput(input: NonNullable<Parameters<UpdateMultilineInputRange>[0]>): input is HTMLInputElement {
-    return 'value' in input && typeof input.value === 'string' && 'setSelectionRange' in input && typeof input.setSelectionRange === 'function';
-}
-
 /**
  * Place the cursor at the end of the value (if there is a value in the input).
  *
@@ -14,11 +10,11 @@ function isSelectableInput(input: NonNullable<Parameters<UpdateMultilineInputRan
  * See https://github.com/Expensify/App/issues/20836 for more details.
  */
 const updateMultilineInputRange: UpdateMultilineInputRange = (input, shouldAutoFocus = true) => {
-    if (!input) {
+    if (!input || 'elements' in input) {
         return;
     }
 
-    if (isSelectableInput(input)) {
+    if ('value' in input && typeof input.value === 'string' && 'setSelectionRange' in input && typeof input.setSelectionRange === 'function') {
         const length = input.value.length;
         if (shouldAutoFocus) {
             input.setSelectionRange(length, length);
