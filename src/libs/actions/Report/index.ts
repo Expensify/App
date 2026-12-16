@@ -3792,9 +3792,20 @@ function markCommentAsUnread({reportID, report, oneTransactionThreadReport: tran
             ? reportAction.actorAccountID
             : (latestReportActionFromOtherUsers?.actorAccountID ?? report?.lastActorAccountID);
 
+    // A whole-chat mark has no chosen action, so it usually stores no anchor and lets the automatic divider show.
+    // But if nothing qualifies for that (e.g. only a report preview), anchor the newest action so a divider still shows.
+    let manuallyMarkedUnreadReportActionID: string | null;
+    if (reportAction?.created) {
+        manuallyMarkedUnreadReportActionID = reportAction.reportActionID;
+    } else if (eligibleReportActions.length === 0 && latestReportActionFromOtherUsers) {
+        manuallyMarkedUnreadReportActionID = latestReportActionFromOtherUsers.reportActionID;
+    } else {
+        manuallyMarkedUnreadReportActionID = null;
+    }
+
     const reportValue = {
         lastReadTime,
-        manuallyMarkedUnreadReportActionID: reportAction?.reportActionID ?? null,
+        manuallyMarkedUnreadReportActionID,
         ...(lastActorAccountID && {lastActorAccountID}),
     };
 
