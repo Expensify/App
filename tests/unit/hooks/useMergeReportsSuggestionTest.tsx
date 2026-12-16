@@ -483,6 +483,46 @@ describe('useMergeReportsSuggestion', () => {
         expect(mockTrackFullstoryEvent).toHaveBeenCalledWith('Merge_reports_suggestion', {outcome: 'merged'});
     });
 
+    it.each(['selection', 'confirmation', 'navigation'])('rejects an unselected live expense at %s even when the source count is stale', async (stage) => {
+        // Given the source count still matches the selection after a new expense arrives
+        const actualEligibility = jest.requireActual<typeof MergeReportsSuggestionUtils>('@libs/shouldSuggestMergeReports');
+        mockHasFullSourceReportSelection.mockImplementation(actualEligibility.hasFullSourceReportSelection);
+        mockShouldSuggestMergeReports.mockImplementation(actualEligibility.default);
+        const addExpense = () => {
+            mockOnyxValues[ONYXKEYS.COLLECTION.TRANSACTION] = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`]: transaction,
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}extra`]: {...transaction, transactionID: 'extra'},
+            };
+        };
+        const navigateBeforeMerge = jest.fn<void, [() => void]>();
+        if (stage === 'selection') {
+            addExpense();
+        }
+        mockShowFeatureTrainingModal.mockImplementation(async () => {
+            if (stage === 'confirmation') {
+                addExpense();
+            }
+            return {action: ModalActions.CONFIRM};
+        });
+
+        // When the new expense is visible at selection, confirmation, or after navigation
+        const {result} = renderHook(() => useMergeReportsSuggestion([transaction.transactionID]));
+        const intercepted = await result.current.suggestMergeReports({...getParams(), navigateBeforeMerge});
+        if (stage === 'navigation') {
+            addExpense();
+            await act(async () => {
+                navigateBeforeMerge.mock.calls.at(0)?.at(0)?.();
+            });
+        }
+
+        // Then the picker can move a partial selection normally, but a confirmed merge must stop
+        expect(intercepted).toBe(stage !== 'selection');
+        expect(mockShowFeatureTrainingModal).toHaveBeenCalledTimes(stage === 'selection' ? 0 : 1);
+        expect(navigateBeforeMerge).toHaveBeenCalledTimes(stage === 'navigation' ? 1 : 0);
+        expect(mockShowDecisionModal).toHaveBeenCalledTimes(stage === 'selection' ? 0 : 1);
+        expect(mockMergeReports).not.toHaveBeenCalled();
+    });
+
     it('rechecks the source selection after navigation finishes', async () => {
         // Given confirming the merge waits for the report picker to close
         mockShowFeatureTrainingModal.mockResolvedValue({action: ModalActions.CONFIRM});

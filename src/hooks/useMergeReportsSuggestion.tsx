@@ -135,6 +135,7 @@ function useMergeReportsSuggestion(transactionIDs: string[]) {
             liveSourceReport: Report,
             liveDestinationReport: Report,
             selection: Transaction[],
+            allTransactions: OnyxCollection<Transaction>,
             allReportActions: OnyxCollection<ReportActions>,
             allPolicies: OnyxCollection<Policy>,
             reportNameValuePairs: OnyxCollection<ReportNameValuePairs>,
@@ -150,6 +151,7 @@ function useMergeReportsSuggestion(transactionIDs: string[]) {
                 destinationReport: destinationReportForValidation,
                 selectedTransactionIDs,
                 selectedTransactions: selection,
+                allTransactions,
                 currentUserAccountID: currentUserPersonalDetails.accountID,
                 reportOwnerLogin: getLoginByAccountID(sourceReportForValidation.ownerAccountID, personalDetails),
                 reportManagerLogin: getLoginByAccountID(sourceReportForValidation.managerID, personalDetails),
@@ -194,6 +196,7 @@ function useMergeReportsSuggestion(transactionIDs: string[]) {
                 initialSourceReport,
                 initialDestinationReport,
                 selectedTransactions,
+                initialTransactions,
                 initialReportActions,
                 initialPolicies,
                 initialReportNameValuePairs,
@@ -315,7 +318,17 @@ function useMergeReportsSuggestion(transactionIDs: string[]) {
                 wouldExceedExpenseLimit ||
                 (!!confirmedSearchData?.[sourceReportKey] && didReportWorkflowChange(initialSourceReport, currentSourceReport)) ||
                 (!!confirmedSearchData?.[destinationReportKey] && didReportWorkflowChange(initialDestinationReport, currentDestinationReport)) ||
-                !isEligible(currentSourceReport, currentDestinationReport, currentSelection, allReportActions, allPolicies, reportNameValuePairs, rules, confirmedSearchData)
+                !isEligible(
+                    currentSourceReport,
+                    currentDestinationReport,
+                    currentSelection,
+                    currentTransactions,
+                    allReportActions,
+                    allPolicies,
+                    reportNameValuePairs,
+                    rules,
+                    confirmedSearchData,
+                )
             ) {
                 trackOutcome(CONST.FULLSTORY.MERGE_REPORTS_SUGGESTION_OUTCOME.MERGE_BLOCKED);
                 await showDecisionModal({

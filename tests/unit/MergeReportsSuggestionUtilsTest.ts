@@ -1,6 +1,7 @@
 import shouldSuggestMergeReports from '@libs/shouldSuggestMergeReports';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, PolicyReportField, Report, ReportAction, ReportActions, Transaction} from '@src/types/onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
@@ -49,6 +50,7 @@ function createParams() {
         destinationReport,
         selectedTransactionIDs: selectedTransactions.map((transaction) => transaction.transactionID),
         selectedTransactions,
+        allTransactions: undefined,
         currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
         reportOwnerLogin: 'owner@example.com',
         policy,
@@ -106,6 +108,22 @@ describe('shouldSuggestMergeReports', () => {
 
         // Then the existing move flow continues without training
         expect(result).toBe(false);
+    });
+
+    it('ignores deleted and unrelated expenses when Search has only partially hydrated the selection', () => {
+        // Given one selected expense is only in Search, and a third expense is leaving the source
+        const params = createParams();
+        const allTransactions = {
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}1`]: params.selectedTransactions[0],
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}3`]: {...createTransaction('3'), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}4`]: createTransaction('4', DESTINATION_REPORT_ID),
+        };
+
+        // When checking the selection against the available live data
+        const result = shouldSuggestMergeReports({...params, allTransactions});
+
+        // Then no active source expense is left behind
+        expect(result).toBe(true);
     });
 
     it('does not suggest merging when report fields differ', () => {

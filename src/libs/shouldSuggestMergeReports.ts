@@ -10,6 +10,7 @@ type ShouldSuggestMergeReportsParams = {
     destinationReport: OnyxEntry<Report>;
     selectedTransactionIDs: string[];
     selectedTransactions: Transaction[];
+    allTransactions?: OnyxCollection<Transaction>;
     currentUserAccountID: number | undefined;
     reportOwnerLogin: string | undefined;
     reportManagerLogin: string | undefined;
@@ -29,13 +30,13 @@ type ReportExportData = {
     snapshotReportActions: OnyxEntry<ReportActions>;
 };
 
-type FullSourceReportSelectionParams = Pick<ShouldSuggestMergeReportsParams, 'sourceReport' | 'destinationReport' | 'selectedTransactionIDs' | 'selectedTransactions'>;
+type FullSourceReportSelectionParams = Pick<ShouldSuggestMergeReportsParams, 'sourceReport' | 'destinationReport' | 'selectedTransactionIDs' | 'selectedTransactions' | 'allTransactions'>;
 
 function isReportExportedFromAnySource({liveReport, liveReportActions, snapshotReport, snapshotReportActions}: ReportExportData): boolean {
     return isReportExportedOrPending(liveReportActions, liveReport) || isReportExportedOrPending(snapshotReportActions, snapshotReport);
 }
 
-function hasFullSourceReportSelection({sourceReport, destinationReport, selectedTransactionIDs, selectedTransactions}: FullSourceReportSelectionParams): boolean {
+function hasFullSourceReportSelection({sourceReport, destinationReport, selectedTransactionIDs, selectedTransactions, allTransactions}: FullSourceReportSelectionParams): boolean {
     if (
         !sourceReport?.reportID ||
         !destinationReport?.reportID ||
@@ -60,6 +61,13 @@ function hasFullSourceReportSelection({sourceReport, destinationReport, selected
                 transaction.reportID === sourceReport.reportID &&
                 transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
                 uniqueSelectedTransactionIDs.has(transaction.transactionID),
+        ) &&
+        // The optimistic count can lag behind a newly added expense. Search may only have some expenses in live Onyx.
+        !Object.values(allTransactions ?? {}).some(
+            (transaction) =>
+                transaction?.reportID === sourceReport.reportID &&
+                transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
+                !uniqueSelectedTransactionIDs.has(transaction.transactionID),
         )
     );
 }
@@ -69,6 +77,7 @@ function shouldSuggestMergeReports({
     destinationReport,
     selectedTransactionIDs,
     selectedTransactions,
+    allTransactions,
     currentUserAccountID,
     reportOwnerLogin,
     reportManagerLogin,
@@ -80,7 +89,11 @@ function shouldSuggestMergeReports({
     isTrainingDismissed,
     shouldSuppressPromotionalUI,
 }: ShouldSuggestMergeReportsParams): boolean {
-    if (isTrainingDismissed || shouldSuppressPromotionalUI || !hasFullSourceReportSelection({sourceReport, destinationReport, selectedTransactionIDs, selectedTransactions})) {
+    if (
+        isTrainingDismissed ||
+        shouldSuppressPromotionalUI ||
+        !hasFullSourceReportSelection({sourceReport, destinationReport, selectedTransactionIDs, selectedTransactions, allTransactions})
+    ) {
         return false;
     }
 
