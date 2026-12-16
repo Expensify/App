@@ -8,6 +8,7 @@ import CONST from '@src/CONST';
 
 import {applyUpdates} from './applyUpdates';
 import {clear, enqueue, getUpdates} from './DeferredOnyxUpdates';
+import {hold as holdRequestData} from './HeldRequestData';
 
 /**
  * In order for the deferred updates to be applied correctly in order,
@@ -130,6 +131,21 @@ function isFetchQueuedBehindStagedWrites(response: Awaited<ReturnType<typeof get
     return responseLastUpdateID > lastUpdateIDFromClient && getEffectiveLastUpdateID() >= responseLastUpdateID;
 }
 
+function getUpdatesBetweenGaps(
+    lastUpdateIDFromClient: number,
+    applicableUpdates: AnyDeferredUpdatesDictionary,
+    updatesAfterGaps: AnyDeferredUpdatesDictionary,
+): AnyDeferredUpdatesDictionary {
+    const updatesBetweenGaps: AnyDeferredUpdatesDictionary = {};
+    for (const [lastUpdateID, update] of Object.entries(getUpdates())) {
+        const updateID = Number(lastUpdateID);
+        if (updateID > lastUpdateIDFromClient && !(updateID in applicableUpdates) && !(updateID in updatesAfterGaps)) {
+            updatesBetweenGaps[updateID] = update;
+        }
+    }
+    return updatesBetweenGaps;
+}
+
 /**
  * This function will check for gaps in the deferred updates and
  * apply the updates in order after the missing updates are fetched and applied.
@@ -161,6 +177,8 @@ function validateAndApplyDeferredUpdates(
         Log.info('[DeferredUpdates] Gap detected in deferred updates', false, {lastUpdateIDFromClient, latestMissingUpdateID});
 
         return new Promise<AnyDeferredUpdatesDictionary | undefined>((resolve, reject) => {
+            // Updates between the gaps leave the queue here, and the catch-up brings back only their server data.
+            holdRequestData(getUpdatesBetweenGaps(lastUpdateIDFromClient, applicableUpdates, updatesAfterGaps));
             clear({shouldUnpauseSequentialQueue: false, shouldResetGetMissingOnyxUpdatesPromise: false});
 
             applyUpdates(applicableUpdates).then(() => {
