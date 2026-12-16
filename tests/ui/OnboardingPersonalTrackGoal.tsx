@@ -29,6 +29,7 @@ import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import getOnyxValue from '../utils/getOnyxValue';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -201,6 +202,38 @@ describe('OnboardingPersonalTrackGoal Page', () => {
         await waitFor(() => {
             expect(screen.getByDisplayValue(customGoal)).toBeOnTheScreen();
         });
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('should validate and submit a custom goal without navigating when the option is first selected', async () => {
+        // Given a signed-in user choosing how to track personal expenses
+        await TestHelper.signInWithTestUser();
+        const {unmount} = renderOnboardingPersonalTrackGoalPage(SCREENS.ONBOARDING.PERSONAL_TRACK_GOAL, {backTo: ''});
+        await waitForBatchedUpdatesWithAct();
+        const user = userEvent.setup();
+
+        // When they select Something else, the row reveals the input instead of completing onboarding
+        await user.press(screen.getByLabelText(translateGoal(CONST.ONBOARDING_PERSONAL_TRACK_GOALS.SOMETHING_ELSE)));
+
+        // Then submitting an empty input shows the validation error without navigating
+        expect(navigate).not.toHaveBeenCalled();
+        await user.press(screen.getByText(TestHelper.translateLocal('common.continue')));
+        expect(screen.getByText(TestHelper.translateLocal('common.error.fieldRequired'))).toBeOnTheScreen();
+        expect(navigate).not.toHaveBeenCalled();
+
+        // When they enter their goal and continue
+        await user.type(screen.getByLabelText(TestHelper.translateLocal('onboarding.personalTrackGoal.somethingElsePlaceholder')), '  My custom goal  ');
+        await user.press(screen.getByText(TestHelper.translateLocal('common.continue')));
+
+        // Then the trimmed goal is persisted and the next step opens
+        await waitFor(() => {
+            expect(navigate).toHaveBeenCalledWith(ROUTES.ONBOARDING_PERSONAL_DETAILS.getRoute(''));
+        });
+        expect(screen.queryByText(TestHelper.translateLocal('common.error.fieldRequired'))).not.toBeOnTheScreen();
+        const storedGoal = await getOnyxValue(ONYXKEYS.ONBOARDING_PERSONAL_TRACK_GOAL);
+        expect(storedGoal).toBe('My custom goal');
 
         unmount();
         await waitForBatchedUpdatesWithAct();

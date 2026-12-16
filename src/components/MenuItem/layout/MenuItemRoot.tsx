@@ -30,7 +30,7 @@ import type {WithSentryLabelWhenPressable} from '@src/types/utils/SentryLabel';
 import type WithTestID from '@src/types/utils/TestID';
 
 import type {ComponentRef, PropsWithChildren, Ref} from 'react';
-import type {AccessibilityState, GestureResponderEvent, StyleProp, ViewStyle} from 'react-native';
+import type {AccessibilityState, GestureResponderEvent, PressableStateCallbackType, StyleProp, ViewStyle} from 'react-native';
 
 import React, {useRef} from 'react';
 import {View} from 'react-native';
@@ -61,9 +61,10 @@ type MenuItemRootProps = PropsWithChildren &
 
         /**
          * Styles layered on top of the row's own, e.g. to give it a bordered container. Applied
-         * before the hover/press background so the row keeps its interaction feedback.
+         * before the hover/press background so the row keeps its interaction feedback. A callback is applied
+         * after that background, allowing callers to keep a selected row highlighted during interaction.
          */
-        style?: StyleProp<ViewStyle>;
+        style?: StyleProp<ViewStyle> | ((state: PressableStateCallbackType) => StyleProp<ViewStyle>);
 
         /** Whether explicitly marked child text can start native browser text selection */
         shouldAllowTextSelection?: boolean;
@@ -192,17 +193,18 @@ function MenuItemRoot({
                         {...pressProps}
                         activeOpacity={!isInteractive ? 1 : variables.pressDimValue}
                         opacityAnimationDuration={variables.instantAnimationDuration}
-                        style={({pressed}) =>
+                        style={(state) =>
                             [
                                 styles.popoverMenuItem,
                                 !isInteractive && styles.cursorDefault,
                                 isCompact && styles.alignItemsCenter,
                                 isCompact && styles.optionRowCompact,
                                 isCompactPopover && styles.compactPopoverMenuItemBase,
-                                style,
-                                StyleUtils.getButtonBackgroundColorStyle(getButtonState({isActive: isFocused || isHovered, isPressed: pressed, isDisabled, isInteractive}), true),
+                                typeof style !== 'function' && style,
+                                StyleUtils.getButtonBackgroundColorStyle(getButtonState({isActive: isFocused || isHovered, isPressed: state.pressed, isDisabled, isInteractive}), true),
                                 isDisabled && styles.buttonOpacityDisabled,
-                                isHovered && isInteractive && !isFocused && !pressed && styles.hoveredComponentBG,
+                                isHovered && isInteractive && !isFocused && !state.pressed && styles.hoveredComponentBG,
+                                typeof style === 'function' && style(state),
                             ] as StyleProp<ViewStyle>
                         }
                         disabled={isDisabled}

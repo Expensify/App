@@ -1,6 +1,7 @@
 import Button from '@components/Button';
 import CollapsibleHeaderOnKeyboard from '@components/CollapsibleHeaderOnKeyboard';
 import FormHelpMessage from '@components/FormHelpMessage';
+import Icon from '@components/Icon';
 import MenuItem from '@components/MenuItem';
 import OnboardingHeader from '@components/OnboardingHeader';
 import type {AnimatedTextInputRef} from '@components/RNTextInput';
@@ -15,6 +16,8 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useShouldFooterBeInsideList from '@hooks/useShouldFooterBeInsideList';
+import useStyleUtils from '@hooks/useStyleUtils';
+import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
@@ -22,6 +25,7 @@ import scrollFocusedInputToTop from '@libs/scrollFocusedInputToTop';
 
 import variables from '@styles/variables';
 
+import {callIfAuthenticated} from '@userActions/Session';
 import {setOnboardingPersonalTrackGoal} from '@userActions/Welcome';
 
 import CONST from '@src/CONST';
@@ -32,6 +36,7 @@ import type {SentryLabel} from '@src/types/utils/SentryLabel';
 import type {ComponentRef} from 'react';
 import type {ValueOf} from 'type-fest';
 
+import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
@@ -48,6 +53,8 @@ const personalTrackGoalSentryLabels: Record<ValueOf<typeof CONST.ONBOARDING_PERS
 
 function BaseOnboardingPersonalTrackGoal({shouldUseNativeStyles, route}: BaseOnboardingPersonalTrackGoalProps) {
     const styles = useThemeStyles();
+    const theme = useTheme();
+    const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
     const {onboardingIsMediumOrLargerScreenWidth} = useResponsiveLayout();
     const shouldFooterBeInsideScrollView = useShouldFooterBeInsideList();
@@ -61,6 +68,7 @@ function BaseOnboardingPersonalTrackGoal({shouldUseNativeStyles, route}: BaseOnb
     const illustrations = useMemoizedLazyIllustrations(['RealEstate', 'HouseMoney', 'TargetWithArrow', 'Binoculars']);
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Checkmark']);
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
+    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const [personalDetailsForm] = useOnyx(ONYXKEYS.FORMS.ONBOARDING_PERSONAL_DETAILS_FORM);
     const [personalTrackGoal] = useOnyx(ONYXKEYS.ONBOARDING_PERSONAL_TRACK_GOAL);
     const autoCreateTrackWorkspace = useAutoCreateTrackWorkspace();
@@ -110,6 +118,7 @@ function BaseOnboardingPersonalTrackGoal({shouldUseNativeStyles, route}: BaseOnb
     };
 
     const paddingHorizontal = onboardingIsMediumOrLargerScreenWidth ? styles.ph8 : styles.ph5;
+    const illustrationWidthStyle = StyleUtils.getAvatarWidthStyle(CONST.AVATAR_SIZE.DEFAULT);
 
     const continueButton = (
         <View style={[styles.w100, styles.mb5, styles.mh0, !shouldFooterBeInsideScrollView ? paddingHorizontal : undefined]}>
@@ -161,30 +170,46 @@ function BaseOnboardingPersonalTrackGoal({shouldUseNativeStyles, route}: BaseOnb
                         const translationKey = `onboarding.personalTrackGoal.${goal}` as const;
                         const isSelected = goal === selectedGoal;
                         return (
-                            <MenuItem
+                            <MenuItem.Root
                                 sentryLabel={personalTrackGoalSentryLabels[goal]}
                                 key={translationKey}
-                                title={translate(translationKey)}
-                                icon={menuIcons[goal]}
-                                displayInDefaultIconColor
-                                iconWidth={variables.menuIconSize}
-                                iconHeight={variables.menuIconSize}
-                                iconStyles={[styles.mh3]}
-                                wrapperStyle={[styles.purposeMenuItem, isSelected && styles.activeComponentBG]}
-                                numberOfLinesTitle={0}
-                                shouldShowRightIcon={isSelected}
-                                iconRight={expensifyIcons.Checkmark}
-                                success={isSelected}
-                                shouldRemoveHoverBackground={isSelected}
-                                onPress={() => {
+                                style={isSelected ? () => [styles.purposeMenuItem, styles.activeComponentBG] : styles.purposeMenuItem}
+                                onPress={callIfAuthenticated(() => {
                                     setSelectedGoalOverride(goal);
                                     setInputError('');
                                     setShouldScrollToSomethingElseInput(goal === CONST.ONBOARDING_PERSONAL_TRACK_GOALS.SOMETHING_ELSE);
                                     if (goal !== CONST.ONBOARDING_PERSONAL_TRACK_GOALS.SOMETHING_ELSE) {
                                         completeTrackGoalSelection(goal);
                                     }
-                                }}
-                            />
+                                }, session)}
+                            >
+                                <MenuItem.Row>
+                                    <MenuItem.Leading>
+                                        <View style={[styles.popoverMenuIcon, styles.mh3, illustrationWidthStyle]}>
+                                            <Icon
+                                                src={menuIcons[goal]}
+                                                width={variables.menuIconSize}
+                                                height={variables.menuIconSize}
+                                            />
+                                        </View>
+                                    </MenuItem.Leading>
+                                    <MenuItem.Content>
+                                        <MenuItem.Title numberOfLines={0}>{translate(translationKey)}</MenuItem.Title>
+                                    </MenuItem.Content>
+                                    {isSelected && (
+                                        <MenuItem.Trailing>
+                                            <View style={styles.menuItemTrailingIcon}>
+                                                <Icon
+                                                    src={expensifyIcons.Checkmark}
+                                                    fill={theme.iconSuccessFill}
+                                                    width={variables.iconSizeNormal}
+                                                    height={variables.iconSizeNormal}
+                                                />
+                                            </View>
+                                        </MenuItem.Trailing>
+                                    )}
+                                </MenuItem.Row>
+                            </MenuItem.Root>
                         );
                     })}
                     {isSomethingElseSelected && (
