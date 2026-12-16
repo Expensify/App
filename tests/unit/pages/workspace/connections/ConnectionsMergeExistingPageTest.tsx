@@ -5,11 +5,13 @@ import type {MenuItemWithLink} from '@components/MenuItemList';
 
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 
 import {copyExistingPolicyConnection} from '@libs/actions/connections';
 import {getMergeSetupLink} from '@libs/actions/connections/merge';
+import getPlatform from '@libs/getPlatform';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
@@ -44,7 +46,9 @@ jest.mock('@hooks/useLocalize', () => () => ({
     datetimeToRelative: () => '2 hours ago',
 }));
 jest.mock('@hooks/useOnyx', () => jest.fn());
+jest.mock('@hooks/usePermissions', () => jest.fn());
 jest.mock('@hooks/usePolicy', () => jest.fn());
+jest.mock('@libs/getPlatform', () => jest.fn(() => 'ios'));
 jest.mock('@hooks/usePolicyFeatureWriteAccess', () => jest.fn());
 jest.mock('@hooks/useNetwork', () => jest.fn());
 jest.mock('@hooks/useThemeStyles', () => () => ({}));
@@ -139,6 +143,8 @@ describe('ConnectionsMergeExistingPage', () => {
             return [value, {status: 'loaded'}];
         });
         jest.mocked(useNetwork).mockReturnValue({isOffline: false});
+        jest.mocked(usePermissions).mockReturnValue(createMock<ReturnType<typeof usePermissions>>({isBetaEnabled: () => true}));
+        jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.IOS);
         jest.mocked(usePolicyFeatureWriteAccess).mockReturnValue({canWrite: true, showReadOnlyModal: mockShowReadOnlyModal, withReadOnlyFallback: jest.fn()});
     });
 
@@ -203,6 +209,36 @@ describe('ConnectionsMergeExistingPage', () => {
         renderPage();
 
         expect(screen.getByText('Not found')).toBeOnTheScreen();
+    });
+
+    it('blocks the page when the workspace already has a Gusto connection', () => {
+        jest.mocked(usePolicy).mockReturnValue({
+            ...createRandomPolicy(1),
+            id: '1',
+            connections: {[CONST.POLICY.CONNECTIONS.NAME.GUSTO]: createMock<NonNullable<Policy['connections']>['gusto']>({})},
+        });
+        renderPage();
+
+        expect(screen.getByText('Not found')).toBeOnTheScreen();
+    });
+
+    it('blocks an unreleased recruiting provider for a user outside its beta', () => {
+        jest.mocked(usePermissions).mockReturnValue(createMock<ReturnType<typeof usePermissions>>({isBetaEnabled: () => false}));
+        renderPage(CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS, 'lever');
+
+        expect(screen.getByText('Not found')).toBeOnTheScreen();
+    });
+
+    it('returns to Connections on web once the new connection arrives, since the setup tab never reports back', () => {
+        jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.WEB);
+        const page = renderPage();
+        fireEvent.press(screen.getByText('workspace.common.createNewConnection'));
+        expect(Navigation.goBack).not.toHaveBeenCalled();
+
+        jest.mocked(usePolicy).mockReturnValue(makeSourcePolicy(1, CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, 'workday'));
+        page.rerender(buildPage(CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, 'workday'));
+
+        expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.WORKSPACE_CONNECTIONS.getRoute('1'));
     });
 
     it('does nothing offline', () => {

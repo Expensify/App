@@ -143,6 +143,25 @@ describe('useMergeConnectionListings', () => {
         expect(onStartSetup).not.toHaveBeenCalled();
     });
 
+    it('should offer the shared connections after the admin confirms replacing another provider', async () => {
+        // Given a workspace on Gusto while another workspace of the admin is connected to BambooHR
+        mockHRCards = [buildCard(CONST.POLICY.CONNECTIONS.NAME.GUSTO, true), {...buildCard(CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, false), mergeSlug: 'bamboohr', displayName: 'BambooHR'}];
+        mockReusableMergeConnectionKeys = ['merge_hris:bamboohr'];
+        mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
+        const {listings, onStartSetup} = renderListings();
+
+        // When the admin connects BambooHR and confirms the Replace prompt
+        await act(async () => {
+            listings.find((listing) => listing.key === CONST.POLICY.CONNECTIONS.NAME.MERGE_HR)?.onConnect?.();
+            await waitForBatchedUpdates();
+        });
+
+        // Then Gusto is removed and the admin picks a connection to share instead of starting a new Linked Account
+        expect(removePolicyConnection).toHaveBeenCalledWith(policy, CONST.POLICY.CONNECTIONS.NAME.GUSTO);
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_CONNECTIONS_MERGE_EXISTING.getRoute(policy.id, CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, 'bamboohr'));
+        expect(onStartSetup).not.toHaveBeenCalled();
+    });
+
     it('should mark a provider that needs reconnecting as broken', () => {
         // Given a connected provider whose authentication expired
         mockHRCards = [{...buildCard(CONST.POLICY.CONNECTIONS.NAME.GUSTO, true), needsReconnect: true}];

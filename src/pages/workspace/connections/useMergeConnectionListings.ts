@@ -100,18 +100,20 @@ function useMergeConnectionListings(policy: OnyxEntry<Policy>, onStartSetup: (se
             onStartSetup(setupLink, card.category);
         };
 
-        // At most one provider of a category can be connected to a workspace at a time
-        const connectedCard = categoryCards.find((categoryCard) => categoryCard.isConnected);
-
         // Sharing another workspace's connection keeps Merge billing one Linked Account for both
         const mergeConnectionName = isMergeConnectionName(card.connectionName) ? card.connectionName : undefined;
-        if (!connectedCard && mergeConnectionName && card.mergeSlug && reusableMergeConnectionKeys?.includes(getReusableMergeConnectionKey(mergeConnectionName, card.mergeSlug))) {
-            Navigation.navigate(ROUTES.WORKSPACE_CONNECTIONS_MERGE_EXISTING.getRoute(policyID, mergeConnectionName, card.mergeSlug));
-            return;
-        }
-
-        if (!connectedCard) {
+        const startConnection = () => {
+            if (mergeConnectionName && card.mergeSlug && reusableMergeConnectionKeys?.includes(getReusableMergeConnectionKey(mergeConnectionName, card.mergeSlug))) {
+                Navigation.navigate(ROUTES.WORKSPACE_CONNECTIONS_MERGE_EXISTING.getRoute(policyID, mergeConnectionName, card.mergeSlug));
+                return;
+            }
             startSetup();
+        };
+
+        // At most one provider of a category can be connected to a workspace at a time
+        const connectedCard = categoryCards.find((categoryCard) => categoryCard.isConnected);
+        if (!connectedCard) {
+            startConnection();
             return;
         }
         showConfirmModal({
@@ -125,7 +127,7 @@ function useMergeConnectionListings(policy: OnyxEntry<Policy>, onStartSetup: (se
                 return;
             }
             removePolicyConnection(policy, connectedCard.connectionName);
-            startSetup();
+            startConnection();
         });
     };
 

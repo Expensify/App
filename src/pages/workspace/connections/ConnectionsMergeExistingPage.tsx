@@ -13,12 +13,14 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {copyExistingPolicyConnection} from '@libs/actions/connections';
 import {getMergeSetupLink} from '@libs/actions/connections/merge';
+import getPlatform from '@libs/getPlatform';
 import type {MergeConnectionName} from '@libs/merge/MergeUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -38,22 +40,27 @@ import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import {reusableMergePoliciesSelector} from '@src/selectors/Merge';
 
-import React, {useState} from 'react';
+import type {ValueOf} from 'type-fest';
+
+import React, {useEffect, useState} from 'react';
 
 type MergeProvider = {
     displayName: string;
     iconUrl: string;
+    beta?: ValueOf<typeof CONST.BETAS>;
 };
 
 const CONNECTION_CONFIG = {
     [CONST.POLICY.CONNECTIONS.NAME.MERGE_HR]: {
         mergeCategory: CONST.MERGE.CATEGORY.HRIS,
         featureName: CONST.POLICY.MORE_FEATURES.IS_HR_ENABLED,
+        connectionNames: CONST.POLICY.CONNECTIONS.HR_CONNECTION_NAMES,
         title: 'workspace.common.hr',
     },
     [CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS]: {
         mergeCategory: CONST.MERGE.CATEGORY.ATS,
         featureName: CONST.POLICY.MORE_FEATURES.IS_RECRUITING_ENABLED,
+        connectionNames: CONST.POLICY.CONNECTIONS.RECRUITING_CONNECTION_NAMES,
         title: 'workspace.common.recruiting',
     },
 } as const;
@@ -80,6 +87,7 @@ function ConnectionsMergeExistingPage({route}: ConnectionsMergeExistingPageProps
     const icons = useMemoizedLazyExpensifyIcons(['Plus', 'Building']);
     const policy = usePolicy(policyID);
     const {isOffline} = useNetwork();
+    const {isBetaEnabled} = usePermissions();
     const {canWrite, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.MORE_FEATURES);
     const [setupFlowAttempt, setSetupFlowAttempt] = useState(0);
 
@@ -90,10 +98,22 @@ function ConnectionsMergeExistingPage({route}: ConnectionsMergeExistingPageProps
         selector: (policies) => (connectionName && providerSlug ? reusableMergePoliciesSelector(policies, policyID, connectionName, providerSlug) : []),
     });
 
-    const isAlreadyConnected = !!connectionName && !!policy?.connections?.[connectionName];
+    // A workspace holds one provider per category, so a Gusto or Zenefits connection counts as well
+    const isAlreadyConnected = !!connectionName && CONNECTION_CONFIG[connectionName].connectionNames.some((name) => !!policy?.connections?.[name]);
+
+    // An unreleased provider is open only to its beta, the same as on the Connections page
+    const isProviderUnavailable = !!provider?.beta && !isBetaEnabled(provider.beta);
 
     // A new connection lands in Onyx while its setup flow is still open, so that must not block the page and unmount the flow
-    const shouldBeBlocked = !connectionName || !providerSlug || !provider || (isAlreadyConnected && setupFlowAttempt === 0);
+    const shouldBeBlocked = !connectionName || !providerSlug || !provider || isProviderUnavailable || (isAlreadyConnected && setupFlowAttempt === 0);
+
+    // The web setup opens in another tab and never reports back, so the new connection landing here is the only sign it finished
+    useEffect(() => {
+        if (getPlatform() !== CONST.PLATFORM.WEB || setupFlowAttempt === 0 || !isAlreadyConnected) {
+            return;
+        }
+        Navigation.goBack(ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID));
+    }, [isAlreadyConnected, policyID, setupFlowAttempt]);
 
     const goBackToConnections = () => Navigation.goBack(ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID));
 
@@ -143,6 +163,7 @@ function ConnectionsMergeExistingPage({route}: ConnectionsMergeExistingPageProps
         <AccessOrNotFoundWrapper
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             policyID={policyID}
+            policyFeature={CONST.POLICY.POLICY_FEATURE.MORE_FEATURES}
             shouldBeBlocked={shouldBeBlocked}
             fullPageNotFoundViewProps={{onBackButtonPress: goBackToConnections}}
         >
