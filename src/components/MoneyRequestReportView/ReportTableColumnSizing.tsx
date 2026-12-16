@@ -1,6 +1,6 @@
 /**
- * Sizes the report's expense table from its content and lets the user drag its column edges behind the
- * `resizableTableColumns` beta, with the same hooks and scope the Search table uses.
+ * Sizes the report's expense table from its content and lets the user drag its column edges, with the same hooks and
+ * scope the Search table uses.
  */
 import useSearchTableSizing from '@components/Search/hooks/useSearchTableSizing';
 import SearchColumnResizeScope from '@components/Search/SearchColumnResizeScope';

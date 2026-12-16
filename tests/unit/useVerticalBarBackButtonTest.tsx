@@ -1,6 +1,7 @@
 import {render} from '@testing-library/react-native';
 
 import ModalContext from '@components/Modal/ModalContext';
+import ModalVerticalBarContext from '@components/Modal/ModalVerticalBar/ModalVerticalBarContext';
 
 import {IsInSidePanelContext} from '@hooks/useIsInSidePanel';
 import useVerticalBarBackButton from '@hooks/useVerticalBarBackButton/index.ios';
@@ -97,6 +98,8 @@ function moveFocus(from: Screen, to?: Screen) {
 type HeaderProps = {
     screenNavigation: NavigationProp<ParamListBase>;
     isInModal?: boolean;
+    /** What the modal the header is in gives a header for its back button, when the modal has a bar of its own. */
+    modalVerticalBar?: React.ContextType<typeof ModalVerticalBarContext>;
     isInSidePanel?: boolean;
     goBack?: () => void;
     /** Gets what the hook returns: whether the header leaves its own back button out. */
@@ -109,17 +112,19 @@ function BackButtonOwner({goBack, onRender}: Required<Pick<HeaderProps, 'goBack'
     return null;
 }
 
-function Header({screenNavigation, isInModal = false, isInSidePanel = false, goBack = () => {}, onRender = () => {}}: HeaderProps) {
+function Header({screenNavigation, isInModal = false, modalVerticalBar, isInSidePanel = false, goBack = () => {}, onRender = () => {}}: HeaderProps) {
     return (
         <ModalContext.Provider value={isInModal ? INSIDE_MODAL : OUTSIDE_MODAL}>
-            <IsInSidePanelContext.Provider value={isInSidePanel}>
-                <NavigationContext.Provider value={screenNavigation}>
-                    <BackButtonOwner
-                        goBack={goBack}
-                        onRender={onRender}
-                    />
-                </NavigationContext.Provider>
-            </IsInSidePanelContext.Provider>
+            <ModalVerticalBarContext.Provider value={modalVerticalBar}>
+                <IsInSidePanelContext.Provider value={isInSidePanel}>
+                    <NavigationContext.Provider value={screenNavigation}>
+                        <BackButtonOwner
+                            goBack={goBack}
+                            onRender={onRender}
+                        />
+                    </NavigationContext.Provider>
+                </IsInSidePanelContext.Provider>
+            </ModalVerticalBarContext.Provider>
         </ModalContext.Provider>
     );
 }
@@ -294,6 +299,62 @@ describe('useVerticalBarBackButton', () => {
         expect(rootScreen.setOptions.mock.calls.filter(([options]) => 'unstable_headerLeftItems' in options)).toHaveLength(1);
     });
 
+    it("shows the back button of a header inside a modal in the modal's own bar, in place of the header's own", () => {
+        // Given a header rendered in a modal that has a bar of its own, as the modal covers the bars of the screen under it
+        const screen = createNavigation();
+        const removeBackButton = jest.fn();
+        const addBackButton = jest.fn<() => void, [string, () => void]>(() => removeBackButton);
+        const goBack = jest.fn();
+        const onRender = jest.fn<void, [boolean]>();
+
+        // When the header is rendered, the button the modal shows is pressed and the header unmounts
+        const {unmount} = render(
+            <Header
+                screenNavigation={screen.navigation}
+                isInModal
+                modalVerticalBar={{addBackButton}}
+                goBack={goBack}
+                onRender={onRender}
+            />,
+        );
+        addBackButton.mock.calls.at(0)?.[1]();
+        unmount();
+
+        // Then the button went to the modal's bar and not to the screen under the modal, the header was told to leave
+        // its own button out, the press went to the header's own handler, and the button left with the header
+        expect(addBackButton).toHaveBeenCalledTimes(1);
+        expect(screen.setOptions).not.toHaveBeenCalled();
+        expect(onRender).toHaveBeenLastCalledWith(true);
+        expect(goBack).toHaveBeenCalledTimes(1);
+        expect(removeBackButton).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives the modal the same header ID each time the header adds its button again, so the header keeps its place', () => {
+        // Given a header in a modal that has a bar of its own
+        const screen = createNavigation();
+        const addBackButton = jest.fn<() => void, [string, () => void]>(() => jest.fn());
+        const {rerender} = render(
+            <Header
+                screenNavigation={screen.navigation}
+                isInModal
+                modalVerticalBar={{addBackButton}}
+            />,
+        );
+
+        // When the header adds its button again, as it does when the screen under the modal changes
+        rerender(
+            <Header
+                screenNavigation={createNavigation().navigation}
+                isInModal
+                modalVerticalBar={{addBackButton}}
+            />,
+        );
+
+        // Then both times the modal was given the same ID for the header
+        expect(addBackButton).toHaveBeenCalledTimes(2);
+        expect(addBackButton.mock.calls.at(1)?.[0]).toBe(addBackButton.mock.calls.at(0)?.[0]);
+    });
+
     it('makes the button again when the theme changes, so its arrow and glass follow the theme', () => {
         // Given a header with its back button in the vertical bar, in the dark theme
         const rootScreen = createNavigation();
@@ -332,8 +393,8 @@ describe('useVerticalBarBackButton', () => {
         expect(itemInDarkSystem).toMatchObject({icon: {name: 'VerticalBarBackArrowDark'}});
     });
 
-    it('adds no back button for a header inside a modal, which keeps its own', () => {
-        // Given a header rendered in a modal, which covers the screen and the bars of the screen under it
+    it('adds no back button for a header inside a modal without a bar of its own, which keeps its own', () => {
+        // Given a header rendered in a modal with no bar of its own, which covers the screen and the bars of the screen under it
         const screen = createNavigation();
         const onRender = jest.fn<void, [boolean]>();
 

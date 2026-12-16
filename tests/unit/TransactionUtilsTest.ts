@@ -32,7 +32,15 @@ import type {Routes, TransactionCustomUnit} from '../../src/types/onyx/Transacti
 import type {TransactionViolation} from '../../src/types/onyx/TransactionViolation';
 
 import * as TransactionUtils from '../../src/libs/TransactionUtils';
-import {buildMergeDuplicatesParams, buildNewTransactionAfterReviewingDuplicates, canMergeDuplicates, compareDuplicateTransactionFields} from '../../src/libs/TransactionUtils/duplicates';
+import {
+    buildMergeDuplicatesParams,
+    buildNewTransactionAfterReviewingDuplicates,
+    canMergeDuplicates,
+    compareDuplicateTransactionFields,
+    doesReportKeepExpensesAfterMerge,
+    hasMultipleCardImports,
+    wouldDeleteCardExpense,
+} from '../../src/libs/TransactionUtils/duplicates';
 import createRandomPolicy, {createCategoryTaxRulesCollection} from '../utils/collections/policies';
 import {createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
@@ -6012,6 +6020,85 @@ describe('TransactionUtils', () => {
         });
     });
 
+    describe('hasMultipleCardImports', () => {
+        const buildCardTransaction = (id: number): Transaction => ({...createRandomTransaction(id), managedCard: true, bank: 'vcf', cardName: 'Visa'});
+        const buildCashTransaction = (id: number): Transaction => ({
+            ...createRandomTransaction(id),
+            managedCard: false,
+            bank: '',
+            cardNumber: '',
+            cardName: CONST.EXPENSE.TYPE.CASH_CARD_NAME,
+        });
+
+        it('flags two card expenses', () => {
+            // Given two expenses imported from a card
+            const transactions = [buildCardTransaction(1), buildCardTransaction(2)];
+
+            // When checking whether the duplicates can be merged
+            const isBlocked = hasMultipleCardImports(transactions);
+
+            // Then the merge is flagged, because Auth rejects merging two card expenses
+            expect(isBlocked).toBe(true);
+        });
+
+        it('does not flag a single card expense among cash duplicates', () => {
+            // Given one card expense and two cash expenses
+            const transactions = [buildCardTransaction(1), buildCashTransaction(2), buildCashTransaction(3)];
+
+            // When checking whether the duplicates can be merged
+            const isBlocked = hasMultipleCardImports(transactions);
+
+            // Then the merge is allowed, because Auth accepts merging cash expenses into a card expense
+            expect(isBlocked).toBe(false);
+        });
+
+        it('counts a card expense listed twice only once', () => {
+            // Given one card expense that appears twice, as when the duplicate violation also lists the reviewed expense, and one cash expense
+            const cardTransaction = buildCardTransaction(1);
+            const transactions = [cardTransaction, {...cardTransaction}, buildCashTransaction(2)];
+
+            // When checking whether the duplicates can be merged
+            const isBlocked = hasMultipleCardImports(transactions);
+
+            // Then the merge is allowed, because there is only one card expense
+            expect(isBlocked).toBe(false);
+        });
+    });
+
+    describe('wouldDeleteCardExpense', () => {
+        const cardTransaction: Transaction = {...createRandomTransaction(1), transactionID: 'card', managedCard: true, bank: 'vcf', cardName: 'Visa'};
+        const cashTransaction: Transaction = {
+            ...createRandomTransaction(2),
+            transactionID: 'cash',
+            managedCard: false,
+            bank: '',
+            cardNumber: '',
+            cardName: CONST.EXPENSE.TYPE.CASH_CARD_NAME,
+        };
+
+        it('is true when the cash expense of a card and cash pair is kept', () => {
+            // Given a card expense and a cash expense
+            const transactions = [cardTransaction, cashTransaction];
+
+            // When the cash expense is kept
+            const isBlocked = wouldDeleteCardExpense(cashTransaction.transactionID, transactions);
+
+            // Then the merge is blocked, since Auth rejects a merge that deletes a card expense
+            expect(isBlocked).toBe(true);
+        });
+
+        it('is false when the card expense of a card and cash pair is kept', () => {
+            // Given a card expense and a cash expense
+            const transactions = [cardTransaction, cashTransaction];
+
+            // When the card expense is kept
+            const isBlocked = wouldDeleteCardExpense(cardTransaction.transactionID, transactions);
+
+            // Then the merge is allowed, since only the cash expense gets deleted
+            expect(isBlocked).toBe(false);
+        });
+    });
+
     describe('canMergeDuplicates', () => {
         const DUPLICATE_IDS = ['1', '2'];
 
@@ -6066,6 +6153,71 @@ describe('TransactionUtils', () => {
         it('blocks merging when there are no duplicates left to merge', () => {
             const report = buildReportWithState(CONST.REPORT.STATE_NUM.OPEN, CONST.REPORT.STATUS_NUM.OPEN);
             expect(canMergeDuplicates(report, report.reportID, [])).toBe(false);
+        });
+    });
+
+    describe('doesReportKeepExpensesAfterMerge', () => {
+        const DISCARDED_TRANSACTION_ID = 'discarded';
+        const OTHER_TRANSACTION_ID = 'other';
+
+        it('returns true when another expense stays on the report', () => {
+            // Given a report with the discarded expense and another active expense
+            const reportTransactions = [
+                {...createRandomTransaction(1), transactionID: DISCARDED_TRANSACTION_ID},
+                {...createRandomTransaction(2), transactionID: OTHER_TRANSACTION_ID},
+            ];
+
+            // When the merge discards one of them
+            const doesKeepExpenses = doesReportKeepExpensesAfterMerge(reportTransactions, new Set([DISCARDED_TRANSACTION_ID]), 2);
+
+            // Then the report still has the other one, so it isn't deleted
+            expect(doesKeepExpenses).toBe(true);
+        });
+
+        it('returns false when the merge discards the only expense on the report', () => {
+            // Given a report whose only expense is the one being discarded
+            const reportTransactions = [{...createRandomTransaction(1), transactionID: DISCARDED_TRANSACTION_ID}];
+
+            // When the merge discards it
+            const doesKeepExpenses = doesReportKeepExpensesAfterMerge(reportTransactions, new Set([DISCARDED_TRANSACTION_ID]), 1);
+
+            // Then the report has no expenses left, so it is deleted and going back to it would show "Not here"
+            expect(doesKeepExpenses).toBe(false);
+        });
+
+        it('returns false when the only other expense is already pending deletion', () => {
+            // Given a report with the discarded expense and another expense that is already being deleted
+            const reportTransactions = [
+                {...createRandomTransaction(1), transactionID: DISCARDED_TRANSACTION_ID},
+                {...createRandomTransaction(2), transactionID: OTHER_TRANSACTION_ID, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+            ];
+
+            // When the merge discards the first one
+            const doesKeepExpenses = doesReportKeepExpensesAfterMerge(reportTransactions, new Set([DISCARDED_TRANSACTION_ID]), 2);
+
+            // Then the pending delete doesn't count, so the report has no expenses left
+            expect(doesKeepExpenses).toBe(false);
+        });
+
+        it('returns true when the report transactions are not loaded', () => {
+            // Given no transactions loaded for the report, so there is nothing to tell that it would be emptied
+
+            // When the merge discards an expense
+            const doesKeepExpenses = doesReportKeepExpensesAfterMerge([], new Set([DISCARDED_TRANSACTION_ID]), 1);
+
+            // Then the report is treated as keeping its expenses, so the app goes back to it as before
+            expect(doesKeepExpenses).toBe(true);
+        });
+
+        it('returns true when not every expense of the report is loaded', () => {
+            // Given a report with two expenses, of which only the discarded one is loaded
+            const reportTransactions = [{...createRandomTransaction(1), transactionID: DISCARDED_TRANSACTION_ID}];
+
+            // When the merge discards it
+            const doesKeepExpenses = doesReportKeepExpensesAfterMerge(reportTransactions, new Set([DISCARDED_TRANSACTION_ID]), 2);
+
+            // Then the report is treated as keeping its expenses, because the expense that hasn't loaded stays on it
+            expect(doesKeepExpenses).toBe(true);
         });
     });
 

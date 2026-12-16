@@ -22,7 +22,6 @@ type MergeFinalApproverProviderConfig = {
     testID: string;
     featureName: PolicyFeatureName;
     backRoute: Route;
-    shouldBeBlocked?: boolean;
     isConnected: (policy: OnyxEntry<Policy>) => boolean;
     getCurrentFinalApprover: (policy: OnyxEntry<Policy>) => string | null;
     getHeaderTitle: (providerName: string) => string;
@@ -46,7 +45,7 @@ function MergeFinalApproverPageBase({policyID, config}: MergeFinalApproverPageBa
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             policyID={policyID}
             featureName={config.featureName}
-            shouldBeBlocked={!!config.shouldBeBlocked || (!!policy && !config.isConnected(policy))}
+            shouldBeBlocked={!!policy && !config.isConnected(policy)}
         >
             <ScreenWrapper
                 enableEdgeToEdgeBottomSafeAreaPadding
