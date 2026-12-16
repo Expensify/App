@@ -152,6 +152,7 @@ function useMergeReportsSuggestion(transactionIDs: string[]) {
                 selectedTransactions: selection,
                 currentUserAccountID: currentUserPersonalDetails.accountID,
                 reportOwnerLogin: getLoginByAccountID(sourceReportForValidation.ownerAccountID, personalDetails),
+                reportManagerLogin: getLoginByAccountID(sourceReportForValidation.managerID, personalDetails),
                 policy: allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${sourceReportForValidation.policyID}`],
                 rules,
                 reportNameValuePairs,

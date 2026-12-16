@@ -12,6 +12,7 @@ type ShouldSuggestMergeReportsParams = {
     selectedTransactions: Transaction[];
     currentUserAccountID: number | undefined;
     reportOwnerLogin: string | undefined;
+    reportManagerLogin: string | undefined;
     policy: OnyxEntry<Policy>;
     rules: OnyxCollection<Rule>;
     reportNameValuePairs: OnyxCollection<ReportNameValuePairs>;
@@ -70,6 +71,7 @@ function shouldSuggestMergeReports({
     selectedTransactions,
     currentUserAccountID,
     reportOwnerLogin,
+    reportManagerLogin,
     policy,
     rules,
     reportNameValuePairs,
@@ -90,7 +92,7 @@ function shouldSuggestMergeReports({
         return false;
     }
 
-    return canMergeReports([sourceReport, destinationReport], currentUserAccountID, rules, reportOwnerLogin, reportNameValuePairs, policy);
+    return canMergeReports([sourceReport, destinationReport], currentUserAccountID, rules, reportOwnerLogin, reportManagerLogin, reportNameValuePairs, policy);
 }
 
 export default shouldSuggestMergeReports;
