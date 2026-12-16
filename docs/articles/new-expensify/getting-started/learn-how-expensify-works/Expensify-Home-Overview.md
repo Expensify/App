@@ -54,7 +54,7 @@ These alerts appear when:
 - There is potential risk, such as suspected Expensify Card fraud on an active card
 - An action must be taken within a short window, such as a limited-time offer or early adoption discount
 
-The **Add a bank account to receive payments** task appears when you belong to an active workspace that collects bank details and you do not have an open personal bank account. Select **Fix** on the **Wallet** task to open the bank-detail collection flow. This reminder does not mean a payment has been initiated. A separate task can appear when a reimbursement is already waiting for your bank account.
+The **Add a bank account to receive payments** task appears when you belong to an active workspace that collects bank details and you do not have an open personal bank account. Select **Fix** on the task to open the bank account form. This reminder does not mean a payment has been initiated. A separate task can appear when a reimbursement is already waiting for your bank account.
 
 Learn how to [provide bank details for reimbursement outside Expensify](/articles/new-expensify/wallet-and-payments/Connect-a-Personal-Bank-Account#how-to-provide-bank-details-for-reimbursement-outside-expensify).
 
