@@ -313,6 +313,8 @@ async function checkNativeDomLibraries(): Promise<ProjectOutcome> {
 // fewer on CI runners: https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/.
 // An empty TYPECHECK_CHECKERS leaves tsgo's default.
 const CHECKERS_PER_PROJECT = process.env.TYPECHECK_CHECKERS ?? '2';
+// Jest is the longest project, so it can get its own checker count. Empty or unset means CHECKERS_PER_PROJECT.
+const JEST_CHECKERS = process.env.TYPECHECK_JEST_CHECKERS || CHECKERS_PER_PROJECT;
 
 // How many `tsc --build` processes run at once. Empty or unset means every project at once.
 const MAX_CONCURRENT_BUILDS = Number(process.env.TYPECHECK_MAX_CONCURRENT_BUILDS) || Number.POSITIVE_INFINITY;
@@ -407,7 +409,7 @@ function startMemorySampler() {
         sample();
         const rss = [...peak.rssByProjectMB].map(([project, mb]) => `${project}=${mb}MB`).join(' ');
         console.log(
-            `[typecheck summary] wall=${secondsSinceStart()}s checkers=${CHECKERS_PER_PROJECT || 'default'} maxConcurrent=${MAX_CONCURRENT_BUILDS} peakUsed=${peak.memUsedMB}MB minAvailable=${peak.minAvailableMB}MB peakSwap=${peak.swapUsedMB}MB peakRss: ${rss}`,
+            `[typecheck summary] wall=${secondsSinceStart()}s checkers=${CHECKERS_PER_PROJECT || 'default'} jestCheckers=${JEST_CHECKERS || 'default'} maxConcurrent=${MAX_CONCURRENT_BUILDS} peakUsed=${peak.memUsedMB}MB minAvailable=${peak.minAvailableMB}MB peakSwap=${peak.swapUsedMB}MB peakRss: ${rss}`,
         );
     };
 }
@@ -415,7 +417,8 @@ function startMemorySampler() {
 /** Type-check one project. Build mode doesn't check a project again when its build info file is current, and prints the errors recorded in that file. */
 async function typecheckProject(project: string): Promise<ProjectOutcome> {
     const startedAt = performance.now();
-    const checkersArgs = CHECKERS_PER_PROJECT ? ['--checkers', CHECKERS_PER_PROJECT] : [];
+    const checkers = path.normalize(project) === 'tsconfig.jest.json' ? JEST_CHECKERS : CHECKERS_PER_PROJECT;
+    const checkersArgs = checkers ? ['--checkers', checkers] : [];
     const result = await $`${tsc} --build ${project} ${checkersArgs}`.cwd(projectRoot).quiet().nothrow();
     console.log(
         `[typecheck timing] ${project}: started t=${((startedAt - runStartedAt) / 1000).toFixed(1)}s, took ${((performance.now() - startedAt) / 1000).toFixed(1)}s, finished t=${secondsSinceStart()}s, exit code ${result.exitCode}`,
