@@ -752,6 +752,10 @@ const translations: TranslationDeepObject<typeof en> = {
             giveItAnotherTry: 'Κάντε άλλη μια προσπάθεια',
             thankYouForConfirming: 'Σας ευχαριστούμε που επιβεβαιώσατε ότι πραγματοποιήσατε εσείς τη συναλλαγή. Δοκιμάστε ξανά στον έμπορο.',
             ifYouCloseWeWillFreezeCard: 'Αν κλείσετε αυτή την οθόνη, θα πρέπει να παγώσουμε την κάρτα σας. Θα χρειαστεί να την ξεμπλοκάρετε για να τη χρησιμοποιήσετε ξανά.',
+            frozenCard: 'Παγωμένη κάρτα',
+            yourCardHasBeenFrozen: 'Η κάρτα σας έχει παγώσει',
+            weFrozeYourCard:
+                'Παγώσαμε την κάρτα σας για να αποτρέψουμε περαιτέρω χρεώσεις. Επικοινωνήστε με το <concierge-link>Concierge</concierge-link> αν ανησυχείτε ότι τα στοιχεία της κάρτας σας έχουν υποκλαπεί.',
         },
         unsupportedDevice: {
             unsupportedDevice: 'Μη υποστηριζόμενη συσκευή',
@@ -1169,6 +1173,7 @@ const translations: TranslationDeepObject<typeof en> = {
             verifyWiseBankAccount: {
                 title: 'Επαληθεύστε τον τραπεζικό λογαριασμό',
                 subtitle: ({bankAccountLastFour}: {bankAccountLastFour: string}) => `Τραπεζικός λογαριασμός που λήγει σε ${bankAccountLastFour}`,
+                directDebitTitle: 'Εξουσιοδοτήστε άμεση χρέωση',
             },
         },
         freeTrialSection: {
@@ -1458,6 +1463,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Επισημασμένες δαπάνες',
         noFlaggedExpensesInRange: 'Δεν υπάρχουν επισημασμένες δαπάνες σε αυτό το εύρος',
+        editRule: 'Επεξεργασία κανόνα',
         biggestChanges: 'Οι μεγαλύτερες αλλαγές',
         noSpenderData: 'Δεν υπάρχουν δεδομένα δαπανώντων για αυτήν την περίοδο.',
         chartEmptyState: {
@@ -1716,6 +1722,7 @@ const translations: TranslationDeepObject<typeof en> = {
             generic: 'Δεν μπορέσαμε να μεταφράσουμε αυτήν την απόδειξη. Δοκιμάστε ξανά.',
         },
         translationCurrency: ({currency}: {currency: string}) => `Νόμισμα: ${currency}`,
+        translationTotalWithExpenseAmount: ({total, expenseAmount}: {total: string; expenseAmount: string}) => `${total} (${expenseAmount})`,
     },
     quickAction: {
         scanReceipt: 'Σαρώστε απόδειξη',
@@ -2857,6 +2864,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 staging: {label: 'Staging', description: 'Αντίγραφο της παραγωγής. Χρησιμοποιείται για τον τελικό έλεγχο'},
                 qa: {label: 'QA', description: 'Πειραματικό περιβάλλον που χρησιμοποιείται για δοκιμές'},
             },
+            confirmServerChangeDescription: 'Η μετάβαση σε αυτόν τον διακομιστή θα σας αποσυνδέσει και θα χάσετε τυχόν αλλαγές που δεν έχουν συγχρονιστεί.',
             serverPinnedDescription: 'Αυτή η έκδοση επικοινωνεί πάντα με έναν διακομιστή, οπότε δεν μπορεί να αλλάξει εδώ.',
             forceOffline: 'Εξαναγκασμός εκτός σύνδεσης',
             simulatePoorConnection: 'Προσομοίωση κακής σύνδεσης στο διαδίκτυο',
@@ -3632,6 +3640,13 @@ const translations: TranslationDeepObject<typeof en> = {
                 heading: 'Ο συνεργάτης μας απέρριψε τον τραπεζικό σας λογαριασμό',
                 description: 'Συνομιλήστε με το Concierge για περισσότερες πληροφορίες.',
             },
+            directDebitRequired: {
+                headerTitle: 'Εξουσιοδοτήστε άμεση χρέωση',
+                title: 'Εξουσιοδοτήστε άμεση χρέωση',
+                subtitle:
+                    'Ο συνεργάτης μας για τις πληρωμές χρειάζεται την άδειά σας για να χρεώνει αυτόν τον τραπεζικό λογαριασμό όταν καταβάλλετε διεθνείς αποζημιώσεις. Αυτό θα πάρει μόνο ένα λεπτό.',
+                authorizationFailed: 'Δεν μπορέσαμε να επιβεβαιώσουμε την εξουσιοδότηση για αυτόν τον τραπεζικό λογαριασμό. Προσπαθήστε ξανά.',
+            },
         },
         wiseSetupRow: {
             inProgress: {message: 'Η ρύθμιση των παγκόσμιων αποζημιώσεων βρίσκεται σε εξέλιξη.'},
@@ -3653,6 +3668,7 @@ const translations: TranslationDeepObject<typeof en> = {
         wiseGlobalReimbursementsBanner: {title: 'Πληρώστε ανθρώπους παγκοσμίως', subtitle: 'Ενεργοποιήστε τις παγκόσμιες αποζημιώσεις στον λογαριασμό USD σας.'},
         wiseMoreInfoNeeded: 'Απαιτούνται περισσότερες πληροφορίες για την ενεργοποίηση των παγκόσμιων επιστροφών χρημάτων',
         globalReimbursementsEnabled: 'Έγινε ενεργοποίηση των παγκόσμιων αποζημιώσεων',
+        wiseDirectDebitRequired: 'Εξουσιοδοτήστε άμεση χρέωση για την ενεργοποίηση των παγκόσμιων επιστροφών χρημάτων',
     },
     addCardToDigitalWallet: {
         title: ({walletName}: {walletName: string}) => `Προσθήκη κάρτας στο ${walletName}`,
@@ -3937,9 +3953,22 @@ ${amount} για ${merchant} - ${date}`,
         submitButton: 'Προσθήκη ροής εργασίας',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: 'Επιλέξτε ροή εργασίας',
+        createNewWorkflow: 'Δημιουργία νέας ροής εργασιών',
+        memberNewWorkflowHeader: 'Προσθέστε περισσότερους εγκριτές και επιβεβαιώστε.',
+        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) =>
+            `Προσθέστε μια νέα ροή εργασίας για τον/την ${member} με τον/την ${approver} ως πρώτο/η εγκρίνων/ουσα.`,
+        chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
+            `Ο/Η ${approver} είναι ο πρώτος εγκρίνων σε περισσότερες από μία ροές εργασίας. Επιλέξτε σε ποια θα πρέπει να ενταχθεί ο/η ${member}.`,
+        memberChangeDescription: ({member}: {member: string}) => `Η αλλαγή του πρώτου εγκριτή μεταφέρει μόνο τον/την ${member} σε διαφορετική ροή εργασιών.`,
+        memberJoinWorkflowDescription: ({member}: {member: string}) => `Ο/Η ${member} θα συμμετάσχει σε αυτήν τη ροή εργασίας.`,
+        memberNewWorkflowDescription: ({member}: {member: string}) => `Ο/Η ${member} θα μεταφερθεί σε αυτή τη νέα ροή εργασίας.`,
         title: 'Επεξεργασία ροής έγκρισης',
         deleteTitle: 'Διαγραφή ροής έγκρισης',
         deletePrompt: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτή τη ροή έγκρισης; Όλα τα μέλη θα ακολουθούν στη συνέχεια την προεπιλεγμένη ροή.',
+        hiddenRoutesTitle: 'Ορισμένες αναφορές θα δρομολογηθούν διαφορετικά',
+        hiddenRoutesPrompt:
+            'Αυτή η ροή εργασίας έχει ρυθμιστεί με εγκριτές που στέλνουν ορισμένες αναφορές σε άλλους εγκριτές, ανάλογα με το συνολικό ποσό της αναφοράς. Αν την αποθηκεύσετε, θα διατηρηθούν μόνο οι εγκριτές που εμφανίζονται εδώ, επομένως κάθε αναφορά θα περνάει από αυτούς.',
     },
     workflowsExpensesFromPage: {
         title: 'Έξοδα από',
@@ -4380,6 +4409,11 @@ ${amount} για ${merchant} - ${date}`,
         accounting: {
             title: 'Χρησιμοποιείτε κάποιο λογιστικό λογισμικό;',
             otherAccountingSoftware: 'Όνομα λογισμικού',
+            soon: 'Σύντομα',
+            waitlistNotice: 'Συνεχίζοντας, εγγράφεστε στη λίστα αναμονής. Το Concierge θα σας στείλει μήνυμα όταν αυτή η διασύνδεση είναι έτοιμη.',
+            unsupportedTitle: (software: string) => `Δεν υποστηρίζουμε ακόμη το «${software}»`,
+            unsupportedSubtitle: 'Χρησιμοποιήστε το παρακάτω κουμπί και θα εξετάσουμε την υποστήριξή του στο μέλλον',
+            confirmSoftware: (software: string) => `Ναι, χρησιμοποιώ το «${software}»`,
         },
         interestedFeatures: {
             title: 'Επιλέξτε τις λειτουργίες που θέλετε',
@@ -5813,13 +5847,24 @@ ${amount} για ${merchant} - ${date}`,
             deadline: {
                 softApproval: (time: string) => `Αυτόματη έγκριση σε ${time}. Δυνατή η δωρεάν ακύρωση μέχρι τότε.`,
                 hardApproval: (time: string) => `Ακυρώνεται αυτόματα σε ${time} αν δεν εγκριθεί.`,
+                passed: 'Η προθεσμία έγκρισης έχει παρέλθει.',
             },
             genericError: 'Δεν ήταν δυνατή η ενημέρωση αυτής της κράτησης. Δοκιμάστε ξανά.',
+            noLongerNeedsApproval: 'Αυτή η κράτηση δεν χρειάζεται πλέον την έγκρισή σας.',
+            approveAll: 'Έγκριση όλων',
+            rejectBookingTitle: 'Απόρριψη κράτησης',
+            rejectBookingDescription: 'Εξηγήστε τους γιατί αυτή η κράτηση δεν μπορεί να προχωρήσει.',
+            rejectReasonOptional: 'Λόγος απόρριψης (προαιρετικό)',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: '1 κράτηση',
             other: `${count} κρατήσεις`,
         }),
+        flightBooking: {
+            roundTrip: 'Μετ’ επιστροφής',
+            oneWay: 'Μονής διαδρομής',
+            multiCity: 'Πολλαπλές πόλεις',
+        },
     },
     proactiveAppReview: {
         title: 'Σας αρέσει το νέο Expensify;',
@@ -6055,6 +6100,9 @@ ${amount} για ${merchant} - ${date}`,
             },
         },
         connections: {
+            activeConnections: 'Ενεργές συνδέσεις',
+            otherConnections: 'Άλλες συνδέσεις',
+            connectionIdentifier: ({label, value}: {label: string; value: string}) => `${label}: ${value}`,
             tabs: {
                 [CONST.TAB.CONNECTIONS.ALL]: 'Όλα',
                 [CONST.TAB.CONNECTIONS.ACCOUNTING]: 'Λογιστική',
@@ -6153,6 +6201,7 @@ ${amount} για ${merchant} - ${date}`,
             missingPerDiemUnit: 'Το ημερήσιο επίδομα δεν έχει ρυθμιστεί σωστά σε αυτόν τον χώρο εργασίας. Παρακαλούμε επικοινωνήστε με το Concierge για βοήθεια.',
         },
         qbd: {
+            companyFile: 'Αρχείο εταιρείας',
             exportOutOfPocketExpensesDescription: 'Ορίστε πώς θα εξαχθούν οι εκτός τσέπης δαπάνες στο QuickBooks Desktop.',
             exportOutOfPocketExpensesCheckToggle: 'Σημειώστε τις επιταγές ως «εκτύπωση αργότερα»',
             exportDescription: 'Ρυθμίστε τον τρόπο με τον οποίο τα δεδομένα του Expensify εξάγονται στο QuickBooks Desktop.',
@@ -6571,6 +6620,7 @@ ${amount} για ${merchant} - ${date}`,
                 'Όταν η εταιρεία σας καλύπτει το κόστος μετατροπής νομίσματος για μια πληρωμή που γίνεται στο εξωτερικό, θα καταχωρούμε αυτό το κόστος σε αυτόν τον λογαριασμό στο Sage Intacct ως λογιστική εγγραφή.',
         },
         certinia: {
+            salesforceInstanceURL: 'URL παρουσίας Salesforce',
             title: 'Certinia',
             titleFFA: 'Certinia (FFA)',
             titlePSA: 'Certinia (PSA)',
@@ -8543,6 +8593,13 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 subtitle:
                     '<label-text>Δώστε στα μέλη ακριβώς το επίπεδο πρόσβασης που χρειάζονται με τους νέους ρόλους <strong>μόνο έγκρισης</strong> και <strong>επισκέπτη</strong>.</label-text>',
             },
+            memberDetailsPage: {
+                memberDetails: 'Στοιχεία μέλους',
+                workflow: 'Ροή εργασιών',
+                expenseDetails: 'Λεπτομέρειες εξόδων',
+                addAName: 'Προσθέστε ένα όνομα',
+                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `Λήγει σε ${lastFour}`,
+            },
         },
         card: {
             getStartedIssuing: 'Ξεκινήστε εκδίδοντας την πρώτη σας εικονική ή φυσική κάρτα.',
@@ -8617,6 +8674,11 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 deactivate: 'Απενεργοποίηση',
                 deactivateCard: 'Απενεργοποίηση κάρτας',
                 deactivateConfirmation: 'Απενεργοποιώντας αυτήν την κάρτα, όλες οι μελλοντικές συναλλαγές θα απορρίπτονται και η ενέργεια δεν μπορεί να αναιρεθεί.',
+            },
+            deactivatedCard: {
+                title: 'Η κάρτα απενεργοποιήθηκε',
+                heading: 'Η κάρτα απενεργοποιήθηκε. Θέλετε να εκδώσετε νέα;',
+                description: 'Η κάρτα απενεργοποιήθηκε με επιτυχία. Θέλετε να εκδώσετε νέα κάρτα για αυτό το μέλος;',
             },
         },
         accounting: {
@@ -9125,6 +9187,9 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             syncNow: 'Συγχρονισμός τώρα',
             disconnect: 'Αποσύνδεση',
             disconnectTitle: (providerName: string) => `Αποσύνδεση ${providerName}`,
+            manageConnection: 'Διαχείριση σύνδεσης',
+            manageConnectionTitle: (providerName: string) => `Διαχείριση σύνδεσης με ${providerName}`,
+            manageConnectionPrompt: (providerName: string) => `Θα συνδεθείτε ξανά στο ${providerName}. Οι ρυθμίσεις σας παραμένουν ίδιες.`,
             disconnectPrompt: (providerName: string) => `Είστε βέβαιοι ότι θέλετε να αποσυνδέσετε το ${providerName};`,
             lastSync: (relativeDate: string) => `Τελευταίος συγχρονισμός ${relativeDate}`,
             notSync: 'Δεν έχει γίνει συγχρονισμός',
@@ -11106,6 +11171,7 @@ ${reportName}`,
             enableNewCategoriesDescription: 'Οι νέοι λογαριασμοί Dynamics 365 Business Central θα είναι διαθέσιμοι ως κατηγορίες.',
         },
         count: {
+            workspace: 'Χώρος εργασίας',
             importDescription: 'Επιλέξτε ποιες ρυθμίσεις κωδικοποίησης θα εισαγάγετε από το COUNT.',
             accountTypesDescription: 'Οι ενεργοί λογαριασμοί εξόδων COUNT σας θα εισαχθούν ως κατηγορίες.',
             enableNewAccountsTitle: 'Ενεργοποίηση νεοεισαγόμενων λογαριασμών',
@@ -11950,6 +12016,7 @@ ${reportName}`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `αντίγραφο κίνησης ${monthName} ${year}`,
+        notReadySubtitle: 'Αυτό το αντίγραφο κίνησης θα είναι διαθέσιμο μόλις τελειώσει ο μήνας.',
     },
     keyboardShortcutsPage: {
         title: 'Συντομεύσεις πληκτρολογίου',
@@ -12011,6 +12078,8 @@ ${reportName}`,
             monthEndClose: 'Κλείσιμο μήνα',
             exceptions: 'Εξαιρέσεις',
             missingReceipt: 'Απουσιάζει η απόδειξη',
+            audit: 'Έλεγχος',
+            outOfPolicy: 'Εκτός πολιτικής',
         },
         resultsAreLimited: 'Τα αποτελέσματα αναζήτησης είναι περιορισμένα.',
         viewResults: 'Προβολή αποτελεσμάτων',
@@ -12022,6 +12091,7 @@ ${reportName}`,
             unsupportedGrouping: 'Αυτή η αναζήτηση δεν υποστηρίζει ομαδοποίηση ή προβολή γραφήματος. Αφαίρεσε την ομαδοποίηση και χρησιμοποίησε την προβολή πίνακα.',
             invalidReportID: 'Εισήγαγε ένα έγκυρο αναγνωριστικό αναφοράς. Για να βρεις μη αναφερόμενα έξοδα, χρησιμοποίησε status:unreported.',
             unsupportedFilter: 'Το φίλτρο "is:" δεν υποστηρίζεται για αυτήν την αναζήτηση. Για να βρεις μη αναφερόμενα έξοδα, χρησιμοποίησε status:unreported.',
+            unsupportedFilterForType: 'Ένα ή περισσότερα φίλτρα δεν υποστηρίζονται για αυτήν την αναζήτηση.',
             emptyResults: {
                 title: 'Τίποτα προς εμφάνιση',
                 subtitle: `Δοκιμάστε να προσαρμόσετε τα κριτήρια αναζήτησής σας ή να δημιουργήσετε κάτι με το κουμπί +.`,
@@ -12078,6 +12148,7 @@ ${reportName}`,
             },
             staleResults: {title: 'Απαιτείται ανανέωση', subtitle: 'Αυτή η σελίδα είναι παρωχημένη, κάντε ανανέωση για να δείτε τα πιο πρόσφατα', buttonText: 'Ανανέωση'},
             emptyMissingReceiptResults: {title: 'Δεν λείπουν αποδείξεις', subtitle: 'Κάθε πρόχειρη και εκκρεμής δαπάνη κάρτας έχει απόδειξη.'},
+            emptyOutOfPolicyResults: {title: 'Καμία δαπάνη εκτός πολιτικής', subtitle: 'Δεν εγκρίθηκαν δαπάνες με παραβίαση πολιτικής τις τελευταίες 30 ημέρες.'},
         },
         columns: 'Στήλες',
         editColumns: 'Επεξεργασία στηλών',
@@ -12099,6 +12170,11 @@ ${reportName}`,
         deleteSavedSearchConfirm: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτήν την αναζήτηση;',
         searchName: 'Αναζήτηση ονόματος',
         savedSearchesMenuItemTitle: 'Αποθηκεύτηκε',
+        savedSearchesEmptyState: {
+            title: 'Δεν υπάρχουν αποθηκευμένες προβολές',
+            subtitle: 'Φιλτράρετε τα έξοδα ή τις αναφορές σας και, στη συνέχεια, αποθηκεύστε την προβολή για να τη βρείτε εδώ.',
+            goToExpenses: 'Μετάβαση στα έξοδα',
+        },
         urlCopied: 'Το URL αντιγράφηκε',
         spendOverTime: 'Δαπάνες με την πάροδο του χρόνου',
         groupedExpenses: 'ομαδοποιημένες δαπάνες',
@@ -14104,6 +14180,21 @@ ${reportName}`,
             consolidatedDomainBillingDescription: (domainName: string) =>
                 `<comment><muted-text-label>Όταν είναι ενεργοποιημένο, το κύριο άτομο επικοινωνίας θα πληρώνει για όλους τους χώρους εργασίας που ανήκουν σε μέλη του <strong>${domainName}</strong> και θα λαμβάνει όλες τις αποδείξεις χρέωσης.</muted-text-label></comment>`,
             consolidatedDomainBillingError: 'Η ενοποιημένη χρέωση τομέα δεν ήταν δυνατό να αλλάξει. Δοκιμάστε ξανά αργότερα.',
+            consolidatedDomainBillingLockedMessage:
+                'Μόνο το κύριο άτομο επικοινωνίας μπορεί να ενεργοποιήσει τη συγκεντρωτική χρέωση τομέα. Για να την ενεργοποιήσετε, κάντε πρώτα τον εαυτό σας κύριο άτομο επικοινωνίας.',
+            primaryContactConsolidatedBillingMessage: (domainName: string) =>
+                `<muted-text>Η ενοποιημένη χρέωση τομέα είναι ενεργή, επομένως μπορείτε να ορίσετε μόνο τον εαυτό σας ως κύρια επαφή. Η κύρια επαφή πληρώνει για όλους τους χώρους εργασίας που ανήκουν σε μέλη του <strong>${domainName}</strong>.</muted-text>`,
+            primaryContactPaymentCardTitle: 'Εισαγάγετε την κάρτα πληρωμής σας για να γίνετε το κύριο πρόσωπο επικοινωνίας',
+            consolidatedBillingPaymentCardTitle: 'Εισαγάγετε την κάρτα πληρωμής σας για να ενεργοποιήσετε την ενοποιημένη χρέωση τομέα',
+            paymentCardSuccessTitle: 'Τέλεια! Όλα έτοιμα.',
+            primaryContactSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>Είστε πλέον το κύριο πρόσωπο επικοινωνίας για το <strong>${domainName}</strong>. Η κάρτα σας θα πληρώνει για όλους τους χώρους εργασίας που ανήκουν στα μέλη του.</centered-text></muted-text>`,
+            consolidatedBillingSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>Η ενοποιημένη χρέωση τομέα είναι ενεργή για το <strong>${domainName}</strong>. Η κάρτα σας θα πληρώνει για όλους τους χώρους εργασίας που ανήκουν στα μέλη του.</centered-text></muted-text>`,
+            primaryContactNoCardMobileMessage:
+                'Για να γίνετε η κύρια επαφή με ενεργοποιημένη την ενοποιημένη χρέωση τομέα, προσθέστε πρώτα μια κάρτα πληρωμής. Δεν μπορείτε να προσθέσετε κάρτα πληρωμής από την εφαρμογή για κινητά.',
+            consolidatedBillingNoCardMobileMessage:
+                'Για να ενεργοποιήσετε την ενοποιημένη χρέωση τομέων, προσθέστε πρώτα μια κάρτα πληρωμής. Δεν μπορείτε να προσθέσετε κάρτα πληρωμής στην εφαρμογή για κινητά.',
             addAdmin: 'Προσθήκη διαχειριστή',
             addAdminError: 'Δεν είναι δυνατή η προσθήκη αυτού του μέλους ως διαχειριστή. Παρακαλούμε δοκιμάστε ξανά.',
             requests: 'Αιτήματα',

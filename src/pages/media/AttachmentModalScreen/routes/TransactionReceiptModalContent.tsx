@@ -39,6 +39,7 @@ import getPlatform from '@libs/getPlatform';
 import {shouldUseTransactionDraft} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import type {AttachmentModalScreensParamList} from '@libs/Navigation/types';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import {addUpgradeFragment, removeUpgradeFragment} from '@libs/ReceiptStorage/receiptUpgrades';
 import {getReceiptPages, getThumbnailAndImageURIs} from '@libs/ReceiptUtils';
@@ -94,8 +95,13 @@ function getNextPdfRotation(rotation: RotationDegrees): RotationDegrees {
     }
 }
 
-function TransactionReceiptModalContent({navigation, route}: AttachmentModalScreenProps<typeof SCREENS.TRANSACTION_RECEIPT>) {
-    const {reportID, transactionID, action, iouType: iouTypeParam, readonly: readonlyParam, mergeTransactionID, imageType, isEditingConfirmation, backToReport} = route.params;
+/** The receipt screen and the two receipt preview screens share this content. */
+type ReceiptScreen = typeof SCREENS.TRANSACTION_RECEIPT | typeof SCREENS.MONEY_REQUEST.RECEIPT_PREVIEW | typeof SCREENS.MONEY_REQUEST.ODOMETER_PREVIEW;
+
+function TransactionReceiptModalContent({navigation, route}: AttachmentModalScreenProps<ReceiptScreen>) {
+    // The params of the two preview screens fit the params of the receipt screen, which marks their extra fields optional.
+    const receiptParams: AttachmentModalScreensParamList[typeof SCREENS.TRANSACTION_RECEIPT] = route.params;
+    const {reportID, transactionID, action, iouType: iouTypeParam, readonly: readonlyParam, mergeTransactionID, imageType, isEditingConfirmation, backToReport} = receiptParams;
 
     const {translate} = useLocalize();
     const {isBetaEnabledOrUnknown} = usePermissions();
@@ -762,6 +768,8 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                                               iouType,
                                               draftTransactionID ?? transaction?.transactionID,
                                               report?.reportID,
+                                              // Replace acts on the page on screen, like Rotate and Crop
+                                              isMultiPageDraftReceipt ? pageIndex + 1 : undefined,
                                           ),
                                       );
                             };
@@ -841,7 +849,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
 
     return (
         <ImageLoadEventContext.Provider value={isOdometerImage ? undefined : createReceiptImageLoadReporter(transaction, 'modal')}>
-            <AttachmentModalContainer
+            <AttachmentModalContainer<ReceiptScreen>
                 navigation={navigation}
                 contentProps={contentProps}
             />

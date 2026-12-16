@@ -272,7 +272,7 @@ function WalletPage() {
                     country: CONST.COUNTRY.US,
                 },
             );
-            Navigation.navigate(ROUTES.SETTINGS_UPDATE_PERSONAL_BANK_ACCOUNT.getRoute(getFirstPageName(bankAccountList, accountData.bankAccountID)));
+            Navigation.navigate(ROUTES.SETTINGS_UPDATE_PERSONAL_BANK_ACCOUNT.getRoute(getFirstPageName(bankAccountList[accountData.bankAccountID])));
             return;
         }
 

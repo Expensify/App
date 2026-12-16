@@ -9,6 +9,7 @@ import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {findSearchTabRoute, getSearchTabEmptyStateSectionID, getSearchTabSearchKey} from '@libs/Navigation/FlatNav/searchTabRouteUtils';
 import type {FlatNavSectionID} from '@libs/Navigation/FlatNav/types';
 import getMoreTabItemID from '@libs/Navigation/MoreMenu/getMoreTabItemID';
 import {bottomTabScreenLayoutWrapper} from '@libs/Navigation/PlatformStackNavigation/ScreenLayout';
@@ -36,7 +37,7 @@ import type {NativeTabLayoutProps} from './NativeTabNavigator/NativeTabLayout';
 
 import getActiveTabRoute from './NativeTabNavigator/getActiveTabRoute';
 import isTabHostFullWidth from './NativeTabNavigator/isTabHostFullWidth';
-import {findSearchTabRoute, getFlatNavTabHiddenRouteName, getFlatNavTabHostRouteName, getSearchTabSearchKey} from './NativeTabNavigator/nativeTabItemUtils';
+import {getFlatNavTabHiddenRouteName, getFlatNavTabHostRouteName} from './NativeTabNavigator/nativeTabItemUtils';
 import NativeTabLayout from './NativeTabNavigator/NativeTabLayout';
 import tabScreenListeners from './NativeTabNavigator/tabScreenListeners';
 import useNativeFlatNavSearchSection from './NativeTabNavigator/useNativeFlatNavSearchSection';
@@ -68,7 +69,12 @@ type FlatNavSearchSectionResolver = (searchKey: SearchKey | undefined) => FlatNa
 const FlatNavSearchSectionContext = createContext<FlatNavSearchSectionResolver | undefined>(undefined);
 
 function getSearchSectionID(resolveSearchSectionID: FlatNavSearchSectionResolver | undefined, tabState: NavigationState) {
-    return resolveSearchSectionID?.(getSearchTabSearchKey(findSearchTabRoute(tabState)));
+    if (!resolveSearchSectionID) {
+        return undefined;
+    }
+    const searchTabRoute = findSearchTabRoute(tabState);
+    // An empty state page has no search key to resolve, but it belongs to a section.
+    return getSearchTabEmptyStateSectionID(searchTabRoute) ?? resolveSearchSectionID(getSearchTabSearchKey(searchTabRoute));
 }
 
 /** The More item of the flat nav bar, which shows the hidden routes under it rather than a screen of its own. */

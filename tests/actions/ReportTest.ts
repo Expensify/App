@@ -74,6 +74,7 @@ import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
 import getIsUsingFakeTimers from '../utils/getIsUsingFakeTimers';
 import getOnyxValue from '../utils/getOnyxValue';
+import markCommentAsUnreadWithStoredReports from '../utils/markCommentAsUnreadWithStoredReports';
 import PusherHelper from '../utils/PusherHelper';
 import * as TestHelper from '../utils/TestHelper';
 import {formatPhoneNumber} from '../utils/TestHelper';
@@ -1032,6 +1033,7 @@ describe('actions/Report', () => {
                     hasReportActions: true,
                     reportID: REPORT_ID,
                     introSelected: TEST_INTRO_SELECTED,
+                    hasCompletedGuidedSetupFlow: undefined,
                     personalDetails: undefined,
                     currentUserAccountID: USER_1_ACCOUNT_ID,
                 });
@@ -1039,7 +1041,7 @@ describe('actions/Report', () => {
                 waitForBatchedUpdates();
                 return waitForBatchedUpdates();
             })
-            .then(() => {
+            .then(async () => {
                 // The report will be read
                 expect(ReportUtils.isUnread(report, undefined, undefined, undefined)).toBe(false);
                 expect(toZonedTime(report?.lastReadTime ?? '', UTC).getTime()).toBeGreaterThanOrEqual(toZonedTime(currentTime, UTC).getTime());
@@ -1048,7 +1050,7 @@ describe('actions/Report', () => {
                 expect(ReportUtils.isUnreadWithMention(report)).toBe(false);
 
                 // When the user manually marks a message as "unread"
-                Report.markCommentAsUnread(REPORT_ID, reportActions, reportActions['1'], USER_1_ACCOUNT_ID, false);
+                await markCommentAsUnreadWithStoredReports(REPORT_ID, reportActions, reportActions['1'], USER_1_ACCOUNT_ID);
                 return waitForBatchedUpdates();
             })
             .then(() => {
@@ -1205,13 +1207,13 @@ describe('actions/Report', () => {
                 });
                 return waitForBatchedUpdates();
             })
-            .then(() => {
+            .then(async () => {
                 // Then no change will occur
                 expect(report?.lastReadTime).toBe(reportActionCreatedDate);
                 expect(ReportUtils.isUnread(report, undefined, undefined, undefined)).toBe(false);
 
                 // When the user manually marks a message as "unread"
-                Report.markCommentAsUnread(REPORT_ID, reportActions, reportActions[400], USER_1_ACCOUNT_ID, false);
+                await markCommentAsUnreadWithStoredReports(REPORT_ID, reportActions, reportActions[400], USER_1_ACCOUNT_ID);
                 return waitForBatchedUpdates();
             })
             .then(() => {
@@ -1286,12 +1288,12 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
         });
 
-        it('uses the newest eligible message when marking the whole chat unread', () => {
+        it('uses the newest eligible message when marking the whole chat unread', async () => {
             // Given a read chat whose newest activity cannot show an automatic divider
             const reportActions = {comment, informational};
 
             // When the user marks the chat unread without choosing a specific message
-            Report.markCommentAsUnread(reportID, reportActions, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+            await markCommentAsUnreadWithStoredReports(reportID, reportActions, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID);
 
             // Then the read time points to the ordinary comment without storing a manual message anchor
             expect(apiWriteSpy).toHaveBeenCalledWith(
@@ -1303,12 +1305,12 @@ describe('actions/Report', () => {
             );
         });
 
-        it('keeps a specific message unread even when automatic dividers are filtered', () => {
+        it('keeps a specific message unread even when automatic dividers are filtered', async () => {
             // Given the same system message and an older ordinary comment
             const reportActions = {comment, informational};
 
             // When the user explicitly marks the system message unread
-            Report.markCommentAsUnread(reportID, reportActions, informational, currentUserAccountID, false);
+            await markCommentAsUnreadWithStoredReports(reportID, reportActions, informational, currentUserAccountID);
 
             // Then the chosen message still supplies the read time and manual anchor
             expect(apiWriteSpy).toHaveBeenCalledWith(
@@ -1320,12 +1322,12 @@ describe('actions/Report', () => {
             );
         });
 
-        it('keeps the existing fallback when no eligible message from another user exists', () => {
+        it('keeps the existing fallback when no eligible message from another user exists', async () => {
             // Given only filtered activity from another user and a newer comment from the current user
             const ownComment = {...comment, actorAccountID: currentUserAccountID, created: '2023-01-01 13:00:00.000'};
 
             // When the whole chat is marked unread
-            Report.markCommentAsUnread(reportID, {ownComment, informational}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+            await markCommentAsUnreadWithStoredReports(reportID, {ownComment, informational}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID);
 
             // Then the system message still supplies the fallback rather than the user's own comment
             expect(apiWriteSpy).toHaveBeenCalledWith(
@@ -1369,7 +1371,7 @@ describe('actions/Report', () => {
         await waitForBatchedUpdates();
 
         // When the user marks the chat unread from the inbox without choosing a specific message
-        Report.markCommentAsUnread(reportID, {visibleAction, newerOtherUserAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+        await markCommentAsUnreadWithStoredReports(reportID, {visibleAction, newerOtherUserAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID);
 
         // Then the request sends the action exactly at lastVisibleActionCreated, so the server's derived read time
         // matches the boundary the optimistic data writes
@@ -1410,7 +1412,7 @@ describe('actions/Report', () => {
         await waitForBatchedUpdates();
 
         // When the user marks the chat unread from the inbox
-        Report.markCommentAsUnread(reportID, {olderOwnAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+        await markCommentAsUnreadWithStoredReports(reportID, {olderOwnAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID);
 
         // Then the request goes without an action id, so the server keeps the matching lastReadTime parameter
         // instead of deriving an earlier boundary from the older action
@@ -1469,7 +1471,7 @@ describe('actions/Report', () => {
         await waitForBatchedUpdates();
 
         // When the user marks the expense report unread from the inbox
-        Report.markCommentAsUnread(reportID, {'iou-action': iouAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+        await markCommentAsUnreadWithStoredReports(reportID, {'iou-action': iouAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID);
 
         // Then the parent request omits the thread action id. That id belongs to another report, and the server
         // rejects it, which rolls the optimistic mark back. With no id, the server keeps lastReadTime.
@@ -1548,7 +1550,7 @@ describe('actions/Report', () => {
         await waitForBatchedUpdates();
 
         // When the user marks the expense report unread from the inbox
-        Report.markCommentAsUnread(reportID, {'iou-action': iouAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+        await markCommentAsUnreadWithStoredReports(reportID, {'iou-action': iouAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID);
 
         // Then the thread is rewound to its own newest action, the latest thread id that still sits behind the parent line
         expect(apiWriteSpy).toHaveBeenCalledWith(
@@ -1598,7 +1600,7 @@ describe('actions/Report', () => {
         await waitForBatchedUpdates();
 
         // When the user marks the expense report unread from the inbox
-        Report.markCommentAsUnread(reportID, {'iou-action': iouAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+        await markCommentAsUnreadWithStoredReports(reportID, {'iou-action': iouAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID);
 
         // Then only the parent write is sent
         expect(apiWriteSpy.mock.calls.filter((call) => call[0] === WRITE_COMMANDS.MARK_AS_UNREAD)).toHaveLength(1);
@@ -1647,10 +1649,90 @@ describe('actions/Report', () => {
         await waitForBatchedUpdates();
 
         // When the user marks the expense report unread from the inbox
-        Report.markCommentAsUnread(reportID, {'iou-action': iouAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+        await markCommentAsUnreadWithStoredReports(reportID, {'iou-action': iouAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID);
 
         // Then only the parent write is sent
         expect(apiWriteSpy.mock.calls.filter((call) => call[0] === WRITE_COMMANDS.MARK_AS_UNREAD)).toHaveLength(1);
+    });
+
+    describe('markCommentAsUnread read state', () => {
+        const currentUserAccountID = 1;
+        const otherUserComment = createMock<OnyxTypes.ReportAction>({
+            reportActionID: 'other-user-comment',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            actorAccountID: 2,
+            created: '2026-10-25 09:30:00.000',
+            message: [{type: 'COMMENT', text: 'Hello', html: 'Hello'}],
+        });
+
+        beforeEach(() => {
+            apiWriteSpy.mockResolvedValue(undefined);
+        });
+
+        it('marks a chat unread just before its last visible action and restores the previous read time when the request fails', () => {
+            // Given a read chat whose last visible action is a comment from another user
+            const report: OnyxTypes.Report = {
+                reportID: 'passed-report-only',
+                type: CONST.REPORT.TYPE.CHAT,
+                lastVisibleActionCreated: otherUserComment.created,
+                lastReadTime: '2026-10-26 19:55:37.512',
+                lastActorAccountID: 2,
+            };
+
+            // When the whole chat is marked unread
+            Report.markCommentAsUnread({
+                reportID: report.reportID,
+                report,
+                oneTransactionThreadReport: undefined,
+                reportActions: {[otherUserComment.reportActionID]: otherUserComment},
+                reportAction: createMock<OnyxTypes.ReportAction>({}),
+                currentUserAccountID,
+            });
+
+            // Then the read time moves just before that comment, and a failed request restores the previous read time
+            expect(apiWriteSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.MARK_AS_UNREAD,
+                expect.objectContaining({reportID: report.reportID, lastReadTime: DateUtils.subtractMillisecondsFromDateTime(otherUserComment.created, 1)}),
+                expect.objectContaining({
+                    failureData: [expect.objectContaining({value: expect.objectContaining({lastReadTime: report.lastReadTime})})],
+                }),
+            );
+        });
+
+        it('also marks the one-transaction thread unread when an expense report is marked unread', async () => {
+            // Given an expense report and its read one-transaction thread, whose newest action is a comment from another user
+            const report: OnyxTypes.Report = {
+                reportID: 'passed-expense',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                lastVisibleActionCreated: '2026-09-30 14:39:10.439',
+                lastReadTime: '2026-10-26 19:55:37.512',
+            };
+            const oneTransactionThreadReport: OnyxTypes.Report = {
+                reportID: 'passed-expense-thread',
+                type: CONST.REPORT.TYPE.CHAT,
+                lastVisibleActionCreated: otherUserComment.created,
+                lastReadTime: otherUserComment.created,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${oneTransactionThreadReport.reportID}`, {[otherUserComment.reportActionID]: otherUserComment});
+            await waitForBatchedUpdates();
+
+            // When the expense report is marked unread
+            Report.markCommentAsUnread({
+                reportID: report.reportID,
+                report,
+                oneTransactionThreadReport,
+                reportActions: {},
+                reportAction: createMock<OnyxTypes.ReportAction>({}),
+                currentUserAccountID,
+            });
+
+            // Then the thread gets its own MarkAsUnread, so the row stays unread behind the thread's newer cursor
+            expect(apiWriteSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.MARK_AS_UNREAD,
+                expect.objectContaining({reportID: oneTransactionThreadReport.reportID, reportActionID: otherUserComment.reportActionID}),
+                expect.anything(),
+            );
+        });
     });
 
     it('Should properly update comment with links', async () => {
@@ -2178,6 +2260,7 @@ describe('actions/Report', () => {
                 hasReportActions: true,
                 reportID: REPORT_ID,
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 participants: [{login: 'test@user.com', accountIDForOptimisticData: generateAccountID('test@user.com')}],
                 newReportObject: {
                     reportID: REPORT_ID,
@@ -2208,6 +2291,7 @@ describe('actions/Report', () => {
             hasReportActions: true,
             reportID: REPORT_ID,
             introSelected: undefined,
+            hasCompletedGuidedSetupFlow: undefined,
             personalDetails: undefined,
             currentUserAccountID: 1,
         });
@@ -2231,6 +2315,7 @@ describe('actions/Report', () => {
             hasReportActions: true,
             reportID: REPORT_ID,
             introSelected: undefined,
+            hasCompletedGuidedSetupFlow: undefined,
             newReportObject: {
                 reportID: REPORT_ID,
             },
@@ -2267,6 +2352,7 @@ describe('actions/Report', () => {
             hasReportActions: true,
             reportID: REPORT_ID,
             introSelected: undefined,
+            hasCompletedGuidedSetupFlow: undefined,
             newReportObject: {
                 reportID: REPORT_ID,
                 ownerAccountID: OWNER_ACCOUNT_ID,
@@ -2303,6 +2389,7 @@ describe('actions/Report', () => {
             hasReportActions: true,
             reportID: REPORT_ID,
             introSelected: undefined,
+            hasCompletedGuidedSetupFlow: undefined,
             participants: [{login: PARTICIPANT_LOGIN, accountIDForOptimisticData: PARTICIPANT_ACCOUNT_ID}],
             newReportObject: {
                 reportID: REPORT_ID,
@@ -2394,6 +2481,7 @@ describe('actions/Report', () => {
             hasReportActions: true,
             reportID: CHILD_REPORT_ID,
             introSelected: undefined,
+            hasCompletedGuidedSetupFlow: undefined,
             transaction: transaction ?? undefined,
             parentReportID: SELF_DM_ID,
             personalDetails,
@@ -2454,6 +2542,7 @@ describe('actions/Report', () => {
                 hasReportActions: true,
                 reportID,
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 participants: [{login: 'test@user.com', accountIDForOptimisticData: generateAccountID('test@user.com')}],
                 newReportObject: {
                     reportID: REPORT_ID,
@@ -3812,6 +3901,7 @@ describe('actions/Report', () => {
             hasReportActions: true,
             reportID: REPORT_ID,
             introSelected: TEST_INTRO_SELECTED,
+            hasCompletedGuidedSetupFlow: undefined,
             participants: [{login: 'test@user.com', accountIDForOptimisticData: generateAccountID('test@user.com')}],
             newReportObject: {
                 parentReportID: REPORT_ID,
@@ -8996,6 +9086,7 @@ describe('actions/Report', () => {
                 hasReportActions: true,
                 reportID: REPORT_ID,
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 personalDetails: undefined,
                 currentUserAccountID: 1,
             });
@@ -9014,6 +9105,7 @@ describe('actions/Report', () => {
                 hasReportActions: true,
                 reportID: REPORT_ID,
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 personalDetails: undefined,
                 currentUserAccountID: 1,
             });
@@ -9032,6 +9124,7 @@ describe('actions/Report', () => {
                 hasReportActions: true,
                 reportID: REPORT_ID,
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 personalDetails: undefined,
                 currentUserAccountID: 1,
             });
@@ -9062,6 +9155,7 @@ describe('actions/Report', () => {
                 conciergeChat: undefined,
                 reportID: REPORT_ID,
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 hasReportActions: true,
                 currentUserAccountID: 1,
                 hasOnceLoadedReportActions: false,
@@ -9080,6 +9174,7 @@ describe('actions/Report', () => {
                 conciergeChat: undefined,
                 reportID: REPORT_ID,
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 hasReportActions: true,
                 currentUserAccountID: 1,
                 hasOnceLoadedReportActions: true,
@@ -9098,6 +9193,7 @@ describe('actions/Report', () => {
                 conciergeChat: undefined,
                 reportID: REPORT_ID,
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 hasReportActions: true,
                 currentUserAccountID: 1,
             });
@@ -9123,6 +9219,7 @@ describe('actions/Report', () => {
                 conciergeChat: undefined,
                 reportID,
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 hasReportActions: true,
                 currentUserAccountID: 1,
                 hasOnceLoadedReportActions: true,
@@ -9184,6 +9281,7 @@ describe('actions/Report', () => {
             Report.openReport({
                 reportID,
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 hasReportActions: false,
                 currentUserAccountID: 1,
@@ -9210,6 +9308,7 @@ describe('actions/Report', () => {
             Report.openReport({
                 reportID,
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 hasReportActions: false,
                 currentUserAccountID: 1,
@@ -9241,6 +9340,7 @@ describe('actions/Report', () => {
             Report.openReport({
                 reportID,
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 hasReportActions: false,
                 currentUserAccountID: owner.accountID,
@@ -9292,6 +9392,7 @@ describe('actions/Report', () => {
                 conciergeChat: undefined,
                 reportID: REPORT_ID,
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 hasReportActions: true,
                 personalDetails: undefined,
                 currentUserAccountID: 1,
@@ -9324,6 +9425,7 @@ describe('actions/Report', () => {
                 conciergeChat: undefined,
                 reportID: REPORT_ID,
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 hasReportActions: true,
                 currentUserAccountID: 1,
                 participants: ReportUtils.getOneOnOneChatParticipants(dmReport, optimisticPersonalDetails, 1),
@@ -13904,7 +14006,7 @@ describe('actions/Report', () => {
                 inviteType: CONST.ONBOARDING_INVITE_TYPES.WORKSPACE,
                 isInviteOnboardingComplete: false,
             };
-            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, undefined);
+            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, true);
 
             expect(result).toBeDefined();
             expect(result?.guidedSetupData).toContain(CONST.ONBOARDING_TASK_TYPE.REVIEW_WORKSPACE_SETTINGS);
@@ -13953,7 +14055,7 @@ describe('actions/Report', () => {
 
             const conciergeChat: OnyxTypes.Report = {...createRandomReport(777, undefined), reportID: 'concierge-guided-setup-1'};
             const introSelected: OnyxTypes.IntroSelected = {choice: CONST.ONBOARDING_CHOICES.SUBMIT, isInviteOnboardingComplete: false};
-            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, conciergeChat, false);
+            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, conciergeChat, false, undefined);
 
             expect(result).toBeDefined();
             // The onboarding data must target the threaded Concierge chat, not the deprecated module-level lookup.
@@ -13966,7 +14068,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             const introSelected: OnyxTypes.IntroSelected = {choice: CONST.ONBOARDING_CHOICES.ADMIN, isInviteOnboardingComplete: false};
-            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, undefined);
+            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, true);
 
             expect(result).toBeUndefined();
         });
@@ -13980,7 +14082,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             const introSelected: OnyxTypes.IntroSelected = {choice: CONST.ONBOARDING_CHOICES.SUBMIT, isInviteOnboardingComplete: false};
-            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, isSelfTourViewed);
+            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, isSelfTourViewed, undefined);
 
             expect(result).toBeDefined();
             const guidedSetupData = parseGuidedSetupData(result?.guidedSetupData ?? '[]');
@@ -14022,15 +14124,18 @@ describe('actions/Report', () => {
             expect(result?.failureData).toBeDefined();
         });
 
-        it('should return undefined when hasCompletedGuidedSetupFlow param is undefined but Onyx says true', async () => {
+        it('should ignore the onboarding NVP when the hasCompletedGuidedSetupFlow param is undefined', async () => {
+            // Given a user whose onboarding NVP says the guided setup flow is already complete
             await setupUserWithConciergeChat();
             await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
             await waitForBatchedUpdates();
 
+            // When the caller does not know the flag and passes undefined
             const introSelected: OnyxTypes.IntroSelected = {choice: CONST.ONBOARDING_CHOICES.ADMIN, isInviteOnboardingComplete: false};
             const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, undefined);
 
-            expect(result).toBeUndefined();
+            // Then the guided setup data is still built, because only the caller's flag decides it now
+            expect(result).toBeDefined();
         });
 
         describe('when an invited admin reviews workspace settings before opening Concierge', () => {
@@ -14093,6 +14198,7 @@ describe('actions/Report', () => {
                     reportID: OTHER_REPORT_ID,
                     introSelected: INVITED_ADMIN_INTRO_SELECTED,
                     conciergeChat: CONCIERGE_CHAT,
+                    hasCompletedGuidedSetupFlow: false,
                     hasReportActions: false,
                     personalDetails: undefined,
                     currentUserAccountID: TEST_USER_ACCOUNT_ID,
@@ -14106,6 +14212,7 @@ describe('actions/Report', () => {
                     reportID: CONCIERGE_REPORT_ID,
                     introSelected: INVITED_ADMIN_INTRO_SELECTED,
                     conciergeChat: CONCIERGE_CHAT,
+                    hasCompletedGuidedSetupFlow: false,
                     hasReportActions: false,
                     personalDetails: undefined,
                     currentUserAccountID: TEST_USER_ACCOUNT_ID,
@@ -14180,6 +14287,7 @@ describe('actions/Report', () => {
         it('should return undefined when no valid report is provided', () => {
             const result = Report.createTransactionThreadReport({
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 currentUserLogin: TEST_USER_LOGIN,
                 currentUserAccountID: TEST_USER_ACCOUNT_ID,
@@ -14192,6 +14300,7 @@ describe('actions/Report', () => {
             const reportWithoutID = createMock<OnyxTypes.Report>({});
             const result = Report.createTransactionThreadReport({
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 currentUserLogin: TEST_USER_LOGIN,
                 currentUserAccountID: TEST_USER_ACCOUNT_ID,
@@ -14217,6 +14326,7 @@ describe('actions/Report', () => {
             // When the current user tries to create its transaction thread
             const result = Report.createTransactionThreadReport({
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 currentUserLogin: TEST_USER_LOGIN,
                 currentUserAccountID: TEST_USER_ACCOUNT_ID,
@@ -14248,6 +14358,7 @@ describe('actions/Report', () => {
             // When the current user opens it with the owner's self DM
             const result = Report.createTransactionThreadReport({
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 currentUserLogin: TEST_USER_LOGIN,
                 currentUserAccountID: TEST_USER_ACCOUNT_ID,
@@ -14291,6 +14402,7 @@ describe('actions/Report', () => {
             // When the current user opens it and OpenReport fails
             Report.createTransactionThreadReport({
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 currentUserLogin: TEST_USER_LOGIN,
                 currentUserAccountID: TEST_USER_ACCOUNT_ID,
@@ -14316,6 +14428,7 @@ describe('actions/Report', () => {
             // When its thread is created with ownership passed in, since there is no action to read the owner from
             const result = Report.createTransactionThreadReport({
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 currentUserLogin: TEST_USER_LOGIN,
                 currentUserAccountID: TEST_USER_ACCOUNT_ID,
@@ -14346,6 +14459,7 @@ describe('actions/Report', () => {
             function openMemberLegacyExpenseAsAdmin(transaction: OnyxTypes.Transaction) {
                 return Report.createTransactionThreadReport({
                     introSelected: TEST_INTRO_SELECTED,
+                    hasCompletedGuidedSetupFlow: undefined,
                     conciergeChat: undefined,
                     currentUserLogin: TEST_USER_LOGIN,
                     currentUserAccountID: TEST_USER_ACCOUNT_ID,
@@ -14470,6 +14584,7 @@ describe('actions/Report', () => {
             // When its thread is created
             const result = Report.createTransactionThreadReport({
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 currentUserLogin: TEST_USER_LOGIN,
                 currentUserAccountID: TEST_USER_ACCOUNT_ID,
@@ -14500,6 +14615,7 @@ describe('actions/Report', () => {
 
             const result = Report.createTransactionThreadReport({
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 currentUserLogin: TEST_USER_LOGIN,
                 currentUserAccountID: TEST_USER_ACCOUNT_ID,
@@ -14532,6 +14648,7 @@ describe('actions/Report', () => {
             // When its transaction thread is created with that snapshot's lastModified
             Report.createTransactionThreadReport({
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 currentUserLogin: TEST_USER_LOGIN,
                 currentUserAccountID: TEST_USER_ACCOUNT_ID,
@@ -14576,6 +14693,7 @@ describe('actions/Report', () => {
             // Should not throw when called with introSelected and return a valid thread report
             const result = Report.createTransactionThreadReport({
                 introSelected,
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 currentUserLogin: TEST_USER_LOGIN,
                 currentUserAccountID: TEST_USER_ACCOUNT_ID,
@@ -14607,6 +14725,7 @@ describe('actions/Report', () => {
             // Should work fine with undefined introSelected - it's OnyxEntry<IntroSelected> which allows undefined
             const result = Report.createTransactionThreadReport({
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 currentUserLogin: TEST_USER_LOGIN,
                 currentUserAccountID: TEST_USER_ACCOUNT_ID,
@@ -14644,6 +14763,7 @@ describe('actions/Report', () => {
 
             const result = Report.createTransactionThreadReport({
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 currentUserLogin: TEST_USER_LOGIN,
                 currentUserAccountID: TEST_USER_ACCOUNT_ID,
@@ -14676,6 +14796,7 @@ describe('actions/Report', () => {
 
             Report.createTransactionThreadReport({
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 currentUserLogin: TEST_USER_LOGIN,
                 currentUserAccountID: TEST_USER_ACCOUNT_ID,
@@ -14707,6 +14828,7 @@ describe('actions/Report', () => {
 
             Report.createTransactionThreadReport({
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat,
                 currentUserLogin: TEST_USER_LOGIN,
                 currentUserAccountID: TEST_USER_ACCOUNT_ID,
@@ -14746,6 +14868,7 @@ describe('actions/Report', () => {
             // When creating the thread with personal details that carry a different login for that actor
             const result = Report.createTransactionThreadReport({
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 currentUserLogin: TEST_USER_LOGIN,
                 currentUserAccountID: TEST_USER_ACCOUNT_ID,
