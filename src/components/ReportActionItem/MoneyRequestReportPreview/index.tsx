@@ -121,7 +121,9 @@ function MoneyRequestReportPreview({
     const [hasIOUReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(iouReportID)}`, {
         selector: hasReportActionsSelector,
     });
-    const pendingExpenseTransactionRef = useRef<{transaction: Transaction; originRoute: string; conciergeChat: OnyxEntry<Report>} | null>(null);
+    const pendingExpenseTransactionRef = useRef<{transaction: Transaction; originRoute: string; conciergeChat: OnyxEntry<Report>; hasCompletedGuidedSetupFlow: boolean | undefined} | null>(
+        null,
+    );
     // Subscribing to the whole action list re-rendered every card on each write, and a split writes a burst of
     // them. Narrow it to the one action a deferred press is waiting for, so nothing pending means nothing changes.
     const pendingPressActionCountSelector = (reportActions: OnyxEntry<ReportActions>) => {
@@ -258,7 +260,12 @@ function MoneyRequestReportPreview({
 
     const transactionPreviewContainerStyles = [styles.h100, reportPreviewStyles.transactionPreviewCarouselStyle];
 
-    const resolveChildReportID = (transaction: Transaction, conciergeChat: OnyxEntry<Report>, personalDetails: OnyxEntry<PersonalDetailsList>) => {
+    const resolveChildReportID = (
+        transaction: Transaction,
+        conciergeChat: OnyxEntry<Report>,
+        personalDetails: OnyxEntry<PersonalDetailsList>,
+        hasCompletedGuidedSetupFlow: boolean | undefined,
+    ) => {
         let transactionIOUAction = getExpenseIOUAction(transaction);
         if (transactionIOUAction && !isLiveIOUAction(transactionIOUAction)) {
             const liveIOUAction = getExpenseCreationIOUActionForTransactionID(
@@ -288,6 +295,7 @@ function MoneyRequestReportPreview({
                     iouReport,
                     iouReportAction: transactionIOUAction,
                     personalDetails,
+                    hasCompletedGuidedSetupFlow,
                     fullPolicySnapshotLastModified,
                 })?.reportID;
             }
@@ -389,20 +397,20 @@ function MoneyRequestReportPreview({
             return;
         }
 
-        // Read once per press and carry it to the deferred continuation below, which runs in an effect and must not read Onyx itself
-        const conciergeReportID = await Onyx.get(ONYXKEYS.CONCIERGE_REPORT_ID);
+        // Read once per press and carry it to the deferred continuation below, which runs in an effect and must not read Onyx itself.
+        // The onboarding flag rides along in the same multiGet, so a press costs no extra round trip, and resolveChildReportID needs
+        // it even when the report actions are already cached. The stored flag is passed as-is, not the selector value, which answers
+        // `true` for an NVP with no flag and would skip the guided setup.
+        const [conciergeReportID, onboarding] = await Onyx.multiGet([ONYXKEYS.CONCIERGE_REPORT_ID, ONYXKEYS.NVP_ONBOARDING]);
         const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
+        const hasCompletedGuidedSetupFlow = onboarding?.hasCompletedGuidedSetupFlow;
         const personalDetails = getAllPersonalDetails();
         const isIOUActionLoaded = !!getExpenseIOUAction(transaction);
-        // Only sent with the report actions fetch below, so it's read once and only when the press fetches: taps with cached actions or offline don't wait for it,
-        // and no report preview in the chat subscribes to it. The stored flag is passed as-is so openReport keeps its own fallback when the NVP has no flag.
-        const shouldFetchIOUReportActions = !isIOUActionLoaded && !!iouReportID && !isOffline;
-        const hasCompletedGuidedSetupFlow = shouldFetchIOUReportActions ? (await Onyx.get(ONYXKEYS.NVP_ONBOARDING))?.hasCompletedGuidedSetupFlow : undefined;
         // A lone expense gets here only in the table view, where a sent-money report still opens itself. Only an IOU report
         // can be a sent-money report, and only its pay action shows that, so leave the expense's thread unresolved, because
         // resolving it can create a thread. The press then waits for the report actions to load below, or opens the report offline.
         const shouldWaitForSentMoneyCheck = !isIOUActionLoaded && !!iouReportID && transactions.length <= 1 && isIOUReport(iouReport);
-        const childReportID = shouldWaitForSentMoneyCheck ? undefined : resolveChildReportID(transaction, conciergeChat, personalDetails);
+        const childReportID = shouldWaitForSentMoneyCheck ? undefined : resolveChildReportID(transaction, conciergeChat, personalDetails, hasCompletedGuidedSetupFlow);
         const fullPolicySnapshot = policyID && fullPolicySnapshotLastModified ? {policyID, lastModified: fullPolicySnapshotLastModified} : undefined;
         if (childReportID) {
             if (!isIOUActionLoaded && iouReportID) {
@@ -425,7 +433,7 @@ function MoneyRequestReportPreview({
         }
 
         if (!isIOUActionLoaded && iouReportID && !isOffline) {
-            pendingExpenseTransactionRef.current = {transaction, originRoute: routeAtPress, conciergeChat};
+            pendingExpenseTransactionRef.current = {transaction, originRoute: routeAtPress, conciergeChat, hasCompletedGuidedSetupFlow};
             openReport({
                 reportID: iouReportID,
                 introSelected,
@@ -458,7 +466,7 @@ function MoneyRequestReportPreview({
             openReportFromPreview();
             return;
         }
-        const childReportID = resolveChildReportID(pendingPress.transaction, pendingPress.conciergeChat, getAllPersonalDetails());
+        const childReportID = resolveChildReportID(pendingPress.transaction, pendingPress.conciergeChat, getAllPersonalDetails(), pendingPress.hasCompletedGuidedSetupFlow);
         if (childReportID) {
             pendingExpenseTransactionRef.current = null;
             navigateToExpense(childReportID, pendingPress.originRoute);

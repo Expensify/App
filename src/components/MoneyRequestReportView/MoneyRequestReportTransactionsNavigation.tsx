@@ -253,7 +253,7 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
             introSelected,
             conciergeChat,
             currentUserAccountID: accountID,
-            // The stored flag, so openReport keeps its own fallback when the NVP has no flag
+            // The stored flag, not the selector value, which answers `true` for an NVP with no flag and would skip the guided setup
             hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.storedHasCompletedGuidedSetupFlow,
             hasReportActions: true,
             fullPolicySnapshot: parentPolicyID && parentFullPolicySnapshotLastModified ? {policyID: parentPolicyID, lastModified: parentFullPolicySnapshotLastModified} : undefined,
