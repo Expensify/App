@@ -1,10 +1,11 @@
-import type {DynamicFormValues} from '@components/DynamicForm/types';
+import type {DynamicFormFieldMessage, DynamicFormValues} from '@components/DynamicForm/types';
 import getContentFields from '@components/DynamicForm/utils/getContentFields';
 import {getLoneField, getVisibleContent} from '@components/DynamicForm/utils/getVisibleFields';
 import isHeading from '@components/DynamicForm/utils/isHeading';
 import isLink from '@components/DynamicForm/utils/isLink';
 import isNotice from '@components/DynamicForm/utils/isNotice';
 import type {FormValue} from '@components/Form/types';
+import FormHelpMessage from '@components/FormHelpMessage';
 
 import useAccessibilityAnnouncement from '@hooks/useAccessibilityAnnouncement';
 import useLocalize from '@hooks/useLocalize';
@@ -55,6 +56,9 @@ type DynamicFormFieldsProps = {
 
     /** A refresh is in progress. Fields marked `refreshOnChange` wait for it, since a second refresh could finish first and leave the form on requirements for an earlier answer. */
     isRefreshingRequirements?: boolean;
+
+    /** Shown under the input of the answer it names */
+    fieldHint?: DynamicFormFieldMessage;
 };
 
 /** The inputs of a schema-driven form. Render it inside a FormProvider and validate the fields of the same content with getDynamicFieldErrors. */
@@ -70,6 +74,7 @@ function DynamicFormFields({
     onListItemsChange,
     isSensitive = false,
     isRefreshingRequirements = false,
+    fieldHint,
 }: DynamicFormFieldsProps) {
     const {translate} = useLocalize();
     const visibleContent = getVisibleContent(content, values, allFields);
@@ -143,7 +148,15 @@ function DynamicFormFields({
                 isSensitive={isSensitive}
                 isRefreshingRequirements={isRefreshingRequirements}
                 renderFields={renderFields}
-            />
+            >
+                {fieldHint?.inputID === item.key && (
+                    <FormHelpMessage
+                        message={fieldHint.message}
+                        isError={false}
+                        forwardedFSClass={fieldHint.forwardedFSClass}
+                    />
+                )}
+            </DynamicFormFieldRow>
         );
     });
 }

@@ -4,10 +4,10 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 
+import type {TNode, TText} from '@native-html/render';
 import type {OnyxCollection} from 'react-native-onyx';
-import type {TNode, TText} from 'react-native-render-html';
 
-import {TRenderEngine} from 'react-native-render-html';
+import {TRenderEngine} from '@native-html/render';
 
 type ReportFixture = Report & {reportID: string};
 

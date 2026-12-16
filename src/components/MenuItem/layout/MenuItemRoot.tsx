@@ -1,3 +1,4 @@
+import HiddenAccessibilityDescription from '@components/HiddenAccessibilityDescription';
 import Hoverable from '@components/Hoverable';
 import useIsCompactPopover from '@components/MenuItem/hooks/useIsCompactPopover';
 import useRemoveNonInteractiveClickHandler from '@components/MenuItem/hooks/useRemoveNonInteractiveClickHandler';
@@ -9,6 +10,7 @@ import PressableWithSecondaryInteraction from '@components/PressableWithSecondar
 import type Text from '@components/Text';
 
 import useCopyableTextRowPress from '@hooks/useCopyableTextRowPress';
+import useRecordableRowAccessibility from '@hooks/useRecordableRowAccessibility';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -115,7 +117,9 @@ function MenuItemRoot({
         shouldSuppressCopyableTextRowPress,
     } = useCopyableTextRowPress({shouldTrackTouchStart: true});
 
-    const {accessibilityLabel: rowAccessibilityLabel, accessibilityHint, fsClass: rowFSClass, registries: accessibilityRegistries} = useMenuItemAccessibility(accessibilityLabel);
+    const {label: rowLabel, announcements, shownAnnouncements, contextMenuHint, fsClass: rowFSClass, registries: accessibilityRegistries} = useMenuItemAccessibility(accessibilityLabel);
+    const pressableFSClass = forwardedFSClass === CONST.FULLSTORY.CLASS.MASK ? forwardedFSClass : rowFSClass;
+    const rowAccessibility = useRecordableRowAccessibility({label: rowLabel, announcements, shownAnnouncements, contextMenuHint, fsClass: pressableFSClass});
     const {interaction: secondaryInteraction, register: registerSecondaryInteraction} = useMenuItemSecondaryInteractionRegistry();
     const registeredSecondaryInteraction = secondaryInteraction?.handler;
 
@@ -205,11 +209,12 @@ function MenuItemRoot({
                         ref={mergeRefs<HTMLDivElement | ComponentRef<typeof View> | ComponentRef<typeof Text> | undefined>(pressableRef, ref)}
                         role={isInteractive ? rowRole : undefined}
                         linkRoute={rowLinkRoute}
-                        accessibilityLabel={rowAccessibilityLabel}
-                        accessibilityHint={accessibilityHint}
+                        accessibilityLabel={rowAccessibility.accessibilityLabel}
+                        accessibilityHint={rowAccessibility.accessibilityHint}
+                        aria-describedby={rowAccessibility.accessibilityDescribedBy}
                         accessibilityState={accessibilityState}
                         // Masked leaves report themselves after the first render, so a preset that names the row up front passes its mask here
-                        forwardedFSClass={forwardedFSClass === CONST.FULLSTORY.CLASS.MASK ? forwardedFSClass : rowFSClass}
+                        forwardedFSClass={pressableFSClass}
                         accessible={shouldBeAccessible}
                         tabIndex={isInteractive ? 0 : -1}
                         testID={testID}
@@ -224,6 +229,10 @@ function MenuItemRoot({
                                         }}
                                     >
                                         <View style={styles.flex1}>{children}</View>
+                                        <HiddenAccessibilityDescription
+                                            description={rowAccessibility.description}
+                                            nativeID={rowAccessibility.descriptionID}
+                                        />
                                     </MenuItemInteractionContext.Provider>
                                 </MenuItemSecondaryInteractionContext.Provider>
                             </MenuItemAccessibilityContext.Provider>

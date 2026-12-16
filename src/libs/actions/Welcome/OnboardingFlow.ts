@@ -10,7 +10,6 @@ import {openApp} from '@userActions/App';
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Route} from '@src/ROUTES';
 import ROUTES from '@src/ROUTES';
 import type {Account, IntroSelected, Locale, Onboarding} from '@src/types/onyx';
 
@@ -36,6 +35,9 @@ type GetOnboardingInitialPathParamsType = {
 /** In memory so it resets on reload. Once this client sends CompleteGuidedSetup itself, its caller decides where to go next, so the router must not also dismiss onboarding. */
 let hasCompletedOnboardingOnThisClient = false;
 
+/** In memory for the same reason. A work email merge closes or continues onboarding itself once the work account loads, so the router must not close it first. */
+let isAccountMergeHandlingOnboardingExit = false;
+
 let onboardingData: OnyxEntry<Onboarding>;
 
 Onyx.connectWithoutView({
@@ -55,6 +57,7 @@ Onyx.connectWithoutView({
 
 registerSessionCleanupCallback(() => {
     hasCompletedOnboardingOnThisClient = false;
+    isAccountMergeHandlingOnboardingExit = false;
 });
 
 function markOnboardingCompletedByThisClient() {
@@ -63,6 +66,14 @@ function markOnboardingCompletedByThisClient() {
 
 function wasOnboardingCompletedByThisClient() {
     return hasCompletedOnboardingOnThisClient;
+}
+
+function setAccountMergeHandlingOnboardingExit(isHandlingExit: boolean) {
+    isAccountMergeHandlingOnboardingExit = isHandlingExit;
+}
+
+function isAccountMergeHandlingOnboardingExitPending() {
+    return isAccountMergeHandlingOnboardingExit;
 }
 
 /**
@@ -76,9 +87,11 @@ function startOnboardingFlow(startOnboardingFlowParams: GetOnboardingInitialPath
     }
 
     const onboardingPath = startOnboardingFlowParams.resumePath ?? getOnboardingInitialPath(startOnboardingFlowParams);
-    const adaptedState = getAdaptedStateFromPath(onboardingPath as Route, undefined, false);
+    const adaptedState = getAdaptedStateFromPath(onboardingPath, undefined, false);
     const rootStateRouteNamesSet = new Set(rootState.routes.map((route) => route.name));
 
+    // PartialState does not allow routes that still hold a full (non-stale) child state, but resetRoot rehydrates a stale root with them, so the kept root routes need this assertion.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     navigationRef.resetRoot({
         ...rootState,
         ...adaptedState,
@@ -122,6 +135,14 @@ function getOnboardingInitialPath(getOnboardingInitialPathParams: GetOnboardingI
     // Preserve onboarding progress after a direct add while the public domain flag is stale.
     const shouldResumeOnboardingAfterDirectAdd = currentOnboardingValues?.shouldValidate === false && state?.routes?.at(-1)?.name === NAVIGATORS.ONBOARDING_MODAL_NAVIGATOR;
 
+    // A reopened app no longer restores the saved onboarding screen. The work email form waits for a new submit in Join a workspace,
+    // so a user who still has a code to enter goes back to the code step directly. shouldValidate can be stale once the account
+    // is validated or merged, and then there is no code left to enter, so the checks below decide.
+    const isWorkEmailCodePending = !!currentOnboardingValues?.shouldValidate && !isAccountValidated && !currentOnboardingValues?.isMergeAccountStepCompleted;
+    if (isWorkEmailCodePending && initialPath.includes(ROUTES.ONBOARDING_WORK_EMAIL_VALIDATION.route)) {
+        return initialPath;
+    }
+
     // A validated account has no reason to be on the onboarding "add work email" screen.
     if (isUserFromPublicDomain && !onboardingValuesParam?.isMergeAccountStepCompleted && !isAccountValidated && !shouldResumeOnboardingAfterDirectAdd) {
         return `/${ROUTES.ONBOARDING_WORK_EMAIL.route}`;
@@ -144,6 +165,11 @@ function getOnboardingInitialPath(getOnboardingInitialPathParams: GetOnboardingI
     }
 
     if (isVsbOrSmb) {
+        // A reopened app no longer restores the saved onboarding screen, so resume the later team steps here once a company size is picked
+        const isLaterTeamStep = initialPath.includes(ROUTES.ONBOARDING_INTERESTED_FEATURES.route) || initialPath.includes(ROUTES.ONBOARDING_ACCOUNTING.route);
+        if (isLaterTeamStep && !!currentOnboardingCompanySize) {
+            return initialPath;
+        }
         return `/${ROUTES.ONBOARDING_EMPLOYEES.route}`;
     }
 
@@ -249,4 +275,6 @@ export {
     getOnboardingMessages,
     markOnboardingCompletedByThisClient,
     wasOnboardingCompletedByThisClient,
+    setAccountMergeHandlingOnboardingExit,
+    isAccountMergeHandlingOnboardingExitPending,
 };

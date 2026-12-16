@@ -1208,6 +1208,30 @@ describe('WorkflowUtils', () => {
     });
 
     describe('includesEveryWorkspaceMember', () => {
+        it.each(['guide@team.expensify.com', 'staff@expensify.com'])('only ignores %s when staff filtering is enabled', (email) => {
+            // Given one customer and one hidden staff member
+            const employees = {'1@example.com': buildPolicyEmployee(1), [email]: {email}};
+
+            // When checking a workflow containing every visible customer
+            // Then the visibility flag controls whether staff must also be selected, with unchanged behavior by default
+            expect(includesEveryWorkspaceMember(['1@example.com'], employees, true)).toBe(true);
+            expect(includesEveryWorkspaceMember(['1@example.com'], employees, false)).toBe(false);
+            expect(includesEveryWorkspaceMember(['1@example.com'], employees)).toBe(false);
+        });
+
+        it('does not promote an empty workflow when every employee is hidden or being deleted', () => {
+            // Given no eligible visible employees
+            const employees = {
+                'guide@team.expensify.com': {email: 'guide@team.expensify.com'},
+                '1@example.com': buildPolicyEmployee(1, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}),
+            };
+
+            // When checking an empty selection
+            // Then the nonempty guard still prevents default promotion
+            expect(includesEveryWorkspaceMember([], employees, true)).toBe(false);
+            expect(includesEveryWorkspaceMember([], undefined, true)).toBe(false);
+        });
+
         const employeeList: PolicyEmployeeList = {
             '1@example.com': buildPolicyEmployee(1),
             '2@example.com': buildPolicyEmployee(2),
@@ -3092,6 +3116,20 @@ describe('WorkflowUtils', () => {
 
                 // Then the workflow shows the error, and no pending state, since the rules it has are the server's
                 expect(feedback).toEqual({pendingAction: undefined, errors: error});
+            });
+
+            it('Should keep distinct rule errors and prefer the later rule for a shared error key', () => {
+                // Given two failed rules for the same member have one shared error key and one distinct key each
+                const rules = {
+                    ...storeRules(buildApprovalWorkflowRules(buildWorkflow([10], [1])), {errors: {'1': 'First shared error', '2': 'First distinct error'}}, 'a'),
+                    ...storeRules(buildApprovalWorkflowRules(buildWorkflow([10], [2])), {errors: {'1': 'Later shared error', '3': 'Later distinct error'}}, 'b'),
+                };
+
+                // When the offline state of 10@example.com's workflow is read
+                const feedback = getApprovalWorkflowRulesOfflineFeedback([buildMember(10)], rules);
+
+                // Then the later message replaces the earlier message for the shared key, and both distinct messages remain
+                expect(feedback.errors).toStrictEqual({'1': 'Later shared error', '2': 'First distinct error', '3': 'Later distinct error'});
             });
         });
 

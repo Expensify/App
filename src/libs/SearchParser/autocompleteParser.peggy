@@ -99,6 +99,8 @@ autocompleteKey "key"
       / assignee
       / expenseType
       / receiptType
+      / travelType
+      / travelPlatform
       / violationName
       / transactionStatus
       / withdrawalType
@@ -113,6 +115,7 @@ autocompleteKey "key"
       / view
       / reimbursable
       / billable
+      / declinedUnresolved
       / declined
       / held
       / policyID

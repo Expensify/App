@@ -330,7 +330,7 @@ function useSelectionModePayment({
 
     const paymentSubMenuItems: PopoverMenuItem[] = (() => {
         if (!workspacePolicyOptions.length) {
-            return [...Object.values(paymentButtonOptions)];
+            return Object.values(paymentButtonOptions);
         }
         const result: PopoverMenuItem[] = [];
         for (const opt of Object.values(paymentButtonOptions)) {

@@ -1540,12 +1540,7 @@ describe('CardUtils', () => {
 
         it('Should return feed key name for unknown feed', () => {
             const companyCardNickname = '';
-            const feedName = getCustomOrFormattedFeedName(
-                translateLocal,
-                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- This test deliberately exercises the runtime fallback for an unrecognized feed key.
-                unknownFeed as Parameters<typeof getCustomOrFormattedFeedName>[1],
-                companyCardNickname,
-            );
+            const feedName = getCustomOrFormattedFeedName(translateLocal, unknownFeed, companyCardNickname);
             expect(feedName).toBe(unknownFeed);
         });
 
@@ -1674,8 +1669,7 @@ describe('CardUtils', () => {
         it.each(specialCommercialFeedCases)('Should distinguish special commercial feed %s as %s', (feed, expectedFeedName) => {
             // Given a backend feed key that may share a prefix with another commercial feed
             // When its default title is derived using the most specific prefix
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Exercise backend variants and unknown suffixes outside the frontend feed union.
-            const feedName = getDefaultCommercialFeedDisplayName(feed as Parameters<typeof getDefaultCommercialFeedDisplayName>[0]);
+            const feedName = getDefaultCommercialFeedDisplayName(feed);
             // Then the provider, variant, and slot remain distinguishable
             expect(feedName).toBe(expectedFeedName);
         });
@@ -1888,15 +1882,13 @@ describe('CardUtils', () => {
 
         it('Should return a valid name if a CSV imported feed variation was provided', () => {
             const feed = `cards_10101_${CONST.COMPANY_CARD.FEED_BANK_NAME.CSV}666`;
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Imported CSV feed keys include runtime prefixes that the production parameter type does not model.
-            const feedName = getBankName(feed as Parameters<typeof getBankName>[0]);
+            const feedName = getBankName(feed);
             expect(feedName).toBe('CSV');
         });
 
         it('Should return empty string if invalid feed was provided', () => {
             const feed = 'vvcf';
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- This malformed value intentionally exercises the function's runtime fallback.
-            const feedName = getBankName(feed as Parameters<typeof getBankName>[0]);
+            const feedName = getBankName(feed);
             expect(feedName).toBe('');
         });
 
@@ -1915,8 +1907,7 @@ describe('CardUtils', () => {
 
         it('Should match longest prefix first (e.g. AMEX_1205 before AMEX)', () => {
             const feedWithAmex1205Prefix = `${CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX_1205}something`;
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Runtime feed suffixes are accepted but are not modeled by the production parameter type.
-            const feedName = getBankName(feedWithAmex1205Prefix as Parameters<typeof getBankName>[0]);
+            const feedName = getBankName(feedWithAmex1205Prefix);
             expect(feedName).toBe('American Express');
         });
 
@@ -3025,7 +3016,7 @@ describe('CardUtils', () => {
             expect(description).toBe(CONST.EXPENSIFY_CARD.BANK);
         });
 
-        it('should return Travel invoicing for travel invoicing cards', () => {
+        it('should return Consolidated Travel Billing for travel billing cards', () => {
             const card: Card = {
                 accountID: 18439984,
                 bank: CONST.EXPENSIFY_CARD.BANK,
@@ -3064,7 +3055,7 @@ describe('CardUtils', () => {
     });
 
     describe('getCardDescriptionForSearchTable', () => {
-        it('should return Travel invoicing for travel invoicing cards when translate is provided', () => {
+        it('should return Consolidated Travel Billing for travel billing cards when translate is provided', () => {
             const card: Card = {
                 accountID: 18439984,
                 bank: CONST.EXPENSIFY_CARD.BANK,
@@ -3860,7 +3851,7 @@ describe('CardUtils', () => {
     describe('getCompanyCardDescription', () => {
         const mockTranslate: LocalizedTranslate = (key, ...parameters) => {
             if (key === 'cardTransactions.travelBilling' && parameters.length === 0) {
-                return 'Travel invoicing';
+                return 'Consolidated Travel Billing';
             }
             return key;
         };
@@ -3901,7 +3892,7 @@ describe('CardUtils', () => {
             expect(description).toBe('Test');
         });
 
-        it('should return "Travel invoicing" for a travel card', () => {
+        it('should return "Consolidated Travel Billing" for a travel card', () => {
             const travelCardList = createMock<CardList>({
                 '99999': {
                     cardID: 99999,
@@ -3912,12 +3903,12 @@ describe('CardUtils', () => {
                 },
             });
             const description = getCompanyCardDescription(mockTranslate, 'Expensify Card - 6909', 99999, travelCardList);
-            expect(description).toBe('Travel invoicing');
+            expect(description).toBe('Consolidated Travel Billing');
         });
 
-        it("should return 'Travel invoicing' for another member's travel card that isn't in the viewer's card list", () => {
+        it("should return 'Consolidated Travel Billing' for another member's travel card that isn't in the viewer's card list", () => {
             const description = getCompanyCardDescription(mockTranslate, 'Expensify Card - 6909', 99999, undefined, CONST.TRAVEL.PROGRAM_TRAVEL_US);
-            expect(description).toBe('Travel invoicing');
+            expect(description).toBe('Consolidated Travel Billing');
         });
     });
 
