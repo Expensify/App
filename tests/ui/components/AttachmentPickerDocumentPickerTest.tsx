@@ -59,6 +59,14 @@ jest.mock('react-native-blob-util', () => ({
     default: {fs: {stat: jest.fn(() => Promise.resolve({size: CONVERTED_FILE_SIZE}))}},
 }));
 
+jest.mock('@react-native-documents/picker', () =>
+    jest.requireActual<{
+        keepLocalCopy: jest.Mock<Promise<KeepLocalCopyResponse>, Parameters<typeof keepLocalCopy>>;
+        pick: jest.Mock<Promise<DocumentPickerResponse[]>>;
+        types: Record<string, string>;
+    }>('../../../__mocks__/@react-native-documents/picker'),
+);
+
 const mockPick = jest.mocked(pick);
 const mockKeepLocalCopy = jest.mocked(keepLocalCopy);
 const mockProcessPickedAssetsSequentially = jest.mocked(processPickedAssetsSequentially);

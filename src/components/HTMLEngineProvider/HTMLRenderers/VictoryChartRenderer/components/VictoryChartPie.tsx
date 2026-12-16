@@ -86,7 +86,8 @@ function VictoryChartPie({tnode, renderEngine}: VictoryChartPieProps) {
     const customLabelByDataLabel: Record<string, string | undefined> = {};
     const sliceValues: PieSliceValue[] = [];
 
-    for (const [index, entry] of Object.values(data).entries()) {
+    for (const [index, key] of Object.keys(data).entries()) {
+        const entry = data[key];
         if (!(LABEL_KEY in entry)) {
             continue;
         }
