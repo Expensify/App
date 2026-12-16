@@ -1,7 +1,6 @@
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
-import type {SearchAutocompleteQueryRange} from '@components/Search/types';
 
-import {parse} from '@libs/SearchParser/autocompleteParser';
+import parseForAutocomplete from '@libs/SearchParser/parseForAutocomplete';
 import {getFilterDisplayValue} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
@@ -45,9 +44,7 @@ function buildSubstitutionsMap(
     reportAttributes: ReportAttributesDerivedValue['reports'] | undefined,
     bankAccountList?: BankAccountList,
 ): SubstitutionMap {
-    const parsedQuery = parse(query) as {ranges: SearchAutocompleteQueryRange[]};
-
-    const searchAutocompleteQueryRanges = parsedQuery.ranges;
+    const searchAutocompleteQueryRanges = parseForAutocomplete(query)?.ranges ?? [];
     if (searchAutocompleteQueryRanges.length === 0) {
         return {};
     }

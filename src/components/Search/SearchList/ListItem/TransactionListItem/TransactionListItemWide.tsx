@@ -2,9 +2,7 @@ import {useEditingCellState} from '@components/EditableCell';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 import {PinnedGroupBackgroundContext} from '@components/Search/PinnedColumnsContext';
-import type {TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
 import {useRowSelection} from '@components/Search/SearchSelectionProvider';
-import type {ListItem} from '@components/SelectionList/types';
 import TransactionItemRow from '@components/TransactionItemRow';
 
 import useCopyableTextRowPress, {isPressStartOnCopyableText} from '@hooks/useCopyableTextRowPress';
@@ -28,7 +26,7 @@ import type {TransactionListItemWideProps} from './types';
 
 import getSelectableRowAccessibilityState from './getSelectableRowAccessibilityState';
 
-function TransactionListItemWide<TItem extends ListItem>({
+function TransactionListItemWide({
     item,
     isDeletedTransaction,
     isFocused,
@@ -55,7 +53,7 @@ function TransactionListItemWide<TItem extends ListItem>({
     isAttendeesEnabledForMovingPolicy,
     currentSearchHash,
     chatReport,
-}: TransactionListItemWideProps<TItem>) {
+}: TransactionListItemWideProps) {
     const styles = useThemeStyles();
     const {pageGutterMargin} = useLayoutSpacing();
     const theme = useTheme();
@@ -65,7 +63,7 @@ function TransactionListItemWide<TItem extends ListItem>({
         useCopyableTextRowPress();
     useSyncFocus(pressableRef, !!isFocused, shouldSyncFocus);
 
-    const transactionItem = item as unknown as TransactionListItemType;
+    const transactionItem = item;
     const {isSelected} = useRowSelection(item.keyForList, transactionItem.selectionGroupKey);
 
     const {isEditingCell, wasRecentlyEditingCell} = useEditingCellState();
