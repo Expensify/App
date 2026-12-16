@@ -52,7 +52,7 @@ function FixBankAccountPage() {
 
     const isInsufficientFunds = hasInsufficientFundsError(accountData);
     const isDebitBlocked = hasDebitBlockedError(accountData);
-    const isValidationFailed = accountData?.state === CONST.BANK_ACCOUNT.STATE.VALIDATION_FAILED && (isInsufficientFunds || isDebitBlocked);
+    const isValidationFailed = accountData?.state === CONST.BANK_ACCOUNT.STATE.VALIDATION_FAILED;
 
     const isLoading = !!bankAccount?.pendingFields?.accountData;
     const resendErrorMessage = getLatestErrorMessage(bankAccount);
@@ -151,9 +151,11 @@ function FixBankAccountPage() {
                             >
                                 {translate('common.actionRequired')}
                             </Text>
-                            <RenderHTML html={translate('walletPage.fixBankAccount.debitBlockedBody')} />
+                            <RenderHTML
+                                html={isDebitBlocked ? translate('walletPage.fixBankAccount.debitBlockedBody') : translate('walletPage.bankAccountStatus.validationFailedFallback')}
+                            />
                         </View>
-                        <FixedFooter>{resendButton}</FixedFooter>
+                        {isDebitBlocked && <FixedFooter>{resendButton}</FixedFooter>}
                     </>
                 )}
             </FullPageNotFoundView>
