@@ -46,5 +46,8 @@ describe('ChooseSegmentTypeStep', () => {
         // Then the later steps get the submitted custom record type, so they show the custom record labels
         expect(setCustomSegmentType).toHaveBeenCalledWith(CONST.NETSUITE_CUSTOM_RECORD_TYPES.CUSTOM_RECORD);
         expect(onNext).toHaveBeenCalledTimes(1);
+
+        // And the type is set before the step advances, so the next step already reads it
+        expect(setCustomSegmentType.mock.invocationCallOrder.at(0)).toBeLessThan(onNext.mock.invocationCallOrder.at(0) ?? 0);
     });
 });
