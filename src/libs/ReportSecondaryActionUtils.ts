@@ -667,7 +667,7 @@ function isReceivedPaymentAction(report: Report, currentAccountID: number, repor
     return !hasBankPaymentAction;
 }
 
-function isExportAction(currentUserLogin: string, report: Report, policy?: Policy, reportActions?: OnyxEntry<ReportActions> | ReportAction[]): boolean {
+function isExportAction(currentUserAccountID: number, currentUserLogin: string, report: Report, policy?: Policy, reportActions?: OnyxEntry<ReportActions> | ReportAction[]): boolean {
     if (!policy) {
         return false;
     }
@@ -677,17 +677,17 @@ function isExportAction(currentUserLogin: string, report: Report, policy?: Polic
         return false;
     }
 
-    const isInvoiceReport = isInvoiceReportUtils(report);
+    if (isInvoiceReportUtils(report)) {
+        // Auth allows only the invoice manager and workspace admins to queue the retry.
+        return (
+            connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.QBO &&
+            (report.stateNum ?? CONST.REPORT.STATE_NUM.OPEN) >= CONST.REPORT.STATE_NUM.SUBMITTED &&
+            hasExportErrorUtils(reportActions, report) &&
+            (isReportManagerUtils(report, currentUserAccountID) || isPolicyAdmin(policy, currentUserLogin))
+        );
+    }
 
-    // Failed QuickBooks invoices need a manual retry when Auto Sync is off.
-    const canRetryInvoice =
-        isInvoiceReport &&
-        connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.QBO &&
-        (report.stateNum ?? CONST.REPORT.STATE_NUM.OPEN) >= CONST.REPORT.STATE_NUM.SUBMITTED &&
-        hasExportErrorUtils(reportActions, report);
-    const isExpenseReport = isExpenseReportUtils(report);
-
-    if (!isExpenseReport && !canRetryInvoice) {
+    if (!isExpenseReportUtils(report)) {
         return false;
     }
 
@@ -698,7 +698,7 @@ function isExportAction(currentUserLogin: string, report: Report, policy?: Polic
     const isReportFinished = isReportApproved || isReportClosed || isReportReimbursed || isReportSettled;
 
     // Expense reports must be finished before they can be exported.
-    if (!isReportFinished && !canRetryInvoice) {
+    if (!isReportFinished) {
         return false;
     }
 
@@ -1462,7 +1462,7 @@ function getReportAccountingExportActions(
     reportActions?: OnyxEntry<ReportActions> | ReportAction[],
 ): Array<ValueOf<typeof CONST.REPORT.EXPORT_OPTIONS>> {
     const options: Array<ValueOf<typeof CONST.REPORT.EXPORT_OPTIONS>> = [];
-    if (isExportAction(currentUserLogin, report, policy, reportActions) && !isExportInProgress(reportActions)) {
+    if (isExportAction(currentUserAccountID, currentUserLogin, report, policy, reportActions) && !isExportInProgress(reportActions)) {
         options.push(CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION);
     }
 
