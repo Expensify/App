@@ -671,11 +671,7 @@ function isReceivedPaymentAction(report: Report, currentAccountID: number, repor
  * Returns true when the user can export the reports of the policy to its accounting integration.
  */
 function canExportToIntegration(policy: Policy, login: string): boolean {
-    return (
-        canMemberWrite(policy, login, CONST.POLICY.POLICY_FEATURE.ACCOUNTING) ||
-        canMemberWrite(policy, login, CONST.POLICY.POLICY_FEATURE.WORKFLOWS_PAYMENTS) ||
-        isPreferredExporter(policy, login)
-    );
+    return canMemberWrite(policy, login, CONST.POLICY.POLICY_FEATURE.ACCOUNTING) || isPreferredExporter(policy, login);
 }
 
 function isExportAction(currentUserLogin: string, report: Report, policy?: Policy): boolean {
