@@ -1,0 +1,166 @@
+diff --git a/node_modules/react-native-config/Package.swift b/node_modules/react-native-config/Package.swift
+new file mode 100644
+index 0000000..37a6322
+--- /dev/null
++++ b/node_modules/react-native-config/Package.swift
+@@ -0,0 +1,46 @@
++// swift-tools-version: 6.0
++
++import Foundation
++import PackageDescription
++
++// This library's autolinking plugin stages this manifest at build/generated/react-native-config/libs/RNCConfig.
++let usedRootEntries: Set<String> = ["ios", "include", "spm-headers", "Package.swift"]
++let unusedRootEntries = try! FileManager.default.contentsOfDirectory(atPath: Context.packageDirectory)
++    .filter { !usedRootEntries.contains($0) }
++    .sorted()
++
++let retainedNativeEntries: Set<String> = ["RNCConfig.h", "RNCConfigModule.h", "RNCConfigModule.mm"]
++let unusedNativeEntries = try! FileManager.default.contentsOfDirectory(atPath: Context.packageDirectory + "/ios/ReactNativeConfig")
++    .filter { !retainedNativeEntries.contains($0) }
++    .map { "ios/ReactNativeConfig/" + $0 }
++    .sorted()
++
++let package = Package(
++    name: "RNCConfig",
++    platforms: [.iOS("15.1")],
++    products: [.library(name: "RNCConfig", targets: ["RNCConfig"])],
++    dependencies: [
++        .package(name: "ReactNative", path: "../../../../xcframeworks"),
++        .package(name: "React-GeneratedCode", path: "../../../ios"),
++    ],
++    targets: [
++        .target(
++            name: "RNCConfig",
++            dependencies: [
++                .product(name: "ReactHeaders", package: "ReactNative"),
++                .product(name: "ReactNativeHeaders", package: "ReactNative"),
++                .product(name: "ReactNativeDependenciesHeaders", package: "ReactNative"),
++                .product(name: "ReactAppHeaders", package: "React-GeneratedCode"),
++            ],
++            path: ".",
++            exclude: ["ios/ReactNativeConfig.xcodeproj"] + unusedNativeEntries + unusedRootEntries,
++            // The plugin compiles RNCConfig.m in the app target, after Config codegen.
++            sources: ["ios/ReactNativeConfig/RNCConfigModule.mm"],
++            publicHeadersPath: "include",
++            cSettings: [.define("RCT_NEW_ARCH_ENABLED", to: "1"), .headerSearchPath("spm-headers")],
++            cxxSettings: [.define("RCT_NEW_ARCH_ENABLED", to: "1"), .headerSearchPath("spm-headers")],
++            linkerSettings: [.linkedFramework("Foundation")]
++        ),
++    ],
++    cxxLanguageStandard: .cxx20
++)
+diff --git a/node_modules/react-native-config/include/RNCConfig/RNCConfig.h b/node_modules/react-native-config/include/RNCConfig/RNCConfig.h
+new file mode 100644
+index 0000000..b97b384
+--- /dev/null
++++ b/node_modules/react-native-config/include/RNCConfig/RNCConfig.h
+@@ -0,0 +1 @@
++#import "../../ios/ReactNativeConfig/RNCConfig.h"
+diff --git a/node_modules/react-native-config/package.json b/node_modules/react-native-config/package.json
+index f338b41..4368d68 100644
+--- a/node_modules/react-native-config/package.json
++++ b/node_modules/react-native-config/package.json
+@@ -31,7 +31,11 @@
+     "index.js",
+     "index.d.ts",
+     "react-native-config.podspec",
+-    "!.*ignore"
++    "!.*ignore",
++    "Package.swift",
++    "include/",
++    "spm-headers/",
++    "spm/"
+   ],
+   "types": "./index.d.ts",
+   "license": "MIT",
+@@ -56,5 +60,9 @@
+     "android": {
+       "javaPackageName": "com.lugg.RNCConfig"
+     }
++  },
++  "swiftpmConfig": {
++    "name": "RNCConfig",
++    "autolinkingPlugin": "./spm/autolinking-plugin.js"
+   }
+ }
+diff --git a/node_modules/react-native-config/spm-headers/RNCConfigSpec.h b/node_modules/react-native-config/spm-headers/RNCConfigSpec.h
+new file mode 100644
+index 0000000..98fa7fe
+--- /dev/null
++++ b/node_modules/react-native-config/spm-headers/RNCConfigSpec.h
+@@ -0,0 +1 @@
++#import <RNCConfigSpec/RNCConfigSpec.h>
+diff --git a/node_modules/react-native-config/spm/autolinking-plugin.js b/node_modules/react-native-config/spm/autolinking-plugin.js
+new file mode 100644
+index 0000000..2cc8450
+--- /dev/null
++++ b/node_modules/react-native-config/spm/autolinking-plugin.js
+@@ -0,0 +1,67 @@
++'use strict';
++
++const fs = require('node:fs');
++const path = require('node:path');
++
++const shellQuote = value => "'" + value.replace(/'/g, "'\\''") + "'";
++
++function copyIfChanged(source, destination) {
++  const contents = fs.readFileSync(source);
++  if (!fs.existsSync(destination) || !contents.equals(fs.readFileSync(destination))) {
++    fs.writeFileSync(destination, contents);
++  }
++}
++
++// React Native 0.88's SwiftPM autolinking plugin API is currently Preview.
++module.exports = function autolinkingPlugin({appRoot, outputDir, projectRoot}) {
++  const root = path.resolve(__dirname, '..');
++  const nativeRoot = path.join(root, 'ios', 'ReactNativeConfig');
++  // Own a sibling tree, leaving RN's generated autolinking files untouched.
++  // This depth preserves Package.swift's documented relative RN paths.
++  const generatedRoot = path.join(path.dirname(outputDir), 'react-native-config');
++  const packagePath = path.join(generatedRoot, 'libs', 'RNCConfig');
++  fs.mkdirSync(path.dirname(packagePath), {recursive: true});
++  let currentTarget;
++  try { currentTarget = fs.readlinkSync(packagePath); } catch (error) {
++    if (error.code !== 'ENOENT') throw error;
++  }
++  if (currentTarget !== root) {
++    if (currentTarget !== undefined) fs.unlinkSync(packagePath);
++    fs.symlinkSync(root, packagePath, 'dir');
++  }
++
++  // Xcode builds package dependencies before app phases. Compile this reader
++  // in the app so its imported GeneratedDotEnv.m is produced by the SAME
++  // target's beforeCompile phase. Copies keep each app's config isolated and
++  // preserve the upstream CocoaPods sources and generator unchanged.
++  const sourcesRoot = path.join(generatedRoot, 'sources');
++  fs.mkdirSync(sourcesRoot, {recursive: true});
++  for (const file of ['RNCConfig.h', 'RNCConfig.m']) {
++    copyIfChanged(path.join(nativeRoot, file), path.join(sourcesRoot, file));
++  }
++  const generator = path.join(nativeRoot, 'BuildDotenvConfig.rb');
++  const relativePath = file => path.relative(appRoot, file);
++  const xcodePath = file => '$(SRCROOT)/' + relativePath(file);
++  // Shell scripts expand SRCROOT themselves; quote the relative suffix separately
++  // so spaces, apostrophes and shell metacharacters stay literal.
++  const scriptPath = file => '"${SRCROOT}/"' + shellQuote(relativePath(file));
++  return {
++    packageDependencies: [{name: 'RNCConfig', path: packagePath}],
++    productDependencies: [{name: 'RNCConfig', package: 'RNCConfig'}],
++    generatedSources: [{path: path.join(sourcesRoot, 'RNCConfig.m')}],
++    watchPaths: [
++      path.join(root, 'Package.swift'), __filename,
++      path.join(nativeRoot, 'RNCConfig.h'), path.join(nativeRoot, 'RNCConfig.m'),
++      generator, path.join(nativeRoot, 'ReadDotEnv.rb'),
++    ],
++    scriptPhases: [{
++      id: 'react-native-config.codegen',
++      name: 'Config codegen',
++      position: 'beforeCompile',
++      alwaysOutOfDate: true,
++      script: `set -eu\n${scriptPath(generator)} ${scriptPath(projectRoot)} ${scriptPath(sourcesRoot)}`,
++      inputPaths: [xcodePath(generator), xcodePath(path.join(nativeRoot, 'ReadDotEnv.rb'))],
++      outputPaths: [xcodePath(path.join(sourcesRoot, 'GeneratedDotEnv.m')), '$(BUILD_DIR)/GeneratedInfoPlistDotEnv.h'],
++    }],
++  };
++};
