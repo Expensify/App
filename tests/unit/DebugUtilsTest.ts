@@ -1050,7 +1050,7 @@ describe('DebugUtils', () => {
                 accountID: 1234,
             });
             const reason = DebugUtils.getReasonForShowingRowInLHN({
-                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
+                currentUserAccountID: 1234,
                 report: {
                     ...baseReport,
                     participants: {
@@ -1185,7 +1185,7 @@ describe('DebugUtils', () => {
                 },
             });
             const reason = DebugUtils.getReasonForShowingRowInLHN({
-                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
+                currentUserAccountID: 12345,
                 report: MOCK_TRANSACTION_REPORT,
                 chatReport: chatReportR14932,
                 hasRBR: true,
@@ -1250,7 +1250,7 @@ describe('DebugUtils', () => {
                 },
             });
             const reason = DebugUtils.getReasonForShowingRowInLHN({
-                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
+                currentUserAccountID: 12345,
                 report: MOCK_EXPENSE_REPORT,
                 chatReport: chatReportR14932,
                 hasRBR: true,

@@ -1716,7 +1716,7 @@ describe('ReportAlternateTextUtils', () => {
                 expect(getLastMessageFor(WHISPER_TARGET_ACCOUNT_ID)).toBe('$25.00 for Dinner');
 
                 // Then anyone else does not, because the expense is whispered to someone else
-                expect(getLastMessageFor(WHISPER_TARGET_ACCOUNT_ID + 1)).not.toBe('$25.00 for Dinner');
+                expect(getLastMessageFor(WHISPER_TARGET_ACCOUNT_ID + 1)).toBe('');
             });
 
             it('should ignore deleted money request actions when building canonical expense preview', async () => {
