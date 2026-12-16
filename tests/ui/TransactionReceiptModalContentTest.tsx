@@ -14,7 +14,6 @@ import type * as ReportActionsUtils from '@libs/ReportActionsUtils';
 
 import type AttachmentModalContainerProps from '@pages/media/AttachmentModalScreen/AttachmentModalContainer/types';
 import TransactionReceiptModalContent from '@pages/media/AttachmentModalScreen/routes/TransactionReceiptModalContent';
-import type {AttachmentModalScreenProps} from '@pages/media/AttachmentModalScreen/types';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -22,6 +21,7 @@ import SCREENS from '@src/SCREENS';
 import type {Report, Transaction} from '@src/types/onyx';
 import type {ReceiptCameraMode} from '@src/types/onyx/Transaction';
 
+import type {ComponentProps} from 'react';
 import type ReactNative from 'react-native';
 
 import React from 'react';
@@ -96,7 +96,7 @@ jest.mock('@pages/media/AttachmentModalScreen/AttachmentModalContainer', () => {
     return {__esModule: true, default: ReceiptContainer};
 });
 
-type ReceiptScreenProps = AttachmentModalScreenProps<typeof SCREENS.TRANSACTION_RECEIPT>;
+type ReceiptScreenProps = ComponentProps<typeof TransactionReceiptModalContent>;
 const transactionID = '123';
 const reportID = '456';
 const receiptName = 'receipt.jpeg';

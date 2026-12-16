@@ -27,7 +27,7 @@ jobs:
     name: test (job ${{ fromJSON(matrix.chunk) }})
     steps:
       - name: Checkout
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        uses: useblacksmith/checkout@v1.7.0
         with:
           # On a PR, HEAD is the merge commit and HEAD^1 the base it merges into, which --changedSince diffs against.
           fetch-depth: 2
@@ -35,12 +35,12 @@ jobs:
       - name: Check for changes that need a full run
         id: fullRun
         if: ${{ github.event_name == 'pull_request' }}
-        uses: dorny/paths-filter@fbd0ab8f3e69293af611ebaee6363fc25e6d187d # v4.0.1
+        uses: dorny/paths-filter@v4.0.1
         with:
           filters: .github/fullTestRunPaths.yml
 
       - name: Setup Node
-        uses: ./.github/actions/composite/setupNode
+        uses: $/.github/actions/composite/setupNode
 
       - name: Cache Jest cache
         id: cache-jest-cache
@@ -66,8 +66,7 @@ jobs:
 
       - name: Upload coverage to Codecov (PRs - tokenless)
         if: ${{ github.event_name == 'pull_request' }}
-        # v7
-        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f
+        uses: codecov/codecov-action@v7.0.0
         with:
           files: coverage/shard-${{ matrix.chunk }}/coverage-final.json,coverage/shard-${{ matrix.chunk }}/lcov.info
           flags: unit
@@ -80,8 +79,7 @@ jobs:
         id: load-codecov-token
         # Codecov needs a token to be run on the default branch (which happens in preDeploy.yml after a PR is merged to main)
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-        # v4.0.0
-        uses: 1password/load-secrets-action@92467eb28f72e8255933372f1e0707c567ce2259
+        uses: 1password/load-secrets-action@v4.0.0
         with:
           export-env: false
         env:
@@ -90,8 +88,7 @@ jobs:
 
       - name: Upload coverage to Codecov (token required)
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-        # v7
-        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f
+        uses: codecov/codecov-action@v7.0.0
         with:
           token: ${{ steps.load-codecov-token.outputs.CODECOV_TOKEN }}
           files: coverage/shard-${{ matrix.chunk }}/coverage-final.json,coverage/shard-${{ matrix.chunk }}/lcov.info
@@ -106,9 +103,9 @@ jobs:
     runs-on: blacksmith-4vcpu-ubuntu-2404
     name: Storybook tests
     steps:
-      - uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+      - uses: useblacksmith/checkout@v1.7.0
 
-      - uses: ./.github/actions/composite/setupNode
+      - uses: $/.github/actions/composite/setupNode
 
       - name: Storybook run
         run: npm run storybook -- --smoke-test --ci
