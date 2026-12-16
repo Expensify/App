@@ -1,7 +1,7 @@
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
-import useNetwork from '@hooks/useNetwork';
+import useGuideAccountIDs from '@hooks/useGuideAccountIDs';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
@@ -93,7 +93,7 @@ function AncestorReportActionItem({
     const styles = useThemeStyles();
     const currentUserPersonalDetail = useCurrentUserPersonalDetails();
     const [reportOwnerPersonalDetail] = usePersonalDetail(report?.ownerAccountID);
-    const [guideAccountIDs] = useOnyx(ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS);
+    const guideAccountIDs = useGuideAccountIDs();
     const hasGuidesEmails = hasExpensifyGuidesEmails(Object.keys(report?.participants ?? {}).map(Number), guideAccountIDs);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.chatReportID)}`, {selector: getStableReportSelector});
 
@@ -118,7 +118,6 @@ function AncestorReportActionItem({
     const isAncestorReportArchived = isArchivedReport(ancestorReportNameValuePairs);
     const canOpenAncestorReport = canCurrentUserOpenReport(report, isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS), hasGuidesEmails, isAncestorReportArchived);
 
-    const {isOffline} = useNetwork();
     const {isInNarrowPaneModal} = useResponsiveLayout();
 
     const openLinkedAncestorReport = (isArchived: boolean) => {
@@ -130,7 +129,6 @@ function AncestorReportActionItem({
             },
             isInNarrowPaneModal,
             canUserPerformWriteActionReportUtils(report, isArchived),
-            isOffline,
             currentUserAccountID,
         );
     };

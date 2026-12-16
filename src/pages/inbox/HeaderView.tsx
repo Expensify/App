@@ -38,8 +38,10 @@ import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
 import {useDerivedReportNamesByReportIDs} from '@hooks/useReportAttributes';
+import {useReportIDToNameMapForReportIDs} from '@hooks/useReportIDToNameMap';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useResponsiveLayoutOnWideRHP from '@hooks/useResponsiveLayoutOnWideRHP';
 import useSidePanelActions from '@hooks/useSidePanelActions';
 import useStackedHeaderRowPadding from '@hooks/useStackedHeaderRowPadding';
 import useSubscriptionPlan from '@hooks/useSubscriptionPlan';
@@ -65,6 +67,7 @@ import {
     getInvoiceReceiverPolicyID,
     getParentNavigationSubtitle,
     getParticipantsAccountIDsForDisplay,
+    getMentionedReportIDsInDescriptions,
     getPolicyDescriptionText,
     getPolicyName,
     getReportDescription,
@@ -85,6 +88,7 @@ import {
     isOneOnOneChat,
     isOneTransactionThread,
     isOpenTaskReport,
+    isTripRoom,
     isPolicyExpenseChat as isPolicyExpenseChatReportUtils,
     isSelfDM as isSelfDMReportUtils,
     isSupportTicket,
@@ -118,6 +122,8 @@ import React from 'react';
 import {Keyboard, View} from 'react-native';
 
 import {useConciergeChatHistoryActions} from './ConciergeChatHistoryContext';
+import TripRoomApproveAllButton from './TripRoomApproveAllButton';
+import TripRoomDeadline from './TripRoomDeadline';
 
 type HeaderViewProps = {
     /** Toggles the navigationMenu open and closed */
@@ -134,6 +140,7 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
     const icons = useMemoizedLazyExpensifyIcons(['BackArrow', 'Close', 'DotIndicator', 'Plus']);
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {isSmallScreenWidth, shouldUseNarrowLayout, isInLandscapeMode} = useResponsiveLayout();
+    const {isWideRHPDisplayedOnWideLayout} = useResponsiveLayoutOnWideRHP();
     // The join button row starts from pb2, not the pb3 of useStackedHeaderRowPadding, so it picks its own compact padding.
     const shouldUseCompactJoinRow = useIsMobileWebLandscape();
     const isInSidePanel = useIsInSidePanel();
@@ -245,11 +252,13 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
     const humanAgentName = getHumanAgentFirstName(parentReportAction, personalDetails);
     const reportDescriptionHTML = getReportDescription(report);
     const accountIDToName = useMentionedAccountIDToNameMap(reportDescriptionHTML);
+    const descriptionReportIDToName = useReportIDToNameMapForReportIDs(getMentionedReportIDsInDescriptions(report, policy));
     // A thread title is parsed from its parent message, so it can hold mention-user tags too.
     const titleAccountIDToName = useMentionedAccountIDToNameMap(title);
-    const reportDescription = StringUtils.lineBreaksToSpaces(Parser.htmlToText(reportDescriptionHTML, {accountIDToName}));
+    const reportDescription = StringUtils.lineBreaksToSpaces(Parser.htmlToText(reportDescriptionHTML, {accountIDToName, reportIDToName: descriptionReportIDToName}));
     const policyName = getPolicyName({report, returnEmptyIfNotFound: true});
-    const policyDescription = StringUtils.lineBreaksToSpaces(getPolicyDescriptionText(policy));
+    // Only policy expense chats show the workspace description, and only for them does descriptionReportIDToName hold its room mentions
+    const policyDescription = isPolicyExpenseChat ? StringUtils.lineBreaksToSpaces(getPolicyDescriptionText(policy, descriptionReportIDToName)) : '';
     const isPersonalExpenseChat = isPolicyExpenseChat && isCurrentUserSubmitter(report);
     const hasTeam2025Pricing = useHasTeam2025Pricing();
     // This is used to ensure that we display the text exactly as the user entered it when displaying thread header text, instead of parsing their text to HTML.
@@ -598,6 +607,7 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
                                     )}
                                     {!shouldUseNarrowLayout && chatIncludesChronos(report) && <ChronosTimerHeaderButton report={report} />}
                                     {!shouldUseNarrowLayout && isOpenTaskReport(report, parentReportAction) && <TaskHeaderActionButton reportID={report.reportID} />}
+                                    {!shouldUseNarrowLayout && !!report && isTripRoom(report) && <TripRoomApproveAllButton reportID={report.reportID} />}
                                     {!isParentReportLoading && canJoin && !shouldUseNarrowLayout && joinButton}
                                 </View>
                                 <SidePanelExpandButton reportID={reportID} />
@@ -659,6 +669,22 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
                         <View style={[styles.ph5, stackedRowBottomPadding]}>
                             <TaskHeaderActionButton reportID={report.reportID} />
                         </View>
+                    </View>
+                )}
+                {!!report && isTripRoom(report) && (
+                    // The wide RHP has room for Approve all beside the deadline, narrow layouts stack it under the deadline
+                    // The padding sits on the children, so a trip room with neither leaves no gap under the header
+                    <View style={isWideRHPDisplayedOnWideLayout && [styles.flexRow, styles.alignItemsCenter, styles.pr5]}>
+                        <TripRoomDeadline
+                            reportID={report.reportID}
+                            style={isWideRHPDisplayedOnWideLayout ? [styles.flex1, stackedRowBottomPadding] : styles.pb3}
+                        />
+                        {shouldUseNarrowLayout && (
+                            <TripRoomApproveAllButton
+                                reportID={report.reportID}
+                                style={[!isWideRHPDisplayedOnWideLayout && styles.ph5, stackedRowBottomPadding]}
+                            />
+                        )}
                     </View>
                 )}
                 <HeaderLoadingBar />
