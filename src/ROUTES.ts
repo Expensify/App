@@ -298,7 +298,24 @@ const DYNAMIC_ROUTES = {
     },
     CARD_AUTHENTICATION: {
         path: 'card-authentication',
-        entryScreens: [SCREENS.SETTINGS.SUBSCRIPTION.ROOT, SCREENS.SETTINGS.SUBSCRIPTION.DYNAMIC_ADD_PAYMENT_CARD, SCREENS.WORKSPACE.DYNAMIC_OWNER_CHANGE_CHECK],
+        entryScreens: [
+            SCREENS.SETTINGS.SUBSCRIPTION.ROOT,
+            SCREENS.SETTINGS.SUBSCRIPTION.DYNAMIC_ADD_PAYMENT_CARD,
+            SCREENS.WORKSPACE.DYNAMIC_OWNER_CHANGE_CHECK,
+            SCREENS.DOMAIN.DYNAMIC_PAYMENT_CARD,
+        ],
+    },
+    DOMAIN_PAYMENT_CARD: {
+        path: 'payment-card',
+        entryScreens: [SCREENS.DOMAIN.ADMINS_SETTINGS, SCREENS.DOMAIN.ADD_PRIMARY_CONTACT],
+        getRoute: (flow: ValueOf<typeof CONST.DOMAIN.PAYMENT_CARD_FLOW>) => getUrlWithParams('payment-card', {flow}),
+        queryParams: ['flow'],
+    },
+    DOMAIN_PAYMENT_CARD_SUCCESS: {
+        path: 'payment-card-success',
+        entryScreens: [SCREENS.DOMAIN.ADMINS_SETTINGS, SCREENS.DOMAIN.ADD_PRIMARY_CONTACT],
+        getRoute: (flow: ValueOf<typeof CONST.DOMAIN.PAYMENT_CARD_FLOW>) => getUrlWithParams('payment-card-success', {flow}),
+        queryParams: ['flow'],
     },
     OWNER_SELECTOR: {
         path: 'owner-selector',
@@ -342,7 +359,12 @@ const DYNAMIC_ROUTES = {
     },
     PAYMENT_CARD_CURRENCY_SELECTOR: {
         path: 'payment-card-currency',
-        entryScreens: [SCREENS.SETTINGS.SUBSCRIPTION.CHANGE_BILLING_CURRENCY, SCREENS.SETTINGS.SUBSCRIPTION.DYNAMIC_ADD_PAYMENT_CARD, SCREENS.WORKSPACE.DYNAMIC_OWNER_CHANGE_CHECK],
+        entryScreens: [
+            SCREENS.SETTINGS.SUBSCRIPTION.CHANGE_BILLING_CURRENCY,
+            SCREENS.SETTINGS.SUBSCRIPTION.DYNAMIC_ADD_PAYMENT_CARD,
+            SCREENS.WORKSPACE.DYNAMIC_OWNER_CHANGE_CHECK,
+            SCREENS.DOMAIN.DYNAMIC_PAYMENT_CARD,
+        ],
     },
     REPORT_SETTINGS_NAME: {
         path: 'settings/name',
@@ -3737,12 +3759,17 @@ const ROUTES = {
     },
     WORKSPACE_WORKFLOWS_APPROVALS_EDIT: {
         route: 'workspaces/:policyID/workflows/approvals/:firstApproverEmail/edit',
-        getRoute: (policyID: string, firstApproverEmail: string, memberEmail?: string) =>
-            `workspaces/${policyID}/workflows/approvals/${encodeURIComponent(firstApproverEmail)}/edit${memberEmail ? `?memberEmail=${encodeURIComponent(memberEmail)}` : ''}` as const,
+        getRoute: (policyID: string, firstApproverEmail: string, memberEmail?: string, memberToMove?: string) => {
+            const query = [memberEmail ? `memberEmail=${encodeURIComponent(memberEmail)}` : '', memberToMove ? `memberToMove=${encodeURIComponent(memberToMove)}` : '']
+                .filter(Boolean)
+                .join('&');
+            return `workspaces/${policyID}/workflows/approvals/${encodeURIComponent(firstApproverEmail)}/edit${query ? `?${query}` : ''}` as const;
+        },
     },
     WORKSPACE_WORKFLOWS_APPROVALS_APPROVER: {
         route: 'workspaces/:policyID/workflows/approvals/approver',
-        getRoute: (policyID: string, approverIndex: number) => `workspaces/${policyID}/workflows/approvals/approver?approverIndex=${approverIndex}` as const,
+        getRoute: (policyID: string, approverIndex: number, chooserApproverEmail?: string) =>
+            `workspaces/${policyID}/workflows/approvals/approver?approverIndex=${approverIndex}${chooserApproverEmail ? `&chooserApproverEmail=${encodeURIComponent(chooserApproverEmail)}` : ''}` as const,
     },
     WORKSPACE_WORKFLOWS_APPROVALS_APPROVER_CHANGE: {
         route: 'workspaces/:policyID/workflows/approvals/approver-change',
