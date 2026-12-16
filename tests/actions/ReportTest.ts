@@ -2106,7 +2106,7 @@ describe('actions/Report', () => {
         // Given a historical OpenReport is already in flight for this chat.
         const fetchMock = TestHelper.createGlobalFetchMock();
         global.fetch = fetchMock;
-        const params = {reportID: '1', hasReportActions: true, introSelected: undefined, conciergeChat: undefined, currentUserAccountID: 1};
+        const params = {reportID: '1', hasReportActions: true, introSelected: undefined, conciergeChat: undefined, currentUserAccountID: 1, hasCompletedGuidedSetupFlow: undefined};
         fetchMock.pause();
         Report.openReport({...params, reportActionID: 'old'});
         await waitForBatchedUpdates();
@@ -2170,10 +2170,18 @@ describe('actions/Report', () => {
         const throttleSpy = jest.spyOn(SequentialQueue.sequentialQueueRequestThrottle, 'sleep').mockRejectedValue(undefined);
         try {
             // When the queue abandons this explicit newest-page request.
-            Report.openReport({reportID, hasReportActions: true, introSelected: undefined, conciergeChat: undefined, currentUserAccountID: 1, liveTailRequestID: 'jump'});
+            Report.openReport({
+                reportID,
+                hasReportActions: true,
+                introSelected: undefined,
+                conciergeChat: undefined,
+                currentUserAccountID: 1,
+                hasCompletedGuidedSetupFlow: undefined,
+                liveTailRequestID: 'jump',
+            });
             await waitForBatchedUpdates();
 
-            // Then End sees the terminal failure and can retry without releasing the historical link.
+            // Then The sender sees the terminal failure and can retry without releasing the historical link.
             expect(throttleSpy).toHaveBeenCalled();
             expect(PersistedRequests.getAll()).toHaveLength(0);
             expect((await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${reportID}`))?.liveTailRequestResults).toEqual({jump: {settled: true}});
@@ -2203,8 +2211,16 @@ describe('actions/Report', () => {
             onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, value: {[action.reportActionID]: action}}],
         }));
 
-        // When End receives a successful response that the update manager discards as old.
-        Report.openReport({reportID, hasReportActions: true, introSelected: undefined, conciergeChat: undefined, currentUserAccountID: 1, liveTailRequestID: 'jump'});
+        // When the newest-page request gets a successful response that the update manager discards as old.
+        Report.openReport({
+            reportID,
+            hasReportActions: true,
+            introSelected: undefined,
+            conciergeChat: undefined,
+            currentUserAccountID: 1,
+            hasCompletedGuidedSetupFlow: undefined,
+            liveTailRequestID: 'jump',
+        });
         await waitForBatchedUpdates();
 
         // Then the caller can retry without mistaking the cached boundary for a newly loaded page.
@@ -2213,12 +2229,12 @@ describe('actions/Report', () => {
     });
 
     it('keeps the newest page when a later linked openReport is processed in the same write batch', async () => {
-        // Given End and a historical link request different pages of the same report.
+        // Given a send and a historical link request different pages of the same report.
         const fetchMock = TestHelper.createGlobalFetchMock();
         global.fetch = fetchMock;
         await registerReportActionsPagination();
         const reportID = '1';
-        const params = {reportID, hasReportActions: true, introSelected: undefined, conciergeChat: undefined, currentUserAccountID: 1};
+        const params = {reportID, hasReportActions: true, introSelected: undefined, conciergeChat: undefined, currentUserAccountID: 1, hasCompletedGuidedSetupFlow: undefined};
         const newest = TestHelper.buildTestReportComment('2026-08-21 12:00:00.000', 1);
         const historical = TestHelper.buildTestReportComment('2026-08-21 09:00:00.000', 1);
         const actionKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}` as const;
@@ -2235,7 +2251,7 @@ describe('actions/Report', () => {
         Report.openReport({...params, liveTailRequestID: 'jump'});
         await waitForBatchedUpdates();
 
-        // When the linked request runs after End but before either response has reached Onyx.
+        // When the linked request runs after the newest-page request but before either response has reached Onyx.
         Report.openReport({...params, reportActionID: historical.reportActionID});
         await fetchMock.resume();
         await waitForBatchedUpdates();

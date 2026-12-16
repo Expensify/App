@@ -103,6 +103,7 @@ function resolveOpenAppDuplicationConflictAction(persistedRequests: AnyRequest[]
 function resolveOpenReportDuplicationConflictAction<TKey extends OnyxKey>(persistedRequests: Array<OnyxRequest<TKey>>, parameters: OpenReportParams): ConflictActionData {
     for (let index = 0; index < persistedRequests.length; index++) {
         const request = persistedRequests.at(index);
+        // Replacing a live-tail request would lose the result its caller waits for.
         if (request?.liveTailRequestID) {
             continue;
         }
