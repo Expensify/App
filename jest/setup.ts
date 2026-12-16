@@ -326,7 +326,7 @@ jest.mock('@libs/prepareRequestPayload/index.native.ts', () => ({
                 continue;
             }
 
-            // eslint-disable-next-line @typescript-eslint/no-base-to-string -- FormData turns every non-Blob value into a string the same way
+            // eslint-disable-next-line @typescript-eslint/no-base-to-string -- FormData turns each supported non-Blob value into the same string
             formData.append(key, value instanceof Blob ? value : String(value));
         }
 

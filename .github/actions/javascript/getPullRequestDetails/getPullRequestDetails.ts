@@ -1,4 +1,4 @@
-import {convertToNumber, getJSONInput} from '@github/libs/ActionUtils';
+import {getJSONInput} from '@github/libs/ActionUtils';
 import CONST from '@github/libs/CONST';
 import GithubUtils from '@github/libs/GithubUtils';
 import {isEmptyObject} from '@github/libs/isEmptyObject';
@@ -50,7 +50,7 @@ GithubUtils.octokit.pulls
     .get({
         ...DEFAULT_PAYLOAD,
         // eslint-disable-next-line @typescript-eslint/naming-convention
-        pull_number: convertToNumber(pullRequestNumber),
+        pull_number: pullRequestNumber as number,
     })
     .then(({data: PR}) => {
         if (!isEmptyObject(PR)) {

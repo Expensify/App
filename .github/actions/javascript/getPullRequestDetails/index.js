@@ -21894,19 +21894,6 @@ function getJSONInput(name, options, defaultValue) {
   }
   return defaultValue;
 }
-function convertToNumber(value) {
-  switch (typeof value) {
-    case "number":
-      return value;
-    case "string":
-      if (!Number.isNaN(Number(value))) {
-        return Number(value);
-      }
-      return 0;
-    default:
-      return 0;
-  }
-}
 
 // .github/libs/CONST.ts
 var GITHUB_BASE_URL_REGEX = new RegExp("https?://(?:github\\.com|api\\.github\\.com)");
@@ -26627,7 +26614,7 @@ function outputForkedRepoUrl(PR) {
 GithubUtils_default.octokit.pulls.get({
   ...DEFAULT_PAYLOAD,
   // eslint-disable-next-line @typescript-eslint/naming-convention
-  pull_number: convertToNumber(pullRequestNumber)
+  pull_number: pullRequestNumber
 }).then(({ data: PR }) => {
   if (!isEmptyObject(PR)) {
     console.log(`Found matching pull request: ${PR.html_url}`);
