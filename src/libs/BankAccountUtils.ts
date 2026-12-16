@@ -16,6 +16,8 @@ import type {ValueOf} from 'type-fest';
 
 import {Str} from 'expensify-common';
 
+import {hasOwnKey} from './ObjectUtils';
+
 /** Responses of the additional KYB verification checks, hinting at which documents the user still needs to upload */
 type KYBVerificationResponses = NonNullable<ACHData['verifications']>['externalApiResponses'];
 
@@ -68,9 +70,10 @@ function getABABankDetailsErrors(bsbNumber: string, accountNumber: string, trans
  */
 function getBankAccountSearchLabel(bankAccount: OnyxEntry<OnyxTypes.BankAccount>): string {
     // BE returns bankName with the first letter uppercase (e.g. "Chase") but CONST.BANK_NAMES_USER_FRIENDLY keys are lowercase, so lowercase before the lookup.
-    const bankName = bankAccount?.accountData?.additionalData?.bankName?.toLowerCase() as keyof typeof CONST.BANK_NAMES_USER_FRIENDLY | undefined;
+    const bankName = bankAccount?.accountData?.additionalData?.bankName?.toLowerCase();
+    const bankNames = CONST.BANK_NAMES_USER_FRIENDLY;
     const accountNumber = bankAccount?.accountData?.accountNumber ?? '';
-    const formattedBankName = (bankName ? CONST.BANK_NAMES_USER_FRIENDLY[bankName] : undefined) ?? CONST.BANK_NAMES_USER_FRIENDLY[CONST.BANK_NAMES.GENERIC_BANK];
+    const formattedBankName = (bankName && hasOwnKey(bankNames, bankName) ? bankNames[bankName] : undefined) ?? bankNames[CONST.BANK_NAMES.GENERIC_BANK];
     const maskedNumber = accountNumber ? `xx${getLastFourDigits(accountNumber)}` : '';
     return maskedNumber ? `${formattedBankName} ${maskedNumber}` : formattedBankName;
 }

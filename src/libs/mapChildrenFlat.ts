@@ -14,10 +14,9 @@ import React from 'react';
  *   return modifiedChild;
  * });
  */
-const mapChildrenFlat = <T, C>(element: C, fn: (child: C, index: number) => T) => {
+const mapChildrenFlat = <T,>(element: React.ReactNode | ((arg: boolean) => React.ReactNode), fn: (child: React.ReactNode, index: number) => T) => {
     if (typeof element === 'function') {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-call
-        return element(false) as C;
+        return element(false);
     }
 
     const mappedChildren = React.Children.map(element, fn);

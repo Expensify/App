@@ -1532,4 +1532,21 @@ describe('CategoryOptionListUtils', () => {
         expect(otherRow?.isSelected).toBe(true);
         expect(otherRow?.isDisabled).toBe(true);
     });
+
+    it('sortCategories keeps a subcategory whose segment matches a metadata key without overwriting its parent', () => {
+        // Given a parent category and a subcategory named "name", which used to collide with the parent node metadata in the plain-object hierarchy
+        const categories: Record<string, Category> = {
+            'Parent: name': {enabled: true, name: 'Parent: name'},
+            Parent: {enabled: true, name: 'Parent'},
+        };
+
+        // When sorting the categories
+        const sorted = sortCategories(categories, localeCompare);
+
+        // Then both the parent and subcategory are kept in hierarchy order
+        expect(sorted).toStrictEqual([
+            {name: 'Parent', enabled: true, pendingAction: undefined},
+            {name: 'Parent: name', enabled: true, pendingAction: undefined},
+        ]);
+    });
 });

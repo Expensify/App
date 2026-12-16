@@ -9,6 +9,7 @@ import {
     getQBORefreshTokenExpiryDate,
     getQBORefreshTokenExpiryStatus,
     getQuickbooksOnlineIntegrationName,
+    getStandardExportTemplateDisplayName,
     isAccountingConnectionAvailable,
     isOnboardingAccountingConnector,
     isIntuitEnterpriseSuiteConnection,
@@ -284,5 +285,16 @@ describe('getExportedToPickerValue', () => {
         const value = getExportedToPickerValue(label, isTemplate);
         // Then preserve accounting destinations and complete literal template names
         expect(value).toBe(expected);
+    });
+});
+
+describe('getStandardExportTemplateDisplayName', () => {
+    it('returns the raw name for inherited Object.prototype keys instead of reading the prototype', () => {
+        // Given a template name that matches an inherited Object.prototype property rather than a standard template key
+        // When resolving its display name
+        const displayName = getStandardExportTemplateDisplayName('toString');
+
+        // Then the own-key check rejects the prototype property and falls back to the input string
+        expect(displayName).toBe('toString');
     });
 });

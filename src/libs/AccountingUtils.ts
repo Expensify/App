@@ -11,7 +11,7 @@ import type {ValueOf} from 'type-fest';
 
 import {differenceInCalendarDays, fromUnixTime} from 'date-fns';
 
-import {hasKey} from './ObjectUtils';
+import {hasKey, hasOwnKey} from './ObjectUtils';
 
 const ROUTE_NAME_MAPPING = {
     [CONST.POLICY.CONNECTIONS.ROUTE.QBO]: CONST.POLICY.CONNECTIONS.NAME.QBO,
@@ -187,7 +187,7 @@ function getAccountingIntegrationDisplayName(policy: OnyxEntry<Policy>, connecti
 }
 
 function getStandardExportTemplateDisplayName(templateName: string): string {
-    return STANDARD_EXPORT_TEMPLATE_NAME_MAPPING[templateName as keyof typeof STANDARD_EXPORT_TEMPLATE_NAME_MAPPING] ?? templateName;
+    return hasOwnKey(STANDARD_EXPORT_TEMPLATE_NAME_MAPPING, templateName) ? STANDARD_EXPORT_TEMPLATE_NAME_MAPPING[templateName] : templateName;
 }
 
 /** Whether the given template ID belongs to one of the standard (i.e. not user-defined) export templates */

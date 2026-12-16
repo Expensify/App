@@ -73,7 +73,7 @@ const getReviewNavigationRoute = (
     setReviewDuplicatesKey(
         {
             ...comparisonResult.keep,
-            duplicates: duplicates.map((duplicate) => duplicate?.transactionID).filter(Boolean) as string[],
+            duplicates: duplicates.map((duplicate) => duplicate?.transactionID).filter((transactionID): transactionID is string => !!transactionID),
             transactionID: transaction?.transactionID,
             reportID: transaction?.reportID,
         },

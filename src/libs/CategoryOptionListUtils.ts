@@ -4,12 +4,7 @@ import type {Section} from '@components/SelectionList/SelectionListWithSections/
 import CONST from '@src/CONST';
 import type {PolicyCategories} from '@src/types/onyx';
 import type * as OnyxCommon from '@src/types/onyx/OnyxCommon';
-import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import times from '@src/utils/times';
-
-// eslint-disable-next-line you-dont-need-lodash-underscore/get
-import lodashGet from 'lodash/get';
-import lodashSet from 'lodash/set';
 
 import type {OptionTree} from './OptionsListUtils';
 
@@ -26,7 +21,10 @@ type Category = {
     glCode?: string;
 };
 
-type Hierarchy = Record<string, Category & {[key: string]: Hierarchy & Category}>;
+type HierarchyNode = {
+    category?: Category;
+    children: Map<string, HierarchyNode>;
+};
 
 /**
  * Builds the options for the category tree hierarchy via indents
@@ -283,32 +281,30 @@ function sortCategories(categories: Record<string, Category>, localeCompare: Loc
         .filter((category) => typeof category?.name === 'string')
         .sort((a, b) => localeCompare(a.name, b.name));
 
-    // An object that respects nesting of categories. Also, can contain only uniq categories.
-    const hierarchy: Hierarchy = {};
-    /**
-     * Iterates over all categories to set each category in a proper place in hierarchy
-     * It gets a path based on a category name e.g. "Parent: Child: Subcategory" -> "Parent.Child.Subcategory".
-     * {
-     *   Parent: {
-     *     name: "Parent",
-     *     Child: {
-     *       name: "Child"
-     *       Subcategory: {
-     *         name: "Subcategory"
-     *       }
-     *     }
-     *   }
-     * }
-     */
+    // A tree that respects nesting of categories and deduplicates identical names.
+    const hierarchy = new Map<string, HierarchyNode>();
     for (const category of sortedCategories) {
         const path = processCategoryNameSegments(category.name);
-        const existedValue = lodashGet(hierarchy, path, {}) as Hierarchy;
-        lodashSet(hierarchy, path, {
-            ...existedValue,
-            name: category.name,
-            pendingAction: category.pendingAction,
-            enabled: category.enabled ?? false,
-        });
+        if (path.length === 0) {
+            continue;
+        }
+        let currentLevel = hierarchy;
+        let currentNode: HierarchyNode | undefined;
+        for (const segment of path) {
+            currentNode = currentLevel.get(segment);
+            if (!currentNode) {
+                currentNode = {children: new Map()};
+                currentLevel.set(segment, currentNode);
+            }
+            currentLevel = currentNode.children;
+        }
+        if (currentNode) {
+            currentNode.category = {
+                name: category.name,
+                pendingAction: category.pendingAction,
+                enabled: category.enabled ?? false,
+            };
+        }
     }
 
     /**
@@ -316,27 +312,21 @@ function sortCategories(categories: Record<string, Category>, localeCompare: Loc
      * The category object contains base 2 properties: "name" and "enabled".
      * It iterates each key one by one. When a category has subcategories, goes deeper into them. Also, sorts subcategories alphabetically.
      */
-    const flatHierarchy = (initialHierarchy: Hierarchy) =>
-        Object.values(initialHierarchy).reduce((acc: Category[], category) => {
-            const {name, pendingAction, enabled, ...subcategories} = category;
-            if (name) {
-                const categoryObject: Category = {
-                    name,
-                    pendingAction,
-                    enabled: enabled ?? false,
-                };
-
-                acc.push(categoryObject);
+    const flatHierarchy = (initialHierarchy: Map<string, HierarchyNode>): Category[] => {
+        const acc: Category[] = [];
+        for (const node of initialHierarchy.values()) {
+            if (node.category?.name) {
+                acc.push(node.category);
             }
 
-            if (!isEmptyObject(subcategories)) {
-                const nestedCategories = flatHierarchy(subcategories);
+            if (node.children.size > 0) {
+                const nestedCategories = flatHierarchy(node.children);
 
                 acc.push(...nestedCategories.sort((a, b) => localeCompare(a.name, b.name)));
             }
-
-            return acc;
-        }, []);
+        }
+        return acc;
+    };
 
     return flatHierarchy(hierarchy);
 }

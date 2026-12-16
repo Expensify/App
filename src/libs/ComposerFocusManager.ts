@@ -1,15 +1,24 @@
 import CONST from '@src/CONST';
 
-import type {ComponentRef} from 'react';
 import type {ValueOf} from 'type-fest';
 
 import {TextInput} from 'react-native';
 
 import isWindowReadyToFocus from './isWindowReadyToFocus';
+import {isRecord} from './ObjectUtils';
 
 type ModalId = number | undefined;
 
-type InputElement = (ComponentRef<typeof TextInput> & HTMLElement) | null;
+type FocusableInput = {
+    focus: () => void;
+    blur: () => void;
+};
+
+type InputElement = FocusableInput | null;
+
+function isFocusableInput(value: unknown): value is FocusableInput {
+    return isRecord(value) && typeof value.focus === 'function' && typeof value.blur === 'function';
+}
 
 type RestoreFocusType = ValueOf<typeof CONST.MODAL.RESTORE_FOCUS_TYPE> | undefined;
 
@@ -38,8 +47,9 @@ const promiseMap = new Map<ModalId, PromiseMapValue>();
  * Returns the ref of the currently focused text field, if one exists.
  * react-native-web doesn't support `currentlyFocusedInput`, so we need to make it compatible by using `currentlyFocusedField` instead.
  */
-function getActiveInput() {
-    return (TextInput.State.currentlyFocusedInput ? TextInput.State.currentlyFocusedInput() : TextInput.State.currentlyFocusedField()) as InputElement;
+function getActiveInput(): InputElement {
+    const activeInput: unknown = TextInput.State.currentlyFocusedInput ? TextInput.State.currentlyFocusedInput() : TextInput.State.currentlyFocusedField();
+    return isFocusableInput(activeInput) ? activeInput : null;
 }
 
 /**

@@ -51,6 +51,43 @@ describe('ReceiptUtils', () => {
             expect(result.isEmptyReceipt).toBeUndefined();
             expect(result.image).toBe(source);
         });
+
+        it('uses receipt error source and filename when the latest transaction error is a ReceiptError, and ignores string errors', () => {
+            // Given a transaction whose latest error is a ReceiptError for a failed upload
+            const errorSource = 'file:///failed-receipt.jpg';
+            const errorFilename = 'failed-receipt.jpg';
+            const withReceiptError = makeTransaction(
+                {source: 'https://www.expensify.com/receipts/w_old.jpg', filename: 'w_old.jpg'},
+                {
+                    errors: {
+                        '1': {
+                            error: CONST.IOU.RECEIPT_ERROR,
+                            source: errorSource,
+                            filename: errorFilename,
+                        },
+                    },
+                },
+            );
+            // And a transaction whose latest error is a plain string server error
+            const withStringError = makeTransaction(
+                {source: 'https://www.expensify.com/receipts/w_ok.jpg', filename: 'w_ok.jpg'},
+                {
+                    errors: {
+                        '1': 'Generic server error',
+                    },
+                },
+            );
+
+            // When resolving preview URIs for both transactions
+            const receiptErrorResult = getThumbnailAndImageURIs(withReceiptError);
+            const stringErrorResult = getThumbnailAndImageURIs(withStringError);
+
+            // Then the ReceiptError supplies the local failed upload preview, while the string error falls back to the stored receipt
+            expect(receiptErrorResult.image).toBe(errorSource);
+            expect(receiptErrorResult.filename).toBe(errorFilename);
+            expect(stringErrorResult.image).toBe('https://www.expensify.com/receipts/w_ok.jpg');
+            expect(stringErrorResult.filename).toBe('w_ok.jpg');
+        });
     });
 
     describe('shouldValidateFile', () => {
