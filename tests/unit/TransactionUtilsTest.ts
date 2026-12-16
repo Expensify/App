@@ -3603,6 +3603,21 @@ describe('TransactionUtils', () => {
             expect(result?.displayName).toBe(currentUserPersonalDetails.displayName);
             expect(result?.avatarUrl).toBe('');
         });
+
+        it('should return an empty avatarUrl when avatar is not a string and avatarThumbnail is missing', () => {
+            // Given personal details whose avatar is an SVG component rather than a URL string
+            const avatar = () => null;
+
+            // When building the report owner attendee without an avatarThumbnail
+            const result = TransactionUtils.getReportOwnerAsAttendee({accountID: SECOND_USER_ID, login: OTHER_USER_EMAIL, avatar});
+
+            // Then avatarUrl falls back to an empty string instead of storing the non-string component
+            expect(result).toEqual({
+                email: OTHER_USER_EMAIL,
+                displayName: OTHER_USER_EMAIL,
+                avatarUrl: '',
+            });
+        });
     });
 
     describe('getReportOwnerAccountIDAsAttendee', () => {
