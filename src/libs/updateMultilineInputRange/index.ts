@@ -10,7 +10,7 @@ import type UpdateMultilineInputRange from './types';
  * See https://github.com/Expensify/App/issues/20836 for more details.
  */
 const updateMultilineInputRange: UpdateMultilineInputRange = (input, shouldAutoFocus = true) => {
-    // BaseTextInputRef also allows HTMLFormElement (which has `elements`); exclude it here so the check below narrows both inputs and textareas without a cast.
+    // BaseTextInputRef also allows HTMLFormElement (which has `elements`); exclude it here so the check below narrows both input and textarea elements without a cast.
     if (!input || 'elements' in input) {
         return;
     }
