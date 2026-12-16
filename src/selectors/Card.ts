@@ -114,6 +114,11 @@ let lastPersonalAndWorkspaceCardList: CardList | undefined;
  * doesn't make consumers re-run their own selectors.
  */
 const personalAndWorkspaceCardListSelector = (cardList: OnyxEntry<CardList>, workspaceCardFeeds: OnyxCollection<WorkspaceCardsList>): CardList => {
+    // Both inputs are gone after sign-out, so drop the last list instead of keeping the previous account's cards in memory
+    if (!cardList && !workspaceCardFeeds) {
+        lastPersonalAndWorkspaceCardList = undefined;
+    }
+
     const workspaceCardFeedsKey = workspaceCardFeeds ?? NO_WORKSPACE_CARD_FEEDS;
     const cardListKey = cardList ?? NO_CARD_LIST;
 

@@ -160,7 +160,7 @@ describe('usePersonalAndWorkspaceCardList', () => {
         });
         await waitForBatchedUpdatesWithAct();
 
-        // Then the consumer keeps the same output and does not re-render, though the hook compares outputs by identity
+        // Then the consumer keeps the same output and does not re-render, since selector outputs are compared deeply
         expect(result.current).toBe(outputBeforeWrite);
         expect(renderCount).toBe(renderCountBeforeWrite);
     });

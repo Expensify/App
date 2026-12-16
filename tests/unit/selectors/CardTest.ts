@@ -1008,6 +1008,20 @@ describe('personalAndWorkspaceCardListSelector', () => {
         expect(afterCardAdded).not.toBe(first);
         expect(afterCardAdded['3']).toMatchObject({cardID: 3});
     });
+
+    it('should forget the last list once both inputs are gone', () => {
+        // Given a merged list, then a selection with both inputs missing, as after sign-out
+        const card = createRandomExpensifyCard(1, {fundID: '0'});
+        const beforeSignOut = personalAndWorkspaceCardListSelector({'1': card}, undefined);
+        personalAndWorkspaceCardListSelector(undefined, undefined);
+
+        // When a new card list with the same content is selected
+        const afterSignIn = personalAndWorkspaceCardListSelector({'1': card}, undefined);
+
+        // Then it gets a new object, since the list from before sign-out is no longer held in memory
+        expect(afterSignIn).toEqual(beforeSignOut);
+        expect(afterSignIn).not.toBe(beforeSignOut);
+    });
 });
 
 describe('hasDisplayableAssignedCardsSelector', () => {
