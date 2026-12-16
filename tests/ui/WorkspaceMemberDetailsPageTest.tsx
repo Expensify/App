@@ -71,6 +71,13 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 jest.mock('@src/components/ConfirmedRoute.tsx');
 jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: false})));
 
+// The role list waits for its dropdown to dismiss before saving, which never happens under Jest
+const mockDeferModalPresentation = jest.fn((presentModal: () => void) => presentModal());
+jest.mock('@libs/deferModalPresentationAfterPopoverDismiss', () => ({
+    __esModule: true,
+    default: (presentModal: () => void) => mockDeferModalPresentation(presentModal),
+}));
+
 const hasPendingOpacity = (style: unknown): boolean => {
     const entries: unknown[] = Array.isArray(style) ? style : [style];
     return entries.some((entry) => {
@@ -1688,6 +1695,37 @@ describe('WorkspaceMemberDetailsPage', () => {
         // Then the role is saved in place, with no page pushed
         expect(updateRoleSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [invitedEmail], [invitedAccountID], CONST.POLICY.ROLE.AUDITOR);
         expect(navigateSpy).not.toHaveBeenCalled();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('saves a role picked from the inline dropdown only once the dropdown has closed', async () => {
+        const updateRoleSpy = jest.spyOn(MemberActions, 'updateWorkspaceMembersRole').mockImplementation(() => {});
+        let saveAfterDropdownCloses: (() => void) | undefined;
+        mockDeferModalPresentation.mockImplementationOnce((presentModal) => {
+            saveAfterDropdownCloses = presentModal;
+        });
+
+        // Given the admin is on a member's profile
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // When they pick Auditor
+        const roleList = openRoleDropdown();
+        const auditorItem = roleList.data.find((item) => item.value === CONST.POLICY.ROLE.AUDITOR);
+        if (!auditorItem) {
+            throw new Error('Auditor is not offered');
+        }
+        act(() => roleList.onSelectRow(auditorItem));
+
+        // Then nothing is saved while the dropdown is still closing, since saving RuleBot's role opens a modal that iOS can't present then
+        expect(updateRoleSpy).not.toHaveBeenCalled();
+
+        // When the dropdown has closed
+        act(() => saveAfterDropdownCloses?.());
+
+        // Then the role is saved
+        expect(updateRoleSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [invitedEmail], [invitedAccountID], CONST.POLICY.ROLE.AUDITOR);
         unmount();
         await waitForBatchedUpdatesWithAct();
     });

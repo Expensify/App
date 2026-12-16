@@ -13,6 +13,7 @@ import useSaveMemberRole from '@hooks/useSaveMemberRole';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import ComposerFocusManager from '@libs/ComposerFocusManager';
+import deferModalPresentationAfterPopoverDismiss from '@libs/deferModalPresentationAfterPopoverDismiss';
 import Navigation from '@libs/Navigation/Navigation';
 import {getAllowedRolesForMember, isPolicyReimburser} from '@libs/PolicyMemberRoleUtils';
 import {canMemberAssignRole, canReimburserChangeRole, isSubmitPolicy, tryNavigateToSubmitWorkspaceUpgrade} from '@libs/PolicyUtils';
@@ -91,8 +92,9 @@ function MemberRoleField({policy, memberLogin, accountID}: MemberRoleFieldProps)
                             data={roleItems}
                             ListItem={SingleSelectListItem}
                             onSelectRow={(item) => {
-                                saveMemberRole(item.value);
                                 dropdownProps.onClose();
+                                // Saving RuleBot's role opens a modal, and iOS freezes if one opens while the list is still closing
+                                deferModalPresentationAfterPopoverDismiss(() => saveMemberRole(item.value));
                             }}
                             shouldSingleExecuteRowSelect
                             initiallyFocusedItemKey={roleItems.find((item) => item.isSelected)?.keyForList}
