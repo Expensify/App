@@ -309,10 +309,9 @@ async function checkNativeDomLibraries(): Promise<ProjectOutcome> {
 }
 
 /**
- * In CI, check each project with one checker thread instead of tsgo's default 4. Every checker keeps its own copy of
- * the type state, so on the 16GB CI runner the concurrent projects need ~24GB at 4 checkers and swap ~10GB. At 1
- * checker they fit in memory and the step runs in about half the time; no difference in diagnostics was found.
- * Local machines have the memory and cores for the default, so it is left alone there.
+ * CI checks each project with one checker instead of tsgo's default four. Every checker holds its own copy of the
+ * type state, so four per project overflow the 16GB runner into swap. One fits in memory and roughly halves the step.
+ * Local runs keep the default.
  */
 const checkersArgs = process.env.CI ? ['--checkers', '1'] : [];
 
