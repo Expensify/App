@@ -8,10 +8,11 @@ import type {Policy, PolicyCategories, PolicyTagLists, RecentlyUsedCategories, R
 import type {MarkdownRange} from '@expensify/react-native-live-markdown';
 import type {OnyxCollection} from 'react-native-onyx';
 
+import type {AutocompleteParserRange} from './SearchParser/parseForAutocomplete';
+
 import {EXPORT_TEMPLATE_SEARCH_PREFIX, getExportedToDisplayName} from './AccountingUtils';
 import {getTagNamesFromTagsLists} from './PolicyUtils';
 import {parse} from './SearchParser/autocompleteParser';
-import type {AutocompleteParserRange} from './SearchParser/parseForAutocomplete';
 import parseForAutocomplete, {isAutocompleteParserResult} from './SearchParser/parseForAutocomplete';
 import {getUserFriendlyKey, getUserFriendlyValue, isGroupBySupportedBySearch, resolvePolicyIDFromName, sanitizeSearchValue} from './SearchQueryUtils';
 import {isTravelPlatformValue, isTravelTypeValue, normalizeTravelPlatformValue, normalizeTravelTypeValue} from './SearchTravelUtils';
