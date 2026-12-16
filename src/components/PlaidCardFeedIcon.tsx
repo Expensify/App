@@ -1,4 +1,5 @@
 import {useCompanyCardBankIcons, useCompanyCardFeedIcons} from '@hooks/useCompanyCardIcons';
+import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeIllustrations from '@hooks/useThemeIllustrations';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -20,27 +21,37 @@ type PlaidCardFeedIconProps = {
     isLarge?: boolean;
     isSmall?: boolean;
     useSkeleton?: boolean;
+    /** Width in px, defaulting to the isLarge / isSmall preset. */
+    width?: number;
+    /** Height in px, defaulting to the isLarge / isSmall preset. */
+    height?: number;
+    testID?: string;
 };
 
-function PlaidCardFeedIcon({plaidUrl, style, isLarge, isSmall, useSkeleton = false}: PlaidCardFeedIconProps) {
+function PlaidCardFeedIcon({plaidUrl, style, isLarge, isSmall, useSkeleton = false, width, height, testID}: PlaidCardFeedIconProps) {
     const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
     const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
     const isBrokenImage = brokenUrl === plaidUrl;
     const loading = loadedUrl !== plaidUrl && !isBrokenImage;
     const styles = useThemeStyles();
+    const StyleUtils = useStyleUtils();
     const illustrations = useThemeIllustrations();
     const companyCardFeedIcons = useCompanyCardFeedIcons();
     const companyCardBankIcons = useCompanyCardBankIcons();
-    const width = isLarge ? variables.cardPreviewWidth : variables.cardIconWidth;
-    const height = isLarge ? variables.cardPreviewHeight : variables.cardIconHeight;
+    const presetWidth = isLarge ? variables.cardPreviewWidth : variables.cardIconWidth;
+    const presetHeight = isLarge ? variables.cardPreviewHeight : variables.cardIconHeight;
 
     const plaidImageStyle = isLarge ? styles.plaidIcon : styles.plaidIconSmall;
-    const iconWidth = isSmall ? variables.cardMiniatureWidth : width;
-    const iconHeight = isSmall ? variables.cardMiniatureHeight : height;
-    const plaidLoadedStyle = isSmall ? styles.plaidIconExtraSmall : plaidImageStyle;
+    const iconWidth = width ?? (isSmall ? variables.cardMiniatureWidth : presetWidth);
+    const iconHeight = height ?? (isSmall ? variables.cardMiniatureHeight : presetHeight);
+    const smallLogoSize = Math.round(iconHeight * (variables.iconSizeXSmall / variables.cardMiniatureHeight));
+    const plaidLoadedStyle = isSmall ? [styles.plaidIconExtraSmall, StyleUtils.getWidthAndHeightStyle(smallLogoSize)] : plaidImageStyle;
 
     return (
-        <View style={[style]}>
+        <View
+            style={[style]}
+            testID={testID}
+        >
             {isBrokenImage ? (
                 <Icon
                     src={illustrations.GenericCompanyCardLarge}
@@ -65,8 +76,8 @@ function PlaidCardFeedIcon({plaidUrl, style, isLarge, isSmall, useSkeleton = fal
                         />
                     )}
                     {loading && !useSkeleton && (
-                        <View style={[styles.justifyContentCenter, {width: iconWidth, height: iconHeight}]}>
-                            <ActivityIndicator size={isSmall ? 10 : 20} />
+                        <View style={[styles.justifyContentCenter, StyleUtils.getWidthAndHeightStyle(iconWidth, iconHeight)]}>
+                            <ActivityIndicator size={isSmall ? Math.min(variables.iconSizeXSmall, iconHeight) : variables.iconSizeNormal} />
                         </View>
                     )}
                     {!loading && (

@@ -1,6 +1,7 @@
 import AvatarFromIcon from '@components/Avatar/AvatarFromIcon';
 import AvatarTooltip from '@components/Avatar/tooltips/AvatarTooltip';
 import Icon from '@components/Icon';
+import PlaidCardFeedIcon from '@components/PlaidCardFeedIcon';
 
 import {useCompanyCardFeedIcons} from '@hooks/useCompanyCardIcons';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -8,7 +9,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeIllustrations from '@hooks/useThemeIllustrations';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getCardFeedIcon} from '@libs/CardUtils';
+import {getCardFeedIcon, getPlaidInstitutionIconUrl, getPlaidInstitutionId} from '@libs/CardUtils';
 
 import variables from '@styles/variables';
 
@@ -83,13 +84,24 @@ function SubscriptCardFeedAvatar({
                         styles.justifyContentCenter,
                     ]}
                 >
-                    <Icon
-                        src={getCardFeedIcon(cardFeed, illustrations, companyCardFeedIcons)}
-                        width={cardFeedIconSize.width}
-                        height={cardFeedIconSize.height}
-                        additionalStyles={styles.alignSelfCenter}
-                        testID="Avatar-Subscript-CardIcon"
-                    />
+                    {getPlaidInstitutionId(cardFeed) ? (
+                        <PlaidCardFeedIcon
+                            plaidUrl={getPlaidInstitutionIconUrl(cardFeed)}
+                            isSmall
+                            width={cardFeedIconSize.width}
+                            height={cardFeedIconSize.height}
+                            style={styles.alignSelfCenter}
+                            testID="Avatar-Subscript-CardIcon"
+                        />
+                    ) : (
+                        <Icon
+                            src={getCardFeedIcon(cardFeed, illustrations, companyCardFeedIcons)}
+                            width={cardFeedIconSize.width}
+                            height={cardFeedIconSize.height}
+                            additionalStyles={styles.alignSelfCenter}
+                            testID="Avatar-Subscript-CardIcon"
+                        />
+                    )}
                 </View>
             }
         />
