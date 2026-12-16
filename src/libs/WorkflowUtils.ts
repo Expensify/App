@@ -220,6 +220,106 @@ function getApproverEmailsReachedByOtherMembers(employees: PolicyEmployeeList, e
     return reachedEmails;
 }
 
+/** A fresh one-approver legacy chain must not end routing that another member still needs. */
+function getUnsafeLegacyMemberWorkflowFirstApprovers(policy: OnyxEntry<Policy>, movedMemberEmail: string): Set<string> {
+    const employees = policy?.employeeList ?? {};
+    const defaultApprover = getDefaultApprover(policy);
+    const startingApprovers = new Set<string>();
+    for (const employee of Object.values(employees)) {
+        if (!employee?.email || employee.email === movedMemberEmail || employee.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+            continue;
+        }
+        const firstApprover = employee.submitsTo || defaultApprover;
+        if (isApproverEmail(firstApprover)) {
+            startingApprovers.add(firstApprover);
+        }
+    }
+
+    const {amounts} = getApprovalLimitAmounts(Object.values(employees).map((employee) => getEmployeeApprovalLimit(employee)));
+    const unsafeApprovers = new Set<string>();
+    for (const amount of amounts) {
+        for (const firstApprover of startingApprovers) {
+            const visited = new Set<string>();
+            let email: string | undefined = firstApprover;
+            while (email && !visited.has(email)) {
+                visited.add(email);
+                const nextEmail = getEmployeeNextApproverEmail(employees[email], amount);
+                if (!nextEmail || visited.has(nextEmail)) {
+                    break;
+                }
+                unsafeApprovers.add(email);
+                email = nextEmail;
+            }
+        }
+    }
+    return unsafeApprovers;
+}
+
+/** Opening-chain edits must preserve every route that other members still use on the legacy backend. */
+function hasUnsafeLegacyMemberWorkflowChanges(workflow: ApprovalWorkflowOnyx, policy: OnyxEntry<Policy>): boolean {
+    const context = workflow.memberWorkflow;
+    if (!context || !policy) {
+        return false;
+    }
+    if (context.isConfirmed) {
+        return !context.destination && getUnsafeLegacyMemberWorkflowFirstApprovers(policy, context.member.email).has(workflow.approvers.at(0)?.email ?? '');
+    }
+    const approvers = workflow.approvers.filter((approver): approver is Approver => !!approver);
+    if (!approvers.length || approvers.length !== workflow.approvers.length) {
+        return false;
+    }
+    const employees = policy.employeeList ?? {};
+    const defaultApprover = getDefaultApprover(policy);
+    const sharedApprovers = getApproverEmailsReachedByOtherMembers(employees, new Set([context.member.email]), defaultApprover);
+    const updatedEmployees = convertApprovalWorkflowToPolicyEmployees({
+        approvalWorkflow: {...workflow, approvers},
+        previousEmployeeList: employees,
+        type: CONST.APPROVAL_WORKFLOW.TYPE.CREATE,
+        defaultApprover,
+    });
+    return Object.entries(updatedEmployees).some(([email, update]) => {
+        if (!sharedApprovers.has(email)) {
+            return false;
+        }
+        const previous = employees[email];
+        const next = {...previous, ...update};
+        const {amounts} = getApprovalLimitAmounts([getEmployeeApprovalLimit(previous), getEmployeeApprovalLimit(next)]);
+        return amounts.some((amount) => getEmployeeNextApproverEmail(previous, amount) !== getEmployeeNextApproverEmail(next, amount));
+    });
+}
+
+/** Compare only persisted chain and membership data, not display metadata or ordering of member pills. */
+function hasMemberApprovalWorkflowChanges(workflow: ApprovalWorkflowOnyx): boolean {
+    const context = workflow.memberWorkflow;
+    if (!context) {
+        return false;
+    }
+    const originalApprovers = context.isConfirmed ? context.destination?.approvers : workflow.originalApprovers;
+    const hasApproverChanges =
+        !!originalApprovers &&
+        (workflow.approvers.length !== originalApprovers.length ||
+            workflow.approvers.some((approver, index) => {
+                const original = originalApprovers.at(index);
+                return !approver || !original || approver.email !== original.email || approver.overLimitAmount !== original.overLimitAmount;
+            }));
+    if (!context.isConfirmed) {
+        const originalFirstApprover = workflow.originalApprovers.at(0)?.email;
+        return !!originalFirstApprover && workflow.approvers.at(0)?.email === originalFirstApprover && hasApproverChanges;
+    }
+    const destination = context.destination;
+    if (!destination) {
+        return true;
+    }
+    const memberEmails = new Set(workflow.members.map((member) => member.email));
+    const destinationEmails = new Set(destination.members.map((member) => member.email));
+    return (
+        !!workflow.isDefault !== !!destination.isDefault ||
+        memberEmails.size !== destinationEmails.size ||
+        [...memberEmails].some((email) => !destinationEmails.has(email)) ||
+        hasApproverChanges
+    );
+}
+
 /** Report totals, in cents. A missing bound means there's no limit on that side. */
 type AmountRange = {
     /** Exclusive */
@@ -2901,6 +3001,9 @@ export {
     hasApprovalWorkflowWithNonMemberApprover,
     hasMultiLevelApprovalWorkflow,
     getFirstApproverLabel,
+    getUnsafeLegacyMemberWorkflowFirstApprovers,
+    hasMemberApprovalWorkflowChanges,
+    hasUnsafeLegacyMemberWorkflowChanges,
     hasRuleBasedDefaultWorkflow,
     includesEveryWorkspaceMember,
     getEligibleApprovalWorkflowEmployees,

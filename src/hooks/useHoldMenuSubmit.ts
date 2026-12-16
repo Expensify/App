@@ -18,6 +18,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {delegateEmailSelector} from '@selectors/Account';
 import {hasSeenTourSelector} from '@selectors/Onboarding';
 import {loginSelector} from '@selectors/PersonalDetails';
+import Onyx from 'react-native-onyx';
 
 import useConfirmApproveReportViolations from './useConfirmApproveReportViolations';
 import {useCurrencyListActions} from './useCurrencyList';
@@ -36,6 +37,9 @@ import useReportTransactions from './useReportTransactions';
 
 type ActionHandledType = DeepValueOf<typeof CONST.IOU.REPORT_ACTION_TYPE.PAY | typeof CONST.IOU.REPORT_ACTION_TYPE.APPROVE>;
 
+/** Pays or approves the report, or shows why the user can't */
+type RunPayOrApprove = () => void;
+
 type UseHoldMenuSubmitParams = {
     moneyRequestReport: OnyxEntry<OnyxTypes.Report>;
     chatReport: OnyxEntry<OnyxTypes.Report>;
@@ -43,32 +47,21 @@ type UseHoldMenuSubmitParams = {
     paymentType?: PaymentMethodType;
     paymentMethod?: PaymentMethod;
     methodID?: number;
-    onClose: () => void;
     onConfirm?: (full: boolean) => void;
 };
 
-function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, paymentType, paymentMethod, methodID, onClose, onConfirm}: UseHoldMenuSubmitParams) {
-    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
-    const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
+function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, paymentType, paymentMethod, methodID, onConfirm}: UseHoldMenuSubmitParams) {
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
     const activePolicy = usePolicy(activePolicyID);
     const policy = usePolicy(moneyRequestReport?.policyID);
     const chatReportPolicy = usePolicy(chatReport?.policyID);
     const moneyRequestReportTransactions = useReportTransactions(moneyRequestReport?.reportID);
     const getChatReportActions = usePayChatReportActions(chatReport, undefined);
-    const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
-    const [isSelfTourViewed] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: hasSeenTourSelector});
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const [ownerLogin] = usePersonalDetail(moneyRequestReport?.ownerAccountID, loginSelector);
     const {isBetaEnabled} = usePermissions();
     const {payWithWiseQuote} = usePayWithWiseQuote();
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
     const currentUserDetails = useCurrentUserPersonalDetails();
     const {getCurrencyDecimals} = useCurrencyListActions();
@@ -91,64 +84,91 @@ function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, payment
         violationsCollection: transactionViolations,
     });
 
-    const onSubmit = (full: boolean) => {
+    /** Reads Onyx at the press and returns the payment or approval, which the hold menu runs once it has hidden */
+    const payOrApproveReport = async (full: boolean): Promise<RunPayOrApprove> => {
         if (isDelegateAccessRestricted) {
-            showDelegateNoAccessModal();
-            return;
+            return showDelegateNoAccessModal;
         }
         if (isAccountLocked) {
-            showLockedAccountModal();
-            return;
+            return showLockedAccountModal;
         }
 
         const animationCallback = () => onConfirm?.(full);
 
         // moneyRequestReport/chatReport can be lightweight versions of the report (the report list drops fields
         // like the last message text/time so it doesn't re-render on every new message). The pay/approve actions
-        // restore the report on failure by merging it back in, so we grab the full reports here to make sure the
-        // chat's last message comes back correctly if the payment fails.
+        // restore the report on failure by merging it back in. We grab the full reports once the menu has hidden,
+        // so a message that arrived meanwhile isn't rolled back if the payment or approval fails.
         // A report can only be paid or approved once its workspace exists, so neither of these is still a REPORT_DRAFT entry.
-        const currentMoneyRequestReport = getReportOrDraftReport({reportID: moneyRequestReport?.reportID, reportDraft: {}}) ?? moneyRequestReport;
-        const currentChatReport = getReportOrDraftReport({reportID: chatReport?.reportID, reportDraft: {}}) ?? chatReport;
+        const getFullMoneyRequestReport = () => getReportOrDraftReport({reportID: moneyRequestReport?.reportID, reportDraft: {}}) ?? moneyRequestReport;
 
         if (isApprove) {
-            confirmApproveReportViolations(() => {
-                approveMoneyRequest({
-                    personalDetailsByLogins: getPersonalDetailsByLogin(),
-                    getCurrencyDecimals,
-                    expenseReport: currentMoneyRequestReport,
-                    expenseReportTransactions: moneyRequestReportTransactions,
-                    rules,
-                    currentUserAccountIDParam: currentUserDetails.accountID,
-                    currentUserEmailParam: currentUserDetails.email ?? '',
-                    hasViolations,
-                    isASAPSubmitBetaEnabled,
-                    userBillingGracePeriodEnds,
-                    amountOwed,
-                    ownerBillingGracePeriodEnd,
-                    ownerLogin,
-                    full,
-                    onApproved: animationCallback,
-                    expenseReportPolicy: policy,
-                    delegateEmail,
-                    delegateAccountID,
-                    isTrackIntentUser,
-                    allTransactionViolations: transactionViolations,
-                    isChatReportArchived,
-                });
-            }, full);
-        } else if (paymentMethod === CONST.PAYMENT_METHODS.ABA) {
-            if (currentMoneyRequestReport?.reportID) {
-                payReportsViaABA([currentMoneyRequestReport], policy, {shouldReimburseHeldTransactions: full, onPaid: animationCallback});
-            }
-        } else if (currentChatReport && paymentType) {
+            const [userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd, rules, introSelected, account] = await Onyx.multiGet([
+                ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+                ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+                ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+                ONYXKEYS.COLLECTION.RULE,
+                ONYXKEYS.NVP_INTRO_SELECTED,
+                ONYXKEYS.ACCOUNT,
+            ]);
+            return () => {
+                confirmApproveReportViolations(() => {
+                    approveMoneyRequest({
+                        personalDetailsByLogins: getPersonalDetailsByLogin(),
+                        getCurrencyDecimals,
+                        expenseReport: getFullMoneyRequestReport(),
+                        expenseReportTransactions: moneyRequestReportTransactions,
+                        rules,
+                        currentUserAccountIDParam: currentUserDetails.accountID,
+                        currentUserEmailParam: currentUserDetails.email ?? '',
+                        hasViolations,
+                        isASAPSubmitBetaEnabled,
+                        userBillingGracePeriodEnds,
+                        amountOwed,
+                        ownerBillingGracePeriodEnd,
+                        ownerLogin,
+                        full,
+                        onApproved: animationCallback,
+                        expenseReportPolicy: policy,
+                        delegateEmail: delegateEmailSelector(account),
+                        delegateAccountID,
+                        isTrackIntentUser: isTrackOnboardingChoice(introSelected?.choice),
+                        allTransactionViolations: transactionViolations,
+                        isChatReportArchived,
+                    });
+                }, full);
+            };
+        }
+        if (paymentMethod === CONST.PAYMENT_METHODS.ABA) {
+            return () => {
+                const fullMoneyRequestReport = getFullMoneyRequestReport();
+                if (!fullMoneyRequestReport?.reportID) {
+                    return;
+                }
+                payReportsViaABA([fullMoneyRequestReport], policy, {shouldReimburseHeldTransactions: full, onPaid: animationCallback});
+            };
+        }
+        if (!chatReport || !paymentType) {
+            return () => {};
+        }
+        const [bankAccountList, userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd, rules, introSelected, onboarding, conciergeChat] = await Onyx.multiGet([
+            ONYXKEYS.BANK_ACCOUNT_LIST,
+            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.COLLECTION.RULE,
+            ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.NVP_ONBOARDING,
+            `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
+        ]);
+        return () => {
             payWithWiseQuote({
                 bankAccountList,
                 isASAPSubmitBetaEnabled,
                 getCurrencyDecimals,
                 paymentType,
-                chatReport: currentChatReport,
-                iouReport: currentMoneyRequestReport,
+                chatReport: getReportOrDraftReport({reportID: chatReport.reportID, reportDraft: {}}) ?? chatReport,
+                iouReport: getFullMoneyRequestReport(),
                 iouReportTransactions: moneyRequestReportTransactions,
                 introSelected,
                 currentUserAccountID: currentUserDetails.accountID,
@@ -157,7 +177,7 @@ function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, payment
                 activePolicy,
                 policy,
                 chatReportPolicy,
-                isSelfTourViewed,
+                isSelfTourViewed: hasSeenTourSelector(onboarding),
                 userBillingGracePeriodEnds,
                 amountOwed,
                 ownerBillingGracePeriodEnd,
@@ -166,17 +186,16 @@ function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, payment
                 onPaid: animationCallback,
                 chatReportActions: getChatReportActions(false),
                 delegateAccountID,
-                isTrackIntentUser,
+                isTrackIntentUser: isTrackOnboardingChoice(introSelected?.choice),
                 conciergeChat,
                 rules,
                 isChatIOUReportArchived: isChatReportArchived,
             });
-        }
-        onClose();
+        };
     };
 
-    return {onSubmit, isApprove};
+    return {onSubmit: payOrApproveReport, isApprove};
 }
 
 export default useHoldMenuSubmit;
-export type {ActionHandledType};
+export type {ActionHandledType, RunPayOrApprove};

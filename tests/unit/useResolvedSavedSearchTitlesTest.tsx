@@ -33,7 +33,7 @@ async function writeCardsAndReportAttributes() {
     await act(async () => {
         await Onyx.merge(ONYXKEYS.CARD_LIST, {[CARD_ID]: {cardID: CARD_ID, bank: 'vcf'}});
         await Onyx.merge(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}1`, {cardList: {}});
-        await Onyx.merge(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {reports: {[REPORT_ID]: {reportName: 'Team chat'}}});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportName: 'Team chat'});
     });
     await waitForBatchedUpdatesWithAct();
 }
