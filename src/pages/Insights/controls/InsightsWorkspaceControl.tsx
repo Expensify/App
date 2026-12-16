@@ -12,9 +12,7 @@ import type {Policy} from '@src/types/onyx';
 
 import React, {useState} from 'react';
 
-import type {InsightsControlProps} from './insightsControls';
-
-import INSIGHTS_CONTROL_ANCHOR_ALIGNMENT from './insightsControls';
+import type {InsightsControlPopoverProps, InsightsControlProps} from './insightsControls';
 
 type InsightsWorkspacePopupProps = {
     label: string;
@@ -73,7 +71,7 @@ function InsightsWorkspacePopup({label, value, onChange, closeOverlay, onBackBut
     );
 }
 
-function InsightsWorkspaceControl({value, onChange, isPolicyAvailable, onClosePress}: InsightsWorkspaceControlProps) {
+function InsightsWorkspaceControl({value, onChange, isPolicyAvailable, onClosePress, popoverAnchorAlignment}: InsightsWorkspaceControlProps & InsightsControlPopoverProps) {
     const {translate} = useLocalize();
     const workspaceNames = useFilterWorkspaceValue(value);
     const label = translate('workspace.common.workspace');
@@ -93,7 +91,7 @@ function InsightsWorkspaceControl({value, onChange, isPolicyAvailable, onClosePr
             label={label}
             value={workspaceNames || null}
             sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CONTROL_WORKSPACE}
-            popoverAnchorAlignment={INSIGHTS_CONTROL_ANCHOR_ALIGNMENT}
+            popoverAnchorAlignment={popoverAnchorAlignment}
             PopoverComponent={workspacePopover}
             onClosePress={onClosePress}
         />
