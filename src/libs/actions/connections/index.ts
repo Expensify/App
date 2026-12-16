@@ -118,6 +118,19 @@ function removePolicyConnection(policy: Policy, connectionName: PolicyConnection
         });
     }
 
+    // Web-E keeps a Merge connection when it can't delete the Linked Account, so a failed removal must bring it back and say so
+    const previousConnection = policy.connections?.[connectionName];
+    if (isMergeConnectionName(connectionName) && previousConnection) {
+        failureData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {
+                connections: {[connectionName]: previousConnection},
+                errorFields: {[CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED]: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
+            },
+        });
+    }
+
     const parameters: RemovePolicyConnectionParams = {
         policyID,
         connectionName,
