@@ -80,7 +80,7 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
 
     // NewDot can show a domain feed on a workspace it isn't linked to, but the server only assigns cards from a domain
     // feed to a workspace it is linked to
-    const isFeedNotLinkedToPolicy = !!companyCardFeedData?.domainID && companyCardFeedData.domainID !== workspaceAccountID && !isCompanyCardFeedLinkedToPolicy(companyCardFeedData, policyID);
+    const isUnlinkedDomainFeed = !!companyCardFeedData?.domainID && companyCardFeedData.domainID !== workspaceAccountID && !isCompanyCardFeedLinkedToPolicy(companyCardFeedData, policyID);
 
     const cardToAssign = assignCard?.cardToAssign;
 
@@ -113,7 +113,7 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
     }, []);
 
     const submit = async () => {
-        if (!policyID || isFeedNotLinkedToPolicy) {
+        if (!policyID || isUnlinkedDomainFeed) {
             return;
         }
 
@@ -257,7 +257,7 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
                         value={cardToAssign?.customCardName}
                     />
                     <View style={[styles.mh5, styles.pb5, styles.mt3, styles.flexGrow1, styles.justifyContentEnd]}>
-                        {isFeedNotLinkedToPolicy && (
+                        {isUnlinkedDomainFeed && (
                             <View style={[styles.flexRow, styles.alignItemsCenter, styles.mb3]}>
                                 <DotIndicatorMessage
                                     style={[styles.flex1, styles.mr3]}
@@ -285,7 +285,7 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
                                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                                 size={CONST.BUTTON_SIZE.LARGE}
                                 isLoading={assignCard?.isAssigning}
-                                isDisabled={isFeedNotLinkedToPolicy}
+                                isDisabled={isUnlinkedDomainFeed}
                                 style={styles.w100}
                                 onPress={submit}
                                 testID={CONST.ASSIGN_CARD_BUTTON_TEST_ID}
