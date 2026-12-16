@@ -1017,13 +1017,6 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.success,
         },
 
-        flatNavigationBarDivider: {
-            height: 1,
-            marginHorizontal: variables.flatNavigationBarRowInset + variables.flatNavigationBarRowPadding,
-            marginVertical: 8,
-            backgroundColor: theme.border,
-        },
-
         button: {
             backgroundColor: theme.buttonDefaultBG,
             borderRadius: variables.buttonBorderRadius,
@@ -6067,6 +6060,14 @@ const staticStyles = (theme: ThemeColors) =>
             height: 180,
         },
 
+        cardScarfOverlay: {
+            top: 0,
+            left: (variables.cardPreviewWidth - variables.cardScarfOverlayWidth) / 2,
+            zIndex: variables.cardScarfOverlayZIndex,
+            width: variables.cardScarfOverlayWidth,
+            height: variables.cardScarfOverlayHeight,
+        },
+
         walletCard: {
             borderRadius: variables.componentBorderRadiusLarge,
             position: 'relative',
@@ -6167,11 +6168,28 @@ const staticStyles = (theme: ThemeColors) =>
             flexShrink: 1,
         },
 
-        // Three 32% tiles plus gaps overflow the 576px row, so wrap at 30% and cap the width instead.
-        // Uses width, not flexBasis, since native Yoga caches a flexBasis percentage across rotations.
+        onboardingAccountingCustomIcon: {
+            width: variables.avatarSizeSmall,
+            height: variables.avatarSizeSmall,
+            borderRadius: variables.avatarSizeSmall / 2,
+            backgroundColor: theme.icon,
+        },
+
+        onboardingAccountingItem: {
+            backgroundColor: theme.cardBG,
+            borderRadius: variables.onboardingAccountingItemBorderRadius,
+            padding: 12,
+            minHeight: 56,
+            flexDirection: 'row',
+            alignItems: 'center',
+            width: '100%',
+        },
+
+        // Leave room for the column gap and keep the final odd item at half width.
         onboardingAccountingItemWide: {
-            width: '30%',
-            maxWidth: '32%',
+            width: '48%',
+            maxWidth: '49%',
+            flexGrow: 1,
         },
 
         onboardingTileNarrow: {

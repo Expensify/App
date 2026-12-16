@@ -37,10 +37,11 @@ import useParentReportAction from '@hooks/useParentReportAction';
 import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
-import {useDerivedReportNamesByReportIDs} from '@hooks/useReportAttributes';
+import {useReportNames} from '@hooks/useReportAttributes';
 import {useReportIDToNameMapForReportIDs} from '@hooks/useReportIDToNameMap';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useResponsiveLayoutOnWideRHP from '@hooks/useResponsiveLayoutOnWideRHP';
 import useSidePanelActions from '@hooks/useSidePanelActions';
 import useStackedHeaderRowPadding from '@hooks/useStackedHeaderRowPadding';
 import useSubscriptionPlan from '@hooks/useSubscriptionPlan';
@@ -87,6 +88,7 @@ import {
     isOneOnOneChat,
     isOneTransactionThread,
     isOpenTaskReport,
+    isTripRoom,
     isPolicyExpenseChat as isPolicyExpenseChatReportUtils,
     isSelfDM as isSelfDMReportUtils,
     isSupportTicket,
@@ -120,6 +122,8 @@ import React from 'react';
 import {Keyboard, View} from 'react-native';
 
 import {useConciergeChatHistoryActions} from './ConciergeChatHistoryContext';
+import TripRoomApproveAllButton from './TripRoomApproveAllButton';
+import TripRoomDeadline from './TripRoomDeadline';
 
 type HeaderViewProps = {
     /** Toggles the navigationMenu open and closed */
@@ -136,6 +140,7 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
     const icons = useMemoizedLazyExpensifyIcons(['BackArrow', 'Close', 'DotIndicator', 'Plus']);
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {isSmallScreenWidth, shouldUseNarrowLayout, isInLandscapeMode} = useResponsiveLayout();
+    const {isWideRHPDisplayedOnWideLayout} = useResponsiveLayoutOnWideRHP();
     // The join button row starts from pb2, not the pb3 of useStackedHeaderRowPadding, so it picks its own compact padding.
     const shouldUseCompactJoinRow = useIsMobileWebLandscape();
     const isInSidePanel = useIsInSidePanel();
@@ -214,7 +219,7 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
         selector: getInvoiceReceiverPolicyID,
     });
     const invoiceReceiverPolicy = usePolicy(invoiceReceiverPolicyID);
-    const derivedNames = useDerivedReportNamesByReportIDs([parentNavigationReport?.parentReportID, reportHeaderData?.reportID]);
+    const derivedNames = useReportNames([parentNavigationReport?.parentReportID, reportHeaderData?.reportID]);
     const derivedParentReportName = getReportNameFromNames(derivedNames, parentNavigationReport?.parentReportID);
     const derivedReportHeaderName = getReportNameFromNames(derivedNames, reportHeaderData?.reportID);
     const isReportHeaderDataArchived = useReportIsArchived(reportHeaderData?.reportID);
@@ -602,6 +607,7 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
                                     )}
                                     {!shouldUseNarrowLayout && chatIncludesChronos(report) && <ChronosTimerHeaderButton report={report} />}
                                     {!shouldUseNarrowLayout && isOpenTaskReport(report, parentReportAction) && <TaskHeaderActionButton reportID={report.reportID} />}
+                                    {!shouldUseNarrowLayout && !!report && isTripRoom(report) && <TripRoomApproveAllButton reportID={report.reportID} />}
                                     {!isParentReportLoading && canJoin && !shouldUseNarrowLayout && joinButton}
                                 </View>
                                 <SidePanelExpandButton reportID={reportID} />
@@ -663,6 +669,22 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
                         <View style={[styles.ph5, stackedRowBottomPadding]}>
                             <TaskHeaderActionButton reportID={report.reportID} />
                         </View>
+                    </View>
+                )}
+                {!!report && isTripRoom(report) && (
+                    // The wide RHP has room for Approve all beside the deadline, narrow layouts stack it under the deadline
+                    // The padding sits on the children, so a trip room with neither leaves no gap under the header
+                    <View style={isWideRHPDisplayedOnWideLayout && [styles.flexRow, styles.alignItemsCenter, styles.pr5]}>
+                        <TripRoomDeadline
+                            reportID={report.reportID}
+                            style={isWideRHPDisplayedOnWideLayout ? [styles.flex1, stackedRowBottomPadding] : styles.pb3}
+                        />
+                        {shouldUseNarrowLayout && (
+                            <TripRoomApproveAllButton
+                                reportID={report.reportID}
+                                style={[!isWideRHPDisplayedOnWideLayout && styles.ph5, stackedRowBottomPadding]}
+                            />
+                        )}
                     </View>
                 )}
                 <HeaderLoadingBar />
