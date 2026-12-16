@@ -5,6 +5,7 @@ import DelegateNoAccessWrapper from '@components/DelegateNoAccessWrapper';
 import isCountryCode from '@components/DynamicForm/utils/isCountryCode';
 import FormFields from '@components/Form/FormFields';
 import FormProvider from '@components/Form/FormProvider';
+import FormPushRow from '@components/Form/FormPushRow';
 import FormSection from '@components/Form/FormSection';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
@@ -365,10 +366,7 @@ function PrivatePersonalDetailsPage() {
                                 />
                             </FSClassView>
                             {selectedCountry === CONST.COUNTRY.US ? (
-                                <FSClassView
-                                    forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-                                    style={[styles.mhn5, formSpacingStyles.pushRow]}
-                                >
+                                <FormPushRow forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
                                     <InputWrapper
                                         InputComponent={StateSelector}
                                         inputID={INPUT_IDS.STATE}
@@ -376,7 +374,7 @@ function PrivatePersonalDetailsPage() {
                                         onValueChange={(value: unknown) => setSelectedState(typeof value === 'string' ? value : '')}
                                         shouldSaveDraft
                                     />
-                                </FSClassView>
+                                </FormPushRow>
                             ) : (
                                 <FSClassView forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
                                     <InputWrapper
@@ -406,10 +404,7 @@ function PrivatePersonalDetailsPage() {
                                     autoComplete="postal-code"
                                 />
                             </FSClassView>
-                            <FSClassView
-                                forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-                                style={[styles.mhn5, formSpacingStyles.pushRow]}
-                            >
+                            <FormPushRow forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
                                 <InputWrapper
                                     InputComponent={CountrySelector}
                                     inputID={INPUT_IDS.COUNTRY}
@@ -433,7 +428,7 @@ function PrivatePersonalDetailsPage() {
                                     }}
                                     shouldSaveDraft
                                 />
-                            </FSClassView>
+                            </FormPushRow>
                         </FormFields>
                     </FormSection>
                 </FormProvider>

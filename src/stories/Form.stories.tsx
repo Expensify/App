@@ -5,6 +5,7 @@ import FormFields from '@components/Form/FormFields';
 import FormHeader from '@components/Form/FormHeader';
 import FormProvider from '@components/Form/FormProvider';
 import type {FormProviderProps} from '@components/Form/FormProvider';
+import FormPushRow from '@components/Form/FormPushRow';
 import FormSection from '@components/Form/FormSection';
 import InputWrapper from '@components/Form/InputWrapper';
 import Picker from '@components/Picker';
@@ -282,13 +283,13 @@ function SharedSpacingTemplate({shouldShowAccountNumber, ...props}: SharedSpacin
                             inputID="street"
                         />
                     </View>
-                    <View style={[defaultStyles.mhn5, formSpacingStyles.pushRow]}>
+                    <FormPushRow>
                         <InputWrapper
                             InputComponent={StateSelector}
                             inputID="state"
                             shouldSaveDraft
                         />
-                    </View>
+                    </FormPushRow>
                     <HelpLinks />
                 </FormFields>
             </FormSection>

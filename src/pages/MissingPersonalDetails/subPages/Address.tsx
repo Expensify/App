@@ -4,6 +4,7 @@ import isCountryCode from '@components/DynamicForm/utils/isCountryCode';
 import FormFields from '@components/Form/FormFields';
 import FormHeader from '@components/Form/FormHeader';
 import FormProvider from '@components/Form/FormProvider';
+import FormPushRow from '@components/Form/FormPushRow';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
 import StatePicker from '@components/StatePicker';
@@ -187,7 +188,7 @@ function AddressStep({isEditing, onNext, personalDetailsValues}: CustomSubPagePr
                         spellCheck={false}
                         autoComplete="address-line2"
                     />
-                    <View style={[styles.mhn5, formSpacingStyles.pushRow]}>
+                    <FormPushRow>
                         <InputWrapper
                             InputComponent={CountryPicker}
                             inputID={INPUT_IDS.COUNTRY}
@@ -195,9 +196,9 @@ function AddressStep({isEditing, onNext, personalDetailsValues}: CustomSubPagePr
                             onValueChange={handleAddressChange}
                             forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                         />
-                    </View>
+                    </FormPushRow>
                     {isUSAForm ? (
-                        <View style={[styles.mhn5, formSpacingStyles.pushRow]}>
+                        <FormPushRow>
                             <InputWrapper
                                 InputComponent={StatePicker}
                                 inputID={INPUT_IDS.STATE}
@@ -205,7 +206,7 @@ function AddressStep({isEditing, onNext, personalDetailsValues}: CustomSubPagePr
                                 onValueChange={handleAddressChange}
                                 forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                             />
-                        </View>
+                        </FormPushRow>
                     ) : (
                         <InputWrapper
                             InputComponent={TextInput}
