@@ -1,4 +1,5 @@
 import Log from '@libs/Log';
+import {isRecord} from '@libs/ObjectUtils';
 import {startSpan} from '@libs/telemetry/activeSpans';
 
 import CONST from '@src/CONST';
@@ -24,8 +25,17 @@ export default function (): void {
         // Fetch the moduleId → path map emitted at build time as a separate asset.
         // This avoids embedding the map in the runtime chunk (no startup cost).
         fetch('/module-names.json')
-            .then((res) => res.json() as Promise<Record<string, string>>)
-            .then((moduleNames) => {
+            .then((res): Promise<unknown> => res.json())
+            .then((rawModuleNames) => {
+                let moduleNames: Record<string, string> | undefined;
+                if (isRecord(rawModuleNames)) {
+                    moduleNames = {};
+                    for (const [id, name] of Object.entries(rawModuleNames)) {
+                        if (typeof name === 'string') {
+                            moduleNames[id] = name;
+                        }
+                    }
+                }
                 reportModuleInitTimes(initTimes, moduleNames, 1);
             })
             .catch((error: unknown) => {

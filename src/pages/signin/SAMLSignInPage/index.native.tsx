@@ -12,6 +12,7 @@ import Log from '@libs/Log';
 import {postSAMLLogin} from '@libs/LoginUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {rand64} from '@libs/NumberUtils';
+import {isRecord} from '@libs/ObjectUtils';
 import Visibility from '@libs/Visibility';
 
 import {clearSignInData, setAccountError, setIsAuthenticatingWithShortLivedToken, signInWithShortLivedAuthToken} from '@userActions/Session';
@@ -181,10 +182,12 @@ function SAMLSignInPage() {
         let shortLivedAuthToken: string | null = null;
         if (jsonParam) {
             try {
-                const decodedData = JSON.parse(jsonParam) as Record<string, string | null>;
-                shortLivedAuthToken = decodedData.shortLivedAuthToken ?? null;
-                if (decodedData.error) {
-                    Log.hmmm('SAMLSignInPage - SAML login returned error', {...getAuthSessionLogParams(), error: decodedData.error});
+                const decodedData: unknown = JSON.parse(jsonParam);
+                if (isRecord(decodedData)) {
+                    shortLivedAuthToken = typeof decodedData.shortLivedAuthToken === 'string' ? decodedData.shortLivedAuthToken : null;
+                    if (decodedData.error) {
+                        Log.hmmm('SAMLSignInPage - SAML login returned error', {...getAuthSessionLogParams(), error: decodedData.error});
+                    }
                 }
             } catch (parseError) {
                 Log.hmmm('SAMLSignInPage - Failed to parse JSON parameter', {...getAuthSessionLogParams(), error: parseError});

@@ -24,7 +24,6 @@ import {getAmount, getCreated, getCurrency, getDescription, getMerchant, isExpen
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {MergeTransaction, Policy, Report} from '@src/types/onyx';
-import type {Errors} from '@src/types/onyx/OnyxCommon';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -143,12 +142,17 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
 
                   return !isIOUReport(transaction?.reportID);
               })
-              .map((eligibleTransaction) => ({
-                  ...fillMissingReceiptSource(eligibleTransaction),
-                  keyForList: eligibleTransaction.transactionID,
-                  isSelected: eligibleTransaction.transactionID === mergeTransaction?.sourceTransactionID,
-                  errors: eligibleTransaction.errors as Errors | undefined,
-              }))
+              .map((eligibleTransaction) => {
+                  const errors = eligibleTransaction.errors
+                      ? Object.fromEntries(Object.entries(eligibleTransaction.errors).filter((entry): entry is [string, string | null] => entry[1] === null || typeof entry[1] === 'string'))
+                      : undefined;
+                  return {
+                      ...fillMissingReceiptSource(eligibleTransaction),
+                      keyForList: eligibleTransaction.transactionID,
+                      isSelected: eligibleTransaction.transactionID === mergeTransaction?.sourceTransactionID,
+                      errors,
+                  };
+              })
               .sort((a, b) => localeCompare(getCreated(b), getCreated(a)));
 
     const shouldShowTextInput = data.length >= CONST.STANDARD_LIST_ITEM_LIMIT;

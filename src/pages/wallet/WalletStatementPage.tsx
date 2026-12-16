@@ -19,6 +19,7 @@ import {getOldDotURLFromEnvironment} from '@libs/Environment/Environment';
 import fileDownload from '@libs/fileDownload';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
+import {isRecord} from '@libs/ObjectUtils';
 import addTrailingForwardSlash, {buildSecureDownloadURL} from '@libs/UrlUtils';
 
 import type {WalletStatementNavigatorParamList} from '@navigation/types';
@@ -83,8 +84,8 @@ function WalletStatementPage({route}: WalletStatementPageProps) {
             ? Promise.resolve(cachedFileName)
             : generateStatementPDF(yearMonth).then((response) => {
                   const statementUpdate = response?.onyxData?.find((update) => update.key === ONYXKEYS.WALLET_STATEMENT);
-                  const value = statementUpdate?.value as Record<string, string> | undefined;
-                  return value?.[yearMonth];
+                  const fileName = isRecord(statementUpdate?.value) ? statementUpdate.value[yearMonth] : undefined;
+                  return typeof fileName === 'string' ? fileName : undefined;
               });
 
         fileNamePromise

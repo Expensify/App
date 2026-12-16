@@ -230,7 +230,7 @@ function getMergeableDataAndConflictFields(
     targetTransactionPolicy?: OnyxEntry<Policy>,
     sourceTransactionPolicy?: OnyxEntry<Policy>,
 ) {
-    const conflictFields: string[] = [];
+    const conflictFields: MergeFieldKey[] = [];
     const mergeableData: Record<string, unknown> = {};
     // The same object, typed for the field builders that read the values merged so far
     const mergedSoFar = mergeableData as MergeTransaction;

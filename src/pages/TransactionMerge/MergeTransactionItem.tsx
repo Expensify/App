@@ -1,6 +1,5 @@
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import {PressableWithFeedback} from '@components/Pressable';
-import type {TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
 import type {ListItem, ListItemProps} from '@components/SelectionList/ListItem/types';
 import TransactionItemRow from '@components/TransactionItemRow';
 
@@ -35,9 +34,8 @@ function MergeTransactionItem<TItem extends MergeTransactionListItemType>({
     isLastItem,
 }: ListItemProps<TItem>) {
     const styles = useThemeStyles();
-    const transactionItem = item as unknown as TransactionListItemType;
     const theme = useTheme();
-    const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transactionItem.reportID}`);
+    const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${item.reportID}`);
     const policy = usePolicy(report?.policyID);
 
     const animatedHighlightStyle = useRowHighlightAnimation({shouldHighlight: item?.shouldAnimateInHighlight ?? false, highlightKey: item?.keyForList, borderRadius: 0});
@@ -71,7 +69,7 @@ function MergeTransactionItem<TItem extends MergeTransactionListItemType>({
                 wrapperStyle={[styles.flex1, animatedHighlightStyle, styles.userSelectNone, !isLastItem && styles.borderBottom]}
             >
                 <TransactionItemRow
-                    transactionItem={transactionItem}
+                    transactionItem={item}
                     report={report}
                     policy={policy}
                     shouldUseNarrowLayout

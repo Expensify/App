@@ -49,7 +49,7 @@ type WorkspaceRowData = TableData & {
     ownerLogin?: string;
     ownerAvatar?: AvatarSource;
     type: ValueOf<typeof CONST.POLICY.TYPE>;
-    role: ValueOf<typeof CONST.POLICY.ROLE>;
+    role: string | undefined;
     isEligibleToCopy: boolean;
     iconType: typeof CONST.ICON_TYPE_AVATAR | typeof CONST.ICON_TYPE_ICON;
     errors?: OnyxCommon.Errors;
