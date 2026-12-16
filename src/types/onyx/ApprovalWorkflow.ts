@@ -199,6 +199,17 @@ type ApprovalWorkflowOnyx = Omit<ApprovalWorkflow, 'approvers'> & {
      */
     memberEmail?: string;
 
+    /** Members entry point context. Changing the first approver requires a confirmed destination. */
+    memberWorkflow?: {
+        policyID: string;
+        member: Member;
+        isConfirmed: boolean;
+        /** Undefined for a new chain; otherwise the shared destination before this member joins. */
+        destination?: ApprovalWorkflow;
+        /** First approver whose workflow chooser opened this editor. */
+        chooserApprover?: Approver;
+    };
+
     /**
      * Whether the user is in the initial creation flow
      */

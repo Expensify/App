@@ -548,10 +548,6 @@ function isSubmittedAndClosedAction(reportAction: OnyxInputOrEntry<ReportAction>
     return isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED);
 }
 
-function isAddExpenseOnSubmittedAction(reportAction: OnyxInputOrEntry<ReportAction>): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ADD_EXPENSE_ON_SUBMITTED> {
-    return isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.ADD_EXPENSE_ON_SUBMITTED);
-}
-
 function isDynamicExternalWorkflowSubmitAction(reportAction: OnyxInputOrEntry<ReportAction>): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.SUBMITTED> {
     return isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED) && getOriginalMessage(reportAction)?.workflow === CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL;
 }
@@ -3323,7 +3319,10 @@ function getMessageTextOfOldDotReportAction(translate: LocalizedTranslate, oldDo
     return Parser.htmlToText(getMessageOfOldDotReportAction(translate, oldDotAction, withMarkdown));
 }
 
-function getReportActionMessageFragments(translate: LocalizedTranslate, action: ReportAction, isSupportTicketReport = false): Message[] {
+/**
+ * @param reportIDToName - names for the rooms a workspace description changelog's own message mentions, used when the description was cleared, see getWorkspaceDescriptionUpdatedMessage
+ */
+function getReportActionMessageFragments(translate: LocalizedTranslate, action: ReportAction, isSupportTicketReport = false, reportIDToName?: Record<string, string>): Message[] {
     if (isOldDotReportAction(action)) {
         const oldDotMessage = getMessageOfOldDotReportAction(translate, action);
         const html = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.SELECTED_FOR_RANDOM_AUDIT) ? Parser.replace(oldDotMessage) : oldDotMessage;
@@ -3341,7 +3340,7 @@ function getReportActionMessageFragments(translate: LocalizedTranslate, action: 
     }
 
     if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DESCRIPTION)) {
-        const message = getWorkspaceDescriptionUpdatedMessage(translate, action);
+        const message = getWorkspaceDescriptionUpdatedMessage(translate, action, reportIDToName);
         return [{text: message, html: `<muted-text>${message}</muted-text>`, type: 'COMMENT'}];
     }
 
@@ -4125,10 +4124,16 @@ function isPolicyChangeLogDeleteMemberMessage(
     return isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_EMPLOYEE);
 }
 
-function getWorkspaceDescriptionUpdatedMessage(translate: LocalizedTranslate, action: ReportAction) {
+/**
+ * @param reportIDToName - names for the rooms the action's message mentions. A cleared description falls back to that message, which is converted to text here,
+ * so the caller's own htmlToText can no longer name them.
+ */
+function getWorkspaceDescriptionUpdatedMessage(translate: LocalizedTranslate, action: ReportAction, reportIDToName?: Record<string, string>) {
     const {oldDescription, newDescription} = (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DESCRIPTION) ? getOriginalMessage(action) : undefined) ?? {};
     const message =
-        typeof oldDescription === 'string' && newDescription ? translate('workspaceActions.updateWorkspaceDescription', newDescription, oldDescription) : getReportActionText(action);
+        typeof oldDescription === 'string' && newDescription
+            ? translate('workspaceActions.updateWorkspaceDescription', newDescription, oldDescription)
+            : getReportActionText(action, reportIDToName);
     return message;
 }
 
@@ -6779,7 +6784,6 @@ export {
     isTripPreview,
     isHoldAction,
     isWhisperAction,
-    isAddExpenseOnSubmittedAction,
     isSubmittedAction,
     isSubmittedAndClosedAction,
     isDynamicExternalWorkflowSubmitAction,

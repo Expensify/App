@@ -12,6 +12,7 @@ const darkTheme = {
     border: colors.productDark400,
     borderLighter: colors.productDark400,
     borderFocus: colors.green400,
+    borderSelected: colors.productDark500,
     icon: colors.productDark700,
     iconMenu: colors.green400,
     iconHovered: colors.productDark900,
