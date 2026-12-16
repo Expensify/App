@@ -6805,6 +6805,8 @@ ${amount} dla ${merchant} - ${date}`,
                 inviteEmployees: 'Zaproś pracowników i ustaw zatwierdzanie',
                 inviteEmployeesDescription:
                     'Zaimportuj rekordy pracowników NetSuite i zaproś pracowników do tego obszaru roboczego. Twój przepływ akceptacji będzie domyślnie ustawiony na akceptację przez menedżera i może zostać dalej skonfigurowany na stronie *Członkowie*.',
+                inviteEmployeesWithApproversDescription:
+                    'Zaimportuj rekordy pracowników NetSuite i zaproś pracowników do tego obszaru roboczego. NetSuite ustala ich osoby zatwierdzające, więc Twoje przepływy akceptacji są zarządzane w NetSuite.',
                 autoCreateEntities: 'Automatycznie twórz pracowników/dostawców',
                 enableCategories: 'Włącz nowo zaimportowane kategorie',
                 customFormID: 'Niestandardowy identyfikator formularza',
@@ -7195,6 +7197,16 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             syncReimbursedReportsDescription: 'Gdy raport zostanie opłacony przez ACH lub oznaczony jako opłacony, płatność zostanie wygenerowana na tym koncie.',
             syncExpensifyCardSettlements: 'Synchronizuj rozliczenia Karty Expensify',
             settlementAccount: {label: 'Rachunek rozliczeniowy Karty Expensify', description: 'Wybierz swoje konto rozliczeniowe, a my utworzymy płatność w Rillet.'},
+            settlementStream: {
+                sync: (currency: string) => `Synchronizuj rozliczenia karty Karta Expensify w ${currency}`,
+                description: (currency: string) => `Każde rozliczenie w ${currency} utworzymy jako transakcję bankową na koncie poniżej.`,
+                selectAccountFirst: 'Wybierz konto bankowe, aby to włączyć.',
+                selectActiveAccount: (currency: string) => `Wybierz aktywne konto bankowe w ${currency}, aby włączyć synchronizację.`,
+                bankAccount: {
+                    label: (currency: string) => `Konto rozliczeniowe w ${currency}`,
+                    description: (currency: string) => `Wybierz rachunek bankowy w ${currency}, z którego opłacane są rozliczenia twojej Karty Expensify.`,
+                },
+            },
             syncTravelBillingSettlements: 'Synchronizuj rozliczenia skonsolidowanego fakturowania podróży',
             travelBillingSettlementAccount: {
                 label: 'Konto rozliczeniowe scentralizowanego rozliczania podróży',
@@ -8496,6 +8508,13 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
             newRolesBanner: {
                 title: 'Nowe role dostępne',
                 subtitle: '<label-text>Daj członkom dokładnie taki dostęp, jakiego potrzebują, dzięki nowym rolom <strong>Tylko zatwierdzanie</strong> i <strong>Gość</strong>.</label-text>',
+            },
+            memberDetailsPage: {
+                memberDetails: 'Szczegóły członka',
+                workflow: 'Przepływ pracy',
+                expenseDetails: 'Szczegóły wydatku',
+                addAName: 'Dodaj nazwę',
+                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `Kończąca się cyframi ${lastFour}`,
             },
         },
         card: {
@@ -12088,6 +12107,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             paidBy: 'Zapłacone przez',
             paid: 'Zapłacono',
             exported: 'Wyeksportowano',
+            exportFailed: 'Nieudany eksport',
             posted: 'Opublikowano',
             withdrawn: 'Wycofano',
             billable: 'Fakturowalne',
