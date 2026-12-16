@@ -4,8 +4,7 @@ import android.content.Context
 import io.sentry.react.RNSentrySDK
 
 /**
- * Initializes the Sentry native SDK before JS loads so native code (e.g. certificate pinning monitor
- * reports) can capture events reliably. Uses the same initialization path as @sentry/react-native
+ * Initializes the Sentry native SDK before JS loads so native code can capture events reliably. Uses the same initialization path as @sentry/react-native
  * (RNSentrySDK) so JS Sentry.init() can attach with autoInitializeNativeSdk: false.
  */
 object SentryNativeSDKManager {
