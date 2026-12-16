@@ -36,7 +36,7 @@ type DuplicateTransactionItemProps = {
     isSelected: boolean;
     shouldShowSelection?: boolean;
     onSelectTransaction: (transactionID: string) => void;
-    onPreviewPressed: (reportID: string, transactionID: string | undefined) => void | Promise<void>;
+    onPreviewPressed: (reportID: string, transactionID: string | undefined) => Promise<void>;
 };
 
 function DuplicateTransactionItem({transaction, isLastItem, isSelected, shouldShowSelection = true, onSelectTransaction, onPreviewPressed}: DuplicateTransactionItemProps) {

@@ -239,20 +239,30 @@ function DynamicReviewPage() {
         // module mirror synchronously, so reading it afterwards would only ever return our own write back.
         if (!displacedCarouselRef.current) {
             const active = getActiveTransactionIDs();
-            // The module mirror is empty after a reload (it only ever lives for one JS session), so fall back to the
-            // stored carousel. Rebuilding from the IDs alone would drop the hash and the descriptors, which is exactly
-            // the data a snapshot-backed carousel resolves its siblings from.
-            const [storedTransactionIDs, storedSnapshotHash, storedSiblingDescriptors] = await Onyx.multiGet([
-                ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
-                ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH,
-                ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS,
-            ]);
-            displacedCarouselRef.current = {
-                ids: active.ids ?? storedTransactionIDs ?? [],
-                source: active.source ?? undefined,
-                snapshotHash: active.snapshotHash ?? storedSnapshotHash,
-                descriptors: active.descriptors ?? storedSiblingDescriptors,
-            };
+            if (active.ids) {
+                displacedCarouselRef.current = {
+                    ids: active.ids,
+                    source: active.source ?? undefined,
+                    snapshotHash: active.snapshotHash ?? undefined,
+                    descriptors: active.descriptors ?? undefined,
+                };
+            } else {
+                // The module mirror is empty after a reload (it only ever lives for one JS session), so fall back to the
+                // stored carousel. Both are written together, so the stored one adds nothing while the mirror is set.
+                // Rebuilding from the IDs alone would drop the hash and the descriptors, which is exactly the data a
+                // snapshot-backed carousel resolves its siblings from.
+                const [storedTransactionIDs, storedSnapshotHash, storedSiblingDescriptors] = await Onyx.multiGet([
+                    ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
+                    ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH,
+                    ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS,
+                ]);
+                displacedCarouselRef.current = {
+                    ids: storedTransactionIDs ?? [],
+                    source: undefined,
+                    snapshotHash: storedSnapshotHash,
+                    descriptors: storedSiblingDescriptors,
+                };
+            }
         }
 
         const siblingTransactionIDsList = transactions.map((transaction) => transaction.transactionID);
