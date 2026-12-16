@@ -100,16 +100,14 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
         shouldShowTopExpenses ? CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES : undefined,
     ].filter((section) => section !== undefined);
     const sectionStates = getInsightsDetailsSectionStates({details, isOffline, biggestChangesGroupBy, topExpensesState: topExpenses.state, shownSections});
-    // Summary and Recent history share one offline or error state, shown in place of the GetInsightsDetails sections
+    // Summary and Recent history share one error state, and one offline state when neither is stored, shown in place of the GetInsightsDetails sections
     // Errors of Biggest changes' own request stay in its card, and Top expenses loaded by Search stay on screen
-    const detailsStates = new Set(
-        shownSections
-            .filter((section) => section === CONST.INSIGHTS.DETAILS_SECTION.SUMMARY || section === CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY)
-            .map((section) => sectionStates[section]),
-    );
-    const isDetailsOffline = detailsStates.has(INSIGHTS_DETAILS_SECTION_STATE.OFFLINE);
-    const isDetailsStale = detailsStates.has(INSIGHTS_DETAILS_SECTION_STATE.STALE);
-    const hasDetailsFailed = isDetailsStale || detailsStates.has(INSIGHTS_DETAILS_SECTION_STATE.ERROR);
+    const detailsStates = shownSections
+        .filter((section) => section === CONST.INSIGHTS.DETAILS_SECTION.SUMMARY || section === CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY)
+        .map((section) => sectionStates[section]);
+    const isDetailsOffline = detailsStates.length > 0 && detailsStates.every((state) => state === INSIGHTS_DETAILS_SECTION_STATE.OFFLINE);
+    const isDetailsStale = detailsStates.some((state) => state === INSIGHTS_DETAILS_SECTION_STATE.STALE);
+    const hasDetailsFailed = isDetailsStale || detailsStates.some((state) => state === INSIGHTS_DETAILS_SECTION_STATE.ERROR);
     const shouldShowDetailsSections = !isDetailsOffline && !hasDetailsFailed;
 
     // View all opens the section's expenses in Spend. On Top spenders, they're kept to the workspaces the response covered
