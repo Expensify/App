@@ -540,7 +540,7 @@
 "../../src/libs/actions/Plaid.ts"	"no-restricted-syntax"	1
 "../../src/libs/actions/Policy/Category.ts"	"no-restricted-syntax"	5
 "../../src/libs/actions/Policy/DistanceRate.ts"	"no-restricted-syntax"	2
-"../../src/libs/actions/Policy/Agent.ts"	"no-restricted-imports"	1
+"../../src/libs/actions/Policy/Agent.ts"	"no-restricted-syntax"	1
 "../../src/libs/actions/Policy/Member.ts"	"@typescript-eslint/no-unsafe-type-assertion"	2
 "../../src/libs/actions/Policy/Member.ts"	"no-restricted-imports"	1
 "../../src/libs/actions/Policy/Member.ts"	"no-restricted-syntax"	7
