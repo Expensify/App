@@ -153,10 +153,10 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
             shouldEnableMaxHeight
             testID="RejectExpenseReportPage"
         >
-            <HeaderWithBackButtonAndTitle title={translate('iou.rejectReport.title')} />
+            <HeaderWithBackButtonAndTitle title={translate('iou.rejectReport.title', {count: 1})} />
             <FormProvider
                 formID={ONYXKEYS.FORMS.REPORT_REJECT_FORM}
-                submitButtonText={translate('iou.rejectReport.title')}
+                submitButtonText={translate('iou.rejectReport.title', {count: 1})}
                 style={[styles.flexGrow1, styles.ph5]}
                 onSubmit={onSubmit}
                 validate={validate}
@@ -167,8 +167,8 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
                 shouldRenderFooterAboveSubmit
                 footerContent={selectionError ? <FormHelpMessage message={selectionError} /> : undefined}
             >
-                <View style={styles.mb3}>
-                    <Text>{translate('iou.rejectReport.description')}</Text>
+                <View style={styles.mb5}>
+                    <Text>{translate('iou.rejectReport.description', {count: 1})}</Text>
                 </View>
                 <View style={styles.mb6}>
                     <InputWrapper

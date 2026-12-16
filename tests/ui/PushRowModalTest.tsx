@@ -1,5 +1,7 @@
 import {act, render} from '@testing-library/react-native';
 
+import Modal from '@components/Modal';
+import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 
 import searchOptions from '@libs/searchOptions';
@@ -142,5 +144,28 @@ describe('PushRowModal', () => {
         expect(onOptionChange).toHaveBeenCalledWith('option-1');
         expect(onClose).not.toHaveBeenCalled();
         expect(onConfirm).toHaveBeenCalledTimes(1);
+    });
+
+    it('passes its FullStory class to the modal and its screen', () => {
+        // Given a masked picker, whose search and selection would otherwise be recorded by the modal's own screen
+        render(
+            <PushRowModal
+                isVisible
+                selectedOptions={[selectedOptionKey]}
+                onOptionChange={jest.fn()}
+                onClose={jest.fn()}
+                optionsList={optionsList}
+                headerTitle="Options"
+                forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+            />,
+        );
+
+        // When the modal renders
+        const modalProps = jest.mocked(Modal).mock.lastCall?.[0];
+        const screenWrapperProps = jest.mocked(ScreenWrapper).mock.lastCall?.[0];
+
+        // Then both the modal and its screen are masked, since each would otherwise default to unmasked
+        expect(modalProps?.forwardedFSClass).toBe(CONST.FULLSTORY.CLASS.MASK);
+        expect(screenWrapperProps?.forwardedFSClass).toBe(CONST.FULLSTORY.CLASS.MASK);
     });
 });

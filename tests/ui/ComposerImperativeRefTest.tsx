@@ -31,11 +31,11 @@ import type * as UseDebouncedSaveDraftModule from '@pages/inbox/report/useDeboun
 import type * as UseDebouncedSaveReportActionDraftModule from '@pages/inbox/report/useDebouncedSaveReportActionDraft';
 
 import type * as ReportModule from '@userActions/Report';
-import {saveReportActionDraft} from '@userActions/Report';
+import {saveReportActionDraft, saveReportDraftComment} from '@userActions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Modal, PersonalDetailsList, ReportAction} from '@src/types/onyx';
+import type {Modal, PersonalDetailsList, ReportAction, ReportAttributesDerivedValue} from '@src/types/onyx';
 
 import type * as MarkdownTextInputWebModule from '@expensify/react-native-live-markdown/lib/typescript/src/MarkdownTextInput.web';
 import type * as ReactNavigationModule from '@react-navigation/native';
@@ -45,6 +45,7 @@ import type * as UseAnimatedRefModule from 'react-native-reanimated/lib/typescri
 
 import React, {act as actDOM} from 'react';
 import {createRoot} from 'react-dom/client';
+import {DeviceEventEmitter} from 'react-native';
 import Onyx from 'react-native-onyx';
 import {dispatchCommand, useAnimatedRef} from 'react-native-reanimated';
 
@@ -56,6 +57,7 @@ let mockShouldUseNativeComposer = false;
 let mockMarkdownInput: ComponentRef<typeof TextInput> | (HTMLDivElement & Pick<ComponentRef<typeof TextInput>, 'clear' | 'isFocused'>) | null = null;
 let mockLastEditableAction: ReportAction | undefined;
 let mockPersonalDetailsList: PersonalDetailsList | undefined;
+let mockReportAttributes: ReportAttributesDerivedValue = {reports: {}, locale: null};
 const WebComposer = jest.requireActual<typeof ImplementationModule>('@components/Composer/implementation/index.tsx').default;
 const {forceClearInput: clearWebInput} = jest.requireActual<typeof ComponentUtilsModule>('@libs/ComponentUtils/index.ts');
 const mockResetScroll = jest.fn<
@@ -118,6 +120,7 @@ jest.mock('@libs/Navigation/TransitionTracker', () => ({runAfterTransitions: jes
 jest.mock('@libs/canFocusInputOnScreenFocus', () => () => false);
 jest.mock('@libs/willBlurTextInputOnTapOutside', () => () => false);
 jest.mock('@pages/Share/getFileSize', () => () => Promise.resolve(7));
+jest.mock('@libs/ReportAttributesCache', () => ({getLastComputedReportAttributes: () => mockReportAttributes}));
 const mockGetImageSize = jest.fn<Promise<{width: number; height: number; rotation?: number}>, [string]>(() => Promise.resolve({width: 640, height: 480}));
 jest.mock('react-native-image-size', () => ({
     __esModule: true,
@@ -162,6 +165,7 @@ jest.mock('@pages/inbox/report/ReportActionCompose/ComposerContext', () => ({
         >(),
     }),
     useComposerEditState: () => ({editingState: 'off', effectiveDraft: null}),
+    toSuggestionHotkeyEvent: jest.requireActual<typeof ComposerContextModule>('@pages/inbox/report/ReportActionCompose/ComposerContext').toSuggestionHotkeyEvent,
 }));
 jest.mock('@pages/inbox/report/ReportActionCompose/useComposerSuggestions', () => () => ({
     measureParentContainerAndReportCursor: jest.fn<
@@ -263,6 +267,7 @@ describe('Composer imperative refs', () => {
         mockShouldUseNativeComposer = false;
         mockLastEditableAction = undefined;
         mockPersonalDetailsList = undefined;
+        mockReportAttributes = {reports: {}, locale: null};
         jest.mocked(useIsInLandscapeMode).mockReturnValue(false);
         jest.mocked(useAnimatedRef).mockImplementation(jest.requireActual<typeof UseAnimatedRefModule>('react-native-reanimated/src/hook/useAnimatedRef.ts').useAnimatedRef);
         jest.mocked(isMobileChrome).mockReturnValue(false);
@@ -533,6 +538,38 @@ describe('Composer imperative refs', () => {
         expect(onPasteFile).toHaveBeenCalledWith({uri: 'file:///photo', name: 'photo.png', type: 'image/png', size: 7, width: 640, height: 480});
     });
 
+    it('uploads a copied HTML document as a file', async () => {
+        // Given Android reports a copied HTML document as a content URI, because native converts only inline HTML and never sends it here
+        const onPasteFile = jest.fn<ReturnType<NonNullable<ComposerProps['onPasteFile']>>, Parameters<NonNullable<ComposerProps['onPasteFile']>>>();
+        const paste = renderNativeComposerForPaste(onPasteFile);
+
+        // When that document is pasted
+        await act(async () => {
+            paste(createMock<Parameters<typeof paste>[0]>({nativeEvent: {items: [{type: 'text/html', data: 'content://docs/page'}]}}));
+        });
+
+        // Then it still reaches the attachment flow, which is its only upload path
+        await waitFor(() => expect(onPasteFile).toHaveBeenCalledTimes(1));
+        expect(onPasteFile).toHaveBeenCalledWith(expect.objectContaining({uri: 'content://docs/page', type: 'text/html', name: 'page.html'}));
+    });
+
+    it('names a pasted room mention from the derived report names', async () => {
+        // Given a room whose name is known only through the report attributes, which Search snapshots never replace
+        const roomReportID = '42';
+        mockReportAttributes = createMock<ReportAttributesDerivedValue>({reports: {[roomReportID]: {reportName: '#admins'}}, locale: null});
+        renderNativeComposerForPaste(jest.fn<ReturnType<NonNullable<ComposerProps['onPasteFile']>>, Parameters<NonNullable<ComposerProps['onPasteFile']>>>());
+        const transform = markdownProps().transformPastedHTML;
+        if (!transform) {
+            throw new Error('Expected native HTML paste callback');
+        }
+
+        // When copied HTML that mentions that room is pasted
+        const markdown = await transform('Ask <mention-report reportID="42"/> for an update', 'Ask for an update');
+
+        // Then the draft keeps the room name, because a missing name would paste as #Hidden
+        expect(markdown).toBe('Ask #admins for an update');
+    });
+
     it('passes a pasted image on without dimensions when they cannot be read', async () => {
         // Given a pasted image whose dimensions can't be read.
         mockGetImageSize.mockRejectedValueOnce(new Error('Unreadable image'));
@@ -795,5 +832,46 @@ describe('composerFocusKeepFocusOn actual focus commands', () => {
         jest.mocked(ReportActionComposeFocusManager.isFocused).mockReturnValue(false);
         composerFocusKeepFocusOn(null, false, hiddenModal, false);
         expect(TransitionTracker.runAfterTransitions).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('Switching to a preexisting report', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockShouldMountComposer = true;
+        mockShouldUseNativeComposer = false;
+    });
+
+    it('lets only the focused composer save when another pane shows the same report', () => {
+        // Given an unfocused composer with text while Help and the main pane both show the optimistic report
+        const callback = jest.fn();
+        webMarkdownInput();
+        render(<ComposerWithSuggestions {...forwardingProps(React.createRef<ComposerWithSuggestionsRef>())} />, {createNodeMock: () => mockMarkdownInput});
+        act(() => markdownProps().onChangeText?.('Older text'));
+
+        // When the server says the report already exists under another ID
+        act(() => {
+            DeviceEventEmitter.emit('switchToPreExistingReport_1', {preexistingReportID: '2', reportToCopyDraftTo: '2', isSharedWithOtherComposer: true, callback});
+        });
+
+        // Then it skips saving, because its text can be older than the focused composer's
+        expect(saveReportDraftComment).not.toHaveBeenCalled();
+        expect(callback).toHaveBeenCalled();
+    });
+
+    it('saves the focused composer even when it is empty, so a cleared draft stays cleared', () => {
+        // Given the focused, empty composer while Help and the main pane both show the optimistic report
+        const callback = jest.fn();
+        const input = webMarkdownInput();
+        render(<ComposerWithSuggestions {...forwardingProps(React.createRef<ComposerWithSuggestionsRef>())} />, {createNodeMock: () => mockMarkdownInput});
+        input.focus();
+
+        // When the server says the report already exists under another ID
+        act(() => {
+            DeviceEventEmitter.emit('switchToPreExistingReport_1', {preexistingReportID: '2', reportToCopyDraftTo: '2', isSharedWithOtherComposer: true, callback});
+        });
+
+        // Then it saves its text over the copied draft
+        expect(saveReportDraftComment).toHaveBeenCalledWith('2', '', callback);
     });
 });
