@@ -4,6 +4,7 @@ import {ModalActions} from '@components/Modal/Global/ModalContext';
 import * as PopoverMenu from '@components/PopoverMenu/v2';
 
 import {removePolicyConnection, syncConnection} from '@libs/actions/connections';
+import Log from '@libs/Log';
 import {showMergeManualSyncLimitModalIfReached} from '@libs/merge/MergeUtils';
 import type * as MergeUtils from '@libs/merge/MergeUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -31,6 +32,7 @@ jest.mock('@hooks/useTheme', () => () => ({}));
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({})}));
 jest.mock('@hooks/useConfirmModal', () => () => ({showConfirmModal: mockShowConfirmModal}));
 jest.mock('@libs/actions/connections', () => ({removePolicyConnection: jest.fn(), syncConnection: jest.fn()}));
+jest.mock('@libs/Log', () => ({__esModule: true, default: {alert: jest.fn()}}));
 jest.mock('@libs/merge/MergeUtils', () => ({
     ...jest.requireActual<typeof MergeUtils>('@libs/merge/MergeUtils'),
     showMergeManualSyncLimitModalIfReached: jest.fn(),
@@ -195,7 +197,8 @@ describe('MergeProviderMenu manage connection', () => {
 
     it('runs a selected action only once after dismissal, and ignores unselected dismissals', async () => {
         // Given a menu that can be dismissed without selecting an action
-        mockShowConfirmModal.mockResolvedValue({action: ModalActions.CLOSE});
+        const confirmation = Promise.withResolvers<{action: typeof ModalActions.CLOSE}>();
+        mockShowConfirmModal.mockReturnValueOnce(confirmation.promise);
         const {menu, hideMenu} = renderDetails();
 
         // When it is dismissed, then Manage connection is selected and hide fires twice
@@ -209,6 +212,53 @@ describe('MergeProviderMenu manage connection', () => {
 
         // Then the confirmation is opened exactly once
         expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+        await act(async () => {
+            confirmation.resolve({action: ModalActions.CLOSE});
+        });
+        hideMenu();
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+    });
+
+    it('handles a rejected pending action without replaying it on another hide', async () => {
+        // Given a confirmation that fails before the admin can respond
+        const error = new Error('Confirmation failed');
+        mockShowConfirmModal.mockRejectedValueOnce(error);
+        const {menu, hideMenu, handleConnect} = renderDetails();
+
+        // When the selected action rejects after the menu hides
+        await act(async () => {
+            menu.at(1)?.onSelect?.({preventDefault: jest.fn(), isDefaultPrevented: () => false});
+            hideMenu();
+        });
+        await act(async () => {
+            hideMenu();
+        });
+
+        // Then the failure is logged once, without reopening confirmation or starting authentication
+        expect(Log.alert).toHaveBeenCalledTimes(1);
+        expect(Log.alert).toHaveBeenCalledWith('[MergeProviderMenu] Failed to run pending action', {error: String(error)});
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+        expect(handleConnect).not.toHaveBeenCalled();
+    });
+
+    it('handles a synchronous throw from a pending action', async () => {
+        // Given a sync action whose limit check throws before returning
+        const error = new Error('Sync limit check failed');
+        jest.mocked(showMergeManualSyncLimitModalIfReached).mockImplementationOnce(() => {
+            throw error;
+        });
+        const {menu, hideMenu} = renderDetails();
+
+        // When the pending sync action runs on dismissal
+        await act(async () => {
+            menu.at(0)?.onSelect?.({preventDefault: jest.fn(), isDefaultPrevented: () => false});
+            hideMenu();
+        });
+
+        // Then the executor's rejection handler logs the failure instead of starting a sync
+        expect(Log.alert).toHaveBeenCalledTimes(1);
+        expect(Log.alert).toHaveBeenCalledWith('[MergeProviderMenu] Failed to run pending action', {error: String(error)});
+        expect(syncConnection).not.toHaveBeenCalled();
     });
 
     it('keeps Sync now deferred until the menu hides', () => {

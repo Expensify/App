@@ -13,6 +13,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {removePolicyConnection, syncConnection} from '@libs/actions/connections';
+import Log from '@libs/Log';
 import {isMergeConnectionName, showMergeManualSyncLimitModalIfReached} from '@libs/merge/MergeUtils';
 import Navigation from '@libs/Navigation/Navigation';
 
@@ -72,10 +73,10 @@ function MergeProviderMenu({card, policy, handleConnect, canWriteMoreFeatures, s
     const {showConfirmModal} = useConfirmModal();
     const pendingAction = useRef<(() => void | Promise<void>) | undefined>(undefined);
 
-    const runPendingAction = () => {
+    const runPendingAction = async () => {
         const action = pendingAction.current;
         pendingAction.current = undefined;
-        void action?.();
+        await action?.();
     };
 
     const completeSetup = () => {
@@ -137,7 +138,11 @@ function MergeProviderMenu({card, policy, handleConnect, canWriteMoreFeatures, s
             {/* Wait for dismissal before opening another modal, matching the previous menu's deferred actions. */}
             <PopoverMenu.Content
                 anchorAlignment={ANCHOR_ALIGNMENT}
-                onModalHide={runPendingAction}
+                onModalHide={() => {
+                    runPendingAction().catch((error: unknown) => {
+                        Log.alert('[MergeProviderMenu] Failed to run pending action', {error: String(error)});
+                    });
+                }}
             >
                 {card.needsReconnect && (
                     <PopoverMenu.Item
