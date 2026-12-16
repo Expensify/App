@@ -28,7 +28,6 @@ import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOpt
 import {openSaveTheWorldPage, updatePersonalKarma} from '@userActions/Subscription';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
@@ -78,10 +77,10 @@ function SaveTheWorldPage() {
             linkRoute: ROUTES.I_AM_A_TEACHER,
             sentryLabel: CONST.SENTRY_LABEL.SETTINGS_TEACHERS_UNITE.I_AM_A_TEACHER,
         },
-    ];
+    ] as const;
     const menuItems = baseMenuItems.map((item) => ({
         key: item.translationKey,
-        title: translate(item.translationKey as TranslationPaths),
+        title: translate(item.translationKey),
         onPress: item.action,
         linkRoute: item.linkRoute,
         shouldShowRightIcon: true,

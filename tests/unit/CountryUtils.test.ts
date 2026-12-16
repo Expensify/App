@@ -1,7 +1,12 @@
-import {getCountryCode, normalizeCountryCode, resolveStateCode} from '@libs/CountryUtils';
+import {getCountryCode, getCountryOptions, normalizeCountryCode, resolveStateCode} from '@libs/CountryUtils';
 
+import CONST from '@src/CONST';
 import STATES_BY_COUNTRY from '@src/CONST/STATES_BY_COUNTRY';
+import IntlStore from '@src/languages/IntlStore';
 import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
+
+import {translateLocal} from '../utils/TestHelper';
+import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 describe('CountryUtils', () => {
     describe('getCountryCode', () => {
@@ -192,6 +197,42 @@ describe('CountryUtils', () => {
             // When the state is resolved against that list
             // Then the picker gets the code it lists that state by
             expect(resolveStateCode('new south wales', STATES_BY_COUNTRY.AU)).toBe('NSW');
+        });
+    });
+
+    describe('getCountryOptions', () => {
+        beforeEach(() => {
+            IntlStore.load(CONST.LOCALES.EN);
+            return waitForBatchedUpdates();
+        });
+
+        it('builds translated options in caller order with the selected flag set and keeps unknown codes unchanged', () => {
+            // Given a list of valid ISO codes in caller order plus an unknown code, with one country selected
+            // When getCountryOptions builds the selection list items
+            // Then order is preserved, valid codes use translated names, unknown codes keep their raw value, and only the selected item has isSelected true
+            expect(getCountryOptions(['CA', 'US', 'XX'], 'US', translateLocal)).toEqual([
+                {
+                    value: 'CA',
+                    keyForList: 'CA',
+                    text: 'Canada',
+                    isSelected: false,
+                    searchValue: 'cacanada',
+                },
+                {
+                    value: 'US',
+                    keyForList: 'US',
+                    text: 'United States',
+                    isSelected: true,
+                    searchValue: 'usunitedstates',
+                },
+                {
+                    value: 'XX',
+                    keyForList: 'XX',
+                    text: 'XX',
+                    isSelected: false,
+                    searchValue: 'xxxx',
+                },
+            ]);
         });
     });
 });
