@@ -15,7 +15,7 @@ import {
 } from '@libs/PolicyUtils';
 import createPolicyCollectionMemo from '@libs/PolicyUtils/createPolicyCollectionMemo';
 import {getApprovalWorkflowRulesForPolicy, groupRulesByPolicyID} from '@libs/RuleUtils';
-import {hasApprovalWorkflowRules, hasApprovalWorkflowWithNonMemberApprover} from '@libs/WorkflowUtils';
+import {hasApprovalWorkflowWithNonMemberApprover} from '@libs/WorkflowUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -197,25 +197,26 @@ function usePolicyIndicatorChecks(): PolicyIndicatorChecksResult {
     const {isBetaEnabled} = usePermissions();
     const isMultipleApproversBetaEnabled = isBetaEnabled(CONST.BETAS.MULTIPLE_APPROVERS);
     const [allRules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const allRulesByPolicyID = groupRulesByPolicyID(allRules);
-    const rulesByPolicyID = isMultipleApproversBetaEnabled ? allRulesByPolicyID : undefined;
+    const rulesByPolicyID = groupRulesByPolicyID(allRules);
     const [loadedMembersPolicyIDs] = useOnyx(ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE, {selector: loadedMembersPolicyIDsSelector});
 
     // Building approval workflows is heavy on large accounts, so it runs in a selector and only reruns when its inputs change, not on every render
     const nonMemberApproverPolicyIDSelector = (policies: OnyxCollection<Policy>) =>
-        Object.values(policies ?? {}).find(
-            (policy) =>
-                shouldCheckPolicyForErrors(policy) &&
-                hasApprovalWorkflowWithNonMemberApprover({
-                    policy,
-                    currentUserLogin,
-                    // Rules only route the workflows under the beta, so they aren't used otherwise
-                    rules: rulesByPolicyID ? getApprovalWorkflowRulesForPolicy(rulesByPolicyID[policy.id], policy.id) : undefined,
-                    hasPolicyApprovalWorkflowRules: hasApprovalWorkflowRules(allRulesByPolicyID[policy.id], policy.id),
-                    isMultipleApproversBetaEnabled,
-                    hasLoadedMembers: !!loadedMembersPolicyIDs?.[policy.id],
-                }),
-        )?.id;
+        Object.values(policies ?? {}).find((policy) => {
+            if (!shouldCheckPolicyForErrors(policy)) {
+                return false;
+            }
+            const approvalWorkflowRules = getApprovalWorkflowRulesForPolicy(rulesByPolicyID[policy.id], policy.id);
+            return hasApprovalWorkflowWithNonMemberApprover({
+                policy,
+                currentUserLogin,
+                // Rules only route the workflows under the beta, so they aren't used otherwise
+                rules: isMultipleApproversBetaEnabled ? approvalWorkflowRules : undefined,
+                hasPolicyApprovalWorkflowRules: !isEmptyObject(approvalWorkflowRules),
+                isMultipleApproversBetaEnabled,
+                hasLoadedMembers: !!loadedMembersPolicyIDs?.[policy.id],
+            });
+        })?.id;
     const [nonMemberApproverPolicyID] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: nonMemberApproverPolicyIDSelector});
 
     const hasPendingDomainAdminRequests = Object.entries(allDomains ?? {}).some(([key, domain]) =>
