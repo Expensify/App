@@ -46,11 +46,6 @@ type ResendValidateCodeForChangeAlertLoginParams = {
     reasonCode: typeof CONST_APP.CHANGE_ALERT_LOGIN_VALIDATE_CODE_REASON;
 };
 
-// Lives in our own CONST until the reason is added to expensify-common's VALIDATE_CODE_REASONS
-type ResendValidateCodeForMergeAccountParams = {
-    reasonCode: typeof CONST_APP.MERGE_ACCOUNT_VALIDATE_CODE_REASON;
-};
-
 type ResendValidateCodeForAddDelegateParams = {
     reasonCode: typeof CONST.VALIDATE_CODE_REASONS.ADD_DELEGATE;
     reasonTargetEmail: string;
@@ -75,7 +70,6 @@ type ResendValidateCodeParams =
     | ResendValidateCodeForApproveDigitalWalletParams
     | ResendValidateCodeForActivateCardParams
     | ResendValidateCodeForChangeAlertLoginParams
-    | ResendValidateCodeForMergeAccountParams
     | ResendValidateCodeForAddDelegateParams
     | ResendValidateCodeForUpdateDelegateParams;
 

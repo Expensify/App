@@ -47,6 +47,7 @@ import type {Onboarding} from '@src/types/onyx';
 
 import {useIsFocused} from '@react-navigation/native';
 import {hasCompletedGuidedSetupFlowSelector} from '@selectors/Onboarding';
+import {CONST as COMMON_CONST} from 'expensify-common';
 import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {View} from 'react-native';
 
@@ -267,7 +268,7 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
         if (isValidateCodeFormSubmitting || !credentials?.login) {
             return;
         }
-        resendValidateCode({reasonCode: CONST.MERGE_ACCOUNT_VALIDATE_CODE_REASON}, credentials.login);
+        resendValidateCode({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.MERGE_ACCOUNT}, credentials.login);
     };
 
     const closeOnboardingForClassic = () => {
