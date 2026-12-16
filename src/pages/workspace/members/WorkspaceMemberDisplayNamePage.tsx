@@ -98,7 +98,7 @@ function WorkspaceMemberDisplayNamePage({route}: WorkspaceMemberDisplayNamePageP
                     shouldValidateOnBlur
                     shouldValidateOnChange
                 >
-                    <Text style={[styles.mb6]}>{translate('displayNamePage.isShownOnMemberProfile')}</Text>
+                    <Text style={styles.mb5}>{translate('displayNamePage.isShownOnMemberProfile')}</Text>
                     <View style={styles.mb4}>
                         <InputWrapper
                             InputComponent={TextInput}
