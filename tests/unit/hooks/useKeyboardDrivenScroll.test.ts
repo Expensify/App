@@ -44,6 +44,8 @@ let mockContentHeight = 0;
 // Read on every get(), like the provider's shared values, so a change after the hook rendered is seen too
 let mockProviderKeyboard = {progress: 0, height: 0};
 
+// The hook's fallback to the platform's own scroll to the caret is Android only
+jest.mock('@libs/getPlatform', () => jest.fn(() => 'android'));
 jest.mock('react-native-reanimated', () => ({
     ...jest.requireActual<Record<string, unknown>>('react-native-reanimated/mock'),
     measure: () => ({x: 0, y: 0, width: 0, height: mockVisibleHeight, pageX: 0, pageY: 0}),
@@ -649,22 +651,25 @@ describe('useKeyboardDrivenScroll', () => {
     });
 
     it.each([
-        ['scrolls to the end when the window is tall enough to keep the target in view', 800, [700, 700, 700]],
-        ['leaves a window too short for that to Android, so its own scroll keeps the caret in view', 500, []],
-    ])('with shouldScrollOnlyIfEndFits, %s', (_case, target, expectedOffsets) => {
-        // Given 1000 px of content and a target only shown together with the end if the end is at or above it, like the Profile AI prompt's top
+        ['follows every keyboard frame when the view stays taller than the input', 200, [60, 120, 120, 120]],
+        ["stops once the view gets shorter than the input, leaving the rest to Android's own scroll to the caret", 400, [60]],
+    ])('with minVisibleHeight, %s', (_case, minVisibleHeight, expectedOffsets) => {
+        // Given 1000 px of content, a target at 120 px and a view that shrinks with the keyboard from 600 to 300 px
         mockMeasuredContentHeight = 1000;
+        mockVisibleHeight = 600;
         const {scrollWithKeyboard, startKeyboard, moveKeyboard, endKeyboard} = renderKeyboardDrivenScroll();
-        scrollWithKeyboard(target, {shouldScrollOnlyIfEndFits: true});
+        scrollWithKeyboard(120, {minVisibleHeight});
         startKeyboard(KEYBOARD_HEIGHT);
 
-        // When the keyboard opens and the view shrinks to 300 px, so the end is at 700 px, and the target is applied again after the settle delay
+        // When the keyboard covers half of its way with the view at 450 px, then the rest with the view at 300 px, and the target is applied again after the settle delay
+        mockVisibleHeight = 450;
+        moveKeyboard(KEYBOARD_HEIGHT / 2);
         mockVisibleHeight = 300;
         moveKeyboard(KEYBOARD_HEIGHT);
         endKeyboard(KEYBOARD_HEIGHT);
         runFrameAfter(400);
 
-        // Then the content moves to the end only when the target stays in view there, and otherwise not at all
+        // Then the content follows each frame while the input fits, and is left where it is once the view is shorter than the input
         expect(mockScrollTo.mock.calls.map((call: unknown[]) => call.at(2))).toEqual(expectedOffsets);
     });
 

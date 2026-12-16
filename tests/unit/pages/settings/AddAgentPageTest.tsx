@@ -1,4 +1,4 @@
-import {fireEvent, render} from '@testing-library/react-native';
+import {render} from '@testing-library/react-native';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
@@ -263,13 +263,13 @@ describe('AddAgentPage', () => {
         resolveOptimisticPersonalDetail = undefined;
     });
 
-    it('leaves the scroll to the prompt so Android does not move the page a second time', () => {
-        // Given the Build custom agent form, whose prompt scrolls itself with the keyboard so Create agent stays visible
+    it("keeps Android's own scroll to the focused input, for Tab and for a window shorter than the prompt", () => {
+        // Given the Build custom agent form, whose prompt leaves a window shorter than itself, e.g. landscape, to Android's own scroll to the caret
         // When the page renders
         renderAddAgentPage();
 
-        // Then Android's own scroll to the focused input is off, else the page jumps before the keyboard-driven scroll
-        expect(mockShouldScrollChildToFocus).toBe(false);
+        // Then the form keeps the default, so Android also brings the name, avatar, Role and Create agent into view on hardware Tab
+        expect(mockShouldScrollChildToFocus).toBeUndefined();
     });
 
     it('scrolls to the prompt again when Android reopens the keyboard without a new focus', () => {
@@ -283,27 +283,11 @@ describe('AddAgentPage', () => {
         // Then the prompt's own ref is watched, and the prompt goes to the keyboard-driven scroll again so Create agent is back above the keyboard
         expect(isActive).toBe(true);
         expect(promptRef).toBe(mockInputRefs.prompt);
-        expect(mockScrollWithKeyboard).toHaveBeenLastCalledWith(0, {shouldIgnoreEarlierDrag: true});
-    });
-
-    it('brings the agent name back into view when it gets focus, as Android no longer scrolls to it', () => {
-        // Given the Build custom agent form, where Android's own scroll to the focused input is off, with the name laid out below the avatar
-        const {UNSAFE_root: root} = renderAddAgentPage();
-        const nameWrapper = root.findAll((node) => node.props.inputID === 'firstName').at(0)?.parent;
-        if (nameWrapper) {
-            fireEvent(nameWrapper, 'layout', {nativeEvent: {layout: {y: 320}}});
-        }
-        mockScrollWithKeyboard.mockClear();
-
-        // When the agent name gets focus, e.g. with Tab back from the prompt or a tap in landscape
-        mockInputOnFocus.firstName?.();
-
-        // Then the form scrolls to the name itself, not to the top, so a short landscape window still shows it above the keyboard
-        expect(mockScrollWithKeyboard).toHaveBeenLastCalledWith(320, undefined);
+        expect(mockScrollWithKeyboard).toHaveBeenLastCalledWith(0, {shouldIgnoreEarlierDrag: true, minVisibleHeight: 0});
     });
 
     it('brings the prompt back on typing, once the user dragged it away', () => {
-        // Given the Build custom agent form, where Android's own scroll to the caret is off
+        // Given the Build custom agent form
         renderAddAgentPage();
         mockScrollWithKeyboard.mockClear();
 
@@ -311,7 +295,7 @@ describe('AddAgentPage', () => {
         mockInputOnValueChange.prompt?.('New text');
 
         // Then the prompt asks for a scroll that only runs after a drag, so typing in place leaves the form still
-        expect(mockScrollWithKeyboard).toHaveBeenLastCalledWith(0, {shouldScrollOnlyAfterDrag: true});
+        expect(mockScrollWithKeyboard).toHaveBeenLastCalledWith(0, {shouldScrollOnlyAfterDrag: true, minVisibleHeight: 0});
     });
 
     it('renders page title', () => {

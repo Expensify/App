@@ -3521,7 +3521,6 @@ const SENTRY_LABEL = {
         GO_TO_CLASSIC: 'SettingsGeneral-GoToExpensifyClassic',
     },
     ADD_AGENT_PAGE: {
-        AGENT_NAME: 'AddAgentPage-AgentName',
         AVATAR: 'AddAgentPage-Avatar',
         CREATE_AGENT: 'AddAgentPage-CreateAgent',
         INSTRUCTIONS: 'AddAgentPage-Instructions',

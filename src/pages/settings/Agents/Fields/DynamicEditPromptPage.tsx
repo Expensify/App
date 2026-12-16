@@ -59,18 +59,19 @@ function DynamicEditPromptPage({route, navigation}: DynamicEditPromptPageProps) 
     const scrollViewRef = useAnimatedRef<KeyboardScrollable>();
     const scrollWithKeyboard = useKeyboardDrivenScroll(scrollViewRef);
     const promptTopOffsetRef = useRef(0);
+    const promptHeightRef = useRef(0);
     const isPromptFocusedRef = useRef(false);
     const promptInputRef = useRef<AnimatedTextInputRef>(null);
     // Android reopens the keyboard for a prompt that kept focus without a new focus event, so the form must scroll again
     const resetScrollOnKeyboardReopen = useScrollOnKeyboardReopen(
         promptInputRef,
-        () => scrollWithKeyboard(promptTopOffsetRef.current, {shouldIgnoreEarlierDrag: true}),
+        () => scrollWithKeyboard(promptTopOffsetRef.current, {shouldIgnoreEarlierDrag: true, minVisibleHeight: promptHeightRef.current}),
         shouldUseScrollableLayout,
     );
     const scrollToInput = () => {
         isPromptFocusedRef.current = true;
         resetScrollOnKeyboardReopen();
-        scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current);
+        scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current, {minVisibleHeight: promptHeightRef.current});
     };
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.AGENT_EDIT_PROMPT.path);
 
@@ -133,8 +134,6 @@ function DynamicEditPromptPage({route, navigation}: DynamicEditPromptPageProps) 
                 sentryLabel={CONST.SENTRY_LABEL.EDIT_AGENT_PROMPT_PAGE.SAVE}
                 style={[styles.flex1, styles.ph5]}
                 shouldUseScrollView={shouldUseScrollableLayout}
-                // The prompt scrolls itself with the keyboard. If Android also scrolls to it, the page moves two times.
-                shouldScrollChildToFocus={false}
                 submitFlexEnabled={false}
                 enabledWhenOffline
                 isSubmitDisabled={isSettling}
@@ -153,9 +152,13 @@ function DynamicEditPromptPage({route, navigation}: DynamicEditPromptPageProps) 
                         ]}
                         onLayout={(event) => {
                             promptTopOffsetRef.current = event.nativeEvent.layout.y;
+                            promptHeightRef.current = event.nativeEvent.layout.height;
                             // Rotation and new lines keep focus, so reveal the prompt again after its new layout is measured, also after a drag, as the native caret scroll would.
                             if (isPromptFocusedRef.current) {
-                                scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current, {shouldIgnoreEarlierDrag: true});
+                                scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current, {
+                                    shouldIgnoreEarlierDrag: true,
+                                    minVisibleHeight: promptHeightRef.current,
+                                });
                             }
                         }}
                     >
@@ -179,7 +182,12 @@ function DynamicEditPromptPage({route, navigation}: DynamicEditPromptPageProps) 
                             touchableInputWrapperStyle={shouldAutoGrowPromptInput ? undefined : [styles.flex1]}
                             inputStyle={[!shouldAutoGrowPromptInput && styles.flex1, styles.textAlignVerticalTop]}
                             // Typing sends no focus, so the first change after a drag brings the prompt back
-                            onValueChange={() => scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current, {shouldScrollOnlyAfterDrag: true})}
+                            onValueChange={() =>
+                                scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current, {
+                                    shouldScrollOnlyAfterDrag: true,
+                                    minVisibleHeight: promptHeightRef.current,
+                                })
+                            }
                             onFocus={scrollToInput}
                             onBlur={() => {
                                 isPromptFocusedRef.current = false;

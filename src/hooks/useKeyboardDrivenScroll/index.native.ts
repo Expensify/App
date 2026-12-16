@@ -1,3 +1,7 @@
+import getPlatform from '@libs/getPlatform';
+
+import CONST from '@src/CONST';
+
 /** Scrolls a scroll view with the keyboard, frame by frame on the UI thread. */
 import type {ScrollEvent} from 'react-native-reanimated';
 
@@ -44,6 +48,9 @@ function measureContentHeight(scrollView: KeyboardScrollable): number | null {
     return contentHeight;
 }
 
+// Only Android has its own scroll to the caret to fall back on
+const isAndroid = getPlatform() === CONST.PLATFORM.ANDROID;
+
 const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
     const scrollOffset = useScrollOffset(scrollableRef);
 
@@ -57,7 +64,7 @@ const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
     const followStart = useSharedValue<FollowStart | null>(null);
 
     const pendingTarget = useSharedValue<number | null>(null);
-    const isEndFitRequired = useSharedValue(false);
+    const minVisibleHeight = useSharedValue(0);
     const targetInputTag = useSharedValue<number | null>(null);
     const targetSetAt = useSharedValue(0);
     const reapplyAt = useSharedValue<number | null>(null);
@@ -108,9 +115,8 @@ const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
         'worklet';
 
         heightAtLastScroll.set(visibleHeight);
-        const height = contentHeight.get();
-        // The window is too short to show the content's end with the offset in view, so the caller leaves it to Android's own scroll to the caret
-        if (isEndFitRequired.get() && height !== null && height - visibleHeight > offset) {
+        // A window shorter than the input, e.g. in landscape, is left to Android's own scroll to the caret
+        if (visibleHeight < minVisibleHeight.get()) {
             return;
         }
         // Android's animated scrollTo goes past the end of the content and leaves the page blank
@@ -285,9 +291,10 @@ const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
         [],
     );
 
-    const scrollWithKeyboard: ScrollWithKeyboard = (target, {shouldIgnoreEarlierDrag = false, shouldScrollOnlyAfterDrag = false, shouldScrollOnlyIfEndFits = false} = {}) => {
+    const scrollWithKeyboard: ScrollWithKeyboard = (target, {shouldIgnoreEarlierDrag = false, shouldScrollOnlyAfterDrag = false, minVisibleHeight: requiredVisibleHeight = 0} = {}) => {
         const scrollView = scrollableRef.current;
-        if (!scrollView) {
+        // Typing after the content was dragged away brings it back once. Other keystrokes do no work.
+        if (!scrollView || (shouldScrollOnlyAfterDrag && dragStartedAt.get() <= targetSetAt.get())) {
             return;
         }
         const measuredContentHeight = measureContentHeight(scrollView);
@@ -298,10 +305,6 @@ const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
             if (measuredContentHeight !== null) {
                 contentHeight.set(measuredContentHeight);
             }
-            // Typing after the content was dragged away brings it back once, as Android's own scroll to the caret is off
-            if (shouldScrollOnlyAfterDrag && dragStartedAt.get() <= targetSetAt.get()) {
-                return;
-            }
             clearTarget();
             // The user dragged after focusing the input
             const focusedTag = getFocusedInputTag();
@@ -309,7 +312,7 @@ const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
                 return;
             }
             pendingTarget.set(target);
-            isEndFitRequired.set(shouldScrollOnlyIfEndFits);
+            minVisibleHeight.set(isAndroid ? requiredVisibleHeight : 0);
             targetInputTag.set(focusedTag);
             targetSetAt.set(Date.now());
 

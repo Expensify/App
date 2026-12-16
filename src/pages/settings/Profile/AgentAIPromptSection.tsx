@@ -17,6 +17,7 @@ import useScrollOnKeyboardReopen from '@hooks/useScrollOnKeyboardReopen';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearAgentPromptUpdateError, openProfilePage, updateAgentPrompt} from '@libs/actions/Agent';
+import getPlatform from '@libs/getPlatform';
 import {containsHtmlTag} from '@libs/ValidationUtils';
 
 import scrollToMultilineInput from '@pages/settings/Agents/scrollToMultilineInput';
@@ -136,21 +137,18 @@ function AgentAIPromptSection({accountID, parentScrollViewRef}: AgentAIPromptSec
         Keyboard.dismiss();
     };
 
-    const promptWrapperRef = useRef<View>(null);
-    // Scrolling to the end shows the prompt with Save. A window too short to keep the prompt's top in view, e.g. landscape, is left to Android's own scroll to the caret.
-    const getPromptTopOffset = () => {
-        let offset = Number.MAX_SAFE_INTEGER;
+    const promptWrapperRef = useRef<ComponentRef<typeof View>>(null);
+    // To the prompt's top, which the scroll view stops at its end where Save is. A window shorter than the prompt, e.g. landscape, is left to Android's own scroll to the caret. iOS has none to fall back on, so it keeps scrolling to the end.
+    const scrollPromptIntoView = (options?: ScrollWithKeyboardOptions) => {
         const contentView = parentScrollViewRef.current?.getInnerViewRef?.();
-        if (contentView) {
-            // Synchronous on the new architecture
-            promptWrapperRef.current?.measureLayout(contentView, (_x, y) => {
-                offset = y;
-            });
+        if (getPlatform() !== CONST.PLATFORM.ANDROID || !contentView) {
+            scrollToMultilineInput(scrollWithKeyboard, true, Number.MAX_SAFE_INTEGER, options);
+            return;
         }
-        return offset;
+        promptWrapperRef.current?.measureLayout(contentView, (_x, y, _width, height) => {
+            scrollToMultilineInput(scrollWithKeyboard, true, y, {...options, minVisibleHeight: height});
+        });
     };
-    const scrollPromptIntoView = (options?: ScrollWithKeyboardOptions) =>
-        scrollToMultilineInput(scrollWithKeyboard, true, getPromptTopOffset(), {...options, shouldScrollOnlyIfEndFits: true});
 
     const isInputFocusedRef = useRef(false);
     // Android reopens the keyboard for a prompt that kept focus without a new focus event, so the page must scroll again

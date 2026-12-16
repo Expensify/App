@@ -232,20 +232,20 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
         });
     };
 
-    const agentNameTopOffsetRef = useRef(0);
     const promptTopOffsetRef = useRef(0);
+    const promptHeightRef = useRef(0);
     const isPromptFocusedRef = useRef(false);
     const promptInputRef = useRef<AnimatedTextInputRef>(null);
     // Android reopens the keyboard for a prompt that kept focus without a new focus event, so the form must scroll again
     const resetScrollOnKeyboardReopen = useScrollOnKeyboardReopen(
         promptInputRef,
-        () => scrollWithKeyboard(promptTopOffsetRef.current, {shouldIgnoreEarlierDrag: true}),
+        () => scrollWithKeyboard(promptTopOffsetRef.current, {shouldIgnoreEarlierDrag: true, minVisibleHeight: promptHeightRef.current}),
         shouldUseScrollableLayout,
     );
     const handleInputFocus = () => {
         isPromptFocusedRef.current = true;
         resetScrollOnKeyboardReopen();
-        scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current);
+        scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current, {minVisibleHeight: promptHeightRef.current});
     };
 
     const agentAvatar = avatarSource ? (
@@ -280,8 +280,6 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
                     sentryLabel={CONST.SENTRY_LABEL.ADD_AGENT_PAGE.CREATE_AGENT}
                     style={[styles.flex1, styles.ph5]}
                     shouldUseScrollView={shouldUseScrollableLayout}
-                    // The prompt scrolls itself with the keyboard. If Android also scrolls to it, the page moves two times.
-                    shouldScrollChildToFocus={false}
                     submitFlexEnabled={false}
                     shouldHideFixErrorsAlert
                     enabledWhenOffline
@@ -297,25 +295,16 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
                                 sentryLabel={CONST.SENTRY_LABEL.ADD_AGENT_PAGE.AVATAR}
                             />
                         </View>
-                        <View
-                            onLayout={(event) => {
-                                agentNameTopOffsetRef.current = event.nativeEvent.layout.y;
-                            }}
-                        >
-                            <InputWrapper
-                                InputComponent={TextInput}
-                                inputID={INPUT_IDS.FIRST_NAME}
-                                label={translate('addAgentPage.agentName')}
-                                accessibilityLabel={translate('addAgentPage.agentName')}
-                                role={CONST.ROLE.PRESENTATION}
-                                autoCapitalize="words"
-                                spellCheck={false}
-                                defaultValue={defaultAgentName}
-                                sentryLabel={CONST.SENTRY_LABEL.ADD_AGENT_PAGE.AGENT_NAME}
-                                // Android's own focus scroll is off for this form, so Tab back from the prompt must bring the name into view
-                                onFocus={() => scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, agentNameTopOffsetRef.current)}
-                            />
-                        </View>
+                        <InputWrapper
+                            InputComponent={TextInput}
+                            inputID={INPUT_IDS.FIRST_NAME}
+                            label={translate('addAgentPage.agentName')}
+                            accessibilityLabel={translate('addAgentPage.agentName')}
+                            role={CONST.ROLE.PRESENTATION}
+                            autoCapitalize="words"
+                            spellCheck={false}
+                            defaultValue={defaultAgentName}
+                        />
                         {isAddingCompanyAgent && (
                             <View style={[styles.mhn5]}>
                                 <InputWrapper
@@ -337,9 +326,13 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
                             ]}
                             onLayout={(event) => {
                                 promptTopOffsetRef.current = event.nativeEvent.layout.y;
+                                promptHeightRef.current = event.nativeEvent.layout.height;
                                 // Rotation and new lines keep focus, so reveal the prompt again after its new layout is measured, also after a drag, as the native caret scroll would.
                                 if (isPromptFocusedRef.current) {
-                                    scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current, {shouldIgnoreEarlierDrag: true});
+                                    scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current, {
+                                        shouldIgnoreEarlierDrag: true,
+                                        minVisibleHeight: promptHeightRef.current,
+                                    });
                                 }
                             }}
                         >
@@ -364,7 +357,12 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
                                 touchableInputWrapperStyle={shouldAutoGrowPromptInput ? undefined : [styles.flex1]}
                                 inputStyle={[!shouldAutoGrowPromptInput && styles.flex1, styles.textAlignVerticalTop]}
                                 // Typing sends no focus, so the first change after a drag brings the prompt back
-                                onValueChange={() => scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current, {shouldScrollOnlyAfterDrag: true})}
+                                onValueChange={() =>
+                                    scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current, {
+                                        shouldScrollOnlyAfterDrag: true,
+                                        minVisibleHeight: promptHeightRef.current,
+                                    })
+                                }
                                 onFocus={handleInputFocus}
                                 onBlur={() => {
                                     isPromptFocusedRef.current = false;

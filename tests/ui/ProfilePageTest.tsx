@@ -460,6 +460,7 @@ describe('ProfilePage - agent account', () => {
 
         // Then Android's scroll to the focused child stays on, as the AI prompt leaves short windows to it instead of fighting it
         const [scrollView] = screen.UNSAFE_root.findAll((node) => String(node.type) === 'RCTScrollView');
+        expect(scrollView).toBeDefined();
         expect(scrollView?.props.scrollsChildToFocus).not.toBe(false);
     });
 
@@ -483,7 +484,7 @@ describe('ProfilePage - agent account', () => {
         fireEvent(promptContainer, 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 300, height: 120}}});
 
         // Then the page scrolls to its end again, so the typed line and Save stay above the keyboard
-        expect(scrollToMultilineInput).toHaveBeenLastCalledWith(expect.anything(), true, Number.MAX_SAFE_INTEGER, {shouldIgnoreEarlierDrag: true, shouldScrollOnlyIfEndFits: true});
+        expect(scrollToMultilineInput).toHaveBeenLastCalledWith(expect.anything(), true, Number.MAX_SAFE_INTEGER, {shouldIgnoreEarlierDrag: true});
 
         // When editing ends, a later layout change must keep the user's scroll position
         fireEvent(prompt, 'blur');
@@ -505,7 +506,7 @@ describe('ProfilePage - agent account', () => {
         fireEvent.changeText(screen.getByTestId('ai-prompt-input'), 'Updated prompt text');
 
         // Then the page asks for a scroll to its end that only runs after a drag, so typing in place leaves it still
-        expect(scrollToMultilineInput).toHaveBeenLastCalledWith(expect.anything(), true, Number.MAX_SAFE_INTEGER, {shouldScrollOnlyAfterDrag: true, shouldScrollOnlyIfEndFits: true});
+        expect(scrollToMultilineInput).toHaveBeenLastCalledWith(expect.anything(), true, Number.MAX_SAFE_INTEGER, {shouldScrollOnlyAfterDrag: true});
     });
 
     it('allows an AI prompt longer than a chat comment', async () => {
