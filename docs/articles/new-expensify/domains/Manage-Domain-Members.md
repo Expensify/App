@@ -1,7 +1,7 @@
 ---
 title: Manage Domain Members
 description: Learn how to manage domain members in New Expensify.
-internalScope: Audience is Domain Admins. Covers inviting/adding domain members, closing accounts, promoting members to Domain Admin, and moving a member between domain groups (including Workspace Admin restrictions). Does not cover domain verification, SAML setup, Domain Groups configuration, or account access troubleshooting.
+internalScope: Audience is Domain Admins. Covers inviting/adding domain members, signing members out on all devices, closing accounts, promoting members to Domain Admin, and moving a member between domain groups (including Workspace Admin restrictions). Does not cover domain verification, SAML setup, Domain Groups configuration, or account access troubleshooting.
 keywords: [New Expensify, Workspaces, Domains, domain members, verify domain, domain admin, domain control, remove domain member, deactivate domain user, invite domain user, promote to domain admin, workspace admins, move member to group, domain group]
 ---
 
@@ -20,6 +20,9 @@ There are two types of members within Domain Settings:
 Only Domain Admins can invite, remove, deactivate, or promote Domain Members.
 
 Your domain must be verified before you can invite and manage members. Learn how to [claim and verify a domain](https://help.expensify.com/articles/new-expensify/domains/Claim-and-Verify-a-Domain).
+
+1. To sign a member out on all devices, select **Workspaces > Domains > [domain name] > Domain members**, then select the member and **Sign out on all devices**.
+2. Select **Sign out on all devices** again to confirm; the member will need to sign in again to use Expensify.
 
 ---
 
@@ -138,4 +141,3 @@ No. To remove a Domain Member, you must deactivate (close) the account. However,
 ## Can I add or remove a vacation delegate for a Domain Member?
 
 Yes. As a Domain Admin, you can add or remove a Vacation Delegate on behalf of a domain member. This is a great option if the member is already out of office, but forgot to set their own delegate.
-
