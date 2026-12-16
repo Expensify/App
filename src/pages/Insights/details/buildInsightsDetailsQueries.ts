@@ -112,7 +112,7 @@ function buildInsightsDetailsQueries({
         drillDownQuery,
         topExpensesQueryJSON,
         recentHistoryQueryJSON: detailsQuery
-            ? buildSearchQueryJSON(buildRecentHistoryQueryString(searchFilters, detailsQuery.periodGroupBy, detailsQuery.period.end, item.filterQuery, chartSpec))
+            ? buildSearchQueryJSON(buildRecentHistoryQueryString(chartSpec, searchFilters, detailsQuery.periodGroupBy, detailsQuery.period.end, item.filterQuery))
             : undefined,
         detailsQuery,
         biggestChangesQuery: chartSpec.detailsSections?.includes(CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES)

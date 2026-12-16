@@ -160,8 +160,6 @@ const RANKING_DETAILS_SECTIONS: InsightsDetailsSection[] = [
     CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES,
 ];
 
-const COMPLIANCE_DETAILS_SECTIONS: InsightsDetailsSection[] = [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY];
-
 const COMPLIANCE_RANKING_DETAILS_SECTIONS: InsightsDetailsSection[] = [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY, CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY];
 
 /** Violations kept at submission or approval */
@@ -402,7 +400,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
             ...VIOLATION_STAGE_FILTERS[CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED],
             hasViolationStageControl: true,
             metric: CONST.SEARCH.CHART_METRIC.COUNT,
-            detailsSections: COMPLIANCE_DETAILS_SECTIONS,
+            detailsSections: [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY],
         },
         supportingCharts: [
             {

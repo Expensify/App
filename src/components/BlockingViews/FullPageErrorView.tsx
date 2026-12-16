@@ -39,7 +39,7 @@ type FullPageErrorViewProps = {
 
     containerStyle?: StyleProp<ViewStyle>;
 
-    /** Style of the view around the error, which by default leaves room at the bottom to center it below a page header */
+    /** Style of the view around the error */
     style?: StyleProp<ViewStyle>;
 
     /** Translation key for an optional CTA button rendered below the subtitle */

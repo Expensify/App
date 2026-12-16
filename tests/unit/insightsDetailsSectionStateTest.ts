@@ -44,7 +44,7 @@ describe('getInsightsDetailsSectionStates', () => {
         // When the device is offline
         const states = getStates(details, true, CONST.SEARCH.GROUP_BY.CATEGORY);
 
-        // Then the Summary stays on screen, while the sections without data show they can't load
+        // Then the Summary is ready, while the sections without data are offline
         expect(states).toEqual({
             summary: INSIGHTS_DETAILS_SECTION_STATE.READY,
             recentHistory: INSIGHTS_DETAILS_SECTION_STATE.OFFLINE,

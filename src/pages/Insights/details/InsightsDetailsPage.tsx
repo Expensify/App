@@ -100,9 +100,16 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
         shouldShowTopExpenses ? CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES : undefined,
     ].filter((section) => section !== undefined);
     const sectionStates = getInsightsDetailsSectionStates({details, isOffline, biggestChangesGroupBy, topExpensesState: topExpenses.state, shownSections});
-    // The sections GetInsightsDetails fills share one offline or error state, shown in their place. Top expenses loaded by Search stay on screen
-    const isDetailsOffline = shouldShowSummary && sectionStates.summary === INSIGHTS_DETAILS_SECTION_STATE.OFFLINE;
-    const hasDetailsFailed = sectionStates.summary === INSIGHTS_DETAILS_SECTION_STATE.ERROR || sectionStates.summary === INSIGHTS_DETAILS_SECTION_STATE.STALE;
+    // Summary and Recent history share one offline or error state, shown in place of the GetInsightsDetails sections
+    // Errors of Biggest changes' own request stay in its card, and Top expenses loaded by Search stay on screen
+    const detailsStates = new Set(
+        shownSections
+            .filter((section) => section === CONST.INSIGHTS.DETAILS_SECTION.SUMMARY || section === CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY)
+            .map((section) => sectionStates[section]),
+    );
+    const isDetailsOffline = detailsStates.has(INSIGHTS_DETAILS_SECTION_STATE.OFFLINE);
+    const isDetailsStale = detailsStates.has(INSIGHTS_DETAILS_SECTION_STATE.STALE);
+    const hasDetailsFailed = isDetailsStale || detailsStates.has(INSIGHTS_DETAILS_SECTION_STATE.ERROR);
     const shouldShowDetailsSections = !isDetailsOffline && !hasDetailsFailed;
 
     // View all opens the section's expenses in Spend. On Top spenders, they're kept to the workspaces the response covered
@@ -141,7 +148,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                     {(sectionStates.isEverySectionOffline || isDetailsOffline) && <FullPageOfflineBlockingView addBottomSafeAreaPadding={false}>{null}</FullPageOfflineBlockingView>}
                     {hasDetailsFailed && (
                         <InsightsDetailsSectionError
-                            isStale={sectionStates.summary === INSIGHTS_DETAILS_SECTION_STATE.STALE}
+                            isStale={isDetailsStale}
                             style={shouldShowTopExpenses && !detailsQuery?.loadsTopExpenses ? styles.pb0 : undefined}
                             onRetry={requestDetails}
                         />
