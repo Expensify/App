@@ -540,7 +540,7 @@ function WorkspacesListPage() {
                         key={policyIDToArchive}
                         policyID={policyIDToArchive}
                         onDismiss={() => setPolicyIDToArchive(undefined)}
-                        onArchiveComplete={clearSelection}
+                        onConfirm={clearSelection}
                     />
                 )}
                 {!!policyIDsToArchive && (
