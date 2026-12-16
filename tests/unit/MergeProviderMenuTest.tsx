@@ -1,14 +1,20 @@
-import {act, renderHook} from '@testing-library/react-native';
+import {act, render} from '@testing-library/react-native';
 
 import {ModalActions} from '@components/Modal/Global/ModalContext';
+import * as PopoverMenu from '@components/PopoverMenu/v2';
 
 import {removePolicyConnection, syncConnection} from '@libs/actions/connections';
 
+import MergeProviderMenu from '@pages/workspace/merge/MergeProviderMenu';
 import type {MergeProviderCardDescriptor} from '@pages/workspace/merge/types';
-import useMergeProviderCardDetails from '@pages/workspace/merge/useMergeProviderCardDetails';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
+import type Policy from '@src/types/onyx/Policy';
+
+import type {PropsWithChildren} from 'react';
+
+import React from 'react';
 
 const mockShowConfirmModal = jest.fn();
 let mockIsOffline = false;
@@ -16,9 +22,25 @@ let mockIsOffline = false;
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key, datetimeToRelative: () => ''}));
 jest.mock('@hooks/useNetwork', () => () => ({isOffline: mockIsOffline}));
 jest.mock('@hooks/useThemeStyles', () => () => ({}));
+jest.mock('@hooks/useTheme', () => () => ({}));
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({})}));
 jest.mock('@hooks/useConfirmModal', () => () => ({showConfirmModal: mockShowConfirmModal}));
 jest.mock('@libs/actions/connections', () => ({removePolicyConnection: jest.fn(), syncConnection: jest.fn()}));
+jest.mock('@components/Icon', () => () => null);
+jest.mock(
+    '@components/Tooltip/PopoverAnchorTooltip',
+    () =>
+        ({children}: PropsWithChildren) =>
+            children,
+);
+jest.mock('@components/Pressable/PressableWithFeedback', () => () => null);
+jest.mock('@components/PopoverMenu/v2', () => ({
+    Root: ({children}: PropsWithChildren) => children,
+    Trigger: ({children}: PropsWithChildren) => children,
+    Content: ({children}: PropsWithChildren) => children,
+    Item: () => null,
+    useIsPopoverVisible: () => false,
+}));
 
 const card: MergeProviderCardDescriptor = {
     key: 'bamboohr',
@@ -33,14 +55,28 @@ const card: MergeProviderCardDescriptor = {
     needsReconnect: false,
 };
 
-function renderDetails(overrides: Partial<MergeProviderCardDescriptor> = {}, canWriteMoreFeatures = true) {
+function renderDetails(overrides: Partial<MergeProviderCardDescriptor> = {}, canWriteMoreFeatures = true, policy?: Policy, onDisconnect?: (disconnect: () => void) => void) {
     const handleConnect = jest.fn();
     const showReadOnlyModal = jest.fn();
-    const {result} = renderHook(() => useMergeProviderCardDetails({card: {...card, ...overrides}, policy: undefined, handleConnect, canWriteMoreFeatures, showReadOnlyModal}));
-    return {menu: result.current.overflowMenu, handleConnect, showReadOnlyModal};
+    const screen = render(
+        <MergeProviderMenu
+            card={{...card, ...overrides}}
+            policy={policy}
+            handleConnect={handleConnect}
+            canWriteMoreFeatures={canWriteMoreFeatures}
+            showReadOnlyModal={showReadOnlyModal}
+            onDisconnect={onDisconnect}
+        />,
+    );
+    const menu = screen.UNSAFE_getAllByType(PopoverMenu.Item).map((item) => item.props as React.ComponentProps<typeof PopoverMenu.Item>);
+    const hideMenu = () => {
+        const content = screen.UNSAFE_getByType(PopoverMenu.Content);
+        act(() => (content.props as React.ComponentProps<typeof PopoverMenu.Content>).onModalHide?.());
+    };
+    return {menu, hideMenu, handleConnect, showReadOnlyModal};
 }
 
-describe('useMergeProviderCardDetails manage connection', () => {
+describe('MergeProviderMenu manage connection', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockIsOffline = false;
@@ -77,7 +113,7 @@ describe('useMergeProviderCardDetails manage connection', () => {
 
         // When its menu is built
         const {menu, handleConnect} = renderDetails(overrides);
-        menu.at(0)?.onSelected?.();
+        act(() => menu.at(0)?.onSelect?.({preventDefault: jest.fn(), isDefaultPrevented: () => false}));
 
         // Then Reconnect remains the sole authentication action and bypasses the new confirmation
         expect(menu.map((item) => item.text)).toEqual(['workspace.merge.reconnect', 'workspace.merge.disconnect']);
@@ -110,16 +146,17 @@ describe('useMergeProviderCardDetails manage connection', () => {
     it.each([ModalActions.CONFIRM, ModalActions.CLOSE])('only reauthenticates after confirmation: %s', async (action) => {
         // Given a healthy connection that must not be removed or automatically synced
         mockShowConfirmModal.mockResolvedValue({action});
-        const {menu, handleConnect} = renderDetails();
+        const {menu, hideMenu, handleConnect} = renderDetails();
 
         // When the admin selects Manage connection and responds to its confirmation
         await act(async () => {
-            menu.at(1)?.onSelected?.();
+            menu.at(1)?.onSelect?.({preventDefault: jest.fn(), isDefaultPrevented: () => false});
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+            hideMenu();
             expect(handleConnect).not.toHaveBeenCalled();
         });
 
         // Then only explicit confirmation launches the existing connection handler
-        expect(menu.at(1)?.shouldCallAfterModalHide).toBe(true);
         expect(mockShowConfirmModal).toHaveBeenCalledWith({
             title: 'workspace.merge.manageConnectionTitle',
             prompt: 'workspace.merge.manageConnectionPrompt',
@@ -134,14 +171,72 @@ describe('useMergeProviderCardDetails manage connection', () => {
 
     it('blocks read-only callers before showing the confirmation', () => {
         // Given an admin without write access to this workspace feature
-        const {menu, handleConnect, showReadOnlyModal} = renderDetails({}, false);
+        const {menu, hideMenu, handleConnect, showReadOnlyModal} = renderDetails({}, false);
 
         // When credential management is invoked
-        menu.at(1)?.onSelected?.();
+        menu.at(1)?.onSelect?.({preventDefault: jest.fn(), isDefaultPrevented: () => false});
+        hideMenu();
 
         // Then the read-only explanation appears without starting an authentication flow
         expect(showReadOnlyModal).toHaveBeenCalledTimes(1);
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
         expect(handleConnect).not.toHaveBeenCalled();
+    });
+
+    it('runs a selected action only once after dismissal, and ignores unselected dismissals', async () => {
+        // Given a menu that can be dismissed without selecting an action
+        mockShowConfirmModal.mockResolvedValue({action: ModalActions.CLOSE});
+        const {menu, hideMenu} = renderDetails();
+
+        // When it is dismissed, then Manage connection is selected and hide fires twice
+        hideMenu();
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
+        await act(async () => {
+            menu.at(1)?.onSelect?.({preventDefault: jest.fn(), isDefaultPrevented: () => false});
+            hideMenu();
+            hideMenu();
+        });
+
+        // Then the confirmation is opened exactly once
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps Sync now deferred until the menu hides', () => {
+        // Given a healthy connection with no manual sync limit
+        const {menu, hideMenu} = renderDetails();
+
+        // When Sync now is selected and the menu finishes closing
+        menu.at(0)?.onSelect?.({preventDefault: jest.fn(), isDefaultPrevented: () => false});
+        expect(syncConnection).not.toHaveBeenCalled();
+        hideMenu();
+
+        // Then the existing sync handler runs once without opening authentication
+        expect(syncConnection).toHaveBeenCalledWith(undefined, card.connectionName);
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
+    });
+
+    it.each([ModalActions.CONFIRM, ModalActions.CLOSE])('preserves disconnect confirmation and panel dismissal: %s', async (action) => {
+        // Given a connected policy whose panel must close before removal
+        const policy = {id: 'policy-1'} as Policy;
+        const onDisconnect = jest.fn();
+        mockShowConfirmModal.mockResolvedValue({action});
+        const {menu, hideMenu} = renderDetails({}, true, policy, onDisconnect);
+
+        // When Disconnect is selected and the confirmation is answered after menu dismissal
+        await act(async () => {
+            menu.at(-1)?.onSelect?.({preventDefault: jest.fn(), isDefaultPrevented: () => false});
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+            hideMenu();
+        });
+
+        // Then cancellation changes nothing, while confirmation lets the panel own removal
+        expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({buttonVariant: CONST.BUTTON_VARIANT.DANGER}));
+        expect(removePolicyConnection).not.toHaveBeenCalled();
+        expect(onDisconnect).toHaveBeenCalledTimes(action === ModalActions.CONFIRM ? 1 : 0);
+        if (action === ModalActions.CONFIRM) {
+            const disconnect = onDisconnect.mock.calls.at(0)?.at(0) as () => void;
+            disconnect();
+            expect(removePolicyConnection).toHaveBeenCalledWith(policy, card.connectionName);
+        }
     });
 });
