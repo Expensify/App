@@ -7,7 +7,14 @@ import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 /* eslint-disable @typescript-eslint/naming-convention */
-import {defaultExpensifyCardSelector, filterCardsHiddenFromSearch, filterOutPersonalCards, hasActiveExpensifyCardSelector, hasIssuedExpensifyCardSelector} from '@selectors/Card';
+import {
+    defaultExpensifyCardSelector,
+    filterCardsHiddenFromSearch,
+    filterOutPersonalCards,
+    hasActiveExpensifyCardSelector,
+    hasDisplayableAssignedCardsSelector,
+    hasIssuedExpensifyCardSelector,
+} from '@selectors/Card';
 
 import createRandomCard, {createRandomCompanyCard, createRandomExpensifyCard} from '../../utils/collections/card';
 import createMock from '../../utils/createMock';
@@ -911,5 +918,44 @@ describe('hasActiveExpensifyCardSelector', () => {
         // When the missing value is reduced
         // Then it stays false rather than throwing, so the surfaces render before the card list arrives
         expect(hasActiveExpensifyCardSelector(undefined)).toBe(false);
+    });
+});
+
+describe('hasDisplayableAssignedCardsSelector', () => {
+    const assignedCompanyCard = createMock<Card>({
+        cardID: 1,
+        state: CONST.EXPENSIFY_CARD.STATE.OPEN,
+        bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA,
+        domainName: 'expensify-policy1.exfy',
+        cardName: 'Visa 1234',
+    });
+
+    it('returns true when the user holds an open company card', () => {
+        // Given a cardholder with an open company card from a workspace domain
+        const cardList: CardList = {'1': assignedCompanyCard};
+
+        // When the card list is reduced to a boolean
+        const result = hasDisplayableAssignedCardsSelector(cardList);
+
+        // Then the Wallet knows it shows an assigned card, so it hides the prompt to add company cards
+        expect(result).toBe(true);
+    });
+
+    it('returns false when the only card is closed', () => {
+        // Given a cardholder whose only company card was closed
+        const cardList: CardList = {'1': {...assignedCompanyCard, state: CONST.EXPENSIFY_CARD.STATE.CLOSED}};
+
+        // When the card list is reduced to a boolean
+        const result = hasDisplayableAssignedCardsSelector(cardList);
+
+        // Then it stays false, because the Wallet doesn't list a closed card
+        expect(result).toBe(false);
+    });
+
+    it('returns false when there is no card list at all', () => {
+        // Given Onyx has not delivered the card list yet
+        // When the missing value is reduced
+        // Then it stays false rather than throwing, so the Wallet renders before the card list arrives
+        expect(hasDisplayableAssignedCardsSelector(undefined)).toBe(false);
     });
 });
