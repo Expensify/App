@@ -79,15 +79,19 @@ function TaskPreview({action, chatReportID, currentUserPersonalDetails, isHovere
     // Prefer the live task report name so offline title edits are reflected immediately.
     const taskTitle = taskReport?.reportName ?? action?.childReportName ?? '';
     const accountIDToName = useMentionedAccountIDToNameMap(taskTitle);
-    const taskContextReport = taskReport ?? {
-        reportID: taskReportID ?? '',
-        parentReportID: chatReportID,
-        parentReportActionID: action?.reportActionID,
-        ownerAccountID: action?.childOwnerAccountID,
-        managerID: action?.childManagerAccountID,
-        stateNum: action?.childStateNum,
-        statusNum: action?.childStatusNum,
-    };
+    const taskContextReport =
+        taskReport ??
+        (taskReportID
+            ? {
+                  reportID: taskReportID,
+                  parentReportID: chatReportID,
+                  parentReportActionID: action?.reportActionID,
+                  ownerAccountID: action?.childOwnerAccountID,
+                  managerID: action?.childManagerAccountID,
+                  stateNum: action?.childStateNum,
+                  statusNum: action?.childStatusNum,
+              }
+            : undefined);
 
     const taskTitleWithoutImage = Parser.replace(Parser.htmlToMarkdown(taskTitle, {accountIDToName}), {disabledRules: [...CONST.TASK_TITLE_DISABLED_RULES]});
 
@@ -113,7 +117,7 @@ function TaskPreview({action, chatReportID, currentUserPersonalDetails, isHovere
 
     const parentReportAction = useParentReportAction(taskContextReport);
     const taskAssigneeAccountID = getTaskAssigneeAccountID(taskContextReport, parentReportAction) ?? action?.childManagerAccountID ?? CONST.DEFAULT_NUMBER_ID;
-    const parentReport = useParentReport(taskContextReport.reportID || undefined);
+    const parentReport = useParentReport(taskContextReport?.reportID);
     const isParentReportArchived = useReportIsArchived(parentReport?.reportID);
     const hasOutstandingChildTask = useHasOutstandingChildTask(taskContextReport);
     const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});

@@ -8,7 +8,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {hasOwnKey, isRecord} from '@libs/ObjectUtils';
+import {isRecord} from '@libs/ObjectUtils';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
@@ -61,7 +61,7 @@ function RuleBooleanBase({fieldID, titleKey, formID, onSelect, onBack, hash, use
     const [form] = useOnyx(formID);
     const styles = useThemeStyles();
 
-    const formValue = isRecord(form) && hasOwnKey(form, fieldID) ? form[fieldID] : undefined;
+    const formValue = isRecord(form) && Object.hasOwn(form, fieldID) ? form[fieldID] : undefined;
 
     // When the field is unset the selector defaults to "Don't change" - it is a true radio group that can never be cleared to nothing
     let selectedItem: ValueOf<typeof CONST.SEARCH.BOOLEAN> | typeof KEEP_UNCHANGED = KEEP_UNCHANGED;
