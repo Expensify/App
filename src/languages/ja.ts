@@ -1411,6 +1411,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'フラグ付き経費',
         noFlaggedExpensesInRange: 'この範囲にはフラグ付き経費はありません',
+        editRule: 'ルールを編集',
         biggestChanges: '主な変更点',
         noSpenderData: 'この期間の支出者データはありません。',
         chartEmptyState: {
@@ -5938,6 +5939,9 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             },
         },
         connections: {
+            activeConnections: '有効な接続',
+            otherConnections: 'その他の接続',
+            connectionIdentifier: ({label, value}: {label: string; value: string}) => `${label}：${value}`,
             tabs: {
                 [CONST.TAB.CONNECTIONS.ALL]: 'すべて',
                 [CONST.TAB.CONNECTIONS.ACCOUNTING]: '会計',
@@ -6035,6 +6039,7 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             missingPerDiemUnit: 'このワークスペースでは日当が正しく設定されていません。ヘルプが必要な場合は Concierge までお問い合わせください。',
         },
         qbd: {
+            companyFile: '会社ファイル',
             exportOutOfPocketExpensesDescription: '自己負担経費を QuickBooks Desktop にエクスポートする方法を設定します。',
             exportOutOfPocketExpensesCheckToggle: '小切手を「後で印刷」にマーク',
             exportDescription: 'Expensify のデータを QuickBooks Desktop へエクスポートする方法を設定します。',
@@ -6438,6 +6443,7 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             fxExpenseAccountDescription: '海外で行った支払いについて、御社が為替換算コストを負担する場合、そのコストは仕訳として Sage Intacct のこの勘定科目に計上します。',
         },
         certinia: {
+            salesforceInstanceURL: 'SalesforceインスタンスのURL',
             title: 'Certinia',
             titleFFA: 'Certinia (FFA)',
             titlePSA: 'Certinia (PSA)',
@@ -8381,6 +8387,11 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 deactivateConfirmation: 'このカードを無効化すると今後のすべての取引が拒否され、元に戻すことはできません。',
             },
             searchRules: '支出ルールを検索',
+            deactivatedCard: {
+                title: 'カードは無効化されました',
+                heading: 'カードを無効化しました。新しいカードを発行しますか？',
+                description: 'カードは正常に無効化されました。このメンバーに新しいカードを発行しますか？',
+            },
         },
         accounting: {
             settings: '設定',
@@ -10304,6 +10315,9 @@ ${reportName}`,
             syncNow: '今すぐ同期',
             disconnect: '切断',
             disconnectTitle: (providerName: string) => `${providerName}を切断`,
+            manageConnection: '接続を管理',
+            manageConnectionTitle: (providerName: string) => `${providerName}の接続を管理`,
+            manageConnectionPrompt: (providerName: string) => `${providerName}に再度サインインします。設定はそのまま保持されます。`,
             disconnectPrompt: (providerName: string) => `${providerName}を切断してもよろしいですか？`,
             lastSync: (relativeDate: string) => `最終同期: ${relativeDate}`,
             notSync: '未同期',
