@@ -7,8 +7,9 @@ import SCREENS from '@src/SCREENS';
 
 import type {NavigationState, PartialState} from '@react-navigation/native';
 
-import getTopmostReportParams, {getReportParamsFromRoute} from './getTopmostReportParams';
 import type {FocusedReportParams} from './getTopmostReportParams';
+
+import getTopmostReportParams, {getReportParamsFromRoute} from './getTopmostReportParams';
 
 // This function is in a separate file than Navigation.ts to avoid cyclic dependency.
 
