@@ -4,6 +4,8 @@ import ComposeProviders from '@components/ComposeProviders';
 import AnchorPressOverrideContext from '@components/HTMLEngineProvider/HTMLRenderers/AnchorPressOverrideContext';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
+import Text from '@components/Text';
 
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
 
@@ -24,7 +26,7 @@ import type {ReportAction} from '@src/types/onyx';
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
-import {Pressable, Text, TextInput} from 'react-native';
+import {TextInput} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
@@ -32,16 +34,21 @@ import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const mockReact = React;
-const mockPressable = Pressable;
+const mockPressable = PressableWithoutFeedback;
 const mockText = Text;
 const mockAnchorPressOverrideContext = AnchorPressOverrideContext;
 const mockHomeAddressHref = `${CONST.NEW_EXPENSIFY_URL}${ROUTES.SETTINGS_PRIVATE_PERSONAL_DETAILS.route}`;
+const mockLinkSentryLabel = CONST.SENTRY_LABEL.HTML_RENDERER.LINK;
 
 jest.mock('@components/RenderHTML', () => ({
     __esModule: true,
     default: () => {
         const getOverride = mockReact.useContext(mockAnchorPressOverrideContext);
-        return mockReact.createElement(mockPressable, {onPress: getOverride?.(mockHomeAddressHref)}, mockReact.createElement(mockText, null, 'home address'));
+        return mockReact.createElement(
+            mockPressable,
+            {onPress: getOverride?.(mockHomeAddressHref), accessibilityLabel: 'home address', sentryLabel: mockLinkSentryLabel},
+            mockReact.createElement(mockText, null, 'home address'),
+        );
     },
 }));
 jest.mock('@pages/inbox/report/ReportActionItemBasicMessage', () => ({__esModule: true, default: ({children}: {children: React.ReactNode}) => children}));
@@ -118,8 +125,9 @@ describe('Home address focus', () => {
         expect(navigate).toHaveBeenCalledWith(ROUTES.SETTINGS_HOME_ADDRESS);
         prompt.unmount();
         jest.useFakeTimers();
+        renderPage();
         await act(async () => {
-            renderPage();
+            await Promise.resolve();
         });
 
         // Then the destination defers focus instead of focusing during its mounting transition
@@ -131,7 +139,7 @@ describe('Home address focus', () => {
             jest.advanceTimersByTime(CONST.SCREEN_TRANSITION_END_TIMEOUT);
         });
         expect(focus).toHaveBeenCalled();
-        expect(focus.mock.contexts.at(-1)?.props.accessibilityLabel).toBe('Address line 1');
+        expect(focus.mock.contexts.at(-1)).toHaveProperty('props.accessibilityLabel', 'Address line 1');
         expect(screen.queryByText('This field is required')).toBeNull();
     });
 });

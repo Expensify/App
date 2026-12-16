@@ -1,5 +1,3 @@
-import type {AnimatedTextInputRef} from '@components/RNTextInput';
-
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -18,6 +16,7 @@ import React, {createContext, useContext} from 'react';
 import {View} from 'react-native';
 
 import type {FormInputErrors, FormOnyxValues} from './Form/types';
+import type {AnimatedTextInputRef} from './RNTextInput';
 
 import AddressSearch from './AddressSearch';
 import CountrySelector from './CountrySelector';
