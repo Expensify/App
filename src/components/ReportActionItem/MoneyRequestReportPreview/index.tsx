@@ -369,14 +369,15 @@ function MoneyRequestReportPreview({
             return;
         }
 
-        // Read once per press and carry it to the deferred continuation below, which runs in an effect and must not read Onyx itself
-        const conciergeReportID = await Onyx.get(ONYXKEYS.CONCIERGE_REPORT_ID);
+        // Read once per press and carry it to the deferred continuation below, which runs in an effect and must not read Onyx itself.
+        // The onboarding flag rides along in the same multiGet, so a press costs no extra round trip, and resolveChildReportID needs
+        // it even when the report actions are already cached. The stored flag is passed as-is, not the selector value, which answers
+        // `true` for an NVP with no flag and would skip the guided setup.
+        const [conciergeReportID, onboarding] = await Onyx.multiGet([ONYXKEYS.CONCIERGE_REPORT_ID, ONYXKEYS.NVP_ONBOARDING]);
         const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
+        const hasCompletedGuidedSetupFlow = onboarding?.hasCompletedGuidedSetupFlow;
         const personalDetails = getAllPersonalDetails();
         const isIOUActionLoaded = !!getIOUActionForReportID(transaction.reportID, transaction.transactionID);
-        // Read on press rather than subscribed to, so no report preview in the chat re-renders when the NVP changes. It's sent both with the
-        // report actions fetch and when building a missing transaction thread, so a user who already finished onboarding gets no guided setup data again.
-        const hasCompletedGuidedSetupFlow = (await Onyx.get(ONYXKEYS.NVP_ONBOARDING))?.hasCompletedGuidedSetupFlow;
         const childReportID = resolveChildReportID(transaction, conciergeChat, personalDetails, hasCompletedGuidedSetupFlow);
         const fullPolicySnapshot = policyID && fullPolicySnapshotLastModified ? {policyID, lastModified: fullPolicySnapshotLastModified} : undefined;
         if (childReportID) {

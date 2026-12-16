@@ -735,7 +735,7 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
             expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rPrev', hasCompletedGuidedSetupFlow: true}));
         });
 
-        it('passes no completion state when the onboarding NVP has no flag, so openReport keeps its own fallback', () => {
+        it('passes no completion state when the onboarding NVP has no flag, so openReport treats the flow as not completed', () => {
             // Given an onboarding NVP without the completion flag
             mockState.onboarding = {};
             renderNavigation();
@@ -743,7 +743,7 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
             // When they move to the next expense, whose parent report actions still need to be fetched
             press('next-button');
 
-            // Then openReport gets the stored flag as-is rather than a `true` that would skip the guided setup it used to send
+            // Then openReport gets the stored flag as-is rather than a `true` that would skip the guided setup, so the guided setup is still sent
             expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rNext', hasCompletedGuidedSetupFlow: undefined}));
         });
 

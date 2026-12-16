@@ -72,6 +72,7 @@ import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
 import getIsUsingFakeTimers from '../utils/getIsUsingFakeTimers';
 import getOnyxValue from '../utils/getOnyxValue';
+import markCommentAsUnreadWithStoredReports from '../utils/markCommentAsUnreadWithStoredReports';
 import PusherHelper from '../utils/PusherHelper';
 import * as TestHelper from '../utils/TestHelper';
 import {formatPhoneNumber} from '../utils/TestHelper';
@@ -1038,7 +1039,7 @@ describe('actions/Report', () => {
                 waitForBatchedUpdates();
                 return waitForBatchedUpdates();
             })
-            .then(() => {
+            .then(async () => {
                 // The report will be read
                 expect(ReportUtils.isUnread(report, undefined, undefined, undefined)).toBe(false);
                 expect(toZonedTime(report?.lastReadTime ?? '', UTC).getTime()).toBeGreaterThanOrEqual(toZonedTime(currentTime, UTC).getTime());
@@ -1047,7 +1048,7 @@ describe('actions/Report', () => {
                 expect(ReportUtils.isUnreadWithMention(report)).toBe(false);
 
                 // When the user manually marks a message as "unread"
-                Report.markCommentAsUnread(REPORT_ID, reportActions, reportActions['1'], USER_1_ACCOUNT_ID, false);
+                await markCommentAsUnreadWithStoredReports(REPORT_ID, reportActions, reportActions['1'], USER_1_ACCOUNT_ID);
                 return waitForBatchedUpdates();
             })
             .then(() => {
@@ -1204,13 +1205,13 @@ describe('actions/Report', () => {
                 });
                 return waitForBatchedUpdates();
             })
-            .then(() => {
+            .then(async () => {
                 // Then no change will occur
                 expect(report?.lastReadTime).toBe(reportActionCreatedDate);
                 expect(ReportUtils.isUnread(report, undefined, undefined, undefined)).toBe(false);
 
                 // When the user manually marks a message as "unread"
-                Report.markCommentAsUnread(REPORT_ID, reportActions, reportActions[400], USER_1_ACCOUNT_ID, false);
+                await markCommentAsUnreadWithStoredReports(REPORT_ID, reportActions, reportActions[400], USER_1_ACCOUNT_ID);
                 return waitForBatchedUpdates();
             })
             .then(() => {
@@ -1285,12 +1286,12 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
         });
 
-        it('uses the newest eligible message when marking the whole chat unread', () => {
+        it('uses the newest eligible message when marking the whole chat unread', async () => {
             // Given a read chat whose newest activity cannot show an automatic divider
             const reportActions = {comment, informational};
 
             // When the user marks the chat unread without choosing a specific message
-            Report.markCommentAsUnread(reportID, reportActions, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+            await markCommentAsUnreadWithStoredReports(reportID, reportActions, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID);
 
             // Then the read time points to the ordinary comment without storing a manual message anchor
             expect(apiWriteSpy).toHaveBeenCalledWith(
@@ -1302,12 +1303,12 @@ describe('actions/Report', () => {
             );
         });
 
-        it('keeps a specific message unread even when automatic dividers are filtered', () => {
+        it('keeps a specific message unread even when automatic dividers are filtered', async () => {
             // Given the same system message and an older ordinary comment
             const reportActions = {comment, informational};
 
             // When the user explicitly marks the system message unread
-            Report.markCommentAsUnread(reportID, reportActions, informational, currentUserAccountID, false);
+            await markCommentAsUnreadWithStoredReports(reportID, reportActions, informational, currentUserAccountID);
 
             // Then the chosen message still supplies the read time and manual anchor
             expect(apiWriteSpy).toHaveBeenCalledWith(
@@ -1319,12 +1320,12 @@ describe('actions/Report', () => {
             );
         });
 
-        it('keeps the existing fallback when no eligible message from another user exists', () => {
+        it('keeps the existing fallback when no eligible message from another user exists', async () => {
             // Given only filtered activity from another user and a newer comment from the current user
             const ownComment = {...comment, actorAccountID: currentUserAccountID, created: '2023-01-01 13:00:00.000'};
 
             // When the whole chat is marked unread
-            Report.markCommentAsUnread(reportID, {ownComment, informational}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+            await markCommentAsUnreadWithStoredReports(reportID, {ownComment, informational}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID);
 
             // Then the system message still supplies the fallback rather than the user's own comment
             expect(apiWriteSpy).toHaveBeenCalledWith(
@@ -1368,7 +1369,7 @@ describe('actions/Report', () => {
         await waitForBatchedUpdates();
 
         // When the user marks the chat unread from the inbox without choosing a specific message
-        Report.markCommentAsUnread(reportID, {visibleAction, newerOtherUserAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+        await markCommentAsUnreadWithStoredReports(reportID, {visibleAction, newerOtherUserAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID);
 
         // Then the request sends the action exactly at lastVisibleActionCreated, so the server's derived read time
         // matches the boundary the optimistic data writes
@@ -1409,7 +1410,7 @@ describe('actions/Report', () => {
         await waitForBatchedUpdates();
 
         // When the user marks the chat unread from the inbox
-        Report.markCommentAsUnread(reportID, {olderOwnAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+        await markCommentAsUnreadWithStoredReports(reportID, {olderOwnAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID);
 
         // Then the request goes without an action id, so the server keeps the matching lastReadTime parameter
         // instead of deriving an earlier boundary from the older action
@@ -1468,7 +1469,7 @@ describe('actions/Report', () => {
         await waitForBatchedUpdates();
 
         // When the user marks the expense report unread from the inbox
-        Report.markCommentAsUnread(reportID, {'iou-action': iouAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+        await markCommentAsUnreadWithStoredReports(reportID, {'iou-action': iouAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID);
 
         // Then the parent request omits the thread action id. That id belongs to another report, and the server
         // rejects it, which rolls the optimistic mark back. With no id, the server keeps lastReadTime.
@@ -1547,7 +1548,7 @@ describe('actions/Report', () => {
         await waitForBatchedUpdates();
 
         // When the user marks the expense report unread from the inbox
-        Report.markCommentAsUnread(reportID, {'iou-action': iouAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+        await markCommentAsUnreadWithStoredReports(reportID, {'iou-action': iouAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID);
 
         // Then the thread is rewound to its own newest action, the latest thread id that still sits behind the parent line
         expect(apiWriteSpy).toHaveBeenCalledWith(
@@ -1597,7 +1598,7 @@ describe('actions/Report', () => {
         await waitForBatchedUpdates();
 
         // When the user marks the expense report unread from the inbox
-        Report.markCommentAsUnread(reportID, {'iou-action': iouAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+        await markCommentAsUnreadWithStoredReports(reportID, {'iou-action': iouAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID);
 
         // Then only the parent write is sent
         expect(apiWriteSpy.mock.calls.filter((call) => call[0] === WRITE_COMMANDS.MARK_AS_UNREAD)).toHaveLength(1);
@@ -1646,10 +1647,90 @@ describe('actions/Report', () => {
         await waitForBatchedUpdates();
 
         // When the user marks the expense report unread from the inbox
-        Report.markCommentAsUnread(reportID, {'iou-action': iouAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID, false);
+        await markCommentAsUnreadWithStoredReports(reportID, {'iou-action': iouAction}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID);
 
         // Then only the parent write is sent
         expect(apiWriteSpy.mock.calls.filter((call) => call[0] === WRITE_COMMANDS.MARK_AS_UNREAD)).toHaveLength(1);
+    });
+
+    describe('markCommentAsUnread read state', () => {
+        const currentUserAccountID = 1;
+        const otherUserComment = createMock<OnyxTypes.ReportAction>({
+            reportActionID: 'other-user-comment',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            actorAccountID: 2,
+            created: '2026-10-25 09:30:00.000',
+            message: [{type: 'COMMENT', text: 'Hello', html: 'Hello'}],
+        });
+
+        beforeEach(() => {
+            apiWriteSpy.mockResolvedValue(undefined);
+        });
+
+        it('marks a chat unread just before its last visible action and restores the previous read time when the request fails', () => {
+            // Given a read chat whose last visible action is a comment from another user
+            const report: OnyxTypes.Report = {
+                reportID: 'passed-report-only',
+                type: CONST.REPORT.TYPE.CHAT,
+                lastVisibleActionCreated: otherUserComment.created,
+                lastReadTime: '2026-10-26 19:55:37.512',
+                lastActorAccountID: 2,
+            };
+
+            // When the whole chat is marked unread
+            Report.markCommentAsUnread({
+                reportID: report.reportID,
+                report,
+                oneTransactionThreadReport: undefined,
+                reportActions: {[otherUserComment.reportActionID]: otherUserComment},
+                reportAction: createMock<OnyxTypes.ReportAction>({}),
+                currentUserAccountID,
+            });
+
+            // Then the read time moves just before that comment, and a failed request restores the previous read time
+            expect(apiWriteSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.MARK_AS_UNREAD,
+                expect.objectContaining({reportID: report.reportID, lastReadTime: DateUtils.subtractMillisecondsFromDateTime(otherUserComment.created, 1)}),
+                expect.objectContaining({
+                    failureData: [expect.objectContaining({value: expect.objectContaining({lastReadTime: report.lastReadTime})})],
+                }),
+            );
+        });
+
+        it('also marks the one-transaction thread unread when an expense report is marked unread', async () => {
+            // Given an expense report and its read one-transaction thread, whose newest action is a comment from another user
+            const report: OnyxTypes.Report = {
+                reportID: 'passed-expense',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                lastVisibleActionCreated: '2026-09-30 14:39:10.439',
+                lastReadTime: '2026-10-26 19:55:37.512',
+            };
+            const oneTransactionThreadReport: OnyxTypes.Report = {
+                reportID: 'passed-expense-thread',
+                type: CONST.REPORT.TYPE.CHAT,
+                lastVisibleActionCreated: otherUserComment.created,
+                lastReadTime: otherUserComment.created,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${oneTransactionThreadReport.reportID}`, {[otherUserComment.reportActionID]: otherUserComment});
+            await waitForBatchedUpdates();
+
+            // When the expense report is marked unread
+            Report.markCommentAsUnread({
+                reportID: report.reportID,
+                report,
+                oneTransactionThreadReport,
+                reportActions: {},
+                reportAction: createMock<OnyxTypes.ReportAction>({}),
+                currentUserAccountID,
+            });
+
+            // Then the thread gets its own MarkAsUnread, so the row stays unread behind the thread's newer cursor
+            expect(apiWriteSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.MARK_AS_UNREAD,
+                expect.objectContaining({reportID: oneTransactionThreadReport.reportID, reportActionID: otherUserComment.reportActionID}),
+                expect.anything(),
+            );
+        });
     });
 
     it('Should properly update comment with links', async () => {
@@ -3005,7 +3086,7 @@ describe('actions/Report', () => {
         await waitForBatchedUpdates();
 
         // Then the side panel opens the thread and the main pane stays where it is
-        expect(openInSidePanel).toHaveBeenCalledWith('9005', undefined);
+        expect(openInSidePanel).toHaveBeenCalledWith('9005');
         expect(mockNavigation.navigate).not.toHaveBeenCalled();
         AgentZeroOptimisticStore.clear('9005', CONST.ACCOUNT_ID.CONCIERGE);
     });
@@ -3037,53 +3118,7 @@ describe('actions/Report', () => {
         AgentZeroOptimisticStore.clear('9004', CONST.ACCOUNT_ID.CONCIERGE);
     });
 
-    it('shows a preloaded Concierge answer in the new thread and rolls it back if the question fails', async () => {
-        // Given a Concierge chat while offline so the optimistic question and answer remain in the queue.
-        setHasRadio(false);
-        await waitForBatchedUpdates();
-        const report = {...createRandomReport(1, undefined), reportID: '100'};
-        const replyReportID = '9002';
-        const answer = '<strong>Travel</strong> increased <em>about</em> 20%.<ul><li>Flights</li></ul><ol><li>Review</li></ol><table><tr><td>£200</td></tr></table>';
-
-        // When Explain posts a question with an answer that was preloaded.
-        const initialReportActionID = Report.addComment({
-            report,
-            notifyReportID: report.reportID,
-            ancestors: [],
-            text: 'Explain this insight',
-            preloadedResponse: answer,
-            timezoneParam: CONST.DEFAULT_TIME_ZONE,
-            currentUserAccountID: 1,
-            delegateAccountID: undefined,
-            conciergeReportID: report.reportID,
-            conciergeThreadReportID: replyReportID,
-            openInSidePanel: () => {},
-        });
-        await waitForBatchedUpdates();
-        const request = PersistedRequests.getAll().find((item) => item.command === WRITE_COMMANDS.ADD_COMMENT);
-        const answerID = String(request?.data?.optimisticConciergeReportActionID);
-        expect(initialReportActionID).toBe(answerID);
-        const questionActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}` as const);
-        const replyActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${replyReportID}` as const);
-        const question = questionActions?.[String(request?.data?.reportActionID)];
-
-        // Then the reply is visible immediately in the thread, after its question, using the server's reserved identity.
-        expect(AgentZeroOptimisticStore.getEntry(replyReportID, CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
-        expect(replyActions?.[answerID]).toMatchObject({actorAccountID: CONST.ACCOUNT_ID.CONCIERGE, reportID: replyReportID});
-        expect(replyActions?.[answerID]?.created).toBe(request?.data?.optimisticConciergeCreated);
-        expect((replyActions?.[answerID]?.created ?? '') > (question?.created ?? '')).toBe(true);
-        expect(questionActions?.[answerID]).toBeUndefined();
-        expect(request?.data?.pregeneratedResponse).toBe(answer);
-        expect(replyActions?.[answerID]?.message).toEqual([expect.objectContaining({html: answer})]);
-        expect(replyActions?.[answerID]?.originalMessage).toMatchObject({html: answer});
-
-        // When sending the question fails, then remove its optimistic reply from the thread as well.
-        await Onyx.update(request?.failureData ?? []);
-        const failedReplyActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${replyReportID}` as const);
-        expect(failedReplyActions?.[answerID]).toBeFalsy();
-    });
-
-    it('starts the thinking indicator in the new thread when an Insights question has no cached answer', () => {
+    it('starts the thinking indicator in the new thread for an Insights question', () => {
         // Given an online user with an Insights question that still needs a live answer.
         const report = {...createRandomReport(1, undefined), reportID: '100'};
         const replyReportID = '9003';

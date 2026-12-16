@@ -1165,6 +1165,46 @@ describe('replaceOptimisticReportWithActualReport', () => {
         subscription.remove();
     });
 
+    it('should replace the optimistic report without rewriting backTo when backTo is an array', async () => {
+        // Given the expense report screen with a repeated backTo query param, which arrives as an array whose element points to the optimistic report
+        const reportID = '1';
+        const preexistingReportID = '2';
+        mockIsReady.mockReturnValue(true);
+        mockGetActiveRoute.mockReturnValue('/e/999');
+        mockGetCurrentRoute.mockReturnValue({
+            name: SCREENS.RIGHT_MODAL.EXPENSE_REPORT,
+            params: {backTo: [`/r/${reportID}`, '/home']},
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {reportID, type: CONST.REPORT.TYPE.CHAT});
+
+        // And a composer listening for the optimistic report
+        let capturedEventData: SwitchReportEventData | undefined;
+        const subscription = DeviceEventEmitter.addListener(`switchToPreExistingReport_${reportID}`, (data: SwitchReportEventData) => {
+            capturedEventData = data;
+        });
+
+        try {
+            // When OpenReport says the report already exists under another ID
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {preexistingReportID});
+            await waitForBatchedUpdates();
+
+            // Then the composer is asked to switch, and the optimistic report is still there until it runs the callback
+            expect(capturedEventData).toMatchObject({preexistingReportID});
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toBeTruthy();
+
+            // When the composer runs the callback
+            // Then it does not throw, because only a string backTo is rewritten
+            expect(() => capturedEventData?.callback()).not.toThrow();
+            await waitForBatchedUpdates();
+
+            // And the optimistic report is removed like any other replacement, with no backTo navigation
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toBeFalsy();
+            expect(mockNavigate).not.toHaveBeenCalled();
+        } finally {
+            subscription.remove();
+        }
+    });
+
     it('should emit event with parent report as reportToCopyDraftTo for one-transaction report', async () => {
         // Given an optimistic transaction thread under a one-transaction IOU report with the user viewing it
         const iouReportID = '9999';
@@ -1297,6 +1337,7 @@ describe('replaceOptimisticReportWithActualReport', () => {
             introSelected: undefined,
             conciergeChat: undefined,
             hasCompletedGuidedSetupFlow: undefined,
+            personalDetails: undefined,
             hasReportActions: true,
             currentUserAccountID: 1,
         });
@@ -1356,6 +1397,7 @@ describe('replaceOptimisticReportWithActualReport', () => {
             introSelected: undefined,
             conciergeChat: undefined,
             hasCompletedGuidedSetupFlow: undefined,
+            personalDetails: undefined,
             hasReportActions: true,
             currentUserAccountID: 1,
         });
@@ -1410,6 +1452,7 @@ describe('replaceOptimisticReportWithActualReport', () => {
             introSelected: undefined,
             conciergeChat: undefined,
             hasCompletedGuidedSetupFlow: undefined,
+            personalDetails: undefined,
             hasReportActions: true,
             currentUserAccountID: 1,
         });
@@ -1465,6 +1508,7 @@ describe('replaceOptimisticReportWithActualReport', () => {
             introSelected: undefined,
             conciergeChat: undefined,
             hasCompletedGuidedSetupFlow: undefined,
+            personalDetails: undefined,
             hasReportActions: true,
             currentUserAccountID: 1,
         });

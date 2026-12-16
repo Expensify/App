@@ -49,7 +49,7 @@ describe('ContextMenuActions guided setup flag', () => {
     describe('Reply in thread', () => {
         it.each([
             ['the stored flag when the NVP has one', false],
-            ['no flag when the NVP has none, so openReport keeps its own fallback', undefined],
+            ['no flag when the NVP has none, so openReport treats the flow as not completed', undefined],
         ])('passes %s when opening the thread', (_description, storedFlag) => {
             // Given a context menu whose onboarding NVP holds the stored flag, while the selector reads the flow as finished
             const navigateToAndOpenChildReportSpy = jest.spyOn(require('@userActions/Report'), 'navigateToAndOpenChildReport').mockImplementation(() => {});
@@ -66,7 +66,7 @@ describe('ContextMenuActions guided setup flag', () => {
     describe('Explain', () => {
         it.each([
             ['the stored flag when the NVP has one', false],
-            ['no flag when the NVP has none, so openReport keeps its own fallback', undefined],
+            ['no flag when the NVP has none, so openReport treats the flow as not completed', undefined],
         ])('passes %s when creating the explanation thread', (_description, storedFlag) => {
             // Given a context menu whose onboarding NVP holds the stored flag, while the selector reads the flow as finished
             const explainSpy = jest.spyOn(require('@userActions/Report'), 'explain').mockImplementation(() => {});
