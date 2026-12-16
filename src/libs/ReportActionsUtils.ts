@@ -3726,6 +3726,15 @@ function getExpenseCreationIOUActionForTransactionID(reportActions: ReportAction
 }
 
 /**
+ * Get the pay action that sent money with Pay someone, for a transactionID. That money has no action that created it.
+ */
+function getSentMoneyReportActionForTransactionID(reportActions: ReportAction[], transactionID: string): OnyxEntry<ReportAction> {
+    return reportActions.find(
+        (reportAction) => isMoneyRequestAction(reportAction) && isSentMoneyReportAction(reportAction) && getOriginalMessage(reportAction)?.IOUTransactionID === transactionID,
+    );
+}
+
+/**
  * Get the track expense actionable whisper of the corresponding track expense
  */
 function getTrackExpenseActionableWhisper(transactionID: string | undefined, chatReportID: string | undefined, reportActionsParam: OnyxEntry<ReportActions>) {
@@ -6669,6 +6678,7 @@ export {
     getIOUActionsByTransactionID,
     createIOUActionForReportIDLookup,
     getExpenseCreationIOUActionForTransactionID,
+    getSentMoneyReportActionForTransactionID,
     getExpenseCreationTransactionID,
     getIOUReportIDFromReportActionPreview,
     getLastVisibleAction,

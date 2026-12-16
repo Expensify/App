@@ -19,7 +19,7 @@ import type {RightModalNavigatorParamList} from '@libs/Navigation/types';
 import {getExpenseCreationTransactionID, isSentMoneyReportAction} from '@libs/ReportActionsUtils';
 import {findSelfDMReportID, isOneTransactionReport} from '@libs/ReportUtils';
 import type {TransactionThreadNavigationDescriptor} from '@libs/TransactionThreadNavigationUtils';
-import {getReportIDToOpenForExpense} from '@libs/TransactionThreadNavigationUtils';
+import {getMovedSentMoneyThreadReportID, getReportIDToOpenForExpense} from '@libs/TransactionThreadNavigationUtils';
 
 import Navigation from '@navigation/Navigation';
 import navigationRef from '@navigation/navigationRef';
@@ -329,6 +329,23 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
         // we only ever create a thread for the expense the user actually navigates to, then let OpenReport
         // hydrate it on arrival.
         const descriptor: TransactionThreadNavigationDescriptor | undefined = siblingDescriptorsByTransactionID?.[siblingTransactionID];
+        const liveSiblingExpense: TransactionThreadNavigationDescriptor | undefined = siblingTransaction
+            ? {
+                  reportID: siblingTransaction.reportID ?? CONST.REPORT.UNREPORTED_REPORT_ID,
+                  transaction: siblingTransaction,
+                  reportAction: siblingParentReportAction,
+                  report: siblingParentReport ?? undefined,
+              }
+            : undefined;
+
+        // Money sent with Pay someone has no creation action, and the shared resolver opens its report instead. Once that
+        // report is moved to a workspace it shows the money as a table row, so step onto the pay action's thread.
+        const siblingExpense = descriptor ?? liveSiblingExpense;
+        const movedSentMoneyThreadReportID = !siblingParentReportAction && siblingExpense ? getMovedSentMoneyThreadReportID(siblingExpense) : undefined;
+        if (movedSentMoneyThreadReportID) {
+            return movedSentMoneyThreadReportID;
+        }
+
         if (descriptor) {
             return getReportIDToOpenForExpense(descriptor, resolveContext);
         }
@@ -342,22 +359,14 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
             return threadReportID;
         }
 
-        if (!siblingTransaction) {
+        if (!liveSiblingExpense) {
             return undefined;
         }
 
         // No thread yet. The shared resolver creates one, including for an unreported (self-DM) expense, whose IOU
         // action lives in the self-DM rather than under report "0". Those used to fall through with no target at
         // all and dump the user in their self-DM.
-        return getReportIDToOpenForExpense(
-            {
-                reportID: siblingTransaction.reportID ?? CONST.REPORT.UNREPORTED_REPORT_ID,
-                transaction: siblingTransaction,
-                reportAction: siblingParentReportAction,
-                report: siblingParentReport ?? undefined,
-            },
-            resolveContext,
-        );
+        return getReportIDToOpenForExpense(liveSiblingExpense, resolveContext);
     };
 
     /**

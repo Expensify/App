@@ -4,7 +4,7 @@ import {useWideRHPActions} from '@components/WideRHPContextProvider';
 import {createTransactionThreadReport, setOptimisticTransactionThread} from '@libs/actions/Report';
 import {setActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
 import Navigation from '@libs/Navigation/Navigation';
-import {getExpenseCreationIOUActionForTransactionID, getOriginalMessage, isMoneyRequestAction, isSentMoneyReportAction} from '@libs/ReportActionsUtils';
+import {getExpenseCreationIOUActionForTransactionID, getSentMoneyReportActionForTransactionID} from '@libs/ReportActionsUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
@@ -68,9 +68,7 @@ function useNavigateToTransactionThread() {
         // Money sent with Pay someone has no such action, only its pay action. Moving a Pay someone report to a workspace
         // makes it an expense report that still shows a row for that money, so the row opens the pay action's thread, the
         // only thread that money has. Building a thread without a parent action would only show "Not here".
-        const iouAction =
-            getExpenseCreationIOUActionForTransactionID(reportActions, transactionID) ??
-            reportActions.find((action) => isMoneyRequestAction(action) && isSentMoneyReportAction(action) && getOriginalMessage(action)?.IOUTransactionID === transactionID);
+        const iouAction = getExpenseCreationIOUActionForTransactionID(reportActions, transactionID) ?? getSentMoneyReportActionForTransactionID(reportActions, transactionID);
         const routeAtPress = Navigation.getActiveRoute();
         const resolvedBackTo = backTo ?? routeAtPress;
         let reportIDToNavigate = iouAction?.childReportID;
