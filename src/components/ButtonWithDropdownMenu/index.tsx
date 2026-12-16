@@ -66,6 +66,7 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
         pressOnEnter = false,
         shouldAlwaysShowDropdownMenu = false,
         menuHeaderText = '',
+        forwardedFSClass,
         customText,
         style,
         buttonStyle,
@@ -330,6 +331,7 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
             )}
             {(shouldAlwaysShowDropdownMenu || options.length > 1) && !!popoverAnchorPosition && (
                 <PopoverMenu
+                    forwardedFSClass={forwardedFSClass}
                     isVisible={isMenuVisible}
                     onClose={() => {
                         setIsMenuVisible(false);
@@ -393,12 +395,12 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
                                   }
                                 : {}),
                             onSelected: item.onSelected
-                                ? () => {
+                                ? (menuHidden?: Promise<void>) => {
                                       // Enter routes here directly, bypassing the row's disabled press-guard, so block a disabled toggle.
                                       if (item.switchProps?.disabled) {
                                           return;
                                       }
-                                      item.onSelected?.();
+                                      item.onSelected?.(menuHidden);
                                       if (item.shouldUpdateSelectedIndex) {
                                           setSelectedItemIndex(index);
                                       }
