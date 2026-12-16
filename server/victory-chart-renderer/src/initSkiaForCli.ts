@@ -6,8 +6,7 @@ import canvaskitInitOptions from './canvaskit';
 async function initSkiaForCli(): Promise<void> {
     await LoadSkiaWeb(canvaskitInitOptions);
 
-    const globalScope = globalThis as unknown as {CanvasKit: Parameters<typeof JsiSkApi>[0]; SkiaApi: ReturnType<typeof JsiSkApi>};
-    globalScope.SkiaApi = JsiSkApi(globalScope.CanvasKit);
+    globalThis.SkiaApi = JsiSkApi(globalThis.CanvasKit);
 }
 
 export default initSkiaForCli;

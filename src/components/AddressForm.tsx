@@ -152,7 +152,7 @@ function AddressFormFields() {
                         city: INPUT_IDS.CITY,
                         state: INPUT_IDS.STATE,
                         zipCode: INPUT_IDS.ZIP_POST_CODE,
-                        country: INPUT_IDS.COUNTRY as Country,
+                        country: INPUT_IDS.COUNTRY,
                     }}
                     shouldSaveDraft={shouldSaveDraft}
                     autoComplete="address-line1"

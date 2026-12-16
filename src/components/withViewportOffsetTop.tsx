@@ -13,11 +13,12 @@ type ViewportOffsetTopProps = {
     viewportOffsetTop: number;
 };
 
-type WithViewportOffsetTopImplProps<TProps extends ViewportOffsetTopProps> = {
-    WrappedComponent: ComponentType<TProps>;
-} & Omit<TProps, keyof ViewportOffsetTopProps>;
+type WithViewportOffsetTopImplProps<TProps> = {
+    WrappedComponent: ComponentType<TProps & ViewportOffsetTopProps>;
+    wrappedProps: TProps;
+};
 
-function WithViewportOffsetTopImpl<TProps extends ViewportOffsetTopProps>({WrappedComponent, ...props}: WithViewportOffsetTopImplProps<TProps>) {
+function WithViewportOffsetTopImpl<TProps>({WrappedComponent, wrappedProps}: WithViewportOffsetTopImplProps<TProps>) {
     const [viewportOffsetTop, setViewportOffsetTop] = useState(0);
 
     useEffect(() => {
@@ -35,18 +36,20 @@ function WithViewportOffsetTopImpl<TProps extends ViewportOffsetTopProps>({Wrapp
 
     return (
         <WrappedComponent
-            {...(props as unknown as TProps)}
+            {...wrappedProps}
             viewportOffsetTop={viewportOffsetTop}
         />
     );
 }
 
-export default function withViewportOffsetTop<TProps extends ViewportOffsetTopProps>(WrappedComponent: ComponentType<TProps>) {
+export default function withViewportOffsetTop<TProps extends ViewportOffsetTopProps>(
+    WrappedComponent: ComponentType<TProps> & ComponentType<Omit<NoInfer<TProps>, keyof ViewportOffsetTopProps> & ViewportOffsetTopProps>,
+): ComponentType<Omit<TProps, keyof ViewportOffsetTopProps>> {
     function WithViewportOffsetTop(props: Omit<TProps, keyof ViewportOffsetTopProps>) {
         return (
             <WithViewportOffsetTopImpl
                 WrappedComponent={WrappedComponent}
-                {...props}
+                wrappedProps={props}
             />
         );
     }
