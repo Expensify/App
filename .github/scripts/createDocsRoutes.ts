@@ -53,6 +53,7 @@ function getOptionalNumber(value: unknown): number | undefined {
 const warnMessage = (platform: string): string => `Number of hubs in _routes.yml does not match number of hubs in docs/${platform}/articles. Please update _routes.yml with hub info.`;
 const disclaimer = '# This file is auto-generated. Do not edit it directly. Use npm run createDocsRoutes instead.\n';
 const docsDir = `${process.cwd()}/docs`;
+// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- js-yaml returns `unknown`; _routes.yml is our own file, written back with every field it has, so a check that rebuilds it field by field would need a decoder
 const routes = yaml.load(fs.readFileSync(`${docsDir}/_data/_routes.yml`, 'utf8')) as DocsRoutes;
 const platformNames = {
     expensifyClassic: 'expensify-classic',

@@ -125,6 +125,7 @@ async function getProjectsForIssue(issueNumber: number): Promise<string> {
                 }
         `,
     );
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Octokit types GraphQL replies as `any` fields; the query above names this shape, and a bad shape fails this developer-run script
     return (response as {repository: {issue: {projectsV2: {nodes: Array<{title: string}>}}}}).repository.issue.projectsV2.nodes.map((node) => node.title).join(',');
 }
 

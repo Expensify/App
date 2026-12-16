@@ -20,23 +20,8 @@ jest.doMock('react-native', () => {
         fontScale: 1,
     };
 
-    type ReactNativeMock = typeof ReactNative & {
-        NativeModules: typeof ReactNative.NativeModules & {
-            BootSplash: {
-                hide: typeof ReactNative.NativeModules.BootSplash.hide;
-                logoSizeRatio: number;
-                navigationBarHeight: number;
-            };
-        };
-        Linking: typeof ReactNative.Linking & {
-            setInitialURL: (newUrl: string) => void;
-        };
-        AppState: typeof ReactNative.AppState & {
-            emitCurrentTestState: (state: ReactNative.AppStateStatus) => void;
-        };
-    };
-
-    const reactNativeMock = Object.setPrototypeOf(
+    // Tests import 'react-native' with its real types, so nothing reads this value's type
+    const reactNativeMock: unknown = Object.setPrototypeOf(
         {
             NativeModules: {
                 ...ReactNative.NativeModules,
@@ -91,7 +76,7 @@ jest.doMock('react-native', () => {
         // The actual module, not the `import * as` namespace: Babel's wildcard interop copies only enumerable exports, and
         // React Native 0.88 re-exports `Touchable` (still read by react-native-svg) as a non-enumerable property.
         jest.requireActual<typeof ReactNative>('react-native'),
-    ) as ReactNativeMock;
+    );
 
     return reactNativeMock;
 });

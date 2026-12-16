@@ -326,6 +326,7 @@ jest.mock('@libs/prepareRequestPayload/index.native.ts', () => ({
                 continue;
             }
 
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- same as the real prepareRequestPayload: the DOM FormData type only allows strings and Blobs, and does not know React Native file objects
             formData.append(key, value as string | Blob);
         }
 

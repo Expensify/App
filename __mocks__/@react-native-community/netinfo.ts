@@ -1,15 +1,17 @@
 import type {addEventListener, configure, fetch, NetInfoState, refresh, useNetInfo} from '@react-native-community/netinfo';
+// This file replaces the package root in Jest, so the enums come from the package's own types file
+import {NetInfoCellularGeneration, NetInfoStateType} from '@react-native-community/netinfo/src/internal/types';
 
-const defaultState = {
-    type: 'cellular',
+const defaultState: NetInfoState = {
+    type: NetInfoStateType.cellular,
     isConnected: true,
     isInternetReachable: true,
     details: {
         isConnectionExpensive: true,
-        cellularGeneration: '3g',
+        cellularGeneration: NetInfoCellularGeneration['3g'],
         carrier: 'T-Mobile',
     },
-} as NetInfoState;
+};
 
 type NetInfoMock = {
     configure: typeof configure;

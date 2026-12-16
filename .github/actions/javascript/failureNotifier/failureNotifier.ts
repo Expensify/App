@@ -26,6 +26,7 @@ async function run() {
     const octokit = github.getOctokit(token);
 
     const {owner, repo} = github.context.repo;
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- @actions/github types every webhook payload field as `any`; GitHub sends a workflow run here, and checking every field would need a decoder
     const workflowRun = github.context.payload.workflow_run as WorkflowRun;
 
     const jobsData = await octokit.rest.actions.listJobsForWorkflowRun({

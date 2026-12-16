@@ -70,7 +70,7 @@ class MockedPusher {
     }
 
     trigger({channelName, eventName, data}: PusherEvent) {
-        this.channels.get(channelName)?.onEvent({channelName, eventName, data: data as Record<string, unknown>});
+        this.channels.get(channelName)?.onEvent({channelName, eventName, data});
         return Promise.resolve();
     }
 

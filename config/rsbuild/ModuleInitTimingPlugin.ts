@@ -1,4 +1,4 @@
-import type {Chunk, Compiler, NormalModule} from '@rspack/core';
+import type {Chunk, Compiler} from '@rspack/core';
 
 import {rspack} from '@rspack/core';
 import path from 'path';
@@ -63,7 +63,7 @@ class ModuleInitTimingPlugin {
                 if (id === null) {
                     continue;
                 }
-                const resource = 'resource' in module ? (module as NormalModule).resource : undefined;
+                const resource = 'resource' in module && typeof module.resource === 'string' ? module.resource : undefined;
                 if (!resource) {
                     continue;
                 }
