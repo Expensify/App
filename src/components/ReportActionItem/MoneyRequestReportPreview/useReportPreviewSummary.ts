@@ -1,16 +1,9 @@
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
+import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
 
 import Parser from '@libs/Parser';
 import {getMoneyRequestSpendBreakdown, getReportStatusTranslation} from '@libs/ReportUtils';
-
-import ONYXKEYS from '@src/ONYXKEYS';
-import type {ReportAttributesDerivedValue} from '@src/types/onyx';
-
-import type {OnyxEntry} from 'react-native-onyx';
-
-import {reportNameSelector} from '@selectors/ReportAttributes';
 
 import {useReportPreviewData, useReportPreviewUIState} from './MoneyRequestReportPreviewContext';
 
@@ -23,8 +16,7 @@ function useReportPreviewSummary() {
     const {iouReportID, iouReport, action, transactions} = useReportPreviewData();
     const {shouldShowSkeleton, showStatusAndSkeleton, shouldShowEmptyPlaceholder, shouldShowAccessPlaceHolder} = useReportPreviewUIState();
 
-    const selectReportName = (attributes: OnyxEntry<ReportAttributesDerivedValue>) => reportNameSelector(attributes, iouReportID);
-    const [derivedReportName] = useOnyx(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {selector: selectReportName});
+    const derivedReportName = useDerivedReportNameByReportID(iouReportID);
     const reportName = derivedReportName ?? iouReport?.reportName ?? '';
     const formattedReportName = Parser.htmlToText(reportName || (action.childReportName ?? ''));
 

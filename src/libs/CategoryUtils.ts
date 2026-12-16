@@ -242,6 +242,19 @@ function getCategoryForDisplay(category: string | undefined): string {
     return isCategoryMissing(category) ? '' : getDecodedCategoryName(category ?? '');
 }
 
+function normalizeCategoryAuditName(value: unknown): string | undefined {
+    if (typeof value === 'string') {
+        return value || undefined;
+    }
+
+    // Historical category names can be numeric, but other malformed values should use the existing message text.
+    if (typeof value === 'number' && Number.isFinite(value)) {
+        return String(value);
+    }
+
+    return undefined;
+}
+
 /** The reason a proposed category name is invalid. Callers translate it via `getCategoryNameErrorMessage`. */
 type CategoryNameError =
     | typeof CONST.INPUT_VALIDATION_ERRORS.REQUIRED
@@ -423,6 +436,7 @@ export {
     getCategoryGLCode,
     hasAnyCategoryGLCode,
     getDecodedCategoryName,
+    normalizeCategoryAuditName,
     getDecodedLeafCategoryName,
     getDecodedFullCategoryName,
     processCategoryNameSegments,
