@@ -4354,7 +4354,7 @@ const translations = {
             subtitle: 'Settings to help debug and test the app on staging.',
         },
         receiveRelevantFeatureUpdatesAndExpensifyNews: 'Receive relevant feature updates and Expensify news',
-        muteAllSounds: 'Mute all sounds from Expensify',
+        muteAllSounds: 'Mute all Expensify sounds (this device)',
     },
     priorityModePage: {
         priorityMode: 'Priority mode',
