@@ -26,7 +26,6 @@ import {navigationIntegration} from '@src/libs/telemetry/integrations';
 import useStartSpansOnRender from '@src/libs/telemetry/useStartSpansOnRender';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Route} from '@src/ROUTES';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 
 import type {NavigationState} from '@react-navigation/native';
@@ -55,7 +54,7 @@ type NavigationRootProps = {
     authenticated: boolean;
 
     /** Stores path of last visited page */
-    lastVisitedPath: Route;
+    lastVisitedPath: string | undefined;
 
     initialUrl: string | null;
 

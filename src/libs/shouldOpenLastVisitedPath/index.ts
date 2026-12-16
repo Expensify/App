@@ -1,5 +1,3 @@
-import type {Route} from '@src/ROUTES';
-
-export default function shouldOpenLastVisitedPath(lastVisitedPath: Route) {
+export default function shouldOpenLastVisitedPath(lastVisitedPath: string | undefined): lastVisitedPath is string {
     return !!lastVisitedPath;
 }
