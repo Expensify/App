@@ -1,5 +1,6 @@
-import React from 'react';
 import type {Freeze as FreezeComponent} from 'react-freeze';
+
+import React from 'react';
 
 const Freeze: typeof FreezeComponent = (props) => React.createElement(React.Fragment, null, props.children);
 
