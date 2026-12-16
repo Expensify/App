@@ -36,7 +36,16 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {AIInsight, InsightsDashboard as InsightsDashboardRecord, InsightsDashboardID, InsightsExclusions, InsightsFutureExpenses, InsightsGraphKey, InsightsScope, Policy} from '@src/types/onyx';
+import type {
+    AIInsight,
+    InsightsDashboard as InsightsDashboardRecord,
+    InsightsDashboardID,
+    InsightsExclusions,
+    InsightsFutureExpenses,
+    InsightsGraphKey,
+    InsightsScope,
+    Policy,
+} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import viewRef from '@src/types/utils/viewRef';
 
@@ -460,11 +469,7 @@ function InsightsDashboardContent({
 }
 
 /** Resolves the Handled by stage each supporting chart is requested with, from the stages the user picked and the ones the workspaces in scope allow. */
-function resolveHandledByStages(
-    supportingSpecs: InsightsChartSpec[],
-    pickedStages: InsightsHandledByStages,
-    handledByStageOptions: InsightsHandledByStage[],
-): InsightsHandledByStages {
+function resolveHandledByStages(supportingSpecs: InsightsChartSpec[], pickedStages: InsightsHandledByStages, handledByStageOptions: InsightsHandledByStage[]): InsightsHandledByStages {
     return Object.fromEntries(
         supportingSpecs.flatMap((chart) => {
             const stage = getHandledByStage(chart, pickedStages, handledByStageOptions);
@@ -671,7 +676,14 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         }
         // Without a request, a selection made before the charts show is part of the load still running, and a new span would cancel the span of that load
         if (!isDashboardContentVisible(state, charts, filters)) {
-            const nextQuery = buildInsightsJsonQuery(dashboardID, nextFilters, eligibleCharts, nextViolationStages, exclusions, resolveHandledByStages(supportingSpecs, nextPickedHandledByStages, handledByStageOptions));
+            const nextQuery = buildInsightsJsonQuery(
+                dashboardID,
+                nextFilters,
+                eligibleCharts,
+                nextViolationStages,
+                exclusions,
+                resolveHandledByStages(supportingSpecs, nextPickedHandledByStages, handledByStageOptions),
+            );
             const needsRequest = nextQuery?.hash !== hash || nextQuery?.snapshotHashes.join(',') !== snapshotHashes || getQueryGroupBy(nextFilters) !== queryGroupBy;
             if (!needsRequest) {
                 return;
