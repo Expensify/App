@@ -33,8 +33,6 @@ import type IconAsset from '@src/types/utils/IconAsset';
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
-import isIntuitEnterpriseSuiteConnectionPendingSelector from '@selectors/PendingIntuitEnterpriseSuiteConnections';
-
 import type {ConnectionListing, ConnectionStatus} from './types';
 
 import {getSyncStatusMessage} from './utils';
@@ -55,11 +53,8 @@ function useAccountingConnectionListings(policy: OnyxEntry<Policy>): ConnectionL
     const {translate, datetimeToRelative, getLocalDateFromDatetime} = useLocalize();
     const {isBetaEnabled} = usePermissions();
     const {startIntegrationFlow} = useAccountingActions();
-    const {popoverAnchorRefs} = useAccountingState();
+    const {activeIntegration, popoverAnchorRefs} = useAccountingState();
     const [connectionSyncProgress] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${policyID}`);
-    const [isIntuitEnterpriseSuiteConnectionPending = false] = useOnyx(ONYXKEYS.PENDING_INTUIT_ENTERPRISE_SUITE_CONNECTIONS, {
-        selector: isIntuitEnterpriseSuiteConnectionPendingSelector(policyID),
-    });
     const {canWrite, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
     const accountingIcons = useMemoizedLazyExpensifyIcons([
         'IntacctSquare',
@@ -89,8 +84,11 @@ function useAccountingConnectionListings(policy: OnyxEntry<Policy>): ConnectionL
     const {connectedIntegration, syncingIntegration} = getConnectedAndSyncingIntegrations(policy, connectionSyncProgress, accountingIntegrations);
     const accountingSyncProgress = syncingIntegration ? connectionSyncProgress : undefined;
     const isSyncInProgress = !!accountingSyncProgress && isConnectionInProgress(accountingSyncProgress, policy);
+    // Only the saved QBO credentials tell QBO and Intuit Enterprise Suite apart. They arrive just after the first sync starts,
+    // so neither card shows that sync until then.
+    const isQBOConnectionUnsaved = isSyncInProgress && connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.QBO && !policy?.connections?.quickbooksOnline?.config?.credentials;
     const isConnectedToIntuitEnterpriseSuite =
-        connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.QBO && isIntuitEnterpriseSuiteConnectionOrSync(policy, isSyncInProgress, isIntuitEnterpriseSuiteConnectionPending);
+        connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.QBO && isIntuitEnterpriseSuiteConnectionOrSync(policy, isSyncInProgress, activeIntegration);
 
     const connect = (name: ConnectionName, isIntuitEnterpriseSuite?: boolean) => {
         if (!canWrite) {
@@ -145,7 +143,7 @@ function useAccountingConnectionListings(policy: OnyxEntry<Policy>): ConnectionL
         }
 
         const key = isIntuitEnterpriseSuite ? CONST.POLICY.CONNECTIONS.ACCOUNTING_INTEGRATION_ALIASES.INTUIT_ENTERPRISE_SUITE : name;
-        const isConnected = name === connectedIntegration && !!isIntuitEnterpriseSuite === isConnectedToIntuitEnterpriseSuite;
+        const isConnected = !isQBOConnectionUnsaved && name === connectedIntegration && !!isIntuitEnterpriseSuite === isConnectedToIntuitEnterpriseSuite;
 
         const listing: ConnectionListing = {
             key,

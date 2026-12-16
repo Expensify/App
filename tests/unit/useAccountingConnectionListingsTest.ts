@@ -13,22 +13,19 @@ import type {Policy, PolicyConnectionSyncProgress} from '@src/types/onyx';
 import type {ConnectionName} from '@src/types/onyx/Policy';
 
 import createRandomPolicy from '../utils/collections/policies';
+import createMock from '../utils/createMock';
 
 const mockStartIntegrationFlow = jest.fn();
 const mockShowReadOnlyModal = jest.fn();
 let mockCanWrite = true;
 let mockConnectedIntegration: ConnectionName | undefined;
 let mockConnectionSyncProgress: PolicyConnectionSyncProgress | undefined;
-let mockIsIntuitEnterpriseSuiteConnectionPending = false;
 
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key, datetimeToRelative: () => '', getLocalDateFromDatetime: jest.fn()}));
 let mockEnabledBetas: string[] = [];
 jest.mock('@hooks/usePermissions', () => () => ({isBetaEnabled: (beta: string) => mockEnabledBetas.includes(beta)}));
 jest.mock('@hooks/useOnyx', () => (key: string) => {
     const ONYXKEYS = jest.requireActual<{default: typeof ONYXKEYS_TYPE}>('@src/ONYXKEYS').default;
-    if (key === ONYXKEYS.PENDING_INTUIT_ENTERPRISE_SUITE_CONNECTIONS) {
-        return [mockIsIntuitEnterpriseSuiteConnectionPending];
-    }
     return [key.startsWith(ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS) ? mockConnectionSyncProgress : undefined];
 });
 jest.mock('@hooks/useThemeStyles', () => () => ({}));
@@ -69,7 +66,6 @@ describe('useAccountingConnectionListings', () => {
         mockCanWrite = true;
         mockConnectedIntegration = undefined;
         mockConnectionSyncProgress = undefined;
-        mockIsIntuitEnterpriseSuiteConnectionPending = false;
         mockEnabledBetas = [];
     });
 
@@ -149,37 +145,30 @@ describe('useAccountingConnectionListings', () => {
     });
 
     it.each([
-        {
-            isIntuitEnterpriseSuiteConnectionPending: true,
-            syncingKey: CONST.POLICY.CONNECTIONS.ACCOUNTING_INTEGRATION_ALIASES.INTUIT_ENTERPRISE_SUITE,
-            idleKey: CONST.POLICY.CONNECTIONS.NAME.QBO,
-        },
-        {
-            isIntuitEnterpriseSuiteConnectionPending: false,
-            syncingKey: CONST.POLICY.CONNECTIONS.NAME.QBO,
-            idleKey: CONST.POLICY.CONNECTIONS.ACCOUNTING_INTEGRATION_ALIASES.INTUIT_ENTERPRISE_SUITE,
-        },
-    ])(
-        'should show the first QBO sync on the $syncingKey card when the Intuit Enterprise Suite connect pending flag is $isIntuitEnterpriseSuiteConnectionPending',
-        ({isIntuitEnterpriseSuiteConnectionPending, syncingKey, idleKey}) => {
-            // Given a first QBO sync started from the Connect page, before the saved connection has the Intuit Enterprise Suite scope
-            mockConnectionSyncProgress = {
-                connectionName: CONST.POLICY.CONNECTIONS.NAME.QBO,
-                stageInProgress: CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.STARTING_IMPORT_QBO,
-                timestamp: new Date().toISOString(),
-            };
-            mockIsIntuitEnterpriseSuiteConnectionPending = isIntuitEnterpriseSuiteConnectionPending;
-            const policyWithoutConnections: Policy = {...policy, connections: undefined};
+        {scope: undefined, syncingKey: undefined},
+        {scope: CONST.POLICY.CONNECTIONS.INTUIT_ENTERPRISE_SUITE_SCOPE, syncingKey: CONST.POLICY.CONNECTIONS.ACCOUNTING_INTEGRATION_ALIASES.INTUIT_ENTERPRISE_SUITE},
+        {scope: 'com.intuit.quickbooks.accounting', syncingKey: CONST.POLICY.CONNECTIONS.NAME.QBO},
+    ])('should show the first QBO sync on the $syncingKey card when the saved connection has scope $scope', ({scope, syncingKey}) => {
+        // Given a first QBO sync, where the backend saves the connection with its credentials a moment after the sync starts
+        mockConnectionSyncProgress = {
+            connectionName: CONST.POLICY.CONNECTIONS.NAME.QBO,
+            stageInProgress: CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.QBO_CHECK_CONNECTION,
+            timestamp: new Date().toISOString(),
+        };
+        mockConnectedIntegration = scope ? CONST.POLICY.CONNECTIONS.NAME.QBO : undefined;
+        const policyWithSync = createMock<Policy>({
+            ...policy,
+            connections: scope ? {quickbooksOnline: {config: {credentials: {scope}}}} : undefined,
+        });
 
-            // When the Connections grid builds its listings
-            const syncingListing = findListing(syncingKey, policyWithoutConnections);
-            const idleListing = findListing(idleKey, policyWithoutConnections);
+        // When the Connections grid builds its listings
+        const listings = renderHook(() => useAccountingConnectionListings(policyWithSync)).result.current;
+        const syncingKeys = listings.filter((listing) => listing.status?.isSyncing).map((listing) => listing.key);
 
-            // Then only the card the flow was started for shows the sync, and the other one still offers to connect
-            expect(syncingListing?.status?.isSyncing).toBe(true);
-            expect(idleListing?.status).toBeUndefined();
-        },
-    );
+        // Then only the saved credentials decide which card shows the sync, so neither card claims it before they arrive
+        expect(syncingKeys).toEqual(syncingKey ? [syncingKey] : []);
+    });
+
     it.each([{enabledBetas: []}, {enabledBetas: ['campfire']}])('should offer Campfire with beta enrollment $enabledBetas', ({enabledBetas}) => {
         // Given a workspace with no accounting connection
         mockEnabledBetas = enabledBetas;
