@@ -27,6 +27,7 @@ jest.mock('@hooks/useConfirmModal', () => () => ({showConfirmModal: jest.fn()}))
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({})}));
 jest.mock('@hooks/usePolicyFeatureWriteAccess', () => () => ({canWrite: true, withReadOnlyFallback: () => undefined}));
 jest.mock('@hooks/useAutoFocusInput', () => () => ({inputCallbackRef: jest.fn()}));
+jest.mock('@hooks/useReviewWorkspaceSettingsTaskCompletion', () => jest.fn(() => () => ({})));
 jest.mock('@hooks/useOnyx', () => () => [{listValues: ['Value'], disabledListValues: [false]}]);
 jest.mock('@hooks/useResponsiveLayout', () => () => ({isSmallScreenWidth: false}));
 jest.mock('@hooks/useMobileSelectionMode', () => () => false);
