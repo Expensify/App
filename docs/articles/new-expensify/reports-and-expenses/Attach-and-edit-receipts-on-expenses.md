@@ -29,7 +29,7 @@ To reopen an approved or paid report so the receipt can be edited, [learn how to
 
 ## How to attach a receipt to an expense
 
-1. In the navigation tabs (left on web, bottom on mobile), select **Spend**.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend**.
 2. Select the expense to open it.
 3. In the **Receipt** section, select **Add a receipt**.
 4. Choose a receipt file from your device, or take a photo of the receipt (mobile only).
