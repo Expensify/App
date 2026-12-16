@@ -1916,6 +1916,7 @@ const SENTRY_LABEL = {
             ASSIGN_CARD_SELECTION_NEXT: 'WorkspaceCompanyCards-AssignCardSelectionNext',
             ASSIGN_CONFIRM_CARDHOLDER: 'WorkspaceCompanyCards-AssignConfirmCardholder',
             ASSIGN_CONFIRM_CARD_NAME: 'WorkspaceCompanyCards-AssignConfirmCardName',
+            ASSIGN_CONFIRM_LINK_FEED: 'WorkspaceCompanyCards-AssignConfirmLinkFeed',
             ASSIGN_CONFIRM_SUBMIT: 'WorkspaceCompanyCards-AssignConfirmSubmit',
             ASSIGN_CONFIRM_TRANSACTION_START_DATE: 'WorkspaceCompanyCards-AssignConfirmTransactionStartDate',
             ASSIGN_TRANSACTION_START_DATE_SUBMIT: 'WorkspaceCompanyCards-AssignTransactionStartDateSubmit',
