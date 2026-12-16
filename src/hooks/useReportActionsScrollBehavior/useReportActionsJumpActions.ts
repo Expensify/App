@@ -4,18 +4,12 @@
  */
 import type {ReportScrollManagerData} from '@hooks/useReportScrollManager/types';
 
-import Navigation from '@libs/Navigation/Navigation';
-
-import type {ReportsSplitNavigatorParamList} from '@navigation/types';
-
 import CONST from '@src/CONST';
-import ROUTES from '@src/ROUTES';
-import type SCREENS from '@src/SCREENS';
 
 import type {UseReportActionsScrollBehaviorParams, UseReportActionsScrollBehaviorResult} from './types';
 
-type UseReportActionsJumpActionsParams = Pick<UseReportActionsScrollBehaviorParams, 'reportID' | 'markNewestActionAsRead' | 'unreadMarkerReportActionIndex' | 'actionBadgeTargetIndex'> &
-    Pick<ReportsSplitNavigatorParamList[typeof SCREENS.REPORT], 'backTo'> & {
+type UseReportActionsJumpActionsParams = Pick<UseReportActionsScrollBehaviorParams, 'markNewestActionAsRead' | 'unreadMarkerReportActionIndex' | 'actionBadgeTargetIndex'> &
+    Pick<UseReportActionsScrollBehaviorResult, 'stopLinkedMessagePositioning'> & {
         reportScrollManager: ReportScrollManagerData;
 
         /** Whether the loaded actions reach the newest action of the report */
@@ -24,8 +18,8 @@ type UseReportActionsJumpActionsParams = Pick<UseReportActionsScrollBehaviorPara
         /** Whether the composer is expanded over the list */
         isComposerFullSize: boolean;
 
-        /** Opens the report at its newest page when the loaded actions don't reach it */
-        openReportAtLiveTail: () => Promise<void>;
+        /** Loads the newest page when the loaded actions don't reach it, and leaves the list on it once it has arrived */
+        requestLiveTailJump: () => void;
 
         setIsFloatingMessageCounterVisible: (isVisible: boolean) => void;
 
@@ -35,24 +29,24 @@ type UseReportActionsJumpActionsParams = Pick<UseReportActionsScrollBehaviorPara
     };
 
 function useReportActionsJumpActions({
-    reportID,
     markNewestActionAsRead,
     unreadMarkerReportActionIndex,
     actionBadgeTargetIndex,
-    backTo,
+    stopLinkedMessagePositioning,
     reportScrollManager,
     hasNewestReportAction,
     isComposerFullSize,
-    openReportAtLiveTail,
+    requestLiveTailJump,
     setIsFloatingMessageCounterVisible,
     setIsActionBadgeAboveViewport,
     setIsActionBadgeBelowViewport,
-}: UseReportActionsJumpActionsParams): Pick<UseReportActionsScrollBehaviorResult, 'scrollToBottomAndMarkReportAsRead' | 'scrollToActionBadgeTarget'> {
-    const scrollToBottomAndMarkReportAsRead = () => {
+}: UseReportActionsJumpActionsParams): Pick<UseReportActionsScrollBehaviorResult, 'scrollToBottomAndMarkReportAsRead' | 'scrollToLatest' | 'scrollToActionBadgeTarget'> {
+    const jumpToReportAction = (destination: 'unread' | 'latest') => {
+        stopLinkedMessagePositioning();
         setIsFloatingMessageCounterVisible(false);
 
-        if (unreadMarkerReportActionIndex >= 0) {
-            reportScrollManager.scrollToIndex(unreadMarkerReportActionIndex);
+        if (destination === 'unread' && unreadMarkerReportActionIndex >= 0) {
+            reportScrollManager.scrollToIndex(unreadMarkerReportActionIndex, {viewPosition: 0, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET});
             if (hasNewestReportAction) {
                 markNewestActionAsRead();
             }
@@ -60,11 +54,8 @@ function useReportActionsJumpActions({
         }
 
         if (!hasNewestReportAction) {
-            if (!Navigation.getReportRHPActiveRoute()) {
-                Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(reportID, undefined, undefined, backTo));
-            }
-            openReportAtLiveTail();
-            reportScrollManager.scrollToBottom();
+            // Scrolling now would only reach the end of the loaded page, so the list leaves it once the newest page has arrived.
+            requestLiveTailJump();
             return;
         }
         reportScrollManager.scrollToBottom();
@@ -75,6 +66,7 @@ function useReportActionsJumpActions({
         if (actionBadgeTargetIndex < 0) {
             return;
         }
+        stopLinkedMessagePositioning();
         // The expanded composer covers the list, so the target never becomes viewable to hide the pill
         if (isComposerFullSize) {
             setIsActionBadgeAboveViewport(false);
@@ -82,10 +74,10 @@ function useReportActionsJumpActions({
             setIsFloatingMessageCounterVisible(false);
         }
         // `animated` is explicit because native defaults to an instant jump, which would teleport the list and lose the user's place.
-        reportScrollManager.scrollToIndex(actionBadgeTargetIndex, {animated: true, viewPosition: 1, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET});
+        reportScrollManager.scrollToIndex(actionBadgeTargetIndex, {animated: true, viewPosition: 0, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET});
     };
 
-    return {scrollToBottomAndMarkReportAsRead, scrollToActionBadgeTarget};
+    return {scrollToBottomAndMarkReportAsRead: () => jumpToReportAction('unread'), scrollToLatest: () => jumpToReportAction('latest'), scrollToActionBadgeTarget};
 }
 
 export default useReportActionsJumpActions;

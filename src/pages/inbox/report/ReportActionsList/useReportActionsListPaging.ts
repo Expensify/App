@@ -1,43 +1,49 @@
 /**
- * Loads older and newer pages of report actions as the user reaches either end of the list, including the newer
- * pages FlashList doesn't ask for again while the list stays at the bottom.
+ * Loads older and newer pages of report actions when the user reaches either end of the list, including the newer
+ * page below a linked action whose skeleton keeps the list end out of LegendList's reach.
  */
-import useOnyx from '@hooks/useOnyx';
-
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 
-import ONYXKEYS from '@src/ONYXKEYS';
-import {canLoadNewerReportActionsSelector} from '@src/selectors/ReportMetaData';
-import type * as OnyxTypes from '@src/types/onyx';
-
-import type {OnyxEntry} from 'react-native-onyx';
+import type {NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
 
 import {useEffect, useEffectEvent, useRef} from 'react';
 
 import type {UseReportActionsListPagingParams} from './types';
 
-const START_REACHED_THRESHOLD = 0.75;
+const PAGINATION_THRESHOLD = 0.75;
 
-const newestFetchedReportActionIDSelector = (paginationState: OnyxEntry<OnyxTypes.ReportPaginationState>) => paginationState?.newestFetchedReportActionID;
+function useReportActionsListPaging({
+    renderedVisibleReportActions: listData,
+    isOffline,
+    hasOlderActions,
+    hasNewerActions,
+    oldestReportActionID,
+    hasLoadingOlderReportActionsError,
+    hasLoadingNewerReportActionsError,
+    loadOlderChats,
+    loadNewerChats,
+    listID,
+    loadedInitialViewportListID,
+    shouldShowNewerActionsSkeleton,
+    readyEndListIDRef,
+    footerSizeRef,
+}: UseReportActionsListPagingParams) {
+    const lastRequestedOldestActionIDRef = useRef<string | undefined>(undefined);
+    const lastRequestedNewestActionIDRef = useRef<string | undefined>(undefined);
+    const newestRenderedActionID = listData.at(-1)?.reportActionID;
 
-function useReportActionsListPaging({reportID, hasNewerActions, loadOlderChats, loadNewerChats, listRef}: UseReportActionsListPagingParams) {
-    const loadOlderChatsOnEndReached = () => {
+    const loadOlderChatsOnStartReached = () => {
+        const shouldSkipOlderPageRequest = isOffline || !hasOlderActions || !oldestReportActionID || lastRequestedOldestActionIDRef.current === oldestReportActionID;
+        if (shouldSkipOlderPageRequest) {
+            return;
+        }
+
+        lastRequestedOldestActionIDRef.current = oldestReportActionID;
         loadOlderChats(false);
     };
 
-    const [newestFetchedReportActionID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${reportID}`, {selector: newestFetchedReportActionIDSelector});
-    const [canLoadNewerReportActions = false] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {selector: canLoadNewerReportActionsSelector});
-    const requestedNewerCursorRef = useRef(newestFetchedReportActionID);
-    const listHeightRef = useRef(0);
-
     const loadNewerChatsAfterTransitions = () => {
-        if (!canLoadNewerReportActions) {
-            // FlashList won't call this again while the list stays at the bottom, so let the effect below ask for this page once loading ends
-            requestedNewerCursorRef.current = undefined;
-            return;
-        }
-        requestedNewerCursorRef.current = newestFetchedReportActionID;
         if (!isSearchTopmostFullScreenRoute()) {
             loadNewerChats(false);
             return;
@@ -50,24 +56,69 @@ function useReportActionsListPaging({reportID, hasNewerActions, loadOlderChats, 
         });
     };
 
-    // FlashList won't call onStartReached again while the user stays at the bottom, so ask for the next page when the cursor moves.
-    const loadNewerChatsIfAtBottom = useEffectEvent(() => {
-        if (!hasNewerActions || !newestFetchedReportActionID || requestedNewerCursorRef.current === newestFetchedReportActionID || listHeightRef.current <= 0) {
+    // LegendList, the scroll check and the linked-action request below can all ask for the same page.
+    const loadNewerChatsOnEndReached = () => {
+        const shouldSkipNewerPageRequest = isOffline || !hasNewerActions || !newestRenderedActionID || lastRequestedNewestActionIDRef.current === newestRenderedActionID;
+        if (shouldSkipNewerPageRequest) {
             return;
         }
-        const scrollOffset = listRef.current?.getAbsoluteLastScrollOffset?.();
-        if (scrollOffset === undefined || scrollOffset > listHeightRef.current * START_REACHED_THRESHOLD) {
-            return;
-        }
+
+        lastRequestedNewestActionIDRef.current = newestRenderedActionID;
         loadNewerChatsAfterTransitions();
-    });
+    };
+
+    // A failed request leaves the same edge action, so let the next scroll near that edge ask for its page again.
+    useEffect(() => {
+        if (!hasLoadingOlderReportActionsError) {
+            return;
+        }
+        lastRequestedOldestActionIDRef.current = undefined;
+    }, [hasLoadingOlderReportActionsError]);
 
     useEffect(() => {
-        loadNewerChatsIfAtBottom();
-    }, [hasNewerActions, newestFetchedReportActionID, canLoadNewerReportActions]);
+        if (!hasLoadingNewerReportActionsError) {
+            return;
+        }
+        lastRequestedNewestActionIDRef.current = undefined;
+    }, [hasLoadingNewerReportActionsError]);
 
-    return {loadOlderChatsOnEndReached, loadNewerChatsAfterTransitions, listHeightRef};
+    const loadPagesNearScrollEdges = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        const {contentOffset, contentSize, layoutMeasurement} = event.nativeEvent;
+        const distanceFromBottom = Math.max(0, contentSize.height - layoutMeasurement.height - contentOffset.y);
+        const isNearStart = contentOffset.y <= layoutMeasurement.height * PAGINATION_THRESHOLD;
+
+        if (!isNearStart) {
+            lastRequestedOldestActionIDRef.current = undefined;
+        } else if (readyEndListIDRef.current === listID) {
+            // Before the initial scroll lands, the list still reports offsets near the top. Loading older actions then
+            // inserts a page above the target while it is being positioned.
+            loadOlderChatsOnStartReached();
+        }
+
+        // onEndReachedThreshold counts the footer, and the newer-messages skeleton there is a screen tall, so measure
+        // from the newest loaded message to start loading the next page as soon as the skeleton comes into view.
+        if (distanceFromBottom - footerSizeRef.current > layoutMeasurement.height * PAGINATION_THRESHOLD) {
+            lastRequestedNewestActionIDRef.current = undefined;
+        } else if (readyEndListIDRef.current === listID) {
+            loadNewerChatsOnEndReached();
+        }
+    };
+
+    // The skeleton below a linked final action can keep the list end outside onEndReachedThreshold once the link sits at
+    // the top, so request the newer page directly.
+    const loadNewerChatsBelowLinkedAction = useEffectEvent(loadNewerChatsOnEndReached);
+    const isInitialViewportLoaded = loadedInitialViewportListID === listID;
+    useEffect(() => {
+        const shouldSkipLinkedPageRequest = !isInitialViewportLoaded || !shouldShowNewerActionsSkeleton;
+        if (shouldSkipLinkedPageRequest) {
+            return;
+        }
+        const frame = requestAnimationFrame(loadNewerChatsBelowLinkedAction);
+        return () => cancelAnimationFrame(frame);
+    }, [isInitialViewportLoaded, shouldShowNewerActionsSkeleton]);
+
+    return {loadOlderChatsOnStartReached, loadNewerChatsOnEndReached, loadPagesNearScrollEdges};
 }
 
 export default useReportActionsListPaging;
-export {START_REACHED_THRESHOLD};
+export {PAGINATION_THRESHOLD};
