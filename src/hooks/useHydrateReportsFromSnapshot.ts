@@ -2,6 +2,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, SearchResults, Transaction} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
+import type {TupleToUnion} from 'type-fest';
 
 import {useEffect, useRef} from 'react';
 import Onyx from 'react-native-onyx';
@@ -51,7 +52,7 @@ function useHydrateReportsFromSnapshot(
         > = [];
 
         const selectedReportIDSet = new Set(selectedReportIDs);
-        const addUpdate = (update: (typeof onyxUpdates)[number]) => {
+        const addUpdate = (update: TupleToUnion<typeof onyxUpdates>) => {
             if (selectedReportIDs && (!update.value.reportID || !selectedReportIDSet.has(update.value.reportID))) {
                 return;
             }
