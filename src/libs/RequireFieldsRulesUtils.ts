@@ -406,7 +406,7 @@ function deleteRequireFieldsRule(
 
     // The row is built from the rules, so a requirement the category object no longer carries still shows and still
     // has to go. Reading both means the delete covers what the row listed, whichever of the two it came from.
-    const ruleFields = new Set(getCategoryRequireFieldRules(rules, policyID, categoryName, true).flatMap(({rule}) => getRequireFieldRuleFields(rule)));
+    const ruleFields = new Set(getCategoryRequireFieldRules(rules, policyID, categoryName, true, policyCategories).flatMap(({rule}) => getRequireFieldRuleFields(rule)));
 
     // Drained to {} after the first write so this delete's optimistic task tick fires exactly once, even though it can trigger up to four API.write calls below.
     let remainingTaskData = reviewWorkspaceSettingsTaskData;
@@ -580,14 +580,17 @@ function getRequireFieldsRuleDescriptionsForRules(
     policyCurrency: string,
 ): string[] {
     const requirementsByField = new Map<RequireFieldActionField, {action: RequireFieldAction; rule: Rule}>();
+    // A row whose every rule is going describes what is leaving, so the strikethrough has something to strike out.
+    // Otherwise a requirement on its way out is not what the category requires, so it describes nothing.
+    const isEveryRuleLeaving = getRequireFieldsRulesPendingAction(rules) === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
 
     for (const {rule} of rules) {
+        if (!isEveryRuleLeaving && rule.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+            continue;
+        }
+
         for (const action of getRequireFieldRuleActions(rule)) {
-            // Replacing a requirement offline leaves the old rule listed until its delete reaches the server, so a
-            // field can be named twice. The one on its way out is not what the category requires.
-            const isAlreadyDescribedByALiveRule =
-                requirementsByField.has(action.field) && requirementsByField.get(action.field)?.rule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
-            if (isAlreadyDescribedByALiveRule) {
+            if (requirementsByField.has(action.field)) {
                 continue;
             }
             requirementsByField.set(action.field, {action, rule});

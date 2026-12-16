@@ -426,7 +426,7 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
     // category's own pending state is the rule's: while a delete is in flight, deleting again would repeat the writes.
     const isRuleBeingDeleted = !!category && getRequireFieldsPendingActionForCategory(category) === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
     const {deleteIconButtonProps} = useRuleDeleteHeaderProps({
-        canDelete: canWriteRules && isEditing && categoryHasAnyRequireFieldRule(rules, policyID, categoryName) && !isRuleBeingDeleted,
+        canDelete: canWriteRules && isEditing && categoryHasAnyRequireFieldRule(rules, policyID, categoryName, policyCategories) && !isRuleBeingDeleted,
         onDelete: () => {
             deleteRequireFieldsRule(policyData, categoryName ?? '', isVendorMatchingBetaEnabled, getReviewWorkspaceSettingsTaskCompletion(), rules);
             return true;
@@ -472,7 +472,7 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
                         ruleType={CONST.GENERATED_RULE.RULE_TYPE.REQUIRE_FIELDS}
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.REQUIRE_FIELDS_RULE_DESCRIBE}
                         onRuleGenerated={applyGeneratedRule}
-                        isCategoryEligible={(generatedCategory) => !categoryHasAnyRequireFieldRule(rules, policyID, generatedCategory.name)}
+                        isCategoryEligible={(generatedCategory) => !categoryHasAnyRequireFieldRule(rules, policyID, generatedCategory.name, policyCategories)}
                     />
                 )
             }

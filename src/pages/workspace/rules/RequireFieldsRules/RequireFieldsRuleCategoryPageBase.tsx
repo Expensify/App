@@ -44,19 +44,20 @@ function RequireFieldsRuleCategoryPageBase({policyID, categoryName}: RequireFiel
 
     const [form] = useOnyx(ONYXKEYS.FORMS.REQUIRE_FIELDS_RULE_FORM);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
 
     const selectedCategoryName = form?.[INPUT_IDS.CATEGORY];
 
     const {
         categories,
-        policyCategories,
         areCategoriesEnabled,
         isLoading: arePolicyCategoriesLoading,
     } = usePolicyCategoryPickerCategories({
         policyID,
         // Keep the currently selected / route category available, but don't offer other
         // categories that already have field requirements (avoids silent overwrite).
-        isEligible: (category) => category.name === categoryName || category.name === selectedCategoryName || !categoryHasAnyRequireFieldRule(rules, policyID, category.name),
+        isEligible: (category) =>
+            category.name === categoryName || category.name === selectedCategoryName || !categoryHasAnyRequireFieldRule(rules, policyID, category.name, policyCategories),
     });
 
     const selectedCategory = selectedCategoryName ? policyCategories?.[selectedCategoryName] : undefined;

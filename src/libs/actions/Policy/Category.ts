@@ -396,6 +396,7 @@ function setPolicyCategoryDescriptionRequired(
         rulesCollection: rules,
         policyID,
         categoryName,
+        policyCategories,
         changes: [{field: CONST.RULES.REQUIRE_FIELD.FIELD.COMMENT, value: areCommentsRequired ? true : undefined}],
     });
 
@@ -480,6 +481,7 @@ function setPolicyCategoryReceiptsRequired(
         rulesCollection: rules,
         policyID,
         categoryName,
+        policyCategories: policyData.categories,
         policyCurrency: policyData.policy?.outputCurrency ?? CONST.CURRENCY.USD,
         changes: [buildReceiptRequireFieldRuleChange(CONST.RULES.REQUIRE_FIELD.FIELD.RECEIPT, maxAmountNoReceipt)],
     });
@@ -563,6 +565,7 @@ function removePolicyCategoryReceiptsRequired(
         rulesCollection: rules,
         policyID,
         categoryName,
+        policyCategories: policyData.categories,
         policyCurrency: policyData.policy?.outputCurrency ?? CONST.CURRENCY.USD,
         changes: [{field: CONST.RULES.REQUIRE_FIELD.FIELD.RECEIPT}],
     });
@@ -648,6 +651,7 @@ function setPolicyCategoryItemizedReceiptsRequired(
         rulesCollection: rules,
         policyID,
         categoryName,
+        policyCategories: policyData.categories,
         policyCurrency: policyData.policy?.outputCurrency ?? CONST.CURRENCY.USD,
         changes: [buildReceiptRequireFieldRuleChange(CONST.RULES.REQUIRE_FIELD.FIELD.ITEMIZED_RECEIPT, maxAmountNoItemizedReceipt)],
     });
@@ -731,6 +735,7 @@ function removePolicyCategoryItemizedReceiptsRequired(
         rulesCollection: rules,
         policyID,
         categoryName,
+        policyCategories: policyData.categories,
         policyCurrency: policyData.policy?.outputCurrency ?? CONST.CURRENCY.USD,
         changes: [{field: CONST.RULES.REQUIRE_FIELD.FIELD.ITEMIZED_RECEIPT}],
     });
@@ -825,6 +830,7 @@ function setPolicyCategoryReceiptsAndItemizedReceiptRequired(
         rulesCollection: rules,
         policyID,
         categoryName,
+        policyCategories: policyData.categories,
         policyCurrency: policyData.policy?.outputCurrency ?? CONST.CURRENCY.USD,
         changes: [
             buildReceiptRequireFieldRuleChange(CONST.RULES.REQUIRE_FIELD.FIELD.RECEIPT, maxAmountNoReceipt),
@@ -2247,6 +2253,7 @@ function setPolicyCategoryAttendeesRequired(
         rulesCollection: rules,
         policyID,
         categoryName,
+        policyCategories,
         changes: [{field: CONST.RULES.REQUIRE_FIELD.FIELD.ATTENDEES, value: areAttendeesRequired ? true : undefined}],
     });
 

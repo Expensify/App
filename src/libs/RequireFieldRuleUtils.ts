@@ -135,22 +135,49 @@ function getRequireFieldRuleAmountThreshold(rule: Rule | RequireFieldRule | unde
  * `shouldExcludeRulesPendingDelete` leaves out a rule whose delete is still in flight, for callers that would
  * otherwise write to a rule the server is about to remove.
  */
+/**
+ * The names a category's rules can be filed under.
+ *
+ * A rename only reaches the rule when the server answers, so until then its rules still name what the category was
+ * called. The old name is left out once a category carries it again, since those rules belong to that one.
+ */
+function getCategoryRuleLookupNames(categoryName: string, policyCategories: PolicyCategories | undefined): string[] {
+    const previousCategoryName = policyCategories?.[categoryName]?.previousCategoryName;
+
+    if (!previousCategoryName || policyCategories?.[previousCategoryName]) {
+        return [categoryName];
+    }
+
+    return [categoryName, previousCategoryName];
+}
+
 function getCategoryRequireFieldRules(
     rulesCollection: OnyxCollection<Rule> | undefined,
     policyID: string | undefined,
     categoryName: string | undefined,
     shouldExcludeRulesPendingDelete = false,
+    policyCategories?: PolicyCategories,
 ): RequireFieldRuleWithID[] {
     if (!categoryName) {
         return [];
     }
 
-    return getPolicyRequireFieldRules(rulesCollection, policyID, shouldExcludeRulesPendingDelete).filter(({rule}) => getRequireFieldRuleCategories(rule).includes(categoryName));
+    const lookupNames = getCategoryRuleLookupNames(categoryName, policyCategories);
+
+    return getPolicyRequireFieldRules(rulesCollection, policyID, shouldExcludeRulesPendingDelete).filter(({rule}) => {
+        const ruleCategoryNames = getRequireFieldRuleCategories(rule);
+        return lookupNames.some((lookupName) => ruleCategoryNames.includes(lookupName));
+    });
 }
 
 /** Whether a category already spells out any field requirement, which is what makes opening it an edit rather than a create. */
-function categoryHasAnyRequireFieldRule(rulesCollection: OnyxCollection<Rule> | undefined, policyID: string | undefined, categoryName: string | undefined): boolean {
-    return getCategoryRequireFieldRules(rulesCollection, policyID, categoryName).length > 0;
+function categoryHasAnyRequireFieldRule(
+    rulesCollection: OnyxCollection<Rule> | undefined,
+    policyID: string | undefined,
+    categoryName: string | undefined,
+    policyCategories?: PolicyCategories,
+): boolean {
+    return getCategoryRequireFieldRules(rulesCollection, policyID, categoryName, false, policyCategories).length > 0;
 }
 
 /**
@@ -254,6 +281,7 @@ function buildRequireFieldRuleOnyxData({
     policyID,
     categoryName,
     policyCurrency,
+    policyCategories,
     changes,
 }: {
     rulesCollection: OnyxCollection<Rule> | undefined;
@@ -262,6 +290,9 @@ function buildRequireFieldRuleOnyxData({
 
     /** Only a threshold needs one, so the fields that apply to every expense leave it out. */
     policyCurrency?: string;
+
+    /** Read so a requirement on a category the admin just renamed is updated rather than written a second time. */
+    policyCategories?: PolicyCategories;
     changes: RequireFieldRuleChange[];
 }): OnyxData<typeof ONYXKEYS.COLLECTION.RULE> {
     if (!policyID) {
@@ -270,7 +301,7 @@ function buildRequireFieldRuleOnyxData({
 
     // A rule whose delete is still queued is on its way out, so writing to it would show the requirement coming
     // back and then losing it again once the delete reaches the server.
-    const categoryRules = getCategoryRequireFieldRules(rulesCollection, policyID, categoryName, true);
+    const categoryRules = getCategoryRequireFieldRules(rulesCollection, policyID, categoryName, true, policyCategories);
     const onyxData: Required<Pick<OnyxData<typeof ONYXKEYS.COLLECTION.RULE>, 'optimisticData' | 'successData' | 'failureData'>> = {
         optimisticData: [],
         successData: [],

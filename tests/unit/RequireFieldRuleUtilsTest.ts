@@ -254,6 +254,30 @@ describe('RequireFieldRuleUtils', () => {
             expect(rules.map(({ruleID}) => ruleID)).toEqual(['1', '2']);
         });
 
+        it('finds a requirement under the name the category was renamed from', () => {
+            // Given a requirement on Car, which the admin renamed to Vehicle before the server answered
+            const collection = {[`${ONYXKEYS.COLLECTION.RULE}1`]: asStoredRule(buildCategoryRule(FIELD.COMMENT))};
+            const policyCategories = {Vehicle: {name: 'Vehicle', enabled: true, previousCategoryName: 'Car'}};
+
+            // When the renamed category's requirements are read
+            // Then the rule still naming the old category comes back, so saving updates it rather than writing a second one
+            expect(getCategoryRequireFieldRules(collection, POLICY_ID, 'Vehicle', false, policyCategories).map(({ruleID}) => ruleID)).toEqual(['1']);
+        });
+
+        it('leaves the old name alone once a category carries it again', () => {
+            // Given a requirement on Car, a category renamed away from Car, and a new category taking that name
+            const collection = {[`${ONYXKEYS.COLLECTION.RULE}1`]: asStoredRule(buildCategoryRule(FIELD.COMMENT))};
+            const policyCategories = {
+                Car: {name: 'Car', enabled: true},
+                Vehicle: {name: 'Vehicle', enabled: true, previousCategoryName: 'Car'},
+            };
+
+            // When the renamed category's requirements are read
+            // Then it claims nothing, because the rule belongs to the category that holds the name now
+            expect(getCategoryRequireFieldRules(collection, POLICY_ID, 'Vehicle', false, policyCategories)).toEqual([]);
+            expect(getCategoryRequireFieldRules(collection, POLICY_ID, 'Car', false, policyCategories).map(({ruleID}) => ruleID)).toEqual(['1']);
+        });
+
         it('returns nothing without a category', () => {
             // Given a collection holding a requirement
             const collection = {[`${ONYXKEYS.COLLECTION.RULE}1`]: asStoredRule(buildCategoryRule(FIELD.COMMENT))};

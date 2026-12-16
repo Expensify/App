@@ -20,12 +20,13 @@ function AddRequireFieldsRulePage({route}: AddRequireFieldsRulePageProps) {
     const isCategoryScopedFlow = route.name === SCREENS.WORKSPACE.DYNAMIC_CATEGORY_REQUIRE_FIELDS_RULE_NEW;
 
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
 
     // Field requirements are one per category, so reaching Create new rule for a category that already has them
     // is really an edit. Passing categoryName seeds the form from the category instead of opening it empty, and
     // stops an unchanged save from failing validation. initialCategoryName stays set so saving still returns to
     // the category details page rather than the New rule hub we came from.
-    const hasExistingRule = categoryHasAnyRequireFieldRule(rules, policyID, categoryName);
+    const hasExistingRule = categoryHasAnyRequireFieldRule(rules, policyID, categoryName, policyCategories);
 
     return (
         <RequireFieldsRulePageBase

@@ -205,6 +205,38 @@ describe('getRequireFieldsTableData', () => {
         expect(tableData).toHaveLength(0);
     });
 
+    it('stops describing one cleared requirement while the rest of the row stays', () => {
+        // Given a category requiring a description and attendees, with the description cleared while offline
+        const rules = {
+            [`${ONYXKEYS.COLLECTION.RULE}rule1`]: {...buildRule(FIELD.COMMENT, 'Car'), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+            [`${ONYXKEYS.COLLECTION.RULE}rule2`]: buildRule(FIELD.ATTENDEES, 'Car'),
+        };
+
+        // When the table data is built offline, where the delete is still queued
+        const tableData = buildTableData(rules, true);
+
+        // Then the row keeps its remaining requirement and drops the cleared one, rather than claiming it still applies
+        expect(tableData.at(0)?.ruleDescription).toContain('requireAttendees');
+        expect(tableData.at(0)?.ruleDescription).not.toContain('requireDescription');
+        expect(tableData.at(0)?.pendingAction).toBeUndefined();
+    });
+
+    it('describes what is leaving when every requirement of a row is cleared', () => {
+        // Given a category whose only two requirements are both cleared while offline
+        const rules = {
+            [`${ONYXKEYS.COLLECTION.RULE}rule1`]: {...buildRule(FIELD.COMMENT, 'Car'), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+            [`${ONYXKEYS.COLLECTION.RULE}rule2`]: {...buildRule(FIELD.ATTENDEES, 'Car'), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+        };
+
+        // When the table data is built offline
+        const tableData = buildTableData(rules, true);
+
+        // Then the row still spells out both, so the strikethrough the pending delete draws has something to strike out
+        expect(tableData.at(0)?.ruleDescription).toContain('requireDescription');
+        expect(tableData.at(0)?.ruleDescription).toContain('requireAttendees');
+        expect(tableData.at(0)?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+    });
+
     it('hides a rule pending delete while online and keeps it while offline', () => {
         // Given a rule deleted while the delete is still in flight
         const pendingDeleteRule = {...buildRule(FIELD.COMMENT, 'Car'), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE};
