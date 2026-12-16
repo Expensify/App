@@ -1653,7 +1653,6 @@ const CONST = {
         TRAVEL_MEMBER_ACCESS: 'travelMemberAccess',
         REPORT_FIELDS_FEATURE: 'reportFieldsFeature',
         NETSUITE_USA_TAX: 'netsuiteUsaTax',
-        PER_DIEM: 'newDotPerDiem',
         IS_TRAVEL_VERIFIED: 'isTravelVerified',
         EUR_BILLING: 'eurBilling',
         PAY_INVOICE_VIA_EXPENSIFY: 'payInvoiceViaExpensify',
@@ -9012,6 +9011,7 @@ const CONST = {
             TOO_MANY_KEYWORDS: '0e6765b2-f874-4750-b437-0a9b02ecf1d7',
             INVALID_REPORT_ID: '4a98efa5-a7f8-4413-9b52-8dbee6aaa651',
             UNSUPPORTED_FILTER: '59f73192-0ecc-4af4-8192-96fb2bb3d42a',
+            UNSUPPORTED_FILTER_FOR_TYPE: 'c0f7a62d-f888-48ac-87a1-47e1787a219d',
         },
         TAG_FILTER_PAGE_SIZE: 200,
         USER_FILTER_PAGE_SIZE: 50,
@@ -10188,6 +10188,7 @@ const CONST = {
             UNAPPROVED_CARD: 'unapprovedCard',
             RECONCILIATION: 'reconciliation',
             MISSING_RECEIPT: 'missingReceipt',
+            OUT_OF_POLICY: 'outOfPolicy',
             TOP_SPENDERS: 'topSpenders',
             TOP_CATEGORIES: 'topCategories',
             TOP_TAGS: 'topTags',
@@ -11439,6 +11440,12 @@ const CONST = {
                 REQUESTS: 0,
                 ADMINS: 1,
             },
+        },
+
+        /** Which domain change the payment card page runs once the card is added */
+        PAYMENT_CARD_FLOW: {
+            PRIMARY_CONTACT: 'primaryContact',
+            CONSOLIDATED_BILLING: 'consolidatedBilling',
         },
     },
 

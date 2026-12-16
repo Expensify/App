@@ -16,6 +16,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {clearMergeConnectionErrorField} from '@libs/actions/connections/merge';
 import Navigation from '@libs/Navigation/Navigation';
 
+import MergeProviderMenu from '@pages/workspace/merge/MergeProviderMenu';
 import type {MergeProviderCardDescriptor} from '@pages/workspace/merge/types';
 import useMergeProviderCardDetails from '@pages/workspace/merge/useMergeProviderCardDetails';
 
@@ -56,13 +57,11 @@ function ConnectionsMergeProviderCard({card, policy, handleConnect, onDisconnect
     const session = useSession();
     const StyleUtils = useStyleUtils();
     const {environmentURL} = useEnvironment();
-    const {cardIcon, connectionDescription, lastSyncErrorMessage, overflowMenu, visibleConfigRows} = useMergeProviderCardDetails({
+    const {cardIcon, connectionDescription, lastSyncErrorMessage, visibleConfigRows} = useMergeProviderCardDetails({
         card,
-        policy,
         handleConnect,
         canWriteMoreFeatures,
         showReadOnlyModal,
-        onDisconnect,
     });
 
     return (
@@ -83,7 +82,16 @@ function ConnectionsMergeProviderCard({card, policy, handleConnect, onDisconnect
                     titleStyles={[styles.textNormal, styles.lineHeightLarge]}
                 />
                 {card.isSyncInProgress && <ActivityIndicator style={styles.popoverMenuIcon} />}
-                {card.isConnected && canWriteMoreFeatures && !card.isSyncInProgress && <Header.ThreeDotsMenu items={overflowMenu} />}
+                {card.isConnected && canWriteMoreFeatures && !card.isSyncInProgress && (
+                    <MergeProviderMenu
+                        card={card}
+                        policy={policy}
+                        handleConnect={handleConnect}
+                        canWriteMoreFeatures={canWriteMoreFeatures}
+                        showReadOnlyModal={showReadOnlyModal}
+                        onDisconnect={onDisconnect}
+                    />
+                )}
             </Header>
             <ScrollView
                 contentContainerStyle={styles.pt3}
