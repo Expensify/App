@@ -1,114 +1,77 @@
 import type ImageManipulatorConfig from '@libs/fileDownload/getImageManipulator/type';
 
+import type {ImageLoadOptions, ImageManipulatorContext, ImageRef, ImageResult, SaveOptions} from 'expo-image-manipulator';
+
 import createMock from '../utils/createMock';
+
+const mockManipulate = jest.fn<ImageManipulatorContext, [string, ImageLoadOptions | undefined]>();
+
+jest.mock('expo-image-manipulator', () => ({
+    ImageManipulator: {
+        manipulate: (source: string, options?: ImageLoadOptions) => mockManipulate(source, options),
+    },
+    SaveFormat: {JPEG: 'jpeg'},
+}));
 
 // Jest resolves `index.native.ts` first, so the web implementation is loaded by its explicit path.
 const getImageManipulator = jest.requireActual<{
     default: (config: ImageManipulatorConfig) => Promise<File>;
-}>('@libs/fileDownload/getImageManipulator/index.web.ts').default;
+}>('@libs/fileDownload/getImageManipulator/index.ts').default;
 
 const FILE_URI = 'blob:https://new.expensify.com/source-receipt';
+const SAVED_JPEG_URI = 'blob:https://new.expensify.com/saved-jpeg';
 const RESIZED_FILE_URI = 'blob:https://new.expensify.com/resized-receipt';
 
-/** Stands in for jsdom's Image, which never loads a source, so the <img> fallback can be driven from the test. */
-class MockImage {
-    static shouldLoad = true;
-
-    static lastCreated: MockImage | undefined;
-
-    crossOrigin: string | null = null;
-
-    onload: (() => void) | null = null;
-
-    onerror: (() => void) | null = null;
-
-    private source = '';
-
-    constructor() {
-        MockImage.lastCreated = this;
-    }
-
-    get src(): string {
-        return this.source;
-    }
-
-    set src(value: string) {
-        this.source = value;
-        if (MockImage.shouldLoad) {
-            this.onload?.();
-            return;
-        }
-        this.onerror?.();
-    }
-}
+const CONFIG: ImageManipulatorConfig = {
+    fileUri: FILE_URI,
+    width: 2400,
+    height: 1800,
+    fileName: 'receipt.jpg',
+};
 
 describe('getImageManipulator (web)', () => {
-    const sourceBlob = new Blob(['source-image'], {type: 'image/jpeg'});
-    const mockCloseImageBitmap = jest.fn<void, []>();
-    const mockImageBitmap = createMock<ImageBitmap>({
-        width: 4032,
-        height: 3024,
-        close: mockCloseImageBitmap,
-    });
-    const mockCreateImageBitmap = jest.fn<Promise<ImageBitmap>, []>();
-    const mockDrawImage = jest.fn();
-    const mockContext = createMock<CanvasRenderingContext2D>({
-        drawImage: mockDrawImage,
-        imageSmoothingEnabled: false,
-        imageSmoothingQuality: 'low',
-    });
+    const savedJpegBlob = new Blob(['resized-jpeg'], {type: 'image/jpeg'});
+    const mockResize = jest.fn<ImageManipulatorContext, [{width?: number | null; height?: number | null}]>();
+    const mockRenderAsync = jest.fn<Promise<ImageRef>, []>();
+    const mockReleaseContext = jest.fn<void, []>();
+    const mockSaveAsync = jest.fn<Promise<ImageResult>, [SaveOptions | undefined]>();
+    const mockReleaseImage = jest.fn<void, []>();
     const mockCreateObjectURL = jest.fn<string, [Blob | MediaSource]>(() => RESIZED_FILE_URI);
     const mockRevokeObjectURL = jest.fn<void, [string]>();
     const originalURLDescriptors = {
         createObjectURL: Object.getOwnPropertyDescriptor(URL, 'createObjectURL'),
         revokeObjectURL: Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL'),
     };
-    const originalImageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'Image');
-    const originalGetContextDescriptor = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'getContext');
 
     let fetchSpy: jest.SpiedFunction<typeof fetch>;
-    let createElementSpy: jest.SpiedFunction<Document['createElement']>;
-    let canvasContext: CanvasRenderingContext2D | null;
-    let toBlobSpy: jest.SpiedFunction<HTMLCanvasElement['toBlob']>;
-    let canvasSizeAtEncode: {width: number; height: number} | undefined;
 
-    function getCreatedCanvas(): HTMLCanvasElement {
-        const canvas: unknown = createElementSpy.mock.results.at(0)?.value;
-        if (!(canvas instanceof HTMLCanvasElement)) {
-            throw new Error('No canvas was created');
-        }
-        return canvas;
-    }
-
-    function restoreProperty(target: typeof globalThis | typeof URL, key: string, descriptor: PropertyDescriptor | undefined) {
+    function restoreURLProperty(key: keyof typeof originalURLDescriptors) {
+        const descriptor = originalURLDescriptors[key];
         if (descriptor) {
-            Object.defineProperty(target, key, descriptor);
+            Object.defineProperty(URL, key, descriptor);
             return;
         }
-        Reflect.deleteProperty(target, key);
-    }
-
-    function encodeWith(blob: Blob | null) {
-        toBlobSpy.mockImplementation((callback) => {
-            const canvas = getCreatedCanvas();
-            canvasSizeAtEncode = {width: canvas.width, height: canvas.height};
-            callback(blob);
-        });
+        Reflect.deleteProperty(URL, key);
     }
 
     beforeEach(() => {
         jest.clearAllMocks();
-        canvasSizeAtEncode = undefined;
-        MockImage.shouldLoad = true;
-        MockImage.lastCreated = undefined;
 
-        mockCreateImageBitmap.mockResolvedValue(mockImageBitmap);
-        globalThis.createImageBitmap = mockCreateImageBitmap;
-        Object.defineProperty(globalThis, 'Image', {
-            value: MockImage,
-            configurable: true,
-            writable: true,
+        const mockImage = createMock<ImageRef>({
+            width: 2400,
+            height: 1800,
+            saveAsync: mockSaveAsync,
+            release: mockReleaseImage,
         });
+        const mockContext = createMock<ImageManipulatorContext>({
+            resize: mockResize,
+            renderAsync: mockRenderAsync,
+            release: mockReleaseContext,
+        });
+        mockManipulate.mockReturnValue(mockContext);
+        mockRenderAsync.mockResolvedValue(mockImage);
+        mockSaveAsync.mockResolvedValue({uri: SAVED_JPEG_URI, width: 2400, height: 1800});
+
         Object.defineProperty(URL, 'createObjectURL', {
             value: mockCreateObjectURL,
             configurable: true,
@@ -119,258 +82,127 @@ describe('getImageManipulator (web)', () => {
             configurable: true,
             writable: true,
         });
-
         fetchSpy = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
             createMock<Response>({
                 ok: true,
                 status: 200,
-                blob: () => Promise.resolve(sourceBlob),
+                blob: () => Promise.resolve(savedJpegBlob),
             }),
         );
-        canvasContext = mockContext;
-        // jsdom has no 2D canvas, so canvases get a stub context the test controls.
-        Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
-            value: () => canvasContext,
-            configurable: true,
-            writable: true,
-        });
-        createElementSpy = jest.spyOn(document, 'createElement');
-        toBlobSpy = jest.spyOn(HTMLCanvasElement.prototype, 'toBlob');
-        encodeWith(new Blob(['resized-jpeg'], {type: 'image/jpeg'}));
     });
 
     afterEach(() => {
         fetchSpy.mockRestore();
-        createElementSpy.mockRestore();
-        toBlobSpy.mockRestore();
-        if (originalGetContextDescriptor) {
-            Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', originalGetContextDescriptor);
-        }
-        Reflect.deleteProperty(globalThis, 'createImageBitmap');
-        restoreProperty(globalThis, 'Image', originalImageDescriptor);
-        restoreProperty(URL, 'createObjectURL', originalURLDescriptors.createObjectURL);
-        restoreProperty(URL, 'revokeObjectURL', originalURLDescriptors.revokeObjectURL);
+        restoreURLProperty('createObjectURL');
+        restoreURLProperty('revokeObjectURL');
     });
 
-    it('resizes with one canvas draw and one JPEG encode, then frees the decoded image and the canvas', async () => {
-        // Given a large receipt that the browser can decode off the main thread with createImageBitmap
-        const config = {
-            fileUri: FILE_URI,
-            width: 2400,
-            height: 1800,
-            fileName: 'receipt.jpg',
-        };
+    it('loads the image within the target bounds instead of running a resize action, and returns a JPEG file', async () => {
+        // Given a large receipt that has to fit within 2400 x 1800
 
         // When the receipt is resized
-        const resizedFile = await getImageManipulator(config);
+        const resizedFile = await getImageManipulator(CONFIG);
 
-        // Then the source is decoded once, upright, and drawn once at the target size with high quality smoothing
-        expect(fetchSpy).toHaveBeenCalledWith(FILE_URI);
-        expect(mockCreateImageBitmap).toHaveBeenCalledWith(sourceBlob, {
-            imageOrientation: 'from-image',
-        });
-        expect(mockDrawImage).toHaveBeenCalledTimes(1);
-        expect(mockDrawImage).toHaveBeenCalledWith(mockImageBitmap, 0, 0, 2400, 1800);
-        expect(mockContext.imageSmoothingEnabled).toBe(true);
-        expect(mockContext.imageSmoothingQuality).toBe('high');
+        // Then Expo draws the image at the target size while loading it, so no JavaScript pixel resize runs
+        expect(mockManipulate).toHaveBeenCalledTimes(1);
+        expect(mockManipulate).toHaveBeenCalledWith(FILE_URI, {maxWidth: 2400, maxHeight: 1800});
+        expect(mockResize).not.toHaveBeenCalled();
 
-        // Then it is encoded straight to JPEG from a canvas of the target size, with no other encode
-        expect(toBlobSpy).toHaveBeenCalledTimes(1);
-        expect(toBlobSpy).toHaveBeenCalledWith(expect.any(Function), 'image/jpeg', 0.9);
-        expect(canvasSizeAtEncode).toEqual({width: 2400, height: 1800});
+        // Then the image is rendered once and saved once as JPEG
+        expect(mockRenderAsync).toHaveBeenCalledTimes(1);
+        expect(mockSaveAsync).toHaveBeenCalledTimes(1);
+        expect(mockSaveAsync).toHaveBeenCalledWith({format: 'jpeg'});
+        expect(fetchSpy).toHaveBeenCalledWith(SAVED_JPEG_URI);
 
-        // Then the full-size bitmap is closed before the encode starts, and the canvas memory is released afterwards
-        expect(mockCloseImageBitmap).toHaveBeenCalledTimes(1);
-        expect(mockCloseImageBitmap.mock.invocationCallOrder.at(0) ?? Number.POSITIVE_INFINITY).toBeLessThan(toBlobSpy.mock.invocationCallOrder.at(0) ?? 0);
-        expect(getCreatedCanvas().width).toBe(0);
-        expect(getCreatedCanvas().height).toBe(0);
-
-        // Then callers get the same JPEG file as before, and the only object URL created is the one returned with it
+        // Then callers get the same JPEG file as before, with its own object URL
         expect(resizedFile).toBeInstanceOf(File);
         expect(resizedFile.name).toBe('receipt.jpg.jpeg');
         expect(resizedFile.type).toBe('image/jpeg');
         expect(resizedFile.uri).toBe(RESIZED_FILE_URI);
         expect(mockCreateObjectURL).toHaveBeenCalledTimes(1);
         expect(mockCreateObjectURL).toHaveBeenCalledWith(resizedFile);
+    });
+
+    it('frees the saved JPEG URL and the Expo image and context after creating the file, but not the caller source', async () => {
+        // Given a resize that succeeds
+
+        // When the receipt is resized
+        await getImageManipulator(CONFIG);
+
+        // Then the intermediate JPEG URL is revoked, because the returned file holds its own copy of the bytes
+        expect(mockRevokeObjectURL).toHaveBeenCalledTimes(1);
+        expect(mockRevokeObjectURL).toHaveBeenCalledWith(SAVED_JPEG_URI);
+        expect(mockCreateObjectURL.mock.invocationCallOrder.at(0) ?? Number.POSITIVE_INFINITY).toBeLessThan(mockRevokeObjectURL.mock.invocationCallOrder.at(0) ?? 0);
+
+        // Then Expo's rendered image and context are released, which frees their canvases and temporary PNG URL
+        expect(mockReleaseImage).toHaveBeenCalledTimes(1);
+        expect(mockReleaseContext).toHaveBeenCalledTimes(1);
 
         // Then the caller's source URI is left alone, since the caller still owns it
+        expect(mockRevokeObjectURL).not.toHaveBeenCalledWith(FILE_URI);
+    });
+
+    it('releases the context when rendering fails', async () => {
+        // Given an image that Expo cannot load
+        const loadError = new Error('Failed to load the image');
+        mockRenderAsync.mockRejectedValue(loadError);
+
+        // When the receipt is resized
+        const result = getImageManipulator(CONFIG);
+
+        // Then the error reaches the caller, nothing is saved, and the context is still released
+        await expect(result).rejects.toBe(loadError);
+        expect(mockSaveAsync).not.toHaveBeenCalled();
+        expect(mockReleaseContext).toHaveBeenCalledTimes(1);
+        expect(mockReleaseImage).not.toHaveBeenCalled();
         expect(mockRevokeObjectURL).not.toHaveBeenCalled();
+        expect(mockCreateObjectURL).not.toHaveBeenCalled();
     });
 
-    it('rounds fractional target dimensions to whole pixels', async () => {
-        // Given target dimensions computed from a scale factor, which are not whole numbers
-        const config = {
-            fileUri: FILE_URI,
-            width: 1199.6,
-            height: 899.4,
-            fileName: 'receipt.jpg',
-        };
+    it('releases the image and the context when saving the JPEG fails', async () => {
+        // Given a browser that cannot encode the rendered image
+        const saveError = new Error('Unable to save image');
+        mockSaveAsync.mockRejectedValue(saveError);
 
         // When the receipt is resized
-        await getImageManipulator(config);
+        const result = getImageManipulator(CONFIG);
 
-        // Then the canvas and the draw use the rounded size, because a canvas only has whole pixels
-        expect(mockDrawImage).toHaveBeenCalledWith(mockImageBitmap, 0, 0, 1200, 899);
-        expect(canvasSizeAtEncode).toEqual({width: 1200, height: 899});
+        // Then the error reaches the caller and both Expo objects are released, with no URL left to revoke
+        await expect(result).rejects.toBe(saveError);
+        expect(mockReleaseImage).toHaveBeenCalledTimes(1);
+        expect(mockReleaseContext).toHaveBeenCalledTimes(1);
+        expect(mockRevokeObjectURL).not.toHaveBeenCalled();
+        expect(mockCreateObjectURL).not.toHaveBeenCalled();
     });
 
-    it('falls back to an image element when createImageBitmap is not available', async () => {
-        // Given a browser without createImageBitmap
-        Reflect.deleteProperty(globalThis, 'createImageBitmap');
+    it('revokes the saved JPEG URL and releases everything when reading the saved JPEG fails', async () => {
+        // Given a saved JPEG whose URL cannot be read back
+        const fetchError = new Error('Failed to fetch');
+        fetchSpy.mockRejectedValue(fetchError);
 
         // When the receipt is resized
-        const resizedFile = await getImageManipulator({
-            fileUri: FILE_URI,
-            width: 2400,
-            height: 1800,
-            fileName: 'receipt.jpg',
-        });
+        const result = getImageManipulator(CONFIG);
 
-        // Then the source is loaded through an image element without fetching it, and still drawn and encoded once
-        expect(fetchSpy).not.toHaveBeenCalled();
-        expect(MockImage.lastCreated?.src).toBe(FILE_URI);
-        expect(MockImage.lastCreated?.crossOrigin).toBe('anonymous');
-        expect(mockDrawImage).toHaveBeenCalledWith(MockImage.lastCreated, 0, 0, 2400, 1800);
-        expect(toBlobSpy).toHaveBeenCalledTimes(1);
+        // Then the error reaches the caller and nothing created during the resize is left behind
+        await expect(result).rejects.toBe(fetchError);
+        expect(mockRevokeObjectURL).toHaveBeenCalledTimes(1);
+        expect(mockRevokeObjectURL).toHaveBeenCalledWith(SAVED_JPEG_URI);
+        expect(mockReleaseImage).toHaveBeenCalledTimes(1);
+        expect(mockReleaseContext).toHaveBeenCalledTimes(1);
+        expect(mockCreateObjectURL).not.toHaveBeenCalled();
+    });
+
+    it('does not revoke a saved image URI that is not an object URL', async () => {
+        // Given an Expo result returned as a data URI, which has nothing to revoke
+        mockSaveAsync.mockResolvedValue({uri: 'data:image/jpeg;base64,AAAA', width: 2400, height: 1800});
+
+        // When the receipt is resized
+        const resizedFile = await getImageManipulator(CONFIG);
+
+        // Then the file is still returned, no URL is revoked, and the Expo objects are released
         expect(resizedFile.uri).toBe(RESIZED_FILE_URI);
-        expect(getCreatedCanvas().width).toBe(0);
-    });
-
-    it('falls back to an image element when createImageBitmap cannot decode the source', async () => {
-        // Given a browser whose createImageBitmap rejects the source format
-        mockCreateImageBitmap.mockRejectedValue(new Error('The source image could not be decoded'));
-
-        // When the receipt is resized
-        await getImageManipulator({
-            fileUri: FILE_URI,
-            width: 2400,
-            height: 1800,
-            fileName: 'receipt.jpg',
-        });
-
-        // Then the resize still completes through the image element
-        expect(mockDrawImage).toHaveBeenCalledWith(MockImage.lastCreated, 0, 0, 2400, 1800);
-        expect(mockCloseImageBitmap).not.toHaveBeenCalled();
-    });
-
-    it('falls back to an image element when the source cannot be fetched', async () => {
-        // Given a source URI that the fetch API answers with an error status
-        fetchSpy.mockResolvedValue(createMock<Response>({ok: false, status: 404}));
-
-        // When the receipt is resized
-        await getImageManipulator({
-            fileUri: FILE_URI,
-            width: 2400,
-            height: 1800,
-            fileName: 'receipt.jpg',
-        });
-
-        // Then the bitmap path is skipped and the image element is used instead
-        expect(mockCreateImageBitmap).not.toHaveBeenCalled();
-        expect(mockDrawImage).toHaveBeenCalledWith(MockImage.lastCreated, 0, 0, 2400, 1800);
-    });
-
-    it('rejects when the image element cannot load the source either', async () => {
-        // Given a source that neither decode path can read
-        Reflect.deleteProperty(globalThis, 'createImageBitmap');
-        MockImage.shouldLoad = false;
-
-        // When the receipt is resized
-        const resizePromise = getImageManipulator({
-            fileUri: FILE_URI,
-            width: 2400,
-            height: 1800,
-            fileName: 'receipt.jpg',
-        });
-
-        // Then the caller gets an error and no canvas or object URL is created
-        await expect(resizePromise).rejects.toThrow('Failed to load image for resizing');
-        expect(createElementSpy).not.toHaveBeenCalled();
-        expect(mockCreateObjectURL).not.toHaveBeenCalled();
-    });
-
-    it('rejects without decoding when the file URI is missing', async () => {
-        // Given a file without a URI
-        const config = {
-            fileUri: '',
-            width: 2400,
-            height: 1800,
-            fileName: 'receipt.jpg',
-        };
-
-        // When the receipt is resized
-        const resizePromise = getImageManipulator(config);
-
-        // Then it fails before any work starts
-        await expect(resizePromise).rejects.toThrow('Missing file URI for image resize');
-        expect(fetchSpy).not.toHaveBeenCalled();
-        expect(createElementSpy).not.toHaveBeenCalled();
-    });
-
-    it.each([
-        ['zero width', 0, 1800],
-        ['negative height', 2400, -1],
-        ['non-finite width', Number.NaN, 1800],
-        ['infinite height', 2400, Number.POSITIVE_INFINITY],
-    ])('rejects without decoding when the target size has %s', async (_description, width, height) => {
-        // Given target dimensions that cannot size a canvas
-        const config = {
-            fileUri: FILE_URI,
-            width,
-            height,
-            fileName: 'receipt.jpg',
-        };
-
-        // When the receipt is resized
-        const resizePromise = getImageManipulator(config);
-
-        // Then it fails before any work starts
-        await expect(resizePromise).rejects.toThrow('Invalid dimensions for image resize');
-        expect(fetchSpy).not.toHaveBeenCalled();
-        expect(createElementSpy).not.toHaveBeenCalled();
-    });
-
-    it('rejects and still frees the bitmap and the canvas when no 2D context is available', async () => {
-        // Given a browser that cannot create a 2D canvas context
-        canvasContext = null;
-
-        // When the receipt is resized
-        const resizePromise = getImageManipulator({
-            fileUri: FILE_URI,
-            width: 2400,
-            height: 1800,
-            fileName: 'receipt.jpg',
-        });
-
-        // Then the caller gets an error, and the decoded image and the canvas memory are still released
-        await expect(resizePromise).rejects.toThrow('Failed to create 2D canvas context');
-        expect(mockCloseImageBitmap).toHaveBeenCalledTimes(1);
-        expect(getCreatedCanvas().width).toBe(0);
-        expect(getCreatedCanvas().height).toBe(0);
-        expect(toBlobSpy).not.toHaveBeenCalled();
-        expect(mockCreateObjectURL).not.toHaveBeenCalled();
-    });
-
-    it.each([
-        ['no blob', null],
-        ['an empty blob', new Blob([], {type: 'image/jpeg'})],
-    ])('rejects and still frees the canvas when the JPEG encode returns %s', async (_description, encodedBlob) => {
-        // Given a JPEG encode that fails to produce any image data
-        encodeWith(encodedBlob);
-
-        // When the receipt is resized
-        const resizePromise = getImageManipulator({
-            fileUri: FILE_URI,
-            width: 2400,
-            height: 1800,
-            fileName: 'receipt.jpg',
-        });
-
-        // Then the caller gets an error, no object URL is created, and the decoded image and canvas memory are released
-        await expect(resizePromise).rejects.toThrow('Failed to encode resized image');
-        expect(mockCreateObjectURL).not.toHaveBeenCalled();
-        expect(mockCloseImageBitmap).toHaveBeenCalledTimes(1);
-        expect(getCreatedCanvas().width).toBe(0);
-        expect(getCreatedCanvas().height).toBe(0);
+        expect(mockRevokeObjectURL).not.toHaveBeenCalled();
+        expect(mockReleaseImage).toHaveBeenCalledTimes(1);
+        expect(mockReleaseContext).toHaveBeenCalledTimes(1);
     });
 });
