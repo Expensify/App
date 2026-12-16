@@ -23,16 +23,21 @@ type ModalProps = {
 };
 
 type ModalContextType = {
-    /** Pending interactions are abandoned on session changes unless their caller explicitly opts into settlement. */
-    showModal<P>(options: {
-        component: React.FunctionComponent<P & ModalProps>;
-        /** The provider passes closeModal and resolveModal itself, so callers cannot set them */
-        props: NoInfer<P> & Partial<Record<keyof ModalProps, never>>;
-        id?: string;
-        isCloseable?: boolean;
-        /** If true, this modal's promise resolves with DISMISS on sign-out or account switch. If false, the promise neither resolves nor rejects in that case. */
-        settleOnSessionChange?: boolean;
-    }): Promise<ModalStateChangePayload>;
+    /**
+     * Pending interactions are abandoned on session changes unless their caller explicitly opts into settlement.
+     * A component that declares closeModal or resolveModal outside ModalProps is rejected, because the provider passes its own functions for them.
+     */
+    showModal<P extends Record<string, unknown>>(
+        options: {
+            component: React.FunctionComponent<P & ModalProps>;
+            /** The provider passes closeModal and resolveModal itself, so callers cannot set them */
+            props: NoInfer<P> & Partial<Record<keyof ModalProps, never>>;
+            id?: string;
+            isCloseable?: boolean;
+            /** If true, this modal's promise resolves with DISMISS on sign-out or account switch. If false, the promise neither resolves nor rejects in that case. */
+            settleOnSessionChange?: boolean;
+        } & (Extract<keyof P, keyof ModalProps> extends never ? unknown : {component: never}),
+    ): Promise<ModalStateChangePayload>;
     closeModal(data?: ModalStateChangePayload): void;
     closeModalByID(id: string, data?: ModalStateChangePayload): void;
     resolveModal(data?: ModalStateChangePayload): void;
