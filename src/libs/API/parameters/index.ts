@@ -391,6 +391,7 @@ export type {default as SubmitReportParams} from './SubmitReportParams';
 export type {default as DetachReceiptParams} from './DetachReceiptParams';
 export type {default as PayMoneyRequestParams} from './PayMoneyRequestParams';
 export type {default as PayViaABAParams} from './PayViaABAParams';
+export type {default as PayViaABAOnSearchParams} from './PayViaABAOnSearchParams';
 export type {default as HoldMoneyRequestParams} from './HoldMoneyRequestParams';
 export type {default as UnHoldMoneyRequestParams} from './UnHoldMoneyRequestParams';
 export type {default as CancelPaymentParams} from './CancelPaymentParams';
@@ -436,6 +437,7 @@ export type {default as TogglePolicyReceiptPartnersParams} from './TogglePolicyR
 export type {default as EnablePolicyDistanceRatesParams} from './EnablePolicyDistanceRatesParams';
 export type {default as EnablePolicyTravelParams} from './EnablePolicyTravelParams';
 export type {default as SetPolicyTravelSettingsParams} from './SetPolicyTravelSettingsParams';
+export type {default as SetPolicyTravelMemberAccessParams} from './SetPolicyTravelMemberAccessParams';
 export type {default as EnablePolicyTagsParams} from './EnablePolicyTagsParams';
 export type {default as SetPolicyTagsEnabled} from './SetPolicyTagsEnabled';
 export type {default as EnablePolicyWorkflowsParams} from './EnablePolicyWorkflowsParams';
@@ -693,7 +695,7 @@ export type {default as ResetSMSDeliveryFailureStatusParams} from './ResetSMSDel
 export type {default as CreatePerDiemRequestParams} from './CreatePerDiemRequestParams';
 export type {default as QueueExpensifyCardForBillingParams} from './QueueExpensifyCardForBillingParams';
 export type {default as GetCorpayOnboardingFieldsParams} from './GetCorpayOnboardingFieldsParams';
-export type {default as GetWiseKYCReviewEmbeddedLinkParams} from './GetWiseKYCReviewEmbeddedLinkParams';
+export type {default as GetWiseEmbeddedLinkParams} from './GetWiseEmbeddedLinkParams';
 export type {default as GetWiseQuoteParams} from './GetWiseQuoteParams';
 export type {default as GetWiseTransferReceiptParams} from './GetWiseTransferReceiptParams';
 export type {SaveCorpayOnboardingCompanyDetailsParams} from './SaveCorpayOnboardingCompanyDetailsParams';
@@ -701,6 +703,7 @@ export type {default as AcceptSpotnanaTermsParams} from './AcceptSpotnanaTermsPa
 export type {default as SaveCorpayOnboardingBeneficialOwnerParams} from './SaveCorpayOnboardingBeneficialOwnerParams';
 export type {default as UpdateWiseOnboardingAdditionalDataParams} from './UpdateWiseOnboardingAdditionalDataParams';
 export type {default as SubmitWiseBusinessOnboardingParams} from './SubmitWiseBusinessOnboardingParams';
+export type {default as SetWisePaymentInstrumentParams} from './SetWisePaymentInstrumentParams';
 export type {default as DeleteAppReportParams} from './DeleteAppReportParams';
 export type {default as MergeReportsParams} from './MergeReportsParams';
 export type {default as SaveCorpayOnboardingDirectorInformationParams} from './SaveCorpayOnboardingDirectorInformationParams';
@@ -799,6 +802,7 @@ export type {default as SetReportDetailsColumnsParams} from './SetReportDetailsC
 export type {default as DeleteVacationDelegateParams} from './DeleteVacationDelegateParams';
 export type {default as SetTwoFactorAuthExemptEmailForDomainParams} from './SetTwoFactorAuthExemptEmailForDomainParams';
 export type {default as ResetDomainMemberTwoFactorAuthParams} from './ResetDomainMemberTwoFactorAuthParams';
+export type {default as RevokeDomainMemberSessionsParams} from './RevokeDomainMemberSessionsParams';
 export type {default as AuthorizeTransactionParams} from './AuthorizeTransactionParams';
 export type {default as RevealCardPINParams} from './RevealCardPINParams';
 export type {default as DenyTransactionParams} from './DenyTransactionParams';

@@ -63,17 +63,20 @@ const card: Card = {
 
 const Stack = createPlatformStackNavigator<SettingsNavigatorParamList>();
 
+let renderedCard = card;
+
 function ActivateScreen() {
     return (
         <ActivatePhysicalCardPersonalDetails
-            card={card}
+            card={renderedCard}
             lastFourDigits={LAST_FOUR_DIGITS}
             onBackButtonPress={() => {}}
         />
     );
 }
 
-function renderPage() {
+function renderPage(cardToActivate = card) {
+    renderedCard = cardToActivate;
     return render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentReportIDContextProvider]}>
             <PortalProvider>
@@ -195,6 +198,38 @@ describe('ActivatePhysicalCardPersonalDetails', () => {
             }),
         );
         expect(sentParams).not.toHaveProperty('validateCode');
+    });
+
+    it('prefills the phone number the admin shipped the card with', async () => {
+        // Given a card the admin shipped with a phone number, for a cardholder with none on file
+        renderPage({
+            ...card,
+            nameValuePairs: {
+                shippingAddress: {
+                    legalFirstName: 'Anne-Marie',
+                    legalLastName: "O'Connor",
+                    addressStreet: '123 Pike Street',
+                    addressCity: 'Seattle',
+                    addressState: 'WA',
+                    addressZip: '98101',
+                    addressCountry: CONST.COUNTRY.US,
+                    phoneNumber: '+13466666666',
+                },
+            },
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When they submit the details without typing a phone number, then enter the validateCode
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('activateCardPage.activatePhysicalCard')));
+        await waitForBatchedUpdatesWithAct();
+        await act(async () => {
+            jest.mocked(ValidateCodeActionContent).mock.lastCall?.[0]?.handleSubmitForm('123456');
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the admin's number is saved as theirs, still behind a validateCode since it's new to their account
+        const body = TestHelper.getFetchMockCalls(WRITE_COMMANDS.SET_PERSONAL_DETAILS_AND_ACTIVATE_EXPENSIFY_CARD).at(-1)?.[1]?.body;
+        expect(body instanceof FormData ? Object.fromEntries(body) : {}).toEqual(expect.objectContaining({phoneNumber: '+13466666666', validateCode: '123456'}));
     });
 
     it('prefills the home address on file instead of the address the admin shipped the card to', async () => {

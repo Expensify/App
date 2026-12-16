@@ -1,6 +1,7 @@
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import type {DateInputWithPickerProps} from '@components/DatePicker/types';
+import type {OnActiveFieldChange} from '@components/MoneyRequestConfirmationFields/context';
 import ConfirmationFieldsProvider from '@components/MoneyRequestConfirmationFields/Provider';
 import DateField from '@components/MoneyRequestConfirmationList/sections/DateField';
 
@@ -19,14 +20,28 @@ let mockOnyxValues: Record<string, unknown> = {};
 jest.mock('@components/DatePicker', () => {
     const {Pressable, Text} =
         jest.requireActual<Record<'Pressable' | 'Text', React.ComponentType<{children?: React.ReactNode; onPress?: () => void; accessibilityRole?: string}>>>('react-native');
-    function MockDatePicker({onInputChange}: Pick<DateInputWithPickerProps, 'onInputChange'>) {
+    function MockDatePicker({onInputChange, onPickerVisibilityChange}: Pick<DateInputWithPickerProps, 'onInputChange' | 'onPickerVisibilityChange'>) {
         return (
-            <Pressable
-                onPress={() => onInputChange?.('2024-02-01')}
-                accessibilityRole="button"
-            >
-                <Text>Pick new date</Text>
-            </Pressable>
+            <>
+                <Pressable
+                    onPress={() => onInputChange?.('2024-02-01')}
+                    accessibilityRole="button"
+                >
+                    <Text>Pick new date</Text>
+                </Pressable>
+                <Pressable
+                    onPress={() => onPickerVisibilityChange?.(true)}
+                    accessibilityRole="button"
+                >
+                    <Text>Open calendar</Text>
+                </Pressable>
+                <Pressable
+                    onPress={() => onPickerVisibilityChange?.(false)}
+                    accessibilityRole="button"
+                >
+                    <Text>Close calendar</Text>
+                </Pressable>
+            </>
         );
     }
     return MockDatePicker;
@@ -96,5 +111,37 @@ describe('DateField create flow', () => {
 
         // Then updateDistanceRateOnExpenseDateChange receives the transaction returned by useTransactionSelector, which is the draft rather than the missing saved transaction
         expect(updateDistanceRateOnExpenseDateChange).toHaveBeenCalledWith(expect.objectContaining({transaction: mockActiveTransaction}));
+    });
+});
+
+describe('DateField active field', () => {
+    it('reports that the user left the inline inputs when they open the calendar, and not when it closes', () => {
+        // Given a new expense whose screen tracks the field the user is on
+        mockActiveTransaction = {...createRandomTransaction(1), transactionID: '1', created: '2024-01-01'};
+        const onActiveFieldChange = jest.fn<void, Parameters<OnActiveFieldChange>>();
+        render(
+            <ConfirmationFieldsProvider
+                transactionID="1"
+                reportID="2"
+                action={CONST.IOU.ACTION.CREATE}
+                iouType={CONST.IOU.TYPE.CREATE}
+                onActiveFieldChange={onActiveFieldChange}
+            >
+                <DateField {...dateFieldProps} />
+            </ConfirmationFieldsProvider>,
+        );
+
+        // When the user opens the calendar
+        fireEvent.press(screen.getByText('Open calendar'));
+
+        // Then the screen hears the user moved on, so cancelling the discard prompt afterwards doesn't open the keyboard again
+        expect(onActiveFieldChange).toHaveBeenCalledTimes(1);
+        expect(onActiveFieldChange).toHaveBeenCalledWith();
+
+        // When the calendar closes
+        fireEvent.press(screen.getByText('Close calendar'));
+
+        // Then nothing more is reported, because closing the calendar doesn't put the user in another field
+        expect(onActiveFieldChange).toHaveBeenCalledTimes(1);
     });
 });
