@@ -3,8 +3,8 @@ import UserAvatar from '@components/Avatar/UserAvatar';
 import FormHelpMessage from '@components/FormHelpMessage';
 import Header from '@components/Header';
 import MenuItem from '@components/MenuItem';
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import {useSession} from '@components/OnyxListItemProvider';
 import RenderHTML from '@components/RenderHTML';
 import ScrollView from '@components/ScrollView';
 
@@ -16,8 +16,11 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {clearMergeConnectionErrorField} from '@libs/actions/connections/merge';
 import Navigation from '@libs/Navigation/Navigation';
 
+import MergeProviderMenu from '@pages/workspace/merge/MergeProviderMenu';
 import type {MergeProviderCardDescriptor} from '@pages/workspace/merge/types';
 import useMergeProviderCardDetails from '@pages/workspace/merge/useMergeProviderCardDetails';
+
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import type Policy from '@src/types/onyx/Policy';
@@ -51,15 +54,14 @@ type ConnectionsMergeProviderCardProps = {
 function ConnectionsMergeProviderCard({card, policy, handleConnect, onDisconnect, onBackButtonPress, canWriteMoreFeatures, showReadOnlyModal}: ConnectionsMergeProviderCardProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
+    const session = useSession();
     const StyleUtils = useStyleUtils();
     const {environmentURL} = useEnvironment();
-    const {cardIcon, connectionDescription, lastSyncErrorMessage, overflowMenu, visibleConfigRows} = useMergeProviderCardDetails({
+    const {cardIcon, connectionDescription, lastSyncErrorMessage, visibleConfigRows} = useMergeProviderCardDetails({
         card,
-        policy,
         handleConnect,
         canWriteMoreFeatures,
         showReadOnlyModal,
-        onDisconnect,
     });
 
     return (
@@ -80,7 +82,16 @@ function ConnectionsMergeProviderCard({card, policy, handleConnect, onDisconnect
                     titleStyles={[styles.textNormal, styles.lineHeightLarge]}
                 />
                 {card.isSyncInProgress && <ActivityIndicator style={styles.popoverMenuIcon} />}
-                {card.isConnected && canWriteMoreFeatures && !card.isSyncInProgress && <Header.ThreeDotsMenu items={overflowMenu} />}
+                {card.isConnected && canWriteMoreFeatures && !card.isSyncInProgress && (
+                    <MergeProviderMenu
+                        card={card}
+                        policy={policy}
+                        handleConnect={handleConnect}
+                        canWriteMoreFeatures={canWriteMoreFeatures}
+                        showReadOnlyModal={showReadOnlyModal}
+                        onDisconnect={onDisconnect}
+                    />
+                )}
             </Header>
             <ScrollView
                 contentContainerStyle={styles.pt3}
@@ -98,30 +109,49 @@ function ConnectionsMergeProviderCard({card, policy, handleConnect, onDisconnect
                         style={[styles.ph5, styles.mb3]}
                     />
                 )}
-                {visibleConfigRows.map((row) => {
-                    const RowMenuItem = row.shouldRenderAsMenuItem ? MenuItem : MenuItemWithTopDescription;
-
-                    return (
-                        <OfflineWithFeedback
-                            key={row.field}
-                            pendingAction={row.pendingAction}
-                            errors={row.errors}
-                            onClose={() => clearMergeConnectionErrorField(policy?.id, card.connectionName, row.field)}
+                {visibleConfigRows.map((row) => (
+                    <OfflineWithFeedback
+                        key={row.field}
+                        pendingAction={row.pendingAction}
+                        errors={row.errors}
+                        onClose={() => clearMergeConnectionErrorField(policy?.id, card.connectionName, row.field)}
+                    >
+                        <MenuItem.Root
+                            sentryLabel={row.sentryLabel}
+                            onPress={canWriteMoreFeatures ? callIfAuthenticated(() => Navigation.navigate(row.route), session) : undefined}
                         >
-                            <RowMenuItem
-                                sentryLabel={row.sentryLabel}
-                                description={row.description}
-                                title={row.title}
-                                icon={row.icon}
-                                numberOfLinesTitle={row.numberOfLinesTitle}
-                                shouldShowRightIcon={canWriteMoreFeatures}
-                                brickRoadIndicator={row.errors || row.hasInvalidValue ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined}
-                                onPress={() => Navigation.navigate(row.route)}
-                                interactive={canWriteMoreFeatures}
-                            />
-                        </OfflineWithFeedback>
-                    );
-                })}
+                            <MenuItem.Row>
+                                {!!row.icon && (
+                                    <MenuItem.Leading>
+                                        <MenuItem.Icon src={row.icon} />
+                                    </MenuItem.Leading>
+                                )}
+                                <MenuItem.Content>
+                                    {row.shouldRenderAsMenuItem ? (
+                                        <>
+                                            <MenuItem.Title numberOfLines={row.numberOfLinesTitle ?? 1}>{row.title ?? ''}</MenuItem.Title>
+                                            {!!row.description && <MenuItem.Description>{row.description}</MenuItem.Description>}
+                                        </>
+                                    ) : (
+                                        <>
+                                            {!!row.title && (
+                                                <>
+                                                    {!!row.description && <MenuItem.FieldName>{row.description}</MenuItem.FieldName>}
+                                                    <MenuItem.FieldValue numberOfLines={row.numberOfLinesTitle ?? 1}>{row.title}</MenuItem.FieldValue>
+                                                </>
+                                            )}
+                                            {!row.title && !!row.description && <MenuItem.FieldNamePlaceholder>{row.description}</MenuItem.FieldNamePlaceholder>}
+                                        </>
+                                    )}
+                                </MenuItem.Content>
+                                <MenuItem.Trailing>
+                                    {(!!row.errors || row.hasInvalidValue) && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
+                                    {canWriteMoreFeatures && <MenuItem.Chevron />}
+                                </MenuItem.Trailing>
+                            </MenuItem.Row>
+                        </MenuItem.Root>
+                    </OfflineWithFeedback>
+                ))}
             </ScrollView>
         </>
     );
