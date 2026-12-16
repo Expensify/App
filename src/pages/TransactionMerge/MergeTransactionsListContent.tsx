@@ -142,25 +142,21 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
 
                   return !isIOUReport(transaction?.reportID);
               })
-              .map((eligibleTransaction) => {
-                  const errors = eligibleTransaction.errors
-                      ? Object.fromEntries(Object.entries(eligibleTransaction.errors).filter((entry): entry is [string, string | null] => entry[1] === null || typeof entry[1] === 'string'))
-                      : undefined;
-                  return {
-                      ...fillMissingReceiptSource(eligibleTransaction),
+              .map(
+                  (eligibleTransaction): MergeTransactionListItemType => ({
+                      transaction: fillMissingReceiptSource(eligibleTransaction),
                       keyForList: eligibleTransaction.transactionID,
                       isSelected: eligibleTransaction.transactionID === mergeTransaction?.sourceTransactionID,
-                      errors,
-                  };
-              })
-              .sort((a, b) => localeCompare(getCreated(b), getCreated(a)));
+                  }),
+              )
+              .sort((a, b) => localeCompare(getCreated(b.transaction), getCreated(a.transaction)));
 
     const shouldShowTextInput = data.length >= CONST.STANDARD_LIST_ITEM_LIMIT;
 
     const filteredData =
         !debouncedSearchValue.trim() || !shouldShowTextInput
             ? data
-            : tokenizedSearch(data, debouncedSearchValue, (transaction) => {
+            : tokenizedSearch(data, debouncedSearchValue, ({transaction}) => {
                   const searchableFields: string[] = [];
                   const merchant = getMerchant(transaction);
                   if (merchant !== CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT && merchant !== CONST.TRANSACTION.DEFAULT_MERCHANT) {
@@ -190,7 +186,7 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
         // Clear the merge transaction data when select a new source transaction to merge
         setupMergeTransactionData(transactionID, {
             targetTransactionID: transactionID,
-            sourceTransactionID: item.transactionID,
+            sourceTransactionID: item.transaction.transactionID,
             eligibleTransactions: mergeTransaction?.eligibleTransactions,
         });
     };

@@ -21,7 +21,9 @@ import type {View} from 'react-native';
 import React, {useRef} from 'react';
 
 /** A transaction rendered as a selectable row in the merge-expenses list */
-type MergeTransactionListItemType = Transaction & ListItem;
+type MergeTransactionListItemType = ListItem & {
+    transaction: Transaction;
+};
 
 function MergeTransactionItem<TItem extends MergeTransactionListItemType>({
     item,
@@ -35,7 +37,7 @@ function MergeTransactionItem<TItem extends MergeTransactionListItemType>({
 }: ListItemProps<TItem>) {
     const styles = useThemeStyles();
     const theme = useTheme();
-    const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${item.reportID}`);
+    const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${item.transaction.reportID}`);
     const policy = usePolicy(report?.policyID);
 
     const animatedHighlightStyle = useRowHighlightAnimation({shouldHighlight: item?.shouldAnimateInHighlight ?? false, highlightKey: item?.keyForList, borderRadius: 0});
@@ -45,7 +47,7 @@ function MergeTransactionItem<TItem extends MergeTransactionListItemType>({
     useSyncFocus(pressableRef, !!isFocused, shouldSyncFocus);
 
     return (
-        <OfflineWithFeedback pendingAction={item.pendingAction}>
+        <OfflineWithFeedback pendingAction={item.transaction.pendingAction}>
             <PressableWithFeedback
                 ref={pressableRef}
                 sentryLabel={CONST.SENTRY_LABEL.MERGE_EXPENSE.MERGE_TRANSACTION_ITEM}
@@ -69,7 +71,7 @@ function MergeTransactionItem<TItem extends MergeTransactionListItemType>({
                 wrapperStyle={[styles.flex1, animatedHighlightStyle, styles.userSelectNone, !isLastItem && styles.borderBottom]}
             >
                 <TransactionItemRow
-                    transactionItem={item}
+                    transactionItem={item.transaction}
                     report={report}
                     policy={policy}
                     shouldUseNarrowLayout

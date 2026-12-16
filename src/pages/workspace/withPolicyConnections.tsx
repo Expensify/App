@@ -15,8 +15,8 @@ type WithPolicyConnectionsProps = WithPolicyProps & {
     isConnectionDataFetchNeeded: boolean;
 };
 
-type WithPolicyConnectionsImplProps<TProps extends WithPolicyProps> = {
-    WrappedComponent: ComponentType<TProps & WithPolicyConnectionsProps>;
+type WithPolicyConnectionsImplProps<TProps extends WithPolicyConnectionsProps> = {
+    WrappedComponent: ComponentType<TProps>;
     shouldBlockView: boolean;
     wrappedProps: TProps;
 };
@@ -31,7 +31,7 @@ type WithPolicyConnectionsImplProps<TProps extends WithPolicyProps> = {
  * Only the active policy gets the complete policy data upon app start that includes the connections data.
  * For other policies, the connections data needs to be fetched when it's needed.
  */
-function WithPolicyConnectionsImpl<TProps extends WithPolicyProps>({WrappedComponent, shouldBlockView, wrappedProps}: WithPolicyConnectionsImplProps<TProps>) {
+function WithPolicyConnectionsImpl<TProps extends WithPolicyConnectionsProps>({WrappedComponent, shouldBlockView, wrappedProps}: WithPolicyConnectionsImplProps<TProps>) {
     const {isFetchNeeded: isConnectionDataFetchNeeded, hasBeenFetched: hasConnectionsDataBeenFetched} = usePolicyConnectionsPrefetch(wrappedProps.policy, true);
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const isFetchingData = isConnectionDataFetchNeeded && !!wrappedProps.policy?.id && !isBoolean(hasConnectionsDataBeenFetched);
@@ -48,8 +48,8 @@ function WithPolicyConnectionsImpl<TProps extends WithPolicyProps>({WrappedCompo
     );
 }
 
-function withPolicyConnections<TProps extends WithPolicyProps>(WrappedComponent: ComponentType<TProps & WithPolicyConnectionsProps>, shouldBlockView = true) {
-    function WithPolicyConnections(props: TProps & {isConnectionDataFetchNeeded?: boolean}) {
+function withPolicyConnections<TProps extends WithPolicyConnectionsProps>(WrappedComponent: ComponentType<TProps>, shouldBlockView = true) {
+    function WithPolicyConnections(props: TProps) {
         return (
             <WithPolicyConnectionsImpl
                 WrappedComponent={WrappedComponent}
