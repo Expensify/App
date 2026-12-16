@@ -77,6 +77,14 @@ const {Screen: InsightsPageScreen, preload: preloadInsightsPage} = withSuspenseA
 // Inbox is left out because AuthScreensInitHandler already mounts it in the background, which loads its chunk.
 const TAB_SCREEN_PRELOADS = [preloadHomePage, preloadInsightsPage, preloadWorkspaceNavigator, preloadSettingsSplitNavigator];
 
+/** Loads the chunks one at a time, because together they hold up the Inbox chunk on a slow connection and its first open shows the spinner. */
+async function preloadTabScreens() {
+    for (const preload of TAB_SCREEN_PRELOADS) {
+        // eslint-disable-next-line no-await-in-loop -- loading one chunk at a time is the point, see the doc comment above
+        await preload();
+    }
+}
+
 /** Loads the lazy tab chunks at idle priority once the app is loaded. Its own component, so the Onyx read re-renders only this. */
 function TabScreensPreload() {
     const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
@@ -87,9 +95,7 @@ function TabScreensPreload() {
         }
         const task = Scheduler.scheduleWhenIdle(
             () => {
-                for (const preload of TAB_SCREEN_PRELOADS) {
-                    preload();
-                }
+                preloadTabScreens();
             },
             {shouldUseFallbackTimer: false},
         );
