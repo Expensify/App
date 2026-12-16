@@ -21,7 +21,7 @@ import type SearchResults from '@src/types/onyx/SearchResults';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
-import {createElement, useLayoutEffect, useRef} from 'react';
+import {useLayoutEffect, useRef} from 'react';
 import Onyx from 'react-native-onyx';
 
 import useAlertModals from './useAlertModals';
@@ -225,12 +225,14 @@ function useMergeReportsSuggestion() {
             id: CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL,
             shouldHandleNavigationBack: true,
             shouldCloseOnConfirm: false,
-            children: createElement(MergeReportsSuggestionModalContent, {
-                onMove: () => {
-                    didChooseMove = true;
-                    closeFeatureTrainingModal(CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL);
-                },
-            }),
+            children: (
+                <MergeReportsSuggestionModalContent
+                    onMove={() => {
+                        didChooseMove = true;
+                        closeFeatureTrainingModal(CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL);
+                    }}
+                />
+            ),
         });
 
         if (didChooseMove) {
