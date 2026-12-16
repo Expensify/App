@@ -11,13 +11,12 @@ import CONST from '@src/CONST';
 import type {DocumentDetectorModule, SavedReceipt} from '@expensify/nitro-utils';
 import type {Image} from 'react-native-nitro-image';
 
-import {getDocumentDetectorNitroModule} from '@expensify/nitro-utils';
-
 import type {EnhancedReceipt} from './enhanceReceipt';
 import type {QuadPoint} from './types';
 
 import createTimeLimit from './createTimeLimit';
 import enhanceReceipt, {FAILED_STEP_DURATION_MS, getNativeCleanUpReport, UPGRADE_ENHANCE_TIMEOUT_MS} from './enhanceReceipt';
+import getDocumentDetector from './getDocumentDetector';
 import documentReader from './readDocument';
 
 function toTransformedImage(result: EnhancedReceipt): TransformedImage {
@@ -126,7 +125,7 @@ async function enhanceAndSaveNatively(
 
 async function enhanceUpgradePhoto(image: Image, isSnapshotCropped: boolean, path: string, outline?: QuadPoint[]): Promise<TransformedImage> {
     const minConfidence = isSnapshotCropped ? documentReader.minConfidence * CROPPED_SNAPSHOT_CONFIDENCE_SHARE : documentReader.minConfidence;
-    const detector = getDocumentDetectorNitroModule();
+    const detector = getDocumentDetector();
     if (detector?.isEnhanceAndSaveSupported) {
         return enhanceAndSaveNatively(detector, image, minConfidence, path, isSnapshotCropped, outline);
     }
