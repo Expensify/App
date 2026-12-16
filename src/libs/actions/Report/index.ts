@@ -255,7 +255,6 @@ import type {
     IntroSelected,
     InvitedEmailsToAccountIDs,
     NewGroupChatDraft,
-    Onboarding,
     OnboardingPurpose,
     OnboardingRHPVariant,
     Pages,
@@ -410,8 +409,7 @@ type OpenReportActionBaseParams = {
     isSelfTourViewed?: boolean;
 
     /** Whether the user has completed the guided setup flow */
-    // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
-    hasCompletedGuidedSetupFlow?: boolean;
+    hasCompletedGuidedSetupFlow: boolean | undefined;
 
     hasReportActions: boolean | undefined;
 
@@ -471,15 +469,13 @@ type AddCommentParams = {
     isInSidePanel?: boolean;
     sidePanelContext?: SidePanelContext;
     pregeneratedResponseParams?: PregeneratedResponseParams;
-    /** Sanitized HTML answer to show immediately in the Concierge reply thread. */
-    preloadedResponse?: string;
     reportActionID?: string;
     delegateAccountID: number | undefined;
     conciergeReportID: string | undefined;
     conciergeThreadReportID?: string;
 
     /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
-    openInSidePanel?: (reportID: string, reportActionID?: string) => void;
+    openInSidePanel?: (reportID: string) => void;
 };
 
 type AddActionsParams = {
@@ -494,15 +490,13 @@ type AddActionsParams = {
     isInSidePanel?: boolean;
     sidePanelContext?: SidePanelContext;
     pregeneratedResponseParams?: PregeneratedResponseParams;
-    /** Sanitized HTML answer to show immediately in the Concierge reply thread. */
-    preloadedResponse?: string;
     reportActionID?: string;
     delegateAccountID: number | undefined;
     conciergeReportID: string | undefined;
     conciergeThreadReportID?: string;
 
     /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
-    openInSidePanel?: (reportID: string, reportActionID?: string) => void;
+    openInSidePanel?: (reportID: string) => void;
 };
 
 type AddAttachmentWithCommentParams = {
@@ -521,7 +515,7 @@ type AddAttachmentWithCommentParams = {
     conciergeThreadReportID?: string;
 
     /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
-    openInSidePanel?: (reportID: string, reportActionID?: string) => void;
+    openInSidePanel?: (reportID: string) => void;
 };
 
 type MergeReportsProps = {
@@ -654,17 +648,6 @@ const reasoningSubscriptions = new Map<string, ReturnType<typeof Pusher.subscrib
 let reportIDDeeplinkedFromOldDot: string | undefined;
 Linking.getInitialURL().then((url) => {
     reportIDDeeplinkedFromOldDot = processReportIDDeeplink(url ?? '');
-});
-
-let onboarding: OnyxEntry<Onboarding>;
-Onyx.connect({
-    key: ONYXKEYS.NVP_ONBOARDING,
-    callback: (val) => {
-        if (Array.isArray(val)) {
-            return;
-        }
-        onboarding = val;
-    },
 });
 
 // We use connectWithoutView because `allAttachments` doesn't affect the UI rendering, it's only used to retrieve attachment local source when deleting a comment
@@ -1025,7 +1008,6 @@ function addActions({
     isInSidePanel = false,
     sidePanelContext,
     pregeneratedResponseParams,
-    preloadedResponse,
     reportActionID,
     delegateAccountID,
     conciergeReportID,
@@ -1102,28 +1084,6 @@ function addActions({
         // And the API command needs to go to the new API which supports combining both text and attachments in a single report action
         commandName = WRITE_COMMANDS.ADD_TEXT_AND_ATTACHMENT;
     }
-
-    const replyReportID = conciergeThreadReportID ?? reportID;
-    const preloadedConciergeAction =
-        preloadedResponse && isConciergeChat && !file
-            ? buildOptimisticAddCommentReportAction({
-                  text: preloadedResponse,
-                  isHTML: true,
-                  actorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
-                  reportID: replyReportID,
-                  currentUserAccountID,
-                  delegateAccountIDParam: delegateAccountID,
-                  anchorCreatedToServer: true,
-                  lastActionCreated: reportCommentAction?.created,
-              })
-            : undefined;
-    const resolvedPregeneratedResponseParams = preloadedConciergeAction
-        ? {
-              optimisticConciergeReportActionID: preloadedConciergeAction.reportAction.reportActionID,
-              optimisticConciergeCreated: preloadedConciergeAction.reportAction.created,
-              pregeneratedResponse: preloadedConciergeAction.commentText,
-          }
-        : pregeneratedResponseParams;
 
     // Store all markdown text attachments i.e `![](https://images.unsplash.com/...)`
     const resolvedReportActionID = file ? attachmentAction?.reportActionID : reportCommentAction?.reportActionID;
@@ -1243,7 +1203,7 @@ function addActions({
         isConciergeChat ||
         (!!conciergeReportID && (reportForAction.parentReportID === conciergeReportID || isConciergeDescendantSelector(reportForAction.parentReportID, conciergeReportID)(allReports)));
     const isConciergeConversation = isConciergeDMOrThread || isAdminRoom(reportForAction);
-    if (isConciergeConversation && !resolvedPregeneratedResponseParams && resolvedReportActionID) {
+    if (isConciergeConversation && !pregeneratedResponseParams && resolvedReportActionID) {
         parameters.optimisticConciergeReportActionID = rand64();
         trackConciergeResponse({
             accountID: currentUserAccountID,
@@ -1254,10 +1214,10 @@ function addActions({
     }
 
     // Add pregenerated params
-    if (resolvedPregeneratedResponseParams) {
-        parameters.optimisticConciergeReportActionID = resolvedPregeneratedResponseParams.optimisticConciergeReportActionID;
-        parameters.optimisticConciergeCreated = resolvedPregeneratedResponseParams.optimisticConciergeCreated;
-        parameters.pregeneratedResponse = resolvedPregeneratedResponseParams.pregeneratedResponse;
+    if (pregeneratedResponseParams) {
+        parameters.optimisticConciergeReportActionID = pregeneratedResponseParams.optimisticConciergeReportActionID;
+        parameters.optimisticConciergeCreated = pregeneratedResponseParams.optimisticConciergeCreated;
+        parameters.pregeneratedResponse = pregeneratedResponseParams.pregeneratedResponse;
     }
 
     const optimisticData: Array<
@@ -1326,8 +1286,8 @@ function addActions({
     }
 
     // In case of error, remove the optimistic Concierge response
-    if (resolvedPregeneratedResponseParams && !preloadedConciergeAction) {
-        failureReportActions[resolvedPregeneratedResponseParams.optimisticConciergeReportActionID] = null;
+    if (pregeneratedResponseParams) {
+        failureReportActions[pregeneratedResponseParams.optimisticConciergeReportActionID] = null;
     }
 
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT_METADATA>> = [
@@ -1388,10 +1348,7 @@ function addActions({
             {
                 onyxMethod: Onyx.METHOD.SET,
                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${conciergeThreadReportID}`,
-                value: {
-                    [optimisticThreadCreatedAction.reportActionID]: optimisticThreadCreatedAction,
-                    ...(preloadedConciergeAction && {[preloadedConciergeAction.reportAction.reportActionID]: preloadedConciergeAction.reportAction}),
-                },
+                value: {[optimisticThreadCreatedAction.reportActionID]: optimisticThreadCreatedAction},
             },
             {
                 onyxMethod: Onyx.METHOD.SET,
@@ -1455,33 +1412,13 @@ function addActions({
         );
     }
 
-    if (preloadedConciergeAction) {
-        // Keep the answer in the same optimistic write as its question and thread, so failures roll them back together.
-        if (!conciergeThreadReportID) {
-            optimisticData.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${replyReportID}`,
-                value: {[preloadedConciergeAction.reportAction.reportActionID]: preloadedConciergeAction.reportAction},
-            });
-        }
-        failureData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${replyReportID}`,
-            value: {[preloadedConciergeAction.reportAction.reportActionID]: null},
-        });
-        snapshotDataToStore[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${replyReportID}`] = {
-            ...snapshotDataToStore[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${replyReportID}`],
-            [preloadedConciergeAction.reportAction.reportActionID]: preloadedConciergeAction.reportAction,
-        };
-    }
-
     const optimisticSnapshotUpdate = buildOptimisticSnapshotData(CONST.SEARCH.DATA_TYPES.CHAT, snapshotDataToStore);
     if (optimisticSnapshotUpdate) {
         optimisticData.push(optimisticSnapshotUpdate);
     }
 
-    // Pregenerated and preloaded replies already show their own answer, so only questions waiting on Concierge track a turn here.
-    const conciergeProcessingReportID = isConciergeDMOrThread && !resolvedPregeneratedResponseParams ? (conciergeThreadReportID ?? reportID) : undefined;
+    // Pregenerated replies already show their own answer, so only questions waiting on Concierge track a turn here.
+    const conciergeProcessingReportID = isConciergeDMOrThread && !pregeneratedResponseParams ? (conciergeThreadReportID ?? reportID) : undefined;
     if (conciergeProcessingReportID && resolvedReportActionID && parameters.optimisticConciergeReportActionID) {
         AgentZeroOptimisticStore.addTurn(conciergeProcessingReportID, CONST.ACCOUNT_ID.CONCIERGE, conciergeThreadReportID ? null : (lastVisibleAction?.reportActionID ?? null), {
             questionReportActionID: resolvedReportActionID,
@@ -1499,16 +1436,14 @@ function addActions({
 
     if (conciergeThreadReportID && resolvedReportActionID) {
         Onyx.update(conciergeThreadOnyxData).then(() => {
-            const conciergeReportActionID = preloadedConciergeAction?.reportAction.reportActionID;
             if (openInSidePanel) {
-                openInSidePanel(conciergeThreadReportID, conciergeReportActionID);
+                openInSidePanel(conciergeThreadReportID);
                 return;
             }
-            Navigation.navigate(getReportRouteForCurrentContext({reportID: conciergeThreadReportID, reportActionID: conciergeReportActionID}));
+            Navigation.navigate(getReportRouteForCurrentContext({reportID: conciergeThreadReportID}));
         });
     }
     notifyNewAction(resolvedNotifyReportID, lastAction, lastAction?.actorAccountID === currentUserAccountID);
-    return preloadedConciergeAction?.reportAction.reportActionID;
 }
 
 /** Add an attachment with an optional comment to a report */
@@ -1608,7 +1543,6 @@ function addComment({
     isInSidePanel,
     sidePanelContext,
     pregeneratedResponseParams,
-    preloadedResponse,
     reportActionID,
     delegateAccountID,
     conciergeReportID,
@@ -1618,7 +1552,7 @@ function addComment({
     if (shouldPlaySound) {
         playSound(SOUNDS.DONE);
     }
-    return addActions({
+    addActions({
         report,
         notifyReportID,
         ancestors,
@@ -1627,7 +1561,6 @@ function addComment({
         text,
         isInSidePanel,
         pregeneratedResponseParams,
-        preloadedResponse,
         reportActionID,
         delegateAccountID,
         sidePanelContext,
@@ -1859,16 +1792,14 @@ function getGuidedSetupDataForOpenReport(
     // TODO: undefined will be removed once all openReport callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
     currentUserAccountID: number | undefined,
     conciergeChat: OnyxEntry<Report>,
-    // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
-    isSelfTourViewed?: boolean,
-    // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
-    hasCompletedGuidedSetupFlow?: boolean,
+    isSelfTourViewed: boolean | undefined,
+    hasCompletedGuidedSetupFlow: boolean | undefined,
     // TODO: This will be made required once all callers thread the value. Refactor issue: https://github.com/Expensify/App/issues/66425
     delegateAccountID?: number,
     shouldAutoCompleteReviewWorkspaceSettingsTask?: boolean,
 ): GuidedSetupDataForOpenReport | undefined {
     const isInviteOnboardingComplete = introSelected?.isInviteOnboardingComplete ?? false;
-    const isOnboardingCompleted = hasCompletedGuidedSetupFlow ?? onboarding?.hasCompletedGuidedSetupFlow ?? false;
+    const isOnboardingCompleted = hasCompletedGuidedSetupFlow ?? false;
     const isPendingInviteOnboarding = isSupportedPendingInviteOnboarding(introSelected);
 
     // Some cases we can have two open report requests with guide setup data because isInviteOnboardingComplete is not updated completely.
@@ -2835,8 +2766,7 @@ type CreateTransactionThreadReportParams = {
     isSelfTourViewed?: boolean;
 
     /** Whether the user has completed the guided setup flow */
-    // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
-    hasCompletedGuidedSetupFlow?: boolean;
+    hasCompletedGuidedSetupFlow: boolean | undefined;
 
     conciergeChat: OnyxEntry<Report>;
 
@@ -3728,10 +3658,24 @@ function readNewestAction(reportID: string | undefined, isReportActionsLoaded: b
     }
 }
 
+type MarkCommentAsUnreadParams = {
+    reportID: string | undefined;
+
+    /** The report to mark unread. Its last visible action sets the new read time, and its current read state is restored if the request fails */
+    report: OnyxEntry<Report>;
+
+    /** The report's one-transaction thread, if it has one, whose last visible action and read state count as the report's */
+    oneTransactionThreadReport: OnyxEntry<Report>;
+
+    reportActions: OnyxEntry<ReportActions>;
+    reportAction: ReportAction;
+    currentUserAccountID: number;
+};
+
 /**
  * Sets the last read time on a report
  */
-function markCommentAsUnread(reportID: string | undefined, reportActions: OnyxEntry<ReportActions>, reportAction: ReportAction, currentUserAccountID: number, isOffline: boolean) {
+function markCommentAsUnread({reportID, report, oneTransactionThreadReport: transactionThreadReport, reportActions, reportAction, currentUserAccountID}: MarkCommentAsUnreadParams) {
     if (!reportID) {
         Log.warn('7339cd6c-3263-4f89-98e5-730f0be15784 Invalid report passed to MarkCommentAsUnread. Not calling the API because it wil fail.');
         return;
@@ -3751,10 +3695,7 @@ function markCommentAsUnread(reportID: string | undefined, reportActions: OnyxEn
     const unreadCandidates = eligibleReportActions.length > 0 ? eligibleReportActions : reportActionsFromOtherUsers;
     const latestReportActionFromOtherUsers = unreadCandidates.reduce((latest: ReportAction | null, current) => (!latest || current.created > latest.created ? current : latest), null);
 
-    const report = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
-    const chatReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.chatReportID}`];
-    const transactionThreadReportID = ReportActionsUtils.getOneTransactionThreadReportID(report, chatReport, reportActions ?? [], isOffline);
-    const transactionThreadReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`];
+    const transactionThreadReportID = transactionThreadReport?.reportID;
 
     const lastVisibleActionCreated = getReportLastVisibleActionCreated(report, transactionThreadReport);
     const otherUserActionTime = latestReportActionFromOtherUsers?.created;
