@@ -3891,9 +3891,21 @@ ${amount} voor ${merchant} - ${date}`,
         submitButton: 'Workflow toevoegen',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: 'Kies workflow',
+        createNewWorkflow: 'Nieuwe workflow maken',
+        memberNewWorkflowHeader: 'Voeg meer fiatteurs toe en bevestig.',
+        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) => `Voeg een nieuwe workflow toe voor ${member} met ${approver} als eerste fiatteur.`,
+        chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
+            `${approver} is de eerste goedkeurder in meer dan één workflow. Kies degene waar ${member} zich bij moet aansluiten.`,
+        memberChangeDescription: ({member}: {member: string}) => `Als je de eerste fiatteur wijzigt, wordt alleen ${member} naar een andere workflow verplaatst.`,
+        memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} neemt deel aan deze workflow.`,
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} gaat over naar deze nieuwe workflow.`,
         title: 'Goedkeuringsworkflow bewerken',
         deleteTitle: 'Goedkeuringsworkflow verwijderen',
         deletePrompt: 'Weet je zeker dat je deze goedkeuringsworkflow wilt verwijderen? Alle leden zullen daarna de standaardworkflow volgen.',
+        hiddenRoutesTitle: 'Sommige rapporten worden anders gerouteerd',
+        hiddenRoutesPrompt:
+            'Deze workflow is ingesteld met fiatteurs die sommige rapporten, afhankelijk van het totaalbedrag, naar andere fiatteurs doorsturen. Als je dit opslaat, blijven alleen de hier getoonde fiatteurs behouden, zodat elk rapport via hen loopt.',
     },
     workflowsExpensesFromPage: {
         title: 'Uitgaven vanaf',
@@ -11733,6 +11745,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `Overzicht van ${monthName} ${year}`,
+        notReadySubtitle: 'Dit overzicht is beschikbaar zodra de maand is afgelopen.',
     },
     keyboardShortcutsPage: {
         title: 'Sneltoetsen',
