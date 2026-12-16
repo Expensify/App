@@ -85,19 +85,6 @@ function restoreOriginalTransactionFromBackup(transactionID: string | undefined,
     });
 }
 
-function createDraftTransaction(transaction: OnyxEntry<Transaction>) {
-    if (!transaction) {
-        return;
-    }
-
-    const newTransaction = {
-        ...transaction,
-    };
-
-    // Use set so that it will always fully overwrite any backup transaction that could have existed before
-    Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transaction.transactionID}`, newTransaction);
-}
-
 function removeDraftTransaction(transactionID: string | undefined) {
     if (!transactionID) {
         return;
@@ -172,7 +159,7 @@ type BuildOptimisticTransactionParams = {
     reportID: string;
 };
 
-function buildOptimisticTransactionAndCreateDraft({initialTransaction, reportID}: BuildOptimisticTransactionParams): Transaction {
+function buildOptimisticTransactionAndCreateDraft({initialTransaction, reportID}: BuildOptimisticTransactionParams) {
     const newTransactionID = generateTransactionID();
     const {currency, iouRequestType, isFromGlobalCreate, isFromFloatingActionButton} = initialTransaction ?? {};
     const newTransaction = {
@@ -185,8 +172,10 @@ function buildOptimisticTransactionAndCreateDraft({initialTransaction, reportID}
         isFromGlobalCreate,
         isFromFloatingActionButton,
         merchant: CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT,
-    } as Transaction;
-    createDraftTransaction(newTransaction);
+    };
+    // Use set so that it will always fully overwrite any backup transaction that could have existed before.
+    // The draft is not a full Transaction yet: currency and iouRequestType can be missing from the initial transaction.
+    Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${newTransactionID}`, newTransaction);
     return newTransaction;
 }
 
