@@ -232,6 +232,7 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
         });
     };
 
+    const agentNameTopOffsetRef = useRef(0);
     const promptTopOffsetRef = useRef(0);
     const isPromptFocusedRef = useRef(false);
     const promptInputRef = useRef<AnimatedTextInputRef>(null);
@@ -296,19 +297,25 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
                                 sentryLabel={CONST.SENTRY_LABEL.ADD_AGENT_PAGE.AVATAR}
                             />
                         </View>
-                        <InputWrapper
-                            InputComponent={TextInput}
-                            inputID={INPUT_IDS.FIRST_NAME}
-                            label={translate('addAgentPage.agentName')}
-                            accessibilityLabel={translate('addAgentPage.agentName')}
-                            role={CONST.ROLE.PRESENTATION}
-                            autoCapitalize="words"
-                            spellCheck={false}
-                            defaultValue={defaultAgentName}
-                            sentryLabel={CONST.SENTRY_LABEL.ADD_AGENT_PAGE.AGENT_NAME}
-                            // Android's own focus scroll is off for this form, so Tab back from the prompt must bring the name into view
-                            onFocus={() => scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, 0)}
-                        />
+                        <View
+                            onLayout={(event) => {
+                                agentNameTopOffsetRef.current = event.nativeEvent.layout.y;
+                            }}
+                        >
+                            <InputWrapper
+                                InputComponent={TextInput}
+                                inputID={INPUT_IDS.FIRST_NAME}
+                                label={translate('addAgentPage.agentName')}
+                                accessibilityLabel={translate('addAgentPage.agentName')}
+                                role={CONST.ROLE.PRESENTATION}
+                                autoCapitalize="words"
+                                spellCheck={false}
+                                defaultValue={defaultAgentName}
+                                sentryLabel={CONST.SENTRY_LABEL.ADD_AGENT_PAGE.AGENT_NAME}
+                                // Android's own focus scroll is off for this form, so Tab back from the prompt must bring the name into view
+                                onFocus={() => scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, agentNameTopOffsetRef.current)}
+                            />
+                        </View>
                         {isAddingCompanyAgent && (
                             <View style={[styles.mhn5]}>
                                 <InputWrapper

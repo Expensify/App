@@ -1,4 +1,4 @@
-import {render} from '@testing-library/react-native';
+import {fireEvent, render} from '@testing-library/react-native';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
@@ -287,15 +287,19 @@ describe('AddAgentPage', () => {
     });
 
     it('brings the agent name back into view when it gets focus, as Android no longer scrolls to it', () => {
-        // Given the Build custom agent form, where Android's own scroll to the focused input is off
-        renderAddAgentPage();
+        // Given the Build custom agent form, where Android's own scroll to the focused input is off, with the name laid out below the avatar
+        const {UNSAFE_root: root} = renderAddAgentPage();
+        const nameWrapper = root.findAll((node) => node.props.inputID === 'firstName').at(0)?.parent;
+        if (nameWrapper) {
+            fireEvent(nameWrapper, 'layout', {nativeEvent: {layout: {y: 320}}});
+        }
         mockScrollWithKeyboard.mockClear();
 
-        // When the agent name gets focus, e.g. with Tab back from the prompt after the form scrolled down
+        // When the agent name gets focus, e.g. with Tab back from the prompt or a tap in landscape
         mockInputOnFocus.firstName?.();
 
-        // Then the form scrolls to its top, where the name is
-        expect(mockScrollWithKeyboard).toHaveBeenLastCalledWith(0, undefined);
+        // Then the form scrolls to the name itself, not to the top, so a short landscape window still shows it above the keyboard
+        expect(mockScrollWithKeyboard).toHaveBeenLastCalledWith(320, undefined);
     });
 
     it('brings the prompt back on typing, once the user dragged it away', () => {
