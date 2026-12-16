@@ -7,13 +7,17 @@ import useLocalize from '@hooks/useLocalize';
 
 import {useRef, useState} from 'react';
 
-function useTravelBillingSelection(data: SelectorType[], onSelect: (row: SelectorType) => void) {
+/**
+ * @param data - the rows to render, which may be filtered by a search query
+ * @param allData - every row, so a saved or staged row hidden by the search still counts; defaults to data
+ */
+function useTravelBillingSelection(data: SelectorType[], onSelect: (row: SelectorType) => void, allData: SelectorType[] = data) {
     const {translate} = useLocalize();
     const [draftValue, setDraftValue] = useState<string>();
     const didSubmit = useRef(false);
-    const savedValue = data.find((option) => option.isSelected)?.value;
+    const savedValue = allData.find((option) => option.isSelected)?.value;
     const selectedValue = draftValue ?? savedValue;
-    const selectedOption = data.find((option) => option.value === selectedValue);
+    const selectedOption = allData.find((option) => option.value === selectedValue);
     const hasChanges = !!selectedOption && !selectedOption.isDisabled && selectedOption.isInteractive !== false && selectedValue !== savedValue;
 
     const selectOption = ({value}: SelectorType) => {
@@ -34,7 +38,7 @@ function useTravelBillingSelection(data: SelectorType[], onSelect: (row: Selecto
         data: data.map((option) => ({...option, isSelected: option.value === selectedValue})),
         selectOption,
         confirmButtonOptions: {
-            showButton: data.length > 0,
+            showButton: allData.length > 0,
             text: translate('common.save'),
             onConfirm: saveSelection,
             isDisabled: !hasChanges,

@@ -25,6 +25,8 @@ type TravelBillingPayableAccountSelectPageProps = {
     displayName: string;
     title?: TranslationPaths;
     data: Array<SelectorType<string>>;
+    /** Every option when data is filtered by a search query, so a hidden saved or staged row can still be saved. Defaults to data. */
+    allData?: Array<SelectorType<string>>;
     textInputOptions?: SelectionScreenProps['textInputOptions'];
     shouldShowListEmptyContent?: boolean;
     /** Defaults to the selected row in data; searchable callers pass the key from their unfiltered list. */
@@ -47,6 +49,7 @@ function TravelBillingPayableAccountSelectPage({
     displayName,
     title = 'workspace.common.travelBillingPayableAccount',
     data,
+    allData,
     textInputOptions,
     shouldShowListEmptyContent,
     initiallyFocusedOptionKey,
@@ -65,7 +68,7 @@ function TravelBillingPayableAccountSelectPage({
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const illustrations = useMemoizedLazyIllustrations(['Telescope']);
-    const {data: draftData, selectOption, confirmButtonOptions} = useTravelBillingSelection(data, onSelect);
+    const {data: draftData, selectOption, confirmButtonOptions} = useTravelBillingSelection(data, onSelect, allData);
 
     const listEmptyContent = (
         <BlockingView

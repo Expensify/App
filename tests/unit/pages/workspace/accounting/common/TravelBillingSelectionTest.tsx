@@ -199,3 +199,47 @@ describe.each([
         expect(onSelect).not.toHaveBeenCalled();
     });
 });
+
+describe('Travel billing account search', () => {
+    const onSelect = jest.fn<void, [SelectorType]>();
+    const accountProps = {
+        policyID: '1',
+        displayName: 'TravelBillingAccountSearch',
+        data: OPTIONS,
+        connectionName: CONST.POLICY.CONNECTIONS.NAME.NETSUITE,
+        emptyStateTitle: 'workspace.netsuite.noAccountsFound' as const,
+        emptyStateSubtitle: 'workspace.netsuite.noAccountsFoundDescription' as const,
+        onSelect,
+        onBack: jest.fn(),
+        onClose: jest.fn(),
+    };
+
+    beforeEach(() => jest.clearAllMocks());
+
+    it('keeps a staged row saveable while a search query hides it', () => {
+        // Given: the list is searchable, so data only holds the rows matching the query.
+        const page = render(
+            <TravelBillingPayableAccountSelectPage
+                {...accountProps}
+                allData={OPTIONS}
+            />,
+        );
+        select(SECOND);
+
+        // When: the query hides both the saved and the staged row.
+        page.rerender(
+            <TravelBillingPayableAccountSelectPage
+                {...accountProps}
+                data={[THIRD]}
+                allData={OPTIONS}
+            />,
+        );
+
+        // Then: Save stays visible and enabled, and commits the hidden staged row.
+        expect(getScreen().data.some((row) => row.isSelected)).toBe(false);
+        expect(getScreen().confirmButtonOptions?.showButton).toBe(true);
+        expect(getScreen().confirmButtonOptions?.isDisabled).toBe(false);
+        save();
+        expect(onSelect.mock.calls[0][0]).toBe(SECOND);
+    });
+});
