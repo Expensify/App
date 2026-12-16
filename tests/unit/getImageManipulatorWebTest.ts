@@ -5,7 +5,7 @@ import createMock from '../utils/createMock';
 // Jest resolves `index.native.ts` first, so the web implementation is loaded by its explicit path.
 const getImageManipulator = jest.requireActual<{
     default: (config: ImageManipulatorConfig) => Promise<File>;
-}>('@libs/fileDownload/getImageManipulator/index.ts').default;
+}>('@libs/fileDownload/getImageManipulator/index.web.ts').default;
 
 const FILE_URI = 'blob:https://new.expensify.com/source-receipt';
 const RESIZED_FILE_URI = 'blob:https://new.expensify.com/resized-receipt';
@@ -64,10 +64,11 @@ describe('getImageManipulator (web)', () => {
         revokeObjectURL: Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL'),
     };
     const originalImageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'Image');
+    const createElement = document.createElement.bind(document);
 
     let fetchSpy: jest.SpiedFunction<typeof fetch>;
     let createElementSpy: jest.SpiedFunction<Document['createElement']>;
-    let getContextSpy: jest.SpiedFunction<HTMLCanvasElement['getContext']>;
+    let canvasContext: CanvasRenderingContext2D | null;
     let toBlobSpy: jest.SpiedFunction<HTMLCanvasElement['toBlob']>;
     let canvasSizeAtEncode: {width: number; height: number} | undefined;
 
@@ -126,8 +127,15 @@ describe('getImageManipulator (web)', () => {
                 blob: () => Promise.resolve(sourceBlob),
             }),
         );
-        createElementSpy = jest.spyOn(document, 'createElement');
-        getContextSpy = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(mockContext);
+        canvasContext = mockContext;
+        // jsdom has no 2D canvas, so each created canvas gets a stub context the test controls.
+        createElementSpy = jest.spyOn(document, 'createElement').mockImplementation((tagName: string, options?: ElementCreationOptions) => {
+            const element = createElement(tagName, options);
+            if (element instanceof HTMLCanvasElement) {
+                Object.defineProperty(element, 'getContext', {value: () => canvasContext});
+            }
+            return element;
+        });
         toBlobSpy = jest.spyOn(HTMLCanvasElement.prototype, 'toBlob');
         encodeWith(new Blob(['resized-jpeg'], {type: 'image/jpeg'}));
     });
@@ -135,7 +143,6 @@ describe('getImageManipulator (web)', () => {
     afterEach(() => {
         fetchSpy.mockRestore();
         createElementSpy.mockRestore();
-        getContextSpy.mockRestore();
         toBlobSpy.mockRestore();
         Reflect.deleteProperty(globalThis, 'createImageBitmap');
         restoreProperty(globalThis, 'Image', originalImageDescriptor);
@@ -323,7 +330,7 @@ describe('getImageManipulator (web)', () => {
 
     it('rejects and still frees the bitmap and the canvas when no 2D context is available', async () => {
         // Given a browser that cannot create a 2D canvas context
-        getContextSpy.mockReturnValue(null);
+        canvasContext = null;
 
         // When the receipt is resized
         const resizePromise = getImageManipulator({
