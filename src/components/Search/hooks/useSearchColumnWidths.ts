@@ -104,6 +104,9 @@ type UseSearchColumnWidthsParams<TRow> = {
 
     /** Each report field column's workspace field name, so its heading is measured at the name it shows. */
     reportFieldColumnNames?: ReportFieldColumnNames;
+
+    /** Room the pinned group keeps after its last column, 0 while pins don't hold. The row spends it like a gap. */
+    pinnedGroupTrailingInset?: number;
 };
 
 type SearchColumnWidthsResult = {
@@ -139,6 +142,7 @@ function useSearchColumnWidths<TRow>({
     isColumnResizingEnabled,
     storedTableColumnWidths,
     reportFieldColumnNames,
+    pinnedGroupTrailingInset = 0,
 }: UseSearchColumnWidthsParams<TRow>): SearchColumnWidthsResult {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
@@ -187,7 +191,7 @@ function useSearchColumnWidths<TRow>({
     // A table showing enough fixed columns to overrun its own width leaves this at zero or less. That is the scrolling
     // case rather than a reason to stop: the columns are still measured, and each one is sized to its content so an
     // empty column stays narrow instead of claiming an equal share of a budget that does not exist.
-    const availableWidth = tableWidth - getSearchTableRowInsetWidth(columns.length) - fixedColumnsWidth;
+    const availableWidth = tableWidth - getSearchTableRowInsetWidth(columns.length, pinnedGroupTrailingInset) - fixedColumnsWidth;
 
     const constraints: DynamicColumnConstraints[] = [];
     const contentWidths: number[] = [];
@@ -275,7 +279,7 @@ function useSearchColumnWidths<TRow>({
         return {columnWidths: columnSizing, resizableLayout: undefined};
     }
 
-    const rowChromeWidths = getSearchTableRowChromeWidths(columns.length);
+    const rowChromeWidths = getSearchTableRowChromeWidths(columns.length, pinnedGroupTrailingInset);
 
     // Fixed and hugged columns are held at one width and passed headless, since the leftover room goes to the last headed column
     // and it should land on a free-text one rather than a date or a badge. Their real headers still render.

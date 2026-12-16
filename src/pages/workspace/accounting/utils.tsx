@@ -16,7 +16,9 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import Text from '@components/Text';
 import TextLink from '@components/TextLink';
 
-import {getAccountingIntegrationDisplayName, getQuickbooksOnlineIntegrationName, isIntuitEnterpriseSuiteConnection} from '@libs/AccountingUtils';
+import type {accountingConnectionIconNames} from '@libs/accountingIntegrationIconNames';
+import accountingIntegrationIconNames from '@libs/accountingIntegrationIconNames';
+import {getAccountingIntegrationDisplayName, getQuickbooksOnlineIntegrationName, isAccountingConnectionAvailable, isIntuitEnterpriseSuiteConnection} from '@libs/AccountingUtils';
 import {isAuthenticationError} from '@libs/actions/connections';
 import {getCardsCustomExportPendingAction, areCardsCustomExportInErrorFields} from '@libs/CardFeedUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -38,6 +40,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type IconAsset from '@src/types/utils/IconAsset';
 
 import type {OnyxEntry} from 'react-native-onyx';
+import type {TupleToUnion} from 'type-fest';
 
 import React from 'react';
 
@@ -70,24 +73,7 @@ function getCurrentAccountingIntegrationName(policy: OnyxEntry<Policy>, translat
     return currentConnectionName === CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.quickbooksOnline ? getQuickbooksOnlineIntegrationName(policy, translate) : currentConnectionName;
 }
 
-type AccountingIntegrationIcons = Record<
-    | 'IntacctSquare'
-    | 'IntuitSquare'
-    | 'QBOSquare'
-    | 'XeroSquare'
-    | 'NetSuiteSquare'
-    | 'QBDSquare'
-    | 'CertiniaSquare'
-    | 'RilletSquare'
-    | 'DualEntrySquare'
-    | 'CampfireSquare'
-    | 'DigitsSquare'
-    | 'BusinessCentralSquare'
-    | 'ZohoBooksSquare'
-    | 'OdooSquare'
-    | 'CountSquare',
-    IconAsset
->;
+type AccountingIntegrationIcons = Record<TupleToUnion<typeof accountingConnectionIconNames>, IconAsset>;
 
 type GetAccountingIntegrationDataOptions = {
     policy?: Policy;
@@ -194,7 +180,9 @@ function getAccountingIntegrationData(
         case CONST.POLICY.CONNECTIONS.NAME.QBO:
             return {
                 title: translate(shouldUseIntuitEnterpriseSuite ? 'workspace.accounting.intuitEnterpriseSuite' : 'workspace.accounting.qbo'),
-                icon: shouldUseIntuitEnterpriseSuite ? expensifyIcons?.IntuitSquare : expensifyIcons?.QBOSquare,
+                icon: expensifyIcons?.[
+                    accountingIntegrationIconNames[shouldUseIntuitEnterpriseSuite ? CONST.POLICY.CONNECTIONS.ACCOUNTING_INTEGRATION_ALIASES.INTUIT_ENTERPRISE_SUITE : connectionName]
+                ],
                 setupConnectionFlow: (
                     <ConnectToQuickbooksOnlineFlow
                         policyID={policyID}
@@ -264,7 +252,7 @@ function getAccountingIntegrationData(
         case CONST.POLICY.CONNECTIONS.NAME.XERO:
             return {
                 title: translate('workspace.accounting.xero'),
-                icon: expensifyIcons?.XeroSquare,
+                icon: expensifyIcons?.[accountingIntegrationIconNames[connectionName]],
                 setupConnectionFlow: (
                     <ConnectToXeroFlow
                         policyID={policyID}
@@ -303,7 +291,7 @@ function getAccountingIntegrationData(
         case CONST.POLICY.CONNECTIONS.NAME.NETSUITE:
             return {
                 title: translate('workspace.accounting.netsuite'),
-                icon: expensifyIcons?.NetSuiteSquare,
+                icon: expensifyIcons?.[accountingIntegrationIconNames[connectionName]],
                 setupConnectionFlow: (
                     <ConnectToNetSuiteFlow
                         policyID={policyID}
@@ -377,7 +365,7 @@ function getAccountingIntegrationData(
         case CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT:
             return {
                 title: translate('workspace.accounting.intacct'),
-                icon: expensifyIcons?.IntacctSquare,
+                icon: expensifyIcons?.[accountingIntegrationIconNames[connectionName]],
                 setupConnectionFlow: (
                     <ConnectToSageIntacctFlow
                         policyID={policyID}
@@ -423,7 +411,7 @@ function getAccountingIntegrationData(
         case CONST.POLICY.CONNECTIONS.NAME.QBD:
             return {
                 title: translate('workspace.accounting.qbd'),
-                icon: expensifyIcons?.QBDSquare,
+                icon: expensifyIcons?.[accountingIntegrationIconNames[connectionName]],
                 setupConnectionFlow: (
                     <ConnectToQuickbooksDesktopFlow
                         policyID={policyID}
@@ -505,7 +493,7 @@ function getAccountingIntegrationData(
             }
             return {
                 title: certiniaTitle,
-                icon: expensifyIcons?.CertiniaSquare,
+                icon: expensifyIcons?.[accountingIntegrationIconNames[connectionName]],
                 setupConnectionFlow: (
                     <ConnectToCertiniaFlow
                         policyID={policyID}
@@ -531,7 +519,7 @@ function getAccountingIntegrationData(
         case CONST.POLICY.CONNECTIONS.NAME.RILLET: {
             return {
                 title: translate('workspace.accounting.rillet'),
-                icon: expensifyIcons?.RilletSquare,
+                icon: expensifyIcons?.[accountingIntegrationIconNames[connectionName]],
                 setupConnectionFlow: (
                     <ConnectToRilletFlow
                         policyID={policyID}
@@ -590,7 +578,7 @@ function getAccountingIntegrationData(
         case CONST.POLICY.CONNECTIONS.NAME.DUALENTRY: {
             return {
                 title: translate('workspace.accounting.dualEntry'),
-                icon: expensifyIcons?.DualEntrySquare,
+                icon: expensifyIcons?.[accountingIntegrationIconNames[connectionName]],
                 setupConnectionFlow: (
                     <ConnectToDualEntryFlow
                         policyID={policyID}
@@ -649,7 +637,7 @@ function getAccountingIntegrationData(
         case CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE: {
             return {
                 title: translate('workspace.accounting.campfire'),
-                icon: expensifyIcons?.CampfireSquare,
+                icon: expensifyIcons?.[accountingIntegrationIconNames[connectionName]],
                 setupConnectionFlow: (
                     <ConnectToCampfireFlow
                         policyID={policyID}
@@ -707,7 +695,7 @@ function getAccountingIntegrationData(
         case CONST.POLICY.CONNECTIONS.NAME.DIGITS:
             return {
                 title: translate('workspace.accounting.digits'),
-                icon: expensifyIcons?.DigitsSquare,
+                icon: expensifyIcons?.[accountingIntegrationIconNames[connectionName]],
                 setupConnectionFlow: (
                     <ConnectToDigitsFlow
                         policyID={policyID}
@@ -761,7 +749,7 @@ function getAccountingIntegrationData(
         case CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS:
             return {
                 title: translate('workspace.accounting.zohoBooks'),
-                icon: expensifyIcons?.ZohoBooksSquare,
+                icon: expensifyIcons?.[accountingIntegrationIconNames[connectionName]],
                 setupConnectionFlow: (
                     <ConnectToZohoBooksFlow
                         policyID={policyID}
@@ -813,7 +801,7 @@ function getAccountingIntegrationData(
         case CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL: {
             return {
                 title: translate('workspace.accounting.businessCentral'),
-                icon: expensifyIcons?.BusinessCentralSquare,
+                icon: expensifyIcons?.[accountingIntegrationIconNames[connectionName]],
                 setupConnectionFlow: (
                     <ConnectToBusinessCentralFlow
                         policyID={policyID}
@@ -877,7 +865,7 @@ function getAccountingIntegrationData(
         case CONST.POLICY.CONNECTIONS.NAME.ODOO:
             return {
                 title: translate('workspace.accounting.odoo'),
-                icon: expensifyIcons?.OdooSquare,
+                icon: expensifyIcons?.[accountingIntegrationIconNames[connectionName]],
                 setupConnectionFlow: (
                     <ConnectToOdooFlow
                         policyID={policyID}
@@ -908,7 +896,7 @@ function getAccountingIntegrationData(
         case CONST.POLICY.CONNECTIONS.NAME.COUNT:
             return {
                 title: translate('workspace.accounting.count'),
-                icon: expensifyIcons?.CountSquare,
+                icon: expensifyIcons?.[accountingIntegrationIconNames[connectionName]],
                 setupConnectionFlow: (
                     <ConnectToCountFlow
                         policyID={policyID}
@@ -1000,21 +988,7 @@ function getQBDReimbursableAccounts(
 
 /** Accounting integrations still behind a beta are left out unless the workspace is already connected to them */
 function getAvailableAccountingIntegrations(policy: OnyxEntry<Policy>, isBetaEnabled: (beta: Beta) => boolean) {
-    const canUseBusinessCentralIntegration = isBetaEnabled(CONST.BETAS.BUSINESS_CENTRAL) || !!policy?.connections?.businessCentral;
-    const canUseOdooIntegration = isBetaEnabled(CONST.BETAS.ODOO) || !!policy?.connections?.odoo;
-    const canUseCountIntegration = isBetaEnabled(CONST.BETAS.COUNT) || !!policy?.connections?.count;
-    return CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES.filter((name) => {
-        if (name === CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL) {
-            return canUseBusinessCentralIntegration;
-        }
-        if (name === CONST.POLICY.CONNECTIONS.NAME.ODOO) {
-            return canUseOdooIntegration;
-        }
-        if (name === CONST.POLICY.CONNECTIONS.NAME.COUNT) {
-            return canUseCountIntegration;
-        }
-        return true;
-    });
+    return CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES.filter((name) => isAccountingConnectionAvailable(name, policy, isBetaEnabled));
 }
 
 /** A first sync runs before the connection is saved on the policy, so the integration being synced also counts as connected */
