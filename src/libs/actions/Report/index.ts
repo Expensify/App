@@ -474,15 +474,13 @@ type AddCommentParams = {
     isInSidePanel?: boolean;
     sidePanelContext?: SidePanelContext;
     pregeneratedResponseParams?: PregeneratedResponseParams;
-    /** Sanitized HTML answer to show immediately in the Concierge reply thread. */
-    preloadedResponse?: string;
     reportActionID?: string;
     delegateAccountID: number | undefined;
     conciergeReportID: string | undefined;
     conciergeThreadReportID?: string;
 
     /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
-    openInSidePanel?: (reportID: string, reportActionID?: string) => void;
+    openInSidePanel?: (reportID: string) => void;
 };
 
 type AddActionsParams = {
@@ -497,15 +495,13 @@ type AddActionsParams = {
     isInSidePanel?: boolean;
     sidePanelContext?: SidePanelContext;
     pregeneratedResponseParams?: PregeneratedResponseParams;
-    /** Sanitized HTML answer to show immediately in the Concierge reply thread. */
-    preloadedResponse?: string;
     reportActionID?: string;
     delegateAccountID: number | undefined;
     conciergeReportID: string | undefined;
     conciergeThreadReportID?: string;
 
     /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
-    openInSidePanel?: (reportID: string, reportActionID?: string) => void;
+    openInSidePanel?: (reportID: string) => void;
 };
 
 type AddAttachmentWithCommentParams = {
@@ -524,7 +520,7 @@ type AddAttachmentWithCommentParams = {
     conciergeThreadReportID?: string;
 
     /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
-    openInSidePanel?: (reportID: string, reportActionID?: string) => void;
+    openInSidePanel?: (reportID: string) => void;
 };
 
 type MergeReportsProps = {
@@ -1017,7 +1013,6 @@ function addActions({
     isInSidePanel = false,
     sidePanelContext,
     pregeneratedResponseParams,
-    preloadedResponse,
     reportActionID,
     delegateAccountID,
     conciergeReportID,
@@ -1094,28 +1089,6 @@ function addActions({
         // And the API command needs to go to the new API which supports combining both text and attachments in a single report action
         commandName = WRITE_COMMANDS.ADD_TEXT_AND_ATTACHMENT;
     }
-
-    const replyReportID = conciergeThreadReportID ?? reportID;
-    const preloadedConciergeAction =
-        preloadedResponse && isConciergeChat && !file
-            ? buildOptimisticAddCommentReportAction({
-                  text: preloadedResponse,
-                  isHTML: true,
-                  actorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
-                  reportID: replyReportID,
-                  currentUserAccountID,
-                  delegateAccountIDParam: delegateAccountID,
-                  anchorCreatedToServer: true,
-                  lastActionCreated: reportCommentAction?.created,
-              })
-            : undefined;
-    const resolvedPregeneratedResponseParams = preloadedConciergeAction
-        ? {
-              optimisticConciergeReportActionID: preloadedConciergeAction.reportAction.reportActionID,
-              optimisticConciergeCreated: preloadedConciergeAction.reportAction.created,
-              pregeneratedResponse: preloadedConciergeAction.commentText,
-          }
-        : pregeneratedResponseParams;
 
     // Store all markdown text attachments i.e `![](https://images.unsplash.com/...)`
     const resolvedReportActionID = file ? attachmentAction?.reportActionID : reportCommentAction?.reportActionID;
@@ -1235,7 +1208,7 @@ function addActions({
         isConciergeChat ||
         (!!conciergeReportID && (reportForAction.parentReportID === conciergeReportID || isConciergeDescendantSelector(reportForAction.parentReportID, conciergeReportID)(allReports)));
     const isConciergeConversation = isConciergeDMOrThread || isAdminRoom(reportForAction);
-    if (isConciergeConversation && !resolvedPregeneratedResponseParams && resolvedReportActionID) {
+    if (isConciergeConversation && !pregeneratedResponseParams && resolvedReportActionID) {
         parameters.optimisticConciergeReportActionID = rand64();
         trackConciergeResponse({
             accountID: currentUserAccountID,
@@ -1246,10 +1219,10 @@ function addActions({
     }
 
     // Add pregenerated params
-    if (resolvedPregeneratedResponseParams) {
-        parameters.optimisticConciergeReportActionID = resolvedPregeneratedResponseParams.optimisticConciergeReportActionID;
-        parameters.optimisticConciergeCreated = resolvedPregeneratedResponseParams.optimisticConciergeCreated;
-        parameters.pregeneratedResponse = resolvedPregeneratedResponseParams.pregeneratedResponse;
+    if (pregeneratedResponseParams) {
+        parameters.optimisticConciergeReportActionID = pregeneratedResponseParams.optimisticConciergeReportActionID;
+        parameters.optimisticConciergeCreated = pregeneratedResponseParams.optimisticConciergeCreated;
+        parameters.pregeneratedResponse = pregeneratedResponseParams.pregeneratedResponse;
     }
 
     const optimisticData: Array<
@@ -1318,8 +1291,8 @@ function addActions({
     }
 
     // In case of error, remove the optimistic Concierge response
-    if (resolvedPregeneratedResponseParams && !preloadedConciergeAction) {
-        failureReportActions[resolvedPregeneratedResponseParams.optimisticConciergeReportActionID] = null;
+    if (pregeneratedResponseParams) {
+        failureReportActions[pregeneratedResponseParams.optimisticConciergeReportActionID] = null;
     }
 
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT_METADATA>> = [
@@ -1380,10 +1353,7 @@ function addActions({
             {
                 onyxMethod: Onyx.METHOD.SET,
                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${conciergeThreadReportID}`,
-                value: {
-                    [optimisticThreadCreatedAction.reportActionID]: optimisticThreadCreatedAction,
-                    ...(preloadedConciergeAction && {[preloadedConciergeAction.reportAction.reportActionID]: preloadedConciergeAction.reportAction}),
-                },
+                value: {[optimisticThreadCreatedAction.reportActionID]: optimisticThreadCreatedAction},
             },
             {
                 onyxMethod: Onyx.METHOD.SET,
@@ -1447,33 +1417,13 @@ function addActions({
         );
     }
 
-    if (preloadedConciergeAction) {
-        // Keep the answer in the same optimistic write as its question and thread, so failures roll them back together.
-        if (!conciergeThreadReportID) {
-            optimisticData.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${replyReportID}`,
-                value: {[preloadedConciergeAction.reportAction.reportActionID]: preloadedConciergeAction.reportAction},
-            });
-        }
-        failureData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${replyReportID}`,
-            value: {[preloadedConciergeAction.reportAction.reportActionID]: null},
-        });
-        snapshotDataToStore[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${replyReportID}`] = {
-            ...snapshotDataToStore[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${replyReportID}`],
-            [preloadedConciergeAction.reportAction.reportActionID]: preloadedConciergeAction.reportAction,
-        };
-    }
-
     const optimisticSnapshotUpdate = buildOptimisticSnapshotData(CONST.SEARCH.DATA_TYPES.CHAT, snapshotDataToStore);
     if (optimisticSnapshotUpdate) {
         optimisticData.push(optimisticSnapshotUpdate);
     }
 
-    // Pregenerated and preloaded replies already show their own answer, so only questions waiting on Concierge track a turn here.
-    const conciergeProcessingReportID = isConciergeDMOrThread && !resolvedPregeneratedResponseParams ? (conciergeThreadReportID ?? reportID) : undefined;
+    // Pregenerated replies already show their own answer, so only questions waiting on Concierge track a turn here.
+    const conciergeProcessingReportID = isConciergeDMOrThread && !pregeneratedResponseParams ? (conciergeThreadReportID ?? reportID) : undefined;
     if (conciergeProcessingReportID && resolvedReportActionID && parameters.optimisticConciergeReportActionID) {
         AgentZeroOptimisticStore.addTurn(conciergeProcessingReportID, CONST.ACCOUNT_ID.CONCIERGE, conciergeThreadReportID ? null : (lastVisibleAction?.reportActionID ?? null), {
             questionReportActionID: resolvedReportActionID,
@@ -1491,17 +1441,14 @@ function addActions({
 
     if (conciergeThreadReportID && resolvedReportActionID) {
         Onyx.update(conciergeThreadOnyxData).then(() => {
-            const conciergeReportActionID = preloadedConciergeAction?.reportAction.reportActionID;
             if (openInSidePanel) {
-                openInSidePanel(conciergeThreadReportID, conciergeReportActionID);
+                openInSidePanel(conciergeThreadReportID);
                 return;
             }
-            const threadRoute = getReportRouteForCurrentContext({reportID: conciergeThreadReportID, reportActionID: conciergeReportActionID});
-            Navigation.navigate(conciergeReportActionID ? appendParam(threadRoute, REPORT_LINK_ROUTE_PARAMS.REPORT_ACTION_ALIGNMENT, 'start') : threadRoute);
+            Navigation.navigate(getReportRouteForCurrentContext({reportID: conciergeThreadReportID}));
         });
     }
     notifyNewAction(resolvedNotifyReportID, lastAction, lastAction?.actorAccountID === currentUserAccountID);
-    return preloadedConciergeAction?.reportAction.reportActionID;
 }
 
 /** Add an attachment with an optional comment to a report */
@@ -1601,7 +1548,6 @@ function addComment({
     isInSidePanel,
     sidePanelContext,
     pregeneratedResponseParams,
-    preloadedResponse,
     reportActionID,
     delegateAccountID,
     conciergeReportID,
@@ -1611,7 +1557,7 @@ function addComment({
     if (shouldPlaySound) {
         playSound(SOUNDS.DONE);
     }
-    return addActions({
+    addActions({
         report,
         notifyReportID,
         ancestors,
@@ -1620,7 +1566,6 @@ function addComment({
         text,
         isInSidePanel,
         pregeneratedResponseParams,
-        preloadedResponse,
         reportActionID,
         delegateAccountID,
         sidePanelContext,
@@ -6146,7 +6091,7 @@ function shouldShowReportActionNotification(
     }
 
     // If this is a whisper targeted to someone else, don't show it
-    if (action && ReportActionsUtils.isWhisperActionTargetedToOthers(action)) {
+    if (action && ReportActionsUtils.isWhisperActionTargetedToOthers(action, currentUserAccountID)) {
         Log.info(`${tag} No notification because the action is whispered to someone else`, false);
         return false;
     }
