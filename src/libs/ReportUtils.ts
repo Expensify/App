@@ -1072,6 +1072,8 @@ type GetPolicyNameBaseParams = {
 
 type GetPolicyNameParams = GetPolicyNameBaseParams & ({returnEmptyIfNotFound: true} | {returnEmptyIfNotFound?: false; unavailableTranslation: string});
 
+type ReportStatus = ValueOf<typeof CONST.SEARCH.STATUS.EXPENSE>;
+
 type GetReportStatusParams = {
     stateNum?: number;
     statusNum?: number;
@@ -16451,7 +16453,7 @@ function buildOptimisticMarkedAsResolvedReportAction(created = DateUtils.getDBTi
 }
 
 /**
- * Returns the translation key for the report status, shared by display labels and sorting.
+ * Returns the report's lifecycle status, shared by the display label and the sort rank.
  * The status is determined by the stateNum and statusNum of the report.
  * The mapping is as follows:
  * ========================================
@@ -16467,58 +16469,68 @@ function buildOptimisticMarkedAsResolvedReportAction(created = DateUtils.getDBTi
  * ========================================
  */
 
-function getReportStatusTranslationKey({stateNum, statusNum, isDeleted, reportType}: Omit<GetReportStatusParams, 'translate'>): keyof typeof REPORT_STATUS_SORT_RANK | undefined {
+function getReportStatus({stateNum, statusNum, isDeleted, reportType}: Omit<GetReportStatusParams, 'translate'>): ReportStatus | undefined {
     if (isDeleted) {
-        return 'iou.deleted';
+        return CONST.SEARCH.STATUS.EXPENSE.DELETED;
     }
     if (stateNum === undefined || statusNum === undefined) {
-        return 'common.unreported';
+        return CONST.SEARCH.STATUS.EXPENSE.UNREPORTED;
     }
 
     if (stateNum === CONST.REPORT.STATE_NUM.OPEN && statusNum === CONST.REPORT.STATUS_NUM.OPEN) {
-        return 'common.draft';
+        return CONST.SEARCH.STATUS.EXPENSE.DRAFTS;
     }
     if (stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED) {
-        return 'common.outstanding';
+        return CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING;
     }
     if ((stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.CLOSED) || isSubmittedAndClosedBill(reportType, stateNum, statusNum)) {
-        return 'common.done';
+        return CONST.SEARCH.STATUS.EXPENSE.DONE;
     }
     if (stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.APPROVED) {
-        return 'iou.approved';
+        return CONST.SEARCH.STATUS.EXPENSE.APPROVED;
     }
     if (
         (stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED) ||
         (stateNum === CONST.REPORT.STATE_NUM.BILLING && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED) ||
         (stateNum === CONST.REPORT.STATE_NUM.AUTOREIMBURSED && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED)
     ) {
-        return 'iou.settledExpensify';
+        return CONST.SEARCH.STATUS.EXPENSE.PAID;
     }
 
     return undefined;
 }
 
-/** Returns the translated status without changing the label for unrecognized state/status combinations. */
+const REPORT_STATUS_TRANSLATION_KEY = {
+    [CONST.SEARCH.STATUS.EXPENSE.UNREPORTED]: 'common.unreported',
+    [CONST.SEARCH.STATUS.EXPENSE.DRAFTS]: 'common.draft',
+    [CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING]: 'common.outstanding',
+    [CONST.SEARCH.STATUS.EXPENSE.APPROVED]: 'iou.approved',
+    [CONST.SEARCH.STATUS.EXPENSE.PAID]: 'iou.settledExpensify',
+    [CONST.SEARCH.STATUS.EXPENSE.DONE]: 'common.done',
+    [CONST.SEARCH.STATUS.EXPENSE.DELETED]: 'iou.deleted',
+} as const satisfies Record<ReportStatus, TranslationPaths>;
+
+// Keep the lifecycle order in sync with the backend Search status sort, so loaded rows and later pages agree.
+const REPORT_STATUS_SORT_RANK: Record<ReportStatus, number> = {
+    [CONST.SEARCH.STATUS.EXPENSE.UNREPORTED]: 0,
+    [CONST.SEARCH.STATUS.EXPENSE.DRAFTS]: 1,
+    [CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING]: 2,
+    [CONST.SEARCH.STATUS.EXPENSE.APPROVED]: 3,
+    [CONST.SEARCH.STATUS.EXPENSE.PAID]: 4,
+    [CONST.SEARCH.STATUS.EXPENSE.DONE]: 5,
+    [CONST.SEARCH.STATUS.EXPENSE.DELETED]: 6,
+};
+
+/** Returns the translated status, or an empty string for unrecognized state/status combinations. */
 function getReportStatusTranslation({translate, ...params}: GetReportStatusParams): string {
-    const translationKey = getReportStatusTranslationKey(params);
-    return translationKey ? translate(translationKey) : '';
+    const status = getReportStatus(params);
+    return status ? translate(REPORT_STATUS_TRANSLATION_KEY[status]) : '';
 }
 
-// Keep the lifecycle order in sync with the backend Search status sort, regardless of display language.
-const REPORT_STATUS_SORT_RANK = {
-    'common.unreported': 0,
-    'common.draft': 1,
-    'common.outstanding': 2,
-    'iou.approved': 3,
-    'iou.settledExpensify': 4,
-    'common.done': 5,
-    'iou.deleted': 6,
-} as const;
-
-/** All Paid states share a rank; blank statuses sort before recognized statuses, as empty labels did. */
+/** All Paid states share a rank. Unrecognized statuses get -1 so they sort before every known status. */
 function getReportStatusSortRank(params: Omit<GetReportStatusParams, 'translate'>): number {
-    const translationKey = getReportStatusTranslationKey(params);
-    return translationKey ? REPORT_STATUS_SORT_RANK[translationKey] : -1;
+    const status = getReportStatus(params);
+    return status ? REPORT_STATUS_SORT_RANK[status] : -1;
 }
 
 /**

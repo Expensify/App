@@ -9668,6 +9668,8 @@ describe('SearchUIUtils', () => {
                 );
                 if (type === CONST.SEARCH.DATA_TYPES.EXPENSE) {
                     transactionRows.splice(3, 0, createMock<TransactionListItemType>({keyForList: 'unreported', transactionID: 'unreported', reportID: CONST.REPORT.UNREPORTED_REPORT_ID}));
+                    // The trashed expense goes first so the test shows it moving past every other status
+                    transactionRows.unshift(createMock<TransactionListItemType>({keyForList: 'deleted', transactionID: 'deleted', reportID: CONST.REPORT.TRASH_REPORT_ID}));
                 }
 
                 // When Status is sorted in each direction using the selected language
@@ -9683,11 +9685,13 @@ describe('SearchUIUtils', () => {
                 const ascending = sortRows(CONST.SEARCH.SORT_ORDER.ASC);
                 const descending = sortRows(CONST.SEARCH.SORT_ORDER.DESC);
 
-                // Then lifecycle order matches the backend, with Unreported first for Expenses and equal Paid ranks preserving input order
+                // Then lifecycle order matches the backend, with Unreported first and Deleted last for Expenses, and equal Paid ranks preserving input order
                 const expectedAscending = ['draft', 'outstanding', 'approved', 'paid-billing', 'paid-auto', 'paid-approved', 'done'];
                 const expectedDescending = ['done', 'paid-billing', 'paid-auto', 'paid-approved', 'approved', 'outstanding', 'draft'];
                 if (type === CONST.SEARCH.DATA_TYPES.EXPENSE) {
                     expectedAscending.unshift('unreported');
+                    expectedAscending.push('deleted');
+                    expectedDescending.unshift('deleted');
                     expectedDescending.push('unreported');
                 }
                 expect(ascending).toEqual(expectedAscending);
