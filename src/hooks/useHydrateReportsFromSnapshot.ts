@@ -2,7 +2,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, SearchResults, Transaction} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
-import type {TupleToUnion} from 'type-fest';
 
 import {useEffect, useRef} from 'react';
 import Onyx from 'react-native-onyx';
@@ -52,12 +51,7 @@ function useHydrateReportsFromSnapshot(
         > = [];
 
         const selectedReportIDSet = new Set(selectedReportIDs);
-        const addUpdate = (update: TupleToUnion<typeof onyxUpdates>) => {
-            if (selectedReportIDs && (!update.value.reportID || !selectedReportIDSet.has(update.value.reportID))) {
-                return;
-            }
-            onyxUpdates.push(update);
-        };
+        const isSelectedValue = (value: {reportID?: string}) => !selectedReportIDs || (!!value.reportID && selectedReportIDSet.has(value.reportID));
         const isReportKey = (key: string): key is `${typeof ONYXKEYS.COLLECTION.REPORT}${string}` =>
             key.startsWith(ONYXKEYS.COLLECTION.REPORT) && !key.startsWith(ONYXKEYS.COLLECTION.REPORT_ACTIONS) && !key.startsWith(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
         const isTransactionKey = (key: string): key is `${typeof ONYXKEYS.COLLECTION.TRANSACTION}${string}` => key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION);
@@ -68,13 +62,13 @@ function useHydrateReportsFromSnapshot(
 
             if (shouldHydrateReports && isReportKey(key)) {
                 const value = snapshotData[key];
-                if (value) {
-                    addUpdate({onyxMethod: Onyx.METHOD.MERGE, key, value});
+                if (value && isSelectedValue(value)) {
+                    onyxUpdates.push({onyxMethod: Onyx.METHOD.MERGE, key, value});
                 }
             } else if (shouldHydrateTransactions && isTransactionKey(key)) {
                 const value = snapshotData[key];
-                if (value) {
-                    addUpdate({onyxMethod: Onyx.METHOD.MERGE, key, value});
+                if (value && isSelectedValue(value)) {
+                    onyxUpdates.push({onyxMethod: Onyx.METHOD.MERGE, key, value});
                 }
             }
         }
