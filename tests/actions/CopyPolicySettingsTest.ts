@@ -46,6 +46,7 @@ function makeSourcePolicy(overrides: Partial<Policy> = {}): Policy {
             zipCode: '94105',
         },
         description: 'Source workspace description',
+        automaticJoiningEnabled: false,
         areCategoriesEnabled: true,
         areTagsEnabled: true,
         areReportFieldsEnabled: true,
@@ -93,6 +94,7 @@ function makeTargetPolicy(overrides: Partial<Policy> = {}): Policy {
             zipCode: '10115',
         },
         description: 'Target workspace description',
+        automaticJoiningEnabled: true,
         areCategoriesEnabled: false,
         areTagsEnabled: false,
         areReportFieldsEnabled: false,
@@ -285,7 +287,7 @@ describe('actions/Policy/CopyPolicySettings', () => {
                 expect(getOptimisticPolicy(optimisticData)?.fieldList).toEqual({});
             });
             it.each<[Part, ReadonlyArray<keyof Policy>]>([
-                ['overview', ['address', 'description', 'officeLocations']],
+                ['overview', ['address', 'description', 'officeLocations', 'automaticJoiningEnabled']],
                 ['currency', ['outputCurrency']],
                 ['members', ['employeeList']],
                 ['reports', ['fieldList', 'areReportFieldsEnabled', 'exportLayouts']],

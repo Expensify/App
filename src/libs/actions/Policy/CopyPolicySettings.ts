@@ -36,7 +36,7 @@ type Part =
     | 'receiptPartners';
 
 const PARTS_TO_POLICY_FIELDS = {
-    overview: ['address', 'description', 'officeLocations'],
+    overview: ['address', 'description', 'officeLocations', 'automaticJoiningEnabled'],
     currency: ['outputCurrency'],
     members: ['employeeList'],
     reports: ['fieldList', 'areReportFieldsEnabled', 'exportLayouts'],
