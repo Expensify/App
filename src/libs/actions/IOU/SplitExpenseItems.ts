@@ -11,6 +11,7 @@ import {getReportOrDraftReport, getTransactionDetails, isExpenseReport, isSelfDM
 import {
     buildOptimisticTransaction,
     getAmount,
+    getAttendees,
     getCurrency,
     getDefaultTaxCode,
     getSelectedRouteKey,
@@ -483,7 +484,7 @@ function initDraftSplitExpenseDataForEdit(draftTransaction: OnyxEntry<OnyxTypes.
             tag: splitTransactionData?.tags?.at(0),
             merchant: splitTransactionData?.merchant,
             participants: draftTransaction?.participants,
-            attendees: Array.isArray(transactionDetails?.attendees) ? transactionDetails.attendees : undefined,
+            attendees: originalTransaction ? getAttendees(originalTransaction) : undefined,
             reportID,
             created: splitTransactionData?.created ?? '',
             category: splitTransactionData?.category ?? '',
