@@ -119,7 +119,7 @@ Receipts added to report comments stay with the comment. To include a receipt in
 
 Yes. Upload a copy of the receipt file to each expense that needs it.
 
-## Why can’t I see Add additional receipt
+## Why can’t I see Add additional receipt?
 
 **Add additional receipt** appears when your role and the report status allow you to add a supporting receipt. On web, hover over the receipt image to see the available controls. If you can view the expense, select **Expand** to open the receipt full screen.
 
