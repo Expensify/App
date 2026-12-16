@@ -6580,6 +6580,25 @@ describe('PolicyUtils', () => {
         });
 
         describe('getExcludedUsers', () => {
+            it('ignores stale empty secondary entries while still excluding real and pending members', () => {
+                // Given empty entries from past secondary login invitations alongside real members
+                const list: PolicyEmployeeList = {
+                    'secondary@test.com': {},
+                    'cleared@test.com': {pendingAction: null},
+                    'primary@test.com': {role: CONST.POLICY.ROLE.USER},
+                    'pending@test.com': {role: CONST.POLICY.ROLE.USER, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
+                };
+
+                // When invite exclusions are built, including while the primary member is still active
+                const result = getExcludedUsers(list);
+
+                // Then empty entries do not block invitations, but real memberships still do
+                expect(result['secondary@test.com']).toBeUndefined();
+                expect(result['cleared@test.com']).toBeUndefined();
+                expect(result['primary@test.com']).toBe(true);
+                expect(result['pending@test.com']).toBe(true);
+            });
+
             it('marks every active policy member as excluded', () => {
                 const result = getExcludedUsers(employeeList);
                 expect(result['owner@test.com']).toBe(true);
