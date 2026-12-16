@@ -24,6 +24,7 @@ import {
     isPendingDeletePolicy,
     isPerDiemEligiblePolicy,
     isPolicyAccessible,
+    canRoleWriteAccounting,
     isPolicyAdmin,
     isArchivedOrPendingDeletePolicy,
     isArchivedPolicy,
@@ -253,8 +254,7 @@ const createTimeSensitiveAdminPoliciesSelector =
         }
 
         const connectionManagedPolicies = Object.values(policies ?? {}).filter(
-            (policy): policy is Policy =>
-                !!policy && !isArchivedOrPendingDeletePolicy(policy) && (isPolicyAdmin(policy, currentUserLogin) || policy.role === CONST.POLICY.ROLE.INTEGRATION_ADMIN),
+            (policy): policy is Policy => !!policy && !isArchivedOrPendingDeletePolicy(policy) && (isPolicyAdmin(policy, currentUserLogin) || canRoleWriteAccounting(policy.role)),
         );
 
         for (const policy of connectionManagedPolicies) {
@@ -647,7 +647,7 @@ const homeAndOfficeCommuterExclusionPolicyNameSelector = (policies: OnyxCollecti
     )?.name;
 
 function isAdminPolicyConnectedTo(policy: OnyxEntry<Policy>, connectionName: ReusablePolicyConnectionName): policy is Policy {
-    return !!policy && (policy.role === CONST.POLICY.ROLE.ADMIN || policy.role === CONST.POLICY.ROLE.INTEGRATION_ADMIN) && !!policy.connections?.[connectionName];
+    return !!policy && canRoleWriteAccounting(policy.role) && !!policy.connections?.[connectionName];
 }
 
 const adminPoliciesConnectedToSageIntacctSelector = (policies: OnyxCollection<Policy>) =>

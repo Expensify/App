@@ -339,6 +339,13 @@ function canRolePay(role: string | undefined): boolean {
 }
 
 /**
+ * Whether the given role can manage workspace accounting connections and act as preferred exporter.
+ */
+function canRoleWriteAccounting(role: string | undefined): boolean {
+    return !!role && ROLE_PERMISSION_BUNDLES[role]?.[CONST.POLICY.POLICY_FEATURE.ACCOUNTING] === CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE;
+}
+
+/**
  * The roles that are allowed to pay (reimburse) on a workspace, derived from the WORKFLOWS_PAYMENTS permission. The
  * Authorized Payer (reimburser) must always hold one of these, so any role change for a payer is restricted to this set.
  */
@@ -469,6 +476,7 @@ export {
     getPolicyRole,
     getHighestPolicyRole,
     canRolePay,
+    canRoleWriteAccounting,
     canReimburserChangeRole,
     canRoleCreateExpenses,
     canCreateExpensesOnPolicy,

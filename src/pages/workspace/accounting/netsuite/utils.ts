@@ -1,5 +1,6 @@
 import {isAuthenticationError} from '@libs/actions/connections';
 import {canUseProvincialTaxNetSuite, canUseTaxNetSuite} from '@libs/NetSuiteUtils';
+import {canRoleWriteAccounting} from '@libs/PolicyUtils/permissions';
 import {isArchivedPolicy} from '@libs/PolicyUtils/policyType';
 
 import CONST from '@src/CONST';
@@ -200,7 +201,7 @@ function shouldShowNetSuiteOAuthMigrationNudge(policy: Policy | undefined, allPo
         const sharedNetSuite = sharedPolicy?.connections?.netsuite;
         return (
             !!sharedPolicy &&
-            (sharedPolicy.role === CONST.POLICY.ROLE.ADMIN || sharedPolicy.role === CONST.POLICY.ROLE.INTEGRATION_ADMIN) &&
+            canRoleWriteAccounting(sharedPolicy.role) &&
             !isArchivedPolicy(sharedPolicy) &&
             sharedNetSuite?.accountID === netsuite.accountID &&
             sharedNetSuite.config?.authType !== CONST.NETSUITE_CONFIG.TOKEN_INPUT.AUTH_TYPE.OAUTH2 &&

@@ -26,7 +26,15 @@ import Parser from '@libs/Parser';
 import {buildPersonalDetailsUpdate} from '@libs/PersonalDetailsUtils';
 import type {PersonalDetailsOnyxUpdate} from '@libs/PersonalDetailsUtils';
 import * as PhoneNumber from '@libs/PhoneNumber';
-import {canRoleCreateExpenses, getDefaultApprover, getOwnerChangePayerSuccessData, hasDynamicExternalWorkflow, isControlPolicy, isPolicyAdmin, isSubmitPolicy} from '@libs/PolicyUtils';
+import {
+    canRoleCreateExpenses,
+    canRoleWriteAccounting,
+    getDefaultApprover,
+    getOwnerChangePayerSuccessData,
+    hasDynamicExternalWorkflow,
+    isControlPolicy,
+    isSubmitPolicy,
+} from '@libs/PolicyUtils';
 import * as ReportActionsUtils from '@libs/ReportActionsUtils';
 import * as ReportUtils from '@libs/ReportUtils';
 import {getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
@@ -301,7 +309,7 @@ function resetAccountingPreferredExporter(policy: OnyxEntry<Policy>, loginList: 
     const owner = policy?.owner ?? ReportUtils.getPersonalDetailsForAccountID(policy?.ownerAccountID).login ?? '';
     const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
 
-    const exporterLoginList = loginList.filter((login) => isPolicyAdmin(policy, login, false) || policy?.employeeList?.[login]?.role === CONST.POLICY.ROLE.INTEGRATION_ADMIN);
+    const exporterLoginList = loginList.filter((login) => canRoleWriteAccounting(policy?.employeeList?.[login]?.role));
     const connections = [
         CONST.POLICY.CONNECTIONS.NAME.XERO,
         CONST.POLICY.CONNECTIONS.NAME.QBO,
@@ -730,7 +738,7 @@ function buildUpdateWorkspaceMembersRoleOnyxData(policy: OnyxEntry<Policy>, sele
         },
     ];
 
-    if (newRole !== CONST.POLICY.ROLE.ADMIN && newRole !== CONST.POLICY.ROLE.INTEGRATION_ADMIN) {
+    if (!canRoleWriteAccounting(newRole)) {
         const preferredExporterOnyxData = resetAccountingPreferredExporter(
             policy,
             memberRoles.map((member) => member.email),

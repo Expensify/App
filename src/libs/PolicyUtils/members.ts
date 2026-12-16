@@ -15,7 +15,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {isExpensifyTeam, shouldFilterExpensifyTeam} from './expensifyTeam';
-import {canMemberWrite} from './permissions';
+import {canMemberWrite, canRoleWriteAccounting} from './permissions';
 import {getActivePolicies, shouldShowPolicy} from './policy';
 
 type MemberEmailsToAccountIDs = Record<string, number>;
@@ -363,10 +363,7 @@ function getPreferredExporterEmployees(policy: OnyxEntry<Policy>): PolicyEmploye
     }
     return Object.keys(policy.employeeList)
         .map((email) => ({...policy.employeeList?.[email], email}))
-        .filter(
-            (employee) =>
-                employee.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && (employee.role === CONST.POLICY.ROLE.ADMIN || employee.role === CONST.POLICY.ROLE.INTEGRATION_ADMIN),
-        );
+        .filter((employee) => employee.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && canRoleWriteAccounting(employee.role));
 }
 
 /**
