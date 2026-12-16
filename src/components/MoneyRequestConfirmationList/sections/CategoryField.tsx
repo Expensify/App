@@ -75,7 +75,7 @@ function CategoryField({
     shouldSelectPolicy,
 }: CategoryFieldProps) {
     const {shouldUseDropdownRows} = useExpenseFormLayout();
-    const {isEditingSplitBill, isScanRequest} = useConfirmationFields();
+    const {isEditingSplitBill, isScanRequest, onActiveFieldChange} = useConfirmationFields();
     const styles = useThemeStyles();
     const theme = useTheme();
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
@@ -182,6 +182,7 @@ function CategoryField({
                     shouldKeepRightLabelWhenFilled={shouldPromiseAutomaticCategory && isAutoFillFromReceipt}
                     errorText={shouldDisplayCategoryError ? translate(formError as TranslationPaths) : ''}
                     onPress={openCategoryPage}
+                    onOpen={onActiveFieldChange}
                     shouldOpenInDropdown={canOpenListInPlace}
                     listHeaderHeight={canAddCategory ? SELECTION_LIST_POPOVER_HEADER_HEIGHT : 0}
                     renderDropdown={(dropdownProps) =>

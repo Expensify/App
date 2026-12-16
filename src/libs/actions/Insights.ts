@@ -161,8 +161,8 @@ function getInsights(
     );
 }
 
-/** Fetches the Details panel's sections and fills the snapshot with its Top expenses */
-function getInsightsDetails(hash: number, jsonQuery: string, topExpensesSnapshotHash: number) {
+/** Fetches the Details panel's sections, and fills the snapshot with its Top expenses when given the snapshot's hash */
+function getInsightsDetails(hash: number, jsonQuery: string, topExpensesSnapshotHash: number | undefined) {
     const key = `${ONYXKEYS.COLLECTION.INSIGHTS_DETAILS}${hash}` as const;
     const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${topExpensesSnapshotHash}` as const;
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.INSIGHTS_DETAILS | typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [
@@ -171,21 +171,22 @@ function getInsightsDetails(hash: number, jsonQuery: string, topExpensesSnapshot
             key,
             value: {detailsErrors: null, detailsResponseJsonCode: null, biggestChangesErrors: null, biggestChangesResponseJsonCode: null},
         },
-        {
+    ];
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [];
+    if (topExpensesSnapshotHash !== undefined) {
+        optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: snapshotKey,
             value: {errors: null, search: {responseJsonCode: null, errorTranslationKey: null}},
-        },
-    ];
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [
-        {
+        });
+        successData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: snapshotKey,
             value: {
                 search: {state: CONST.SEARCH.SNAPSHOT_STATE.LOADED, type: CONST.SEARCH.DATA_TYPES.EXPENSE, hash: topExpensesSnapshotHash},
             },
-        },
-    ];
+        });
+    }
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.INSIGHTS_DETAILS>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -198,7 +199,13 @@ function getInsightsDetails(hash: number, jsonQuery: string, topExpensesSnapshot
     ];
     const storeFailedResponse = (jsonCode: number) => Onyx.merge(key, {detailsResponseJsonCode: jsonCode});
 
-    requestInsights(READ_COMMANDS.GET_INSIGHTS_DETAILS, jsonQuery, storeFailedResponse, {optimisticData, successData, failureData}, [topExpensesSnapshotHash]);
+    requestInsights(
+        READ_COMMANDS.GET_INSIGHTS_DETAILS,
+        jsonQuery,
+        storeFailedResponse,
+        {optimisticData, successData, failureData},
+        topExpensesSnapshotHash === undefined ? [] : [topExpensesSnapshotHash],
+    );
 }
 
 /** Fetches only the Details panel's Biggest changes and persists the section's grouping */
