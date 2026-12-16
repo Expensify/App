@@ -13,13 +13,9 @@ type ComposerSelection = {
 type AnchorSelection = {
     anchorOffset: number;
     focusOffset: number;
-    anchorNode: Node;
-    focusNode: Node;
+    anchorNode: Node | null;
+    focusNode: Node | null;
 };
-
-type NullableObject<T> = {[K in keyof T]: T[K] | null};
-
-type OriginalSelection = ComposerSelection | NullableObject<AnchorSelection>;
 
 const canSetHtml: CanSetHtml = () => {
     if (typeof document === 'undefined') {
@@ -67,21 +63,21 @@ function setHTMLSync(html: string | undefined, text: string): boolean {
     });
     const firstAnchorChild = selection.anchorNode?.firstChild;
     const isComposer = firstAnchorChild instanceof HTMLTextAreaElement;
-    let originalSelection: OriginalSelection | null = null;
-    if (isComposer) {
-        originalSelection = {
-            start: firstAnchorChild.selectionStart,
-            end: firstAnchorChild.selectionEnd,
-            direction: firstAnchorChild.selectionDirection,
-        };
-    } else {
-        originalSelection = {
-            anchorNode: selection.anchorNode,
-            anchorOffset: selection.anchorOffset,
-            focusNode: selection.focusNode,
-            focusOffset: selection.focusOffset,
-        };
-    }
+    const composerSelection: ComposerSelection | null = isComposer
+        ? {
+              start: firstAnchorChild.selectionStart,
+              end: firstAnchorChild.selectionEnd,
+              direction: firstAnchorChild.selectionDirection,
+          }
+        : null;
+    const anchorSelection: AnchorSelection | null = isComposer
+        ? null
+        : {
+              anchorNode: selection.anchorNode,
+              anchorOffset: selection.anchorOffset,
+              focusNode: selection.focusNode,
+              focusOffset: selection.focusOffset,
+          };
 
     try {
         document.body.appendChild(node);
@@ -96,10 +92,9 @@ function setHTMLSync(html: string | undefined, text: string): boolean {
     } finally {
         node.remove();
         selection.removeAllRanges();
-        const anchorSelection = originalSelection as AnchorSelection;
-        if (isComposer && 'start' in originalSelection) {
-            firstAnchorChild.setSelectionRange(originalSelection.start, originalSelection.end, originalSelection.direction);
-        } else if (anchorSelection.anchorNode && anchorSelection.focusNode) {
+        if (isComposer && composerSelection) {
+            firstAnchorChild.setSelectionRange(composerSelection.start, composerSelection.end, composerSelection.direction);
+        } else if (anchorSelection?.anchorNode && anchorSelection.focusNode) {
             // The original anchor can be null when nothing was selected. setBaseAndExtent rejects null nodes.
             // See https://w3c.github.io/selection-api/#dom-selection-setbaseandextent
             selection.setBaseAndExtent(anchorSelection.anchorNode, anchorSelection.anchorOffset, anchorSelection.focusNode, anchorSelection.focusOffset);

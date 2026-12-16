@@ -1,7 +1,6 @@
 import {extractCollectionItemID} from '@libs/CollectionUtils';
 import {isChatRoom, isPolicyExpenseChat, isPolicyRelatedReport, isTaskReport} from '@libs/ReportUtils';
 
-import type {OnyxCollectionKey} from '@src/ONYXKEYS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {transactionsByReportIDSelector} from '@src/selectors/Transaction';
 import type {Report, TransactionViolations} from '@src/types/onyx';
@@ -9,6 +8,10 @@ import type {Report, TransactionViolations} from '@src/types/onyx';
 import type {OnyxCollection} from 'react-native-onyx';
 
 import useOnyx from './useOnyx';
+
+function isTransactionViolationKey(key: string): key is `${typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${string}` {
+    return key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
+}
 
 function useTransactionViolationOfWorkspace(policyID?: string) {
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
@@ -34,7 +37,10 @@ function useTransactionViolationOfWorkspace(policyID?: string) {
             }
 
             const filteredViolationKeys = Object.keys(violations).filter((violationKey) => {
-                const transactionID = extractCollectionItemID(violationKey as `${OnyxCollectionKey}${string}`);
+                if (!isTransactionViolationKey(violationKey)) {
+                    return false;
+                }
+                const transactionID = extractCollectionItemID(violationKey);
                 return transactionIDSet.has(transactionID);
             });
 

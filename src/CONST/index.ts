@@ -54,6 +54,19 @@ const MONTH_DAYS = Object.freeze([...Array(28).keys()].map((i) => i + 1));
 const DEFAULT_NUMBER_ID = 0;
 const DEFAULT_MISSING_ID = -1;
 const DEFAULT_COUNTRY_CODE = 1;
+const DEFAULT_USE_RESPONSIVE_LAYOUT_VALUE: ResponsiveLayoutResult = {
+    shouldUseNarrowLayout: true,
+    isSmallScreenWidth: true,
+    isInNarrowPaneModal: false,
+    isExtraSmallScreenHeight: false,
+    isMediumScreenWidth: false,
+    isLargeScreenWidth: false,
+    isExtraLargeScreenWidth: false,
+    isExtraSmallScreenWidth: false,
+    isSmallScreen: false,
+    onboardingIsMediumOrLargerScreenWidth: false,
+    isInLandscapeMode: false,
+};
 const CLOUDFRONT_DOMAIN = 'cloudfront.net';
 const CLOUDFRONT_URL = `https://d2k5nsl2zxldvw.${CLOUDFRONT_DOMAIN}`;
 const ACTIVE_EXPENSIFY_URL = CONST_RUNTIME.NEW_EXPENSIFY_URL;
@@ -11055,18 +11068,7 @@ const CONST = {
 
     NAVIGATION_TESTS: {
         DEFAULT_PARENT_ROUTE: {key: 'parentRouteKey', name: 'ParentNavigator'},
-        DEFAULT_USE_RESPONSIVE_LAYOUT_VALUE: {
-            shouldUseNarrowLayout: true,
-            isSmallScreenWidth: true,
-            isInNarrowPaneModal: false,
-            isExtraSmallScreenHeight: false,
-            isMediumScreenWidth: false,
-            isLargeScreenWidth: false,
-            isExtraSmallScreenWidth: false,
-            isSmallScreen: false,
-            onboardingIsMediumOrLargerScreenWidth: false,
-            isInLandscapeMode: false,
-        } as ResponsiveLayoutResult,
+        DEFAULT_USE_RESPONSIVE_LAYOUT_VALUE,
     },
 
     TRAVEL: {

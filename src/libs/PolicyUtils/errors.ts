@@ -9,6 +9,7 @@ import {hasSynchronizationErrorMessage} from '@libs/actions/connections';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import {isFuelBandGovernmentRate} from '@libs/GovernmentRateUtils';
 import {isMergeHRCompleteSetupNeeded, shouldShowHRConnectionError} from '@libs/merge/HRUtils';
+import {getObjectKeys} from '@libs/ObjectUtils';
 
 import CONST from '@src/CONST';
 import type {Policy, PolicyCategories} from '@src/types/onyx';
@@ -99,7 +100,7 @@ function hasPolicyRulesError(policy: OnyxEntry<Policy>, hasMerchantRuleErrors: b
  * Checks if the policy had a sync error.
  */
 function shouldShowSyncError(policy: OnyxEntry<Policy>, isSyncInProgress: boolean, connectionNames?: readonly ConnectionName[]): boolean {
-    const connectionsToCheck = connectionNames ?? (Object.keys(policy?.connections ?? {}) as ConnectionName[]);
+    const connectionsToCheck = connectionNames ?? (policy?.connections ? getObjectKeys(policy.connections) : []);
     return isPolicyAdmin(policy) && connectionsToCheck.some((connection) => !!hasSynchronizationErrorMessage(policy, connection, isSyncInProgress));
 }
 

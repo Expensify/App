@@ -51,6 +51,26 @@ describe('LoadTestState', () => {
             // Then load testing is turned off (we should never crash on bad JSON)
             expect(getDuplicateRequestCount()).toBe(0);
         });
+
+        it.each(['null', '42', '"hello"', '[]'])('resets state without throwing when JSON is not an object (%s)', (headerString) => {
+            // Given an active load-test configuration
+            setLoadTestParameters(JSON.stringify({multiplier: 5, expire: FUTURE}));
+
+            // When the response header parses to a non-object JSON value
+            setLoadTestParameters(headerString);
+
+            // Then load testing is cleared instead of storing a non-object that would crash later reads
+            expect(getDuplicateRequestCount()).toBe(0);
+        });
+
+        it('ignores a non-string expire value so load testing stays off', () => {
+            // Given an X-Load-Test header with a valid multiplier but a non-string expire field
+            setLoadTestParameters(JSON.stringify({multiplier: 5, expire: 4070908800000}));
+
+            // When we ask for the duplicate count
+            // Then the non-string expire is ignored and no duplicates fire
+            expect(getDuplicateRequestCount()).toBe(0);
+        });
     });
 
     describe('getDuplicateRequestCount', () => {
