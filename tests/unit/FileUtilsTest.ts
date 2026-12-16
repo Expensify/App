@@ -12,6 +12,7 @@ import {
     getExportFileName,
     getExtensionFromMimeType,
     getFileName,
+    getFileResolution,
     getFileNameWithFallback,
     getFileValidationErrorText,
     getImageDimensionsAfterResize,
@@ -24,6 +25,7 @@ import {
     splitExtensionFromFileName,
 } from '@libs/fileDownload/FileUtils';
 import getImageManipulator from '@libs/fileDownload/getImageManipulator';
+import getImageResolution from '@libs/fileDownload/getImageResolution';
 import getPlatform from '@libs/getPlatform';
 
 import CONST from '@src/CONST';
@@ -36,6 +38,7 @@ import createMock from '../utils/createMock';
 jest.useFakeTimers();
 jest.mock('react-native-image-size');
 jest.mock('@libs/fileDownload/getImageManipulator', () => jest.fn());
+jest.mock('@libs/fileDownload/getImageResolution', () => jest.fn());
 jest.mock('@libs/getPlatform', () => jest.fn());
 
 const createFileNameFromLength = ({length, extension}: {length: number; extension?: string | undefined}): string => `${'a'.repeat(length)}${extension ? `.${extension}` : ''}`;
@@ -749,6 +752,45 @@ describe('FileUtils', () => {
             // Then it is returned untouched, because attachments still use the 24 MiB limit
             expect(getImageManipulator).not.toHaveBeenCalled();
             expect(result).toBe(file);
+        });
+    });
+
+    describe('getFileResolution', () => {
+        const mockedGetImageResolution = jest.mocked(getImageResolution);
+
+        beforeEach(() => {
+            mockedGetImageResolution.mockReset();
+            mockedGetImageResolution.mockResolvedValue({width: 100, height: 50});
+        });
+
+        it.each([
+            ['a PDF', 'invoice.pdf', 'application/pdf'],
+            ['a video', 'clip.mp4', 'video/mp4'],
+        ])('does not try to decode %s as an image', async (_, name, type) => {
+            // Given a non-image attachment, which on web only fails to decode after a blob URL has been made for it
+            const file = {name, type, uri: 'blob:http://localhost/file'};
+
+            // When its resolution is requested
+            const resolution = await getFileResolution(file);
+
+            // Then there is no resolution and no decode is attempted
+            expect(resolution).toBeNull();
+            expect(mockedGetImageResolution).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ['an image with an image extension', 'photo.jpg', ''],
+            ['a pasted image with only an image MIME type', 'pasted', 'image/png'],
+        ])('reads the resolution of %s', async (_, name, type) => {
+            // Given an image, recognized by either its extension or its MIME type
+            const file = {name, type, uri: 'blob:http://localhost/image'};
+
+            // When its resolution is requested
+            const resolution = await getFileResolution(file);
+
+            // Then it is decoded to read its size
+            expect(resolution).toEqual({width: 100, height: 50});
+            expect(mockedGetImageResolution).toHaveBeenCalledWith(file);
         });
     });
 

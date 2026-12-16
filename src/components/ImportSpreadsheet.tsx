@@ -11,6 +11,7 @@ import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import {splitExtensionFromFileName} from '@libs/fileDownload/FileUtils';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
+import revokeBlobURL from '@libs/revokeBlobURL';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
@@ -133,6 +134,8 @@ function ImportSpreadsheet({
 
     const readFile = (file: FileObject) => {
         if (!validateFile(file) || typeof file.name !== 'string') {
+            // The picker made this blob URL only for this read, so a rejected file doesn't need it
+            revokeBlobURL(file.uri);
             return;
         }
 
@@ -161,6 +164,10 @@ function ImportSpreadsheet({
             fileURI = fileURI.replaceAll(/^.*\/Documents\//g, `${RNFetchBlob.fs.dirs.DocumentDir}/`);
         }
         const shouldReadAsText = CONST.TEXT_SPREADSHEET_EXTENSIONS.some((extension) => extension === fileExtension);
+
+        // Imports only need the parsed rows, so the file's blob URL is released once it has been read. A stored multi-level tag
+        // spreadsheet is the exception: its file is uploaded later, so setSpreadsheetData takes over releasing it.
+        let isFileKeptForUpload = false;
 
         setIsReadingFile(true);
 
@@ -220,6 +227,7 @@ function ImportSpreadsheet({
                             isAppendingToExistingLists,
                             shouldExpandToFitData,
                         ).then(() => {
+                            isFileKeptForUpload = !!isImportingMultiLevelTags;
                             Navigation.navigate(goTo, {forceReplace: shouldForceReplaceNavigation});
                         });
                     })
@@ -228,12 +236,17 @@ function ImportSpreadsheet({
                     })
                     .finally(() => {
                         setIsReadingFile(false);
+                        if (isFileKeptForUpload) {
+                            return;
+                        }
+                        revokeBlobURL(fileURI);
                     });
             })
             .catch((error) => {
                 console.error('Failed to load XLSX library:', error);
                 showUploadFileError('spreadsheet.importFailedTitle', 'spreadsheet.importSpreadsheetLibraryError');
                 setIsReadingFile(false);
+                revokeBlobURL(fileURI);
             });
     };
 
