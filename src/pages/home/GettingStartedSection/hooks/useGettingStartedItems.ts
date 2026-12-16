@@ -305,6 +305,7 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
         // Onboarding reports Intuit Enterprise Suite by its own name, while the workspace connects to it through QBO
         const isIntuitEnterpriseSuite = selectedIntegration === CONST.POLICY.CONNECTIONS.ACCOUNTING_INTEGRATION_ALIASES.INTUIT_ENTERPRISE_SUITE;
         const reportedConnectionName = isIntuitEnterpriseSuite ? CONST.POLICY.CONNECTIONS.NAME.QBO : selectedIntegration;
+        // During this connection's initial sync, open Connections to show progress and avoid briefly flashing the Connect screen.
         const connectPageRoute =
             !isConnectAccountingComplete &&
             isConnectPageConnectionName(reportedConnectionName) &&
