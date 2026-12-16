@@ -109,7 +109,7 @@ If you reimburse employees through payroll or another payment system, enable **C
 
 These countries determine when employees can provide local transfer details, where supported. Employees provide international wire details if a workspace collecting their details cannot reimburse locally in their bank's country. This can happen even when you select the country here, if another collecting workspace does not include it. This setting does not expand Expensify's direct-reimbursement coverage or restrict which employee countries can provide details. Countries associated with connected withdrawal accounts stay selected and cannot be removed.
 
-Employees provide their own bank details; you do not enter their details on this page. Learn how members [provide bank details for reimbursement outside Expensify](/articles/new-expensify/wallet-and-payments/Connect-a-Personal-Bank-Account#how-to-provide-bank-details-for-reimbursement-outside-expensify).
+Employees provide their own bank details; you do not enter their details on this page. Learn how members [provide bank details for reimbursement outside Expensify](/articles/new-expensify/wallet-and-payments/Connect-a-Personal-Bank-Account).
 
 You can configure collection and business bank account countries here without switching to Expensify Classic. The existing bank-detail export process is unchanged.
 
