@@ -27,7 +27,9 @@ jest.mock('@libs/CloudflareAccess/captureAuthCallbackURL', () => jest.requireAct
 const mockLogWarn = jest.fn();
 jest.mock('@libs/Log', () => ({__esModule: true, default: {warn: mockLogWarn}}));
 
-jest.mock('@userActions/CloudflareSession.web', () => ({
+// Mocked through the bare path the code under test imports. Jest resolves it to the `.native` file, so mocking
+// the `.web` path would leave it with the unmocked native module
+jest.mock('@userActions/CloudflareSession', () => ({
     __esModule: true,
     exchangeCodeForCloudflareSession: jest.fn(() => Promise.resolve()),
 }));
@@ -60,7 +62,7 @@ beforeEach(() => {
     replaceStateSpy = jest.spyOn(window.history, 'replaceState').mockImplementation(() => {});
     pendingAuthFlowStorage = require<typeof PendingAuthFlowStorageModule>('@libs/CloudflareAccess/PendingAuthFlowStorage.web');
     captureAuthCallback = require<typeof CaptureAuthCallbackModule>('@libs/CloudflareAccess/captureAuthCallbackURL');
-    sessionActions = require<typeof SessionActionsModule>('@userActions/CloudflareSession.web');
+    sessionActions = require<typeof SessionActionsModule>('@userActions/CloudflareSession');
     authRedirectCallback = require<typeof AuthRedirectCallbackModule>('@libs/CloudflareAccess/finishSignInFromURL/index.web.ts');
 });
 

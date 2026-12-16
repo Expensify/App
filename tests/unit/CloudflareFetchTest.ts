@@ -6,7 +6,7 @@ import type * as ConfigModule from '@libs/CloudflareAccess/Config';
 import {isQAServerRequest} from '@libs/CloudflareAccess/Config';
 import fetchWithQAAuth, {CF_REAUTH_REQUIRED} from '@libs/CloudflareAccess/fetchWithQAAuth.web';
 
-import {refreshCloudflareSession} from '@userActions/CloudflareSession.web';
+import {refreshCloudflareSession} from '@userActions/CloudflareSession';
 import {readCloudflareSession} from '@userActions/CloudflareSessionStorage';
 
 jest.mock('@userActions/CloudflareSessionStorage', () => ({
@@ -14,7 +14,9 @@ jest.mock('@userActions/CloudflareSessionStorage', () => ({
     readCloudflareSession: jest.fn(),
 }));
 
-jest.mock('@userActions/CloudflareSession.web', () => ({
+// Mocked through the bare path the code under test imports. Jest resolves it to the `.native` file, so mocking
+// the `.web` path would leave it with the unmocked native module
+jest.mock('@userActions/CloudflareSession', () => ({
     __esModule: true,
     refreshCloudflareSession: jest.fn(),
 }));

@@ -12,7 +12,7 @@ import {
     getPendingCloudflareCodeExchange,
     isSessionNearExpiry,
     refreshCloudflareSession,
-} from '@userActions/CloudflareSession.web';
+} from '@userActions/CloudflareSession';
 import {readCloudflareSession} from '@userActions/CloudflareSessionStorage';
 
 import CONST from '@src/CONST';
@@ -46,7 +46,9 @@ jest.mock('@userActions/CloudflareSessionStorage', () => ({
     readCloudflareSession: jest.fn(),
 }));
 
-jest.mock('@userActions/CloudflareSession.web', () => ({
+// Mocked through the bare path the code under test imports. Jest resolves it to the `.native` file, so mocking
+// the `.web` path would leave it with the unmocked native module
+jest.mock('@userActions/CloudflareSession', () => ({
     __esModule: true,
     CF_SIGN_IN_ABANDONED: 'Cloudflare sign-in was abandoned',
     getCloudflareCodeExchangeError: jest.fn(() => undefined),
