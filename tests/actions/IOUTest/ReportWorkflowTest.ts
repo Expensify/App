@@ -1275,6 +1275,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                                 lastUsedPaymentMethods: undefined,
                                 localeCompare,
                                 currentUserAccountID: CARLOS_ACCOUNT_ID,
+                                currentUserLogin: CARLOS_EMAIL,
                                 accountIDToLogin: {},
                             });
                         }
@@ -6825,6 +6826,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
                     hasGuidesEmails: false,
+                    isOffline: false,
                 }),
             ).not.toBe(CONST.REPORT_IN_LHN_REASONS.HAS_GBR);
         });

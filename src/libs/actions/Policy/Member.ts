@@ -900,13 +900,6 @@ function checkBulkTransferPolicyBillingOwner(policyIDs: string[], checkID: strin
 }
 
 /**
- * Answers the check with none of the workspaces when it can't reach the server, so the transfer continues with this workspace only.
- */
-function skipBulkTransferPolicyBillingOwnerCheck(checkID: string) {
-    Onyx.set(ONYXKEYS.BILLING_TAKEOVER_POLICIES, {checkID, policyIDs: [], isLoading: false});
-}
-
-/**
  * Takes over billing for every listed workspace from the transfer flow of policyID.
  */
 function queueBulkTransferPolicyBillingOwner(policyID: string, policyIDs: string[], shouldTransferSubscription: boolean) {
@@ -1868,7 +1861,6 @@ export {
     updateWorkspaceMembersRole,
     requestWorkspaceOwnerChange,
     checkBulkTransferPolicyBillingOwner,
-    skipBulkTransferPolicyBillingOwnerCheck,
     queueBulkTransferPolicyBillingOwner,
     clearWorkspaceOwnerChangeFlow,
     buildAddMembersToWorkspaceOnyxData,

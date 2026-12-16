@@ -1,8 +1,10 @@
 import * as API from '@libs/API';
 import type {GenerateSpotnanaTokenParams} from '@libs/API/parameters';
-import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
+import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
 import asyncOpenURL from '@libs/asyncOpenURL';
 import buildOldDotURL from '@libs/buildOldDotURL';
+import {getOldDotURLFromEnvironment} from '@libs/Environment/Environment';
+import {getCachedEnvironment} from '@libs/Environment/getEnvironment';
 import {isSharedProductHost, readExperienceCookie} from '@libs/ExperienceCookie';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import Growl from '@libs/Growl';
@@ -81,10 +83,17 @@ function isAppURLOnSharedProductHost({pathname, search}: URL): boolean {
 }
 
 /**
- * Whether an Expensify Classic link still opens Classic without a token. On the shared product host it opens New Expensify again when the host serves New Expensify on its path.
+ * Whether the shared product host this page is served from is also the Expensify Classic host. In environments where Classic has its own host, the shared product host only serves New Expensify.
+ */
+function isOldDotOnSharedProductHost(): boolean {
+    return isSharedProductHost() && Url.isURLOnOrigin(getOldDotURLFromEnvironment(getCachedEnvironment()), window.location.origin);
+}
+
+/**
+ * Whether an Expensify Classic link still opens Classic without a token. A host that serves both products opens New Expensify again when it serves New Expensify on the link's path.
  */
 function canOpenOldDotLinkWithoutToken(url: string): boolean {
-    if (!isSharedProductHost()) {
+    if (!isOldDotOnSharedProductHost()) {
         return true;
     }
     return !isAppURLOnSharedProductHost(new URL(url, window.location.origin));
@@ -94,14 +103,7 @@ function showOpenOldDotLinkError() {
     Growl.error({bodyText: translate(IntlStore.getCurrentLocale(), 'common.genericErrorMessage')});
 }
 
-/**
- * Builds the URL of an Expensify Classic link. Classic's session belongs to the host it was opened on, so Classic opened from the shared product host stays on it.
- */
-function buildOldDotLinkURL(url: string, shortLivedAuthToken?: string): Promise<string> {
-    return buildOldDotURL(url, shortLivedAuthToken, isSharedProductHost() ? window.location.origin : undefined);
-}
-
-function openOldDotLink(url: string, shouldOpenInSameTab = false) {
+async function openOldDotLink(url: string, shouldOpenInSameTab = false) {
     const canOpenWithoutToken = canOpenOldDotLinkWithoutToken(url);
 
     if (getIsOffline()) {
@@ -109,7 +111,8 @@ function openOldDotLink(url: string, shouldOpenInSameTab = false) {
             showOpenOldDotLinkError();
             return;
         }
-        buildOldDotLinkURL(url).then((oldDotURL) => openExternalLink(oldDotURL, undefined, shouldOpenInSameTab));
+        const oldDotURL = await buildOldDotURL(url);
+        openExternalLink(oldDotURL, undefined, shouldOpenInSameTab);
         return;
     }
 
@@ -121,11 +124,11 @@ function openOldDotLink(url: string, shouldOpenInSameTab = false) {
                 if (!canOpenWithoutToken && !response?.shortLivedAuthToken) {
                     throw new Error('No short-lived auth token to open Expensify Classic');
                 }
-                return response ? buildOldDotLinkURL(url, response.shortLivedAuthToken) : buildOldDotLinkURL(url);
+                return response ? buildOldDotURL(url, response.shortLivedAuthToken) : buildOldDotURL(url);
             })
             .catch((error: unknown) => {
                 if (canOpenWithoutToken) {
-                    return buildOldDotLinkURL(url);
+                    return buildOldDotURL(url);
                 }
                 Log.warn('[Link] Could not open Expensify Classic on the shared product host without a short-lived auth token', {error});
                 showOpenOldDotLinkError();
@@ -211,6 +214,58 @@ function getInternalNewExpensifyPath(href: string) {
     return hasNewExpensifyOrigin && !isExternalPath ? attrPath : '';
 }
 
+/** Expensify Classic paths that run commands instead of showing a page */
+const OLD_DOT_COMMAND_PATHS = new Set(['api', 'api.php', '_support']);
+
+/** Commands App opens in Expensify Classic to connect an integration, which need the user signed in there */
+const OLD_DOT_INTEGRATION_SETUP_COMMANDS = new Set<string>([
+    READ_COMMANDS.CONNECT_POLICY_TO_QUICKBOOKS_ONLINE,
+    READ_COMMANDS.CONNECT_POLICY_TO_XERO,
+    READ_COMMANDS.CONNECT_POLICY_TO_NETSUITE_OAUTH,
+    READ_COMMANDS.CONNECT_POLICY_TO_GUSTO,
+    READ_COMMANDS.CONNECT_POLICY_TO_ZENEFITS,
+    READ_COMMANDS.CONNECT_POLICY_TO_MERGE,
+    READ_COMMANDS.CONNECT_POLICY_TO_DIGITS,
+    READ_COMMANDS.CONNECT_POLICY_TO_ZOHO_BOOKS,
+    READ_COMMANDS.CONNECT_POLICY_TO_FINANCIAL_FORCE,
+    READ_COMMANDS.CONNECT_POLICY_TO_COUNT,
+]);
+
+/**
+ * Whether a Classic link can be opened with the user's auth token. Anyone can post a link in a chat, and a GET with the token runs
+ * write commands as the user, so links that run commands open without it, except the integration setup ones App itself opens.
+ */
+function canOpenOldDotLinkSignedIn(href: string): boolean {
+    let url: URL;
+    let decodedPathname: string;
+    try {
+        url = new URL(href);
+        decodedPathname = decodeURIComponent(url.pathname);
+    } catch {
+        // A link we can't read could still reach a command, so it opens without the token
+        return false;
+    }
+
+    // Classic's web server decodes the path and resolves repeated slashes and dot segments before routing it, so read it the same way
+    const segments: string[] = [];
+    for (const segment of decodedPathname.split('/')) {
+        if (segment === '..') {
+            segments.pop();
+        } else if (segment && segment !== '.') {
+            segments.push(segment);
+        }
+    }
+    const [firstSegment = '', command = ''] = segments;
+    if (!OLD_DOT_COMMAND_PATHS.has(firstSegment)) {
+        return true;
+    }
+
+    // PHP decodes query param names and drops their leading spaces, so an encoded `command` param would replace the command in the path
+    const hasCommandParam = [...url.searchParams.keys()].some((key) => key.trimStart().startsWith('command'));
+    // The web server passes everything after `api/` to PHP as the command, so a path like `api/<command>/&command=X` would run X
+    return firstSegment === 'api' && segments.length === 2 && OLD_DOT_INTEGRATION_SETUP_COMMANDS.has(command) && !hasCommandParam;
+}
+
 function getInternalExpensifyPath(href: string) {
     if (!href) {
         return '';
@@ -218,7 +273,12 @@ function getInternalExpensifyPath(href: string) {
 
     const attrPath = Url.getPathFromURL(href);
     const hasExpensifyOrigin = Url.hasSameExpensifyOrigin(href, CONFIG.EXPENSIFY.EXPENSIFY_URL) || Url.hasSameExpensifyOrigin(href, CONFIG.EXPENSIFY.STAGING_API_ROOT);
-    if (!hasExpensifyOrigin || attrPath.startsWith(CONFIG.EXPENSIFY.CONCIERGE_URL_PATHNAME) || attrPath.startsWith(CONFIG.EXPENSIFY.DEVPORTAL_URL_PATHNAME)) {
+    if (
+        !hasExpensifyOrigin ||
+        attrPath.startsWith(CONFIG.EXPENSIFY.CONCIERGE_URL_PATHNAME) ||
+        attrPath.startsWith(CONFIG.EXPENSIFY.DEVPORTAL_URL_PATHNAME) ||
+        !canOpenOldDotLinkSignedIn(href)
+    ) {
         return '';
     }
 
@@ -438,6 +498,8 @@ function openLink(href: string, environmentURL: string, isAttachment: boolean, s
     const hasSameOrigin = Url.hasSameExpensifyOrigin(href, environmentURL) || isSharedProductHostAppLink(href);
     const hasExpensifyOrigin = Url.hasSameExpensifyOrigin(href, CONFIG.EXPENSIFY.EXPENSIFY_URL) || Url.hasSameExpensifyOrigin(href, CONFIG.EXPENSIFY.STAGING_API_ROOT);
     const internalNewExpensifyPath = getInternalNewExpensifyPath(href);
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the path comes from the link's URL, and nothing checks a string against Route at runtime
+    const internalNewExpensifyRoute = internalNewExpensifyPath as Route;
     const internalExpensifyPath = getInternalExpensifyPath(href);
 
     const isNarrowLayout = getIsNarrowLayout();
@@ -445,19 +507,19 @@ function openLink(href: string, environmentURL: string, isAttachment: boolean, s
     const reportLinkRouteParams = getReportLinkRouteParams(href, internalNewExpensifyPath, hasSameOrigin, hasExpensifyOrigin);
     const reportLinkRoute = getReportLinkRoute(reportLinkRouteParams, isNarrowLayout, currentState, isAnonymousUser(session));
     const focusedSearchReportActionRoute = getFocusedSearchReportActionRoute(reportLinkRouteParams, currentState);
-    const routeToNavigate = reportLinkRoute ?? internalNewExpensifyPath;
+    const routeToNavigate = reportLinkRoute ?? internalNewExpensifyRoute;
     const isRHPOpen = currentState?.routes?.at(-1)?.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR;
     const isOnboardingTaskLink = !!routeToNavigate && hasJoinWorkspaceTaskParam(routeToNavigate);
     let shouldCloseRHP = false;
     if (!isNarrowLayout && isRHPOpen && !focusedSearchReportActionRoute) {
-        const targetWillNavigateToRHP = willRouteNavigateToRHP(routeToNavigate as Route);
+        const targetWillNavigateToRHP = willRouteNavigateToRHP(routeToNavigate);
         if (!targetWillNavigateToRHP && !isOnboardingTaskLink) {
             shouldCloseRHP = true;
         } else if (hasSameOrigin && !isOnboardingTaskLink) {
             // Cross-tab RHP→RHP: swap the background tab in place so the RHP stays mounted and the
             // user sees only the RHP content update + the underlying tab animate, no close+reopen
             // flicker (issue: https://github.com/Expensify/App/issues/89710).
-            swapBackgroundTabForRHPTarget(currentState, routeToNavigate as Route);
+            swapBackgroundTabForRHPTarget(currentState, routeToNavigate);
         }
     }
 
@@ -487,7 +549,7 @@ function openLink(href: string, environmentURL: string, isAttachment: boolean, s
         if (shouldCloseRHP) {
             Navigation.closeRHPFlow();
         }
-        Navigation.navigate(internalNewExpensifyPath as Route);
+        Navigation.navigate(internalNewExpensifyRoute);
         return;
     }
     // If we are handling an old dot Expensify link we need to open it with openOldDotLink() so we can navigate to it with the user already logged in.
@@ -534,6 +596,7 @@ function openReportFromDeepLink(
             isFromDeepLink: true,
             hasReportActions: false,
             currentUserAccountID: callerAccountID,
+            hasCompletedGuidedSetupFlow,
         });
 
         // Show the sign-in page if the app is offline
@@ -600,7 +663,7 @@ function openReportFromDeepLink(
                 // (canAnonymousUserAccessRoute would allow it). Force a real sign-in first; the deep link is re-processed
                 // after sign-in. Without this the user lands on /r/:id?secureKey with no join, stuck loading/404.
                 if (isAnonymousUser(currentSession)) {
-                    signOutAndRedirectToSignIn(currentSession, undefined, {shouldResetToHome: true});
+                    signOutAndRedirectToSignIn(currentSession, undefined, undefined, undefined, {shouldResetToHome: true});
                     return;
                 }
                 // On cold launch the report is already the initial route; navigating again would stack a duplicate
@@ -658,7 +721,7 @@ function openReportFromDeepLink(
                     }
 
                     if (route && isAnonymousUser(currentSession) && !canAnonymousUserAccessRoute(route)) {
-                        signOutAndRedirectToSignIn(currentSession, undefined, {shouldResetToHome: true});
+                        signOutAndRedirectToSignIn(currentSession, undefined, undefined, undefined, {shouldResetToHome: true});
                         return;
                     }
 
@@ -680,6 +743,7 @@ function openReportFromDeepLink(
                         isPending = false;
                         disconnectSubscriptions();
 
+                        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the route is the path of the deep link URL, and nothing checks a string against Route at runtime
                         const deeplinkRoute = route as Route;
 
                         const navigateHandler = (reportParam?: OnyxEntry<Report>) => {
@@ -884,22 +948,26 @@ function getTravelDotLink(policyID: OnyxEntry<string>) {
 }
 
 /**
+ * Fetches a short-lived auth token for the current session. Resolves to undefined if the request fails.
+ */
+async function getShortLivedAuthToken(): Promise<string | undefined> {
+    try {
+        // eslint-disable-next-line rulesdir/no-api-side-effects-method -- The token comes back in the response, not in Onyx data
+        const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.OPEN_OLD_DOT_LINK, {}, {});
+        return response?.shortLivedAuthToken;
+    } catch (error) {
+        Log.warn('[Link] Failed to fetch short-lived auth token', {error});
+        return undefined;
+    }
+}
+
+/**
  * Fetches a short-lived auth token and appends it to the given setup link.
  * Falls back to returning the original link if the token request fails.
  */
-function getShortLivedAuthTokenURL(setupLink: string): Promise<string> {
-    // eslint-disable-next-line rulesdir/no-api-side-effects-method
-    return API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.OPEN_OLD_DOT_LINK, {}, {})
-        .then((response) => {
-            if (!response?.shortLivedAuthToken) {
-                return setupLink;
-            }
-            return Url.appendParam(setupLink, 'authToken', response.shortLivedAuthToken);
-        })
-        .catch((error) => {
-            Log.warn('[Link] Failed to fetch short-lived auth token', {error});
-            return setupLink;
-        });
+async function getShortLivedAuthTokenURL(setupLink: string): Promise<string> {
+    const shortLivedAuthToken = await getShortLivedAuthToken();
+    return shortLivedAuthToken ? Url.appendParam(setupLink, 'authToken', shortLivedAuthToken) : setupLink;
 }
 
 export {
@@ -912,5 +980,6 @@ export {
     buildTravelDotURL,
     getTravelDotLink,
     openReportFromDeepLink,
+    getShortLivedAuthToken,
     getShortLivedAuthTokenURL,
 };

@@ -1,5 +1,5 @@
 /**
- * Builds the People listings (HR and, behind the Merge ATS beta, recruiting providers) for the Connections page.
+ * Builds the People listings (HR and recruiting providers) for the Connections page.
  */
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
@@ -61,7 +61,6 @@ function useMergeConnectionListings(policy: OnyxEntry<Policy>, onStartSetup: (se
         return [];
     }
 
-    const isRecruitingBetaEnabled = isBetaEnabled(CONST.BETAS.MERGE_ATS);
     const hrCards = getHRCards({
         policy,
         policyEmployeePersonalDetails: NO_PERSONAL_DETAILS,
@@ -73,7 +72,7 @@ function useMergeConnectionListings(policy: OnyxEntry<Policy>, onStartSetup: (se
         gustoIcon: icons.GustoSquare,
         trinetIcon: icons.TriNetSquare,
     });
-    const recruitingCards = isRecruitingBetaEnabled ? getRecruitingCards({policy, policyEmployeePersonalDetails: NO_PERSONAL_DETAILS, policyID, icons, translate, formatPhoneNumber}) : [];
+    const recruitingCards = getRecruitingCards({policy, policyEmployeePersonalDetails: NO_PERSONAL_DETAILS, policyID, icons, translate, formatPhoneNumber, isBetaEnabled});
 
     const connect = (card: MergeProviderCardDescriptor, categoryCards: MergeProviderCardDescriptor[]) => {
         if (!card.setupLink) {
@@ -137,9 +136,6 @@ function useMergeConnectionListings(policy: OnyxEntry<Policy>, onStartSetup: (se
 
     const getTitle = (card: MergeProviderCardDescriptor) => {
         // Some providers offer both an HR and an ATS integration, so both listings get a suffix to tell them apart
-        if (!isRecruitingBetaEnabled) {
-            return card.displayName;
-        }
         return translate(card.category === CONST.POLICY.CONNECTIONS.CATEGORY.HR ? 'workspace.connections.hrisListing' : 'workspace.connections.atsListing', card.displayName);
     };
 
@@ -150,7 +146,8 @@ function useMergeConnectionListings(policy: OnyxEntry<Policy>, onStartSetup: (se
             title: getTitle(card),
             icon: card.icon,
             status: card.isConnected ? getConnectedStatus(card) : undefined,
-            onConnect: () => connect(card, categoryCards),
+            onConnect: card.waitlistIntegration ? undefined : () => connect(card, categoryCards),
+            waitlistIntegration: card.waitlistIntegration,
             onConfigure: () => Navigation.navigate(CATEGORY_CONFIG[card.category].getConfigureRoute(policyID)),
         }));
 

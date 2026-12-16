@@ -63,7 +63,7 @@ import {isAnonymousUser, signOutAndRedirectToSignIn} from '@userActions/Session'
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {OriginalMessageIOU, ReportAction} from '@src/types/onyx';
+import type {ReportAction} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {ComponentRef, RefObject} from 'react';
@@ -246,7 +246,7 @@ function BaseReportActionContextMenu({
     const isChildReportArchived = useReportIsArchived(childReport?.reportID);
     const isParentReportArchived = useReportIsArchived(childReport?.parentReportID);
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${childReport?.parentReportID}`);
-    const iouTransactionID = (getOriginalMessage(moneyRequestAction ?? reportAction) as OriginalMessageIOU | undefined)?.IOUTransactionID;
+    const iouTransactionID = getLinkedTransactionID(moneyRequestAction ?? reportAction);
     const [iouTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(iouTransactionID)}`);
     const [iouTransactionViolations] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${getNonEmptyStringOnyxID(iouTransactionID)}`);
     const [iouTransactionReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(iouTransaction?.reportID)}`);
@@ -369,7 +369,7 @@ function BaseReportActionContextMenu({
      * Checks if user is anonymous. If true and the action doesn't accept for anonymous user, hides the context menu and
      * shows the sign in modal. Else, executes the callback.
      */
-    const interceptAnonymousUser = (callback: () => void, isAnonymousAction = false) => {
+    const interceptAnonymousUser = (callback: () => void | Promise<void>, isAnonymousAction = false) => {
         if (isAnonymousUser(session) && !isAnonymousAction) {
             hideContextMenu(false, () => {
                 signOutAndRedirectToSignIn(session);
@@ -407,8 +407,7 @@ function BaseReportActionContextMenu({
         });
     };
 
-    // eslint-disable-next-line @typescript-eslint/non-nullable-type-assertion-style
-    const card = useGetExpensifyCardFromReportAction({reportAction: (reportAction ?? null) as ReportAction, policyID});
+    const card = useGetExpensifyCardFromReportAction({reportAction, policyID});
 
     // The popover is bottom docked only on small screens. Elsewhere it floats next to its anchor, away from the bottom edge.
     const bottomSafeAreaPaddingStyle = useBottomSafeSafeAreaPaddingStyle({addBottomSafeAreaPadding: enableEdgeToEdgeBottomSafeAreaPadding && isSmallScreenWidth, style: wrapperStyle});
@@ -433,11 +432,14 @@ function BaseReportActionContextMenu({
                                 originalReportActions,
                                 reportIDToName,
                                 accountIDToName,
-                                // eslint-disable-next-line @typescript-eslint/non-nullable-type-assertion-style
+                                // ContextMenuActionPayload.reportAction is typed ReportAction, but the menu can open without an action.
+                                // Making it optional means changing that type in ContextMenuActions.tsx and about 14 of its 24 menu callbacks that read reportAction.
+                                // eslint-disable-next-line @typescript-eslint/non-nullable-type-assertion-style, @typescript-eslint/no-unsafe-type-assertion
                                 reportAction: (reportAction ?? null) as ReportAction,
                                 reportID,
                                 originalReportID,
                                 report,
+                                oneTransactionThreadReport: lhnOneTransactionThreadReport,
                                 reportParentAction,
                                 selection,
                                 close: () => setShouldKeepOpen(false),

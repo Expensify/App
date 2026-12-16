@@ -6,16 +6,20 @@ import {openClassicSignOutAfter} from '@libs/ClassicSignIn';
 import DateUtils from '@libs/DateUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
+import Navigation from '@libs/Navigation/Navigation';
 import * as SequentialQueue from '@libs/Network/SequentialQueue';
 import Pusher from '@libs/Pusher';
 import type {EventData} from '@libs/Pusher/types';
 import PusherUtils from '@libs/PusherUtils';
 import * as RequestModule from '@libs/Request';
+import playSound, {SOUNDS} from '@libs/Sound';
+import Visibility from '@libs/Visibility';
 
 import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {NewLogin} from '@src/types/onyx';
+import type {OnyxServerUpdate} from '@src/types/onyx/OnyxUpdatesFromServer';
 
 import {CONST as COMMON_CONST} from 'expensify-common';
 import Onyx from 'react-native-onyx';
@@ -34,6 +38,11 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 jest.mock('@libs/API');
 jest.mock('../../src/libs/actions/SignInRedirect');
 jest.mock('@libs/ClassicSignIn');
+jest.mock('@libs/Sound', () => ({
+    __esModule: true,
+    default: jest.fn(),
+    SOUNDS: {SUCCESS: 'success', ATTENTION: 'attention', RECEIVE: 'receive'},
+}));
 
 const mockAPI = jest.mocked(API);
 
@@ -1762,6 +1771,57 @@ describe('actions/User', () => {
 
             // Then no updateIDFrom is passed, so reconnectApp still does a full reconnect to recover
             expect(reconnectAppMock).toHaveBeenCalledWith(undefined);
+        });
+    });
+
+    describe('subscribeToUserEvents notification sound', () => {
+        const REPORT_ID = '1001';
+        const ACCOUNT_ID = 1;
+        const TASK_ACTION_ID = '1';
+        const DELETED_ACTION_ID = '2';
+
+        beforeEach(async () => {
+            jest.spyOn(ActiveClientManager, 'isClientTheLeader').mockReturnValue(false);
+            jest.spyOn(Navigation, 'getTopmostReportId').mockReturnValue(REPORT_ID);
+            jest.spyOn(Visibility, 'isVisible').mockReturnValue(true);
+            jest.spyOn(Visibility, 'hasFocus').mockReturnValue(true);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {
+                reportID: REPORT_ID,
+                participants: {[ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
+            });
+            await waitForBatchedUpdates();
+            UserActions.subscribeToUserEvents(ACCOUNT_ID, 'test@example.com', () => undefined, formatPhoneNumber, undefined);
+            await waitForBatchedUpdates();
+        });
+
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        it.each([
+            {name: 'plays no sound for a push that holds only a deleted action', reportActions: {[DELETED_ACTION_ID]: null}, expectedSoundCalls: []},
+            {
+                name: 'still plays the task sound when a completed task comes before a deleted action',
+                reportActions: {[TASK_ACTION_ID]: {reportActionID: TASK_ACTION_ID, actionName: CONST.REPORT.ACTIONS.TYPE.TASK_COMPLETED}, [DELETED_ACTION_ID]: null},
+                expectedSoundCalls: [[SOUNDS.SUCCESS]],
+            },
+        ])('$name, and logs no parse error', async ({reportActions, expectedSoundCalls}) => {
+            // Given the user is looking at an unmuted report while the app is visible and focused, so a push to it can play a sound
+            const logSpy = jest.spyOn(Log, 'client');
+            const updates: Array<OnyxServerUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
+                {onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, value: reportActions},
+            ];
+
+            // When a push for that report deletes an action (a null value), and the debounced sound check runs
+            await PusherUtils.triggerMultiEventHandler(Pusher.TYPE.MULTIPLE_EVENT_TYPE.ONYX_API_UPDATE, updates);
+            await new Promise((resolve) => {
+                setTimeout(resolve, CONST.TIMING.PLAY_SOUND_MESSAGE_DEBOUNCE_TIME + 100);
+            });
+            await waitForBatchedUpdates();
+
+            // Then the deleted action ends the check quietly: the sound depends only on the actions before it, and no parse error is logged
+            expect(jest.mocked(playSound).mock.calls).toEqual(expectedSoundCalls);
+            expect(logSpy).not.toHaveBeenCalledWith(expect.stringContaining('play a sound'));
         });
     });
 });

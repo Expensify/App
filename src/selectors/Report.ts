@@ -180,6 +180,13 @@ function reportPolicyAndChatReportIDsSelector(report: OnyxEntry<Report>): Pick<R
     return {policyID: report.policyID, chatReportID: report.chatReportID};
 }
 
+function reportLastVisibleActionCreatedSelector(report: OnyxEntry<Report>): Pick<Report, 'lastVisibleActionCreated'> | undefined {
+    if (!report) {
+        return undefined;
+    }
+    return {lastVisibleActionCreated: report.lastVisibleActionCreated};
+}
+
 const policyIDsWithEmptyReportsSelector =
     (accountID: number | undefined, transactionsByReportID: Record<string, Transaction[]>, hasDismissedEmptyReportsConfirmation: boolean) => (reports: OnyxCollection<Report>) => {
         if (hasDismissedEmptyReportsConfirmation || !accountID) {
@@ -502,6 +509,7 @@ export {
     reportAvatarFieldsSelector,
     reportAvatarKindSelector,
     reportPolicyAndChatReportIDsSelector,
+    reportLastVisibleActionCreatedSelector,
     reportPolicyFieldsSelector,
     reportTypeAndParentIDsSelector,
     roomAvatarFieldsSelector,
