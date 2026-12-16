@@ -71,7 +71,8 @@ function BankInfo({onBackButtonPress, onSubmit, policyID}: BankInfoProps) {
         const bankName = getStringField(submitData, BANK_INFO_STEP_KEYS.BANK_NAME);
         const plaidAccessToken = getStringField(submitData, BANK_INFO_STEP_KEYS.PLAID_ACCESS_TOKEN);
         const plaidMask = getStringField(submitData, BANK_INFO_STEP_KEYS.PLAID_MASK);
-        const isSavings = typeof submitData[BANK_INFO_STEP_KEYS.IS_SAVINGS] === 'boolean' ? submitData[BANK_INFO_STEP_KEYS.IS_SAVINGS] : false;
+        const isSavingsValue = submitData[BANK_INFO_STEP_KEYS.IS_SAVINGS];
+        const isSavings = typeof isSavingsValue === 'boolean' ? isSavingsValue : false;
 
         // Deferred navigation must only be armed when a bank account request was actually sent. The new Chase
         // Plaid flow sends nothing and switches to manual entry instead, so advancing there would move the user
