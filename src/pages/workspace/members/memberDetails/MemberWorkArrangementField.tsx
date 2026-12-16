@@ -84,6 +84,7 @@ function MemberWorkArrangementField({policy, memberLogin, accountID, canEdit}: M
                     title={translate('workspace.people.workArrangementPage.title')}
                     backButtonSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_WORK_ARRANGEMENT_DROPDOWN_BACK_BUTTON}
                     items={items}
+                    alternateNumberOfSupportedLines={2}
                     selectedItem={items.find((item) => item.value === (isOffice ? OFFICE_BASED : NO_REGULAR_WORKSPACE))}
                     onItemSelected={(item) => saveWorkArrangement(item.value)}
                 />
