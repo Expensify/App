@@ -1107,6 +1107,15 @@ const CONST = {
         /** The value of that param when the user finished the form */
         KYC_REVIEW_REDIRECT_STATUS_SUCCESS: 'success',
 
+        /**
+         * The query param Wise adds to the redirect URL when the admin authorizes direct debit on its hosted page, holding the ID of the payment instrument it created.
+         * Routes can't import this constant, so the status route's query params and its param list spell it out too.
+         */
+        PAYMENT_INSTRUMENT_REDIRECT_ID_PARAM: 'paymentInstrumentId',
+
+        /** The bank account's field for the authorization being recorded, which marks it pending until the server answers and holds its error when the authorization fails */
+        PAYMENT_INSTRUMENT_FIELD: 'wisePaymentInstrument',
+
         /** Countries missing from Wise's supported list, so the bank account picker leaves them out */
         EXCLUDED_BANK_ACCOUNT_COUNTRIES: [
             'AC',
@@ -1162,6 +1171,8 @@ const CONST = {
             ACTION_REQUIRED: 'ACTION_REQUIRED',
             APPROVED: 'APPROVED',
             NOT_APPROVED: 'NOT_APPROVED',
+            /** Wise's review passed or is processing without needing the admin's answers, and Wise waits for the admin to authorize it to debit the bank account on its hosted page */
+            DIRECT_DEBIT_REQUIRED: 'DIRECT_DEBIT_REQUIRED',
         },
         /** How long the terms page waits after Submit for Wise to decide whether it needs more info */
         ONBOARDING_STATUS_WAIT_AFTER_SUBMIT_MS: 8000,
@@ -9013,6 +9024,7 @@ const CONST = {
             TOO_MANY_KEYWORDS: '0e6765b2-f874-4750-b437-0a9b02ecf1d7',
             INVALID_REPORT_ID: '4a98efa5-a7f8-4413-9b52-8dbee6aaa651',
             UNSUPPORTED_FILTER: '59f73192-0ecc-4af4-8192-96fb2bb3d42a',
+            UNSUPPORTED_FILTER_FOR_TYPE: 'c0f7a62d-f888-48ac-87a1-47e1787a219d',
         },
         TAG_FILTER_PAGE_SIZE: 200,
         USER_FILTER_PAGE_SIZE: 50,
@@ -10189,6 +10201,7 @@ const CONST = {
             UNAPPROVED_CARD: 'unapprovedCard',
             RECONCILIATION: 'reconciliation',
             MISSING_RECEIPT: 'missingReceipt',
+            OUT_OF_POLICY: 'outOfPolicy',
             TOP_SPENDERS: 'topSpenders',
             TOP_CATEGORIES: 'topCategories',
             TOP_TAGS: 'topTags',
@@ -11440,6 +11453,12 @@ const CONST = {
                 REQUESTS: 0,
                 ADMINS: 1,
             },
+        },
+
+        /** Which domain change the payment card page runs once the card is added */
+        PAYMENT_CARD_FLOW: {
+            PRIMARY_CONTACT: 'primaryContact',
+            CONSOLIDATED_BILLING: 'consolidatedBilling',
         },
     },
 
