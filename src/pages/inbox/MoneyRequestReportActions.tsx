@@ -43,6 +43,7 @@ function MoneyRequestReportActions({report}: MoneyRequestReportActionsProps) {
     const {reportActions} = usePaginatedReportActions(report.reportID);
     const allReportTransactions = useReportTransactionsCollection(report.reportID);
     const reportTransactions = getAllNonDeletedTransactions(allReportTransactions, reportActions, isOffline, true);
+    const hasPendingAddedExpense = reportTransactions.some((transaction) => transaction.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
     const shouldWaitForTransactions = shouldWaitForTransactionsUtil(report, reportTransactions, reportLoadingState, isReportLoadPending, isOffline);
     const shouldShowTable = !shouldWaitForTransactions && shouldDisplayReportTableView(report, reportTransactions, shouldUseSingleExpenseTableView, reportActions);
     // Filtered the way the table filters its actions, which this layout check does not do.
@@ -69,7 +70,7 @@ function MoneyRequestReportActions({report}: MoneyRequestReportActionsProps) {
             <OneTransactionThreadCommentRedirectHandler
                 isReportShownAsTable={shouldShowTable}
                 hasOneExpense={reportTransactions.length === 1}
-                hasPendingAddedExpense={reportTransactions.some((transaction) => transaction.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD)}
+                hasPendingAddedExpense={hasPendingAddedExpense}
             />
             {shouldShowTable ? <MoneyRequestReportActionsList newTransactions={newTransactions} /> : <ChatReportActions report={report} />}
         </>
