@@ -1,5 +1,6 @@
 /** Recent history section of the Details panel, with the item's spend or violations in the summarized period and the ones before it. */
 import VictoryTheme from '@components/Charts/VictoryTheme';
+import ChartOfflineState from '@components/Search/ChartOfflineState';
 import type {SearchQueryString} from '@components/Search/types';
 import Text from '@components/Text';
 
@@ -88,6 +89,7 @@ function InsightsRecentHistory({query, history, summary, state, formatTotal, col
                     />
                 )}
             </InsightsDetailsSectionHeader>
+            {state === INSIGHTS_DETAILS_SECTION_STATE.OFFLINE && <ChartOfflineState />}
             {state === INSIGHTS_DETAILS_SECTION_STATE.LOADING && <InsightsRecentHistorySkeleton />}
             {state === INSIGHTS_DETAILS_SECTION_STATE.READY && (
                 <>

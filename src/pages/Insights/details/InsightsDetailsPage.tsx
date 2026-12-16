@@ -100,15 +100,13 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
         shouldShowTopExpenses ? CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES : undefined,
     ].filter((section) => section !== undefined);
     const sectionStates = getInsightsDetailsSectionStates({details, isOffline, biggestChangesGroupBy, topExpensesState: topExpenses.state, shownSections});
-    // Summary and Recent history share one error state, and one offline state when neither is stored, shown in place of the GetInsightsDetails sections
+    // Summary and Recent history share one error state, shown in place of the GetInsightsDetails sections
     // Errors of Biggest changes' own request stay in its card, and Top expenses loaded by Search stay on screen
     const detailsStates = shownSections
         .filter((section) => section === CONST.INSIGHTS.DETAILS_SECTION.SUMMARY || section === CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY)
         .map((section) => sectionStates[section]);
-    const isDetailsOffline = detailsStates.length > 0 && detailsStates.every((state) => state === INSIGHTS_DETAILS_SECTION_STATE.OFFLINE);
     const isDetailsStale = detailsStates.some((state) => state === INSIGHTS_DETAILS_SECTION_STATE.STALE);
     const hasDetailsFailed = isDetailsStale || detailsStates.some((state) => state === INSIGHTS_DETAILS_SECTION_STATE.ERROR);
-    const shouldShowDetailsSections = !isDetailsOffline && !hasDetailsFailed;
 
     // View all opens the section's expenses in Spend. On Top spenders, they're kept to the workspaces the response covered
     const topExpensesViewAllQueryJSON = isTopSpenders ? scopeInsightsDrillDownQuery(topExpensesQueryJSON, details?.eligiblePolicyIDs) : topExpensesQueryJSON;
@@ -143,17 +141,17 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                     contentContainerStyle={[styles.flexGrow1, styles.ph5, styles.pb5, styles.gap5]}
                     addBottomSafeAreaPadding
                 >
-                    {(sectionStates.isEverySectionOffline || isDetailsOffline) && <FullPageOfflineBlockingView addBottomSafeAreaPadding={false}>{null}</FullPageOfflineBlockingView>}
+                    {sectionStates.isEverySectionOffline && <FullPageOfflineBlockingView addBottomSafeAreaPadding={false}>{null}</FullPageOfflineBlockingView>}
                     {hasDetailsFailed && (
                         <InsightsDetailsSectionError
                             isStale={isDetailsStale}
-                            style={shouldShowTopExpenses && !detailsQuery?.loadsTopExpenses ? styles.pb0 : undefined}
+                            style={shouldShowTopExpenses && !detailsQuery?.loadsTopExpenses ? [styles.flexGrow0, styles.pb0] : undefined}
                             onRetry={requestDetails}
                         />
                     )}
                     {!sectionStates.isEverySectionOffline && (
                         <>
-                            {shouldShowDetailsSections && (
+                            {!hasDetailsFailed && (
                                 <>
                                     {shouldShowSummary && isCompliance && (
                                         <InsightsComplianceSummary

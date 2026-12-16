@@ -1,4 +1,5 @@
 /** Parts of the Details panel's Summary section: its card, period label, total and average. */
+import ChartOfflineState from '@components/Search/ChartOfflineState';
 import Text from '@components/Text';
 
 import useLocalize from '@hooks/useLocalize';
@@ -40,12 +41,13 @@ type InsightsSummaryContainerProps = {
     children: ReactNode;
 };
 
-/** Card of the Summary section, showing a skeleton until the content is ready */
+/** Card of the Summary section, showing its loading and offline states until the content is ready */
 function InsightsSummaryContainer({query, state, children}: InsightsSummaryContainerProps) {
     const styles = useThemeStyles();
 
     return (
         <View style={[styles.highlightBG, styles.borderRadiusComponentLarge, styles.overflowHidden]}>
+            {state === INSIGHTS_DETAILS_SECTION_STATE.OFFLINE && <ChartOfflineState />}
             {state === INSIGHTS_DETAILS_SECTION_STATE.LOADING && <InsightsSummarySkeleton shouldShowPeriod={!query.isTimeGrouped} />}
             {state === INSIGHTS_DETAILS_SECTION_STATE.READY && <View style={[styles.p4, styles.gap5]}>{children}</View>}
         </View>
