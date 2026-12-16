@@ -69,6 +69,19 @@ describe('fetchFileDownload (web)', () => {
         expect(mockOpenExternalLink).not.toHaveBeenCalled();
     });
 
+    it('does not wait for the body of an error response', async () => {
+        // Given an error response whose body never arrives
+        const blob = jest.fn(() => new Promise<Blob>(() => {}));
+        mockFetch.mockResolvedValue(createMock<Response>({status: 500, headers: new Headers([['content-type', 'application/json']]), blob}));
+
+        // When it is downloaded
+        await fetchFileDownload(translateLocal, ATTACHMENT_URL, 'report.pdf');
+
+        // Then the error shows from the headers alone, without reading the body
+        expect(blob).not.toHaveBeenCalled();
+        expect(mockGrowlError).toHaveBeenCalledWith({bodyText: translateLocal('fileDownload.generalError.message')});
+    });
+
     it('lets the caller handle a response that is not the file', async () => {
         // Given a caller with its own failure handling, like the CSV exports
         const onDownloadFailed = jest.fn();

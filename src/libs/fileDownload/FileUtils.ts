@@ -183,7 +183,9 @@ const HTML_FILE_EXTENSIONS = new Set(['html', 'htm']);
 type DownloadResponse = {
     status: number;
     contentType: string | null | undefined;
-    size: number;
+
+    /** Left out when the headers are checked before the body is read */
+    size?: number;
     fileName: string | undefined;
 };
 

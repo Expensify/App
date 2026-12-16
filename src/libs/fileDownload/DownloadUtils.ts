@@ -70,6 +70,12 @@ const fetchFileDownload: FileDownload = async (
         return;
     }
 
+    // The headers already show most failures, so the body is not waited for in that case
+    if (isInvalidDownloadResponse({status: response.status, contentType: response.headers.get('content-type'), fileName: resolvedFileName})) {
+        reportDownloadFailure();
+        return;
+    }
+
     let blob: Blob;
     try {
         blob = await response.blob();
@@ -78,7 +84,7 @@ const fetchFileDownload: FileDownload = async (
         return;
     }
 
-    if (isInvalidDownloadResponse({status: response.status, contentType: response.headers.get('content-type'), size: blob.size, fileName: resolvedFileName})) {
+    if (blob.size === 0) {
         reportDownloadFailure();
         return;
     }
