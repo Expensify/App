@@ -14,7 +14,6 @@ import {authTokenTypeSelector} from '@selectors/Session';
 import Onyx from 'react-native-onyx';
 
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
-import useOnyx from './useOnyx';
 import useResponsiveLayout from './useResponsiveLayout';
 
 /**
@@ -25,13 +24,12 @@ import useResponsiveLayout from './useResponsiveLayout';
  * It resolves the last visited route from navigation state, fetches the matching policy/domain
  * from Onyx (to verify it's still accessible), and returns a callback that performs the navigation.
  *
- * Nav state is resolved at click time so the hook has no reactive subscriptions to navigation
- * — unrelated navigations (e.g. opening a report) don't trigger re-renders.
+ * Nav state, the policy and the domain are all read at click time, so the hook has no subscriptions to them.
+ * The tab bar that uses it is always mounted, so it doesn't re-render on unrelated navigations or on every workspace update.
  */
 function useRestoreWorkspacesTabOnNavigate() {
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
-    const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
 
     return async () => {
         // Find the last route the user had open in the Workspaces tab (workspace, domain, or list).
@@ -61,7 +59,8 @@ function useRestoreWorkspacesTabOnNavigate() {
         const paramsPolicyID = params && 'policyID' in params ? params.policyID : undefined;
         const paramsDomainAccountID = params && 'domainAccountID' in params ? params.domainAccountID : undefined;
 
-        const [allDomains, session] = await Onyx.multiGet([ONYXKEYS.COLLECTION.DOMAIN, ONYXKEYS.SESSION]);
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the tab bar never renders inside a Search scope, so no snapshot redirect applies here
+        const [allPolicies, allDomains, session] = await Onyx.multiGet([ONYXKEYS.COLLECTION.POLICY, ONYXKEYS.COLLECTION.DOMAIN, ONYXKEYS.SESSION]);
 
         // Fetch the policy/domain to verify it's still accessible (not deleted/hidden) before restoring
         const lastViewedPolicy =

@@ -55,12 +55,12 @@ jobs:
           git checkout ${{ inputs.mobile_expensify_ref }}
 
       - name: Setup Node
-        uses: ./.github/actions/composite/setupNode
+        uses: $/.github/actions/composite/setupNode
         with:
           IS_HYBRID_BUILD: ${{ matrix.is_hybrid }}
 
       - name: Set up Xcode version
-        uses: ./.github/actions/composite/getXcodeVersion
+        uses: $/.github/actions/composite/getXcodeVersion
 
       - name: Resolve Hermes version
         id: hermes
@@ -70,7 +70,7 @@ jobs:
           echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Fetch prebuild files from upstream RN
-        uses: ./.github/actions/composite/fetchReactNativePrebuild
+        uses: $/.github/actions/composite/fetchReactNativePrebuild
 
       - name: Setup prebuild workspace
         working-directory: node_modules/react-native
@@ -83,14 +83,14 @@ jobs:
         run: node scripts/ios-prebuild.js -b -f ${{ matrix.flavor }} -p ${{ matrix.platform }}
 
       - name: Upload slice artifact
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: slice-${{ matrix.is_hybrid }}-${{ matrix.flavor }}-${{ matrix.platform }}
           path: node_modules/react-native/.build/output/spm/${{ matrix.flavor }}/Build/Products
           retention-days: 1
 
       - name: Upload headers
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: headers-${{ matrix.is_hybrid }}-${{ matrix.flavor }}-${{ matrix.platform }}
           path: node_modules/react-native/.build/headers
@@ -125,25 +125,25 @@ jobs:
           git checkout ${{ inputs.mobile_expensify_ref }}
 
       - name: Setup Node
-        uses: ./.github/actions/composite/setupNode
+        uses: $/.github/actions/composite/setupNode
         with:
           IS_HYBRID_BUILD: ${{ matrix.is_hybrid }}
 
       - name: Fetch prebuild files from upstream RN
-        uses: ./.github/actions/composite/fetchReactNativePrebuild
+        uses: $/.github/actions/composite/fetchReactNativePrebuild
 
       - name: Set up Xcode version
-        uses: ./.github/actions/composite/getXcodeVersion
+        uses: $/.github/actions/composite/getXcodeVersion
 
       - name: Download slice artifacts
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        uses: actions/download-artifact@v7.0.0
         with:
           pattern: slice-${{ matrix.is_hybrid }}-${{ matrix.flavor }}-*
           path: node_modules/react-native/.build/output/spm/${{ matrix.flavor }}/Build/Products
           merge-multiple: true
 
       - name: Download headers
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        uses: actions/download-artifact@v7.0.0
         with:
           pattern: headers-${{ matrix.is_hybrid }}-${{ matrix.flavor }}-*
           path: node_modules/react-native/.build/headers
@@ -181,14 +181,14 @@ jobs:
           tar -czf ../reactnative-core-dSYM-${{ matrix.flavor == 'Debug' && 'debug' || 'release' }}.tar.gz .
 
       - name: Upload XCFramework artifact
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: reactnative-core-${{ matrix.flavor == 'Debug' && 'debug' || 'release' }}-${{ matrix.is_hybrid }}
           path: node_modules/react-native/.build/output/xcframeworks/${{ matrix.flavor }}/reactnative-core-${{ matrix.flavor == 'Debug' && 'debug' || 'release' }}.tar.gz
           retention-days: 1
 
       - name: Upload dSYM artifact
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: reactnative-core-dSYM-${{ matrix.flavor == 'Debug' && 'debug' || 'release' }}-${{ matrix.is_hybrid }}
           path: node_modules/react-native/.build/output/xcframeworks/${{ matrix.flavor }}/reactnative-core-dSYM-${{ matrix.flavor == 'Debug' && 'debug' || 'release' }}.tar.gz
@@ -210,7 +210,7 @@ jobs:
       cancel-in-progress: false
     steps:
       - name: Checkout Code
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        uses: useblacksmith/checkout@v1.7.0
         with:
           ref: ${{ inputs.app_ref }}
           submodules: ${{ matrix.is_hybrid }}
@@ -224,7 +224,7 @@ jobs:
           git checkout ${{ inputs.mobile_expensify_ref }}
 
       - name: Setup Node
-        uses: ./.github/actions/composite/setupNode
+        uses: $/.github/actions/composite/setupNode
         with:
           IS_HYBRID_BUILD: ${{ matrix.is_hybrid }}
 
@@ -257,7 +257,7 @@ jobs:
           ARTIFACT_ID: react-native-artifacts
 
       - name: Download artifacts
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        uses: actions/download-artifact@v7.0.0
         with:
           pattern: reactnative-core-*-${{ matrix.is_hybrid }}
           path: /tmp/ios-artifacts
@@ -265,11 +265,10 @@ jobs:
 
       - name: Get Java version
         id: get-java-version
-        uses: ./.github/actions/composite/getJavaVersion
+        uses: $/.github/actions/composite/getJavaVersion
 
       - name: Setup Java
-        # v5.2.0
-        uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654
+        uses: actions/setup-java@v5.2.0
         with:
           distribution: oracle
           java-version: ${{ steps.get-java-version.outputs.version }}
@@ -291,7 +290,7 @@ jobs:
 
       - name: Announce failed workflow in Slack
         if: ${{ failure() }}
-        uses: ./.github/actions/composite/announceFailedWorkflowInSlack
+        uses: $/.github/actions/composite/announceFailedWorkflowInSlack
         with:
           SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
           CHANNEL: '#expensify-open-source'

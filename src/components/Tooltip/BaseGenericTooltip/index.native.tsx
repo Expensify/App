@@ -1,5 +1,6 @@
 import AnimatedPressableWithoutFeedback from '@components/AnimatedPressableWithoutFeedback';
 import TransparentOverlay from '@components/AutoCompleteSuggestions/AutoCompleteSuggestionsPortal/TransparentOverlay/TransparentOverlay';
+import FSClassContext from '@components/FSClassView/FSClassContext';
 import Text from '@components/Text';
 
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -10,7 +11,7 @@ import type {ComponentRef} from 'react';
 import type {LayoutChangeEvent, View as RNView} from 'react-native';
 
 import {Portal} from '@gorhom/portal';
-import React, {useMemo, useRef, useState} from 'react';
+import React, {useContext, useMemo, useRef, useState} from 'react';
 import {PixelRatio, View} from 'react-native';
 import Animated, {useAnimatedStyle, useSharedValue} from 'react-native-reanimated';
 
@@ -59,6 +60,9 @@ function BaseGenericTooltip({
     const rootWrapper = useRef<ComponentRef<typeof RNView>>(null);
 
     const StyleUtils = useStyleUtils();
+    // The tooltip renders in a portal, away from the screen it's anchored to, so it reads that screen's class here. A link's tooltip
+    // shows its URL, which would be recorded in a masked chat otherwise.
+    const fsClass = useContext(FSClassContext) ?? CONST.FULLSTORY.CLASS.UNMASK;
     const {rootWrapperStyle, textStyle, pointerWrapperStyle, pointerStyle} = useMemo(
         () =>
             StyleUtils.getTooltipStyles({
@@ -112,13 +116,13 @@ function BaseGenericTooltip({
 
     let content;
     if (renderTooltipContent) {
-        content = <View fsClass={CONST.FULLSTORY.CLASS.UNMASK}>{renderTooltipContent()}</View>;
+        content = <View fsClass={fsClass}>{renderTooltipContent()}</View>;
     } else {
         content = (
             <Text
                 numberOfLines={numberOfLines}
                 style={textStyle}
-                fsClass={CONST.FULLSTORY.CLASS.UNMASK}
+                fsClass={fsClass}
             >
                 <Text style={textStyle}>{text}</Text>
             </Text>

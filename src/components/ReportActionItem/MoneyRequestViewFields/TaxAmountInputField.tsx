@@ -21,6 +21,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import React from 'react';
 import {View} from 'react-native';
 
+import useCenterFocusedField from './useCenterFocusedField';
 import useSavedAmountInput from './useSavedAmountInput';
 
 type TaxAmountInputFieldProps = {
@@ -48,6 +49,7 @@ function TaxAmountInputField({transaction, updateParams, policy, taxAmount, curr
     const {translate, preferredLocale} = useLocalize();
     const {getCurrencyDecimals, convertToDisplayString} = useCurrencyListActions();
     const {updateTaxAmount} = useUpdateTransactionTaxAmount({transactionID: transaction?.transactionID, transaction, updateParams, policy});
+    const {fieldRef, centerField} = useCenterFocusedField();
 
     const decimals = getCurrencyDecimals(currency);
     // The tax amount page caps the tax at what the expense's tax rate works out to, as the create form does. An empty
@@ -64,7 +66,10 @@ function TaxAmountInputField({transaction, updateParams, policy, taxAmount, curr
     });
 
     return (
-        <View style={[styles.mh4, styles.mv2]}>
+        <View
+            ref={fieldRef}
+            style={[styles.mh4, styles.mv2]}
+        >
             <AmountFormField
                 key={inputKey}
                 value={inputValue}
@@ -76,7 +81,10 @@ function TaxAmountInputField({transaction, updateParams, policy, taxAmount, curr
                     ref={inputRef}
                     label={label}
                     prefixCharacter={getLocalizedCurrencySymbol(preferredLocale, currency) ?? ''}
-                    onFocus={startEditing}
+                    onFocus={() => {
+                        startEditing();
+                        centerField();
+                    }}
                     onBlur={saveTypedAmount}
                     onSubmitEditing={blurInput}
                     sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.TAX_AMOUNT_FIELD}

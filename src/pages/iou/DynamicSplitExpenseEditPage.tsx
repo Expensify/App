@@ -1,7 +1,7 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import Button from '@components/Button';
 import FixedFooter from '@components/FixedFooter';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import HighlightableMenuItemWithTopDescription from '@components/HighlightableMenuItemWithTopDescription';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
@@ -143,6 +143,7 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
     const parentReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`];
     const currentReport = report ?? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`];
     const [currentReportOwnerLogin] = useAllPersonalDetails(personalDetailsLoginSelector(currentReport?.ownerAccountID));
+    const [currentReportManagerLogin] = useAllPersonalDetails(personalDetailsLoginSelector(currentReport?.managerID));
     const currentReportSubmittedAndForwardedActions = useSubmittedAndForwardedReportActions(currentReport?.reportID);
 
     const personalPolicy = usePersonalPolicy();
@@ -249,18 +250,19 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
     const isSplitAvailable =
         report &&
         transaction &&
-        isSplitAction(
-            currentReport,
-            [transaction],
+        isSplitAction({
+            report: currentReport,
+            reportTransactions: [transaction],
             originalTransaction,
-            login ?? '',
+            currentUserLogin: login ?? '',
             currentUserAccountID,
             rules,
-            currentReportOwnerLogin,
-            effectivePolicy,
+            reportOwnerLogin: currentReportOwnerLogin,
+            reportManagerLogin: currentReportManagerLogin,
+            policy: effectivePolicy,
             parentReport,
-            currentReportSubmittedAndForwardedActions,
-        );
+            reportActions: currentReportSubmittedAndForwardedActions,
+        });
 
     const isCategoryRequired = !!effectivePolicy?.requiresCategory && !isSelfDMSplit;
     const categoryValue = getDecodedLeafCategoryName(splitExpenseDraftTransactionDetails?.category ?? '');
@@ -471,7 +473,7 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
         <ScreenWrapper testID="DynamicSplitExpenseEditPage">
             <FullPageNotFoundView shouldShow={!reportID || isEmptyObject(splitExpenseDraftTransaction) || !isSplitAvailable}>
                 <View style={[styles.flex1]}>
-                    <HeaderWithBackButton
+                    <HeaderWithBackButtonAndTitle
                         title={translate('iou.splitExpenseEditTitle', convertToDisplayString(currentAmount, splitExpenseDraftTransactionDetails?.currency), merchantToDisplay)}
                         onBackButtonPress={() => Navigation.goBack(backTo)}
                     />

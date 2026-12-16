@@ -1,8 +1,8 @@
-import {renderHook} from '@testing-library/react-native';
+import {act, renderHook} from '@testing-library/react-native';
 
 import type {SearchQueryJSON} from '@components/Search/types';
 
-import {getInsightsDetails} from '@libs/actions/Insights';
+import {getInsightsBiggestChanges, getInsightsDetails} from '@libs/actions/Insights';
 import {search} from '@libs/actions/Search';
 
 import type {InsightsDetailsQuery} from '@pages/Insights/details/buildInsightsDetailsQuery';
@@ -11,6 +11,7 @@ import {buildTopExpensesQueryJSON} from '@pages/Insights/insightsQueries';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {InsightsBiggestChangesGroupBy} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -20,17 +21,19 @@ let mockIsOffline = false;
 jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: mockIsOffline})));
 let mockIsFocused = true;
 jest.mock('@react-navigation/native', () => ({...jest.requireActual<Record<string, unknown>>('@react-navigation/native'), useIsFocused: () => mockIsFocused}));
-jest.mock('@libs/actions/Insights', () => ({...jest.requireActual<Record<string, unknown>>('@libs/actions/Insights'), getInsightsDetails: jest.fn()}));
+jest.mock('@libs/actions/Insights', () => ({...jest.requireActual<Record<string, unknown>>('@libs/actions/Insights'), getInsightsDetails: jest.fn(), getInsightsBiggestChanges: jest.fn()}));
 jest.mock('@libs/actions/Search', () => ({...jest.requireActual<Record<string, unknown>>('@libs/actions/Search'), search: jest.fn()}));
 
 /** Builds a Details request stored under the given hashes. */
-function buildDetailsQuery(hash: number, topExpensesSnapshotHash: number): InsightsDetailsQuery {
+function buildDetailsQuery(hash: number, topExpensesSnapshotHash: number, loadsTopExpenses = true): InsightsDetailsQuery {
     return {
         jsonQuery: JSON.stringify({hash}),
         hash,
         topExpensesSnapshotHash,
+        loadsTopExpenses,
         period: {start: '2026-01-01', end: '2026-03-31'},
         periodGroupBy: CONST.SEARCH.GROUP_BY.QUARTER,
+        isTimeGrouped: false,
         isPeriodInProgress: false,
     };
 }
@@ -39,10 +42,27 @@ const QUERY = buildDetailsQuery(1, 10);
 const OTHER_QUERY = buildDetailsQuery(2, 20);
 const TOP_EXPENSES_QUERY_JSON = buildTopExpensesQueryJSON('type:expense view:table date>=2026-01-01 date<=2026-03-31');
 
-function renderRequest(query: InsightsDetailsQuery | undefined, topExpensesQueryJSON: Readonly<SearchQueryJSON> | undefined) {
-    return renderHook((props: {query: InsightsDetailsQuery | undefined}) => useRequestInsightsDetails(props.query, topExpensesQueryJSON, false), {
-        initialProps: {query},
-    });
+type RequestProps = {
+    query: InsightsDetailsQuery | undefined;
+    groupBy?: InsightsBiggestChangesGroupBy;
+};
+
+/** Adds the grouping to a query's payload, as the panel does, so each request names the grouping it asks for */
+function withGroupBy(query: InsightsDetailsQuery, groupBy: InsightsBiggestChangesGroupBy, sections?: string[]): InsightsDetailsQuery {
+    return {...query, jsonQuery: JSON.stringify({hash: query.hash, sections, biggestChangesGroupBy: groupBy})};
+}
+
+function renderRequest(query: InsightsDetailsQuery | undefined, topExpensesQueryJSON: Readonly<SearchQueryJSON> | undefined, groupBy?: InsightsBiggestChangesGroupBy) {
+    return renderHook<ReturnType<typeof useRequestInsightsDetails>, RequestProps>(
+        (props) =>
+            useRequestInsightsDetails(
+                props.query && props.groupBy ? withGroupBy(props.query, props.groupBy) : props.query,
+                topExpensesQueryJSON,
+                false,
+                props.query && props.groupBy ? {query: withGroupBy(props.query, props.groupBy, [CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES]), groupBy: props.groupBy} : undefined,
+            ),
+        {initialProps: {query, groupBy}},
+    );
 }
 
 describe('useRequestInsightsDetails', () => {
@@ -55,7 +75,7 @@ describe('useRequestInsightsDetails', () => {
     });
 
     afterEach(async () => {
-        await Onyx.clear();
+        await act(() => Onyx.clear());
         await waitForBatchedUpdatesWithAct();
     });
 
@@ -128,7 +148,7 @@ describe('useRequestInsightsDetails', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the expense is edited while the panel is hidden
-        await Onyx.set(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE, {expenses: 1, cardExpenses: 0});
+        await act(() => Onyx.set(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE, {expenses: 1, cardExpenses: 0}));
         await waitForBatchedUpdatesWithAct();
 
         // Then it doesn't request yet, since the panel isn't visible
@@ -165,16 +185,111 @@ describe('useRequestInsightsDetails', () => {
         expect(search).not.toHaveBeenCalled();
     });
 
+    it('loads Top expenses through Search when the Details request does not ask for them', async () => {
+        // Given a graph whose Details request asks only for sections other than Top expenses
+        const query = buildDetailsQuery(3, 30, false);
+
+        // When the panel mounts
+        renderRequest(query, TOP_EXPENSES_QUERY_JSON);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it requests the other sections without the snapshot, and loads the Top expenses through Search, since the Details response won't fill them
+        expect(getInsightsDetails).toHaveBeenCalledWith(query.hash, query.jsonQuery, undefined);
+        expect(search).toHaveBeenCalledTimes(1);
+        expect(jest.mocked(search).mock.calls.at(0)?.[0].queryJSON.hash).toBe(TOP_EXPENSES_QUERY_JSON?.hash);
+    });
+
+    it('retries only GetInsightsDetails when the user retries the Summary', async () => {
+        // Given a panel whose Details request leaves the Top expenses to Search
+        const {result} = renderRequest(buildDetailsQuery(3, 30, false), TOP_EXPENSES_QUERY_JSON);
+        await waitForBatchedUpdatesWithAct();
+        jest.clearAllMocks();
+
+        // When the user retries the Summary
+        result.current.requestDetails();
+
+        // Then Search doesn't run again, so a list that already loaded isn't replaced by a new Search error
+        expect(getInsightsDetails).toHaveBeenCalledTimes(1);
+        expect(search).not.toHaveBeenCalled();
+    });
+
+    it('retries only Search when the user retries the Top expenses', async () => {
+        // Given a panel whose Details request leaves the Top expenses to Search
+        const {result} = renderRequest(buildDetailsQuery(3, 30, false), TOP_EXPENSES_QUERY_JSON);
+        await waitForBatchedUpdatesWithAct();
+        jest.clearAllMocks();
+
+        // When the user retries the Top expenses
+        result.current.requestTopExpenses();
+
+        // Then GetInsightsDetails isn't sent again, so a Summary that already loaded stays
+        expect(search).toHaveBeenCalledTimes(1);
+        expect(getInsightsDetails).not.toHaveBeenCalled();
+    });
+
     it('requests nothing without a query', async () => {
         // Given a panel whose item has not resolved yet
         const {result} = renderRequest(undefined, undefined);
         await waitForBatchedUpdatesWithAct();
 
         // When the user retries
-        result.current();
+        result.current.requestDetails();
 
         // Then nothing is sent, since there's no query to send
         expect(getInsightsDetails).not.toHaveBeenCalled();
         expect(search).not.toHaveBeenCalled();
+    });
+
+    it('requests only Biggest changes when the user picks another grouping', async () => {
+        // Given a panel that requested its sections grouped by category
+        const {rerender} = renderRequest(QUERY, TOP_EXPENSES_QUERY_JSON, CONST.SEARCH.GROUP_BY.CATEGORY);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user groups Biggest changes by merchant
+        rerender({query: QUERY, groupBy: CONST.SEARCH.GROUP_BY.MERCHANT});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only that section is fetched, since the others don't depend on the grouping
+        expect(getInsightsDetails).toHaveBeenCalledTimes(1);
+        expect(getInsightsBiggestChanges).toHaveBeenCalledTimes(1);
+        expect(getInsightsBiggestChanges).toHaveBeenLastCalledWith(
+            QUERY.hash,
+            withGroupBy(QUERY, CONST.SEARCH.GROUP_BY.MERCHANT, [CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES]).jsonQuery,
+            CONST.SEARCH.GROUP_BY.MERCHANT,
+        );
+    });
+
+    it('requests every section once when the query and the grouping change together', async () => {
+        // Given a panel that requested its sections grouped by category
+        const {rerender} = renderRequest(QUERY, TOP_EXPENSES_QUERY_JSON, CONST.SEARCH.GROUP_BY.CATEGORY);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the query and the grouping change in the same render, as when the workspaces in scope lose Spenders
+        rerender({query: OTHER_QUERY, groupBy: CONST.SEARCH.GROUP_BY.MERCHANT});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the full request is sent, for the new query and grouping
+        expect(getInsightsDetails).toHaveBeenCalledTimes(2);
+        expect(getInsightsDetails).toHaveBeenLastCalledWith(OTHER_QUERY.hash, withGroupBy(OTHER_QUERY, CONST.SEARCH.GROUP_BY.MERCHANT).jsonQuery, OTHER_QUERY.topExpensesSnapshotHash);
+        expect(getInsightsBiggestChanges).not.toHaveBeenCalled();
+    });
+
+    it('requests every section once when reconnecting coincides with a grouping change', async () => {
+        // Given a panel that requested its sections, then went offline
+        const {rerender} = renderRequest(QUERY, TOP_EXPENSES_QUERY_JSON, CONST.SEARCH.GROUP_BY.CATEGORY);
+        await waitForBatchedUpdatesWithAct();
+        mockIsOffline = true;
+        rerender({query: QUERY, groupBy: CONST.SEARCH.GROUP_BY.CATEGORY});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the device reconnects in the same render as the grouping changes
+        mockIsOffline = false;
+        rerender({query: QUERY, groupBy: CONST.SEARCH.GROUP_BY.MERCHANT});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then a single full request asks for the new grouping, without a separate Biggest changes request
+        expect(getInsightsDetails).toHaveBeenCalledTimes(2);
+        expect(getInsightsDetails).toHaveBeenLastCalledWith(QUERY.hash, withGroupBy(QUERY, CONST.SEARCH.GROUP_BY.MERCHANT).jsonQuery, QUERY.topExpensesSnapshotHash);
+        expect(getInsightsBiggestChanges).not.toHaveBeenCalled();
     });
 });

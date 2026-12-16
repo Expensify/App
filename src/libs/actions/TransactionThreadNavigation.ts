@@ -1,5 +1,7 @@
+import {getJSONFromSessionStorage, saveJSONToSessionStorage} from '@libs/JSONSessionStorage';
 import type {TransactionThreadNavigationDescriptor} from '@libs/TransactionThreadNavigationUtils';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import Onyx from 'react-native-onyx';
@@ -132,6 +134,7 @@ function setActiveTransactionIDs(ids: string[], {source, snapshotHash, descripto
     if (isUnchanged) {
         return Promise.resolve();
     }
+    saveJSONToSessionStorage(CONST.SESSION_STORAGE_KEYS.HOME_REVIEW_FLAGGED_TRANSACTION_IDS, nextSource === CAROUSEL_SOURCE.homeReviewFlagged ? ids : null);
     return Promise.all([
         Onyx.set(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS, ids),
         Onyx.set(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH, nextSnapshotHash),
@@ -184,11 +187,33 @@ function clearActiveTransactionIDs() {
     lastSetSource = null;
     lastSetSnapshotHash = null;
     lastSetDescriptors = null;
+    saveJSONToSessionStorage(CONST.SESSION_STORAGE_KEYS.HOME_REVIEW_FLAGGED_TRANSACTION_IDS, null);
     return Promise.all([
         Onyx.set(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS, null),
         Onyx.set(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH, null),
         Onyx.set(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS, null),
     ]);
+}
+
+/**
+ * Drops the carousel left over from before an app reload. Its owner lived in module state that died with the JS
+ * runtime, so no mounted screen can refresh or release it, and an expense opened straight from a deeplink would
+ * page through whatever the user last saw.
+ *
+ * The Home "Review X expenses" carousel is the exception. Its tab keeps a copy in session storage until the user is
+ * back on Home, so a page refresh in the middle of the review keeps the arrows working.
+ */
+function isTransactionIDList(value: unknown): value is string[] {
+    return Array.isArray(value) && value.every((transactionID) => typeof transactionID === 'string');
+}
+
+function resetActiveTransactionIDsAfterReload() {
+    const savedHomeReviewFlaggedTransactionIDs = getJSONFromSessionStorage(CONST.SESSION_STORAGE_KEYS.HOME_REVIEW_FLAGGED_TRANSACTION_IDS, isTransactionIDList);
+    clearActiveTransactionIDs();
+    if (!savedHomeReviewFlaggedTransactionIDs) {
+        return;
+    }
+    setActiveTransactionIDs(savedHomeReviewFlaggedTransactionIDs, {source: CAROUSEL_SOURCE.homeReviewFlagged});
 }
 
 /**
@@ -253,6 +278,7 @@ export {
     setActiveTransactionIDs,
     clearActiveTransactionIDs,
     clearActiveTransactionIDsForSource,
+    resetActiveTransactionIDsAfterReload,
     removeActiveTransactionIDsForReport,
     disownActiveTransactionIDs,
     getActiveTransactionIDs,
