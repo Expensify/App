@@ -24,7 +24,9 @@ type ContextMenuAnchor = ComponentRef<typeof View> | ComponentRef<typeof RNText>
 
 type ShowContextMenuParams = {
     type: ContextMenuType;
-    event: GestureResponderEvent | MouseEvent;
+
+    /** The press that opened the menu. A key press on the overflow menu button gives a keyboard event, which has no pointer position. */
+    event: GestureResponderEvent | MouseEvent | KeyboardEvent;
     selection: string;
     contextMenuAnchor: ContextMenuAnchor;
     report?: {
