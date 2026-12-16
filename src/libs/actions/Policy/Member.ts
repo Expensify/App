@@ -322,7 +322,8 @@ function resetAccountingPreferredExporter(policy: OnyxEntry<Policy>, loginList: 
         return {optimisticData, successData, failureData};
     }
     for (const connection of connections) {
-        const exporter = policy?.connections?.[connection]?.config?.export?.exporter;
+        const config = policy?.connections?.[connection]?.config;
+        const exporter = config && 'export' in config ? config.export?.exporter : undefined;
         if (!exporter || !exporterLoginList.includes(exporter)) {
             continue;
         }
