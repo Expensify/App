@@ -11490,15 +11490,39 @@ function isEmptyReport(report: OnyxEntry<Report>, isReportArchived: boolean | un
     return derivedIsEmptyReport ?? generateIsEmptyReport(report, isReportArchived);
 }
 
+/** The expenses of a report that are loaded in Onyx. */
+type LoadedExpenses = {
+    /** How many of the report's expenses are loaded */
+    count: number;
+
+    /** Whether at least one loaded expense isn't being deleted */
+    hasExpenseNotBeingDeleted: boolean;
+};
+
 /**
- * Checks if there are any empty (no transactions) open expense reports for a specific policy and user.
- * An empty report is defined as having zero transactions.
+ * Whether a report has no expenses.
+ * If some of its expenses are loaded, we go by them, so an expense deleted while offline doesn't count.
+ * When they're all being deleted, the report is empty only if at least transactionCount of them are loaded, since an expense that hasn't loaded may still be on it.
+ * If none are loaded yet, we can't see them, so the report is empty only when its count and totals are all zero.
+ */
+function hasNoExpenses(report: Report, loadedExpenseCount: number, hasExpenseNotBeingDeleted: boolean): boolean {
+    if (loadedExpenseCount > 0) {
+        return !hasExpenseNotBeingDeleted && loadedExpenseCount >= (report.transactionCount ?? 0);
+    }
+    return !report.transactionCount && !report.total && !report.nonReimbursableTotal;
+}
+
+/**
+ * Checks if there are any empty open expense reports for a specific policy and user.
+ * See `hasNoExpenses` for what counts as empty.
  * This excludes reports that are being deleted or have errors.
+ *
+ * @param reportIDsWithActiveTransactions - for each report with loaded expenses, how many are loaded and whether at least one of them isn't being deleted. A report missing from it has no loaded expenses.
  */
 function hasEmptyReportsForPolicy(
     reports: OnyxCollection<Report> | undefined,
     policyID: string | undefined,
-    reportIDsWithActiveTransactions: Record<string, boolean>,
+    reportIDsWithActiveTransactions: Record<string, LoadedExpenses>,
     accountID?: number,
 ): boolean {
     if (!accountID || !policyID || !reports) {
@@ -11522,13 +11546,14 @@ function hasEmptyReportsForPolicy(
             return false;
         }
 
-        return !reportIDsWithActiveTransactions[report.reportID];
+        const loadedExpenses = reportIDsWithActiveTransactions[report.reportID];
+        return hasNoExpenses(report, loadedExpenses?.count ?? 0, !!loadedExpenses?.hasExpenseNotBeingDeleted);
     });
 }
 
 /**
- * Returns a lookup object containing the policy IDs that have empty (no transactions) open expense reports for a specific user.
- * An empty report is defined as having zero transactions.
+ * Returns a lookup object containing the policy IDs that have empty open expense reports for a specific user.
+ * See `hasNoExpenses` for what counts as empty.
  * This excludes reports that are being deleted or have errors.
  */
 function getPolicyIDsWithEmptyReportsForAccount(
@@ -11559,9 +11584,9 @@ function getPolicyIDsWithEmptyReportsForAccount(
             continue;
         }
 
-        // Ignore transactions that are already pending deletion so we treat the report as empty once the removal is queued.
-        const transactions = (reportsTransactionsParam[report.reportID] ?? []).filter((transaction) => transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
-        if (transactions.length === 0) {
+        const transactions = reportsTransactionsParam[report.reportID] ?? [];
+        const hasActiveTransaction = transactions.some((transaction) => transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+        if (hasNoExpenses(report, transactions.length, hasActiveTransaction)) {
             policyLookup[report.policyID] = true;
         }
     }
@@ -17419,6 +17444,7 @@ export {
 };
 
 export type {
+    LoadedExpenses,
     CanDeleteMoneyRequestReportParams,
     RuleDependent,
     SortableColumnName,
