@@ -85,7 +85,7 @@ function WorkspaceWorkflowsApprovalsEditPage({policy, isLoadingReportData = true
     const {showConfirmModal} = useConfirmModal();
     const isDeleting = useRef(false);
     const {isLoading, startWithLoading} = usePressLoading();
-    const {mode, setMode, confirmApproversToSave} = useApprovalWorkflowEditorMode(policy);
+    const {mode, setMode, getApproversToSave, confirmConditionsRemoval} = useApprovalWorkflowEditorMode(policy);
     const {suppressDiscardPrompt} = useDiscardChangesConfirmation({
         getHasUnsavedChanges: () => !!approvalWorkflow && !!initialApprovalWorkflow && hasApprovalWorkflowChanged(approvalWorkflow, initialApprovalWorkflow),
         shouldPromptWhenUnfocused: true,
@@ -139,13 +139,14 @@ function WorkspaceWorkflowsApprovalsEditPage({policy, isLoadingReportData = true
             return;
         }
 
-        const approversToSave = await confirmApproversToSave(approvalWorkflow.approvers);
-        if (!approversToSave) {
+        const workflowToSave = {...approvalWorkflow, isDefault, approvers: getApproversToSave(approvalWorkflow.approvers)};
+        if (!validateApprovalWorkflow(workflowToSave)) {
             return;
         }
 
-        const workflowToSave = {...approvalWorkflow, isDefault, approvers: approversToSave};
-        if (!validateApprovalWorkflow(workflowToSave)) {
+        // Asked only once the workflow is valid, so the admin never agrees to a save that then fails
+        const canSave = await confirmConditionsRemoval(approvalWorkflow.approvers);
+        if (!canSave) {
             return;
         }
 

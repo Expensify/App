@@ -244,7 +244,7 @@ function WorkflowsApprovalsTab({policyID}: WorkflowsApprovalsTabProps) {
 
     // User should be allowed to add new Approval Workflow only if he's upgraded to Control Plan, otherwise redirected to the Upgrade Page
     const addApprovalAction = () => {
-        initializeApprovalCreationDraft({availableMembers, usedApproverEmails});
+        initializeApprovalCreationDraft({policyID, availableMembers, usedApproverEmails});
 
         const newWorkflowRoute = ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_NEW.getRoute(policyID);
         if (!isControlPolicy(policy)) {

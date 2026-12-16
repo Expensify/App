@@ -27,13 +27,14 @@ function useApprovalWorkflowEditorMode(policy: OnyxEntry<Policy>) {
     // Report total conditions are a Control feature, so a Collect workspace opens in Simple
     const [mode, setMode] = useState<ApprovalWorkflowEditorMode>(isControlPolicy(policy) ? CONST.APPROVAL_WORKFLOW.EDITOR_MODE.ADVANCED : CONST.APPROVAL_WORKFLOW.EDITOR_MODE.SIMPLE);
 
-    /**
-     * Resolves to the approvers to save. Simple shows every step as getting every report, so a save from Simple drops the
-     * conditions once the admin agrees, and the save stops with undefined when they don't.
-     */
-    const confirmApproversToSave = async (approvers: Array<Approver | undefined>): Promise<Array<Approver | undefined> | undefined> => {
+    /** Simple shows every step as getting every report, so a save from Simple drops the conditions */
+    const getApproversToSave = (approvers: Array<Approver | undefined>): Array<Approver | undefined> =>
+        mode === CONST.APPROVAL_WORKFLOW.EDITOR_MODE.ADVANCED ? approvers : approvers.map((approver) => approver && {...approver, overLimitAmount: undefined});
+
+    /** Resolves to whether the save can go ahead, asking the admin first when a save from Simple removes conditions */
+    const confirmConditionsRemoval = async (approvers: Array<Approver | undefined>): Promise<boolean> => {
         if (mode === CONST.APPROVAL_WORKFLOW.EDITOR_MODE.ADVANCED || !hasApprovalStepConditions(approvers)) {
-            return approvers;
+            return true;
         }
 
         const result = await showConfirmModal({
@@ -43,13 +44,10 @@ function useApprovalWorkflowEditorMode(policy: OnyxEntry<Policy>) {
             cancelText: translate('common.cancel'),
             buttonVariant: CONST.BUTTON_VARIANT.DANGER,
         });
-        if (result.action !== ModalActions.CONFIRM) {
-            return undefined;
-        }
-        return approvers.map((approver) => approver && {...approver, overLimitAmount: undefined});
+        return result.action === ModalActions.CONFIRM;
     };
 
-    return {mode, setMode, confirmApproversToSave};
+    return {mode, setMode, getApproversToSave, confirmConditionsRemoval};
 }
 
 export default useApprovalWorkflowEditorMode;

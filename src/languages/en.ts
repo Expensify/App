@@ -4077,7 +4077,7 @@ const translations = {
         overSetAmount: 'Only for reports over a set amount',
         reportTotal: 'Report total',
         approvesOverAmount: ({approverName, amount}: {approverName: string; amount: string}) => `${approverName} only approves reports over ${amount}.`,
-        enterAmountError: 'Please enter a valid amount',
+        enterAmountError: 'Enter an amount greater than zero.',
         addCondition: 'Add condition',
         editCondition: 'Edit condition',
         whenShouldStepApprove: 'When should this step approve?',

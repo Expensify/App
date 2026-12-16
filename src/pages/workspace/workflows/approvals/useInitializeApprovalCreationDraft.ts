@@ -20,17 +20,17 @@ type UseInitializeApprovalCreationDraftParams = {
 
 /**
  * The "Add approval workflow" button seeds the creation draft before opening the wizard.
- * Direct links to the create page skip that, so seed it here when it's missing.
+ * Direct links to the create page skip that, so seed it here when it's missing or belongs to another workspace.
  */
 function useInitializeApprovalCreationDraft({policy, approvalWorkflow, availableMembers, usedApproverEmails, shouldShowNotFoundView}: UseInitializeApprovalCreationDraftParams) {
     const isControlWorkspace = isControlPolicy(policy);
 
     useEffect(() => {
-        if (approvalWorkflow || isEmptyObject(policy) || shouldShowNotFoundView || !isControlWorkspace) {
+        if ((approvalWorkflow && approvalWorkflow.policyID === policy?.id) || isEmptyObject(policy) || shouldShowNotFoundView || !isControlWorkspace) {
             return;
         }
 
-        initializeApprovalCreationDraft({availableMembers, usedApproverEmails});
+        initializeApprovalCreationDraft({policyID: policy.id, availableMembers, usedApproverEmails});
     }, [approvalWorkflow, policy, shouldShowNotFoundView, availableMembers, usedApproverEmails, isControlWorkspace]);
 }
 

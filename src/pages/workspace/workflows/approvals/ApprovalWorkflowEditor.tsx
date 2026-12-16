@@ -18,7 +18,7 @@ import {isControlPolicy} from '@libs/PolicyUtils';
 import {canApprovalStepHaveCondition, getNonMemberApproverError, isEmptyApprovalStep} from '@libs/WorkflowUtils';
 
 import {callIfAuthenticated} from '@userActions/Session';
-import {addApprovalWorkflowStep} from '@userActions/Workflow';
+import {addApprovalWorkflowStep, clearApprovalWorkflowConditionErrors} from '@userActions/Workflow';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -134,6 +134,9 @@ function ApprovalWorkflowEditor({approvalWorkflow, policy, policyID, mode, onMod
         if (isAdvancedSelected && !isControlWorkspace) {
             navigateToUpgrade();
             return;
+        }
+        if (!isAdvancedSelected) {
+            clearApprovalWorkflowConditionErrors(approvalWorkflow);
         }
         onModeChange(isAdvancedSelected ? CONST.APPROVAL_WORKFLOW.EDITOR_MODE.ADVANCED : CONST.APPROVAL_WORKFLOW.EDITOR_MODE.SIMPLE);
     };

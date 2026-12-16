@@ -118,7 +118,7 @@ function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, 
                         <RenderHTML html={translate('workflowsApprovalPanel.ifReportIsOver', {amount: convertToDisplayString(step?.overLimitAmount, currency)})} />
                     </PressableWithFeedback>
                 )}
-                {/* The buttons grow from their own width, so one that doesn't fit beside the approver moves to the next line instead of being cut off */}
+                {/* The buttons start at their own width, so one that doesn't fit beside the approver moves to the next line instead of being cut off */}
                 <View style={[styles.flexRow, styles.flexWrap, styles.gap2]}>
                     {approver ? (
                         <View
@@ -132,7 +132,7 @@ function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, 
                                 styles.h10,
                                 styles.pl2,
                                 styles.pr3,
-                                styles.gap3,
+                                styles.gap2,
                             ]}
                         >
                             <PressableWithFeedback
@@ -180,7 +180,8 @@ function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, 
                         <Button
                             onPress={callIfAuthenticated(openCondition, session)}
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_ADD_CONDITION}
-                            style={styles.flexGrow1}
+                            // Beside an approver it hugs its text. In an empty step it shares the row with Add approver.
+                            style={approver ? undefined : styles.flexGrow1}
                         >
                             <Button.Icon src={icons.Filters} />
                             <Button.Text>{translate('workflowsApprovalLimitPage.addCondition')}</Button.Text>

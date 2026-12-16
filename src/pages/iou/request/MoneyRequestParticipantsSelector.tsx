@@ -51,6 +51,9 @@ type MoneyRequestParticipantsSelectorProps = {
     /** Whether to exclude P2P recipients (and the invite-by-email option) from the list. Used for negative amounts, which P2P chats don't support. */
     shouldExcludeP2P?: boolean;
 
+    /** Amount of the expense being created, in cents, so a workspace row names the approver for that amount */
+    expenseAmount?: number;
+
     /** Report ID of a pre-selected participant whose selection state can't be derived from the participants array (e.g. self DM with accountID 0) */
     initiallySelectedReportID?: string;
 
@@ -89,6 +92,7 @@ function MoneyRequestParticipantsSelector({
     shouldExcludeWorkspaces = false,
     isTransactionFromCreditCardImport = false,
     shouldExcludeP2P = false,
+    expenseAmount,
     initiallySelectedReportID,
     shouldMoveSelectedToTop = false,
     shouldBlockParticipantSelection,
@@ -128,6 +132,7 @@ function MoneyRequestParticipantsSelector({
                     isNative={isNative}
                     isTransactionFromCreditCardImport={isTransactionFromCreditCardImport}
                     shouldExcludeP2P={shouldExcludeP2P}
+                    expenseAmount={expenseAmount}
                     selectionListRef={selectionListRef}
                     textInputAutoFocus={textInputAutoFocus}
                     setTextInputAutoFocus={setTextInputAutoFocus}

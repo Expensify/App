@@ -109,6 +109,12 @@ function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, isVisible, o
         setPickedEmails(nextEmails);
     };
 
+    // The list stays mounted while closed, so a search left behind would still filter it on the next open
+    const closeList = () => {
+        setSearchValue('');
+        onClose();
+    };
+
     const applyMembers = async () => {
         const selectedItems = memberItems.filter((memberItem) => selectedEmails.has(memberItem.login));
         const nextItems = memberItems.filter((memberItem) => memberItem.isSelected);
@@ -123,14 +129,14 @@ function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, isVisible, o
                 return {email: nextItem.login, displayName: nextItem.text ?? nextItem.login, avatar: typeof avatar === 'string' ? avatar : undefined};
             }),
         );
-        onClose();
+        closeList();
     };
 
     return (
         <AnchoredSelectionListPopover
             {...popoverProps}
             isVisible={isVisible}
-            onClose={onClose}
+            onClose={closeList}
             optionCount={memberItems.length}
             isSearchable
             title={translate('workflowsApprovalPanel.workflowAppliesTo')}

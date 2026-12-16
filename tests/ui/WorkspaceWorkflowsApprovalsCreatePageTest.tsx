@@ -81,6 +81,7 @@ async function renderCreatePageWithMembers(memberEmails: string[]) {
     await act(async () => {
         await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, {
             ...INITIAL_APPROVAL_WORKFLOW,
+            policyID: POLICY_ID,
             approvers: [{email: BOB_EMAIL, displayName: 'bob'}],
             members: memberEmails.map((email) => ({email, displayName: email})),
         });
@@ -157,6 +158,7 @@ describe('WorkspaceWorkflowsApprovalsCreatePage', () => {
         const draft = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
         expect(draft).toEqual({
             ...INITIAL_APPROVAL_WORKFLOW,
+            policyID: POLICY_ID,
             availableMembers: expect.arrayContaining(EVERYONE.map((email) => expect.objectContaining({email}))),
             usedApproverEmails: [ALICE_EMAIL],
         });
@@ -171,6 +173,22 @@ describe('WorkspaceWorkflowsApprovalsCreatePage', () => {
         // Then the form recovers rather than remaining on the loading indicator
         expect(await screen.findByText(translateLocal('workflowsApprovalPanel.saveWorkflow'))).toBeTruthy();
         expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toEqual(draft);
+    });
+
+    it("replaces a draft started in another workspace, so the panel never shows that workspace's members", async () => {
+        // Given a draft left over from creating a workflow in another workspace
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, {...INITIAL_APPROVAL_WORKFLOW, policyID: 'another-workspace', members: [{email: 'someone@other.com', displayName: 'someone'}]});
+        });
+
+        // When this workspace's create page is opened directly
+        await renderCreatePage();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it starts a new draft for this workspace
+        const draft = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
+        expect(draft?.policyID).toBe(POLICY_ID);
+        expect(draft?.members).toEqual([]);
     });
 
     it('preserves an existing draft and its selections across reloads', async () => {

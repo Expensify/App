@@ -9,6 +9,7 @@ import * as Task from '@src/libs/actions/Task';
 import {
     addApprovalWorkflowStep,
     clearApprovalWorkflow,
+    clearApprovalWorkflowConditionErrors,
     clearApprovalWorkflowStepApprover,
     clearApprovalWorkflowRulesErrors,
     createApprovalWorkflow,
@@ -145,6 +146,11 @@ async function createForwardApproveRules(policyID: string, submitters: string[],
 }
 
 describe('actions/Workflow', () => {
+    /** The key a step's error is stored under in the approval workflow */
+    function getStepErrorKey(stepIndex: number) {
+        return `approver-${stepIndex}`;
+    }
+
     function getApprovalWorkflowState(): Promise<ApprovalWorkflowOnyx | null> {
         return new Promise((resolve) => {
             const connection = Onyx.connect({
@@ -247,6 +253,59 @@ describe('actions/Workflow', () => {
             // Then the step is left with nothing set on it
             const approvalWorkflow = await getApprovalWorkflowState();
             expect(approvalWorkflow?.approvers.at(1)).toBeFalsy();
+        });
+
+        it("should clear the next step's amount error when a step's amount changes, since it was measured against the old amount", async () => {
+            // Given the second step was flagged for an amount below the first step's, and the third for having no approver
+            const currentApprovalWorkflow: ApprovalWorkflowOnyx = {
+                ...INITIAL_APPROVAL_WORKFLOW,
+                approvers: [
+                    {email: 'approver1@example.com', displayName: 'Approver 1', overLimitAmount: 10000},
+                    {email: 'approver2@example.com', displayName: 'Approver 2', overLimitAmount: 5000},
+                    undefined,
+                ],
+                errors: {[getStepErrorKey(1)]: 'workflowsPage.overLimitAmountBelowPreviousApprover', [getStepErrorKey(2)]: 'common.error.fieldRequired'},
+            };
+            await Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, currentApprovalWorkflow);
+
+            // When the admin lowers the first step's amount
+            setApprovalWorkflowStepCondition({approverIndex: 0, overLimitAmount: 4000, currentApprovalWorkflow});
+            await waitForBatchedUpdates();
+
+            // Then the second step's amount error is gone, and the errors that don't depend on that amount stay
+            const errors = (await getApprovalWorkflowState())?.errors;
+            expect(errors?.['approver-1']).toBeUndefined();
+            expect(errors?.['approver-2']).toBe('common.error.fieldRequired');
+
+            // When the second step's amount changes, while the third step's error is not about an amount
+            setApprovalWorkflowStepCondition({approverIndex: 1, overLimitAmount: 6000, currentApprovalWorkflow: (await getApprovalWorkflowState()) ?? undefined});
+            await waitForBatchedUpdates();
+
+            // Then the third step is still flagged
+            expect((await getApprovalWorkflowState())?.errors?.['approver-2']).toBe('common.error.fieldRequired');
+        });
+
+        it('should clear only the condition errors, which Simple hides along with the conditions', async () => {
+            // Given one step is flagged for its amount and another for having no approver
+            const currentApprovalWorkflow: ApprovalWorkflowOnyx = {
+                ...INITIAL_APPROVAL_WORKFLOW,
+                approvers: [
+                    {email: 'approver1@example.com', displayName: 'Approver 1', overLimitAmount: 10000},
+                    {email: 'approver2@example.com', displayName: 'Approver 2', overLimitAmount: 5000},
+                    undefined,
+                ],
+                errors: {[getStepErrorKey(1)]: 'workflowsPage.overLimitAmountBelowPreviousApprover', [getStepErrorKey(2)]: 'common.error.fieldRequired'},
+            };
+            await Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, currentApprovalWorkflow);
+
+            // When the admin switches to Simple
+            clearApprovalWorkflowConditionErrors(currentApprovalWorkflow);
+            await waitForBatchedUpdates();
+
+            // Then the amount error is gone and the empty step is still flagged
+            const errors = (await getApprovalWorkflowState())?.errors;
+            expect(errors?.['approver-1']).toBeUndefined();
+            expect(errors?.['approver-2']).toBe('common.error.fieldRequired');
         });
     });
 
@@ -411,8 +470,8 @@ describe('actions/Workflow', () => {
             validateApprovalWorkflow({...INITIAL_APPROVAL_WORKFLOW, members: [{email: employee1Email, displayName: employee1Email}]});
             await waitForBatchedUpdates();
 
-            // Then it asks for an approver
-            expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.errors?.additionalApprover).toBe('common.error.fieldRequired');
+            // Then it flags the empty Step 1 the editor shows
+            expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.errors?.['approver-0']).toBe('common.error.fieldRequired');
         });
 
         it('should block an approver listed twice', async () => {

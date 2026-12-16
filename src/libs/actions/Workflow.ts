@@ -954,8 +954,7 @@ function setApprovalWorkflowApprover({approver, approverIndex, currentApprovalWo
         }
     }
 
-    // Always clear the additional approver error when an approver is added
-    const errors: Record<string, TranslationPaths | null> = {additionalApprover: null};
+    const errors: Record<string, TranslationPaths | null> = {};
 
     // Check for circular references (approver forwards to themselves) and reset other errors
     const updatedApprovers = approvers.map((existingApprover, index) => {
@@ -1006,7 +1005,7 @@ function addApprovalWorkflowStep(currentApprovalWorkflow: ApprovalWorkflowOnyx |
         return;
     }
 
-    Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {approvers: [...currentApprovalWorkflow.approvers, undefined], errors: {additionalApprover: null}});
+    Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {approvers: [...currentApprovalWorkflow.approvers, undefined]});
 }
 
 /**
@@ -1044,7 +1043,33 @@ function setApprovalWorkflowStepCondition({approverIndex, overLimitAmount, curre
         approvers[approverIndex] = {...approver, overLimitAmount};
     }
 
-    Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {approvers, errors: {[`approver-${approverIndex}`]: null}});
+    const errors: Record<string, null> = {[`approver-${approverIndex}`]: null};
+
+    // The next step's amount is checked against this one, so that error may no longer apply
+    const nextStepErrorKey = `approver-${approverIndex + 1}`;
+    if (currentApprovalWorkflow.errors?.[nextStepErrorKey] === 'workflowsPage.overLimitAmountBelowPreviousApprover') {
+        errors[nextStepErrorKey] = null;
+    }
+
+    Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {approvers, errors});
+}
+
+/** Errors about a step's condition */
+const CONDITION_ERRORS = new Set<TranslationPaths>(['workflowsPage.overLimitAmountBelowPreviousApprover', 'workflowsPage.defaultWorkflowFirstStepCondition']);
+
+/** Clear the errors about step conditions, which Simple hides along with the conditions they point at */
+function clearApprovalWorkflowConditionErrors(currentApprovalWorkflow: ApprovalWorkflowOnyx | undefined) {
+    const errors: Record<string, null> = {};
+    for (const [key, error] of Object.entries(currentApprovalWorkflow?.errors ?? {})) {
+        if (CONDITION_ERRORS.has(error)) {
+            errors[key] = null;
+        }
+    }
+    if (isEmptyObject(errors)) {
+        return;
+    }
+
+    Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {errors});
 }
 
 function setApprovalWorkflow(approvalWorkflow: NullishDeep<ApprovalWorkflowOnyx>) {
@@ -1052,6 +1077,9 @@ function setApprovalWorkflow(approvalWorkflow: NullishDeep<ApprovalWorkflowOnyx>
 }
 
 type InitializeApprovalCreationDraftParams = {
+    /** Workspace the workflow is created in */
+    policyID: string;
+
     /** Members not already in a workflow, used to populate the member picker. */
     availableMembers: Member[];
 
@@ -1060,9 +1088,10 @@ type InitializeApprovalCreationDraftParams = {
 };
 
 /** Seed an empty approval workflow draft for the create flow. */
-function initializeApprovalCreationDraft({availableMembers, usedApproverEmails}: InitializeApprovalCreationDraftParams) {
+function initializeApprovalCreationDraft({policyID, availableMembers, usedApproverEmails}: InitializeApprovalCreationDraftParams) {
     setApprovalWorkflow({
         ...INITIAL_APPROVAL_WORKFLOW,
+        policyID,
         availableMembers,
         usedApproverEmails,
     });
@@ -1191,8 +1220,9 @@ function validateApprovalWorkflow(approvalWorkflow: ApprovalWorkflowOnyx): appro
         errors.members = 'common.error.fieldRequired';
     }
 
+    // The editor still shows an empty Step 1 when there are no approvers, so the error goes there
     if (!approvalWorkflow.approvers.length) {
-        errors.additionalApprover = 'common.error.fieldRequired';
+        errors['approver-0'] = 'common.error.fieldRequired';
     }
 
     Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {errors});
@@ -1200,6 +1230,7 @@ function validateApprovalWorkflow(approvalWorkflow: ApprovalWorkflowOnyx): appro
 }
 
 export {
+    clearApprovalWorkflowConditionErrors,
     createApprovalWorkflow,
     createApprovalWorkflowRules,
     importApprovalWorkflowRules,

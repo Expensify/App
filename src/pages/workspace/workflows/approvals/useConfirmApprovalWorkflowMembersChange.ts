@@ -100,32 +100,41 @@ function useConfirmApprovalWorkflowMembersChange(policy: OnyxEntry<Policy>) {
         }
 
         const selectedLoginSet = new Set(selectedLogins);
-        const newMember = nextMembers.find((member) => !selectedLoginSet.has(member.login));
-        const existingApproverEmail = newMember?.login ? membersInExistingWorkflows.get(newMember.login) : undefined;
+        const newMembers = nextMembers.filter((member) => !!member.login && !selectedLoginSet.has(member.login));
 
-        // With rules, compare full workflow identities so a member that submits to the same
-        // first approver but through a different chain is still treated as a cross-workflow move.
-        // Legacy has no diverging chains here, so first-approver comparison is enough.
-        const belongsToDifferentWorkflow = shouldUseApprovalWorkflowRules
-            ? !!newMember?.login && !!submitterToWorkflowKey?.get(newMember.login) && submitterToWorkflowKey.get(newMember.login) !== currentWorkflowKey
-            : !!existingApproverEmail && existingApproverEmail !== firstApprover;
+        // Apply adds several members at once, so each one moving out of another workflow is confirmed on its own
+        for (const newMember of newMembers) {
+            const newMemberLogin = newMember.login ?? '';
+            const existingApproverEmail = membersInExistingWorkflows.get(newMemberLogin);
 
-        if (!newMember || !existingApproverEmail || !belongsToDifferentWorkflow) {
-            return true;
+            // With rules, compare full workflow identities so a member that submits to the same
+            // first approver but through a different chain is still treated as a cross-workflow move.
+            // Legacy has no diverging chains here, so first-approver comparison is enough.
+            const belongsToDifferentWorkflow = shouldUseApprovalWorkflowRules
+                ? !!submitterToWorkflowKey?.get(newMemberLogin) && submitterToWorkflowKey.get(newMemberLogin) !== currentWorkflowKey
+                : !!existingApproverEmail && existingApproverEmail !== firstApprover;
+
+            if (!existingApproverEmail || !belongsToDifferentWorkflow) {
+                continue;
+            }
+
+            const rawMemberName = newMember.text ?? newMemberLogin;
+            const memberName = Str.isSMSLogin(rawMemberName) ? formatPhoneNumber(rawMemberName) : rawMemberName;
+            const rawApproverName = employeePersonalDetails[existingApproverEmail]?.displayName ?? existingApproverEmail;
+            const approverName = Str.isSMSLogin(rawApproverName) ? formatPhoneNumber(rawApproverName) : rawApproverName;
+
+            // eslint-disable-next-line no-await-in-loop -- the admin answers one member at a time
+            const result = await showConfirmModal({
+                title: translate('workflowsExpensesFromPage.memberAlreadyInWorkflowTitle'),
+                prompt: translate('workflowsExpensesFromPage.memberAlreadyInWorkflowPrompt', {memberName, approverName}),
+                confirmText: translate('common.confirm'),
+                cancelText: translate('common.cancel'),
+            });
+            if (result.action !== ModalActions.CONFIRM) {
+                return false;
+            }
         }
-
-        const rawMemberName = newMember.text ?? newMember.login ?? '';
-        const memberName = Str.isSMSLogin(rawMemberName) ? formatPhoneNumber(rawMemberName) : rawMemberName;
-        const rawApproverName = employeePersonalDetails[existingApproverEmail]?.displayName ?? existingApproverEmail;
-        const approverName = Str.isSMSLogin(rawApproverName) ? formatPhoneNumber(rawApproverName) : rawApproverName;
-
-        const result = await showConfirmModal({
-            title: translate('workflowsExpensesFromPage.memberAlreadyInWorkflowTitle'),
-            prompt: translate('workflowsExpensesFromPage.memberAlreadyInWorkflowPrompt', {memberName, approverName}),
-            confirmText: translate('common.confirm'),
-            cancelText: translate('common.cancel'),
-        });
-        return result.action === ModalActions.CONFIRM;
+        return true;
     };
 
     return confirmMembersChange;

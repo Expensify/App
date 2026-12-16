@@ -62,7 +62,7 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
     const canWriteApprovals = canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.WORKFLOWS_APPROVALS);
     const {isLoading, startWithLoading} = usePressLoading();
     const isControlWorkspace = isControlPolicy(policy);
-    const {mode, setMode, confirmApproversToSave} = useApprovalWorkflowEditorMode(policy);
+    const {mode, setMode, getApproversToSave, confirmConditionsRemoval} = useApprovalWorkflowEditorMode(policy);
     // Entry points such as a member's profile open the page with members already picked, so only changes after that count
     const [initialApprovalWorkflow] = useState(approvalWorkflow);
     const {suppressDiscardPrompt} = useDiscardChangesConfirmation({
@@ -95,13 +95,14 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
             return;
         }
 
-        const approversToSave = await confirmApproversToSave(approvalWorkflow.approvers);
-        if (!approversToSave) {
+        const workflowToCreate = {...approvalWorkflow, isDefault, approvers: getApproversToSave(approvalWorkflow.approvers)};
+        if (!validateApprovalWorkflow(workflowToCreate)) {
             return;
         }
 
-        const workflowToCreate = {...approvalWorkflow, isDefault, approvers: approversToSave};
-        if (!validateApprovalWorkflow(workflowToCreate)) {
+        // Asked only once the workflow is valid, so the admin never agrees to a save that then fails
+        const canSave = await confirmConditionsRemoval(approvalWorkflow.approvers);
+        if (!canSave) {
             return;
         }
 

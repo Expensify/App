@@ -351,6 +351,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         // Seed the draft before the plan gates so the create page already has it when an upgrade lands there.
         setApprovalWorkflow({
             ...INITIAL_APPROVAL_WORKFLOW,
+            policyID,
             members: [{email: memberLogin, displayName, avatar: details?.avatar}],
             availableMembers,
             usedApproverEmails,

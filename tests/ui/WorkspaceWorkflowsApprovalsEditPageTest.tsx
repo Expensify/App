@@ -492,6 +492,22 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
             expect(updateApprovalWorkflow).not.toHaveBeenCalled();
         });
 
+        it('flags an empty step from Simple before asking to remove the conditions, so the admin never agrees to a save that fails', async () => {
+            // Given Alice's workflow has a second step with a condition but no approver yet, while the admin is in Simple
+            await resumeEditWithApprovers([aliceApprover, {email: '', displayName: '', overLimitAmount: 10000}]);
+            fireEvent.press(screen.getByRole(CONST.ROLE.TAB, {name: new RegExp(translateLocal('workflowsApprovalPanel.simple'))}));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the admin presses Save
+            fireEvent.press(screen.getByText(translateLocal('workflowsApprovalPanel.saveWorkflow')));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the empty step is flagged without the warning, and nothing is saved
+            expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.errors?.['approver-1']).toBe('common.error.fieldRequired');
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+            expect(updateApprovalWorkflow).not.toHaveBeenCalled();
+        });
+
         it('saves the conditions without a warning from Advanced', async () => {
             // Given a Control workspace, which opens the editor in Advanced, and a changed workflow with a condition
             await resumeEditWithApprovers([aliceApprover, bobOverLimitApprover]);
