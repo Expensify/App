@@ -1,5 +1,3 @@
-import type {SyntheticEvent} from 'react';
-
 import React, {useEffect, useRef, useState} from 'react';
 import {Dimensions} from 'react-native';
 
@@ -26,12 +24,10 @@ function getAnchorOrigin(anchor: ReactionListAnchor | null): {x: number; y: numb
 }
 
 function getNativeMouseEvent(event: ReactionListEvent | undefined): {pageX: number; pageY: number} {
-    if (!event) {
+    if (!event || !('nativeEvent' in event)) {
         return {pageX: 0, pageY: 0};
     }
-    const synthetic = event as SyntheticEvent<ReactionListAnchor, MouseEvent>;
-    const native = synthetic.nativeEvent as {pageX?: number; pageY?: number} | undefined;
-    return {pageX: native?.pageX ?? 0, pageY: native?.pageY ?? 0};
+    return {pageX: event.nativeEvent?.pageX ?? 0, pageY: event.nativeEvent?.pageY ?? 0};
 }
 
 function ReactionListWrapper({children}: {children: React.ReactNode}) {

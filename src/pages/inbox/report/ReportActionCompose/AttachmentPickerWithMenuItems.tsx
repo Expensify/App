@@ -390,7 +390,7 @@ function AttachmentPickerWithMenuItems({
             return;
         }
 
-        calculatePopoverPosition(actionButtonRef as React.RefObject<ComponentRef<typeof View>>, POPOVER_ANCHOR_ALIGNMENT).then((position) => {
+        calculatePopoverPosition(actionButtonRef, POPOVER_ANCHOR_ALIGNMENT).then((position) => {
             setPopoverAnchorPosition({...position, vertical: position.vertical - CONST.MODAL.POPOVER_MENU_PADDING});
         });
     }, [isMenuVisible, calculatePopoverPosition, actionButtonRef]);
