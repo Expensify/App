@@ -1,9 +1,13 @@
-import type useReportActionsScroll from '@hooks/useReportActionsScroll';
+import type useReportActionsScrollBehavior from '@hooks/useReportActionsScrollBehavior';
 
+import type {useActionListRef} from '@pages/inbox/ActionListContext';
+import type {useReportActionsListActions, useReportActionsListState} from '@pages/inbox/report/ReportActionsListContext';
 import type useReportActionsPresentation from '@pages/inbox/report/useReportActionsPresentation';
 
 import type * as OnyxTypes from '@src/types/onyx';
 
+import type {LegendListRef} from '@legendapp/list/react-native';
+import type {RefObject} from 'react';
 import type {LayoutChangeEvent} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -23,8 +27,8 @@ type UseReportActionsListDataParams = {
     unreadMarkerReportActionID: string | null;
 };
 
-type UseReportActionsListScrollParams = Pick<
-    Parameters<typeof useReportActionsScroll>[0],
+type UseReportActionsListPropsParams = Pick<
+    Parameters<typeof useReportActionsScrollBehavior>[0],
     | 'reportID'
     | 'sortedVisibleReportActions'
     | 'renderedVisibleReportActions'
@@ -39,6 +43,30 @@ type UseReportActionsListScrollParams = Pick<
         isDraftPendingCompletion: boolean;
         actionBadgeTargetID: string | undefined;
         onScrolledOverThresholdChange: (isOverThreshold: boolean) => void;
+    };
+
+type UseReportActionsListPagingParams = Pick<UseReportActionsListPropsParams, 'renderedVisibleReportActions' | 'isOffline'> &
+    Pick<
+        ReturnType<typeof useReportActionsListState>,
+        'hasOlderActions' | 'hasNewerActions' | 'oldestReportActionID' | 'hasLoadingOlderReportActionsError' | 'hasLoadingNewerReportActionsError'
+    > &
+    Pick<ReturnType<typeof useReportActionsListActions>, 'loadOlderChats' | 'loadNewerChats'> &
+    Pick<UseReportActionsListTelemetryParams, 'listID' | 'loadedInitialViewportListID'> &
+    Pick<ReturnType<typeof useReportActionsScrollBehavior>, 'shouldShowNewerActionsSkeleton'> & {
+        /** Set once this list's initial scroll has landed; until then, offsets near an edge must not load a page */
+        readyEndListIDRef: RefObject<string | undefined>;
+
+        /** Height of the list footer, which holds the newer-messages skeleton */
+        footerSizeRef: RefObject<number>;
+    };
+
+type UseScrollReportActionIntoViewParams = Pick<UseReportActionsListPropsParams, 'renderedVisibleReportActions' | 'reportActionIDToDisplayIndex' | 'focusRequestedReportActionID'> & {
+    listRef: ReturnType<typeof useActionListRef>;
+};
+
+type UseReportActionsListWebInputParams = Pick<UseReportActionsListTelemetryParams, 'listID' | 'loadedInitialViewportListID'> &
+    Pick<ReturnType<typeof useReportActionsScrollBehavior>, 'scrollToLatest' | 'stopLinkedMessagePositioning'> & {
+        legendListRef: RefObject<LegendListRef | null>;
     };
 
 type UseReportActionsListRenderItemParams = Pick<
@@ -73,4 +101,13 @@ type UseReportActionsListTelemetryParams = {
     shouldShowInitialViewportSkeleton: boolean;
 };
 
-export type {ReportActionsListProps, UseReportActionsListDataParams, UseReportActionsListScrollParams, UseReportActionsListRenderItemParams, UseReportActionsListTelemetryParams};
+export type {
+    ReportActionsListProps,
+    UseReportActionsListDataParams,
+    UseReportActionsListPropsParams,
+    UseReportActionsListPagingParams,
+    UseScrollReportActionIntoViewParams,
+    UseReportActionsListWebInputParams,
+    UseReportActionsListRenderItemParams,
+    UseReportActionsListTelemetryParams,
+};

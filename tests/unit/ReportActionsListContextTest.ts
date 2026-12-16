@@ -34,7 +34,7 @@ function createReadinessSignals(overrides: Partial<ReportActionsReadinessSignals
         transactionThreadReport: undefined,
         isReportArchived: false,
         isReportTransactionThread: false,
-        shouldBeAlignedToTop: false,
+        shouldWaitForUnreadAnchor: true,
         isReportLoadPending: false,
         isLoadingOlderReportActions: false,
         hasLoadingOlderReportActionsError: false,
@@ -253,9 +253,9 @@ describe('computeReportActionsSkeletonState', () => {
         const state = computeReportActionsSkeletonState(
             createReadinessSignals({
                 report: unreadReport,
+                shouldWaitForUnreadAnchor: false,
                 isMissingReportActions: false,
                 reportActionsLength: 1,
-                shouldBeAlignedToTop: true,
                 isReportLoadPending: false,
                 isLoadingInitialReportActions: undefined,
             }),
@@ -268,9 +268,9 @@ describe('computeReportActionsSkeletonState', () => {
         const state = computeReportActionsSkeletonState(
             createReadinessSignals({
                 report: unreadReport,
+                shouldWaitForUnreadAnchor: false,
                 isMissingReportActions: false,
                 reportActionsLength: 1,
-                shouldBeAlignedToTop: true,
                 isReportLoadPending: false,
                 isLoadingInitialReportActions: false,
             }),
@@ -297,9 +297,9 @@ describe('computeReportActionsSkeletonState', () => {
         const state = computeReportActionsSkeletonState(
             createReadinessSignals({
                 report: unreadReport,
+                shouldWaitForUnreadAnchor: false,
                 isMissingReportActions: false,
                 reportActionsLength: 1,
-                shouldBeAlignedToTop: true,
                 isReportLoadPending: true,
             }),
         );

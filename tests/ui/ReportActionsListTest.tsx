@@ -15,7 +15,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
 import useParentReportAction from '@hooks/useParentReportAction';
 import usePrevious from '@hooks/usePrevious';
-import type useReportActionsScroll from '@hooks/useReportActionsScroll';
+import type useReportActionsScrollBehavior from '@hooks/useReportActionsScrollBehavior';
 import * as ReportScrollManager from '@hooks/useReportScrollManager';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -202,7 +202,7 @@ const mockUseCurrentUserPersonalDetails = useCurrentUserPersonalDetails as jest.
 // feeds chronological data directly to LegendList. The heavy scroll/marker hooks have their own unit tests,
 // so they are stubbed here to isolate the skeleton logic. Because the guard only mounts the content when
 // the skeleton is not showing, these stubs double as a probe for dormancy: while a skeleton renders the
-// content is never mounted, so useMarkAsRead/useReportActionsScroll are never called.
+// content is never mounted, so useMarkAsRead/useReportActionsScrollBehavior are never called.
 const mockLegendListMount = jest.fn();
 const mockLegendListUnmount = jest.fn();
 const mockLegendScrollToEnd = jest.fn();
@@ -262,7 +262,7 @@ jest.mock('@legendapp/list/react-native', () => {
 jest.mock('@hooks/useUnreadMarker', () => jest.fn(() => ({unreadMarkerReportActionID: null, unreadMarkerReportActionIndex: -1})));
 jest.mock('@hooks/useMarkAsRead', () => jest.fn(() => ({markNewestActionAsRead: jest.fn(), completeSkippedMarkAsRead: jest.fn()})));
 const mockJumpToLatest = jest.fn();
-jest.mock('@hooks/useReportActionsScroll', () =>
+jest.mock('@hooks/useReportActionsScrollBehavior', () =>
     jest.fn(() => ({
         listRef: {current: null},
         trackLinkedMessageScroll: jest.fn(),
@@ -273,7 +273,6 @@ jest.mock('@hooks/useReportActionsScroll', () =>
         scrollToBottomAndMarkReportAsRead: jest.fn(),
         scrollToLatest: mockJumpToLatest,
         scrollToActionBadgeTarget: jest.fn(),
-        shouldBeAlignedToTop: false,
         initialScrollIndex: undefined,
         initialScrollIndexParams: undefined,
         onLoad: jest.fn(),
@@ -313,7 +312,7 @@ type MockLegendListProps = {
     onStartReachedThreshold?: number;
     onEndReached?: () => void;
     onContentSizeChange?: (width: number, height: number) => void;
-    onItemSizeChanged?: ReturnType<typeof useReportActionsScroll>['onItemSizeChanged'];
+    onItemSizeChanged?: ReturnType<typeof useReportActionsScrollBehavior>['onItemSizeChanged'];
     onMetricsChange?: (metrics: LegendListMetrics) => void;
     onViewableItemsChanged?: (info: OnViewableItemsChangedInfo<OnyxTypes.ReportAction>) => void;
     recycleItems?: boolean;
@@ -376,7 +375,7 @@ const getRenderedReportActionsListItemProps = (
 
 const mockUseMarkAsRead: jest.Mock = jest.requireMock('@hooks/useMarkAsRead');
 const mockUseUnreadMarker: jest.Mock = jest.requireMock('@hooks/useUnreadMarker');
-const mockUseReportActionsScroll: jest.MockedFunction<typeof useReportActionsScroll> = jest.requireMock('@hooks/useReportActionsScroll');
+const mockUseReportActionsScrollBehavior: jest.MockedFunction<typeof useReportActionsScrollBehavior> = jest.requireMock('@hooks/useReportActionsScrollBehavior');
 const mockMarkOpenReportEnd: jest.Mock = jest.requireMock('@libs/telemetry/markOpenReportEnd');
 let mockHasOnceLoadedReportActions = true;
 let mockIsLoadingInitialReportActions = false;
@@ -634,7 +633,7 @@ describe('ReportActionsList (body)', () => {
             // Given a linked message can keep its position after the initial scroll.
             mockUseIsFocused.mockReturnValue(true);
             renderReportActionsList();
-            const scrollResult = mockUseReportActionsScroll.mock.results.at(-1)?.value as ReturnType<typeof useReportActionsScroll>;
+            const scrollResult = mockUseReportActionsScrollBehavior.mock.results.at(-1)?.value as ReturnType<typeof useReportActionsScrollBehavior>;
             const stopPositioning = scrollResult.stopLinkedMessagePositioning;
 
             // When the focused row receives Page Down, the browser owns the scroll.
@@ -853,10 +852,10 @@ describe('ReportActionsList (body)', () => {
         mockShouldUseWebViewportAnchor = true;
         mockUseNetwork.mockReturnValue({isOffline: false});
         const originalState = mockLegendGetState();
-        const originalImplementation = mockUseReportActionsScroll.getMockImplementation();
-        const defaultScrollState = mockUseReportActionsScroll(createMock<Parameters<typeof useReportActionsScroll>[0]>({}));
-        const trackVerticalScrolling = jest.fn<void, Parameters<ReturnType<typeof useReportActionsScroll>['trackVerticalScrolling']>>();
-        mockUseReportActionsScroll.mockReturnValue({...defaultScrollState, trackVerticalScrolling});
+        const originalImplementation = mockUseReportActionsScrollBehavior.getMockImplementation();
+        const defaultScrollState = mockUseReportActionsScrollBehavior(createMock<Parameters<typeof useReportActionsScrollBehavior>[0]>({}));
+        const trackVerticalScrolling = jest.fn<void, Parameters<ReturnType<typeof useReportActionsScrollBehavior>['trackVerticalScrolling']>>();
+        mockUseReportActionsScrollBehavior.mockReturnValue({...defaultScrollState, trackVerticalScrolling});
         renderReportActionsList();
         await waitForBatchedUpdatesWithAct();
         jest.useFakeTimers();
@@ -889,7 +888,7 @@ describe('ReportActionsList (body)', () => {
         } finally {
             jest.useRealTimers();
             mockLegendGetState.mockReturnValue(originalState);
-            mockUseReportActionsScroll.mockImplementation(originalImplementation);
+            mockUseReportActionsScrollBehavior.mockImplementation(originalImplementation);
         }
     });
 
@@ -899,10 +898,10 @@ describe('ReportActionsList (body)', () => {
         mockUseNetwork.mockReturnValue({isOffline: false});
         mockHasOnceLoadedReportActions = false;
         const originalState = mockLegendGetState();
-        const originalImplementation = mockUseReportActionsScroll.getMockImplementation();
-        const defaultScrollState = mockUseReportActionsScroll(createMock<Parameters<typeof useReportActionsScroll>[0]>({}));
-        const trackLinkedMessageScroll = jest.fn<void, Parameters<ReturnType<typeof useReportActionsScroll>['trackLinkedMessageScroll']>>();
-        mockUseReportActionsScroll.mockReturnValue({...defaultScrollState, trackLinkedMessageScroll});
+        const originalImplementation = mockUseReportActionsScrollBehavior.getMockImplementation();
+        const defaultScrollState = mockUseReportActionsScrollBehavior(createMock<Parameters<typeof useReportActionsScrollBehavior>[0]>({}));
+        const trackLinkedMessageScroll = jest.fn<void, Parameters<ReturnType<typeof useReportActionsScrollBehavior>['trackLinkedMessageScroll']>>();
+        mockUseReportActionsScrollBehavior.mockReturnValue({...defaultScrollState, trackLinkedMessageScroll});
         try {
             const view = renderReportActionsList();
             await waitForBatchedUpdatesWithAct();
@@ -934,7 +933,7 @@ describe('ReportActionsList (body)', () => {
             expect(trackLinkedMessageScroll).toHaveBeenCalledWith(newListScrollEvent);
         } finally {
             mockLegendGetState.mockReturnValue(originalState);
-            mockUseReportActionsScroll.mockImplementation(originalImplementation);
+            mockUseReportActionsScrollBehavior.mockImplementation(originalImplementation);
         }
     });
 
@@ -960,8 +959,8 @@ describe('ReportActionsList (body)', () => {
     it('keeps the header scroll direction and edge distances in sync with the report list', async () => {
         // Given the landscape header and unread tracking share scroll events from a chronological chat.
         mockUseNetwork.mockReturnValue({isOffline: false});
-        const originalImplementation = mockUseReportActionsScroll.getMockImplementation();
-        mockUseReportActionsScroll.mockImplementation(jest.requireActual<{default: typeof useReportActionsScroll}>('@hooks/useReportActionsScroll').default);
+        const originalImplementation = mockUseReportActionsScrollBehavior.getMockImplementation();
+        mockUseReportActionsScrollBehavior.mockImplementation(jest.requireActual<{default: typeof useReportActionsScrollBehavior}>('@hooks/useReportActionsScrollBehavior').default);
         const scrollOffsetRef = {current: 0};
         const syncScrollSharedValues = jest.fn();
         const contextValue = {
@@ -995,7 +994,7 @@ describe('ReportActionsList (body)', () => {
             }
         } finally {
             view?.unmount();
-            mockUseReportActionsScroll.mockImplementation(originalImplementation);
+            mockUseReportActionsScrollBehavior.mockImplementation(originalImplementation);
         }
     });
 
@@ -1004,10 +1003,10 @@ describe('ReportActionsList (body)', () => {
         mockUseNetwork.mockReturnValue({isOffline: false});
         const platform = jest.replaceProperty(Platform, 'OS', 'web');
         const originalState = mockLegendGetState();
-        const originalImplementation = mockUseReportActionsScroll.getMockImplementation();
-        const defaultScrollState = mockUseReportActionsScroll(createMock<Parameters<typeof useReportActionsScroll>[0]>({}));
-        const trackVerticalScrolling = jest.fn<void, Parameters<ReturnType<typeof useReportActionsScroll>['trackVerticalScrolling']>>();
-        mockUseReportActionsScroll.mockReturnValue({...defaultScrollState, trackVerticalScrolling});
+        const originalImplementation = mockUseReportActionsScrollBehavior.getMockImplementation();
+        const defaultScrollState = mockUseReportActionsScrollBehavior(createMock<Parameters<typeof useReportActionsScrollBehavior>[0]>({}));
+        const trackVerticalScrolling = jest.fn<void, Parameters<ReturnType<typeof useReportActionsScrollBehavior>['trackVerticalScrolling']>>();
+        mockUseReportActionsScrollBehavior.mockReturnValue({...defaultScrollState, trackVerticalScrolling});
         mockLegendGetState.mockReturnValue({...originalState, contentLength: 2000, scrollLength: 500.4, scroll: 1499.6});
         try {
             renderReportActionsList();
@@ -1022,7 +1021,7 @@ describe('ReportActionsList (body)', () => {
         } finally {
             platform.restore();
             mockLegendGetState.mockReturnValue(originalState);
-            mockUseReportActionsScroll.mockImplementation(originalImplementation);
+            mockUseReportActionsScrollBehavior.mockImplementation(originalImplementation);
         }
     });
 
@@ -1030,7 +1029,7 @@ describe('ReportActionsList (body)', () => {
         // Given a measured linked target can cause automatic scroll compensation before its preview settles.
         mockUseNetwork.mockReturnValue({isOffline: false});
         renderReportActionsList();
-        const scrollHookResult = mockUseReportActionsScroll.mock.results.at(-1)?.value as ReturnType<typeof useReportActionsScroll>;
+        const scrollHookResult = mockUseReportActionsScrollBehavior.mock.results.at(-1)?.value as ReturnType<typeof useReportActionsScrollBehavior>;
         const stopLinkedPositioning = scrollHookResult.stopLinkedMessagePositioning;
         const listProps = getCapturedListProps();
 
@@ -1148,7 +1147,7 @@ describe('ReportActionsList (body)', () => {
         // Given a report with its action list ready to mount.
         mockShouldCallLegendListOnLoad = false;
         renderReportActionsList();
-        const scrollHookResult = mockUseReportActionsScroll.mock.results.at(-1)?.value as {onLoad?: jest.Mock} | undefined;
+        const scrollHookResult = mockUseReportActionsScrollBehavior.mock.results.at(-1)?.value as {onLoad?: jest.Mock} | undefined;
         const onLoad = scrollHookResult?.onLoad;
         expect(onLoad).not.toHaveBeenCalled();
 
@@ -1183,9 +1182,9 @@ describe('ReportActionsList (body)', () => {
         mockUseNetwork.mockReturnValue({isOffline: false});
         mockUseIsFocused.mockReturnValue(true);
         mockShouldCallLegendListOnLoad = false;
-        const originalImplementation = mockUseReportActionsScroll.getMockImplementation();
-        const defaultScrollState = mockUseReportActionsScroll(createMock<Parameters<typeof useReportActionsScroll>[0]>({}));
-        mockUseReportActionsScroll.mockReturnValue({...defaultScrollState, isLinkedActionSettling: true});
+        const originalImplementation = mockUseReportActionsScrollBehavior.getMockImplementation();
+        const defaultScrollState = mockUseReportActionsScrollBehavior(createMock<Parameters<typeof useReportActionsScrollBehavior>[0]>({}));
+        mockUseReportActionsScrollBehavior.mockReturnValue({...defaultScrollState, isLinkedActionSettling: true});
         try {
             const view = renderReportActionsList();
 
@@ -1197,7 +1196,7 @@ describe('ReportActionsList (body)', () => {
             expect(mockMarkOpenReportEnd).not.toHaveBeenCalledWith(mockReport.reportID, mockReport, {warm: true});
 
             // When the rows have settled.
-            mockUseReportActionsScroll.mockReturnValue({...defaultScrollState, isLinkedActionSettling: false});
+            mockUseReportActionsScrollBehavior.mockReturnValue({...defaultScrollState, isLinkedActionSettling: false});
             view.rerender(
                 <ReportActionsList
                     reportID={mockReport.reportID}
@@ -1209,7 +1208,7 @@ describe('ReportActionsList (body)', () => {
             expect(screen.queryByTestId('ReportActionsSkeletonCover')).toBeNull();
             expect(mockMarkOpenReportEnd).toHaveBeenCalledWith(mockReport.reportID, mockReport, {warm: true});
         } finally {
-            mockUseReportActionsScroll.mockImplementation(originalImplementation);
+            mockUseReportActionsScrollBehavior.mockImplementation(originalImplementation);
         }
     });
 
@@ -1296,9 +1295,9 @@ describe('ReportActionsList (body)', () => {
     it('renders the skeleton below a linked action inside its row while newer rows are measured', () => {
         // Given a chat opened at a linked action while LegendList still hides the newer rows below it.
         mockUseRoute.mockReturnValue({key: 'report', name: 'Report', params: {reportActionID: '2'}});
-        const originalImplementation = mockUseReportActionsScroll.getMockImplementation();
-        const defaultScrollState = mockUseReportActionsScroll(createMock<Parameters<typeof useReportActionsScroll>[0]>({}));
-        mockUseReportActionsScroll.mockReturnValue({...defaultScrollState, shouldShowSkeletonBelowLinkedAction: true, hideSkeletonBelowLinkedAction: jest.fn()});
+        const originalImplementation = mockUseReportActionsScrollBehavior.getMockImplementation();
+        const defaultScrollState = mockUseReportActionsScrollBehavior(createMock<Parameters<typeof useReportActionsScrollBehavior>[0]>({}));
+        mockUseReportActionsScrollBehavior.mockReturnValue({...defaultScrollState, shouldShowSkeletonBelowLinkedAction: true, hideSkeletonBelowLinkedAction: jest.fn()});
         const renderCell = (item: OnyxTypes.ReportAction, index: number) => {
             const cell = getCapturedListProps()?.renderItem?.({item, index});
             if (!React.isValidElement(cell)) {
@@ -1325,7 +1324,7 @@ describe('ReportActionsList (body)', () => {
             // Then that row has no skeleton, because only the linked row borders the area where the newer rows appear.
             expect(screen.queryByTestId('ReportActionsSkeletonView')).toBeNull();
         } finally {
-            mockUseReportActionsScroll.mockImplementation(originalImplementation);
+            mockUseReportActionsScrollBehavior.mockImplementation(originalImplementation);
         }
     });
 
@@ -1841,7 +1840,7 @@ describe('ReportActionsList (body)', () => {
         expect(subscribedKeys).not.toContain(ONYXKEYS.COLLECTION.RULE);
         expect(subscribedKeys).not.toContain(ONYXKEYS.NVP_INTRO_SELECTED);
         const counterProps = jest.mocked(ReportActionsListFloatingMessageCounter).mock.lastCall?.[0];
-        const scrollResult = mockUseReportActionsScroll.mock.results.at(-1)?.value as ReturnType<typeof useReportActionsScroll> | undefined;
+        const scrollResult = mockUseReportActionsScrollBehavior.mock.results.at(-1)?.value as ReturnType<typeof useReportActionsScrollBehavior> | undefined;
         expect(counterProps?.report).toBe(reportWithPolicy);
         expect(counterProps?.hasNewMessages).toBe(true);
         expect(counterProps?.isActive).toBe(false);
@@ -1901,8 +1900,8 @@ describe('ReportActionsList (body)', () => {
                     requestLiveTailJump,
                 }),
             );
-            const defaultScrollImplementation = mockUseReportActionsScroll.getMockImplementation();
-            mockUseReportActionsScroll.mockImplementation(jest.requireActual<{default: typeof useReportActionsScroll}>('@hooks/useReportActionsScroll').default);
+            const defaultScrollImplementation = mockUseReportActionsScrollBehavior.getMockImplementation();
+            mockUseReportActionsScrollBehavior.mockImplementation(jest.requireActual<{default: typeof useReportActionsScrollBehavior}>('@hooks/useReportActionsScrollBehavior').default);
 
             const platform = jest.replaceProperty(Platform, 'OS', 'web');
             mockUseIsFocused.mockReturnValue(true);
@@ -1944,9 +1943,9 @@ describe('ReportActionsList (body)', () => {
                 liveTailSpy.mockRestore();
                 activeRouteSpy.mockRestore();
                 navigateSpy.mockRestore();
-                mockUseReportActionsScroll.mockReset();
+                mockUseReportActionsScrollBehavior.mockReset();
                 if (defaultScrollImplementation) {
-                    mockUseReportActionsScroll.mockImplementation(defaultScrollImplementation);
+                    mockUseReportActionsScrollBehavior.mockImplementation(defaultScrollImplementation);
                 }
             }
         });
@@ -1987,8 +1986,8 @@ describe('ReportActionsList (body)', () => {
                 // Then New belongs to the unread reply, not the older read comment
                 const visibleActions = getCapturedVisibleActions();
                 expect(visibleActions).not.toContain(survey);
-                expect(mockUseReportActionsScroll.mock.lastCall?.[0].unreadMarkerReportActionID).toBe(offlineReply.reportActionID);
-                expect(mockUseReportActionsScroll.mock.lastCall?.[0].unreadMarkerReportActionIndex).toBe(visibleActions?.indexOf(offlineReply));
+                expect(mockUseReportActionsScrollBehavior.mock.lastCall?.[0].unreadMarkerReportActionID).toBe(offlineReply.reportActionID);
+                expect(mockUseReportActionsScrollBehavior.mock.lastCall?.[0].unreadMarkerReportActionIndex).toBe(visibleActions?.indexOf(offlineReply));
             } finally {
                 focusSpy.mockRestore();
                 networkSpy.mockRestore();
@@ -2075,8 +2074,8 @@ describe('ReportActionsList (body)', () => {
             const visibleActions = getCapturedVisibleActions();
             expect(visibleActions).not.toContain(obsoleteSurvey);
             expect(visibleActions?.includes(latestSurvey)).toBe(ticketState === 'resolved');
-            expect(mockUseReportActionsScroll.mock.lastCall?.[0].unreadMarkerReportActionID).toBe(unreadReply.reportActionID);
-            expect(mockUseReportActionsScroll.mock.lastCall?.[0].unreadMarkerReportActionIndex).toBe(visibleActions?.indexOf(unreadReply));
+            expect(mockUseReportActionsScrollBehavior.mock.lastCall?.[0].unreadMarkerReportActionID).toBe(unreadReply.reportActionID);
+            expect(mockUseReportActionsScrollBehavior.mock.lastCall?.[0].unreadMarkerReportActionIndex).toBe(visibleActions?.indexOf(unreadReply));
             const row = findRenderedElement<React.ComponentProps<typeof ReportActionsListItemRenderer>>(
                 getCapturedListProps()?.renderItem?.({
                     item: unreadReply,
@@ -2218,8 +2217,8 @@ describe('ReportActionsList (body)', () => {
             mockUseUnreadMarker.mockReturnValue({unreadMarkerReportActionID: 'system-newer', unreadMarkerReportActionIndex: 0});
             renderSystemActions(CONST.REPORT.TYPE.EXPENSE);
 
-            expect(mockUseReportActionsScroll.mock.calls.at(-1)?.at(0)).toMatchObject({unreadMarkerReportActionIndex: 2});
-            expect(mockUseReportActionsScroll.mock.calls.at(-1)?.at(0)?.reportActionIDToDisplayIndex?.get('system-newer')).toBe(2);
+            expect(mockUseReportActionsScrollBehavior.mock.calls.at(-1)?.at(0)).toMatchObject({unreadMarkerReportActionIndex: 2});
+            expect(mockUseReportActionsScrollBehavior.mock.calls.at(-1)?.at(0)?.reportActionIDToDisplayIndex?.get('system-newer')).toBe(2);
             const collapsedAnchor = getCapturedListProps()?.renderItem?.({item: getSystemAction(1), index: 2});
             const summary = findRenderedElement<React.ComponentProps<typeof CollapsedSystemMessages>>(collapsedAnchor, CollapsedSystemMessages);
             expect(summary?.props.unreadMarkerReportActionID).toBe('system-newer');
@@ -2248,8 +2247,8 @@ describe('ReportActionsList (body)', () => {
             // Then the visible CREATED header owns NEW in both cases, without changing the collapsed scroll target
             expect(summary).toBeDefined();
             expect(summary?.props.unreadMarkerReportActionID).toBeUndefined();
-            expect(mockUseReportActionsScroll.mock.calls.at(-1)?.at(0)).toMatchObject({unreadMarkerReportActionIndex: 1});
-            expect(mockUseReportActionsScroll.mock.calls.at(-1)?.at(0)?.reportActionIDToDisplayIndex?.get('system-older')).toBe(1);
+            expect(mockUseReportActionsScrollBehavior.mock.calls.at(-1)?.at(0)).toMatchObject({unreadMarkerReportActionIndex: 1});
+            expect(mockUseReportActionsScrollBehavior.mock.calls.at(-1)?.at(0)?.reportActionIDToDisplayIndex?.get('system-older')).toBe(1);
             const headerAction = getCapturedVisibleActions()?.find((action) => action.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED);
             expect(headerAction).toBeDefined();
             if (!headerAction) {
@@ -2317,7 +2316,7 @@ describe('ReportActionsList (body)', () => {
             // Then the newer draft leaves the chronological unread index unchanged.
             expect(getCapturedVisibleActions()?.at(1)?.reportActionID).toBe('system-older');
             expect(getCapturedVisibleActions()?.at(-1)?.reportActionID).toBe('draft-before-unread');
-            expect(mockUseReportActionsScroll.mock.calls.at(-1)?.at(0)).toMatchObject({unreadMarkerReportActionIndex: 1});
+            expect(mockUseReportActionsScrollBehavior.mock.calls.at(-1)?.at(0)).toMatchObject({unreadMarkerReportActionIndex: 1});
         });
     });
 
@@ -2945,7 +2944,7 @@ describe('ReportActionsList (body)', () => {
             // The guard does not mount the content while the skeleton shows, so the UI-close hooks never
             // run and cannot consume unread state or open a new-action subscription.
             expect(mockUseMarkAsRead).not.toHaveBeenCalled();
-            expect(mockUseReportActionsScroll).not.toHaveBeenCalled();
+            expect(mockUseReportActionsScrollBehavior).not.toHaveBeenCalled();
         });
 
         it('should not show skeleton when shouldShowSkeletonForAppLoad is false (isLoadingApp is false and isOffline is false)', () => {
@@ -2980,7 +2979,7 @@ describe('ReportActionsList (body)', () => {
             expect(screen.queryByTestId('ReportActionsSkeletonView')).toBeNull();
             // The list is visible, so the guard mounts the content and the UI-close hooks run.
             expect(mockUseMarkAsRead).toHaveBeenCalled();
-            expect(mockUseReportActionsScroll).toHaveBeenCalled();
+            expect(mockUseReportActionsScrollBehavior).toHaveBeenCalled();
         });
 
         it('should not show skeleton when shouldShowSkeletonForAppLoad is false (isLoadingApp is true and isOffline is true)', () => {

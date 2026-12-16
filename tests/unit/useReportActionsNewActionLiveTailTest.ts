@@ -6,7 +6,7 @@ import useReportActionsNewActionLiveTail from '@pages/inbox/report/useReportActi
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ReportAction} from '@src/types/onyx';
+import type {ReportAction, ReportPaginationState} from '@src/types/onyx';
 
 import {millisecondsInWeek} from 'date-fns/constants';
 import Onyx from 'react-native-onyx';
@@ -87,7 +87,43 @@ jest.mock('@libs/actions/Report/reportActionSubscribers', () => ({
     },
 }));
 
-type HookParams = Parameters<typeof useReportActionsNewActionLiveTail>[0];
+type OnyxInputs = {
+    policyID: string | undefined;
+    isOffline: boolean;
+    reportActionPages: string[][] | undefined;
+    liveTailRequestResults: ReportPaginationState['liveTailRequestResults'];
+};
+type HookParams = Parameters<typeof useReportActionsNewActionLiveTail>[0] & OnyxInputs;
+
+// The hook reads these inputs from Onyx and the network state itself. The cases below pass them like props, so the mocks hand them through.
+let mockOnyxInputs: OnyxInputs = {policyID: undefined, isOffline: false, reportActionPages: undefined, liveTailRequestResults: undefined};
+
+jest.mock('@hooks/useOnyx', () => ({
+    __esModule: true,
+    default: (key: string) => {
+        if (key.startsWith('reportActionsPages_')) {
+            return [mockOnyxInputs.reportActionPages];
+        }
+        if (key.startsWith('reportPaginationState_')) {
+            return [mockOnyxInputs.liveTailRequestResults];
+        }
+        return [mockOnyxInputs.policyID];
+    },
+}));
+
+jest.mock('@hooks/useNetwork', () => ({
+    __esModule: true,
+    default: () => ({isOffline: mockOnyxInputs.isOffline}),
+}));
+
+jest.mock('@libs/NetworkState', () => ({
+    getIsOffline: () => mockOnyxInputs.isOffline,
+}));
+
+function useLiveTail(props: HookParams) {
+    mockOnyxInputs = props;
+    return useReportActionsNewActionLiveTail(props);
+}
 
 const reportScrollManager = {
     scrollToBottom: jest.fn(),
@@ -148,7 +184,7 @@ describe('useReportActionsNewActionLiveTail', () => {
             sortedAllReportActionsForPagination: [newestCachedAction, linkedAction],
             reportActionPages: [[newestCachedAction.reportActionID], [linkedAction.reportActionID]],
         });
-        const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
+        const {result, rerender} = renderHook(useLiveTail, {initialProps: params});
 
         // When Latest messages is pressed, release the anchor locally instead of waiting for OpenReport.
         act(() => result.current.requestLiveTailJump());
@@ -183,7 +219,7 @@ describe('useReportActionsNewActionLiveTail', () => {
     it('waits for the newest page before requesting the Latest messages scroll', async () => {
         // Given a historical page, with its linked action still anchoring pagination.
         const params = buildParams({linkedReportActionID: 'old-action'});
-        const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
+        const {result, rerender} = renderHook(useLiveTail, {initialProps: params});
 
         // When Latest messages is pressed repeatedly while its request is pending.
         act(() => {
@@ -220,7 +256,7 @@ describe('useReportActionsNewActionLiveTail', () => {
 
     it('requests one post-render scroll once the sent comment is rendered', () => {
         const action = getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT});
-        const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {
+        const {result, rerender} = renderHook(useLiveTail, {
             initialProps: buildParams({hasNewerActions: false, hasNewestReportAction: true}),
         });
 
@@ -240,7 +276,7 @@ describe('useReportActionsNewActionLiveTail', () => {
         // Given a sent action that has not entered the rendered page yet.
         const action = getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT});
         const params = buildParams({hasNewerActions: false, hasNewestReportAction: true});
-        const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
+        const {result, rerender} = renderHook(useLiveTail, {initialProps: params});
         act(() => newActionHandler?.(true, action, 'local'));
 
         // When the reader switches reports and returns before the timeout, with the row now loaded.
@@ -252,7 +288,7 @@ describe('useReportActionsNewActionLiveTail', () => {
     });
 
     it('does not scroll for a payload-less realtime echo', () => {
-        const {result} = renderHook(() => useReportActionsNewActionLiveTail(buildParams({hasNewerActions: false, hasNewestReportAction: true})));
+        const {result} = renderHook(() => useLiveTail(buildParams({hasNewerActions: false, hasNewestReportAction: true})));
 
         act(() => {
             newActionHandler?.(true, undefined, 'realtime');
@@ -264,7 +300,7 @@ describe('useReportActionsNewActionLiveTail', () => {
 
     it('keeps the live-tail jump for a local action without a report action payload', async () => {
         // Given a report showing an older page
-        renderHook(() => useReportActionsNewActionLiveTail(buildParams()));
+        renderHook(() => useLiveTail(buildParams()));
 
         // When a local money request sends a payload-less notification
         act(() => {
@@ -280,7 +316,7 @@ describe('useReportActionsNewActionLiveTail', () => {
         // Given a sent action that is filtered out or fails to appear
         jest.useFakeTimers();
         const action = getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT});
-        const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {
+        const {result, rerender} = renderHook(useLiveTail, {
             initialProps: buildParams({hasNewerActions: false, hasNewestReportAction: true}),
         });
         act(() => {
@@ -300,7 +336,7 @@ describe('useReportActionsNewActionLiveTail', () => {
 
     it('does not queue a bottom scroll that would compete with a report-preview target', () => {
         const preview = getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW});
-        const {result} = renderHook(() => useReportActionsNewActionLiveTail(buildParams({hasNewerActions: false, hasNewestReportAction: true, renderedVisibleReportActions: [preview]})));
+        const {result} = renderHook(() => useLiveTail(buildParams({hasNewerActions: false, hasNewestReportAction: true, renderedVisibleReportActions: [preview]})));
 
         act(() => {
             newActionHandler?.(true, preview, 'local');
@@ -314,7 +350,7 @@ describe('useReportActionsNewActionLiveTail', () => {
         // Given an older linked action while offline.
         const params = buildParams({isOffline: true, linkedReportActionID: '2'});
         const action = getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT});
-        const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
+        const {result, rerender} = renderHook(useLiveTail, {initialProps: params});
 
         // When the current user sends a comment, release the old pagination anchor without a request.
         act(() => newActionHandler?.(true, action, 'local'));
@@ -340,7 +376,7 @@ describe('useReportActionsNewActionLiveTail', () => {
         await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.EMPLOYER});
         await Onyx.set(ONYXKEYS.SESSION, {accountID: 42});
         await Onyx.set(`${ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT}policy-1`, {lastModified: 123});
-        renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: buildParams({policyID: 'policy-1'})});
+        renderHook(useLiveTail, {initialProps: buildParams({policyID: 'policy-1'})});
 
         // When the current user sends a comment while the newest actions are not loaded
         act(() => {
@@ -362,8 +398,8 @@ describe('useReportActionsNewActionLiveTail', () => {
     });
 
     it('returns the live-tail request that the "Latest messages" pill reuses', async () => {
-        // Given the hook for report 1. The pill in useReportActionsScroll calls this request instead of reading the openReport inputs itself.
-        const {result} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: buildParams()});
+        // Given the hook for report 1. The pill in useReportActionsScrollBehavior calls this request instead of reading the openReport inputs itself.
+        const {result} = renderHook(useLiveTail, {initialProps: buildParams()});
 
         // When the pill requests the live tail
         act(() => {
@@ -382,7 +418,7 @@ describe('useReportActionsNewActionLiveTail', () => {
         const start = Date.now();
         try {
             clock.mockReturnValue(start);
-            const {result} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: buildParams({linkedReportActionID: '2'})});
+            const {result} = renderHook(useLiveTail, {initialProps: buildParams({linkedReportActionID: '2'})});
             act(() => result.current.requestLiveTailJump());
             await waitForBatchedUpdates();
             const previousID = lastLiveTailRequestID();
@@ -406,7 +442,7 @@ describe('useReportActionsNewActionLiveTail', () => {
     it('keeps the historical link when an earlier request succeeds and the latest-page request fails', async () => {
         // Given the reader presses End while another OpenReport for this chat is in flight.
         const params = buildParams({linkedReportActionID: '2'});
-        const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
+        const {result, rerender} = renderHook(useLiveTail, {initialProps: params});
         act(() => result.current.requestLiveTailJump());
         await waitForBatchedUpdates();
         const firstRequestID = lastLiveTailRequestID();
@@ -431,7 +467,7 @@ describe('useReportActionsNewActionLiveTail', () => {
     it('keeps End retryable when a committed newest page is still unavailable to the reader', async () => {
         // Given a historical page and an outstanding latest-page request.
         const params = buildParams({reportActionPages: [['old']], linkedReportActionID: 'old'});
-        const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
+        const {result, rerender} = renderHook(useLiveTail, {initialProps: params});
         act(() => result.current.requestLiveTailJump());
         await waitForBatchedUpdates();
 
@@ -455,7 +491,7 @@ describe('useReportActionsNewActionLiveTail', () => {
             sortedAllReportActionsForPagination: [oldRow],
             renderedVisibleReportActions: [oldRow],
         });
-        const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
+        const {result, rerender} = renderHook(useLiveTail, {initialProps: params});
         act(() => result.current.requestLiveTailJump());
         await waitForBatchedUpdates();
 
@@ -481,7 +517,7 @@ describe('useReportActionsNewActionLiveTail', () => {
     it('keeps the historical link retryable when the cached newest page is stale', async () => {
         // Given a linked chat with a cached newest-page marker and a newer message still missing.
         const params = buildParams({linkedReportActionID: 'old', reportActionPages: [[CONST.PAGINATION_START_ID, 'stale'], ['old']]});
-        const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
+        const {result, rerender} = renderHook(useLiveTail, {initialProps: params});
         act(() => result.current.requestLiveTailJump());
         await waitForBatchedUpdates();
 
@@ -499,7 +535,7 @@ describe('useReportActionsNewActionLiveTail', () => {
     });
 
     it('clears the report screen param after loading the live tail without changing the focused route', async () => {
-        const {rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: buildParams()});
+        const {rerender} = renderHook(useLiveTail, {initialProps: buildParams()});
 
         act(() => {
             newActionHandler?.(true, getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT}), 'local');
@@ -518,7 +554,7 @@ describe('useReportActionsNewActionLiveTail', () => {
         // No NavigationContext in the side panel tree, so `useNavigation` resolves to the fallback stub.
         mockNavigation = {...FALLBACK_NAVIGATION_CONTEXT_VALUE};
         const setTreatAsNoPaginationAnchor = jest.fn();
-        const {rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: buildParams({setTreatAsNoPaginationAnchor})});
+        const {rerender} = renderHook(useLiveTail, {initialProps: buildParams({setTreatAsNoPaginationAnchor})});
 
         act(() => {
             newActionHandler?.(true, getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT}), 'local');
@@ -540,7 +576,7 @@ describe('useReportActionsNewActionLiveTail', () => {
     it('skips the setParams dispatch in the side panel but still advances the live-tail jump', async () => {
         mockIsInSidePanel = true;
         const setTreatAsNoPaginationAnchor = jest.fn();
-        const {rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: buildParams({setTreatAsNoPaginationAnchor})});
+        const {rerender} = renderHook(useLiveTail, {initialProps: buildParams({setTreatAsNoPaginationAnchor})});
 
         act(() => {
             newActionHandler?.(true, getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT}), 'local');
@@ -563,7 +599,7 @@ describe('useReportActionsNewActionLiveTail', () => {
         // Given a report scrolled up with an unread marker from another user's comment, and the newest actions already loaded
         const setIsFloatingMessageCounterVisible = jest.fn();
         const action = getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT});
-        const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {
+        const {result, rerender} = renderHook(useLiveTail, {
             initialProps: buildParams({unreadMarkerReportActionID: '2', hasNewerActions: false, hasNewestReportAction: true, setIsFloatingMessageCounterVisible}),
         });
 
@@ -583,7 +619,7 @@ describe('useReportActionsNewActionLiveTail', () => {
 
     it('still loads the live tail when an unread marker is set and the newest actions are not loaded', async () => {
         // Given an unread marker and a report whose newest actions are not loaded yet
-        renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {
+        renderHook(useLiveTail, {
             initialProps: buildParams({unreadMarkerReportActionID: '2', hasNewerActions: false, hasNewestReportAction: false}),
         });
 

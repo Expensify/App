@@ -1,6 +1,6 @@
 import {act, renderHook} from '@testing-library/react-native';
 
-import useReportActionsScroll from '@hooks/useReportActionsScroll';
+import useReportActionsScrollBehavior from '@hooks/useReportActionsScrollBehavior';
 
 import type Navigation from '@libs/Navigation/Navigation';
 
@@ -8,7 +8,7 @@ import {ActionListContext} from '@pages/inbox/ActionListContext';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ReportAction} from '@src/types/onyx';
+import type {Report, ReportAction} from '@src/types/onyx';
 
 import type {ReactNode} from 'react';
 
@@ -18,7 +18,7 @@ import Onyx from 'react-native-onyx';
 import {makeMutable} from 'react-native-reanimated';
 
 import createMock from '../utils/createMock';
-import {createMockReport, getFakeReportAction} from '../utils/ReportTestUtils';
+import {getFakeReportAction} from '../utils/ReportTestUtils';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -97,6 +97,7 @@ jest.mock('@pages/inbox/report/useReportActionsNewActionLiveTail', () => ({
 
 // --- TransitionTracker ---
 const mockTransitionCallbacks: Array<() => void> = [];
+const mockCancelTransition = jest.fn();
 jest.mock('@libs/Navigation/TransitionTracker', () => ({
     __esModule: true,
     default: {
@@ -104,6 +105,7 @@ jest.mock('@libs/Navigation/TransitionTracker', () => ({
             mockTransitionCallbacks.push(callback);
             return {
                 cancel: jest.fn(() => {
+                    mockCancelTransition();
                     const index = mockTransitionCallbacks.indexOf(callback);
                     if (index < 0) {
                         return;
@@ -159,14 +161,13 @@ jest.mock('@libs/ReportActionsUtils', () => ({
 
 // --- ReportUtils ---
 let mockIsMoneyRequestReport = false;
-let mockIsInvoiceReport = false;
 let mockLastVisibleActionCreated: string | undefined = NEWEST_CREATED;
+const mockInvoiceType = CONST.REPORT.TYPE.INVOICE;
 jest.mock('@libs/ReportUtils', () => ({
     __esModule: true,
     isMoneyRequestReport: () => mockIsMoneyRequestReport,
-    isInvoiceReport: () => mockIsInvoiceReport,
     getReportLastVisibleActionCreated: () => mockLastVisibleActionCreated,
-    shouldReportAlignToTop: () => (mockIsTransactionThread && !mockIsSentMoneyReportAction) || mockIsMoneyRequestReport || mockIsInvoiceReport,
+    isInvoiceReport: (report?: Report) => report?.type === mockInvoiceType,
 }));
 
 // --- Browser ---
@@ -176,7 +177,7 @@ jest.mock('@libs/Browser', () => ({
     isSafari: () => mockIsSafari,
 }));
 
-type ScrollParams = Parameters<typeof useReportActionsScroll>[0];
+type ScrollParams = Parameters<typeof useReportActionsScrollBehavior>[0];
 
 const mockMarkNewestActionAsRead = jest.fn();
 const mockCompleteSkippedMarkAsRead = jest.fn();
@@ -196,9 +197,7 @@ function buildParams(overrides: Partial<ScrollParams> = {}): ScrollParams {
     return {
         listID: REPORT_ID,
         reportID: REPORT_ID,
-        report: createMockReport({reportID: REPORT_ID}),
         transactionThreadReport: undefined,
-        parentReportAction: undefined,
         sortedVisibleReportActions: [makeAction('1')],
         renderedVisibleReportActions: [makeAction('1')],
         keyExtractor: (item: ReportAction) => item.reportActionID,
@@ -241,7 +240,7 @@ function wrapper({children}: {children: ReactNode}) {
 }
 
 async function renderScroll(overrides: Partial<ScrollParams> = {}) {
-    const utils = renderHook((props: ScrollParams) => useReportActionsScroll(props), {initialProps: buildParams(overrides), wrapper});
+    const utils = renderHook((props: ScrollParams) => useReportActionsScrollBehavior(props), {initialProps: buildParams(overrides), wrapper});
     await waitForBatchedUpdatesWithAct();
     return utils;
 }
@@ -284,7 +283,7 @@ function queueAnimationFrames() {
     };
 }
 
-describe('useReportActionsScroll', () => {
+describe('useReportActionsScrollBehavior', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
     });
@@ -311,7 +310,6 @@ describe('useReportActionsScroll', () => {
         mockIsSentMoneyReportAction = false;
         mockIsReportPreviewAction = false;
         mockIsMoneyRequestReport = false;
-        mockIsInvoiceReport = false;
         mockLastVisibleActionCreated = NEWEST_CREATED;
         mockIsSafari = false;
         mockScrollOffsetRef.current = 0;
@@ -322,36 +320,6 @@ describe('useReportActionsScroll', () => {
     });
 
     describe('derived flags', () => {
-        it('is not aligned to top for a regular chat report', async () => {
-            const {result} = await renderScroll();
-
-            expect(result.current.shouldBeAlignedToTop).toBe(false);
-        });
-
-        it('is aligned to top and focuses to top on mount for a transaction thread report', async () => {
-            mockIsTransactionThread = true;
-
-            const {result} = await renderScroll();
-
-            expect(result.current.shouldBeAlignedToTop).toBe(true);
-        });
-
-        it('is aligned to top for a money request report', async () => {
-            mockIsMoneyRequestReport = true;
-
-            const {result} = await renderScroll();
-
-            expect(result.current.shouldBeAlignedToTop).toBe(true);
-        });
-
-        it('is aligned to top for an invoice report', async () => {
-            mockIsInvoiceReport = true;
-
-            const {result} = await renderScroll();
-
-            expect(result.current.shouldBeAlignedToTop).toBe(true);
-        });
-
         it('bottom-aligns a linked report action when it is the final item', async () => {
             mockRouteParams = {reportActionID: LINKED_ACTION_ID};
 
@@ -585,18 +553,19 @@ describe('useReportActionsScroll', () => {
 
             const {result} = await renderScroll();
 
-            // Still aligned to top so short reports keep their layout, but the mount position is the latest message.
-            expect(result.current.shouldBeAlignedToTop).toBe(true);
             expect(result.current.initialScrollIndex).toBeUndefined();
         });
 
         it('does not focus to top for an invoice report opened from the X Replies link', async () => {
-            mockIsInvoiceReport = true;
-            mockRouteParams = {shouldScrollToLatest: 'true'};
+            // Given the current report is an invoice in Onyx
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.INVOICE});
 
+            // When it opens from the X Replies link
+            mockRouteParams = {shouldScrollToLatest: 'true'};
             const {result} = await renderScroll();
 
-            expect(result.current.shouldBeAlignedToTop).toBe(true);
+            // Then it opens at the latest message
+            expect(result.current.initialScrollIndex).toBeUndefined();
         });
 
         it('does not clear the latest route parameter when it was never set', async () => {
@@ -1322,17 +1291,23 @@ describe('useReportActionsScroll', () => {
         });
 
         it('scrolls to bottom on Safari when a new track-expense whisper action is added', async () => {
+            // Given the whisper is not yet in the list
             mockIsSafari = true;
-
-            // Whisper absent first, so the rerender adds it as new.
             const {rerender} = await renderScroll({sortedVisibleReportActions: [makeAction('2')]});
             mockTransitionCallbacks.length = 0;
             mockScrollToBottom.mockClear();
+            mockCancelTransition.mockClear();
 
-            rerender(buildParams({sortedVisibleReportActions: [makeAction('1', {actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_TRACK_EXPENSE_WHISPER})]}));
+            // When the whisper arrives and older history loads before the scheduled scroll
+            const whisper = makeAction('1', {actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_TRACK_EXPENSE_WHISPER});
+            rerender(buildParams({sortedVisibleReportActions: [whisper]}));
+            rerender(buildParams({sortedVisibleReportActions: [whisper, makeAction('2')]}));
+
+            // Then the history update leaves the pending scroll intact
+            expect(mockCancelTransition).not.toHaveBeenCalled();
             flushTransitions();
 
-            expect(mockScrollToBottom).toHaveBeenCalled();
+            expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
         });
 
         it('does not scroll to bottom on Safari when the whisper action was already present', async () => {

@@ -5,6 +5,7 @@ import ReportActionsSkeletonView from '@components/ReportActionsSkeletonView';
 
 import useEnvironment from '@hooks/useEnvironment';
 import useInitial from '@hooks/useInitial';
+import useIsFinancialReportOrExpenseThread from '@hooks/useIsFinancialReportOrExpenseThread';
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useLinkedMessageOfflineLoading from '@hooks/useLinkedMessageOfflineLoading';
 import useLocalize from '@hooks/useLocalize';
@@ -47,8 +48,8 @@ import type {ReportActionsListProps} from './types';
 
 import ReportActionsListFloatingMessageCounter from './ReportActionsListFloatingMessageCounter';
 import useReportActionsListData from './useReportActionsListData';
+import useReportActionsListProps from './useReportActionsListProps';
 import useReportActionsListRenderItem from './useReportActionsListRenderItem';
-import useReportActionsListScroll from './useReportActionsListScroll';
 import useReportActionsListTelemetry from './useReportActionsListTelemetry';
 
 const REPORT_ACTIONS_DRAW_DISTANCE = 1500;
@@ -58,7 +59,7 @@ const REPORT_ACTIONS_ESTIMATED_ITEM_SIZE = 50;
 
 /**
  * Renders the report-actions list. Reads its data from `ReportActionsListStateContext` / `ReportActionsListActionsContext` and holds the
- * UI-close hooks (`useUnreadMarker` / `useMarkAsRead` / `useReportActionsScroll`). `ReportActionsSkeletonGuard`
+ * UI-close hooks (`useUnreadMarker` / `useMarkAsRead` / `useReportActionsScrollBehavior`). `ReportActionsSkeletonGuard`
  * mounts it only once content is ready, so those hooks never run while a skeleton shows.
  */
 function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) {
@@ -80,6 +81,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         shouldShowConciergeWelcome,
         isConciergeHistoryExpanded,
     } = useReportActionsListState();
+    const shouldAlignListToTop = useIsFinancialReportOrExpenseThread(reportID);
 
     const {handleShowPreviousMessages: onShowPreviousMessages} = useReportActionsListActions();
 
@@ -138,14 +140,13 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         shouldShowSkeletonBelowLinkedAction,
         hasRowsBelowLinkedAction,
         hideSkeletonBelowLinkedAction,
-        shouldBeAlignedToTop,
         isFloatingMessageCounterVisible,
         isActionBadgeAboveViewport,
         isActionBadgeBelowViewport,
         scrollToBottomAndMarkReportAsRead,
         scrollToActionBadgeTarget,
         allowActionOverflow,
-    } = useReportActionsListScroll({
+    } = useReportActionsListProps({
         reportID,
         isDraftPendingCompletion,
         // Hidden surveys still prove that the selected page contains the newest action.
@@ -295,12 +296,12 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                         contentContainerStyle={[styles.chatContentScrollView, styles.pb0]}
                         ListHeaderComponent={offlineHistoryHeader}
                         ListFooterComponent={latestActionsFooter}
-                        ListFooterComponentStyle={shouldBeAlignedToTop ? styles.flex1 : undefined}
+                        ListFooterComponentStyle={shouldAlignListToTop ? styles.flex1 : undefined}
                         keyboardShouldPersistTaps="handled"
                         extraData={extraData}
                         key={listID}
                         // Chats are read from the bottom, so keep the last visible message in place when rows above it resize or load.
-                        maintainVisibleContentPosition={{data: true, size: true, anchor: shouldBeAlignedToTop ? 'start' : 'end'}}
+                        maintainVisibleContentPosition={{data: true, size: true, anchor: shouldAlignListToTop ? 'start' : 'end'}}
                     />
                 </ReportActionAllowOverflowContext.Provider>
                 {shouldShowInitialViewportSkeleton && (
