@@ -11852,6 +11852,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         filters: {
             requiredWithViolationFilter: 'Obrigatório com o filtro de violações',
             notAvailableWithViolationFilter: 'Indisponível com o filtro de violações',
+            excludedViolations: 'Excluir violações',
             date: {
                 before: (date?: string) => `Antes de ${date ?? ''}`,
                 after: (date?: string) => `Depois de ${date ?? ''}`,

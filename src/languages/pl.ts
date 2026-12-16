@@ -11962,6 +11962,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         filters: {
             requiredWithViolationFilter: 'Wymagane przy filtrze naruszeń',
             notAvailableWithViolationFilter: 'Niedostępne przy filtrze naruszeń',
+            excludedViolations: 'Wyklucz naruszenia',
             date: {
                 before: (date?: string) => `Przed ${date ?? ''}`,
                 after: (date?: string) => `Po ${date ?? ''}`,

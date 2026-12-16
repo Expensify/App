@@ -11872,6 +11872,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
         filters: {
             requiredWithViolationFilter: 'Obbligatorio con il filtro delle violazioni',
             notAvailableWithViolationFilter: 'Non disponibile con il filtro delle violazioni',
+            excludedViolations: 'Escludi violazioni',
             date: {
                 before: (date?: string) => `Prima di ${date ?? ''}`,
                 after: (date?: string) => `Dopo ${date ?? ''}`,

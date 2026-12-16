@@ -12380,6 +12380,7 @@ const translations = {
         filters: {
             requiredWithViolationFilter: 'Required with violation filter',
             notAvailableWithViolationFilter: 'Not available with violation filter',
+            excludedViolations: 'Exclude violations',
             date: {
                 before: (date?: string) => `Before ${date ?? ''}`,
                 after: (date?: string) => `After ${date ?? ''}`,

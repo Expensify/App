@@ -1177,7 +1177,7 @@ function wasViewExplicitlySet(queryJSON?: SearchQueryJSON | Readonly<SearchQuery
 }
 
 function getQueryHashWithoutFilters(query: SearchQueryJSON, exclude: ReadonlySet<SearchFilterKey>) {
-    let orderedQuery = '';
+    let orderedQuery = getExcludedViolationsSegment(query.excludedViolations?.toSorted());
     const flatFilters = query.flatFilters
         .map((filter) => {
             const filterKey = filter.key;
@@ -1576,6 +1576,7 @@ function buildQueryStringWithResetFilters(currentQueryJSON: SearchQueryJSON, def
         ...currentQueryJSON,
         type: defaultQueryJSON?.type ?? currentQueryJSON.type,
         flatFilters: [...resetFilters, ...keptFilters],
+        excludedViolations: defaultQueryJSON?.excludedViolations,
     };
 
     // The filters UI pairs the violation grouping with a violation has value (see useUpdateFilterQuery), so resetting
@@ -2032,8 +2033,7 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
         filtersString.push(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.COMPARE}:${sanitizeSearchValue(compareValue)}`);
     }
 
-    // Like compare, the excluded violations have no filter UI, so they are carried through from the original form values
-    filtersString.push(getExcludedViolationsSegment(filterValues.excludedViolations));
+    filtersString.push(getExcludedViolationsSegment(supportedFilterValues.excludedViolations));
 
     return filtersString.filter(Boolean).join(' ').trim();
 }
@@ -3738,7 +3738,7 @@ function getDateModifierTitle(modifier: ValueOf<typeof CONST.SEARCH.DATE_MODIFIE
 /**
  * Serializes a query object to a JSON string for backend commands (Search, export, CSV).
  * Applies text-field operator normalization (`eq` → `contains`) for `description` so all backend
- * commands use consistent partial-match semantics, while preserving parsed merchant operators.
+ * commands use consistent partial-match semantics, while preserving parsed merchant operators. Excluded violations are sent as `insightsExcludedViolationNames`, the name the backend reads.
  * Do NOT use for saving/persisting query definitions (e.g. saveSearch), where the original operators must be preserved.
  */
 function serializeQueryJSONForBackend<T extends {filters?: ASTNode | null; rawFilterList?: RawQueryFilter[]; excludedViolations?: string[]}>(queryData: T): string {

@@ -1,8 +1,21 @@
-import {buildFilterFormValuesFromQuery, buildQueryStringFromFilterFormValues, buildSearchQueryJSON, buildSearchQueryString, serializeQueryJSONForBackend} from '@libs/SearchQueryUtils';
+import {
+    buildFilterFormValuesFromQuery,
+    buildQueryStringFromFilterFormValues,
+    buildQueryStringWithResetFilters,
+    buildSearchQueryJSON,
+    buildSearchQueryString,
+    hasFiltersChangedFromDefault,
+    serializeQueryJSONForBackend,
+} from '@libs/SearchQueryUtils';
+import {mapFiltersFormToLabelValueList, SKIPPED_SEARCH_FILTERS} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
+import FILTER_KEYS from '@src/types/form/SearchAdvancedFiltersForm';
 
-const {TAX_RATE_CHANGED, MISSING_CATEGORY} = CONST.VIOLATIONS;
+import {localeCompare, translateLocal} from '../../utils/TestHelper';
+
+const {TAX_RATE_CHANGED, MISSING_CATEGORY, DUPLICATED_TRANSACTION} = CONST.VIOLATIONS;
 
 describe('excluded violations in Search queries', () => {
     it('reads one or several excluded violations as a list and keeps them through URLs and advanced filters', () => {
@@ -71,5 +84,55 @@ describe('excluded violations in Search queries', () => {
 
         // Then the request is unchanged
         expect(serialized).not.toHaveProperty('insightsExcludedViolationNames');
+    });
+
+    describe('filters bar', () => {
+        beforeAll(() => IntlStore.load('en'));
+
+        it('shows the excluded violations as a chip so they can be seen and removed on Spend', () => {
+            // Given the filter form of a Spend search opened from Top violations with two excluded types
+            const queryJSON = buildSearchQueryJSON(`type:expense groupBy:violation excludedViolations:${DUPLICATED_TRANSACTION},${TAX_RATE_CHANGED}`);
+            const form = queryJSON ? buildFilterFormValuesFromQuery(queryJSON, {}, {}, undefined, undefined, {}, {}) : {};
+
+            // When the filters bar builds its chips
+            const chips = mapFiltersFormToLabelValueList(form, new Set(), SKIPPED_SEARCH_FILTERS, translateLocal, undefined, localeCompare, (amount) => `${amount}`);
+
+            // Then one chip names the excluded types the way the Violation filter does
+            const chip = chips.find((filter) => filter.key === CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS);
+            expect(chip).toMatchObject({
+                label: translateLocal('search.filters.excludedViolations'),
+                value: `${translateLocal('violations.shortName.duplicatedTransaction')}, ${translateLocal('violations.shortName.taxRateChanged')}`,
+            });
+        });
+
+        it('drops the exclusion from the query when its chip is cleared', () => {
+            // Given a Spend search that excludes a violation type
+            const queryJSON = buildSearchQueryJSON(`type:expense groupBy:violation excludedViolations:${DUPLICATED_TRANSACTION}`);
+            const form = queryJSON ? buildFilterFormValuesFromQuery(queryJSON, {}, {}, undefined, undefined, {}, {}) : {};
+
+            // When the chip's close button clears the form value
+            const query = buildQueryStringFromFilterFormValues({...form, [FILTER_KEYS.EXCLUDED_VIOLATIONS]: undefined});
+
+            // Then the rebuilt query no longer excludes anything
+            expect(buildSearchQueryJSON(query)?.excludedViolations).toBeUndefined();
+        });
+
+        it('lets Reset clear the exclusion, since it is now a visible filter', () => {
+            // Given a Spend search that only differs from its default by an excluded violation type
+            const defaultQueryJSON = buildSearchQueryJSON('type:expense groupBy:violation');
+            const currentQueryJSON = buildSearchQueryJSON(`type:expense groupBy:violation excludedViolations:${DUPLICATED_TRANSACTION}`);
+            if (!defaultQueryJSON || !currentQueryJSON) {
+                throw new Error('Failed to parse the queries');
+            }
+
+            // When the filters bar checks for changes and the user presses Reset
+            const canReset = hasFiltersChangedFromDefault(currentQueryJSON, defaultQueryJSON);
+            const resetQueryJSON = buildSearchQueryJSON(buildQueryStringWithResetFilters(currentQueryJSON, defaultQueryJSON));
+
+            // Then Reset is offered and brings back the default search without the exclusion
+            expect(canReset).toBe(true);
+            expect(resetQueryJSON?.excludedViolations).toBeUndefined();
+            expect(resetQueryJSON?.hash).toBe(defaultQueryJSON.hash);
+        });
     });
 });

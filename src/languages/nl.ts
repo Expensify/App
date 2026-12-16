@@ -11846,6 +11846,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         filters: {
             requiredWithViolationFilter: 'Vereist bij overtredingsfilter',
             notAvailableWithViolationFilter: 'Niet beschikbaar bij overtredingsfilter',
+            excludedViolations: 'Overtredingen uitsluiten',
             date: {
                 before: (date?: string) => `Voor ${date ?? ''}`,
                 after: (date?: string) => `Na ${date ?? ''}`,

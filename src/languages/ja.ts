@@ -11691,6 +11691,7 @@ ${reportName}`,
         filters: {
             requiredWithViolationFilter: '違反フィルター使用時に必須',
             notAvailableWithViolationFilter: '違反フィルター使用時は利用できません',
+            excludedViolations: '違反を除外',
             date: {
                 before: (date?: string) => `${date ?? ''} より前`,
                 after: (date?: string) => `${date ?? ''} の後`,

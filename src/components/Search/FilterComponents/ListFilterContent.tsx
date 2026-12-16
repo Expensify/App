@@ -66,6 +66,7 @@ type MultiSelectFilterKeys =
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPENSE_TYPE
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.RECEIPT_TYPE
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_STATUS
@@ -171,8 +172,8 @@ function MultiSelectListFilterContent({
     }
 
     const items =
-        baseFilterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION
-            ? getViolationFilterOptions(translate, localeCompare)
+        baseFilterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION || baseFilterKey === CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS
+            ? getViolationFilterOptions(translate, localeCompare, value)
             : getMultiSelectFilterOptions(baseFilterKey, type, translate, undefined, shouldReturnTripRooms);
     const selectedValues = shouldReturnTripRooms && baseFilterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS ? normalizeTripStatuses(value as string[]) : (value as string[]);
     const multiSelectValues = items.filter((item) => selectedValues.includes(item.value));
@@ -308,6 +309,7 @@ function ListFilterContent({
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPENSE_TYPE:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.RECEIPT_TYPE:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION:
+        case CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_STATUS:

@@ -11870,6 +11870,7 @@ ${reportName}`,
         filters: {
             requiredWithViolationFilter: 'Obligatorio con el filtro de infracciones',
             notAvailableWithViolationFilter: 'No disponible con el filtro de infracciones',
+            excludedViolations: 'Excluir infracciones',
             date: {
                 before: (date) => `Antes de ${date ?? ''}`,
                 after: (date) => `Después de ${date ?? ''}`,
