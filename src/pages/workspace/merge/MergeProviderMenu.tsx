@@ -70,12 +70,12 @@ function MergeProviderMenu({card, policy, handleConnect, canWriteMoreFeatures, s
     const {isOffline} = useNetwork();
     const icons = useMemoizedLazyExpensifyIcons(['Sync', 'Trashcan', 'CheckCircle', 'Key']);
     const {showConfirmModal} = useConfirmModal();
-    const pendingAction = useRef<(() => void) | undefined>(undefined);
+    const pendingAction = useRef<(() => void | Promise<void>) | undefined>(undefined);
 
     const runPendingAction = () => {
         const action = pendingAction.current;
         pendingAction.current = undefined;
-        action?.();
+        void action?.();
     };
 
     const completeSetup = () => {
@@ -139,7 +139,7 @@ function MergeProviderMenu({card, policy, handleConnect, canWriteMoreFeatures, s
                 anchorAlignment={ANCHOR_ALIGNMENT}
                 onModalHide={runPendingAction}
             >
-                {card.needsReconnect ? (
+                {card.needsReconnect && (
                     <PopoverMenu.Item
                         icon={icons.Sync}
                         text={translate('workspace.merge.reconnect')}
@@ -147,7 +147,8 @@ function MergeProviderMenu({card, policy, handleConnect, canWriteMoreFeatures, s
                         onSelect={handleConnect}
                         disabled={isOffline}
                     />
-                ) : card.completeSetupRoute ? (
+                )}
+                {!card.needsReconnect && !!card.completeSetupRoute && (
                     <PopoverMenu.Item
                         icon={icons.CheckCircle}
                         text={translate('workspace.merge.completeSetup')}
@@ -155,7 +156,8 @@ function MergeProviderMenu({card, policy, handleConnect, canWriteMoreFeatures, s
                         onSelect={completeSetup}
                         disabled={isOffline}
                     />
-                ) : (
+                )}
+                {!card.needsReconnect && !card.completeSetupRoute && (
                     <PopoverMenu.Item
                         icon={icons.Sync}
                         text={translate('workspace.merge.syncNow')}

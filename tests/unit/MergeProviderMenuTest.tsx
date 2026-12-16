@@ -4,6 +4,8 @@ import {ModalActions} from '@components/Modal/Global/ModalContext';
 import * as PopoverMenu from '@components/PopoverMenu/v2';
 
 import {removePolicyConnection, syncConnection} from '@libs/actions/connections';
+import {showMergeManualSyncLimitModalIfReached} from '@libs/merge/MergeUtils';
+import Navigation from '@libs/Navigation/Navigation';
 
 import MergeProviderMenu from '@pages/workspace/merge/MergeProviderMenu';
 import type {MergeProviderCardDescriptor} from '@pages/workspace/merge/types';
@@ -16,6 +18,8 @@ import type {PropsWithChildren} from 'react';
 
 import React from 'react';
 
+import createMock from '../utils/createMock';
+
 const mockShowConfirmModal = jest.fn();
 let mockIsOffline = false;
 
@@ -26,6 +30,11 @@ jest.mock('@hooks/useTheme', () => () => ({}));
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({})}));
 jest.mock('@hooks/useConfirmModal', () => () => ({showConfirmModal: mockShowConfirmModal}));
 jest.mock('@libs/actions/connections', () => ({removePolicyConnection: jest.fn(), syncConnection: jest.fn()}));
+jest.mock('@libs/merge/MergeUtils', () => ({
+    ...jest.requireActual<typeof import('@libs/merge/MergeUtils')>('@libs/merge/MergeUtils'),
+    showMergeManualSyncLimitModalIfReached: jest.fn(),
+}));
+jest.mock('@libs/Navigation/Navigation', () => ({__esModule: true, default: {navigate: jest.fn()}}));
 jest.mock('@components/Icon', () => () => null);
 jest.mock(
     '@components/Tooltip/PopoverAnchorTooltip',
@@ -37,8 +46,8 @@ jest.mock('@components/Pressable/PressableWithFeedback', () => () => null);
 jest.mock('@components/PopoverMenu/v2', () => ({
     Root: ({children}: PropsWithChildren) => children,
     Trigger: ({children}: PropsWithChildren) => children,
-    Content: ({children}: PropsWithChildren) => children,
-    Item: () => null,
+    Content: jest.fn(({children}: PropsWithChildren) => children),
+    Item: jest.fn(() => null),
     useIsPopoverVisible: () => false,
 }));
 
@@ -58,7 +67,7 @@ const card: MergeProviderCardDescriptor = {
 function renderDetails(overrides: Partial<MergeProviderCardDescriptor> = {}, canWriteMoreFeatures = true, policy?: Policy, onDisconnect?: (disconnect: () => void) => void) {
     const handleConnect = jest.fn();
     const showReadOnlyModal = jest.fn();
-    const screen = render(
+    render(
         <MergeProviderMenu
             card={{...card, ...overrides}}
             policy={policy}
@@ -68,10 +77,9 @@ function renderDetails(overrides: Partial<MergeProviderCardDescriptor> = {}, can
             onDisconnect={onDisconnect}
         />,
     );
-    const menu = screen.UNSAFE_getAllByType(PopoverMenu.Item).map((item) => item.props as React.ComponentProps<typeof PopoverMenu.Item>);
+    const menu = jest.mocked(PopoverMenu.Item).mock.calls.map(([props]) => props);
     const hideMenu = () => {
-        const content = screen.UNSAFE_getByType(PopoverMenu.Content);
-        act(() => (content.props as React.ComponentProps<typeof PopoverMenu.Content>).onModalHide?.());
+        act(() => jest.mocked(PopoverMenu.Content).mock.calls.at(-1)?.[0].onModalHide?.());
     };
     return {menu, hideMenu, handleConnect, showReadOnlyModal};
 }
@@ -79,6 +87,7 @@ function renderDetails(overrides: Partial<MergeProviderCardDescriptor> = {}, can
 describe('MergeProviderMenu manage connection', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        jest.mocked(showMergeManualSyncLimitModalIfReached).mockReturnValue(false);
         mockIsOffline = false;
     });
 
@@ -215,10 +224,59 @@ describe('MergeProviderMenu manage connection', () => {
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
     });
 
+    it('does not sync when the existing manual sync limit blocks the action', () => {
+        // Given a connection whose manual sync limit has been reached
+        jest.mocked(showMergeManualSyncLimitModalIfReached).mockReturnValue(true);
+        const {menu, hideMenu} = renderDetails();
+
+        // When Sync now is selected and the menu closes
+        menu.at(0)?.onSelect?.({preventDefault: jest.fn(), isDefaultPrevented: () => false});
+        expect(showMergeManualSyncLimitModalIfReached).not.toHaveBeenCalled();
+        hideMenu();
+
+        // Then the existing limit flow handles the request without syncing
+        expect(showMergeManualSyncLimitModalIfReached).toHaveBeenCalledTimes(1);
+        expect(syncConnection).not.toHaveBeenCalled();
+    });
+
+    it.each([false, true])('keeps Complete setup routing guarded by write access: %s', (canWrite) => {
+        // Given an incomplete connection
+        const completeSetupRoute = ROUTES.WORKSPACE_INITIAL.getRoute('policy-1');
+        const {menu, showReadOnlyModal} = renderDetails({completeSetupRoute}, canWrite);
+
+        // When Complete setup is selected
+        menu.at(0)?.onSelect?.({preventDefault: jest.fn(), isDefaultPrevented: () => false});
+
+        // Then only writable callers navigate to setup
+        expect(showReadOnlyModal).toHaveBeenCalledTimes(canWrite ? 0 : 1);
+        expect(Navigation.navigate).toHaveBeenCalledTimes(canWrite ? 1 : 0);
+        if (canWrite) {
+            expect(Navigation.navigate).toHaveBeenCalledWith(completeSetupRoute);
+        }
+    });
+
+    it.each([undefined, createMock<Policy>({id: 'policy-1'})])('only disconnects a present policy when no panel callback is supplied: %j', async (policy) => {
+        // Given a confirmed disconnect without a panel callback
+        mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
+        const {menu, hideMenu} = renderDetails({}, true, policy);
+
+        // When the menu closes and the confirmation resolves
+        await act(async () => {
+            menu.at(-1)?.onSelect?.({preventDefault: jest.fn(), isDefaultPrevented: () => false});
+            hideMenu();
+        });
+
+        // Then removal requires a policy and uses the existing connection handler
+        expect(removePolicyConnection).toHaveBeenCalledTimes(policy ? 1 : 0);
+        if (policy) {
+            expect(removePolicyConnection).toHaveBeenCalledWith(policy, card.connectionName);
+        }
+    });
+
     it.each([ModalActions.CONFIRM, ModalActions.CLOSE])('preserves disconnect confirmation and panel dismissal: %s', async (action) => {
         // Given a connected policy whose panel must close before removal
-        const policy = {id: 'policy-1'} as Policy;
-        const onDisconnect = jest.fn();
+        const policy = createMock<Policy>({id: 'policy-1'});
+        const onDisconnect = jest.fn<void, [() => void]>();
         mockShowConfirmModal.mockResolvedValue({action});
         const {menu, hideMenu} = renderDetails({}, true, policy, onDisconnect);
 
@@ -234,8 +292,7 @@ describe('MergeProviderMenu manage connection', () => {
         expect(removePolicyConnection).not.toHaveBeenCalled();
         expect(onDisconnect).toHaveBeenCalledTimes(action === ModalActions.CONFIRM ? 1 : 0);
         if (action === ModalActions.CONFIRM) {
-            const disconnect = onDisconnect.mock.calls.at(0)?.at(0) as () => void;
-            disconnect();
+            onDisconnect.mock.calls.at(0)?.[0]();
             expect(removePolicyConnection).toHaveBeenCalledWith(policy, card.connectionName);
         }
     });
