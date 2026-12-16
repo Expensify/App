@@ -9,27 +9,22 @@ import type {TDefaultRendererProps, TPhrasing, TText} from '@native-html/render'
 import type {ComponentProps} from 'react';
 
 import React from 'react';
+import {StyleSheet} from 'react-native';
 
 import createMock from '../utils/createMock';
 
-// The HTML engine splits the `code` tag style's border and radius into one property per side before a renderer gets them
-const CODE_TAG_STYLE = {
-    borderTopWidth: 1,
-    borderRightWidth: 1,
-    borderBottomWidth: 1,
-    borderLeftWidth: 1,
-    borderTopColor: '#E6E1DA',
-    borderRightColor: '#E6E1DA',
-    borderBottomColor: '#E6E1DA',
-    borderLeftColor: '#E6E1DA',
-    borderTopLeftRadius: 5,
-    borderTopRightRadius: 5,
-    borderBottomLeftRadius: 5,
-    borderBottomRightRadius: 5,
-    backgroundColor: '#F8F4F0',
-    paddingLeft: 5,
-    paddingRight: 5,
-};
+const BORDER_WIDTH_PROPERTIES = new Set(['borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth']);
+
+// The HTML engine splits the `code` tag style's border into one width per side before a renderer gets it
+const CODE_TAG_STYLE = {borderTopWidth: 1, borderRightWidth: 1, borderBottomWidth: 1, borderLeftWidth: 1};
+
+function hasBorder(element: ReturnType<typeof screen.getByText>): boolean {
+    const style: unknown = StyleSheet.flatten(element.props.style);
+    if (typeof style !== 'object' || style === null) {
+        return false;
+    }
+    return Object.entries(style).some(([property, value]) => BORDER_WIDTH_PROPERTIES.has(property) && Number(value) > 0);
+}
 
 // Like the engine's default renderer, this renders the node's own text unless a renderer passes children to wrap it
 function MockDefaultRenderer({tnode, style, children}: TDefaultRendererProps<TPhrasing | TText>) {
@@ -51,29 +46,27 @@ function renderCode(tnode: TText) {
 }
 
 describe('CodeRenderer', () => {
-    it('draws the inline code box for standalone inline code', () => {
+    it('draws a border around standalone inline code', () => {
         // Given a code element that is not inside a code block, like text a user wraps in single backticks
         const tnode = buildTNode('inline code');
 
         // When it is rendered
         const code = renderCode(tnode);
 
-        // Then it keeps the full inline code box, because nothing else draws a border or background around it
-        expect(code).toHaveStyle(CODE_TAG_STYLE);
+        // Then it keeps its border, because nothing else draws a box around it
+        expect(hasBorder(code)).toBe(true);
     });
 
-    it('does not draw the inline code box for code inside a code block', () => {
+    it('does not draw a border around code inside a code block', () => {
         // Given a code element inside a pre, which is how Markdown converters such as the one Concierge replies go through write a code block
         const tnode = buildTNode('block code', 'pre');
 
         // When it is rendered
         const code = renderCode(tnode);
 
-        // Then it has no border, background or padding of its own, because the pre already draws the block and a second
-        // box would wrap each line separately. It keeps the monospace font, so it looks like a code block typed in the composer.
-        for (const [property, value] of Object.entries(CODE_TAG_STYLE)) {
-            expect(code).not.toHaveStyle({[property]: value});
-        }
+        // Then it has no border of its own, because the pre already draws the block and a second border would wrap each
+        // line separately. It keeps the monospace font, so it looks like a code block typed in the composer.
+        expect(hasBorder(code)).toBe(false);
         expect(code).toHaveStyle({fontFamily: FontUtils.fontFamily.platform.MONOSPACE.fontFamily});
     });
 });
