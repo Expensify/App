@@ -23,20 +23,33 @@ fun resolveArtifacts(newDotRootDir: String, isHybrid: Boolean): Map<*, *> {
         "bun", "$newDotRootDir/scripts/artifacts-utils/resolve-artifacts.ts",
         "--platform=android", "--hybrid=$isHybrid", "--new-dot-root=$newDotRootDir",
     )
+    val buildFromSource = mapOf("buildFromSource" to true, "version" to null)
+    // The result goes to a file instead of a pipe, so neither a hung resolver nor a full pipe can block us past the timeout.
+    // stderr only carries the resolver's logs, which a Gradle daemon couldn't show anyway.
+    val outputFile = File.createTempFile("patched-artifacts", ".json")
     return try {
-        val process = ProcessBuilder(command).directory(File(newDotRootDir)).start()
-        process.waitFor(120, TimeUnit.SECONDS)
-        val output = process.inputStream.bufferedReader().readText().trim()
-        val exitCode = process.exitValue()
-        if (exitCode != 0) {
-            logError("Artifacts resolver failed (exit $exitCode). Building react-native from source.")
-            mapOf("buildFromSource" to true, "version" to null)
-        } else {
-            JsonSlurper().parseText(output) as Map<*, *>
+        val process = ProcessBuilder(command)
+            .directory(File(newDotRootDir))
+            .redirectOutput(outputFile)
+            .redirectError(ProcessBuilder.Redirect.DISCARD)
+            .start()
+        when {
+            !process.waitFor(120, TimeUnit.SECONDS) -> {
+                process.destroyForcibly()
+                logError("Artifacts resolver timed out. Building react-native from source.")
+                buildFromSource
+            }
+            process.exitValue() != 0 -> {
+                logError("Artifacts resolver failed (exit ${process.exitValue()}). Building react-native from source.")
+                buildFromSource
+            }
+            else -> JsonSlurper().parse(outputFile) as Map<*, *>
         }
     } catch (e: Exception) {
         logError("Artifacts resolver error: $e. Building react-native from source.")
-        mapOf("buildFromSource" to true, "version" to null)
+        buildFromSource
+    } finally {
+        outputFile.delete()
     }
 }
 
