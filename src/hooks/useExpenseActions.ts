@@ -530,6 +530,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                     rules,
                     accountIDToName,
                     policyDraft: targetPolicyDraftForDuplicate,
+                    optimisticTransactionDraft: transactionDrafts?.[CONST.IOU.OPTIMISTIC_TRANSACTION_ID],
                 });
             },
         },
