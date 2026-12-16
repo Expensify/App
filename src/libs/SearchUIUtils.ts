@@ -87,7 +87,6 @@ import type {SearchAdvancedFiltersForm} from '@src/types/form';
 import FILTER_KEYS, {AMOUNT_FILTER_KEYS, DATE_FILTER_KEYS, TEXT_FILTER_KEYS} from '@src/types/form/SearchAdvancedFiltersForm';
 import type {HasFilterValues, SearchAdvancedFiltersKey} from '@src/types/form/SearchAdvancedFiltersForm';
 import type * as OnyxTypes from '@src/types/onyx';
-import type {ViolationsSnapshot} from '@src/types/onyx/OriginalMessage';
 import type {SaveSearchItem} from '@src/types/onyx/SaveSearch';
 import type SearchResults from '@src/types/onyx/SearchResults';
 import type {
@@ -190,11 +189,6 @@ import {
     isMoneyRequestAction,
     isReportActionVisible,
     isResolvedActionableWhisper,
-    isAddExpenseOnSubmittedAction,
-    isApprovedAction,
-    isForwardedAction,
-    isSubmittedAction,
-    isSubmittedAndClosedAction,
     isWhisperActionTargetedToOthers,
 } from './ReportActionsUtils';
 import {getReportName} from './ReportNameUtils';
@@ -302,7 +296,6 @@ import {
 import getFormattedPostedDate from './TransactionUtils/getFormattedPostedDate';
 import shouldShowTransactionPostedYear from './TransactionUtils/shouldShowTransactionPostedYear';
 import {isInvalidMerchantValue} from './ValidationUtils';
-import {filterReceiptViolations} from './Violations/ViolationsUtils';
 
 type ColumnSortMapping<T> = Partial<Record<SearchSortBy, Extract<keyof T, string> | null>>;
 type ColumnVisibility = Partial<Record<SearchColumnType, boolean>>;
@@ -792,7 +785,7 @@ type GetSectionsParams = {
      * Only `getReportActionsSections` (CHAT) and `getTaskSections` (TASK) read it — if you consume it in another
      * branch, remove that gating in the caller first, otherwise it will silently be `undefined`.
      */
-    reportAttributesDerivedValue: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined;
+    reportAttributes: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined;
     /** Whether a trip search returns trip rooms, which it only does with the TravelApproval beta */
     shouldReturnTripRooms?: boolean;
     accountIDToName?: Record<string, string>;
@@ -1012,8 +1005,9 @@ function getSuggestedSearchesVisibility(
             [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH]: shouldShowUnapprovedCashSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: shouldShowUnapprovedCardSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: shouldShowExpensifyCardSuggestion || shouldShowReimbursementsSuggestion,
-            // createTypeMenuSections adds it only next to another Accounting search, so it has no rule of its own
+            // createTypeMenuSections adds these only next to another Accounting search, so they have no rule of their own
             [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: true,
+            [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: true,
             [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: shouldShowTopSpendersSuggestion && !isTrackIntentWithWorkflowsDisabled,
             [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: shouldShowTopCategoriesSuggestion,
             // Home builds this chart from the dashboard's saved level, not a canned Search suggestion.
@@ -2117,16 +2111,6 @@ function getTransactionsSections({
     const currentQueryJSON = queryJSON ?? getCurrentSearchQueryJSON();
     const violationHasValues = getPositiveHasFilterValues(currentQueryJSON);
     const shouldFormatViolations = hasValuesIncludeViolationFilter(violationHasValues);
-    // Each report's actions are filtered once, so the violations column doesn't scan every action of a report again for each of its expenses.
-    const violationSnapshotActionsByReportID = new Map<string | undefined, OnyxTypes.ReportAction[]>();
-    const getViolationSnapshotActionsForReport = (reportID: string | undefined) => {
-        let violationSnapshotActions = violationSnapshotActionsByReportID.get(reportID);
-        if (!violationSnapshotActions) {
-            violationSnapshotActions = getViolationSnapshotActions(Object.values(data[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`] ?? {}));
-            violationSnapshotActionsByReportID.set(reportID, violationSnapshotActions);
-        }
-        return violationSnapshotActions;
-    };
 
     for (const key of transactionKeys) {
         const transactionItem = data[key];
@@ -2199,9 +2183,7 @@ function getTransactionsSections({
             // getSections memo does not recompute when unrelated fields of that policy change.
             const shouldShowAttendees = (isUnreported ? !!isAttendeesEnabledForMovingPolicy : shouldShowAttendeesUtils(CONST.IOU.TYPE.SUBMIT, policy)) && transactionAttendees.length > 0;
 
-            const violationNames = shouldFormatViolations
-                ? getViolationNamesForTransaction(getViolationSnapshotActionsForReport(transactionItem.reportID), transactionItem.transactionID, violationHasValues)
-                : undefined;
+            const violationNames = shouldFormatViolations ? getViolationNamesForTransaction(transactionItem, violationHasValues) : undefined;
 
             const transactionSection: TransactionListItemType = {
                 ...transactionItem,
@@ -2726,7 +2708,7 @@ function getTaskSections(
     translate: LocalizedTranslate,
     conciergeReportID: string | undefined,
     reportNameValuePairs?: OnyxCollection<OnyxTypes.ReportNameValuePairs>,
-    reportAttributesDerivedValue?: OnyxTypes.ReportAttributesDerivedValue['reports'],
+    reportAttributes?: OnyxTypes.ReportAttributesDerivedValue['reports'],
     queryJSON?: SearchQueryJSON,
     accountIDToName?: Record<string, string>,
 ): [TaskListItemType[], number] {
@@ -2778,7 +2760,7 @@ function getTaskSections(
             if (parentReport && personalDetails) {
                 const policy = data[`${ONYXKEYS.COLLECTION.POLICY}${parentReport.policyID}`];
                 const isParentReportArchived = isArchivedReport(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport?.reportID}`]);
-                const parentReportName = getReportName(parentReport, parentReport?.reportID ? reportAttributesDerivedValue?.[parentReport.reportID]?.reportName : undefined);
+                const parentReportName = getReportName(parentReport, parentReport?.reportID ? reportAttributes?.[parentReport.reportID]?.reportName : undefined);
                 // The search snapshot does not always carry the report metadata. Pass undefined rather than an empty array in that case,
                 // otherwise getGroupChatName treats it as "nothing is pending delete" and skips its own Onyx fallback.
                 const parentReportMetadata = data[`${ONYXKEYS.COLLECTION.REPORT_METADATA}${parentReport.reportID}`];
@@ -2963,7 +2945,7 @@ function createAndOpenSearchTransactionThread({
  */
 function getReportActionsSections(
     data: OnyxTypes.SearchResults['data'],
-    reportAttributesDerivedValue: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined,
+    reportAttributes: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined,
     visibleReportActionsData?: OnyxTypes.VisibleReportActionsDerivedValue,
 ): [ReportActionListItemType[], number] {
     const reportActionItems: ReportActionListItemType[] = [];
@@ -3009,7 +2991,7 @@ function getReportActionsSections(
                     ...reportAction,
                     reportID,
                     from,
-                    reportName: getReportName(report, report?.reportID ? reportAttributesDerivedValue?.[report.reportID]?.reportName : undefined),
+                    reportName: getReportName(report, report?.reportID ? reportAttributes?.[report.reportID]?.reportName : undefined),
                     formattedFrom: from?.displayName ?? from?.login ?? '',
                     date: reportAction.created,
                     keyForList: reportAction.reportActionID,
@@ -4498,17 +4480,17 @@ function getSections({
     isAttendeesEnabledForMovingPolicy,
     convertToDisplayString,
     optimisticTransactionID,
-    reportAttributesDerivedValue,
+    reportAttributes,
     shouldReturnTripRooms = false,
     accountIDToName,
 }: GetSectionsParams): GetSectionsResult {
     if (type === CONST.SEARCH.DATA_TYPES.CHAT) {
         // The count keeps the omitted bill pay actions, because paging compares it with the server offset, which counts them.
-        const [reportActionRows, reportActionCount] = getReportActionsSections(data, reportAttributesDerivedValue, visibleReportActionsData);
+        const [reportActionRows, reportActionCount] = getReportActionsSections(data, reportAttributes, visibleReportActionsData);
         return [omitBillPayReportActionRows(reportActionRows, data), reportActionCount, false];
     }
     if (type === CONST.SEARCH.DATA_TYPES.TASK) {
-        return [...getTaskSections(data, formatPhoneNumber, translate, conciergeReportID, reportNameValuePairs, reportAttributesDerivedValue, queryJSON, accountIDToName), false];
+        return [...getTaskSections(data, formatPhoneNumber, translate, conciergeReportID, reportNameValuePairs, reportAttributes, queryJSON, accountIDToName), false];
     }
     if (type === CONST.SEARCH.DATA_TYPES.TRIP && shouldReturnTripRooms) {
         return [...getTripSections(data, formatPhoneNumber, translate), false];
@@ -5608,6 +5590,7 @@ const SEARCH_TYPE_MENU_TAB_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearchK
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.UNAPPROVED_CARD,
     [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.RECONCILIATION,
     [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.MISSING_RECEIPT,
+    [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.OUT_OF_POLICY,
     [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_SPENDERS,
     [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_CATEGORIES,
     [CONST.SEARCH.SEARCH_KEYS.TOP_MERCHANTS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_MERCHANTS,
@@ -5642,6 +5625,7 @@ const SEARCH_TYPE_MENU_ITEM_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearch
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.UNAPPROVED_CARD,
     [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.RECONCILIATION,
     [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.MISSING_RECEIPT,
+    [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.OUT_OF_POLICY,
     [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_SPENDERS,
     [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_CATEGORIES,
     [CONST.SEARCH.SEARCH_KEYS.TOP_MERCHANTS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_MERCHANTS,
@@ -6012,16 +5996,28 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
                 },
             });
         }
-        // Shown to everyone who sees another Accounting search, so it grants no access the section doesn't
-        if (accountingSection.menuItems.length > 0 && suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]) {
-            accountingSection.menuItems.push({
-                ...suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT],
-                emptyState: {
-                    title: 'search.searchResults.emptyMissingReceiptResults.title',
-                    subtitle: 'search.searchResults.emptyMissingReceiptResults.subtitle',
-                    shouldMatchFilterValues: true,
-                },
-            });
+        // Shown to everyone who sees another Accounting search, so they grant no access the section doesn't
+        if (accountingSection.menuItems.length > 0) {
+            if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]) {
+                accountingSection.menuItems.push({
+                    ...suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT],
+                    emptyState: {
+                        title: 'search.searchResults.emptyMissingReceiptResults.title',
+                        subtitle: 'search.searchResults.emptyMissingReceiptResults.subtitle',
+                        shouldMatchFilterValues: true,
+                    },
+                });
+            }
+            if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]) {
+                accountingSection.menuItems.push({
+                    ...suggestedSearches[CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY],
+                    emptyState: {
+                        title: 'search.searchResults.emptyOutOfPolicyResults.title',
+                        subtitle: 'search.searchResults.emptyOutOfPolicyResults.subtitle',
+                        shouldMatchFilterValues: true,
+                    },
+                });
+            }
         }
 
         if (accountingSection.menuItems.length > 0) {
@@ -6315,22 +6311,6 @@ function getHasOptions(translate: LocalizedTranslate, type: SearchDataTypes, con
     }
 }
 
-function collectViolationNamesForTransaction(violationNames: Set<string>, violations: ViolationsSnapshot['transactions'] | undefined, transactionID: string) {
-    const transactionViolations = violations?.[transactionID];
-    if (!transactionViolations?.length) {
-        return;
-    }
-
-    // Search and Insights apply the receipt rule within each snapshot, so an expense whose earlier snapshot has only
-    // receipt required still shows it here.
-    for (const violation of filterReceiptViolations(transactionViolations)) {
-        // Search, Insights and the CSV export skip the cash expense notice that only Classic records, so this column skips it too.
-        if (violation.name && violation.name !== CONST.VIOLATIONS.CASH_EXPENSE_WITH_NO_RECEIPT) {
-            violationNames.add(violation.name);
-        }
-    }
-}
-
 function formatTransactionViolationNames(violationNames: Set<string>, translate?: LocalizedTranslate): string | undefined {
     if (violationNames.size === 0) {
         return undefined;
@@ -6344,103 +6324,25 @@ function formatTransactionViolationNames(violationNames: Set<string>, translate?
         .join(', ');
 }
 
-function collectSubmittedViolationNamesForTransaction(violationNames: Set<string>, reportActions: OnyxTypes.ReportAction[], transactionID: string) {
-    for (const action of reportActions) {
-        // An expense added to a report that was already awaiting approval is not in that report's submit snapshot,
-        // so its violations live on their own add-expense-on-submitted action instead.
-        if (!isSubmittedAction(action) && !isSubmittedAndClosedAction(action) && !isAddExpenseOnSubmittedAction(action)) {
-            continue;
-        }
-
-        collectViolationNamesForTransaction(violationNames, getOriginalMessage(action)?.violations?.transactions, transactionID);
-    }
-}
-
-/**
- * Keeps only the actions that can hold a violations snapshot, in their original order. The collectors below skip
- * every other action, so passing this subset to getViolationsForTransaction gives the same result.
- */
-function getViolationSnapshotActions(reportActions: OnyxTypes.ReportAction[]): OnyxTypes.ReportAction[] {
-    return reportActions.filter(
-        (action) => isSubmittedAction(action) || isSubmittedAndClosedAction(action) || isAddExpenseOnSubmittedAction(action) || isApprovedAction(action) || isForwardedAction(action),
-    );
-}
-
-function collectApprovedViolationNamesForTransaction(violationNames: Set<string>, reportActions: OnyxTypes.ReportAction[], transactionID: string) {
-    for (const action of reportActions) {
-        if (!isApprovedAction(action) && !isForwardedAction(action)) {
-            continue;
-        }
-
-        collectViolationNamesForTransaction(violationNames, getOriginalMessage(action)?.violations?.transactions, transactionID);
-    }
-}
-
-/**
- * Collects a transaction's submitted violations from its report's submit actions.
- * A report can be submitted more than once, so this aggregates across every submit action,
- * dedupes by violation messages, and returns a comma-separated display string.
- * When `translate` is provided, violation identifiers are converted to localized short labels.
- *
- * Itemized receipt required supersedes receipt required within each submit action,
- * so both are shown only when they come from different submit actions.
- */
-function getSubmittedViolationsForTransaction(reportActions: OnyxTypes.ReportAction[] | undefined, transactionID: string | undefined, translate?: LocalizedTranslate): string | undefined {
-    if (!reportActions?.length || !transactionID) {
-        return undefined;
-    }
-
-    const violationNames = new Set<string>();
-    collectSubmittedViolationNamesForTransaction(violationNames, reportActions, transactionID);
-    return formatTransactionViolationNames(violationNames, translate);
-}
-
-/**
- * Collects a transaction's approved violations from its report's approved and forwarded actions.
- * A report can be approved or forwarded more than once, so this aggregates across every matching action,
- * dedupes by violation messages, and returns a comma-separated display string.
- * When `translate` is provided, violation identifiers are converted to localized short labels.
- *
- * Itemized receipt required supersedes receipt required within each approved or forwarded action,
- * so both are shown only when they come from different actions.
- */
-function getApprovedViolationsForTransaction(reportActions: OnyxTypes.ReportAction[] | undefined, transactionID: string | undefined, translate?: LocalizedTranslate): string | undefined {
-    if (!reportActions?.length || !transactionID) {
-        return undefined;
-    }
-
-    const violationNames = new Set<string>();
-    collectApprovedViolationNamesForTransaction(violationNames, reportActions, transactionID);
-    return formatTransactionViolationNames(violationNames, translate);
-}
-
 /**
  * Returns the names of the violations to show for a transaction based on the current `has` filter.
- * Submitted and approved snapshots are collected independently, then merged in a Set so
- * a search that includes both filters does not list the same violation twice.
+ * Submitted and approved violations are merged in a Set so a search that includes both filters
+ * does not list the same violation twice.
  */
-function getViolationNamesForTransaction(reportActions: OnyxTypes.ReportAction[] | undefined, transactionID: string | undefined, has: HasFilterValues | undefined): Set<string> {
-    const violationNames = new Set<string>();
-    if (!reportActions?.length || !transactionID) {
-        return violationNames;
-    }
-    if (has?.includes(CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION)) {
-        collectSubmittedViolationNamesForTransaction(violationNames, reportActions, transactionID);
-    }
-    if (has?.includes(CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION)) {
-        collectApprovedViolationNamesForTransaction(violationNames, reportActions, transactionID);
-    }
-    return violationNames;
+function getViolationNamesForTransaction(transaction: Pick<SearchTransaction, 'submittedViolations' | 'approvedViolations'>, has: HasFilterValues | undefined): Set<string> {
+    return new Set<string>([
+        ...(has?.includes(CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION) ? (transaction.submittedViolations ?? []) : []),
+        ...(has?.includes(CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION) ? (transaction.approvedViolations ?? []) : []),
+    ]);
 }
 
 /** Returns the violations to show for a transaction based on the current `has` filter, as one sorted label. */
 function getViolationsForTransaction(
-    reportActions: OnyxTypes.ReportAction[] | undefined,
-    transactionID: string | undefined,
+    transaction: Pick<SearchTransaction, 'submittedViolations' | 'approvedViolations'>,
     has: HasFilterValues | undefined,
     translate?: LocalizedTranslate,
 ): string | undefined {
-    return formatTransactionViolationNames(getViolationNamesForTransaction(reportActions, transactionID, has), translate);
+    return formatTransactionViolationNames(getViolationNamesForTransaction(transaction, has), translate);
 }
 
 /**
@@ -8277,7 +8179,7 @@ function getColumnsToShow({
     }
 
     const {moneyRequestReportActionsByTransactionID} = Array.isArray(data) ? {} : createReportActionsLookupMaps(data);
-    const updateColumns = (transaction: OnyxTypes.Transaction) => {
+    const updateColumns = (transaction: SearchTransaction) => {
         const transactionWithSearchFields = transaction as OnyxTypes.Transaction & {policy?: OnyxTypes.Policy; report?: OnyxTypes.Report};
         const transactionReport = transactionWithSearchFields.report ?? (Array.isArray(data) ? undefined : data[`${ONYXKEYS.COLLECTION.REPORT}${transaction.reportID}`]);
         const explicitTransactionPolicyID = [transactionReport?.policyID, transactionWithSearchFields.policy?.id].find(Boolean);
@@ -8315,8 +8217,7 @@ function getColumnsToShow({
 
         // Only show violations column when the query explicitly filters for those violations.
         if (shouldShowViolationsColumn && !isExpenseReportView && !Array.isArray(data)) {
-            const reportActions = Object.values(data[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transaction.reportID}`] ?? {});
-            if (getSubmittedViolationsForTransaction(reportActions, transaction.transactionID) || getApprovedViolationsForTransaction(reportActions, transaction.transactionID)) {
+            if (transaction.submittedViolations?.length || transaction.approvedViolations?.length) {
                 columns[CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS] = true;
             }
         }
@@ -9244,11 +9145,8 @@ export {
     getHasOptions,
     getHasOptionAvailability,
     getViolationFilterOptions,
-    getSubmittedViolationsForTransaction,
-    getApprovedViolationsForTransaction,
     getViolationNamesForTransaction,
     getViolationsForTransaction,
-    getViolationSnapshotActions,
     getSettlementStatus,
     getSettlementStatusBadgeProps,
     getSearchColumnTranslationKey,

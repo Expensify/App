@@ -223,7 +223,7 @@ type SearchCardGroup = SearchGroupBase & {
     /** Expensify Card program (e.g. `TRAVEL_US`) */
     feedCountry?: string;
 
-    /** Feed label resolved from the card's feed owner. */
+    /** Null displays blank; older snapshots omit this and look up the feed name locally. */
     feedLabel?: SearchFeedLabel | null;
 };
 
@@ -410,10 +410,16 @@ type SearchTransaction = Transaction & {
     /** Whether the expense was ever rejected, only returned when the Rejected column is shown or sorted by */
     declined?: boolean;
 
+    /** Submit-time violation names without those the submitter dismissed, only returned with a has:submitted-violation filter */
+    submittedViolations?: string[];
+
+    /** Approve-time violation names without those the submitter dismissed, only returned with a has:approved-violation filter */
+    approvedViolations?: string[];
+
     /** Fallback feed name from older Search snapshots. */
     feedName?: string;
 
-    /** Feed label resolved from the card's feed owner. */
+    /** Null displays blank; older snapshots omit this and use feedName. */
     feedLabel?: SearchFeedLabel | null;
 };
 
