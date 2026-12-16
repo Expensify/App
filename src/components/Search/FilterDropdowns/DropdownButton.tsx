@@ -37,12 +37,9 @@ type DropdownButtonProps = WithRequiredSentryLabel &
         hoverStyles?: StyleProp<ViewStyle>;
 
         onClosePress?: () => void;
-
-        /** Whether the button and its close button can't be pressed */
-        isDisabled?: boolean;
     };
 
-function DropdownButton({label, value, medium = false, labelStyle, innerStyles, caretWrapperStyle, hoverStyles, sentryLabel, onClosePress, isDisabled, ...props}: DropdownButtonProps) {
+function DropdownButton({label, value, medium = false, labelStyle, innerStyles, caretWrapperStyle, hoverStyles, sentryLabel, onClosePress, ...props}: DropdownButtonProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const icons = useMemoizedLazyExpensifyIcons(['Close']);
@@ -82,7 +79,6 @@ function DropdownButton({label, value, medium = false, labelStyle, innerStyles, 
                         ]}
                         hoverStyles={hoverStyles}
                         onPress={onPress}
-                        isDisabled={isDisabled}
                         sentryLabel={sentryLabel}
                         removeBorderRadius={shouldShowCloseButton ? CONST.BUTTON_REMOVE_BORDER_RADIUS.RIGHT : undefined}
                         size={medium ? CONST.BUTTON_SIZE.MEDIUM : CONST.BUTTON_SIZE.SMALL}
@@ -111,7 +107,6 @@ function DropdownButton({label, value, medium = false, labelStyle, innerStyles, 
                                 removeBorderRadius={CONST.BUTTON_REMOVE_BORDER_RADIUS.LEFT}
                                 innerStyles={[styles.pl0, styles.pr0half, styles.filterDropDownCloseIcon]}
                                 onPress={onClosePress}
-                                isDisabled={isDisabled}
                             >
                                 <Icon
                                     src={icons.Close}

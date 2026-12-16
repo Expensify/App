@@ -15,14 +15,13 @@ type SearchFiltersBarWideContentProps = {
     hasErrors: boolean;
     shouldShowFiltersBarLoading: boolean;
     filters: UseSearchFiltersBarResult['filters'];
-    isDisabled: boolean;
 };
 
 type SearchFiltersBarWideProps = {
     queryJSON: SearchQueryJSON;
 };
 
-function SearchFiltersBarWideContent({hasErrors, shouldShowFiltersBarLoading, filters, isDisabled}: SearchFiltersBarWideContentProps) {
+function SearchFiltersBarWideContent({hasErrors, shouldShowFiltersBarLoading, filters}: SearchFiltersBarWideContentProps) {
     if (hasErrors) {
         return null;
     }
@@ -35,7 +34,6 @@ function SearchFiltersBarWideContent({hasErrors, shouldShowFiltersBarLoading, fi
         <SearchFilterBar
             key={item.id}
             item={item}
-            isDisabled={isDisabled}
         />
     ));
 }
@@ -50,11 +48,9 @@ function SearchFiltersBarWide({queryJSON}: SearchFiltersBarWideProps) {
                 hasErrors={hasErrors}
                 shouldShowFiltersBarLoading={shouldShowFiltersBarLoading}
                 filters={filters}
-                // Edit mode keeps the filters in view but doesn't let them change the results under the drafts.
-                isDisabled={isTableEditActive}
             />
             <SearchFiltersActionButtons
-                // Edit mode's toolbar only offers Discard and Save.
+                // Edit mode's toolbar only offers Discard and Save, so a second Save for the search would be confusing.
                 canReset={canReset && !isTableEditActive}
                 canSave={canSave && !isTableEditActive}
                 resetFilters={resetFilters}

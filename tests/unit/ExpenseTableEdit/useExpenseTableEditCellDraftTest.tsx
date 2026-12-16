@@ -38,7 +38,7 @@ describe('useExpenseTableEditCellDraft', () => {
 
     beforeEach(async () => {
         await Onyx.clear();
-        startExpenseTableEdit();
+        startExpenseTableEdit(1);
         await waitForBatchedUpdates();
     });
 

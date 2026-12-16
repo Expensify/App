@@ -16,11 +16,11 @@ import React from 'react';
 
 import type {FilterItem} from './useSearchFiltersBar';
 
-type DropdownProps = Pick<DropdownButtonProps, 'label' | 'PopoverComponent' | 'sentryLabel' | 'onClosePress' | 'onLandscapePress' | 'isDisabled'> & {
+type DropdownProps = Pick<DropdownButtonProps, 'label' | 'PopoverComponent' | 'sentryLabel' | 'onClosePress' | 'onLandscapePress'> & {
     value: SearchFilter['value'];
 };
 
-function UserDropdown({label, value, PopoverComponent, sentryLabel, onClosePress, onLandscapePress, isDisabled}: DropdownProps) {
+function UserDropdown({label, value, PopoverComponent, sentryLabel, onClosePress, onLandscapePress}: DropdownProps) {
     const users = useFilterUserValue(value);
     return (
         <DropdownButton
@@ -30,12 +30,11 @@ function UserDropdown({label, value, PopoverComponent, sentryLabel, onClosePress
             sentryLabel={sentryLabel}
             onClosePress={onClosePress}
             onLandscapePress={onLandscapePress}
-            isDisabled={isDisabled}
         />
     );
 }
 
-function WorkspaceDropdown({label, value, PopoverComponent, sentryLabel, onClosePress, onLandscapePress, isDisabled}: DropdownProps) {
+function WorkspaceDropdown({label, value, PopoverComponent, sentryLabel, onClosePress, onLandscapePress}: DropdownProps) {
     const workspaceValue = useFilterWorkspaceValue(value);
     return (
         <DropdownButton
@@ -45,12 +44,11 @@ function WorkspaceDropdown({label, value, PopoverComponent, sentryLabel, onClose
             sentryLabel={sentryLabel}
             onClosePress={onClosePress}
             onLandscapePress={onLandscapePress}
-            isDisabled={isDisabled}
         />
     );
 }
 
-function FeedDropdown({label, value, PopoverComponent, sentryLabel, onClosePress, onLandscapePress, isDisabled}: DropdownProps) {
+function FeedDropdown({label, value, PopoverComponent, sentryLabel, onClosePress, onLandscapePress}: DropdownProps) {
     const feedValue = useFilterFeedValue(Array.isArray(value) ? value : [value]);
     return (
         <DropdownButton
@@ -60,12 +58,11 @@ function FeedDropdown({label, value, PopoverComponent, sentryLabel, onClosePress
             sentryLabel={sentryLabel}
             onClosePress={onClosePress}
             onLandscapePress={onLandscapePress}
-            isDisabled={isDisabled}
         />
     );
 }
 
-function CardDropdown({label, value, PopoverComponent, sentryLabel, onClosePress, onLandscapePress, isDisabled}: DropdownProps) {
+function CardDropdown({label, value, PopoverComponent, sentryLabel, onClosePress, onLandscapePress}: DropdownProps) {
     // SearchUIUtils.getDisplayValue joins card IDs with ', ', so decode that display value before resolving card names.
     // Feed and tax scalars each represent one ID and only need wrapping.
     const cardValue = useFilterCardValue(Array.isArray(value) ? value : value.split(', '));
@@ -77,12 +74,11 @@ function CardDropdown({label, value, PopoverComponent, sentryLabel, onClosePress
             sentryLabel={sentryLabel}
             onClosePress={onClosePress}
             onLandscapePress={onLandscapePress}
-            isDisabled={isDisabled}
         />
     );
 }
 
-function BankAccountDropdown({label, value, PopoverComponent, sentryLabel, onClosePress, onLandscapePress, isDisabled}: DropdownProps) {
+function BankAccountDropdown({label, value, PopoverComponent, sentryLabel, onClosePress, onLandscapePress}: DropdownProps) {
     const bankAccountValue = useFilterBankAccountValue(value);
     return (
         <DropdownButton
@@ -92,12 +88,11 @@ function BankAccountDropdown({label, value, PopoverComponent, sentryLabel, onClo
             sentryLabel={sentryLabel}
             onClosePress={onClosePress}
             onLandscapePress={onLandscapePress}
-            isDisabled={isDisabled}
         />
     );
 }
 
-function TaxRateDropdown({label, value, PopoverComponent, sentryLabel, onClosePress, onLandscapePress, isDisabled}: DropdownProps) {
+function TaxRateDropdown({label, value, PopoverComponent, sentryLabel, onClosePress, onLandscapePress}: DropdownProps) {
     const taxRateValue = useFilterTaxRateValue(Array.isArray(value) ? value : [value]);
     return (
         <DropdownButton
@@ -107,12 +102,11 @@ function TaxRateDropdown({label, value, PopoverComponent, sentryLabel, onClosePr
             sentryLabel={sentryLabel}
             onClosePress={onClosePress}
             onLandscapePress={onLandscapePress}
-            isDisabled={isDisabled}
         />
     );
 }
 
-function ReportDropdown({label, value, PopoverComponent, sentryLabel, onClosePress, onLandscapePress, isDisabled}: DropdownProps) {
+function ReportDropdown({label, value, PopoverComponent, sentryLabel, onClosePress, onLandscapePress}: DropdownProps) {
     const reportValue = useFilterReportValue(value);
     return (
         <DropdownButton
@@ -122,7 +116,6 @@ function ReportDropdown({label, value, PopoverComponent, sentryLabel, onClosePre
             sentryLabel={sentryLabel}
             onClosePress={onClosePress}
             onLandscapePress={onLandscapePress}
-            isDisabled={isDisabled}
         />
     );
 }
@@ -146,14 +139,7 @@ const FILTER_COMPONENT_MAP: Partial<Record<SearchFilter['key'], React.ComponentT
     [CONST.SEARCH.SYNTAX_FILTER_KEYS.IN]: ReportDropdown,
 };
 
-type SearchFilterBarProps = {
-    item: SearchFilter & FilterItem;
-
-    /** Shows the filter but blocks opening or clearing it, e.g. while the expense table is in edit mode */
-    isDisabled?: boolean;
-};
-
-function SearchFilterBar({item, isDisabled}: SearchFilterBarProps) {
+function SearchFilterBar({item}: {item: SearchFilter & FilterItem}) {
     const Component = FILTER_COMPONENT_MAP[item.key] ?? DropdownButton;
     return (
         <Component
@@ -164,7 +150,6 @@ function SearchFilterBar({item, isDisabled}: SearchFilterBarProps) {
             sentryLabel={item.sentryLabel}
             onClosePress={item.onClosePress}
             onLandscapePress={item.onLandscapePress}
-            isDisabled={isDisabled}
         />
     );
 }

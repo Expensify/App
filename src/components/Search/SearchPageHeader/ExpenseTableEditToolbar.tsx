@@ -2,7 +2,7 @@
  * Toolbar buttons of the expense table's edit mode: Edit starts it, Discard and Save replace the toolbar while it is active.
  */
 import Button from '@components/Button';
-import {useSearchSelectionActions} from '@components/Search/SearchContext';
+import {useSearchQueryContext, useSearchSelectionActions} from '@components/Search/SearchContext';
 
 import useExpenseTableEditMode from '@hooks/useExpenseTableEditMode';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -19,9 +19,11 @@ function EditButton() {
     const {translate} = useLocalize();
     const {isAvailable, isActive} = useExpenseTableEditMode();
     const {clearSelectedTransactions} = useSearchSelectionActions();
+    const {currentSearchQueryJSON} = useSearchQueryContext();
     const icons = useMemoizedLazyExpensifyIcons(['Pencil']);
 
-    if (!isAvailable || isActive) {
+    const queryHash = currentSearchQueryJSON?.recentSearchHash;
+    if (!isAvailable || isActive || queryHash === undefined) {
         return null;
     }
 
@@ -29,7 +31,7 @@ function EditButton() {
         // Edit mode disables selection. It lives in both the ID store and the map store, so clear both, as bulk edit does.
         clearSelectedTransactions(true);
         clearSelectedTransactions();
-        startExpenseTableEdit();
+        startExpenseTableEdit(queryHash);
     };
 
     return (

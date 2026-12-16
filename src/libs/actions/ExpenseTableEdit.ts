@@ -39,13 +39,13 @@ function cancelPendingDrafts() {
     pendingDrafts = {};
 }
 
-/** Drops drafts a previous session left behind, e.g. from an editor that blurred after Discard */
-function startExpenseTableEdit() {
+/** Drops drafts a previous session left behind, e.g. from an editor that blurred after Discard. The session belongs to the search it starts on. */
+function startExpenseTableEdit(queryHash: number) {
     cancelPendingDrafts();
-    Onyx.set(ONYXKEYS.EXPENSE_TABLE_EDIT, {isActive: true});
+    Onyx.set(ONYXKEYS.EXPENSE_TABLE_EDIT, {isActive: true, queryHash});
 }
 
-/** Ends edit mode and drops its drafts, after Discard or a successful Save */
+/** Ends edit mode and drops its drafts, after Discard, a successful Save, or a switch to another search */
 function exitExpenseTableEdit() {
     cancelPendingDrafts();
     Onyx.set(ONYXKEYS.EXPENSE_TABLE_EDIT, null);
