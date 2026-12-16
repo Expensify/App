@@ -3886,9 +3886,21 @@ ${amount} per ${merchant} - ${date}`,
         submitButton: 'Aggiungi flusso di lavoro',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: 'Scegli il flusso di lavoro',
+        createNewWorkflow: 'Crea nuovo flusso di lavoro',
+        memberNewWorkflowHeader: 'Aggiungi altri approvatori e conferma.',
+        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) => `Aggiungi un nuovo flusso di lavoro per ${member} con ${approver} come primo approvatore.`,
+        chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
+            `${approver} è il primo approvatore in più di un flusso di lavoro. Scegli quello a cui ${member} deve unirsi.`,
+        memberChangeDescription: ({member}: {member: string}) => `Cambiare il primo approvatore sposta solo ${member} in un flusso di lavoro diverso.`,
+        memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} entrerà in questo flusso di lavoro.`,
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} passerà a questo nuovo flusso di lavoro.`,
         title: 'Modifica il flusso di approvazione',
         deleteTitle: 'Elimina flusso di approvazione',
         deletePrompt: 'Sei sicuro di voler eliminare questo flusso di approvazione? Tutti i membri seguiranno successivamente il flusso predefinito.',
+        hiddenRoutesTitle: 'Alcuni report verranno instradati in modo diverso',
+        hiddenRoutesPrompt:
+            'Questo flusso di lavoro è stato configurato con approvatori che inoltrano alcuni report ad altri approvatori, a seconda del totale del report. Salvandolo manterrai solo gli approvatori mostrati qui, quindi ogni report passerà attraverso di loro.',
     },
     workflowsExpensesFromPage: {
         title: 'Spese dal',
@@ -11748,6 +11760,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `Estratto conto di ${monthName} ${year}`,
+        notReadySubtitle: 'Questo estratto conto sarà disponibile al termine del mese.',
     },
     keyboardShortcutsPage: {
         title: 'Scorciatoie da tastiera',
