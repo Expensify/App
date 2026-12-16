@@ -2,7 +2,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, SearchResults, Transaction} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
-import type {TupleToUnion} from 'type-fest';
 
 import {useEffect, useRef} from 'react';
 import Onyx from 'react-native-onyx';
@@ -52,27 +51,30 @@ function useHydrateReportsFromSnapshot(
         > = [];
 
         const selectedReportIDSet = new Set(selectedReportIDs);
+        const addUpdate = (update: (typeof onyxUpdates)[number]) => {
+            if (selectedReportIDs && (!update.value.reportID || !selectedReportIDSet.has(update.value.reportID))) {
+                return;
+            }
+            onyxUpdates.push(update);
+        };
         const isReportKey = (key: string): key is `${typeof ONYXKEYS.COLLECTION.REPORT}${string}` =>
             key.startsWith(ONYXKEYS.COLLECTION.REPORT) && !key.startsWith(ONYXKEYS.COLLECTION.REPORT_ACTIONS) && !key.startsWith(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
         const isTransactionKey = (key: string): key is `${typeof ONYXKEYS.COLLECTION.TRANSACTION}${string}` => key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION);
         for (const key of Object.keys(snapshotData)) {
-            const shouldHydrateReportKey = isReportKey(key) && shouldHydrateReports;
-            const shouldHydrateTransactionKey = isTransactionKey(key) && shouldHydrateTransactions;
-            if (!shouldHydrateReportKey && !shouldHydrateTransactionKey) {
-                continue;
-            }
-
             if (allReports?.[key] || allTransactions?.[key]) {
                 continue;
             }
 
-            const value = snapshotData[key];
-            if (value && (!selectedReportIDs || (value.reportID && selectedReportIDSet.has(value.reportID)))) {
-                onyxUpdates.push({
-                    onyxMethod: Onyx.METHOD.MERGE,
-                    key,
-                    value,
-                } as unknown as TupleToUnion<typeof onyxUpdates>);
+            if (shouldHydrateReports && isReportKey(key)) {
+                const value = snapshotData[key];
+                if (value) {
+                    addUpdate({onyxMethod: Onyx.METHOD.MERGE, key, value});
+                }
+            } else if (shouldHydrateTransactions && isTransactionKey(key)) {
+                const value = snapshotData[key];
+                if (value) {
+                    addUpdate({onyxMethod: Onyx.METHOD.MERGE, key, value});
+                }
             }
         }
 

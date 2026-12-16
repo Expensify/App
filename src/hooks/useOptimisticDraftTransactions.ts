@@ -18,9 +18,9 @@ const useOptimisticDraftTransactions = (transaction: OnyxEntry<Transaction>) => 
     const allTransactions = optimisticTransactions && optimisticTransactions.length > 1 ? optimisticTransactions : [transaction];
     const transactions = allTransactions.filter((value): value is Transaction => !!value);
 
-    const optimisticDraftTransactions = [transactions, optimisticTransactions];
+    const optimisticDraftTransactions: [Transaction[], Array<OnyxEntry<Transaction>> | undefined] = [transactions, optimisticTransactions];
 
-    return optimisticDraftTransactions as [Transaction[], Array<OnyxEntry<Transaction>> | undefined];
+    return optimisticDraftTransactions;
 };
 
 export default useOptimisticDraftTransactions;
