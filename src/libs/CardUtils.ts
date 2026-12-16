@@ -59,6 +59,8 @@ import {format, fromUnixTime, isBefore, isValid} from 'date-fns';
 import groupBy from 'lodash/groupBy';
 import lodashSortBy from 'lodash/sortBy';
 
+import type {ExpensifyCardFeedEntry} from './ExpensifyCardFeedSelectorUtils';
+
 import {isBankAccountPartiallySetup} from './BankAccountUtils';
 import {CARD_FEED_COLORS, GENERIC_CARD_COLORS} from './CardArtworkColors';
 import containsHtmlTag from './containsHtmlTag';
@@ -2008,6 +2010,14 @@ function isExpensifyCardFullySetUp(policy?: OnyxEntry<Policy>, cardSettings?: On
 }
 
 /**
+ * Whether the feed the Card reconciliation page opens on can be reconciled. The page blocks itself on any other feed,
+ * so a link to it is only offered when this holds.
+ */
+function isReconciliationFeedFullySetUp(policy: OnyxEntry<Policy>, candidates: ExpensifyCardFeedEntry[], fundID: number): boolean {
+    return isExpensifyCardFullySetUp(policy, candidates.find((entry) => entry.fundID === fundID)?.settings);
+}
+
+/**
  * The set of valid card program keys used to key nested settings in ExpensifyCardSettings.
  * 'US' and 'GB' are geo-based programs, 'CURRENT' is the legacy pre-2024 US program,
  * and 'TRAVEL_US' is the travel billing program. These map directly to the keys
@@ -2111,15 +2121,18 @@ function dedupePolicyIDsCaseInsensitive(ids: string[]): string[] {
 }
 
 /**
- * Linked workspace IDs from the settings root and US / CURRENT / GB / TRAVEL_US nests.
+ * Linked workspace IDs from the settings root and the program nests, US / CURRENT / GB / TRAVEL_US unless `programKeys` narrows them.
  * Deduplicates case-insensitively; keeps API casing for Onyx lookups.
  */
-function getLinkedPolicyIDsFromExpensifyCardSettings(settings: ExpensifyCardSettings | OnyxEntry<ExpensifyCardSettings>): string[] | undefined {
+function getLinkedPolicyIDsFromExpensifyCardSettings(
+    settings: ExpensifyCardSettings | OnyxEntry<ExpensifyCardSettings>,
+    programKeys: readonly CardProgramKey[] = NESTED_EXPENSIFY_CARD_PROGRAM_KEYS,
+): string[] | undefined {
     if (!settings) {
         return undefined;
     }
     const ids: string[] = [...collectLinkedPolicyIDsFromBase(settings as ExpensifyCardSettingsBase)];
-    for (const key of NESTED_EXPENSIFY_CARD_PROGRAM_KEYS) {
+    for (const key of programKeys) {
         ids.push(...collectLinkedPolicyIDsFromBase(getNestedExpensifyCardProgramSettings(settings, key)));
     }
     if (ids.length === 0) {
@@ -2161,15 +2174,18 @@ function getPolicyLinkedExpensifyCardFeedIDs(settings: ExpensifyCardSettings, fu
     return feedIDs;
 }
 
-/** Resolves preferredPolicy from the settings root or the first nested program block that defines it. */
-function getPreferredPolicyFromExpensifyCardSettings(settings: ExpensifyCardSettings | OnyxEntry<ExpensifyCardSettings>): string | undefined {
+/** Resolves preferredPolicy from the settings root or the first nested program block that defines it, among `programKeys` when given. */
+function getPreferredPolicyFromExpensifyCardSettings(
+    settings: ExpensifyCardSettings | OnyxEntry<ExpensifyCardSettings>,
+    programKeys: readonly CardProgramKey[] = NESTED_EXPENSIFY_CARD_PROGRAM_KEYS,
+): string | undefined {
     if (!settings) {
         return undefined;
     }
     if (settings.preferredPolicy) {
         return settings.preferredPolicy;
     }
-    for (const key of NESTED_EXPENSIFY_CARD_PROGRAM_KEYS) {
+    for (const key of programKeys) {
         const preferred = getNestedExpensifyCardProgramSettings(settings, key)?.preferredPolicy;
         if (preferred) {
             return preferred;
@@ -2837,6 +2853,7 @@ export {
     normalizeCardName,
     hasIssuedExpensifyCard,
     isExpensifyCardFullySetUp,
+    isReconciliationFeedFullySetUp,
     getCardSettings,
     getSettlementAccountErrors,
     getCardProgramKey,
