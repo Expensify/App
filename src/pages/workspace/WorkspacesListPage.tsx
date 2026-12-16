@@ -81,7 +81,7 @@ type ActiveWorkspaceFlow = {
 
 function WorkspacesListPage() {
     const tableRef = useRef<TableHandle<WorkspaceRowData, WorkspaceTableColumnKey, string>>(null);
-    const icons = useMemoizedLazyExpensifyIcons(['ArrowCircleClockwise', 'Box', 'Copy', 'Exit', 'Export', 'Plus', 'Star', 'Transfer', 'Trashcan']);
+    const icons = useMemoizedLazyExpensifyIcons(['ArrowCircleClockwise', 'Box', 'Copy', 'Exit', 'Export', 'Plus', 'Star', 'Transfer', 'Trashcan', 'WorkspaceCopy']);
     const styles = useThemeStyles();
     const {pageGutter} = useLayoutSpacing();
     const {translate, formatPhoneNumber} = useLocalize();
@@ -374,7 +374,7 @@ function WorkspacesListPage() {
                 return {
                     value: type,
                     text: translate('common.duplicate'),
-                    icon: icons.Plus,
+                    icon: icons.WorkspaceCopy,
                     sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.LIST.BULK_ACTIONS_DUPLICATE,
                     onSelected: () => Navigation.navigate(ROUTES.WORKSPACE_DUPLICATE.getRoute(firstPolicyID)),
                 };

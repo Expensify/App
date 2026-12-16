@@ -182,6 +182,7 @@ import type {
 import type {CustomFieldType} from '@src/types/onyx/PolicyEmployee';
 import type {NotificationPreference} from '@src/types/onyx/Report';
 import type {OnyxData} from '@src/types/onyx/Request';
+import type {FileObject} from '@src/types/utils/Attachment';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {NullishDeep, OnyxCollection, OnyxCollectionInputValue, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
@@ -968,13 +969,10 @@ function setWorkspaceAutoHarvesting(policy: Policy, enabled: boolean, reviewWork
 function setWorkspaceAutoReportingFrequency(
     policyID: string,
     frequency: ValueOf<typeof CONST.POLICY.AUTO_REPORTING_FREQUENCIES>,
-    currentAutoReportingFrequency: Policy['autoReportingFrequency'],
-    currentHarvesting: Policy['harvesting'],
+    policy: OnyxEntry<Policy>,
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
 ) {
-    const wasPolicyOnManualReporting =
-        PolicyUtils.getCorrectedAutoReportingFrequency({autoReportingFrequency: currentAutoReportingFrequency, harvesting: currentHarvesting} as Policy) ===
-        CONST.POLICY.AUTO_REPORTING_FREQUENCIES.MANUAL;
+    const wasPolicyOnManualReporting = PolicyUtils.getCorrectedAutoReportingFrequency(policy) === CONST.POLICY.AUTO_REPORTING_FREQUENCIES.MANUAL;
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
         {
@@ -1009,8 +1007,8 @@ function setWorkspaceAutoReportingFrequency(
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             value: {
-                autoReportingFrequency: currentAutoReportingFrequency ?? null,
-                harvesting: currentHarvesting ?? null,
+                autoReportingFrequency: policy?.autoReportingFrequency ?? null,
+                harvesting: policy?.harvesting ?? null,
                 pendingFields: {autoReportingFrequency: null},
                 errorFields: {autoReportingFrequency: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workflowsDelayedSubmissionPage.autoReportingFrequencyErrorMessage')},
             },
@@ -2023,7 +2021,7 @@ function addBillingCardAndRequestPolicyOwnerChange(
         cardCVV: string;
         addressName: string;
         addressZip: string;
-        currency: string;
+        currency: ValueOf<typeof CONST.PAYMENT_CARD_CURRENCY>;
     },
     source?: string,
 ) {
@@ -2082,7 +2080,7 @@ function addBillingCardAndRequestPolicyOwnerChange(
             cardCVV,
             addressName,
             addressZip,
-            currency: currency as ValueOf<typeof CONST.PAYMENT_CARD_CURRENCY>,
+            currency,
             isP2PDebitCard: false,
         };
         PaymentMethods.addPaymentCardSCA(params, source);
@@ -2095,7 +2093,7 @@ function addBillingCardAndRequestPolicyOwnerChange(
             cardCVV,
             addressName,
             addressZip,
-            currency: currency as ValueOf<typeof CONST.PAYMENT_CARD_CURRENCY>,
+            currency,
         };
 
         API.write(WRITE_COMMANDS.ADD_BILLING_CARD_AND_REQUEST_WORKSPACE_OWNER_CHANGE, params, {optimisticData, successData, failureData});
@@ -2347,7 +2345,7 @@ function createPolicyExpenseChats({
 /**
  * Updates a workspace avatar image
  */
-function updateWorkspaceAvatar(policyID: string, currentAvatarURL: string | undefined, file: File) {
+function updateWorkspaceAvatar(policyID: string, currentAvatarURL: string | undefined, file: File | CustomRNImageManipulatorResult) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -2443,7 +2441,7 @@ function deleteWorkspaceAvatar(policyID: string, currentAvatarURL: string, curre
     API.write(WRITE_COMMANDS.DELETE_WORKSPACE_AVATAR, params, {optimisticData, finallyData, failureData});
 }
 
-function updatePolicyRulesDocument(policyID: string, file: File, currentDocumentURL: string | undefined) {
+function updatePolicyRulesDocument(policyID: string, file: FileObject, currentDocumentURL: string | undefined) {
     const isPDF = file.type === 'application/pdf' || splitExtensionFromFileName(file.name ?? '').fileExtension.toLowerCase() === 'pdf';
     if (!isPDF) {
         Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
@@ -2945,6 +2943,7 @@ function clearDuplicateWorkspace() {
 }
 
 type BuildPolicyDataKeys =
+    | typeof ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY
     | typeof ONYXKEYS.COLLECTION.POLICY
     | typeof ONYXKEYS.COLLECTION.REPORT_METADATA
     | typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE
@@ -3144,7 +3143,7 @@ function buildPolicyData(options: BuildPolicyDataOptions): OnyxData<BuildPolicyD
         expenseReportActionData,
         expenseCreatedReportActionID,
         pendingChatMembers,
-    } = ReportUtils.buildOptimisticWorkspaceChats(policyID, policyName, currentUserAccountIDParam, currentUserEmailParam, expenseReportId, hasOwnedPaidPolicy, engagementChoice);
+    } = ReportUtils.buildOptimisticWorkspaceChats(policyID, policyName, currentUserAccountIDParam, currentUserEmailParam, expenseReportId, hasOwnedPaidPolicy, engagementChoice, type);
 
     // When creating a workspace for a different owner without keeping admin, the caller is not added to the workspace.
     // Skip writing the admins/expense chat reports into the caller's Onyx so they don't appear in the LHN.
@@ -3369,6 +3368,7 @@ function buildPolicyData(options: BuildPolicyDataOptions): OnyxData<BuildPolicyD
             | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
             | typeof ONYXKEYS.NVP_ONBOARDING
             | typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES
+            | typeof ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY
             | typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES_DRAFT
             | typeof ONYXKEYS.PERSONAL_DETAILS_LIST
         >
@@ -3885,6 +3885,7 @@ function buildDuplicatePolicyData(sourcePolicy: Policy, options: DuplicatePolicy
     };
     const policyCategories = buildDuplicateSettingCollection(sourceCategories);
 
+    const isMemberOptionSelected = parts.includes('members');
     const {
         adminsChatReportID,
         adminsChatData,
@@ -3895,8 +3896,17 @@ function buildDuplicatePolicyData(sourcePolicy: Policy, options: DuplicatePolicy
         expenseReportActionData,
         expenseCreatedReportActionID,
         pendingChatMembers,
-    } = ReportUtils.buildOptimisticWorkspaceChats(targetPolicyID, policyName, currentUserAccountID, currentUserEmail);
-    const isMemberOptionSelected = parts.includes('members');
+    } = ReportUtils.buildOptimisticWorkspaceChats(
+        targetPolicyID,
+        policyName,
+        currentUserAccountID,
+        currentUserEmail,
+        undefined,
+        undefined,
+        undefined,
+        // Without copied members the duplicate has a single admin, so a Submit duplicate starts with #admins hidden and unpinned, as Auth does.
+        isMemberOptionSelected ? undefined : sourcePolicy.type,
+    );
 
     const policyMemberAccountIDs = isMemberOptionSelected ? Object.values(getMemberAccountIDsForWorkspace(policy?.employeeList, personalDetailsByLogins, false, false)) : [];
     const distanceCustomUnitID = generateCustomUnitID();

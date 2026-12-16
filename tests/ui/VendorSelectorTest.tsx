@@ -95,10 +95,38 @@ describe('VendorSelector', () => {
         expect(getItemTexts()).toEqual(['search.noVendor', 'Acme Tools', 'Bravo Freight']);
     });
 
-    it('leaves out the vendors of workspaces without the vendor feature', () => {
-        // Given a QBO workspace that exports card expenses as vendor bills, which syncs vendors but has no vendor feature
+    it('lists the vendors of a QBO workspace exporting as vendor bills', () => {
+        // Given a QBO workspace that exports card expenses as vendor bills, which also has the vendor feature
         mockOnyxData[ONYXKEYS.COLLECTION.POLICY] = {
             [`${ONYXKEYS.COLLECTION.POLICY}bill`]: buildQBOPolicy('bill', ['Bill Vendor'], CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.VENDOR_BILL),
+        };
+
+        // When the vendor picker renders
+        render(
+            <VendorSelector
+                policyID={undefined}
+                value={[]}
+                onChange={jest.fn()}
+            />,
+        );
+
+        // Then the workspace's vendors are offered after "No vendor"
+        expect(getItemTexts()).toEqual(['search.noVendor', 'Bill Vendor']);
+    });
+
+    it('leaves out the vendors of workspaces without the vendor feature', () => {
+        // Given an unconfigured Xero workspace, which carries contacts in its connections but has no vendor feature
+        mockOnyxData[ONYXKEYS.COLLECTION.POLICY] = {
+            [`${ONYXKEYS.COLLECTION.POLICY}unconfigured`]: createMock<Policy>({
+                ...createRandomPolicy(0),
+                id: 'unconfigured',
+                connections: createMock<Connections>({
+                    [CONST.POLICY.CONNECTIONS.NAME.XERO]: {
+                        config: {isConfigured: false},
+                        data: {contacts: {c1: {id: 'c1', name: 'Stale Contact', email: 'stale@example.com'}}},
+                    },
+                }),
+            }),
         };
 
         // When the vendor picker renders

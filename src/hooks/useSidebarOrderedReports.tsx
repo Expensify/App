@@ -19,6 +19,7 @@ import React, {createContext, useCallback, useContext, useEffect, useMemo, useRe
 import useCollectionDelta from './useCollectionDelta';
 import {useCurrentReportIDState} from './useCurrentReportID';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
+import useGuideAccountIDs from './useGuideAccountIDs';
 import useLocalize from './useLocalize';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
@@ -65,6 +66,8 @@ type ReportsToDisplayInLHN = Record<
         lastVisibleActionCreatedForInboxTab?: string;
     }
 >;
+
+const EMPTY_REPORTS_TO_DISPLAY: ReportsToDisplayInLHN = {};
 
 const SidebarOrderedReportsStateContext = createContext<SidebarOrderedReportsStateContextValue>({
     filteredReportIDs: [],
@@ -141,10 +144,11 @@ function SidebarOrderedReportsContextProvider({
     const isBillPayBetaEnabled = isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY);
     // useOnyx only gives us a new reference when the guide set actually differs, so comparing references
     // below is enough to detect late guide hydration.
-    const [guideAccountIDs] = useOnyx(ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS);
+    const guideAccountIDs = useGuideAccountIDs();
     const prevGuideAccountIDs = usePrevious(guideAccountIDs);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
+    const [isReportAttributesComputeDeferred] = useOnyx(ONYXKEYS.RAM_ONLY_IS_REPORT_ATTRIBUTES_COMPUTE_DEFERRED);
     const reportAttributes = useReportAttributes();
     const prevReportAttributes = usePrevious(reportAttributes);
     const reportAttributesUpdates = useMemo(() => getReportAttributesUpdates(reportAttributes, prevReportAttributes), [reportAttributes, prevReportAttributes]);
@@ -340,6 +344,9 @@ function SidebarOrderedReportsContextProvider({
     ]);
 
     const reportsToDisplayInLHN = useMemo(() => {
+        if (isReportAttributesComputeDeferred) {
+            return EMPTY_REPORTS_TO_DISPLAY;
+        }
         const updatedReports = getUpdatedReports();
         const hasCachedReports = Object.keys(currentReportsToDisplay).length > 0;
 
@@ -426,6 +433,7 @@ function SidebarOrderedReportsContextProvider({
         prevGuideAccountIDs,
         session,
         allPolicies,
+        isReportAttributesComputeDeferred,
     ]);
 
     // Derive a stable boolean map indicating which reports have drafts.
