@@ -6,6 +6,7 @@ import Badge from '@components/Badge';
 import Button from '@components/Button';
 import FormHelpMessage from '@components/FormHelpMessage';
 import Icon from '@components/Icon';
+import type {PopoverMenuItem} from '@components/PopoverMenu';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 import RenderHTML from '@components/RenderHTML';
 import ThreeDotsMenu from '@components/ThreeDotsMenu';
@@ -64,7 +65,7 @@ type ApprovalWorkflowStepCardProps = {
 function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, canHaveCondition, policyID, currency, errorText, children}: ApprovalWorkflowStepCardProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
-    const icons = useMemoizedLazyExpensifyIcons(['Clear', 'Filters', 'Plus', 'Trashcan']);
+    const icons = useMemoizedLazyExpensifyIcons(['Clear', 'Filters', 'Pencil', 'Plus', 'Trashcan']);
     const {translate, formatPhoneNumber} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
@@ -81,6 +82,25 @@ function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, 
     const removeApprover = () => clearApprovalWorkflowStepApprover({approverIndex: stepIndex, currentApprovalWorkflow: approvalWorkflow});
     const deleteStep = () => removeApprovalWorkflowApprover({approverIndex: stepIndex, currentApprovalWorkflow: approvalWorkflow});
 
+    const menuItems: PopoverMenuItem[] = [];
+    if (shouldShowCondition) {
+        menuItems.push({
+            text: translate('workflowsApprovalLimitPage.editCondition'),
+            icon: icons.Pencil,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_EDIT_CONDITION,
+            onSelected: callIfAuthenticated(openCondition, session),
+        });
+    }
+    // Every workflow needs a first step, so only the steps after it can be deleted
+    if (stepIndex > 0) {
+        menuItems.push({
+            text: translate('workflowsApprovalPanel.deleteStep'),
+            icon: icons.Trashcan,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_DELETE_STEP,
+            onSelected: deleteStep,
+        });
+    }
+
     return (
         <View style={[styles.borderedContentCardLarge, styles.p4, styles.gap3]}>
             <View style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween]}>
@@ -89,20 +109,12 @@ function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, 
                     text={translate('workflowsApprovalPanel.step', {stepNumber: stepIndex + 1})}
                     badgeStyles={styles.ml0}
                 />
-                {/* Every workflow needs a first step, so only the steps after it can be deleted */}
-                {stepIndex > 0 && (
+                {menuItems.length > 0 && (
                     <ThreeDotsMenu
                         shouldSelfPosition
                         iconStyles={[styles.h7, styles.mtn1, styles.mbn1]}
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_STEP_MENU}
-                        menuItems={[
-                            {
-                                text: translate('workflowsApprovalPanel.deleteStep'),
-                                icon: icons.Trashcan,
-                                sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_DELETE_STEP,
-                                onSelected: deleteStep,
-                            },
-                        ]}
+                        menuItems={menuItems}
                     />
                 )}
             </View>
@@ -113,9 +125,18 @@ function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, 
                         accessibilityRole={CONST.ROLE.BUTTON}
                         accessibilityLabel={translate('workflowsPage.ifReportIsOver', {amount: convertToDisplayString(step?.overLimitAmount, currency)})}
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_CONDITION}
-                        style={[styles.renderHTML, styles.flexRow, styles.alignSelfStart]}
+                        style={[styles.renderHTML, styles.flexRow, styles.alignItemsCenter, styles.alignSelfStart, styles.mw100]}
                     >
-                        <RenderHTML html={translate('workflowsApprovalPanel.ifReportIsOver', {amount: convertToDisplayString(step?.overLimitAmount, currency)})} />
+                        <View style={styles.flexShrink1}>
+                            <RenderHTML html={translate('workflowsApprovalPanel.ifReportIsOver', {amount: convertToDisplayString(step?.overLimitAmount, currency)})} />
+                        </View>
+                        <Icon
+                            src={icons.Pencil}
+                            width={variables.iconSizeExtraSmall}
+                            height={variables.iconSizeExtraSmall}
+                            additionalStyles={styles.ml1}
+                            fill={theme.icon}
+                        />
                     </PressableWithFeedback>
                 )}
                 {/* The buttons start at their own width, so one that doesn't fit beside the approver moves to the next line instead of being cut off */}

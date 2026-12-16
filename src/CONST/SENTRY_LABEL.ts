@@ -2323,6 +2323,7 @@ const SENTRY_LABEL = {
             APPROVAL_EDITOR_CONDITION: 'WorkspaceWorkflows-ApprovalEditorCondition',
             APPROVAL_EDITOR_STEP_MENU: 'WorkspaceWorkflows-ApprovalEditorStepMenu',
             APPROVAL_EDITOR_DELETE_STEP: 'WorkspaceWorkflows-ApprovalEditorDeleteStep',
+            APPROVAL_EDITOR_EDIT_CONDITION: 'WorkspaceWorkflows-ApprovalEditorEditCondition',
             APPROVAL_EDITOR_MODE: {
                 SIMPLE: 'WorkspaceWorkflows-ApprovalEditorMode-Simple',
                 ADVANCED: 'WorkspaceWorkflows-ApprovalEditorMode-Advanced',

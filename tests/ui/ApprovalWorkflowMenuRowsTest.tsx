@@ -473,6 +473,51 @@ describe('Approval workflow editor', () => {
         expect(clearApprovalWorkflowStepApprover).not.toHaveBeenCalled();
     });
 
+    it('offers to edit a first-step condition from a menu that has no Delete step', async () => {
+        // Given approval workflow rules and a first step that only gets the reports over an amount
+        mockShouldUseApprovalWorkflowRules = true;
+        mockWorkflow.approvers = [{email: 'approver@example.com', displayName: 'Approver One', overLimitAmount: 1000}];
+
+        // When the admin opens the first step's menu in Advanced
+        const view = renderEditor(CONST.APPROVAL_WORKFLOW.EDITOR_MODE.ADVANCED);
+        expect(view.UNSAFE_getAllByType(ThreeDotsMenu)).toHaveLength(1);
+        fireEvent.press(screen.getByLabelText('common.more'), pressEvent);
+        fireEvent.press(await screen.findByText('workflowsApprovalLimitPage.editCondition'));
+
+        // Then the condition page opens for that step, and the step can't be deleted since every workflow needs one
+        expect(screen.queryByText('workflowsApprovalPanel.deleteStep')).toBeNull();
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVAL_LIMIT.getRoute(policyID, 0, false));
+    });
+
+    it('offers to edit and delete a later step with a condition, and hides Edit condition in Simple', async () => {
+        // Given a second step that only gets the reports over an amount
+        mockWorkflow.approvers.push({email: mockAdditionalApproverEmail, displayName: 'Additional Approver', overLimitAmount: 1000});
+
+        // When its menu is opened in Advanced
+        const view = renderEditor(CONST.APPROVAL_WORKFLOW.EDITOR_MODE.ADVANCED);
+        fireEvent.press(screen.getByLabelText('common.more'), pressEvent);
+
+        // Then it offers both actions
+        expect(await screen.findByText('workflowsApprovalLimitPage.editCondition')).toBeOnTheScreen();
+        expect(screen.getByText('workflowsApprovalPanel.deleteStep')).toBeOnTheScreen();
+
+        // When the editor switches to Simple, which hides the conditions
+        view.rerender(
+            <ApprovalWorkflowEditor
+                approvalWorkflow={mockWorkflow}
+                policy={policy}
+                policyID={policyID}
+                mode={CONST.APPROVAL_WORKFLOW.EDITOR_MODE.SIMPLE}
+                onModeChange={jest.fn()}
+                ref={null}
+            />,
+        );
+
+        // Then the menu only offers to delete the step
+        expect(screen.queryByText('workflowsApprovalLimitPage.editCondition')).toBeNull();
+        expect(screen.getByText('workflowsApprovalPanel.deleteStep')).toBeOnTheScreen();
+    });
+
     it('empties a step without removing it when the approver is removed from its chip', () => {
         // Given a workflow with a second step
         mockWorkflow.approvers.push({email: mockAdditionalApproverEmail, displayName: 'Additional Approver'});
