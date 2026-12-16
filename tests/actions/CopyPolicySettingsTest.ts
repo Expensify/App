@@ -333,15 +333,17 @@ describe('actions/Policy/CopyPolicySettings', () => {
                 ['invoices', ['areInvoicesEnabled', 'areInvoiceFieldsEnabled', 'invoice', 'fieldList']],
                 ['travel', ['isTravelEnabled']],
             ])('marks %s fields pending and patches values from source', (part, expectedFields) => {
+                // Given a source and a target with different settings.
                 const sourcePolicy = makeSourcePolicy();
                 const targetPolicy = makeTargetPolicy();
 
+                // When only that part is copied.
                 const {optimisticData} = buildCopyPolicySettingsData(sourcePolicy, [targetPolicy], [part], {}, {}, {});
 
                 const policy = getOptimisticPolicy(optimisticData);
                 expect(policy).toBeDefined();
 
-                // Each expected field should be patched from the source policy and marked pending.
+                // Then each field is patched from the source and marked pending.
                 for (const field of expectedFields) {
                     if (field === 'fieldList') {
                         continue;
