@@ -192,6 +192,9 @@ import {
     replaceLocalAttachmentReferences,
     restoreAttachmentAnchorAttributes,
     restoreAttachmentAnchorLabels,
+    isReportActionVisible,
+    getLastVisibleAction,
+    getLastVisibleActionMessage,
 } from '@libs/ReportUtils';
 import {buildOptimisticSnapshotData, getCurrentSearchQueryJSON} from '@libs/SearchQueryUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
@@ -1212,7 +1215,7 @@ function addActions({
 
     // Check if the last visible action is from Concierge with unresolved followups
     // If so, optimistically resolve them by adding the updated action to optimisticReportActions
-    const lastVisibleAction = ReportActionsUtils.getLastVisibleAction(reportID, undefined, {}, undefined, undefined, currentUserAccountID);
+    const lastVisibleAction = getLastVisibleAction(reportID, undefined, {}, undefined, undefined, currentUserAccountID);
     const lastActorAccountID = lastVisibleAction?.actorAccountID;
     const lastActionReportActionID = lastVisibleAction?.reportActionID;
     const resolvedAction = buildOptimisticResolvedFollowups(lastVisibleAction);
@@ -1329,7 +1332,7 @@ function addActions({
         lastMessageText: '',
         lastVisibleActionCreated: '',
     };
-    const {lastMessageText = ''} = ReportActionsUtils.getLastVisibleMessage(reportID, undefined, {}, lastVisibleAction, undefined, currentUserAccountID);
+    const {lastMessageText = ''} = getLastVisibleActionMessage(reportID, undefined, {}, lastVisibleAction, undefined, currentUserAccountID);
     if (lastMessageText) {
         const lastVisibleActionCreated = lastVisibleAction?.created;
         failureReport = {
@@ -4159,7 +4162,7 @@ function deleteReportComment({
             (action) =>
                 action.reportActionID !== reportAction.reportActionID &&
                 ReportActionsUtils.didMessageMentionCurrentUser(action, currentEmail, currentUserAccountID) &&
-                ReportActionsUtils.isReportActionVisible(action, reportID, undefined, visibleReportActionsData, currentUserAccountID),
+                isReportActionVisible(action, reportID, undefined, visibleReportActionsData, currentUserAccountID),
         );
         optimisticReport.lastMentionedTime = latestMentionedReportAction?.created ?? null;
     }
@@ -4436,7 +4439,7 @@ function editReportComment(
         },
     ];
 
-    const lastVisibleAction = ReportActionsUtils.getLastVisibleAction(originalReportID, canUserPerformWriteAction, optimisticReportActions, undefined, undefined, currentUserAccountID);
+    const lastVisibleAction = getLastVisibleAction(originalReportID, canUserPerformWriteAction, optimisticReportActions, undefined, undefined, currentUserAccountID);
     if (reportActionID === lastVisibleAction?.reportActionID) {
         const lastMessageText = formatReportLastMessageText(reportComment);
         const optimisticReport = {
@@ -6834,7 +6837,7 @@ function optimisticReportLastData(
     isReportArchived?: boolean,
 ) {
     const lastMessageText = getLastVisibleMessage(reportID, isReportArchived, optimisticReportActions, currentUserAccountID).lastMessageText ?? '';
-    const lastVisibleAction = ReportActionsUtils.getLastVisibleAction(reportID, canUserPerformWriteAction, optimisticReportActions, undefined, undefined, currentUserAccountID);
+    const lastVisibleAction = getLastVisibleAction(reportID, canUserPerformWriteAction, optimisticReportActions, undefined, undefined, currentUserAccountID);
     return {
         lastMessageText,
         lastVisibleActionCreated: lastVisibleAction?.created ?? '',

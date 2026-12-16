@@ -17,7 +17,8 @@ import Navigation from '@libs/Navigation/Navigation';
 import {getHeaderMessageForNonUserList} from '@libs/OptionsListUtils';
 import Parser from '@libs/Parser';
 import {getPersonalDetailsForAccountIDs} from '@libs/PersonalDetailsUtils';
-import {getOriginalMessage, getReportActionMessage, getReportActionMessageText, getSortedReportActionsForDisplay, isCreatedAction} from '@libs/ReportActionsUtils';
+import {getSortedReportActionsForDisplay} from '@libs/ReportActionsDisplayUtils';
+import {getOriginalMessage, getReportActionMessage, getReportActionMessageText, isCreatedAction} from '@libs/ReportActionsUtils';
 import {getMentionedReportIDsInReportActions} from '@libs/ReportIDToNameMapUtils';
 import {
     canUserPerformWriteAction,

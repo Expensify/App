@@ -186,7 +186,6 @@ import {
     isExportedToIntegrationAction,
     isHoldAction,
     isMoneyRequestAction,
-    isReportActionVisible,
     isResolvedActionableWhisper,
     isWhisperActionTargetedToOthers,
 } from './ReportActionsUtils';
@@ -236,6 +235,7 @@ import {
     isSettled,
     isWorkspaceEligibleForReportChange,
     shouldReportShowSubscript,
+    isReportActionVisible,
 } from './ReportUtils';
 import {getAmountFilterDisplayValue} from './SearchAmountFilterUtils';
 import {getCustomColumns, getSortByForColumn, groupByRequiredColumns, isColumnAvailableForViolationFilter} from './SearchColumnsUtils';

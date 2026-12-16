@@ -3088,7 +3088,7 @@ describe('actions/Report', () => {
     it("builds the failure rollback's last message from the commenting user's own whisper visibility", async () => {
         const REPORT_ID = '60101';
         const CURRENT_USER_ACCOUNT_ID = 515;
-        const getLastVisibleMessageSpy = jest.spyOn(require('@libs/ReportActionsUtils'), 'getLastVisibleMessage');
+        const getLastVisibleMessageSpy = jest.spyOn(require('@libs/ReportUtils'), 'getLastVisibleActionMessage');
 
         // Given a user adding an attachment to a report
         // When the attachment is added

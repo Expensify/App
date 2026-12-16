@@ -25,7 +25,7 @@ jest.mock('@libs/Log', () => ({
     },
 }));
 
-jest.mock('@libs/ReportActionsUtils', () => ({
+jest.mock('@libs/ReportActionsDisplayUtils', () => ({
     getSortedReportActionsForDisplay: (reportActions: Record<string, ReportAction>) => mockGetSortedReportActionsForDisplay(reportActions),
 }));
 

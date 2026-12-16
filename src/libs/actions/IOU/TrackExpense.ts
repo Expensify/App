@@ -28,8 +28,6 @@ import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
 import {getDistanceRateCustomUnit, getMemberAccountIDsForWorkspace} from '@libs/PolicyUtils';
 import {
     getAllReportActions,
-    getLastVisibleAction,
-    getLastVisibleMessage,
     getOriginalMessage,
     getReportAction,
     getReportActionHtml,
@@ -63,6 +61,8 @@ import {
     prepareOnboardingOnyxData,
     shouldCreateNewMoneyRequestReport as shouldCreateNewMoneyRequestReportReportUtils,
     updateReportPreview,
+    getLastVisibleAction,
+    getLastVisibleActionMessage,
 } from '@libs/ReportUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
 import {
@@ -755,7 +755,7 @@ function getDeleteTrackExpenseInformation({
         canUserPerformWriteAction = !!canUserPerformWriteActionReportUtils(chatReport, isChatReportArchived);
     }
     const lastVisibleAction = getLastVisibleAction(chatReport?.reportID, canUserPerformWriteAction, updatedReportAction, undefined, undefined, currentUserAccountID);
-    const {lastMessageText = '', lastMessageHtml = ''} = getLastVisibleMessage(
+    const {lastMessageText = '', lastMessageHtml = ''} = getLastVisibleActionMessage(
         chatReport?.reportID,
         canUserPerformWriteAction,
         updatedReportAction,

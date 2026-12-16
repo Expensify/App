@@ -20,12 +20,11 @@ import {getBillPayHistoryParticipant} from '@libs/getBillPayHistoryText';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getPolicyReimburserEmail} from '@libs/PolicyPaymentUtils';
 import {getReportActionHtml} from '@libs/ReportActionMessageUtils';
+import {getLastVisibleActionIncludingTransactionThread} from '@libs/ReportActionsDisplayUtils';
 import {
     getChangedApproverActionMessage,
     getCompanyCardConsentExpiringMessage,
     getIOUReportIDFromReportActionPreview,
-    getLastVisibleActionIncludingTransactionThread,
-    getLastVisibleAction,
     getOriginalMessage,
     getReportActionActorAccountID,
     isActionableJoinRequest,
@@ -40,7 +39,7 @@ import {
     isReportPreviewAction,
 } from '@libs/ReportActionsUtils';
 import {getMentionedReportIDsInReportActions} from '@libs/ReportIDToNameMapUtils';
-import {canUserPerformWriteAction as canUserPerformWriteActionUtil, getMentionedReportIDsInDescriptions, parseMovedTransactionReportIDs} from '@libs/ReportUtils';
+import {canUserPerformWriteAction as canUserPerformWriteActionUtil, getMentionedReportIDsInDescriptions, parseMovedTransactionReportIDs, getLastVisibleAction} from '@libs/ReportUtils';
 import {getDescription} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';

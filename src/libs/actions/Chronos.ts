@@ -3,8 +3,8 @@ import type {AddCommentOrAttachmentParams, ChronosRemoveOOOEventParams} from '@l
 import {WRITE_COMMANDS} from '@libs/API/types';
 import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
-import {getLastVisibleAction, getLastVisibleMessage, getReportActionMessage} from '@libs/ReportActionsUtils';
-import {buildOptimisticAddCommentReportAction, formatReportLastMessageText} from '@libs/ReportUtils';
+import {getReportActionMessage} from '@libs/ReportActionsUtils';
+import {buildOptimisticAddCommentReportAction, formatReportLastMessageText, getLastVisibleAction, getLastVisibleActionMessage} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -92,7 +92,7 @@ const startOrStopChronosTimer = (report: Report, currentUserAccountID: number, p
 
     // Capture the report's current last-visible message so we can restore it if the optimistic comment fails to send.
     const previousLastVisibleAction = getLastVisibleAction(reportID, undefined, {}, undefined, undefined, currentUserAccountID);
-    const {lastMessageText: previousLastMessageText = ''} = getLastVisibleMessage(reportID, undefined, {}, undefined, undefined, currentUserAccountID);
+    const {lastMessageText: previousLastMessageText = ''} = getLastVisibleActionMessage(reportID, undefined, {}, undefined, undefined, currentUserAccountID);
     const failureReport: Partial<Report> = previousLastMessageText
         ? {lastMessageText: previousLastMessageText, lastVisibleActionCreated: previousLastVisibleAction?.created, lastActorAccountID: previousLastVisibleAction?.actorAccountID}
         : {lastMessageText: '', lastVisibleActionCreated: ''};

@@ -3306,7 +3306,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             });
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${IOU_REPORT_ID}`, {[deletedIOUAction.reportActionID]: deletedIOUAction});
             await waitForBatchedUpdates();
-            const getLastVisibleActionSpy = jest.spyOn(require('@libs/ReportActionsUtils'), 'getLastVisibleAction');
+            const getLastVisibleActionSpy = jest.spyOn(require('@libs/ReportUtils'), 'getLastVisibleAction');
 
             // When the navigation URL is calculated for the current user
             getNavigationUrlOnMoneyRequestDelete({

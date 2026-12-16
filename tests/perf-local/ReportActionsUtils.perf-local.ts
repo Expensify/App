@@ -1,4 +1,6 @@
-import {getIOUActionForTransactionID, getIOUActionsByTransactionID, getLastVisibleAction, getLastVisibleMessage, getSortedReportActionsForDisplay} from '@libs/ReportActionsUtils';
+import {getSortedReportActionsForDisplay} from '@libs/ReportActionsDisplayUtils';
+import {getIOUActionForTransactionID, getIOUActionsByTransactionID} from '@libs/ReportActionsUtils';
+import {getLastVisibleAction, getLastVisibleActionMessage} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -107,7 +109,7 @@ describe('ReportActionsUtils', () => {
 
     test('[ReportActionsUtils] getLastVisibleMessage on 10k ReportActions', async () => {
         await waitForBatchedUpdates();
-        await measureFunction(() => getLastVisibleMessage(reportId));
+        await measureFunction(() => getLastVisibleActionMessage(reportId));
     });
 
     test('[ReportActionsUtils] getLastVisibleMessage on 10k ReportActions with actionsToMerge', async () => {
@@ -133,7 +135,7 @@ describe('ReportActionsUtils', () => {
         };
 
         await waitForBatchedUpdates();
-        await measureFunction(() => getLastVisibleMessage(reportId, true, actionsToMerge));
+        await measureFunction(() => getLastVisibleActionMessage(reportId, true, actionsToMerge));
     });
 
     test('[ReportActionsUtils] getSortedReportActionsForDisplay on 10k ReportActions', async () => {

@@ -1,4 +1,5 @@
-import {getVisibleReportActionsForDisplay, isReportPreviewAction, withDEWRoutedActionsArray} from '@libs/ReportActionsUtils';
+import {getVisibleReportActionsForDisplay} from '@libs/ReportActionsDisplayUtils';
+import {isReportPreviewAction, withDEWRoutedActionsArray} from '@libs/ReportActionsUtils';
 
 import type {ReportActions} from '@src/types/onyx';
 

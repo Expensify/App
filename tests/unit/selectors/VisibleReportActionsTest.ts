@@ -1,4 +1,5 @@
-import {getOriginalMessage, isReportActionVisible} from '@libs/ReportActionsUtils';
+import {getOriginalMessage} from '@libs/ReportActionsUtils';
+import {isReportActionVisible} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';

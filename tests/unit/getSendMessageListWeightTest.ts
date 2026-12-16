@@ -1,4 +1,5 @@
-import {getSortedReportActionsForDisplay, isReportPreviewAction} from '@libs/ReportActionsUtils';
+import {getSortedReportActionsForDisplay} from '@libs/ReportActionsDisplayUtils';
+import {isReportPreviewAction} from '@libs/ReportActionsUtils';
 import getSendMessageListWeight from '@libs/telemetry/getSendMessageListWeight';
 
 import CONST from '@src/CONST';

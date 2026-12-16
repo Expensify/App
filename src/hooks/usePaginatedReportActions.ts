@@ -1,6 +1,6 @@
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getContinuousChain} from '@libs/PaginationUtils';
-import {getSortedReportActionsForDisplay} from '@libs/ReportActionsUtils';
+import {getSortedReportActionsForDisplay} from '@libs/ReportActionsDisplayUtils';
 import {canUserPerformWriteAction} from '@libs/ReportUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';

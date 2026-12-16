@@ -7,7 +7,7 @@ import Onyx from 'react-native-onyx';
 
 import {READ_COMMANDS, WRITE_COMMANDS} from './API/types';
 import {registerPaginationConfig} from './Middleware/Pagination';
-import {getSortedReportActionsForDisplay} from './ReportActionsUtils';
+import {getSortedReportActionsForDisplay} from './ReportActionsDisplayUtils';
 import {canUserPerformWriteAction as canUserPerformWriteActionReportUtils} from './ReportUtils';
 
 let paginationConfigReady: Promise<void> | undefined;

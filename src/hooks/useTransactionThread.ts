@@ -1,5 +1,6 @@
 import {getAllNonDeletedTransactions} from '@libs/MoneyRequestReportUtils';
-import {getOneTransactionThreadReportID, getSortedReportActionsForDisplay} from '@libs/ReportActionsUtils';
+import {getSortedReportActionsForDisplay} from '@libs/ReportActionsDisplayUtils';
+import {getOneTransactionThreadReportID} from '@libs/ReportActionsUtils';
 import {canUserPerformWriteAction} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';

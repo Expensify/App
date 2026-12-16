@@ -23,7 +23,6 @@ import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViol
 import type useUnreadMarker from '@hooks/useUnreadMarker';
 
 import Navigation from '@libs/Navigation/Navigation';
-import * as ReportActionsUtils from '@libs/ReportActionsUtils';
 import Visibility from '@libs/Visibility';
 
 import {useActionListRef} from '@pages/inbox/ActionListContext';
@@ -1822,7 +1821,7 @@ describe('ReportActionsList (body)', () => {
         ];
 
         const setupMainDMConciergeMocks = (showFullHistory = false, isInSidePanel = false) => {
-            jest.spyOn(ReportActionsUtils, 'shouldReportActionBeVisible').mockReturnValue(true);
+            jest.spyOn(require('@libs/ReportUtils'), 'shouldReportActionBeVisible').mockReturnValue(true);
             mockUseNetwork.mockReturnValue({isOffline: false});
             mockUseIsInSidePanel.mockReturnValue(isInSidePanel);
             mockUseSidePanelState.mockReturnValue(defaultSidePanelState);

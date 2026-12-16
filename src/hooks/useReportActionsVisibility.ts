@@ -1,5 +1,6 @@
 import {getAllNonDeletedTransactions} from '@libs/MoneyRequestReportUtils';
-import {isDeletedParentAction, isIOUActionMatchingTransactionList, isReportActionVisible, shouldHidePayAction} from '@libs/ReportActionsUtils';
+import {isDeletedParentAction, isIOUActionMatchingTransactionList, shouldHidePayAction} from '@libs/ReportActionsUtils';
+import {isReportActionVisible} from '@libs/ReportUtils';
 
 import filterHiddenSupportTicketSurveys from '@pages/inbox/report/ReportActionsList/filterHiddenSupportTicketSurveys';
 

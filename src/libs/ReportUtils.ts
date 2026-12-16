@@ -72,7 +72,7 @@ import type {SetRequired, TupleToUnion, ValueOf} from 'type-fest';
 
 /* eslint-disable max-lines */
 import {findFocusedRoute} from '@react-navigation/native';
-import {Str} from 'expensify-common';
+import {fastMerge, Str} from 'expensify-common';
 import {deepEqual} from 'fast-equals';
 import lodashEscape from 'lodash/escape';
 import lodashIntersection from 'lodash/intersection';
@@ -110,6 +110,7 @@ import {isSharedProductHost} from './ExperienceCookie';
 import getAttachmentDetails from './fileDownload/getAttachmentDetails';
 import getBankAccountLastFourDigits from './getBankAccountLastFourDigits';
 import getBase62ReportID from './getBase62ReportID';
+import {isReportMessageAttachment} from './isReportMessageAttachment';
 import isTeachersUnitePolicyID from './isTeachersUnitePolicyID';
 import {formatPhoneNumber as formatPhoneNumberPhoneUtils} from './LocalePhoneNumber';
 import {translateLocal} from './Localize';
@@ -179,6 +180,7 @@ import {
     resolveCurrentTaxCode,
     shouldShowPolicy,
 } from './PolicyUtils';
+import {canCreateRoomsOnPolicy} from './PolicyUtils/permissions';
 import {
     didMessageMentionCurrentUser,
     formatLastMessageText,
@@ -189,10 +191,6 @@ import {
     getIOUActionForTransactionID,
     getIOUActionsByTransactionID,
     getIOUReportIDFromReportActionPreview,
-    getLastVisibleAction,
-    getLastVisibleAction as getLastVisibleActionReportActionsUtils,
-    getLastVisibleMessage as getLastVisibleMessageActionUtils,
-    getLastVisibleMessage as getLastVisibleMessageReportActionsUtils,
     getMergedReportNames,
     getMessageOfOldDotReportAction,
     getMostRecentActiveDEWApproveFailedAction,
@@ -233,7 +231,6 @@ import {
     isPolicyCopyReportAction,
     isReopenedAction,
     isReportActionUnread,
-    isReportActionVisible,
     isReportPreviewAction,
     isRetractedAction,
     isReversedTransaction,
@@ -246,6 +243,27 @@ import {
     isTripPreview,
     isWhisperAction,
     wasActionTakenByCurrentUser,
+    hasCrossBorderPayForReimbursement,
+    hasSiblingPayReportAction,
+    isActionableWhisper,
+    isReportActionDeprecated,
+    isTravelNudge,
+    isTravelUpdate,
+    isVisiblePreviewOrMoneyRequest,
+    supportedActionTypes,
+    getReportActionMessageText,
+    isActionableJoinRequestPendingReportAction,
+    isActionableMentionWhisper,
+    isActionableReportMentionWhisper,
+    isActionableWhisperRequiringWritePermission,
+    isCreatedAction,
+    isMarkAsClosedAction,
+    isMovedTransactionAction,
+    isNewerReportAction,
+    isPaymentRecordedByReimbursedAction,
+    isResolvedActionableWhisper,
+    isWhisperActionTargetedToOthers,
+    isModifiedExpenseAction,
 } from './ReportActionsUtils';
 import {getMentionedReportIDs, hasMentionedReportIDs} from './ReportIDToNameMapUtils';
 // This cycle import is safe because ReportNameUtils was extracted from ReportUtils to separate report name computation logic.
@@ -4958,6 +4976,301 @@ function buildOptimisticCancelPaymentReportAction(expenseReportID: string, amoun
 }
 
 /**
+ * Whether the action previews a vendor invoice that the current user pays through its linked bill. The bill receiver
+ * must not see that invoice in chats, but can still open it directly.
+ */
+function isReportPreviewHiddenForBillReceiver(reportAction: OnyxEntry<ReportAction>): boolean {
+    const linkedReportID = getIOUReportIDFromReportActionPreview(reportAction);
+    return !!linkedReportID && !!getReportOrDraftReport({reportID: linkedReportID})?.isHiddenForBillReceiver;
+}
+
+/**
+ * Checks if a reportAction is fit for display, meaning that it's not deprecated, is of a valid
+ * and supported type, it's not deleted and also not closed.
+ */
+// TODO: Remove optional (?) on currentUserAccountID once all callers pass it. Refactor issue: https://github.com/Expensify/App/issues/66408
+function shouldReportActionBeVisible(
+    reportAction: OnyxEntry<ReportAction>,
+    key: string | number,
+    canUserPerformWrite?: boolean,
+    currentUserAccountID?: number,
+    reportID?: string,
+    isSupportTicketReport = false,
+    reportActions?: OnyxEntry<ReportActions>,
+    policy?: OnyxEntry<Policy>,
+    currentUserEmail?: string,
+): boolean {
+    if (!reportAction) {
+        return false;
+    }
+
+    const actionName = reportAction.actionName;
+
+    if (isReportActionDeprecated(reportAction, key)) {
+        return false;
+    }
+
+    // Filter out any unsupported reportAction types
+    if (!supportedActionTypes.has(actionName)) {
+        return false;
+    }
+
+    if (isMovedTransactionAction(reportAction)) {
+        const movedTransactionOriginalMessage = getOriginalMessage(reportAction);
+        const fromReportID = movedTransactionOriginalMessage?.fromReportID;
+
+        if (fromReportID === CONST.REPORT.UNREPORTED_REPORT_ID) {
+            return false;
+        }
+    }
+
+    // Ignore closed action here since we're already displaying a footer that explains why the report was closed
+    if (actionName === CONST.REPORT.ACTIONS.TYPE.CLOSED && !isMarkAsClosedAction(reportAction) && !isSupportTicketReport) {
+        return false;
+    }
+
+    // Queued-for-export is a backend bookkeeping action with no user-facing message. Hide it explicitly so a future
+    // backend change that adds message text does not surface it in chat. Matches Auth's Report::HIDDEN_ACTIONS.
+    if (actionName === CONST.REPORT.ACTIONS.TYPE.QUEUED_FOR_EXPORT) {
+        return false;
+    }
+
+    // Hide automatic TAKE_CONTROL actions created by OldDot's auto-pay workflow.
+    // When automaticAction is true and there are no mentionedAccountIDs, this indicates
+    // the TAKE_CONTROL was a side effect of auto-pay rather than a manual approver change.
+    if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.TAKE_CONTROL)) {
+        const originalMessage = getOriginalMessage(reportAction);
+        if (originalMessage?.automaticAction && !originalMessage?.mentionedAccountIDs?.length) {
+            return false;
+        }
+    }
+
+    if (isWhisperActionTargetedToOthers(reportAction, currentUserAccountID)) {
+        return false;
+    }
+
+    if (isPendingRemove(reportAction) && !reportAction.childVisibleActionCount) {
+        return false;
+    }
+
+    if (
+        (isActionableReportMentionWhisper(reportAction) ||
+            isActionableJoinRequestPendingReportAction(reportAction) ||
+            isActionableMentionWhisper(reportAction) ||
+            isActionableCardFraudAlert(reportAction)) &&
+        !canUserPerformWrite
+    ) {
+        return false;
+    }
+
+    if (isActionableReportMentionWhisper(reportAction) && policy && !canCreateRoomsOnPolicy(policy, currentUserEmail ?? '')) {
+        return false;
+    }
+
+    if (isTripPreview(reportAction) || isTravelUpdate(reportAction) || isTravelNudge(reportAction)) {
+        return true;
+    }
+
+    // If action is actionable whisper and resolved by user, then we don't want to render anything
+    if (isActionableWhisper(reportAction) && isResolvedActionableWhisper(reportAction)) {
+        return false;
+    }
+
+    // Auth sets shouldShow to false on REIMBURSED and MARKED_REIMBURSED actions created from NewDot, because NewDot shows an IOU PAY action instead.
+    // Invoices keep them visible, because paying a linked bill adds no IOU PAY action to the invoice.
+    if (isPaymentRecordedByReimbursedAction(reportAction)) {
+        if (reportAction.shouldShow === false) {
+            return false;
+        }
+
+        // The isNewDot/shouldShow are baked at write time and can be stale for actions created outside NewDot (e.g OldDot or a background job).
+        // Not applied to REIMBURSED in general, which carries bank account details a domestic PAY doesn't replace.
+        if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED) && hasSiblingPayReportAction(reportAction, reportAction.reportID ?? reportID, reportActions)) {
+            return false;
+        }
+
+        // The update that adds the Wise transfer details rewrites REIMBURSED with shouldShow true. The PAY action of a Wise payment
+        // already names the amount and both accounts, so REIMBURSED would repeat it.
+        if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.REIMBURSED) && hasCrossBorderPayForReimbursement(reportAction, reportAction.reportID ?? reportID, reportActions)) {
+            return false;
+        }
+    }
+
+    if (isSupportTicketReport && actionName === CONST.REPORT.ACTIONS.TYPE.CLOSED) {
+        return true;
+    }
+
+    if (!isVisiblePreviewOrMoneyRequest(reportAction)) {
+        return false;
+    }
+
+    if (isReportPreviewHiddenForBillReceiver(reportAction)) {
+        return false;
+    }
+
+    if (isDeletedReportPreviewWithError(reportAction)) {
+        return true;
+    }
+
+    // All other actions are displayed except thread parents, deleted, or non-pending actions
+    return !!reportAction.pendingAction || !isDeletedAction(reportAction) || isDeletedParentAction(reportAction) || isReversedTransaction(reportAction);
+}
+
+/**
+ * Checks if a report action is visible using the pre-computed derived value when available,
+ * falling back to runtime calculation if not.
+ */
+function isReportActionVisible(
+    reportAction: OnyxEntry<ReportAction>,
+    reportID: string | undefined,
+    canUserPerformWrite?: boolean,
+    visibleReportActions?: VisibleReportActions,
+    // TODO: Remove optional (?) once all callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
+    currentUserAccountID?: number,
+    reportActions?: OnyxEntry<ReportActions>,
+): boolean {
+    if (!reportAction?.reportActionID) {
+        return false;
+    }
+
+    const isSupportTicketReport = getReportOrDraftReport({reportID})?.type === CONST.REPORT.TYPE.SUPPORT_TICKET;
+
+    // Actions with pendingAction are optimistic or in-flight, so their visibility may differ
+    // from what's cached in visibleReportActions (which reflects persisted Onyx data).
+    // We must recalculate visibility at runtime to ensure accuracy for these transient states.
+    if (reportAction.pendingAction) {
+        return shouldReportActionBeVisible(reportAction, reportAction.reportActionID, canUserPerformWrite, currentUserAccountID, reportID, isSupportTicketReport, reportActions);
+    }
+
+    if (visibleReportActions && reportID) {
+        const reportCache = visibleReportActions[reportID];
+        if (!reportCache) {
+            return shouldReportActionBeVisible(reportAction, reportAction.reportActionID, canUserPerformWrite, currentUserAccountID, reportID, isSupportTicketReport, reportActions);
+        }
+        const staticVisibility = reportCache[reportAction.reportActionID];
+        // If action is not in derived value cache, fall back to runtime calculation
+        if (staticVisibility === undefined) {
+            return shouldReportActionBeVisible(reportAction, reportAction.reportActionID, canUserPerformWrite, currentUserAccountID, reportID, isSupportTicketReport, reportActions);
+        }
+        if (!staticVisibility) {
+            return false;
+        }
+        if (!canUserPerformWrite && isActionableWhisperRequiringWritePermission(reportAction)) {
+            return false;
+        }
+        return true;
+    }
+    return shouldReportActionBeVisible(reportAction, reportAction.reportActionID, canUserPerformWrite, currentUserAccountID, reportID, isSupportTicketReport, reportActions);
+}
+
+/**
+ * Checks if a report action is visible as last action using the pre-computed derived value when available,
+ * falling back to runtime calculation if not.
+ */
+function isReportActionVisibleAsLastAction(
+    reportAction: OnyxInputOrEntry<ReportAction>,
+    canUserPerformWrite?: boolean,
+    visibleReportActions?: VisibleReportActions,
+    reportID?: string,
+    // TODO: Remove optional (?) once all callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
+    currentUserAccountID?: number,
+): boolean {
+    if (!reportAction) {
+        return false;
+    }
+
+    if (Object.keys(getVisibleReportActionErrors(reportAction) ?? {}).length > 0) {
+        return false;
+    }
+
+    const actionReportID = reportAction.reportID ?? reportID;
+    if (!actionReportID) {
+        return false;
+    }
+
+    return (
+        (!(isWhisperAction(reportAction) && !isReportPreviewAction(reportAction) && !isMoneyRequestAction(reportAction) && !isModifiedExpenseAction(reportAction)) ||
+            isActionableMentionWhisper(reportAction)) &&
+        isReportActionVisible(reportAction, actionReportID, canUserPerformWrite, visibleReportActions, currentUserAccountID) &&
+        reportAction.actionName !== CONST.REPORT.ACTIONS.TYPE.CREATED &&
+        reportAction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE
+    );
+}
+
+function getLastVisibleAction(
+    reportID: string | undefined,
+    canUserPerformWrite?: boolean,
+    actionsToMerge: Record<string, NullishDeep<ReportAction> | null> = {},
+    reportActionsParam: OnyxCollection<ReportActions> = allReportActions,
+    visibleReportActionsData?: VisibleReportActions,
+    // TODO: Remove optional (?) once all callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
+    currentUserAccountID?: number,
+): OnyxEntry<ReportAction> {
+    let reportActions: Array<ReportAction | null | undefined> = [];
+    if (!isEmpty(actionsToMerge)) {
+        // fastMerge returns the merged type of a full action and a partial update, which TypeScript cannot prove to be a whole action without a field-by-field rebuild
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+        reportActions = Object.values(fastMerge(reportActionsParam?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`] ?? {}, actionsToMerge ?? {}, true)) as Array<
+            ReportAction | null | undefined
+        >;
+    } else {
+        reportActions = Object.values(reportActionsParam?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`] ?? {});
+    }
+
+    // Skip visibility work for older actions, but keep forward traversal so equal actions retain the first match.
+    let newest: ReportAction | undefined;
+    for (const action of reportActions) {
+        if (!action || (newest && !isNewerReportAction(action, newest))) {
+            continue;
+        }
+        if (isReportActionVisibleAsLastAction(action, canUserPerformWrite, visibleReportActionsData, reportID, currentUserAccountID)) {
+            newest = action;
+        }
+    }
+    return newest;
+}
+
+/**
+ * @param reportIDToName - names for the rooms the last visible message mentions by reportID, so they aren't shown as #Hidden
+ * @param accountIDToName - names for the users the last visible message mentions by accountID
+ */
+function getLastVisibleActionMessage(
+    reportID: string | undefined,
+    canUserPerformWrite?: boolean,
+    actionsToMerge: Record<string, NullishDeep<ReportAction> | null> = {},
+    reportAction: OnyxInputOrEntry<ReportAction> | undefined = undefined,
+    visibleReportActionsData?: VisibleReportActions,
+    // TODO: Remove optional (?) once all callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
+    currentUserAccountID?: number,
+    reportIDToName?: Record<string, string>,
+    accountIDToName?: Record<string, string>,
+): LastVisibleMessage {
+    const lastVisibleAction = reportAction ?? getLastVisibleAction(reportID, canUserPerformWrite, actionsToMerge, undefined, visibleReportActionsData, currentUserAccountID);
+    const message = getReportActionMessageReportUtils(lastVisibleAction);
+
+    if (message && isReportMessageAttachment(message)) {
+        return {
+            lastMessageText: CONST.ATTACHMENT_MESSAGE_TEXT,
+            lastMessageHtml: CONST.TRANSLATION_KEYS.ATTACHMENT,
+        };
+    }
+
+    if (isCreatedAction(lastVisibleAction)) {
+        return {
+            lastMessageText: '',
+        };
+    }
+
+    let messageText = getReportActionMessageText(lastVisibleAction, reportIDToName, accountIDToName) ?? '';
+    if (messageText) {
+        messageText = formatLastMessageText(messageText);
+    }
+    return {
+        lastMessageText: messageText,
+    };
+}
+
+/**
  * Returns the last visible message for a given report after considering the given optimistic actions
  *
  * @param reportID - the report for which last visible message has to be fetched
@@ -4975,14 +5288,7 @@ function getLastVisibleMessage(
     reportIDToName?: Record<string, string>,
 ): LastVisibleMessage {
     const report = getReportOrDraftReport({reportID});
-    const lastVisibleAction = getLastVisibleActionReportActionsUtils(
-        reportID,
-        canUserPerformWriteAction(report, isReportArchived),
-        actionsToMerge,
-        undefined,
-        undefined,
-        currentUserAccountID,
-    );
+    const lastVisibleAction = getLastVisibleAction(reportID, canUserPerformWriteAction(report, isReportArchived), actionsToMerge, undefined, undefined, currentUserAccountID);
 
     // For Chat Report with deleted parent actions, let us fetch the correct message
     if (isDeletedParentAction(lastVisibleAction) && !isEmptyObject(report) && isChatReport(report)) {
@@ -4993,7 +5299,7 @@ function getLastVisibleMessage(
     }
 
     // Fetch the last visible message for report represented by reportID and based on actions to merge.
-    return getLastVisibleMessageReportActionsUtils(reportID, canUserPerformWriteAction(report, isReportArchived), actionsToMerge, undefined, undefined, currentUserAccountID, reportIDToName);
+    return getLastVisibleActionMessage(reportID, canUserPerformWriteAction(report, isReportArchived), actionsToMerge, undefined, undefined, currentUserAccountID, reportIDToName);
 }
 
 /**
@@ -14857,7 +15163,7 @@ function prepareOnboardingOnyxData({
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- targetChatReport may be a stub with only reportID/policyID/chatType; the consumers below handle missing fields gracefully.
     const report = targetChatReport as OnyxEntry<Report>;
     const canUserPerformWriteActionVariable = canUserPerformWriteAction(report, false);
-    const {lastMessageText = ''} = getLastVisibleMessageActionUtils(targetChatReportID, canUserPerformWriteActionVariable, {}, undefined, undefined, currentUserAccountID);
+    const {lastMessageText = ''} = getLastVisibleActionMessage(targetChatReportID, canUserPerformWriteActionVariable, {}, undefined, undefined, currentUserAccountID);
     if (lastMessageText) {
         const lastVisibleAction = getLastVisibleAction(targetChatReportID, canUserPerformWriteActionVariable, {}, undefined, undefined, currentUserAccountID);
         const prevLastVisibleActionCreated = lastVisibleAction?.created;
@@ -15198,14 +15504,7 @@ function getReportLastMessage(
 
     if (lastMessageText) {
         const report = getReport(reportID, deprecatedAllReports);
-        const lastVisibleAction = getLastVisibleActionReportActionsUtils(
-            reportID,
-            canUserPerformWriteAction(report, isReportArchived),
-            actionsToMerge,
-            undefined,
-            undefined,
-            currentUserAccountID,
-        );
+        const lastVisibleAction = getLastVisibleAction(reportID, canUserPerformWriteAction(report, isReportArchived), actionsToMerge, undefined, undefined, currentUserAccountID);
         const lastVisibleActionCreated = lastVisibleAction?.created;
         const lastActorAccountID = lastVisibleAction?.actorAccountID;
         result = {
@@ -16625,6 +16924,11 @@ function canMergeReports(
 }
 
 export {
+    shouldReportActionBeVisible,
+    isReportActionVisible,
+    isReportActionVisibleAsLastAction,
+    getLastVisibleAction,
+    getLastVisibleActionMessage,
     areAllRequestsBeingSmartScanned,
     getAllPolicyExpenseChatReportActions,
     buildOptimisticAddCommentReportAction,

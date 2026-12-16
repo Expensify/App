@@ -1,6 +1,6 @@
-/** Regression coverage for sharing a report sort without retaining unresolved policy URLs. */
 import type * as EnvironmentModule from '@libs/Environment/Environment';
-import {getSortedReportActionsForDisplay} from '@libs/ReportActionsUtils';
+/** Regression coverage for sharing a report sort without retaining unresolved policy URLs. */
+import {getSortedReportActionsForDisplay} from '@libs/ReportActionsDisplayUtils';
 
 import CONST from '@src/CONST';
 import type {ReportAction, ReportActions} from '@src/types/onyx';

@@ -48,7 +48,6 @@ import {getCardDescriptionForSearchTable} from '@src/libs/CardUtils';
 import DateUtils from '@src/libs/DateUtils';
 import getTransactionFromTransactionListItem, {SEARCH_TRANSACTION_ROW_ONLY_FIELD_NAMES} from '@src/libs/getTransactionFromTransactionListItem';
 import {isSubmitterAndApprover} from '@src/libs/PolicyUtils';
-import * as ReportActionsUtils from '@src/libs/ReportActionsUtils';
 import {findSelfDMReportID, getReportStatusTranslation} from '@src/libs/ReportUtils';
 import {getCustomColumns} from '@src/libs/SearchColumnsUtils';
 import {FLAT_NAV_ONLY_SEARCH_KEYS, savedSearchIDToSearchKey, TODO_SEARCH_KEYS} from '@src/libs/SearchKeyUtils';
@@ -3318,7 +3317,7 @@ describe('SearchUIUtils', () => {
                     [closedAction.reportActionID]: closedAction,
                 },
             };
-            const isReportActionVisibleSpy = jest.spyOn(ReportActionsUtils, 'isReportActionVisible');
+            const isReportActionVisibleSpy = jest.spyOn(require('@src/libs/ReportUtils'), 'isReportActionVisible');
 
             // When the CHAT sections are built, which checks every action in the search results
             const [sections] = SearchUIUtils.getSections({
@@ -3337,11 +3336,11 @@ describe('SearchUIUtils', () => {
             });
 
             // Then neither action is listed or reaches the visibility check, because the action type alone already leaves them out
-            const checkedActionIDs = isReportActionVisibleSpy.mock.calls.map(([action]) => action?.reportActionID);
+            const visibilityCheckArguments = isReportActionVisibleSpy.mock.calls.flat();
             const listedChatActions = sections.filter(SearchUIUtils.isReportActionListItemType).filter((item) => item.reportID === chatReportID);
             expect(listedChatActions).toStrictEqual([]);
-            expect(checkedActionIDs).not.toContain(createdAction.reportActionID);
-            expect(checkedActionIDs).not.toContain(closedAction.reportActionID);
+            expect(visibilityCheckArguments).not.toContainEqual(expect.objectContaining({reportActionID: createdAction.reportActionID}));
+            expect(visibilityCheckArguments).not.toContainEqual(expect.objectContaining({reportActionID: closedAction.reportActionID}));
             isReportActionVisibleSpy.mockRestore();
         });
 
