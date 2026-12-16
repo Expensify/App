@@ -13,6 +13,7 @@ import useOnyx from '@hooks/useOnyx';
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import {getFlatNavSectionIDForSearchKey} from '@libs/Navigation/FlatNav/FlatNavUtils';
+import {findSearchTabRoute, getSearchTabSearchKey} from '@libs/Navigation/FlatNav/searchTabRouteUtils';
 import openSearchFromTabBar from '@libs/Navigation/FlatNavTabBar/openSearchFromTabBar';
 import {getSpendTabSearch, navigateToSpendTab, showSpendTabSearchOnMountedSearchPage} from '@libs/SearchNavigationUtils';
 import type {SpendTabSearch} from '@libs/SearchNavigationUtils';
@@ -33,7 +34,6 @@ import {Image} from 'react-native';
 
 import type {NativeTabLayoutProps} from './NativeTabLayout';
 
-import {findSearchTabRoute, getSearchTabSearchKey} from './nativeTabItemUtils';
 import RememberedReportsTabPressListener from './RememberedReportsTabPressListener';
 
 const reportsLastSearchKeySelector = (lastSearchKeyBySection: OnyxEntry<FlatNavLastSearchKeyBySection>) => lastSearchKeyBySection?.[FLAT_NAV.SECTION.REPORTS];

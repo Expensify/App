@@ -107,11 +107,16 @@ function getFlatNavItemRoute(item: FlatNavItem, searchFilters: OnyxEntry<SearchF
     });
 }
 
-/** Opens a flat nav item on the query the user last left it with. */
-function navigateToFlatNavItem(item: FlatNavItem, searchFilters: OnyxEntry<SearchFilters>, clearSelectedTransactions: () => void) {
+/** Opens a flat nav route on a clean Search state, so no selection or search context carries over from the last page. */
+function navigateToFlatNavRoute(route: Route, clearSelectedTransactions: () => void) {
     clearSelectedTransactions();
     setSearchContext(false);
-    Navigation.navigate(getFlatNavItemRoute(item, searchFilters));
+    Navigation.navigate(route);
+}
+
+/** Opens a flat nav item on the query the user last left it with. */
+function navigateToFlatNavItem(item: FlatNavItem, searchFilters: OnyxEntry<SearchFilters>, clearSelectedTransactions: () => void) {
+    navigateToFlatNavRoute(getFlatNavItemRoute(item, searchFilters), clearSelectedTransactions);
 }
 
 export default navigateToCannedSpendSearch;
@@ -121,6 +126,7 @@ export {
     getSpendTabRoute,
     getSpendTabSearch,
     navigateToFlatNavItem,
+    navigateToFlatNavRoute,
     navigateToSearch,
     navigateToSpendTab,
     showSpendTabSearchOnMountedSearchPage,
