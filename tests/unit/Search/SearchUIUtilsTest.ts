@@ -3206,7 +3206,7 @@ describe('SearchUIUtils', () => {
                     approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
-                    reportAttributesDerivedValue: {},
+                    reportAttributes: {},
                 });
                 return sections
                     .filter(SearchUIUtils.isReportActionListItemType)
