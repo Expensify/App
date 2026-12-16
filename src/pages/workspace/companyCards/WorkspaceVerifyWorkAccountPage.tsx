@@ -94,6 +94,7 @@ function WorkspaceVerifyWorkAccountPageContent({route}: WorkspaceVerifyWorkAccou
         <ValidateCodeActionContent
             handleSubmitForm={validateAccountAndMerge}
             sendValidateCode={sendValidateCode}
+            validateCodeReasonCode={COMMON_CONST.VALIDATE_CODE_REASONS.VALIDATE_ACCOUNT}
             validateCodeActionErrorField="getAccessiblePolicies"
             clearError={feedWithError?.error ? onDismissError : clearGetAccessiblePoliciesErrors}
             isLoading={loading || getAccessiblePoliciesAction?.loading}

@@ -76,6 +76,7 @@ function WorkspaceExpensifyCardVerifyWorkAccountPageContent({route}: WorkspaceEx
         <ValidateCodeActionContent
             handleSubmitForm={validateAccountAndMerge}
             sendValidateCode={sendValidateCode}
+            validateCodeReasonCode={COMMON_CONST.VALIDATE_CODE_REASONS.VALIDATE_ACCOUNT}
             validateCodeActionErrorField="getAccessiblePolicies"
             clearError={feedWithError?.error ? onDismissError : clearGetAccessiblePoliciesErrors}
             isLoading={getAccessiblePoliciesAction?.loading}
