@@ -45,9 +45,15 @@ function resolveStateCode(stateValue: string, stateOptions: Record<string, strin
     return match ? match[0] : stateValue;
 }
 
-/** Returns the country code when value is a known ISO code, or '' otherwise. */
+/** Returns the country code when value is a known ISO code or country name, or '' otherwise. */
 function toCountryCode(value: unknown): Country | '' {
-    return typeof value === 'string' && isCountryCode(value) ? value : '';
+    if (typeof value !== 'string' || !value) {
+        return '';
+    }
+    if (isCountryCode(value)) {
+        return value;
+    }
+    return getCountryCode(value) ?? '';
 }
 
 export {normalizeCountryCode, getCountryCode, resolveStateCode, toCountryCode};

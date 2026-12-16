@@ -63,14 +63,16 @@ function BankInfo({onBackButtonPress, onSubmit, policyID}: BankInfoProps) {
 
     const bankAccountID = getBankAccountIDAsNumber(reimbursementAccount?.achData);
     const submit = (submitData: unknown) => {
-        const data = isRecord(submitData) ? submitData : {};
-        const routingNumber = getStringField(data, BANK_INFO_STEP_KEYS.ROUTING_NUMBER);
-        const accountNumber = getStringField(data, BANK_INFO_STEP_KEYS.ACCOUNT_NUMBER);
-        const bankName = getStringField(data, BANK_INFO_STEP_KEYS.BANK_NAME);
-        const plaidAccountID = getStringField(data, BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID);
-        const plaidAccessToken = getStringField(data, BANK_INFO_STEP_KEYS.PLAID_ACCESS_TOKEN);
-        const plaidMask = getStringField(data, BANK_INFO_STEP_KEYS.PLAID_MASK);
-        const isSavings = typeof data[BANK_INFO_STEP_KEYS.IS_SAVINGS] === 'boolean' ? data[BANK_INFO_STEP_KEYS.IS_SAVINGS] : false;
+        if (!isRecord(submitData)) {
+            return;
+        }
+        const routingNumber = getStringField(submitData, BANK_INFO_STEP_KEYS.ROUTING_NUMBER);
+        const accountNumber = getStringField(submitData, BANK_INFO_STEP_KEYS.ACCOUNT_NUMBER);
+        const bankName = getStringField(submitData, BANK_INFO_STEP_KEYS.BANK_NAME);
+        const plaidAccountID = getStringField(submitData, BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID);
+        const plaidAccessToken = getStringField(submitData, BANK_INFO_STEP_KEYS.PLAID_ACCESS_TOKEN);
+        const plaidMask = getStringField(submitData, BANK_INFO_STEP_KEYS.PLAID_MASK);
+        const isSavings = typeof submitData[BANK_INFO_STEP_KEYS.IS_SAVINGS] === 'boolean' ? submitData[BANK_INFO_STEP_KEYS.IS_SAVINGS] : false;
 
         // Deferred navigation must only be armed when a bank account request was actually sent. The new Chase
         // Plaid flow sends nothing and switches to manual entry instead, so advancing there would move the user

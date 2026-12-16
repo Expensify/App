@@ -196,28 +196,25 @@ describe('CountryUtils', () => {
     });
 
     describe('toCountryCode', () => {
-        it('returns a valid ISO country code unchanged', () => {
-            // Given known ISO country codes stored in a form draft
+        it.each([
+            {input: 'US', expected: 'US'},
+            {input: 'GB', expected: 'GB'},
+            {input: 'FR', expected: 'FR'},
+            {input: 'United States', expected: 'US'},
+            {input: 'France', expected: 'FR'},
+            {input: 'Bosnia & Herzegovina', expected: 'BA'},
+        ])('resolves known country code or name $input to $expected', ({input, expected}) => {
+            // Given a known ISO country code or saved country name in a form draft
             // When narrowed to a Country value
-            // Then each valid code is preserved
-            expect(toCountryCode('US')).toBe('US');
-            expect(toCountryCode('GB')).toBe('GB');
+            // Then the corresponding ISO country code is returned
+            expect(toCountryCode(input)).toBe(expected);
         });
 
-        it('returns an empty string for unknown strings, non-strings, and undefined', () => {
-            // Given draft values that are not valid ISO country codes (unknown strings, prototype keys, non-strings, or undefined)
+        it.each(['Invalid Country', 'XX', '', 'toString', 'constructor', 123, {}, [], null, undefined])('returns an empty string for invalid value %p', (input) => {
+            // Given a draft value that is not a known ISO country code or country name
             // When narrowed to a Country value
             // Then an empty string is returned so callers only receive a valid Country or ''
-            expect(toCountryCode('Invalid Country')).toBe('');
-            expect(toCountryCode('United States')).toBe('');
-            expect(toCountryCode('XX')).toBe('');
-            expect(toCountryCode('')).toBe('');
-            expect(toCountryCode('toString')).toBe('');
-            expect(toCountryCode(123)).toBe('');
-            expect(toCountryCode({})).toBe('');
-            expect(toCountryCode([])).toBe('');
-            expect(toCountryCode(null)).toBe('');
-            expect(toCountryCode(undefined)).toBe('');
+            expect(toCountryCode(input)).toBe('');
         });
     });
 });

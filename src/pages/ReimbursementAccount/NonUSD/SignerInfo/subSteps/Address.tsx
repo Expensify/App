@@ -40,7 +40,7 @@ function Address({onNext, isEditing, onMove}: NameProps) {
 
     // Has to be stored in state and updated on country change due to the fact that we can't relay on onyxValues when user is editing the form (draft values are not being saved in that case)
     const [shouldDisplayStateSelector, setShouldDisplayStateSelector] = useState<boolean>(
-        defaultValues.country === CONST.COUNTRY.US || defaultValues.country === CONST.COUNTRY.CA || defaultValues.country === '',
+        defaultValues.country === CONST.COUNTRY.US || defaultValues.country === CONST.COUNTRY.CA || !reimbursementAccountDraft?.[inputKeys.country],
     );
     const [shouldValidateZipCodeFormat, setShouldValidateZipCodeFormat] = useState<boolean>(defaultValues.country === CONST.COUNTRY.US);
 
