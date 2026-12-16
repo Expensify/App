@@ -1859,6 +1859,24 @@ describe('PolicyUtils', () => {
                 },
             );
 
+            it.each([
+                [CONST.POLICY.ROLE.ADMIN, true, true],
+                [CONST.POLICY.ROLE.PEOPLE_ADMIN, true, false],
+                [CONST.POLICY.ROLE.CARD_ADMIN, true, false],
+                [CONST.POLICY.ROLE.PAYMENTS_ADMIN, true, false],
+                [CONST.POLICY.ROLE.AUDITOR, true, false],
+                [CONST.POLICY.ROLE.USER, true, false],
+                [CONST.POLICY.ROLE.GUEST, false, false],
+            ])('gives %s read=%s and write=%s on the agents feature', (role, canRead, canWrite) => {
+                // Given a member with the role on a Control workspace
+                const policy = buildPolicy(role);
+
+                // When the app decides whether they can see the Agents page and create agents there
+                // Then only admins can write it, because the server rejects company agents created by anyone else
+                expect(canMemberRead(policy, memberLogin, CONST.POLICY.POLICY_FEATURE.AGENTS)).toBe(canRead);
+                expect(canMemberWrite(policy, memberLogin, CONST.POLICY.POLICY_FEATURE.AGENTS)).toBe(canWrite);
+            });
+
             it('allows auditors to read every policy feature but write only rooms and expense creation', () => {
                 const policy = buildPolicy(CONST.POLICY.ROLE.AUDITOR);
 
