@@ -31,10 +31,12 @@ import {buildAwaitingApprovalQuery, buildCardGroupQuery, buildRecentCardTransact
 type YourSpendRowState = ValueOf<typeof YOUR_SPEND_ROW_STATE>;
 type YourSpendCardKind = ValueOf<typeof YOUR_SPEND_CARD_KIND>;
 
+type SpendSearchResults = Pick<SearchResults, 'search'>;
+
 type GetYourSpendRowStateParams = {
     isApplicable: boolean;
     isOffline: boolean;
-    searchResults: OnyxEntry<SearchResults>;
+    searchResults: OnyxEntry<SpendSearchResults>;
 };
 
 type YourSpendCardRow = {
@@ -368,9 +370,14 @@ function getCardTotalsByCardID(snapshot: OnyxEntry<SearchResults>): Record<numbe
     return totalsByCardID;
 }
 
+// Older clients could leave only `data` after closing an account. Wait for a fresh search before using any cached total.
+function selectSpendSearchResults(snapshot: OnyxEntry<SearchResults>): OnyxEntry<SpendSearchResults> {
+    return snapshot?.search ? {search: snapshot.search} : undefined;
+}
+
 // The Search footer can answer a breakdown (e.g. non-reimbursable) on this same snapshot, and a response lands before
 // its stamp does, so only a total known to be the plain one is the row's.
-function isUnconfirmedTotal(searchResults: OnyxEntry<SearchResults>): boolean {
+function isUnconfirmedTotal(searchResults: OnyxEntry<SpendSearchResults>): boolean {
     return !!searchResults && getSnapshotFooterTotal(searchResults.search) !== CONST.SEARCH.FOOTER_TOTAL.TOTAL;
 }
 
@@ -417,12 +424,8 @@ function useYourSpendData(): UseYourSpendDataReturn {
     const approvalQueryJSON = buildSearchQueryJSON(awaitingApprovalQuery);
     const paymentQueryJSON = buildSearchQueryJSON(repaidLast30DaysQuery);
 
-    const [approvalSnapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${approvalQueryJSON?.hash}`);
-    const [paymentSnapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${paymentQueryJSON?.hash}`);
-    // A snapshot can hold `data` without its `search` info (an Onyx.update batch that clears Onyx, like the CloseAccount
-    // response, merges the snapshot's data back after the clear), so treat it as not loaded yet and let the row wait for Home's own search.
-    const approvalSearchResults = approvalSnapshot?.search ? approvalSnapshot : undefined;
-    const paymentSearchResults = paymentSnapshot?.search ? paymentSnapshot : undefined;
+    const [approvalSearchResults] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${approvalQueryJSON?.hash}`, {selector: selectSpendSearchResults});
+    const [paymentSearchResults] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${paymentQueryJSON?.hash}`, {selector: selectSpendSearchResults});
 
     // Which totals a queued or in-flight change would move. We can't trust the
     // snapshots until those changes are acknowledged, so we grey only the affected

@@ -9,18 +9,20 @@ import GroupHeader from '@components/Search/SearchList/ListItem/GroupHeader';
 import type {GroupHeaderItemType, TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
 import {GROUP_ITEM_TYPES} from '@components/Search/SearchList/ListItem/types';
 import {mapEmptyReportToSelectedEntry} from '@components/Search/selectionBuilders';
-import type {SearchActionsContextValue, SearchStateContextValue, SelectedTransactions} from '@components/Search/types';
+import type {SearchActionsContextValue, SearchQueryJSON, SearchStateContextValue, SelectedTransactions} from '@components/Search/types';
 
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type SearchResults from '@src/types/onyx/SearchResults';
 import {getEmptyObject} from '@src/types/utils/EmptyObject';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import {buildCategoryGroup, buildTransactionRow} from '../utils/collections/searchListItems';
+import createMock from '../utils/createMock';
 import {makeSettlementGroup} from '../utils/ExpensifyCardStatementTestUtils';
 import MockSearchContextProvider from '../utils/MockSearchContextProvider';
 
@@ -58,6 +60,8 @@ const select = (...keys: string[]): SelectedTransactions => Object.fromEntries(k
 type GroupState = {
     isExpanded: boolean;
 
+    transactionsQueryJSON?: SearchQueryJSON;
+
     /** The group-by search's count, which can still hold an expense that left the group */
     count: number;
 
@@ -66,7 +70,7 @@ type GroupState = {
 };
 
 const buildHeaderItem = (rows: TransactionListItemType[], groupState?: GroupState): GroupHeaderItemType => ({
-    ...buildCategoryGroup(GROUP_KEY, rows),
+    ...buildCategoryGroup(GROUP_KEY, rows, groupState?.transactionsQueryJSON),
     ...(groupState ? {count: groupState.count, hasMoreTransactions: groupState.hasMoreTransactions} : {}),
     listItemType: GROUP_ITEM_TYPES.GROUP_HEADER,
     keyForList: `header_${GROUP_KEY}`,
@@ -173,6 +177,15 @@ describe('GroupHeader', () => {
             await Onyx.clear();
         });
         jest.clearAllMocks();
+    });
+
+    it('renders the group when its transaction snapshot has data but no search metadata', async () => {
+        const transactionsQueryJSON = createMock<SearchQueryJSON>({hash: 456, flatFilters: []});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${transactionsQueryJSON.hash}`, createMock<SearchResults>({data: {}}));
+
+        renderGroupHeader(children, select('1'), jest.fn(), {isExpanded: true, count: children.length, hasMoreTransactions: false, transactionsQueryJSON});
+
+        expect(checkboxState()).toEqual({isSelectAllChecked: false, isIndeterminate: true});
     });
 
     it('reads indeterminate when some of the rows it carries are checked', () => {

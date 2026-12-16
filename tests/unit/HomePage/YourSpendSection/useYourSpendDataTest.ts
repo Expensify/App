@@ -1078,6 +1078,16 @@ describe('useYourSpendData — drops the approval cache when no outstanding repo
         // Then the rows wait for Home's own search instead of showing the old total as READY
         expect(result.current.approvalRowState).toBe(YOUR_SPEND_ROW_STATE.LOADING);
         expect(result.current.paymentRowState).toBe(YOUR_SPEND_ROW_STATE.LOADING);
+
+        // A fresh approval result recovers independently while payment is still missing its search info.
+        const refreshedApproval = makeSearchResultsWithCount(1);
+        refreshedApproval.search.total = 1200;
+        setupApprovalSnapshot(refreshedApproval);
+        rerender(undefined);
+
+        expect(result.current.approvalRowState).toBe(YOUR_SPEND_ROW_STATE.READY);
+        expect(result.current.approvalTotals.total).toBe(1200);
+        expect(result.current.paymentRowState).toBe(YOUR_SPEND_ROW_STATE.LOADING);
     });
 
     it('keeps the plain approval total when the Search footer answers a breakdown on the same snapshot', () => {
