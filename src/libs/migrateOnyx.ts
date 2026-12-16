@@ -1,13 +1,15 @@
 import CONST from '@src/CONST';
 
 import Log from './Log';
-import ClearUntrackedSearchSnapshots from './migrations/ClearUntrackedSearchSnapshots';
 import MoveFilesOutOfDocuments from './migrations/MoveFilesOutOfDocuments';
 import MoveSearchQueryByHashToSnapshots from './migrations/MoveSearchQueryByHashToSnapshots';
 import RemoveNonArrayFrequentlyUsedEmojis from './migrations/RemoveNonArrayFrequentlyUsedEmojis';
+import RemoveNonPersonalAndWorkspaceCardList from './migrations/RemoveNonPersonalAndWorkspaceCardList';
+import RemoveReportAttributesDerivedValue from './migrations/RemoveReportAttributesDerivedValue';
 import RemoveSearchRowFieldsFromTransactions from './migrations/RemoveSearchRowFieldsFromTransactions';
 import RenameLegacySageIntacctExportDate from './migrations/RenameLegacySageIntacctExportDate';
 import ReplaceShouldUseStagingServerWithActiveServer from './migrations/ReplaceShouldUseStagingServerWithActiveServer';
+import SeedSearchSnapshotAccess from './migrations/SeedSearchSnapshotAccess';
 import {endSpan, getSpan, startSpan} from './telemetry/activeSpans';
 
 export default function () {
@@ -25,12 +27,13 @@ export default function () {
         const migrationPromises: Array<() => Promise<void>> = [
             MoveFilesOutOfDocuments,
             ReplaceShouldUseStagingServerWithActiveServer,
-            // Runs before the migrations that read or rewrite snapshots, so they don't load the ones it drops
-            ClearUntrackedSearchSnapshots,
+            SeedSearchSnapshotAccess,
             MoveSearchQueryByHashToSnapshots,
             RenameLegacySageIntacctExportDate,
             RemoveSearchRowFieldsFromTransactions,
             RemoveNonArrayFrequentlyUsedEmojis,
+            RemoveReportAttributesDerivedValue,
+            RemoveNonPersonalAndWorkspaceCardList,
         ];
 
         // Reduce all promises down to a single promise. All promises run in a linear fashion, waiting for the

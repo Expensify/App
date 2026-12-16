@@ -6,6 +6,7 @@ import useFilesValidation from '@hooks/useFilesValidation';
 import {precacheReceiptImage} from '@hooks/useLocalReceiptThumbnail';
 import useOnyx from '@hooks/useOnyx';
 import useOptimisticDraftTransactions from '@hooks/useOptimisticDraftTransactions';
+import usePermissions from '@hooks/usePermissions';
 
 import type {ReceiptCaptureSource} from '@libs/telemetry/ReceiptObservability';
 import {getPickerCaptureSource} from '@libs/telemetry/ReceiptObservability';
@@ -15,10 +16,12 @@ import buildReceiptFiles from '@pages/iou/request/step/IOURequestStepScan/utils/
 import getFileSource from '@pages/iou/request/step/IOURequestStepScan/utils/getFileSource';
 import useScanFileReadabilityCheck from '@pages/iou/request/step/IOURequestStepScan/utils/useScanFileReadabilityCheck';
 
+import CONST from '@src/CONST';
 import type {IOUType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {validTransactionDraftIDsSelector} from '@src/selectors/TransactionDraft';
 import type Transaction from '@src/types/onyx/Transaction';
+import type {ReceiptCameraMode} from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -67,10 +70,12 @@ function ScanGlobalCreateInner({reportID, transactionID, transaction}: ScanGloba
     const {disableMultiScan} = useMultiScanActions();
     const {setIsLoaderVisible} = useFullScreenLoaderActions();
     const [transactions] = useOptimisticDraftTransactions(transaction);
+    const {isBetaEnabled} = usePermissions();
+    const isMultiPageReceiptsEnabled = isBetaEnabled(CONST.BETAS.MULTI_PAGE_RECEIPTS);
 
     useScanFileReadabilityCheck(transactions, draftTransactionIDs ?? [], disableMultiScan);
 
-    const processReceipts = (files: FileObject[], captureSource: ReceiptCaptureSource) => {
+    const processReceipts = (files: FileObject[], captureSource: ReceiptCaptureSource, cameraMode?: ReceiptCameraMode) => {
         const receiptFiles = buildReceiptFiles({
             files,
             getFileSource,
@@ -82,6 +87,8 @@ function ScanGlobalCreateInner({reportID, transactionID, transaction}: ScanGloba
             transactions,
             draftTransactionIDsToCleanUp: draftTransactionIDs,
             captureSource,
+            // Only receipts that can take more pages keep the camera mode, so without the beta they edit as plain receipts
+            cameraMode: isMultiPageReceiptsEnabled ? cameraMode : undefined,
         });
 
         if (receiptFiles.length === 0) {
@@ -114,15 +121,15 @@ function ScanGlobalCreateInner({reportID, transactionID, transaction}: ScanGloba
         <>
             {PDFValidationComponent}
             <Camera
-                onCapture={(file, source) => {
+                onCapture={(file, source, cameraMode) => {
                     if (isMultiScanEnabled) {
-                        processReceipts([file], 'camera');
+                        processReceipts([file], 'camera', cameraMode);
                         return;
                     }
                     // Seed the receipt-image cache before navigating so the confirm page can resolve
                     // the receipt synchronously instead of generating a thumbnail asynchronously.
                     precacheReceiptImage(source);
-                    processReceipts([file], 'camera');
+                    processReceipts([file], 'camera', cameraMode);
                 }}
                 onPicked={validateFiles}
                 onAttachmentPickerStatusChange={setIsLoaderVisible}

@@ -66,6 +66,8 @@ The **Export** tab determines how Expensify sends data to Business Central:
 - **Configure exporting to multiple accounts** – Export different card programs or individual cards to different accounts. Set **Card program account** for each program and **Per-card account** for individual cards.
 - **Payment method** – Optionally choose a payment method for purchase invoices, so Business Central can reconcile them with your bank. This doesn't appear when both export options are **General journal**.
 
+When a company card expense exports as a general journal without a vendor, Expensify posts it directly to the configured company card account. Company card expenses exported as purchase invoices still require a vendor.
+
 ![Accounting tab showing Business Central connection with the Export configuration tab open]({{site.url}}/assets/images/Dynamics_Export.png){:width="100%"}
 
 ---

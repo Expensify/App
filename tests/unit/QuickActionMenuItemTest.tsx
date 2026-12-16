@@ -1,4 +1,4 @@
-import {render} from '@testing-library/react-native';
+import {act, render} from '@testing-library/react-native';
 
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
@@ -134,7 +134,9 @@ describe('QuickActionMenuItem', () => {
     it('starts a scan request in the selected workspace chat', async () => {
         const props = await renderWithActivePolicy(CONST.POLICY.TYPE.TEAM);
 
-        props?.onPress?.();
+        await act(async () => {
+            await props?.onPress?.();
+        });
 
         expect(mockStartMoneyRequest.mock.calls.at(-1)?.[1]).toBe(POLICY_CHAT_REPORT_ID);
     });
@@ -142,7 +144,9 @@ describe('QuickActionMenuItem', () => {
     it('falls back to the component report when the selected workspace chat ID is empty', async () => {
         const props = await renderWithActivePolicy(CONST.POLICY.TYPE.TEAM, true, '');
 
-        props?.onPress?.();
+        await act(async () => {
+            await props?.onPress?.();
+        });
 
         expect(mockStartMoneyRequest.mock.calls.at(-1)?.[1]).toBe(QUICK_ACTION_REPORT_ID);
     });
@@ -150,7 +154,9 @@ describe('QuickActionMenuItem', () => {
     it('falls back to the component report when no workspace chat is selected', async () => {
         const props = await renderWithActivePolicy(CONST.POLICY.TYPE.TEAM, false);
 
-        props?.onPress?.();
+        await act(async () => {
+            await props?.onPress?.();
+        });
 
         expect(mockStartMoneyRequest.mock.calls.at(-1)?.[1]).toBe(QUICK_ACTION_REPORT_ID);
     });
