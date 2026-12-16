@@ -10,6 +10,9 @@ import useMergeProviderCardDetails from '@pages/workspace/merge/useMergeProvider
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 
+// eslint-disable-next-line no-restricted-imports -- This type-only import describes the native host module used by the text mocks.
+import type * as ReactNative from 'react-native';
+
 import React from 'react';
 
 const mockTranslate = jest.fn((key: string, value?: string) => (value ? `${key}: ${value}` : key));
@@ -21,8 +24,8 @@ jest.mock('@hooks/useNetwork', () => () => ({isOffline: mockIsOffline}));
 jest.mock('@hooks/useThemeStyles', () => () => ({}));
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({Building: 'building-icon'})}));
 jest.mock('@libs/Navigation/Navigation', () => ({__esModule: true, default: {navigate: jest.fn()}}));
-jest.mock('@components/TextLink', () => jest.requireActual<typeof import('react-native')>('react-native').Text);
-jest.mock('@components/Text', () => jest.requireActual<typeof import('react-native')>('react-native').Text);
+jest.mock('@components/TextLink', () => jest.requireActual<typeof ReactNative>('react-native').Text);
+jest.mock('@components/Text', () => jest.requireActual<typeof ReactNative>('react-native').Text);
 
 const card: MergeProviderCardDescriptor = {
     key: 'bamboohr',

@@ -5,6 +5,7 @@ import * as PopoverMenu from '@components/PopoverMenu/v2';
 
 import {removePolicyConnection, syncConnection} from '@libs/actions/connections';
 import {showMergeManualSyncLimitModalIfReached} from '@libs/merge/MergeUtils';
+import type * as MergeUtils from '@libs/merge/MergeUtils';
 import Navigation from '@libs/Navigation/Navigation';
 
 import MergeProviderMenu from '@pages/workspace/merge/MergeProviderMenu';
@@ -31,7 +32,7 @@ jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({
 jest.mock('@hooks/useConfirmModal', () => () => ({showConfirmModal: mockShowConfirmModal}));
 jest.mock('@libs/actions/connections', () => ({removePolicyConnection: jest.fn(), syncConnection: jest.fn()}));
 jest.mock('@libs/merge/MergeUtils', () => ({
-    ...jest.requireActual<typeof import('@libs/merge/MergeUtils')>('@libs/merge/MergeUtils'),
+    ...jest.requireActual<typeof MergeUtils>('@libs/merge/MergeUtils'),
     showMergeManualSyncLimitModalIfReached: jest.fn(),
 }));
 jest.mock('@libs/Navigation/Navigation', () => ({__esModule: true, default: {navigate: jest.fn()}}));
