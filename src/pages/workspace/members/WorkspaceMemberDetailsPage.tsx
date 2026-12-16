@@ -744,6 +744,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                             name={translate('workspace.moreFeatures.travel.members.travelAccess')}
                                             value={getTravelMemberAccessName(translate, canMemberUseTravel(policy, memberLogin))}
                                             onPress={() => Navigation.navigate(ROUTES.WORKSPACE_MEMBER_TRAVEL_ACCESS.getRoute(policyID, accountID))}
+                                            linkRoute={ROUTES.WORKSPACE_MEMBER_TRAVEL_ACCESS.getRoute(policyID, accountID)}
                                             isInteractive={canChangeTravelSettings}
                                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_TRAVEL_ACCESS}
                                             testID="member-travel-access-menu-item"
@@ -796,6 +797,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                                 name={translate('workspace.people.categoryVisibility')}
                                                 value={categoryVisibilityTitle}
                                                 onPress={navigateToCategoryVisibility}
+                                                linkRoute={ROUTES.WORKSPACE_MEMBER_DETAILS_CATEGORY_VISIBILITY.getRoute(policyID, accountID)}
                                                 isInteractive={canEditCategoryVisibility}
                                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.CATEGORY_VISIBILITY}
                                                 testID="member-category-visibility-menu-item"
