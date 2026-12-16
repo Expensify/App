@@ -1463,6 +1463,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Επισημασμένες δαπάνες',
         noFlaggedExpensesInRange: 'Δεν υπάρχουν επισημασμένες δαπάνες σε αυτό το εύρος',
+        editRule: 'Επεξεργασία κανόνα',
         biggestChanges: 'Οι μεγαλύτερες αλλαγές',
         noSpenderData: 'Δεν υπάρχουν δεδομένα δαπανώντων για αυτήν την περίοδο.',
         chartEmptyState: {

@@ -29,7 +29,7 @@
 "src/components/CloudflareChallengeModal/CloudflareChallengeModal.tsx"	1
 "src/components/CloudflareChallengeModal/TurnstileWidget/index.ts"	4
 "src/components/Composer/implementation/index.native.tsx"	1
-"src/components/Composer/implementation/index.tsx"	36
+"src/components/Composer/implementation/index.tsx"	34
 "src/components/DatePicker/index.tsx"	2
 "src/components/DialogLabelContext.tsx"	4
 "src/components/DraggableList/index.tsx"	5
@@ -115,7 +115,6 @@
 "src/components/ReportActionItem/ReceiptPDFOverlay/index.tsx"	8
 "src/components/ReportActionItem/SupportTicketPreview.tsx"	1
 "src/components/ReportActionItem/TaskView.tsx"	3
-"src/components/ResizeHandle/getKeyboardResizeAction.ts"	1
 "src/components/ResizeHandle/PaneResizeHandle.tsx"	1
 "src/components/ResizeHandle/ResizeHandleBase.tsx"	2
 "src/components/ResizeHandle/useKeyboardResize.ts"	4
@@ -222,12 +221,12 @@
 "src/hooks/useShouldSignInThroughClassic.ts"	1
 "src/hooks/useSuppressSpaceScroll.ts"	1
 "src/hooks/useSyncFocus/useSyncFocusImplementation.ts"	1
-"src/hooks/useTackInputFocus/index.ts"	10
+"src/hooks/useTackInputFocus/index.ts"	6
 "src/hooks/useTextWithMiddleEllipsis.ts"	7
 "src/hooks/useVerticalScrollbarWidth/index.ts"	5
 "src/hooks/useViewportOffsetTop/index.ts"	3
 "src/hooks/useWebCamera.ts"	17
-"src/hooks/useWindowDimensions/index.ts"	11
+"src/hooks/useWindowDimensions/index.ts"	9
 "src/libs/Accessibility/blurActiveElement/index.ts"	6
 "src/libs/Accessibility/moveAccessibilityFocus/types.ts"	1
 "src/libs/actions/AppUpdate/updateApp/index.ts"	2
@@ -276,7 +275,7 @@
 "src/libs/getOperatingSystem/index.ts"	2
 "src/libs/getPlaidLinkTokenParameters/index.ts"	1
 "src/libs/getPlaidOAuthReceivedRedirectURI/index.ts"	2
-"src/libs/hadTabNavigation.ts"	22
+"src/libs/hadTabNavigation.ts"	20
 "src/libs/InputUtils/index.ts"	8
 "src/libs/isEditableElement.ts"	8
 "src/libs/isEffectivelyVisible.ts"	4
@@ -298,9 +297,8 @@
 "src/libs/MultifactorAuthentication/shared/challengeTypes.ts"	2
 "src/libs/Navigation/AppNavigator/createWorkspaceNavigator/WorkspaceRouter.ts"	3
 "src/libs/Navigation/AppNavigator/FreezeWrapper/index.tsx"	2
-"src/libs/Navigation/AppNavigator/Navigators/MultifactorAuthenticationModalNavigator.tsx"	2
 "src/libs/Navigation/AppNavigator/Navigators/Overlay/RHPOverlay.tsx"	1
-"src/libs/Navigation/AppNavigator/Navigators/RightModalNavigator.tsx"	3
+"src/libs/Navigation/AppNavigator/Navigators/RightModalNavigator.tsx"	1
 "src/libs/Navigation/AppNavigator/Navigators/SearchFullscreenNavigator.tsx"	1
 "src/libs/Navigation/AppNavigator/useModalCardStyleInterpolator.ts"	1
 "src/libs/Navigation/currentUrl/index.ts"	1
@@ -316,7 +314,6 @@
 "src/libs/Notification/LocalNotification/BrowserNotifications.ts"	5
 "src/libs/Notification/notificationPermission/index.ts"	5
 "src/libs/openWiseEmbeddedFlow/index.ts"	1
-"src/libs/openWiseKYCReview/index.ts"	1
 "src/libs/PageHTMLCapture/index.ts"	19
 "src/libs/programmaticFocus.ts"	7
 "src/libs/Pusher/index.ts"	1
@@ -354,10 +351,10 @@
 "src/pages/inbox/report/ReportActionCompose/ComposerDropZone.tsx"	2
 "src/pages/inbox/report/ReportActionCompose/ComposerEmojiPicker.tsx"	1
 "src/pages/inbox/report/ReportActionCompose/ComposerSendButton.tsx"	1
-"src/pages/inbox/report/ReportActionCompose/ComposerWithSuggestions.tsx"	8
+"src/pages/inbox/report/ReportActionCompose/ComposerWithSuggestions.tsx"	3
 "src/pages/inbox/report/ReportActionCompose/ExpandCollapseButton.tsx"	1
-"src/pages/inbox/report/ReportActionCompose/SuggestionEmoji.tsx"	6
-"src/pages/inbox/report/ReportActionCompose/SuggestionMention.tsx"	6
+"src/pages/inbox/report/ReportActionCompose/SuggestionEmoji.tsx"	2
+"src/pages/inbox/report/ReportActionCompose/SuggestionMention.tsx"	2
 "src/pages/inbox/report/ReportActionCompose/useAttachmentPicker.ts"	3
 "src/pages/inbox/report/ReportActionCompose/useComposerFocus.ts"	2
 "src/pages/inbox/report/ReportActionCompose/useReceiptDrop.ts"	1
@@ -391,7 +388,6 @@
 "src/pages/Search/SearchPageNarrow/index.tsx"	1
 "src/pages/settings/Agents/DynamicAddAgentPage.tsx"	3
 "src/pages/settings/Agents/Fields/DynamicEditPromptPage.tsx"	3
-"src/pages/settings/Copilot/CopilotPage.tsx"	1
 "src/pages/settings/InitialSettingsPage.tsx"	2
 "src/pages/settings/Preferences/PreferencesPage.tsx"	1
 "src/pages/settings/Profile/AgentAIPromptSection.tsx"	7
@@ -401,7 +397,6 @@
 "src/pages/settings/Wallet/PersonalCards/FixPersonalCardConnectionPage/index.tsx"	9
 "src/pages/settings/Wallet/PersonalCards/steps/BankConnection/index.tsx"	3
 "src/pages/settings/Wallet/PersonalCards/steps/BankConnection/openBankConnection/index.tsx"	1
-"src/pages/settings/Wallet/WalletPage/index.tsx"	2
 "src/pages/signin/LoginForm/BaseLoginForm.tsx"	6
 "src/pages/signin/SAMLSignInPage/index.tsx"	1
 "src/pages/signin/SignInPageLayout/index.tsx"	4
@@ -413,7 +408,6 @@
 "src/pages/workspace/companyCards/addNew/ImportFromFileStep.tsx"	1
 "src/pages/workspace/companyCards/BankConnection/index.tsx"	6
 "src/pages/workspace/companyCards/BankConnection/openBankConnection/index.tsx"	1
-"src/pages/workspace/invoices/WorkspaceInvoiceVBASection.tsx"	1
 "src/pages/workspace/members/ImportedMembersConfirmationPage.tsx"	1
 "src/pages/workspace/members/WorkspaceInviteMessageComponent.tsx"	1
 "src/pages/workspace/rules/AgentRules/AddAgentRuleWriteTab.tsx"	3

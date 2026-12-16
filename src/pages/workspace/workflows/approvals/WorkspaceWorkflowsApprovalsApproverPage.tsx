@@ -7,6 +7,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
 import {usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePersonalDetailsByEmail from '@hooks/usePersonalDetailsByEmail';
@@ -22,13 +23,14 @@ import {
     setApprovalWorkflowApprover,
     setApprovalWorkflowIsInitialFlow,
 } from '@libs/actions/Workflow';
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
 import {getDefaultApprover, getMemberAccountIDsForWorkspace, isExpensifyTeam, shouldFilterExpensifyTeam, shouldHideDynamicExternalWorkflowPeople} from '@libs/PolicyUtils';
-import {filterRulesForPolicy, getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
+import {getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
 import {
     convertApprovalWorkflowRulesToWorkflows,
     convertPolicyEmployeesToApprovalWorkflows,
@@ -51,6 +53,7 @@ import type {Approver} from '@src/types/onyx/ApprovalWorkflow';
 import type ApprovalWorkflow from '@src/types/onyx/ApprovalWorkflow';
 
 import {useNavigationState} from '@react-navigation/native';
+import {hasLoadedPolicyMembersSelector} from '@selectors/Policy';
 import React, {useState} from 'react';
 
 import ChooseMemberApprovalWorkflow from './ChooseMemberApprovalWorkflow';
@@ -70,8 +73,6 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const approverIndex = Number(route.params.approverIndex) ?? 0;
     const isMemberFirstApprover = !!approvalWorkflow?.memberWorkflow && approverIndex === 0;
-    const [allRules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const rulesCollection = isMemberFirstApprover ? filterRulesForPolicy(allRules, policy?.id) : undefined;
     const chooserApproverEmail = route.name === SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER && 'chooserApproverEmail' in route.params ? route.params.chooserApproverEmail : undefined;
     const storedChooserApprover = approvalWorkflow?.memberWorkflow?.chooserApprover;
     const reopenedChooserApprover = isMemberFirstApprover && storedChooserApprover?.email === chooserApproverEmail ? storedChooserApprover : undefined;
@@ -85,15 +86,21 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
     // while this screen is still mounted during the dismiss animation.
     const [removingApprover, setRemovingApprover] = useState<Approver>();
 
-    // Keep workflow derivation after the hooks so the compiler can cache the approver list below.
-    const getMemberApprovalWorkflows = () => {
+    const approvalWorkflows = useOnyxState((state) => {
         if (!isMemberFirstApprover) {
             return [];
         }
-        const params = {policy, personalDetails: personalDetails ?? {}, localeCompare, currentUserLogin, rules: getApprovalWorkflowRulesForPolicy(rulesCollection, policy?.id)};
+        const membersLoadingState = state[`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${getNonEmptyStringOnyxID(route.params.policyID)}`];
+        const params = {
+            policy,
+            personalDetails: personalDetails ?? {},
+            localeCompare,
+            currentUserLogin,
+            rules: shouldUseApprovalWorkflowRules ? getApprovalWorkflowRulesForPolicy(state[ONYXKEYS.COLLECTION.RULE], policy?.id) : undefined,
+            hasLoadedMembers: hasLoadedPolicyMembersSelector(membersLoadingState),
+        };
         return (shouldUseApprovalWorkflowRules ? convertApprovalWorkflowRulesToWorkflows(params) : convertPolicyEmployeesToApprovalWorkflows(params)).approvalWorkflows;
-    };
-    const approvalWorkflows = getMemberApprovalWorkflows();
+    });
 
     const isChangeApproverRoute = route.name === SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER_CHANGE;
     const isInitialCreationFlow = approvalWorkflow?.action === CONST.APPROVAL_WORKFLOW.ACTION.CREATE && approvalWorkflow?.isInitialFlow;
