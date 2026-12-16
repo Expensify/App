@@ -1,6 +1,6 @@
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
@@ -32,10 +32,10 @@ function OnboardingMergingAccountBlockedView({workEmail, isVsb, onConfirm}: Onbo
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const illustrations = useMemoizedLazyIllustrations(['ToddBehindCloud']);
-    const [onboardingErrorMessage] = useOnyx(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY);
+    const onboardingErrorMessage = useOnyxState((state) => state[ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY] ?? state[ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY]);
 
     const getErrorSubtitle = () => {
-        if (onboardingErrorMessage === 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle') {
+        if (onboardingErrorMessage === 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle' || onboardingErrorMessage === 'onboarding.mergeBlockScreen.subtitle') {
             return translate(onboardingErrorMessage, workEmail);
         }
         // This subtitle interpolates the work email, so translate it with the email explicitly.
