@@ -109,7 +109,7 @@ The total amount will be calculated automatically using the hourly rate set for 
 2. Tap the lightning bolt icon in the upper-right corner.
 3. Tap the green capture button to take a photo of each receipt.
 4. Once you’ve scanned all your receipts, tap the green arrow to confirm.
-5. Enter expense details for each receipt or tap **Create expenses** for automatic scanning.
+5. Enter expense details for each receipt or select **Create expenses** for automatic scanning. To update all receipts at once before creating expenses, on **Confirm details**, select **More (⋮)**, then **Edit multiple**, enter the shared details, and select **Save**.
 
 ---
 
@@ -119,7 +119,7 @@ You can bulk upload invoices and receipts on the web to create expenses.
 
 1. On the web, go to the **Spend** page or the **Home** page. 
 2. Drag up to 30 PDF or image files (under 10MB each) into Expensify.
-3. Follow the prompts to assign workspaces, recipients, and coding.
+3. Follow the prompts to assign workspaces, recipients, and coding. To update all receipts at once, on **Confirm details**, select **More (⋮)**, then **Edit multiple**, enter the shared details, and select **Save**.
 4. Once the expenses are ready, click **Create expenses**. 
 
 ---
