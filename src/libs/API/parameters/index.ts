@@ -716,6 +716,7 @@ export type {default as UndeleteTransactionsParams} from './UndeleteTransactions
 export type {default as SetPolicyProhibitedExpensesParams} from './SetPolicyProhibitedExpensesParams';
 export type {default as SetPolicyCommuterExclusionsParams} from './SetPolicyCommuterExclusionsParams';
 export type {default as SetPolicyWorkArrangementParams} from './SetPolicyWorkArrangementParams';
+export type {default as SetPolicyCommuterExclusionsWeekdaysOnlyParams} from './SetPolicyCommuterExclusionsWeekdaysOnlyParams';
 export type {default as SetEmployeeWorkArrangementParams} from './SetEmployeeWorkArrangementParams';
 export type {default as DisablePolicyCommuterExclusionsParams} from './DisablePolicyCommuterExclusionsParams';
 export type {default as AddOfficeLocationParams} from './AddOfficeLocationParams';

@@ -11,6 +11,7 @@ import type {
     OpenPolicyDistanceRatesPageParams,
     SetEmployeeWorkArrangementParams,
     SetPolicyCommuterExclusionsParams,
+    SetPolicyCommuterExclusionsWeekdaysOnlyParams,
     SetPolicyDistanceRatesEnabledParams,
     SetPolicyDistanceRatesUnitParams,
     SetPolicyRequireMapOrGPSParams,
@@ -667,22 +668,23 @@ function setPolicyCommuterExclusions(
 }
 
 /**
- * Set the workspace-wide default work arrangement, which only applies while the policy uses the
- * "homeAndOffice" commuter exclusion method. `isOffice` is true when members commute to an office and
- * false when they have no regular workplace.
- *
- * Callers should pass the policy's current value so the failure path can restore it.
+ * Builds the Onyx data for a write that changes settings inside the policy's commuterExclusions, restoring
+ * `previousCommuterExclusions` if the request fails.
  */
-function setPolicyWorkArrangement(policyID: string, isOffice: boolean, previousIsOffice: boolean | undefined) {
+function buildCommuterExclusionsSettingOnyxData(
+    policyID: string,
+    commuterExclusions: Partial<CommuterExclusions>,
+    previousCommuterExclusions: NullishDeep<Partial<CommuterExclusions>>,
+): OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> {
     const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
 
-    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> = {
+    return {
         optimisticData: [
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: policyKey,
                 value: {
-                    commuterExclusions: {isOfficeWorkArrangement: isOffice},
+                    commuterExclusions,
                     pendingFields: {commuterExclusions: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
                     errorFields: {commuterExclusions: null},
                 },
@@ -702,16 +704,39 @@ function setPolicyWorkArrangement(policyID: string, isOffice: boolean, previousI
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: policyKey,
                 value: {
-                    commuterExclusions: {isOfficeWorkArrangement: previousIsOffice ?? null},
+                    commuterExclusions: previousCommuterExclusions,
                     pendingFields: {commuterExclusions: null},
                     errorFields: {commuterExclusions: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
                 },
             },
         ],
     };
+}
 
+/**
+ * Set the workspace-wide default work arrangement, which only applies while the policy uses the
+ * "homeAndOffice" commuter exclusion method. `isOffice` is true when members commute to an office and
+ * false when they have no regular workplace.
+ *
+ * Callers should pass the policy's current value so the failure path can restore it.
+ */
+function setPolicyWorkArrangement(policyID: string, isOffice: boolean, previousIsOffice: boolean | undefined) {
+    const onyxData = buildCommuterExclusionsSettingOnyxData(policyID, {isOfficeWorkArrangement: isOffice}, {isOfficeWorkArrangement: previousIsOffice ?? null});
     const parameters: SetPolicyWorkArrangementParams = {policyID, isOffice};
     API.write(WRITE_COMMANDS.SET_POLICY_WORK_ARRANGEMENT, parameters, onyxData);
+}
+
+/**
+ * Set whether the "homeAndOffice" commuter exclusion only applies on weekdays. While it does, a trip dated on a
+ * weekend keeps its exclusion only when it runs straight between the member's home and office. The server logs the
+ * change in the workspace admins room, where it can land in a thread, so no change log is added optimistically.
+ *
+ * Callers should pass the policy's current value so the failure path can restore it.
+ */
+function setPolicyCommuterExclusionsWeekdaysOnly(policyID: string, isWeekdaysOnly: boolean, previousIsWeekdaysOnly: boolean | undefined) {
+    const onyxData = buildCommuterExclusionsSettingOnyxData(policyID, {isWeekdaysOnly}, {isWeekdaysOnly: previousIsWeekdaysOnly ?? null});
+    const parameters: SetPolicyCommuterExclusionsWeekdaysOnlyParams = {policyID, isWeekdaysOnly};
+    API.write(WRITE_COMMANDS.SET_POLICY_COMMUTER_EXCLUSIONS_WEEKDAYS_ONLY, parameters, onyxData);
 }
 
 /**
@@ -1286,6 +1311,7 @@ export {
     updateDistanceTaxRate,
     setPolicyCommuterExclusions,
     setPolicyWorkArrangement,
+    setPolicyCommuterExclusionsWeekdaysOnly,
     disablePolicyCommuterExclusions,
     clearPolicyCommuterExclusionsErrors,
     setEmployeeWorkArrangement,

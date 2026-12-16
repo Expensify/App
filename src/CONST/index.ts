@@ -2421,6 +2421,7 @@ const CONST = {
                 COMPANY_CARD_CONNECTION_BROKEN_30_DAYS: 'COMPANYCARDCONNECTIONBROKEN30DAYS',
                 COMPANY_CARD_CONSENT_EXPIRING: 'COMPANYCARDCONSENTEXPIRING',
                 COMMUTER_EXCLUSION: 'COMMUTEREXCLUSION',
+                COMMUTER_EXCLUSION_ADDED_BACK: 'COMMUTEREXCLUSIONADDEDBACK',
                 PLAID_BALANCE_FAILURE: 'PLAIDBALANCEFAILURE',
                 IOU: 'IOU',
                 INTEGRATIONS_MESSAGE: 'INTEGRATIONSMESSAGE', // OldDot Action
@@ -6094,6 +6095,7 @@ const CONST = {
             METHOD: 'method',
             FIXED_DISTANCE: 'fixedDistance',
             DISABLED: 'disabled',
+            IS_WEEKDAYS_ONLY: 'isWeekdaysOnly',
         },
         OFFICE_LOCATION_FIELD: {
             NAME: 'name',

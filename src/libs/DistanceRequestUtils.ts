@@ -14,7 +14,7 @@ import type {Locale as DateFnsLocale} from 'date-fns';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {TupleToUnion} from 'type-fest';
 
-import {format, parseISO} from 'date-fns';
+import {format, isWeekend, parseISO} from 'date-fns';
 
 import DateUtils from './DateUtils';
 import {getDistanceUnitLabel, getFormattedDistanceInUnits} from './DistanceDisplayUtils';
@@ -354,6 +354,15 @@ function isCommuterExclusionApplicableToRequestType(iouRequestType: IOURequestTy
 }
 
 /**
+ * Whether the expense is dated on a Saturday or Sunday. The date is a calendar day with no time zone, so the answer is
+ * the same wherever the member is.
+ */
+function isTransactionDatedOnWeekend(transaction: OnyxEntry<Transaction>): boolean {
+    const created = getFormattedCreated(transaction);
+    return !!created && isWeekend(parseISO(created));
+}
+
+/**
  * Returns the distance a workspace excludes from a distance of `distance` units, expressed in that same unit.
  *
  * Returns 0 when the workspace excludes nothing, so callers can treat it as "no exclusion applies". The exclusion never
@@ -495,6 +504,10 @@ function getTransactionCommuterExclusionData({
             // The route distance here is the one to exclude, rather than the backend's copy of it, so the trip
             // still comes out at nothing reimbursable when the member picked a different alternate route.
             commuterExclusion = routeDistance;
+        } else if (policy.commuterExclusions.isWeekdaysOnly && isTransactionDatedOnWeekend(transaction)) {
+            // A straight trip between home and the office counts as commuting on any day, but any other weekend trip
+            // is reimbursed in full when the workspace only excludes commutes on weekdays.
+            commuterExclusion = 0;
         } else {
             commuterExclusion = Math.min(routeDistance, convertRoundedDistanceUnit(commuterExclusionPreview.commuteDistanceMeters, requestDistanceUnit));
         }

@@ -386,6 +386,7 @@ const SYSTEM_MESSAGE_ACTION_TYPES = new Set<ReportActionName>([
     CONST.REPORT.ACTIONS.TYPE.CREATED_REPORT_FOR_UNAPPROVED_TRANSACTIONS,
     CONST.REPORT.ACTIONS.TYPE.DYNAMIC_EXTERNAL_WORKFLOW_ROUTED,
     CONST.REPORT.ACTIONS.TYPE.COMMUTER_EXCLUSION,
+    CONST.REPORT.ACTIONS.TYPE.COMMUTER_EXCLUSION_ADDED_BACK,
     CONST.REPORT.ACTIONS.TYPE.ACTION_DELEGATE_SUBMIT,
     CONST.REPORT.ACTIONS.TYPE.DEW_SUBMIT_FAILED,
     CONST.REPORT.ACTIONS.TYPE.DEW_APPROVE_FAILED,
@@ -5840,6 +5841,10 @@ function getUpdatedCommuterExclusionsMessage(translate: LocalizedTranslate, repo
         return translate('workspaceActions.commuterExclusions.disabled');
     }
 
+    if (updatedField === CONST.POLICY.COMMUTER_EXCLUSION_TYPE.IS_WEEKDAYS_ONLY && typeof newValue === 'boolean') {
+        return translate('workspaceActions.commuterExclusions.updatedWeekdaysOnly', {isWeekdaysOnly: newValue});
+    }
+
     return getReportActionText(reportAction);
 }
 
@@ -6570,8 +6575,13 @@ function getPlaidBalanceFailureMessage(translate: LocalizedTranslate, action: On
     });
 }
 
+/**
+ * Returns the message of a system action that took commuter distance off a distance expense, or added it back.
+ * The workspace distance settings are only linked when `policyID` is passed.
+ */
 function getCommuterExclusionMessage(translate: LocalizedTranslate, action: OnyxEntry<ReportAction>, policyID?: string): string {
-    if (!isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.COMMUTER_EXCLUSION)) {
+    const isAddedBack = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.COMMUTER_EXCLUSION_ADDED_BACK);
+    if (!isAddedBack && !isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.COMMUTER_EXCLUSION)) {
         return getReportActionText(action);
     }
 
@@ -6582,12 +6592,13 @@ function getCommuterExclusionMessage(translate: LocalizedTranslate, action: Onyx
     const commuterUnit = translate(getUnitTranslationKey(unitValue));
 
     const workspaceDistanceSettingsLink = policyID ? `${environmentURL}/${ROUTES.WORKSPACE_DISTANCE_RATES_SETTINGS.getRoute(policyID)}` : '';
-
-    return translate('distance.commuterExclusion.systemMessage', {
+    const messageParams = {
         distance: commuterDistance,
         unit: commuterUnit,
         workspaceDistanceSettingsLink,
-    });
+    };
+
+    return isAddedBack ? translate('distance.commuterExclusion.addedBackSystemMessage', messageParams) : translate('distance.commuterExclusion.systemMessage', messageParams);
 }
 
 function getManagerOnVacation(action: OnyxEntry<ReportAction>): string | undefined {

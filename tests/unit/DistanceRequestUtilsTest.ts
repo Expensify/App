@@ -733,6 +733,84 @@ describe('DistanceRequestUtils', () => {
         ])('returns no commuter data for %s', (_caseName, transaction, policy) => {
             expect(DistanceRequestUtils.getTransactionCommuterExclusionData({transaction, policy})).toBeUndefined();
         });
+
+        describe('on a workspace that only excludes commutes on weekdays', () => {
+            const policyWithWeekdaysOnlyExclusion: Policy = {
+                ...FAKE_POLICY,
+                commuterExclusions: {method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE, isWeekdaysOnly: true},
+            };
+            const tripFromHomePreview = {
+                policyID: FAKE_POLICY.id,
+                hasExclusion: true,
+                isWholeTripExcluded: false,
+                commuteDistanceMeters: DistanceRequestUtils.convertToDistanceInMeters(1.5, CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES),
+            };
+            const FRIDAY = '2026-12-11';
+            const SATURDAY = '2026-12-12';
+            const SUNDAY = '2026-12-13';
+
+            it.each([SATURDAY, SUNDAY])('reimburses a trip that starts at home in full when it is dated %s', (created) => {
+                // Given a 4 mile trip from home to somewhere other than the office, dated on a weekend
+                const transaction: Transaction = {...distanceTransaction, created, modifiedCreated: '', commuterExclusionPreview: tripFromHomePreview};
+
+                // When the exclusion is decided for the trip
+                const result = DistanceRequestUtils.getTransactionCommuterExclusionData({transaction, policy: policyWithWeekdaysOnlyExclusion});
+
+                // Then nothing is excluded, because only weekday trips have the usual commute taken off
+                expect(result).toBeUndefined();
+            });
+
+            it('takes the usual commute off a trip that starts at home when it is dated on a weekday', () => {
+                // Given the same trip dated on a Friday
+                const transaction: Transaction = {...distanceTransaction, created: FRIDAY, modifiedCreated: '', commuterExclusionPreview: tripFromHomePreview};
+
+                // When the exclusion is decided for the trip
+                const result = DistanceRequestUtils.getTransactionCommuterExclusionData({transaction, policy: policyWithWeekdaysOnlyExclusion});
+
+                // Then the 1.5 mile commute comes off, the same as on a workspace that excludes commutes every day
+                expect(result?.customUnit.commuterExclusion).toBe(1.5);
+                expect(result?.customUnit.reimbursableDistance).toBe(2.5);
+            });
+
+            it('excludes the whole of a weekend trip that runs between home and the office', () => {
+                // Given a trip straight between home and the office, dated on a Saturday
+                const transaction: Transaction = {
+                    ...distanceTransaction,
+                    created: SATURDAY,
+                    modifiedCreated: '',
+                    commuterExclusionPreview: {policyID: FAKE_POLICY.id, hasExclusion: true, isWholeTripExcluded: true, commuteDistanceMeters: 0},
+                };
+
+                // When the exclusion is decided for the trip
+                const result = DistanceRequestUtils.getTransactionCommuterExclusionData({transaction, policy: policyWithWeekdaysOnlyExclusion});
+
+                // Then the whole trip is still excluded, because that trip is a commute on any day
+                expect(result?.customUnit.commuterExclusion).toBe(4);
+                expect(result?.customUnit.reimbursableDistance).toBe(0);
+            });
+
+            it('goes by the edited date rather than the date the expense was created with', () => {
+                // Given an expense created on a Friday whose date was then changed to a Saturday
+                const transaction: Transaction = {...distanceTransaction, created: FRIDAY, modifiedCreated: SATURDAY, commuterExclusionPreview: tripFromHomePreview};
+
+                // When the exclusion is decided for the trip
+                const result = DistanceRequestUtils.getTransactionCommuterExclusionData({transaction, policy: policyWithWeekdaysOnlyExclusion});
+
+                // Then the Saturday date decides, so nothing is excluded
+                expect(result).toBeUndefined();
+            });
+
+            it('takes the usual commute off a weekend trip when the workspace excludes commutes every day', () => {
+                // Given a weekend trip that starts at home, on a workspace without the weekdays only setting
+                const transaction: Transaction = {...distanceTransaction, created: SATURDAY, modifiedCreated: '', commuterExclusionPreview: tripFromHomePreview};
+
+                // When the exclusion is decided for the trip
+                const result = DistanceRequestUtils.getTransactionCommuterExclusionData({transaction, policy: policyWithHomeAndOfficeExclusion});
+
+                // Then the usual commute comes off regardless of the day
+                expect(result?.customUnit.commuterExclusion).toBe(1.5);
+            });
+        });
     });
 
     describe('getRate', () => {

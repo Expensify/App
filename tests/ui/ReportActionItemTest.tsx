@@ -2224,11 +2224,11 @@ describe('ReportActionItem', () => {
             expect(screen.getByText(/1234/)).toBeOnTheScreen();
         });
 
-        describe('COMMUTER_EXCLUSION action', () => {
+        describe('COMMUTER_EXCLUSION and COMMUTER_EXCLUSION_ADDED_BACK actions', () => {
             const COMMUTER_EXCLUSION_POLICY_ID = 'commuterPolicy';
 
-            function renderCommuterExclusionAction() {
-                const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.COMMUTER_EXCLUSION, {
+            function renderCommuterExclusionAction(actionName: ReportActionName = CONST.REPORT.ACTIONS.TYPE.COMMUTER_EXCLUSION) {
+                const action = createReportAction(actionName, {
                     distance: '1.00',
                     unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
                 });
@@ -2279,6 +2279,43 @@ describe('ReportActionItem', () => {
                 await waitForBatchedUpdatesWithAct();
 
                 expect(screen.getByText(/Removed 1.00 commuter/)).toBeOnTheScreen();
+                expect(screen.queryByRole(CONST.ROLE.LINK, {name: 'workspace distance settings'})).not.toBeOnTheScreen();
+            });
+
+            it('explains an added back commute with a link to the workspace distance settings for an admin', async () => {
+                // Given an admin of the workspace whose weekdays only setting added a commute back to an expense
+                await act(async () => {
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${COMMUTER_EXCLUSION_POLICY_ID}`, {
+                        id: COMMUTER_EXCLUSION_POLICY_ID,
+                        role: CONST.POLICY.ROLE.ADMIN,
+                    });
+                });
+
+                // When the added back message is shown
+                renderCommuterExclusionAction(CONST.REPORT.ACTIONS.TYPE.COMMUTER_EXCLUSION_ADDED_BACK);
+                await waitForBatchedUpdatesWithAct();
+
+                // Then it says why the distance came back and links to the setting that caused it
+                expect(screen.getByText(/Added back 1.00 commuter .* because commutes are only excluded on weekdays/)).toBeOnTheScreen();
+                // The anchor renders a nested pressable, so more than one node carries the link role
+                expect(screen.getAllByRole(CONST.ROLE.LINK, {name: 'workspace distance settings'}).length).toBeGreaterThan(0);
+            });
+
+            it('explains an added back commute without a link for a member', async () => {
+                // Given a member, who can't open the workspace distance settings
+                await act(async () => {
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${COMMUTER_EXCLUSION_POLICY_ID}`, {
+                        id: COMMUTER_EXCLUSION_POLICY_ID,
+                        role: CONST.POLICY.ROLE.USER,
+                    });
+                });
+
+                // When the added back message is shown
+                renderCommuterExclusionAction(CONST.REPORT.ACTIONS.TYPE.COMMUTER_EXCLUSION_ADDED_BACK);
+                await waitForBatchedUpdatesWithAct();
+
+                // Then it names the settings as plain text
+                expect(screen.getByText(/Added back 1.00 commuter .* because commutes are only excluded on weekdays/)).toBeOnTheScreen();
                 expect(screen.queryByRole(CONST.ROLE.LINK, {name: 'workspace distance settings'})).not.toBeOnTheScreen();
             });
         });

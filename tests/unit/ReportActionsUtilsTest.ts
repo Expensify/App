@@ -6714,6 +6714,43 @@ describe('ReportActionsUtils', () => {
             // Then it preserves each value's own unit in the message
             expect(message).toBe('changed fixed distance exclusion to 5.00 kilometers per claim (previously 5.00 miles)');
         });
+
+        const buildWeekdaysOnlyAction = (newValue?: boolean) =>
+            ({
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_COMMUTER_EXCLUSIONS,
+                reportActionID: '1',
+                created: '',
+                originalMessage: {
+                    updatedField: CONST.POLICY.COMMUTER_EXCLUSION_TYPE.IS_WEEKDAYS_ONLY,
+                    ...(newValue === undefined ? {} : {newValue, oldValue: !newValue}),
+                },
+                message: [{type: 'COMMENT', html: 'raw text', text: 'raw text'}],
+            }) as ReportAction;
+
+        it.each([
+            [true, 'enabled weekdays only for commute exclusions'],
+            [false, 'disabled weekdays only for commute exclusions'],
+        ])('describes turning weekdays only to %s', (newValue, expected) => {
+            // Given a change log for an admin flipping the weekdays only toggle
+            const action = buildWeekdaysOnlyAction(newValue);
+
+            // When the message is built
+            const message = getUpdatedCommuterExclusionsMessage(translateLocal, action);
+
+            // Then it says whether the toggle was turned on or off
+            expect(message).toBe(expected);
+        });
+
+        it('falls back to the stored text when the weekdays only value is missing from the payload', () => {
+            // Given a weekdays only change log whose newValue never arrived, so there is no state to name
+            const action = buildWeekdaysOnlyAction();
+
+            // When the message is built
+            const message = getUpdatedCommuterExclusionsMessage(translateLocal, action);
+
+            // Then the text the server sent is shown instead of guessing whether the toggle went on or off
+            expect(message).toBe('raw text');
+        });
     });
 
     describe('getPolicyWorkArrangementMessage', () => {

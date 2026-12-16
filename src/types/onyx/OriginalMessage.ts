@@ -1742,12 +1742,12 @@ type OriginalMessagePlaidBalanceFailure = {
 };
 
 /**
- * Original message for a COMMUTER_EXCLUSION system action,
- * posted to the workspace chat when a distance expense has the workspace's
- * commuter exclusion applied to it.
+ * Original message for the COMMUTER_EXCLUSION system action, posted when a distance expense has the workspace's
+ * commuter exclusion applied to it, and for the COMMUTER_EXCLUSION_ADDED_BACK system action, posted when a new date
+ * on a weekend removes that exclusion because the workspace only excludes commutes on weekdays.
  */
 type OriginalMessageCommuterExclusion = {
-    /** The distance that was deducted, formatted to 2 decimals (e.g. "1.00") */
+    /** The distance that was deducted or added back, formatted to 2 decimals (e.g. "1.00") */
     distance: string;
 
     /** Display unit ("mi" or "km") */
@@ -2080,6 +2080,7 @@ type OriginalMessageMap = {
     [CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN_30_DAYS]: OriginalMessageCompanyCardConnectionBroken;
     [CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONSENT_EXPIRING]: OriginalMessageCompanyCardConsentExpiring;
     [CONST.REPORT.ACTIONS.TYPE.COMMUTER_EXCLUSION]: OriginalMessageCommuterExclusion;
+    [CONST.REPORT.ACTIONS.TYPE.COMMUTER_EXCLUSION_ADDED_BACK]: OriginalMessageCommuterExclusion;
     [CONST.REPORT.ACTIONS.TYPE.PLAID_BALANCE_FAILURE]: OriginalMessagePlaidBalanceFailure;
     [CONST.REPORT.ACTIONS.TYPE.RETRACTED]: never;
     [CONST.REPORT.ACTIONS.TYPE.REOPENED]: never;
