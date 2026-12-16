@@ -340,7 +340,7 @@ function useAdvancedSearchFilters(type: SearchDataTypes | undefined) {
     const hasFilterableBankAccount = Object.values(bankAccountList ?? {}).some(isFilterableBankAccount);
     const shouldDisplayBankAccountFilter = shouldDisplayFilter(hasFilterableBankAccount ? 1 : 0, true);
     const shouldDisplayTaxFilter = shouldDisplayFilter(policyDerived?.hasAnyTaxRates ? 1 : 0, policyDerived?.areTaxEnabled ?? false);
-    const shouldDisplayWorkspaceFilter = workspaces.some((section) => section.data.length > 1);
+    const shouldDisplayWorkspaceFilter = workspaces.some((section) => section.data.length > 0);
     const shouldReturnTripRooms = useShouldReturnTripRooms(type);
 
     let currentType = type ?? CONST.SEARCH.DATA_TYPES.EXPENSE;
