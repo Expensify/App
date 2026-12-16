@@ -59,17 +59,17 @@ function getWorkspacesItem(overrides: Partial<GetMoreMenuItemsParams>) {
 }
 
 describe('getMoreMenuItems', () => {
-    it('should list Invoices, Accounting, Saved, Insights and Workspaces in order', () => {
+    it('should list Invoices, Saved, Accounting, Insights and Workspaces in order', () => {
         // Given a user who can see every More destination
         // When the More entries are built
         const items = getItems();
 
         // Then they come in the order of the flat nav sections followed by the tabs, labelled and drawn like them, so
         // Invoices, which has no tab bar slot of its own, can be opened from More
-        expect(items.map((item) => item.id)).toEqual([MORE_MENU.ITEM.INVOICES, MORE_MENU.ITEM.ACCOUNTING, MORE_MENU.ITEM.SAVED, MORE_MENU.ITEM.INSIGHTS, MORE_MENU.ITEM.WORKSPACES]);
+        expect(items.map((item) => item.id)).toEqual([MORE_MENU.ITEM.INVOICES, MORE_MENU.ITEM.SAVED, MORE_MENU.ITEM.ACCOUNTING, MORE_MENU.ITEM.INSIGHTS, MORE_MENU.ITEM.WORKSPACES]);
         expect(items.at(0)).toMatchObject({translationPath: 'search.tabs.invoices', iconName: 'InvoiceGeneric'});
-        expect(items.at(1)).toMatchObject({translationPath: 'search.tabs.accounting', iconName: 'Book'});
-        expect(items.at(2)).toMatchObject({translationPath: 'search.savedSearchesMenuItemTitle', iconName: 'Bookmark'});
+        expect(items.at(1)).toMatchObject({translationPath: 'search.savedSearchesMenuItemTitle', iconName: 'Bookmark'});
+        expect(items.at(2)).toMatchObject({translationPath: 'search.tabs.accounting', iconName: 'Book'});
         expect(items.at(3)).toMatchObject({translationPath: 'common.insights', iconName: 'PieChart'});
         expect(items.at(4)).toMatchObject({translationPath: 'common.workspacesTabTitle', iconName: 'Buildings'});
     });
@@ -83,8 +83,8 @@ describe('getMoreMenuItems', () => {
         const items = getItems({sections: [accountingSection, savedSection]});
 
         // Then each section entry holds the section it opens and copies its badge, so the menu can navigate and show the count without looking the section up again
-        expect(items.at(0)).toMatchObject({id: MORE_MENU.ITEM.ACCOUNTING, section: accountingSection, badgeText: '3'});
-        expect(items.at(1)).toMatchObject({id: MORE_MENU.ITEM.SAVED, section: savedSection, badgeText: undefined});
+        expect(items.at(0)).toMatchObject({id: MORE_MENU.ITEM.SAVED, section: savedSection, badgeText: undefined});
+        expect(items.at(1)).toMatchObject({id: MORE_MENU.ITEM.ACCOUNTING, section: accountingSection, badgeText: '3'});
     });
 
     it('should drop Invoices, Accounting and Saved when their sections are not visible', () => {
@@ -118,7 +118,7 @@ describe('getMoreMenuItems', () => {
         const items = getItems({sections: [getSection(FLAT_NAV.SECTION.ACCOUNTING), savedSection]});
 
         // Then Saved stays listed, because a press on it still opens the live saved search
-        expect(items.map((item) => item.id)).toEqual([MORE_MENU.ITEM.ACCOUNTING, MORE_MENU.ITEM.SAVED, MORE_MENU.ITEM.INSIGHTS, MORE_MENU.ITEM.WORKSPACES]);
+        expect(items.map((item) => item.id)).toEqual([MORE_MENU.ITEM.SAVED, MORE_MENU.ITEM.ACCOUNTING, MORE_MENU.ITEM.INSIGHTS, MORE_MENU.ITEM.WORKSPACES]);
     });
 
     it('should draw the Workspaces dot with the color the tab bar uses', () => {

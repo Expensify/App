@@ -138,6 +138,27 @@ describe('useUpdateTransactionCategory', () => {
         expect(result.current.isDraftUpdate).toBe(false);
     });
 
+    it("passes the parent report's RNVP so the write can recalculate a formula report title", async () => {
+        // Given an existing expense being edited, whose parent report's RNVP marks its title as a formula
+        const parentReportNameValuePairs = {
+            // eslint-disable-next-line @typescript-eslint/naming-convention
+            expensify_text_title: createMock<NonNullable<OnyxTypes.ReportNameValuePairs['expensify_text_title']>>({type: 'formula', defaultValue: '{report:total}'}),
+        };
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.parentReportID}`, parentReportNameValuePairs);
+        });
+        const {result} = renderUpdater({isEditing: true});
+        await waitForBatchedUpdates();
+
+        // When a category is picked
+        await act(async () => {
+            await result.current.updateCategory(CATEGORY);
+        });
+
+        // Then the write gets the parent report's RNVP, which it needs to tell a formula title from a manual one
+        expect(updateMoneyRequestCategory).toHaveBeenCalledWith(expect.objectContaining({parentReportNameValuePairs}));
+    });
+
     it('recomputes violations against categories passed with the write', async () => {
         // Given an existing expense being edited, whose hook still holds the categories from before a new one was created
         const staleCategories = createMock<OnyxTypes.PolicyCategories>({Meals: {name: 'Meals', enabled: true}});

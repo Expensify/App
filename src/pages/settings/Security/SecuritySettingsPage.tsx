@@ -9,14 +9,12 @@ import ScrollView from '@components/ScrollView';
 import Section from '@components/Section';
 
 import useConfirmModal from '@hooks/useConfirmModal';
-import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDocumentTitle from '@hooks/useDocumentTitle';
 import useIsAgentAccount from '@hooks/useIsAgentAccount';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
-import usePrivateSubscription from '@hooks/usePrivateSubscription';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRuleBotGuardModal from '@hooks/useRuleBotGuardModal';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -28,6 +26,7 @@ import {DISCONNECT_RESULT, disconnect, openSecuritySettingsPage} from '@libs/act
 import {clearDraftValues} from '@libs/actions/FormActions';
 import {getRuleBotEnforcedPolicy} from '@libs/AgentRulesUtils';
 import Navigation from '@libs/Navigation/Navigation';
+import {getPersonalDetail} from '@libs/PersonalDetailsStore';
 import {hasDeviceManagementError} from '@libs/UserUtils';
 
 import colors from '@styles/theme/colors';
@@ -42,8 +41,10 @@ import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {StyleProp, ViewStyle} from 'react-native';
 
+import {mfaCredentialIDsSelector} from '@selectors/Account';
 import React, {useEffect} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import useSecuritySettingsSectionIllustration from './useSecuritySettingsSectionIllustration';
 
@@ -66,15 +67,9 @@ function SecuritySettingsPage() {
     const waitForNavigate = useWaitForNavigation();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     useDocumentTitle(translate('initialSettingsPage.security'));
-    const [account] = useOnyx(ONYXKEYS.ACCOUNT);
+    const [mfaCredentialIDs] = useOnyx(ONYXKEYS.ACCOUNT, {selector: mfaCredentialIDsSelector});
     const [hasDeviceManagementErrorValue] = useOnyx(ONYXKEYS.LOGINS, {selector: hasDeviceManagementError});
-    const [session] = useOnyx(ONYXKEYS.SESSION);
-    const [stashedCredentials = CONST.EMPTY_OBJECT] = useOnyx(ONYXKEYS.STASHED_CREDENTIALS);
-    const [stashedSession] = useOnyx(ONYXKEYS.STASHED_SESSION);
-    const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const {isOffline} = useNetwork();
-    const currentUserPersonalDetails = useCurrentUserPersonalDetails();
-    const privateSubscription = usePrivateSubscription();
     const {getTwoFactorAuthRoute} = useTwoFactorAuthRoute();
     const {showConfirmModal} = useConfirmModal();
     const showRuleBotGuardModal = useRuleBotGuardModal();
@@ -90,7 +85,7 @@ function SecuritySettingsPage() {
     // "close account" should delete the agent and end the copilot session instead of closing a real account.
     const isCopilotingIntoAgent = isAgentAccount === true && isActingAsDelegate;
 
-    const hasEverRegisteredForMultifactorAuthentication = account?.multifactorAuthenticationPublicKeyIDs !== CONST.MULTIFACTOR_AUTHENTICATION.PUBLIC_KEYS_AUTHENTICATION_NEVER_REGISTERED;
+    const hasEverRegisteredForMultifactorAuthentication = mfaCredentialIDs !== CONST.MULTIFACTOR_AUTHENTICATION.PUBLIC_KEYS_AUTHENTICATION_NEVER_REGISTERED;
 
     useEffect(() => {
         openSecuritySettingsPage();
@@ -135,15 +130,17 @@ function SecuritySettingsPage() {
             translationKey: 'mergeAccountsPage.mergeAccount',
             icon: icons.ArrowCollapse,
             sentryLabel: CONST.SENTRY_LABEL.SETTINGS_SECURITY.MERGE_ACCOUNTS,
-            action: () => {
+            action: async () => {
                 if (isAccountLocked) {
                     showLockedAccountModal();
                     return;
                 }
+                const [privateSubscription, session] = await Onyx.multiGet([ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION, ONYXKEYS.SESSION]);
+                const currentUserPersonalDetails = getPersonalDetail(session?.accountID);
                 if (privateSubscription?.type === CONST.SUBSCRIPTION.TYPE.INVOICING) {
                     Navigation.navigate(
                         ROUTES.SETTINGS_MERGE_ACCOUNTS_RESULT.getRoute(
-                            currentUserPersonalDetails.login ?? '',
+                            currentUserPersonalDetails?.login ?? '',
                             CONST.MERGE_ACCOUNT_RESULTS.ERR_INVOICING,
                             ROUTES.SETTINGS_SECURITY.getRoute(),
                         ),
@@ -214,6 +211,14 @@ function SecuritySettingsPage() {
                     });
                     return;
                 }
+                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the Search snapshot redirection only applies inside a SearchScopeProvider, and this page is never rendered in one
+                const [session, stashedCredentials = CONST.EMPTY_OBJECT, stashedSession, allPolicies] = await Onyx.multiGet([
+                    ONYXKEYS.SESSION,
+                    ONYXKEYS.STASHED_CREDENTIALS,
+                    ONYXKEYS.STASHED_SESSION,
+                    ONYXKEYS.COLLECTION.POLICY,
+                ]);
+                const currentUserPersonalDetails = getPersonalDetail(session?.accountID);
                 const ruleBotEnforcedPolicy = getRuleBotEnforcedPolicy(session?.accountID, allPolicies);
                 if (ruleBotEnforcedPolicy) {
                     showRuleBotGuardModal('deleteAgent', ruleBotEnforcedPolicy.id);
@@ -234,7 +239,7 @@ function SecuritySettingsPage() {
                 // (which restores the owner's session and auth token), and only then delete the agent as the
                 // owner. Skip the delete unless the owner was restored with fresh tokens.
                 const agentAccountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
-                const agentLogin = currentUserPersonalDetails.login;
+                const agentLogin = currentUserPersonalDetails?.login;
                 const disconnectResult = await disconnect({
                     stashedCredentials,
                     stashedSession,

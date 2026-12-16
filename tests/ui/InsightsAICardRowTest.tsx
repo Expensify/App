@@ -64,16 +64,32 @@ const TREND: AIInsight = {
     explainPrompt: 'Why has Advertising spend gone down 3 months in a row?',
 };
 
-async function renderRow(insights: AIInsight[] | undefined, hasFailedToLoad = false, insightsScope = INSIGHTS_SCOPE) {
-    const result = render(
+function renderRowElement(insights: AIInsight[] | undefined, hasFailedToLoad = false, insightsScope = INSIGHTS_SCOPE) {
+    return (
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrencyListContextProvider]}>
             <InsightsAICardRow
                 insights={insights}
                 insightsScope={insightsScope}
                 hasFailedToLoad={hasFailedToLoad}
             />
-        </ComposeProviders>,
+        </ComposeProviders>
     );
+}
+
+function getLoaderMinHeight(): unknown {
+    let node: ReturnType<typeof screen.getByText> | null = screen.getByText(LOADING_TITLE);
+    while (node) {
+        const style: unknown = StyleSheet.flatten(node.props.style);
+        if (typeof node.type === 'string' && isRecord(style) && typeof style.minHeight === 'number') {
+            return style.minHeight;
+        }
+        node = node.parent;
+    }
+    return undefined;
+}
+
+async function renderRow(insights: AIInsight[] | undefined, hasFailedToLoad = false, insightsScope = INSIGHTS_SCOPE) {
+    const result = render(renderRowElement(insights, hasFailedToLoad, insightsScope));
     await act(async () => jest.advanceTimersByTimeAsync(0));
     return result;
 }
@@ -197,13 +213,11 @@ describe('InsightsAICardRow', () => {
         ['tablet', false, true],
         ['narrow', true, false],
     ] as const)('reserves space only while loading on %s layouts', async (_layout, shouldUseNarrowLayout, isMediumScreenWidth) => {
-        // Given the loader reserves room for the tallest card layout
+        // Given the loader reserves room for a row of one-line cards
         jest.spyOn(useResponsiveLayoutModule, 'default').mockReturnValue(createMock<ReturnType<typeof useResponsiveLayoutModule.default>>({shouldUseNarrowLayout, isMediumScreenWidth}));
         const {rerender} = await renderRow(undefined);
-        const loadingStyle: unknown = StyleSheet.flatten(screen.root.props.style);
-        const minHeight = isRecord(loadingStyle) ? loadingStyle.minHeight : undefined;
+        const minHeight = getLoaderMinHeight();
         expect(minHeight).toEqual(expect.any(Number));
-        expect(findAncestorWithStyle(screen.getByText(LOADING_TITLE), 'minHeight', minHeight)).toBeDefined();
 
         // When insights arrive and replace the loader
         rerender(
@@ -256,7 +270,7 @@ describe('InsightsAICardRow', () => {
         // When the row renders
         await renderRow([]);
 
-        // Then the row is hidden instead of waiting for cards
+        // Then the row renders nothing, so the dashboard doesn't keep space or a gap for it
         expect(screen.toJSON()).toBeNull();
     });
 
@@ -265,7 +279,7 @@ describe('InsightsAICardRow', () => {
         // When the row renders
         await renderRow(undefined, true);
 
-        // Then the row is hidden, so the loading message doesn't stay forever
+        // Then the row renders nothing, so the loading message doesn't stay forever
         expect(screen.toJSON()).toBeNull();
     });
 
@@ -276,8 +290,24 @@ describe('InsightsAICardRow', () => {
         // When the row renders without insights
         await renderRow(undefined);
 
-        // Then the row is hidden instead of loading forever
+        // Then the row renders nothing instead of loading forever
         expect(screen.toJSON()).toBeNull();
+    });
+
+    it('restores the row after switching back to a dashboard with cards', async () => {
+        // Given the row rendered nothing because another dashboard has no cards
+        const {rerender} = await renderRow([SPIKE, TREND]);
+        rerender(renderRowElement([]));
+        await act(async () => jest.advanceTimersByTimeAsync(0));
+        expect(screen.toJSON()).toBeNull();
+
+        // When the user switches back to a dashboard with cards
+        rerender(renderRowElement([SPIKE, TREND]));
+        await act(async () => jest.advanceTimersByTimeAsync(0));
+
+        // Then the cards show again instead of staying collapsed
+        expect(screen.getByText(SPIKE.title)).toBeOnTheScreen();
+        expect(screen.getByText(TREND.title)).toBeOnTheScreen();
     });
 
     it('keeps cached insights visible while offline', async () => {
