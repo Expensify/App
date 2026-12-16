@@ -3408,6 +3408,7 @@ export {
     getPolicyFromSearchSnapshot,
     getReportFromSearchSnapshot,
     getReportActionsFromSearchSnapshot,
+    isStandardIOUPaymentType,
     resolveSearchPayPaymentMethod,
     markPageRequestedSearch,
     isFirstPageSearchInFlight,

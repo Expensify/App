@@ -47,6 +47,7 @@ import {
     getSearchPayOnyxData,
     getTotalFormattedAmount,
     isCurrencySupportWalletBulkPay,
+    isStandardIOUPaymentType,
     queueBulkApproveReports,
     queueBulkDeleteExpenses,
     queueBulkDeleteReports,
@@ -1731,7 +1732,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     );
                     return;
                 }
-                const isPolicyPaymentMethod = !Object.values(CONST.IOU.PAYMENT_TYPE).some((paymentType) => paymentType === lastPolicyPaymentMethod);
+                const isPolicyPaymentMethod = !isStandardIOUPaymentType(lastPolicyPaymentMethod);
                 if (isPolicyPaymentMethod && isIOUReport) {
                     const adminPolicy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${lastPolicyPaymentMethod}`];
                     if (!adminPolicy) {
