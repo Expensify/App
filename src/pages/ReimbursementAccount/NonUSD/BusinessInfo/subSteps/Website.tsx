@@ -7,6 +7,7 @@ import useReimbursementAccountStepFormSubmit from '@hooks/useReimbursementAccoun
 import type {SubPageProps} from '@hooks/useSubPage/types';
 
 import {getDefaultCompanyWebsite} from '@libs/BankAccountUtils';
+import {isRecord} from '@libs/ObjectUtils';
 import {getFieldRequiredErrors, isValidWebsite} from '@libs/ValidationUtils';
 
 import getCurrencyForNonUSDBankAccount from '@pages/ReimbursementAccount/NonUSD/utils/getCurrencyForNonUSDBankAccount';
@@ -52,7 +53,8 @@ function Website({onNext, onMove, isEditing}: WebsiteProps) {
     const handleSubmit = useReimbursementAccountStepFormSubmit({
         fieldIds: STEP_FIELDS,
         onNext: (values) => {
-            const website = Str.sanitizeURL((values as {websiteUrl: string})?.websiteUrl, CONST.COMPANY_WEBSITE_DEFAULT_SCHEME);
+            const rawWebsite = isRecord(values) && typeof values[COMPANY_WEBSITE] === 'string' ? values[COMPANY_WEBSITE] : '';
+            const website = Str.sanitizeURL(rawWebsite, CONST.COMPANY_WEBSITE_DEFAULT_SCHEME);
             setDraftValues(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM, {[COMPANY_WEBSITE]: website});
             onNext();
         },

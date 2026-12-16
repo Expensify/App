@@ -1,4 +1,4 @@
-import {getCountryCode, normalizeCountryCode, resolveStateCode} from '@libs/CountryUtils';
+import {getCountryCode, normalizeCountryCode, resolveStateCode, toCountryCode} from '@libs/CountryUtils';
 
 import STATES_BY_COUNTRY from '@src/CONST/STATES_BY_COUNTRY';
 import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
@@ -192,6 +192,32 @@ describe('CountryUtils', () => {
             // When the state is resolved against that list
             // Then the picker gets the code it lists that state by
             expect(resolveStateCode('new south wales', STATES_BY_COUNTRY.AU)).toBe('NSW');
+        });
+    });
+
+    describe('toCountryCode', () => {
+        it('returns a valid ISO country code unchanged', () => {
+            // Given known ISO country codes stored in a form draft
+            // When narrowed to a Country value
+            // Then each valid code is preserved
+            expect(toCountryCode('US')).toBe('US');
+            expect(toCountryCode('GB')).toBe('GB');
+        });
+
+        it('returns an empty string for unknown strings, non-strings, and undefined', () => {
+            // Given draft values that are not valid ISO country codes (unknown strings, prototype keys, non-strings, or undefined)
+            // When narrowed to a Country value
+            // Then an empty string is returned so callers only receive a valid Country or ''
+            expect(toCountryCode('Invalid Country')).toBe('');
+            expect(toCountryCode('United States')).toBe('');
+            expect(toCountryCode('XX')).toBe('');
+            expect(toCountryCode('')).toBe('');
+            expect(toCountryCode('toString')).toBe('');
+            expect(toCountryCode(123)).toBe('');
+            expect(toCountryCode({})).toBe('');
+            expect(toCountryCode([])).toBe('');
+            expect(toCountryCode(null)).toBe('');
+            expect(toCountryCode(undefined)).toBe('');
         });
     });
 });

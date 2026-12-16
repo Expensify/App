@@ -5,8 +5,9 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import type {SubPageProps} from '@hooks/useSubPage/types';
 
+import {toCountryCode} from '@libs/CountryUtils';
+
 import CONST from '@src/CONST';
-import type {Country} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/EnterSignerInfoForm';
 
@@ -29,7 +30,7 @@ function Address({onNext, isEditing, onMove}: SubPageProps) {
         city: String(enterSignerInfoFormDraft?.[inputKeys.city] ?? ''),
         state: String(enterSignerInfoFormDraft?.[inputKeys.state] ?? ''),
         zipCode: String(enterSignerInfoFormDraft?.[inputKeys.zipCode] ?? ''),
-        country: (enterSignerInfoFormDraft?.[inputKeys.country] ?? '') as Country | '',
+        country: toCountryCode(enterSignerInfoFormDraft?.[inputKeys.country]),
     };
 
     const formTitle = translate('ownershipInfoStep.whatsYourAddress');

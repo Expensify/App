@@ -10,6 +10,7 @@ import useReimbursementAccountStepFormSubmit from '@hooks/useReimbursementAccoun
 import type {SubPageProps} from '@hooks/useSubPage/types';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {isRecord} from '@libs/ObjectUtils';
 import {getFieldRequiredErrors, isValidEmail, isValidPhoneInternational} from '@libs/ValidationUtils';
 
 import {setDraftValues} from '@userActions/FormActions';
@@ -53,8 +54,9 @@ function ContactInformation({onNext, isEditing}: ContactInformationProps) {
     const handleSubmit = useReimbursementAccountStepFormSubmit({
         fieldIds: STEP_FIELDS,
         onNext: (values) => {
+            const confirmationEmail = isRecord(values) && typeof values[BUSINESS_CONFIRMATION_EMAIL] === 'string' ? values[BUSINESS_CONFIRMATION_EMAIL] : undefined;
             setDraftValues(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM, {
-                [BUSINESS_CONFIRMATION_EMAIL]: (values as FormOnyxValues<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM>)[BUSINESS_CONFIRMATION_EMAIL],
+                [BUSINESS_CONFIRMATION_EMAIL]: confirmationEmail,
             });
             onNext();
         },

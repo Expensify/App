@@ -20,6 +20,7 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {updateAgentPrompt} from '@libs/actions/Agent';
+import isHTMLElement from '@libs/isHTMLElement';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
@@ -86,18 +87,19 @@ function DynamicEditPromptPage({route, navigation}: DynamicEditPromptPageProps) 
             return;
         }
 
-        const textarea = e?.target as HTMLTextAreaElement;
+        const target = e?.target;
 
-        if (!textarea) {
+        if (!isHTMLElement(target) || !('value' in target) || typeof target.value !== 'string') {
             return;
         }
 
-        const errors = validate({[INPUT_IDS.PROMPT]: textarea.value.trim()});
+        const trimmedPrompt = target.value.trim();
+        const errors = validate({[INPUT_IDS.PROMPT]: trimmedPrompt});
         if (Object.keys(errors).length > 0) {
             return;
         }
 
-        handleSubmit({[INPUT_IDS.PROMPT]: textarea.value.trim()});
+        handleSubmit({[INPUT_IDS.PROMPT]: trimmedPrompt});
     });
 
     return (

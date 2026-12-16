@@ -22,6 +22,14 @@ type BeneficialOwnerValues = {
     codiceFiscale: FileObject[];
 };
 
+function getStringValue(value: string | FileObject[] | undefined): string {
+    return typeof value === 'string' ? value : '';
+}
+
+function getFileValues(value: string | FileObject[] | undefined): FileObject[] {
+    return Array.isArray(value) ? value : [];
+}
+
 function getValuesForOwner(beneficialOwnerBeingModifiedID: string, reimbursementAccountDraft: OnyxEntry<ReimbursementAccountForm>): BeneficialOwnerValues {
     if (!reimbursementAccountDraft) {
         return {
@@ -64,22 +72,22 @@ function getValuesForOwner(beneficialOwnerBeingModifiedID: string, reimbursement
     } as const;
 
     return {
-        firstName: reimbursementAccountDraft[INPUT_KEYS.firstName] ?? '',
-        lastName: reimbursementAccountDraft[INPUT_KEYS.lastName] ?? '',
-        nationality: reimbursementAccountDraft[INPUT_KEYS.nationality] ?? '',
-        ownershipPercentage: reimbursementAccountDraft[INPUT_KEYS.ownershipPercentage] ?? '',
-        dob: reimbursementAccountDraft[INPUT_KEYS.dob] ?? '',
-        ssn: reimbursementAccountDraft[INPUT_KEYS.ssn] ?? '',
-        street: reimbursementAccountDraft[INPUT_KEYS.street] ?? '',
-        city: reimbursementAccountDraft[INPUT_KEYS.city] ?? '',
-        state: reimbursementAccountDraft[INPUT_KEYS.state] ?? '',
-        zipCode: reimbursementAccountDraft[INPUT_KEYS.zipCode] ?? '',
-        country: reimbursementAccountDraft[INPUT_KEYS.country] ?? '',
-        proofOfOwnership: reimbursementAccountDraft[INPUT_KEYS.proofOfOwnership] ?? [],
-        copyOfID: reimbursementAccountDraft[INPUT_KEYS.copyOfID] ?? [],
-        addressProof: reimbursementAccountDraft[INPUT_KEYS.addressProof] ?? [],
-        codiceFiscale: reimbursementAccountDraft[INPUT_KEYS.codiceFiscale] ?? [],
-    } as BeneficialOwnerValues;
+        firstName: getStringValue(reimbursementAccountDraft[INPUT_KEYS.firstName]),
+        lastName: getStringValue(reimbursementAccountDraft[INPUT_KEYS.lastName]),
+        nationality: getStringValue(reimbursementAccountDraft[INPUT_KEYS.nationality]),
+        ownershipPercentage: getStringValue(reimbursementAccountDraft[INPUT_KEYS.ownershipPercentage]),
+        dob: getStringValue(reimbursementAccountDraft[INPUT_KEYS.dob]),
+        ssn: getStringValue(reimbursementAccountDraft[INPUT_KEYS.ssn]),
+        street: getStringValue(reimbursementAccountDraft[INPUT_KEYS.street]),
+        city: getStringValue(reimbursementAccountDraft[INPUT_KEYS.city]),
+        state: getStringValue(reimbursementAccountDraft[INPUT_KEYS.state]),
+        zipCode: getStringValue(reimbursementAccountDraft[INPUT_KEYS.zipCode]),
+        country: getStringValue(reimbursementAccountDraft[INPUT_KEYS.country]),
+        proofOfOwnership: getFileValues(reimbursementAccountDraft[INPUT_KEYS.proofOfOwnership]),
+        copyOfID: getFileValues(reimbursementAccountDraft[INPUT_KEYS.copyOfID]),
+        addressProof: getFileValues(reimbursementAccountDraft[INPUT_KEYS.addressProof]),
+        codiceFiscale: getFileValues(reimbursementAccountDraft[INPUT_KEYS.codiceFiscale]),
+    };
 }
 
 export default getValuesForOwner;
