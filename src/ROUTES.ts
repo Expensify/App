@@ -61,7 +61,7 @@ function getOptionalIsCategoryLockedQuery(isCategoryLocked?: boolean): string {
  */
 function getUrlWithBackToParam<TUrl extends string>(url: TUrl, backTo?: string, shouldEncodeURIComponent = true): `${TUrl}` {
     const backToParam = backTo ? (`${url.includes('?') ? '&' : '?'}backTo=${shouldEncodeURIComponent ? encodeURIComponent(backTo) : backTo}` as const) : '';
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- `Route` lists route templates without the backTo query, and no runtime check can prove that a URL with an added backTo param matches one
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the result keeps the `${TUrl}` type of the base route so route builders stay typed as that route, and no runtime check can prove that the URL with an added backTo param matches it
     return `${url}${backToParam}` as `${TUrl}`;
 }
 
