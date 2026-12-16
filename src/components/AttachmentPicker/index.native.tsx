@@ -322,6 +322,7 @@ function AttachmentPicker({
             uri: file.uri,
             fileName: file.name ?? '',
         }));
+        // Android document providers can return a successful picker result without any file URIs.
         if (!firstFileToCopy) {
             return [];
         }
