@@ -44,7 +44,7 @@ function WithViewportOffsetTopImpl<TProps>({WrappedComponent, wrappedProps}: Wit
 
 export default function withViewportOffsetTop<TProps extends ViewportOffsetTopProps>(
     WrappedComponent: ComponentType<TProps> & ComponentType<Omit<NoInfer<TProps>, keyof ViewportOffsetTopProps> & ViewportOffsetTopProps>,
-): ComponentType<Omit<TProps, keyof ViewportOffsetTopProps>> {
+) {
     function WithViewportOffsetTop(props: Omit<TProps, keyof ViewportOffsetTopProps>) {
         return (
             <WithViewportOffsetTopImpl
