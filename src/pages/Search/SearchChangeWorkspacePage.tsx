@@ -149,6 +149,10 @@ function SearchChangeWorkspacePage() {
             Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
             return;
         }
+        // On web, a second Save can run before the cleared selection re-renders, and would queue the same move again
+        if (hasQueuedChangeRef.current) {
+            return;
+        }
         const jsonQuery = getJSONQuery();
         if (!jsonQuery) {
             Log.info('[BulkChangeWorkspace] Dropping bulk workspace change: no reports to move');

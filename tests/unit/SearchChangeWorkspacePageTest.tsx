@@ -488,6 +488,19 @@ describe('SearchChangeWorkspacePage', () => {
         expect(queuedQuery).not.toContain('report3');
     });
 
+    it('queues the move once when Save runs again before the cleared selection re-renders', async () => {
+        // Given the user picked a workspace and saved, while the page still holds the reports they picked
+        await changeWorkspace(false);
+
+        // When Save runs a second time, as a quick second click on web can before React re-renders
+        await act(async () => {
+            await mockConfirm?.();
+        });
+
+        // Then the reports are moved only once
+        expect(queueBulkChangeReportPolicy).toHaveBeenCalledTimes(1);
+    });
+
     it('sends a member to the restricted page when the workspace owner is past their grace period', async () => {
         // Given Workspace 2 belongs to an owner whose billing grace period ended
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy2`, {ownerAccountID: WORKSPACE_OWNER_ACCOUNT_ID});
