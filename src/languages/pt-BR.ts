@@ -7756,11 +7756,11 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
                     },
                     disableModal: {
                         title: 'Desativar Faturamento Consolidado de Viagens?',
-                        body: 'Os Cartões de Viagem Expensify dos viajantes deste workspace serão desativados.',
+                        body: 'Os Expensify Travel Cards dos viajantes deste espaço de trabalho serão desativados.',
                         confirm: 'Desativar',
                         upcomingHotelStays: ({count}: {count: number}) => ({
-                            one: '1 próxima estadia em hotel foi reservada com um Expensify Travel Card deste espaço de trabalho. Desativar a Faturação Consolidada de Viagens desativa esse cartão, e os hotéis podem cancelar as reservas se o cartão em arquivo for recusado. Esse viajante vai precisar refazer a reserva com um cartão diferente. Vamos enviar uma mensagem ao viajante avisando que ele precisa refazer a reserva caso você ainda decida desativar a Faturação Consolidada de Viagens.',
-                            other: `${count} próximas estadias em hotel foram reservadas com Cartões de Viagem Expensify deste espaço de trabalho. Desativar a Faturação Consolidada de Viagens desativa esses cartões, e os hotéis podem cancelar as reservas caso o cartão em arquivo seja recusado. Esses viajantes precisarão refazer a reserva com um cartão diferente. Vamos enviar uma mensagem para cada viajante avisando que precisam refazer a reserva se você ainda decidir desativar a Faturação Consolidada de Viagens.`,
+                            one: '1 próxima estadia em hotel foi reservada com um Expensify Travel Card deste espaço de trabalho. Desativar o Faturamento Consolidado de Viagens desativa esse cartão, e os hotéis podem cancelar as reservas se o cartão em arquivo for recusado. Esse viajante vai precisar refazer a reserva com um cartão diferente. Vamos enviar uma mensagem ao viajante avisando que ele precisa refazer a reserva caso você ainda decida desativar o Faturamento Consolidado de Viagens.',
+                            other: `${count} próximas estadias em hotel foram reservadas com Expensify Travel Cards deste espaço de trabalho. Desativar o Faturamento Consolidado de Viagens desativa esses cartões, e os hotéis podem cancelar as reservas caso o cartão em arquivo seja recusado. Esses viajantes precisarão refazer a reserva com um cartão diferente. Vamos enviar uma mensagem para cada viajante avisando que precisam refazer a reserva se você ainda decidir desativar o Faturamento Consolidado de Viagens.`,
                         }),
                     },
                     outstandingBalanceModal: {

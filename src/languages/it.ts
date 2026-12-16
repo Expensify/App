@@ -7755,11 +7755,11 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
                     },
                     disableModal: {
                         title: 'Disattivare la fatturazione di viaggio consolidata?',
-                        body: 'Le Carte Viaggio Expensify dei viaggiatori di questo spazio di lavoro verranno disattivate.',
+                        body: 'Le Expensify Travel Card dei viaggiatori di questo spazio di lavoro verranno disattivate.',
                         confirm: 'Disattiva',
                         upcomingHotelStays: ({count}: {count: number}) => ({
-                            one: 'Un prossimo soggiorno in hotel è stato prenotato con una Expensify Travel Card da questo workspace. Se disattivi la Fatturazione Viaggi Consolidata, quella carta verrà disattivata e gli hotel potrebbero annullare le prenotazioni se la carta registrata viene rifiutata. Quel viaggiatore dovrà effettuare una nuova prenotazione con un’altra carta. Avviseremo il viaggiatore informandolo che deve riprenotare se decidi comunque di disattivare la Fatturazione Viaggi Consolidata.',
-                            other: `${count} prossimi soggiorni in hotel sono stati prenotati con Expensify Travel Card da questo workspace. Disattivare la Fatturazione di viaggio consolidata disattiva queste carte e gli hotel potrebbero annullare le prenotazioni se la carta registrata viene rifiutata. Questi viaggiatori dovranno riprenotare con un’altra carta. Invieremo un messaggio a ciascun viaggiatore per informarli che devono riprenotare, se decidi comunque di disattivare la Fatturazione di viaggio consolidata.`,
+                            one: 'Un prossimo soggiorno in hotel è stato prenotato con una Expensify Travel Card da questo spazio di lavoro. Se disattivi la fatturazione di viaggio consolidata, quella carta verrà disattivata e gli hotel potrebbero annullare le prenotazioni se la carta registrata viene rifiutata. Quel viaggiatore dovrà effettuare una nuova prenotazione con un’altra carta. Avviseremo il viaggiatore informandolo che deve riprenotare se decidi comunque di disattivare la fatturazione di viaggio consolidata.',
+                            other: `${count} prossimi soggiorni in hotel sono stati prenotati con Expensify Travel Card da questo spazio di lavoro. Disattivare la fatturazione di viaggio consolidata disattiva queste carte e gli hotel potrebbero annullare le prenotazioni se la carta registrata viene rifiutata. Questi viaggiatori dovranno riprenotare con un’altra carta. Invieremo un messaggio a ciascun viaggiatore per informarli che devono riprenotare, se decidi comunque di disattivare la fatturazione di viaggio consolidata.`,
                         }),
                     },
                     outstandingBalanceModal: {
