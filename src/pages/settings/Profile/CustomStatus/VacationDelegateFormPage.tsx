@@ -7,6 +7,7 @@ import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePrevious from '@hooks/usePrevious';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearDraftValues} from '@libs/actions/FormActions';
@@ -20,7 +21,7 @@ import ROUTES from '@src/ROUTES';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {useNavigation} from '@react-navigation/native';
-import React, {useRef, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
 function goBackToProfile() {
@@ -44,9 +45,10 @@ function VacationDelegateFormPage() {
     const [vacationDelegate] = useOnyx(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE);
     const hasActiveDelegations = !!vacationDelegate?.delegatorFor?.length;
 
-    const isSubmittingRef = useRef(false);
     // Drives the Save spinner and stays on until the error modal is dismissed, so the modal is the only place a save error shows
     const [isSaving, setIsSaving] = useState(false);
+    const isSavingNewDelegate = vacationDelegate?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE && !!vacationDelegate?.pendingDelegate;
+    const wasSavingNewDelegate = usePrevious(isSavingNewDelegate);
 
     const showErrorModal = async (delegateToRestore?: string, clearAfterToRestore?: string, message?: string) => {
         await showConfirmModal({
@@ -57,10 +59,44 @@ function VacationDelegateFormPage() {
         });
 
         clearVacationDelegateError(delegateToRestore, clearAfterToRestore);
+        setIsSaving(false);
     };
 
+    useEffect(() => {
+        if (!isSaving || !wasSavingNewDelegate || isSavingNewDelegate) {
+            return;
+        }
+
+        const {previousDelegate, previousClearAfter, policyDiff, errors} = vacationDelegate ?? {};
+        if (!navigation.isFocused()) {
+            if (policyDiff) {
+                clearVacationDelegateError(previousDelegate, previousClearAfter);
+            }
+            // eslint-disable-next-line react-hooks/set-state-in-effect
+            setIsSaving(false);
+            return;
+        }
+
+        if (policyDiff) {
+            Navigation.navigate(ROUTES.SETTINGS_VACATION_DELEGATE_MISSING_WORKSPACES);
+            // eslint-disable-next-line react-hooks/set-state-in-effect
+            setIsSaving(false);
+            return;
+        }
+
+        if (!isEmptyObject(errors)) {
+            const serverMessage = Object.values(errors ?? {}).find((error) => typeof error === 'string');
+            showErrorModal(previousDelegate, previousClearAfter, serverMessage);
+            return;
+        }
+
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setIsSaving(false);
+        goBackToProfile();
+    }, [isSaving, wasSavingNewDelegate, isSavingNewDelegate, vacationDelegate, navigation, showErrorModal]);
+
     const onSubmit = (delegate: string, clearAfter: string | undefined) => {
-        if (isSubmittingRef.current) {
+        if (isSaving) {
             return;
         }
 
@@ -76,44 +112,8 @@ function VacationDelegateFormPage() {
             return;
         }
 
-        isSubmittingRef.current = true;
         setIsSaving(true);
-        setVacationDelegate({creator: currentUserLogin, delegate, clearAfter, currentDelegate, currentClearAfter})
-            .then(async (response) => {
-                if (!navigation.isFocused()) {
-                    if (response?.data?.policyDiff) {
-                        clearVacationDelegateError(currentDelegate, currentClearAfter);
-                    }
-                    return;
-                }
-
-                if (response?.data?.policyDiff) {
-                    Navigation.navigate(ROUTES.SETTINGS_VACATION_DELEGATE_MISSING_WORKSPACES);
-                    return;
-                }
-
-                // The action leaves the failure on the NVP for the profile page's red brick road, but the user is still on this screen,
-                // so report it where they are. Dismissing the modal restores the previous delegate, exactly as dismissing that error would.
-                if (response?.jsonCode !== CONST.JSON_CODE.SUCCESS) {
-                    // Awaited so the spinner and the hidden inline error last until the modal is dismissed
-                    await showErrorModal(currentDelegate, currentClearAfter, response?.jsonCode === CONST.JSON_CODE.EXP_ERROR ? response.message : undefined);
-                    return;
-                }
-
-                goBackToProfile();
-            })
-            .catch(async () => {
-                if (!navigation.isFocused()) {
-                    clearVacationDelegateError(currentDelegate, currentClearAfter);
-                    return;
-                }
-
-                await showErrorModal(currentDelegate, currentClearAfter);
-            })
-            .finally(() => {
-                isSubmittingRef.current = false;
-                setIsSaving(false);
-            });
+        setVacationDelegate({creator: currentUserLogin, delegate, clearAfter, currentDelegate, currentClearAfter});
     };
 
     const onRemove = () => {
