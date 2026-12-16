@@ -64,7 +64,7 @@ describe('getImageManipulator (web)', () => {
         revokeObjectURL: Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL'),
     };
     const originalImageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'Image');
-    const createElement = document.createElement.bind(document);
+    const originalGetContextDescriptor = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'getContext');
 
     let fetchSpy: jest.SpiedFunction<typeof fetch>;
     let createElementSpy: jest.SpiedFunction<Document['createElement']>;
@@ -128,14 +128,13 @@ describe('getImageManipulator (web)', () => {
             }),
         );
         canvasContext = mockContext;
-        // jsdom has no 2D canvas, so each created canvas gets a stub context the test controls.
-        createElementSpy = jest.spyOn(document, 'createElement').mockImplementation((tagName: string, options?: ElementCreationOptions) => {
-            const element = createElement(tagName, options);
-            if (element instanceof HTMLCanvasElement) {
-                Object.defineProperty(element, 'getContext', {value: () => canvasContext});
-            }
-            return element;
+        // jsdom has no 2D canvas, so canvases get a stub context the test controls.
+        Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+            value: () => canvasContext,
+            configurable: true,
+            writable: true,
         });
+        createElementSpy = jest.spyOn(document, 'createElement');
         toBlobSpy = jest.spyOn(HTMLCanvasElement.prototype, 'toBlob');
         encodeWith(new Blob(['resized-jpeg'], {type: 'image/jpeg'}));
     });
@@ -144,6 +143,9 @@ describe('getImageManipulator (web)', () => {
         fetchSpy.mockRestore();
         createElementSpy.mockRestore();
         toBlobSpy.mockRestore();
+        if (originalGetContextDescriptor) {
+            Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', originalGetContextDescriptor);
+        }
         Reflect.deleteProperty(globalThis, 'createImageBitmap');
         restoreProperty(globalThis, 'Image', originalImageDescriptor);
         restoreProperty(URL, 'createObjectURL', originalURLDescriptors.createObjectURL);
