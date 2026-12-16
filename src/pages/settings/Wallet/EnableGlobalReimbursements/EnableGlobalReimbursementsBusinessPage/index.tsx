@@ -22,7 +22,6 @@ import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {bankAccountByIDSelector} from '@selectors/BankAccount';
 import React, {useEffect} from 'react';
@@ -51,12 +50,13 @@ const pages = [
 function EnableGlobalReimbursementsBusinessPage({route}: EnableGlobalReimbursementsBusinessPageProps) {
     const {translate} = useLocalize();
     const bankAccountID = route.params?.bankAccountID;
-    const [bankAccount, bankAccountMetadata] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: bankAccountByIDSelector(bankAccountID)});
+    const [bankAccount] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: bankAccountByIDSelector(bankAccountID)});
     const routeBankCountry = route.params?.bankCountry;
     const bankAccountCountry = bankAccount?.bankCountry;
     const validRouteCountry = typeof routeBankCountry === 'string' && isCountryCode(routeBankCountry) ? routeBankCountry : undefined;
     const validBankAccountCountry = typeof bankAccountCountry === 'string' && isCountryCode(bankAccountCountry) ? bankAccountCountry : undefined;
     const country = validRouteCountry ?? validBankAccountCountry ?? '';
+    // A blank country in the link is invalid. A blank stored country means the account has no country yet.
     const hasInvalidCountry = (routeBankCountry !== undefined && !validRouteCountry) || (!!bankAccountCountry && !validBankAccountCountry);
     const currency = route.params?.bankCurrency ?? bankAccount?.bankCurrency ?? '';
 
@@ -133,7 +133,7 @@ function EnableGlobalReimbursementsBusinessPage({route}: EnableGlobalReimburseme
         prevPage();
     };
 
-    if (!country && hasInvalidCountry && !isLoadingOnyxValue(bankAccountMetadata)) {
+    if (!country && hasInvalidCountry) {
         return <NotFoundPage onBackButtonPress={navigateBackToEntry} />;
     }
 
