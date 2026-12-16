@@ -790,6 +790,34 @@ describe('useAutocompleteSuggestions', () => {
         expect(mockedGetSearchOptions).not.toHaveBeenCalled();
     });
 
+    it('hides category suggestions when the query type does not support categories', () => {
+        // Given a chat search query where the user starts typing a category filter
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY, value: ''},
+            ranges: [{key: CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE, value: CONST.SEARCH.DATA_TYPES.CHAT, start: 0, length: 9}],
+        });
+
+        // When autocomplete suggestions are computed
+        const {result} = renderHook(() => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: 'type:chat category:'}));
+
+        // Then no category suggestions are returned
+        expect(result.current).toEqual([]);
+    });
+
+    it('hides expense-type suggestions when the query type is expense-report', () => {
+        // Given an expense-report search query where the user starts typing an expense-type filter
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPENSE_TYPE, value: ''},
+            ranges: [{key: CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE, value: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, start: 0, length: 19}],
+        });
+
+        // When autocomplete suggestions are computed
+        const {result} = renderHook(() => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: 'type:expense-report expense-type:'}));
+
+        // Then no expense-type suggestions are returned
+        expect(result.current).toEqual([]);
+    });
+
     it('returns empty array for unknown autocomplete key', () => {
         parseForAutocomplete.mockReturnValue({
             autocomplete: {key: 'unknownKey', value: 'test'},
