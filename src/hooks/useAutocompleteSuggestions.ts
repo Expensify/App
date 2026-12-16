@@ -210,6 +210,7 @@ function useAutocompleteSuggestions({
     // The search parser applies repeated `type:` filters in order, so the last one decides the query type.
     const typeFilter = parsedQuery?.ranges?.findLast((range) => range.key === CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE);
     const rawType = typeFilter?.value ?? CONST.SEARCH.DATA_TYPES.EXPENSE;
+    // Syntax checks ignore case. Suggestion lookups keep the parser's exact spelling to preserve mixed-case results.
     const currentType = DATA_TYPE_BY_VALUE.get(rawType);
     const shouldReturnTripRooms = currentType === CONST.SEARCH.DATA_TYPES.TRIP && isTravelApprovalBetaEnabled;
 
