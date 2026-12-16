@@ -145,7 +145,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                     {hasDetailsFailed && (
                         <InsightsDetailsSectionError
                             isStale={isDetailsStale}
-                            style={shouldShowTopExpenses && !detailsQuery?.loadsTopExpenses ? [styles.flexGrow0, styles.pb0] : undefined}
+                            style={shouldShowTopExpenses && !detailsQuery?.loadsTopExpenses ? styles.insightsDetailsError : undefined}
                             onRetry={requestDetails}
                         />
                     )}

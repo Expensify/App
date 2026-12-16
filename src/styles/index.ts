@@ -8223,6 +8223,12 @@ const plainStyles = (theme: ThemeColors) =>
             alignItems: 'flex-end',
         } satisfies ViewStyle,
 
+        insightsDetailsError: {
+            flex: 0,
+            minHeight: variables.insightsDetailsErrorMinHeight,
+            paddingBottom: 0,
+        } satisfies ViewStyle,
+
         insightsRankingTableBar: (widthPercent: number) =>
             ({
                 width: `${widthPercent}%`,
