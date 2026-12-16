@@ -8,6 +8,7 @@ import useReportTransactions from '@hooks/useReportTransactions';
 import {close} from '@libs/actions/Modal';
 import {createTransactionThreadReport, setOptimisticTransactionThread} from '@libs/actions/Report';
 import {mergeExpenseAddedGrowlTransactionIDs} from '@libs/actions/Transaction';
+import {getLatestStringErrorMessage} from '@libs/ErrorUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Log from '@libs/Log';
 import navigateToCreatedExpense from '@libs/Navigation/helpers/navigateToCreatedExpense';
@@ -184,7 +185,9 @@ function ExpenseAddedGrowlContent({transactionID, signal, active, setActive}: Ex
     const hasCreateFailed = !isEmptyObject(transaction?.errors);
     let bodyText = translate(isInvoice ? 'iou.invoiceSent' : 'iou.expenseAdded');
     if (hasCreateFailed) {
-        bodyText = translate(isInvoice ? 'iou.error.genericCreateInvoiceFailureMessage' : 'iou.error.genericCreateFailureMessage');
+        // Show the error the expense itself carries, so the growl matches what "View" opens: a rejected split says the
+        // split failed, and a server rejection gives its reason. Receipt errors are objects, not text, so those fall back.
+        bodyText = getLatestStringErrorMessage(transaction?.errors) ?? translate(isInvoice ? 'iou.error.genericCreateInvoiceFailureMessage' : 'iou.error.genericCreateFailureMessage');
     }
 
     return (

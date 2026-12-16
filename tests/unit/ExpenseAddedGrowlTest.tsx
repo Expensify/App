@@ -5,7 +5,8 @@ import type GrowlNotificationContent from '@components/GrowlNotification/GrowlNo
 
 import {onModalDidClose, setCloseModal} from '@libs/actions/Modal';
 import {createTransactionThreadReport, setOptimisticTransactionThread} from '@libs/actions/Report';
-import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+import DateUtils from '@libs/DateUtils';
+import {getMicroSecondOnyxErrorWithMessage, getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import navigateToCreatedExpense from '@libs/Navigation/helpers/navigateToCreatedExpense';
 import {getOriginalMessage} from '@libs/ReportActionsUtils';
 
@@ -152,6 +153,63 @@ describe('ExpenseAddedGrowl', () => {
 
         // And View still opens the expense, where the user can read and dismiss the error
         expect(lastGrowlProps()?.action?.label).toBe('common.view');
+    });
+
+    it('shows the latest error the expense carries, so a server rejection gives its reason', async () => {
+        // Given an expense was created while online and its create request hasn't been answered yet
+        render(<ExpenseAddedGrowl />);
+        await seedPendingExpense('1', 'report-1');
+
+        // When the client's failure data and the server's newer rejection both add an error to the transaction
+        await flush(() =>
+            Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, {
+                errors: {
+                    ...getMicroSecondOnyxErrorWithMessage('Unexpected error submitting this expense.', 1),
+                    ...getMicroSecondOnyxErrorWithMessage('The selected rate has been deleted', 2),
+                },
+            }),
+        );
+
+        // Then the error growl says why the server rejected it, the same error the expense shows when "View" opens it
+        expect(lastGrowlProps()?.type).toBe(CONST.GROWL.ERROR);
+        expect(lastGrowlProps()?.bodyText).toBe('The selected rate has been deleted');
+    });
+
+    it('shows the split failure when a failed split moves the growl to the original expense', async () => {
+        // Given the growl is mounted while online
+        render(<ExpenseAddedGrowl />);
+
+        // When a split is rejected, which removes the new split and points the growl at the restored original expense
+        await flush(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}original`, {
+                transactionID: 'original',
+                reportID: 'report-1',
+                errors: getMicroSecondOnyxErrorWithMessage('Unexpected error splitting this expense. Please try again later.'),
+            });
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS, {original: EXPENSE});
+        });
+
+        // Then the growl says the split failed, and View opens the original expense that still exists
+        expect(lastGrowlProps()?.type).toBe(CONST.GROWL.ERROR);
+        expect(lastGrowlProps()?.bodyText).toBe('Unexpected error splitting this expense. Please try again later.');
+        expect(lastGrowlProps()?.action?.label).toBe('common.view');
+    });
+
+    it('falls back to the generic failure message when the expense only has a receipt error', async () => {
+        // Given an expense was created while online and its create request hasn't been answered yet
+        render(<ExpenseAddedGrowl />);
+        await seedPendingExpense('1', 'report-1');
+
+        // When the failure leaves only a receipt error, which is an object rather than text
+        await flush(() =>
+            Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, {
+                errors: {[DateUtils.getMicroseconds()]: {error: CONST.IOU.RECEIPT_ERROR, source: 'receipt.jpg', filename: 'receipt.jpg'}},
+            }),
+        );
+
+        // Then the error growl still has readable text
+        expect(lastGrowlProps()?.type).toBe(CONST.GROWL.ERROR);
+        expect(lastGrowlProps()?.bodyText).toBe('iou.error.genericCreateFailureMessage');
     });
 
     it('shows the "Expense added" growl right away when the expense is created offline', async () => {
