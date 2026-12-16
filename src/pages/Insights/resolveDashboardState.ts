@@ -78,7 +78,7 @@ function getChartLoadStates(charts: InsightsDashboardChart[]): Array<{isLoaded: 
     });
 }
 
-/** Checks whether the AI row shows: once any chart has data, and while the charts load, as it did before they started loading. */
+/** Checks whether the AI row shows: when any chart has data, or while the charts load if it was shown before. */
 function shouldShowAIRow(charts: InsightsDashboardChart[], wasShown: boolean): boolean {
     const chartStates = getChartLoadStates(charts);
     if (chartStates.some(({hasRows}) => hasRows)) {

@@ -2,7 +2,7 @@ import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
-import {getDashboardState, INSIGHTS_DASHBOARD_STATE} from '@pages/Insights/resolveDashboardState';
+import {getDashboardState, INSIGHTS_DASHBOARD_STATE, shouldShowAIRow} from '@pages/Insights/resolveDashboardState';
 import type {InsightsDashboardChart} from '@pages/Insights/resolveDashboardState';
 
 import CONST from '@src/CONST';
@@ -319,5 +319,51 @@ describe('getDashboardState', () => {
 
         // Then the page says it is offline, rather than drawing a card-level offline state in every chart
         expect(state).toBe(INSIGHTS_DASHBOARD_STATE.OFFLINE);
+    });
+});
+
+describe('shouldShowAIRow', () => {
+    it('shows the row once any chart has data', () => {
+        // Given a headline chart with rows next to an empty supporting chart, and a row that wasn't shown before
+        const charts = makeCharts(SNAPSHOT_WITH_ROWS, SNAPSHOT_WITHOUT_ROWS);
+
+        // When the row's visibility is resolved
+        const isShown = shouldShowAIRow(charts, false);
+
+        // Then the row shows, since one chart with data is enough for the AI cards
+        expect(isShown).toBe(true);
+    });
+
+    it('hides the row once every chart has loaded without data', () => {
+        // Given charts that loaded with no rows or only $0 buckets, and a row that was shown before
+        const charts = makeCharts(SNAPSHOT_WITHOUT_ROWS, SNAPSHOT_WITH_EMPTY_BUCKETS);
+
+        // When the row's visibility is resolved
+        const isShown = shouldShowAIRow(charts, true);
+
+        // Then the row goes away, since there is nothing for the AI cards to describe
+        expect(isShown).toBe(false);
+    });
+
+    it('keeps a shown row while the charts load', () => {
+        // Given charts that are still loading after a filter change, and a row that was shown before
+        const charts = makeCharts(undefined, SNAPSHOT_WITHOUT_ROWS);
+
+        // When the row's visibility is resolved
+        const isShown = shouldShowAIRow(charts, true);
+
+        // Then the row stays, so the charts don't move up and back down
+        expect(isShown).toBe(true);
+    });
+
+    it('keeps a hidden row hidden while the charts load', () => {
+        // Given charts that are still loading, and a row that wasn't shown before
+        const charts = makeCharts(undefined, SNAPSHOT_WITHOUT_ROWS);
+
+        // When the row's visibility is resolved
+        const isShown = shouldShowAIRow(charts, false);
+
+        // Then the row stays hidden, so the loader doesn't flash on a dashboard that may come back empty
+        expect(isShown).toBe(false);
     });
 });
