@@ -1524,7 +1524,7 @@ describe('MoneyRequestView edit fields', () => {
         });
         await waitForBatchedUpdatesWithAct();
 
-        // Then the vendor row is shown because workspace Vendors is available across accounting connections
+        // Then the matched Business Central vendor is visible without the beta
         await waitFor(() => {
             expect(screen.getByLabelText(fieldLabel('common.vendor'))).toHaveTextContent(/Contoso Supplies/);
         });
