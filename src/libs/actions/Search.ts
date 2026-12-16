@@ -242,13 +242,13 @@ function getPolicyFromSearchSnapshot(policyID: string | undefined, searchData: S
 }
 
 type ResolvedSearchPayPayment = {
-    paymentType: PaymentMethodType;
+    paymentType: ValueOf<typeof CONST.IOU.PAYMENT_TYPE>;
     paymentPolicyID?: string;
     payPolicy?: OnyxEntry<Policy>;
     methodID?: number;
 };
 
-function isStandardIOUPaymentType(rawPaymentMethod: string): rawPaymentMethod is PaymentMethodType {
+function isStandardIOUPaymentType(rawPaymentMethod: string): rawPaymentMethod is ValueOf<typeof CONST.IOU.PAYMENT_TYPE> {
     for (const paymentType of Object.values(CONST.IOU.PAYMENT_TYPE)) {
         if (paymentType === rawPaymentMethod) {
             return true;
