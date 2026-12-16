@@ -384,6 +384,9 @@ type ContextMenuActionPayload = {
     currentUserAccountID: number;
     report: OnyxEntry<ReportType>;
 
+    /** The one-transaction thread of `report`, if it has one */
+    oneTransactionThreadReport: OnyxEntry<ReportType>;
+
     /** The action in the parent report that `report` is a thread of */
     reportParentAction: OnyxEntry<ReportAction>;
 
@@ -457,7 +460,7 @@ type ContextMenuActionPayload = {
     openSidePanel?: (options?: {reportID?: string}) => void;
 };
 
-type OnPress = (closePopover: boolean, payload: ContextMenuActionPayload, selection?: string, reportID?: string) => void;
+type OnPress = (closePopover: boolean, payload: ContextMenuActionPayload, selection?: string, reportID?: string) => void | Promise<void>;
 
 type RenderContent = (closePopover: boolean, payload: ContextMenuActionPayload) => React.ReactElement;
 
@@ -648,8 +651,8 @@ const ContextMenuActions: ContextMenuAction[] = [
             const isDynamicWorkflowRoutedAction = isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.DYNAMIC_EXTERNAL_WORKFLOW_ROUTED);
             return (type === CONST.CONTEXT_MENU_TYPES.REPORT_ACTION && !isDynamicWorkflowRoutedAction) || (type === CONST.CONTEXT_MENU_TYPES.REPORT && !isUnreadChat);
         },
-        onPress: (closePopover, {reportActions, reportAction, reportID, currentUserAccountID, isOffline}) => {
-            markCommentAsUnread(reportID, reportActions, reportAction, currentUserAccountID, isOffline);
+        onPress: (closePopover, {reportActions, reportAction, reportID, report, oneTransactionThreadReport, currentUserAccountID}) => {
+            markCommentAsUnread({reportID, report, oneTransactionThreadReport, reportActions, reportAction, currentUserAccountID});
             if (closePopover) {
                 hideContextMenu(true, ReportActionComposeFocusManager.focus);
             }
@@ -960,7 +963,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 moneyRequestReportActions,
             ).canHoldRequest;
         },
-        onPress: (
+        onPress: async (
             closePopover,
             {
                 moneyRequestAction,
@@ -1000,12 +1003,14 @@ const ContextMenuActions: ContextMenuAction[] = [
                     rules,
                 });
 
+            const runHold = await handleHoldEducationalModal(performHold, moneyRequestChatReport);
+
             if (closePopover) {
-                hideContextMenu(false, () => handleHoldEducationalModal(performHold, moneyRequestChatReport));
+                hideContextMenu(false, runHold);
                 return;
             }
 
-            handleHoldEducationalModal(performHold, moneyRequestChatReport);
+            runHold();
         },
         getDescription: () => {},
         sentryLabel: CONST.SENTRY_LABEL.CONTEXT_MENU.HOLD,
@@ -1325,7 +1330,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_NAME) {
                     setClipboardText(Str.htmlDecode(getWorkspaceNameUpdatedMessage(translate, reportAction)));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DESCRIPTION) {
-                    setClipboardMessage(getWorkspaceDescriptionUpdatedMessage(translate, reportAction));
+                    setClipboardMessage(getWorkspaceDescriptionUpdatedMessage(translate, reportAction, reportIDToName), reportIDToName);
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_RULES_DOCUMENT) {
                     setClipboardMessage(getWorkspaceRulesDocumentUpdatedMessage(translate, reportAction, true));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CURRENCY) {
@@ -1560,7 +1565,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                     const integrationName = getOriginalMessage(reportAction)?.label;
                     setClipboardMessage(getExportIntegrationMessageHTML(translate, reportAction, integrationName));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.ROOM_CHANGE_LOG.UPDATE_ROOM_DESCRIPTION) {
-                    setClipboardMessage(getUpdateRoomDescriptionMessage(translate, reportAction));
+                    setClipboardMessage(getUpdateRoomDescriptionMessage(translate, reportAction), reportIDToName);
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.ROOM_CHANGE_LOG.UPDATE_ROOM_AVATAR) {
                     setClipboardMessage(getRoomAvatarUpdatedMessage(translate, reportAction));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_EMPLOYEE) {
