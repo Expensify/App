@@ -1335,6 +1335,43 @@ describe('actions/Report', () => {
         });
     });
 
+    it('anchors the divider on a lone report preview when marking the whole chat unread', async () => {
+        // Given a read chat whose only activity from another user is an ordinary report preview, which cannot
+        // trigger an automatic divider
+        const reportID = 'preview-only-mark-unread';
+        const currentUserAccountID = 1;
+        const reportPreview = createMock<OnyxTypes.ReportAction>({
+            reportActionID: 'report-preview',
+            actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+            actorAccountID: 2,
+            created: '2023-01-01 12:00:00.000',
+            originalMessage: {linkedReportID: '999'},
+            message: [{type: 'COMMENT', text: 'Preview', html: 'Preview'}],
+        });
+
+        apiWriteSpy.mockResolvedValue(undefined);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+            reportID,
+            type: CONST.REPORT.TYPE.CHAT,
+            lastVisibleActionCreated: reportPreview.created,
+            lastReadTime: reportPreview.created,
+            lastActorAccountID: reportPreview.actorAccountID,
+        });
+        await waitForBatchedUpdates();
+
+        // When the user marks the whole chat unread without choosing a specific message
+        await markCommentAsUnreadWithStoredReports(reportID, {'report-preview': reportPreview}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID);
+
+        // Then the preview supplies the read time and is stored as the manual anchor so the New divider still shows
+        expect(apiWriteSpy).toHaveBeenCalledWith(
+            WRITE_COMMANDS.MARK_AS_UNREAD,
+            expect.objectContaining({reportActionID: reportPreview.reportActionID, lastReadTime: DateUtils.subtractMillisecondsFromDateTime(reportPreview.created, 1)}),
+            expect.objectContaining({
+                optimisticData: expect.arrayContaining([expect.objectContaining({value: expect.objectContaining({manuallyMarkedUnreadReportActionID: reportPreview.reportActionID})})]),
+            }),
+        );
+    });
+
     it('sends the last visible action id when a newer other-user action is past lastVisibleActionCreated', async () => {
         // Given a read chat whose newest action from another user (an IOU or system message) sits past
         // lastVisibleActionCreated. The server stores the sent action's created minus 1ms, so sending that

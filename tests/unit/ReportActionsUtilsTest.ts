@@ -11167,24 +11167,33 @@ describe('ReportActionsUtils', () => {
             // Given a report preview with no actionable recipients, as an ordinary submission produces
             const reportAction = buildReportPreview();
 
-            // Then it cannot trigger the in-chat unread marker, matching the backend keeping the chat read
-            expect(ReportActionsUtils.canReportActionTriggerUnreadMarker(reportAction, CURRENT_USER_ACCOUNT_ID)).toBe(false);
+            // When checking whether it can trigger the in-chat unread marker for the current user
+            const canTrigger = ReportActionsUtils.canReportActionTriggerUnreadMarker(reportAction, CURRENT_USER_ACCOUNT_ID);
+
+            // Then it cannot, matching the backend keeping the chat read
+            expect(canTrigger).toBe(false);
         });
 
         it('lets a preview actionable for the current user trigger the marker', () => {
             // Given a report preview actionable for the current user
             const reportAction = buildReportPreview([CURRENT_USER_ACCOUNT_ID]);
 
-            // Then it can trigger the in-chat unread marker
-            expect(ReportActionsUtils.canReportActionTriggerUnreadMarker(reportAction, CURRENT_USER_ACCOUNT_ID)).toBe(true);
+            // When checking whether it can trigger the in-chat unread marker for the current user
+            const canTrigger = ReportActionsUtils.canReportActionTriggerUnreadMarker(reportAction, CURRENT_USER_ACCOUNT_ID);
+
+            // Then it can
+            expect(canTrigger).toBe(true);
         });
 
         it('does not let a preview actionable only for another user trigger the marker', () => {
             // Given a report preview actionable only for a different user
             const reportAction = buildReportPreview([OTHER_USER_ACCOUNT_ID]);
 
-            // Then it cannot trigger the current user's in-chat unread marker
-            expect(ReportActionsUtils.canReportActionTriggerUnreadMarker(reportAction, CURRENT_USER_ACCOUNT_ID)).toBe(false);
+            // When checking whether it can trigger the in-chat unread marker for the current user
+            const canTrigger = ReportActionsUtils.canReportActionTriggerUnreadMarker(reportAction, CURRENT_USER_ACCOUNT_ID);
+
+            // Then it cannot
+            expect(canTrigger).toBe(false);
         });
     });
 });
