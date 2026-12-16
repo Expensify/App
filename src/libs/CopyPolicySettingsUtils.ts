@@ -266,18 +266,12 @@ function hasCurrencyConflictWithAnyTarget(source: Policy | undefined, targets: R
 }
 
 /**
- * Returns true when copying pre-approve join requests would change a target. The backend treats a missing value
- * as off, and new workspaces start with it on, so only an off source is worth copying into them.
+ * Returns true when a duplicate needs the Members part to copy pre-approve join requests. New workspaces start
+ * with it on and the backend treats a missing value as off. Existing workspaces are skipped because copying
+ * members removes target members who aren't on the source.
  */
-function hasAutomaticJoiningToCopy(source: Policy | undefined, targets: ReadonlyArray<Policy | undefined>, isNewPolicy: boolean): boolean {
-    if (!source) {
-        return false;
-    }
-    const sourceValue = source.automaticJoiningEnabled ?? false;
-    if (isNewPolicy) {
-        return !sourceValue;
-    }
-    return targets.some((target) => !!target && (target.automaticJoiningEnabled ?? false) !== sourceValue);
+function hasAutomaticJoiningToCopy(source: Policy | undefined, isNewPolicy: boolean): boolean {
+    return isNewPolicy && !!source && !(source.automaticJoiningEnabled ?? false);
 }
 
 /**

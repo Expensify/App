@@ -333,7 +333,7 @@ describe('CopyPolicySettingsUtils', () => {
         });
 
         it('shows members for a single member source when pre-approve join requests can be copied', () => {
-            // Given a source with one member whose pre-approve join requests value differs from a target
+            // Given a source with one member whose pre-approve join requests value can be copied into a new workspace
             const context = {...baseContext, memberCount: 1, hasAutomaticJoiningToCopy: true};
 
             // When deciding whether to offer members
@@ -521,16 +521,16 @@ describe('CopyPolicySettingsUtils', () => {
     });
 
     describe('hasAutomaticJoiningToCopy', () => {
-        function makePolicyWithAutomaticJoining(id: number, automaticJoiningEnabled: boolean | undefined): Policy {
-            return {...createRandomPolicy(id, CONST.POLICY.TYPE.CORPORATE), automaticJoiningEnabled};
+        function makePolicyWithAutomaticJoining(automaticJoiningEnabled: boolean | undefined): Policy {
+            return {...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE), automaticJoiningEnabled};
         }
 
         it('returns true for a new workspace when the source has pre-approval off', () => {
             // Given a source with pre-approval off
-            const source = makePolicyWithAutomaticJoining(0, false);
+            const source = makePolicyWithAutomaticJoining(false);
 
             // When duplicating it into a new workspace, which starts with pre-approval on
-            const result = hasAutomaticJoiningToCopy(source, [undefined], true);
+            const result = hasAutomaticJoiningToCopy(source, true);
 
             // Then there is a value to copy
             expect(result).toBe(true);
@@ -538,60 +538,41 @@ describe('CopyPolicySettingsUtils', () => {
 
         it('returns false for a new workspace when the source has pre-approval on', () => {
             // Given a source with pre-approval on
-            const source = makePolicyWithAutomaticJoining(0, true);
+            const source = makePolicyWithAutomaticJoining(true);
 
             // When duplicating it into a new workspace, which already starts with pre-approval on
-            const result = hasAutomaticJoiningToCopy(source, [undefined], true);
+            const result = hasAutomaticJoiningToCopy(source, true);
 
             // Then copying would change nothing
             expect(result).toBe(false);
         });
 
-        it('returns true when an existing target has pre-approval off and the source has it on', () => {
-            // Given a source with pre-approval on and one of two targets with it off
-            const source = makePolicyWithAutomaticJoining(0, true);
-            const targets = [makePolicyWithAutomaticJoining(1, true), makePolicyWithAutomaticJoining(2, false)];
+        it('treats a missing source value as off for a new workspace', () => {
+            // Given a source without the value, which the backend treats as off
+            const source = makePolicyWithAutomaticJoining(undefined);
 
-            // When copying settings into the existing targets
-            const result = hasAutomaticJoiningToCopy(source, targets, false);
+            // When duplicating it into a new workspace
+            const result = hasAutomaticJoiningToCopy(source, true);
 
-            // Then the source value can still be copied into the target that differs
+            // Then the off value is worth copying
             expect(result).toBe(true);
         });
 
-        it('returns false when every existing target already matches the source', () => {
-            // Given a source and targets that all have pre-approval off
-            const source = makePolicyWithAutomaticJoining(0, false);
-            const targets = [makePolicyWithAutomaticJoining(1, false)];
+        it('returns false for existing workspaces', () => {
+            // Given a source with pre-approval off
+            const source = makePolicyWithAutomaticJoining(false);
 
-            // When copying settings into the existing targets
-            const result = hasAutomaticJoiningToCopy(source, targets, false);
+            // When copying settings into existing workspaces
+            const result = hasAutomaticJoiningToCopy(source, false);
 
-            // Then copying would change nothing
+            // Then members isn't offered for it, because copying members removes the target's other members
             expect(result).toBe(false);
-        });
-
-        it('treats a missing value as off', () => {
-            // Given policies without the value, which the backend treats as off
-            const missingSource = makePolicyWithAutomaticJoining(0, undefined);
-            const onSource = makePolicyWithAutomaticJoining(0, true);
-            const missingTarget = makePolicyWithAutomaticJoining(1, undefined);
-
-            // When comparing them with policies that have it on or off
-            const newPolicyResult = hasAutomaticJoiningToCopy(missingSource, [undefined], true);
-            const offTargetResult = hasAutomaticJoiningToCopy(missingSource, [makePolicyWithAutomaticJoining(1, false)], false);
-            const onSourceResult = hasAutomaticJoiningToCopy(onSource, [missingTarget], false);
-
-            // Then a missing value differs from on and matches off
-            expect(newPolicyResult).toBe(true);
-            expect(offTargetResult).toBe(false);
-            expect(onSourceResult).toBe(true);
         });
 
         it('returns false when the source is not loaded', () => {
             // Given no source policy yet
-            // When copying into a new workspace
-            const result = hasAutomaticJoiningToCopy(undefined, [undefined], true);
+            // When duplicating it into a new workspace
+            const result = hasAutomaticJoiningToCopy(undefined, true);
 
             // Then there is nothing to copy
             expect(result).toBe(false);

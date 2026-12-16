@@ -114,7 +114,7 @@ function usePolicyCopySettingsSelection(
         hasOverviewContent,
         shouldShowCurrency,
         memberCount,
-        hasAutomaticJoiningToCopy: hasAutomaticJoiningToCopy(sourcePolicy, targets, isNewPolicy),
+        hasAutomaticJoiningToCopy: hasAutomaticJoiningToCopy(sourcePolicy, isNewPolicy),
         categoriesCount,
         totalTags,
         reportFieldsCount,
