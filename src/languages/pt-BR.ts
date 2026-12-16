@@ -1371,9 +1371,9 @@ const translations: TranslationDeepObject<typeof en> = {
         efficiency: 'Eficiência',
         workflowEfficiency: 'Eficiência de fluxo de trabalho',
         averageProcessingTime: 'Tempo médio de processamento',
-        longestToSubmit: 'Mais demorados para enviar',
-        slowestToApprove: 'Mais lento para aprovar',
-        mostTimeToPay: 'Maior prazo para pagar',
+        longestToSubmit: 'Hora de enviar',
+        slowestToApprove: 'Hora de aprovar',
+        mostTimeToPay: 'Hora de pagar',
         share: 'Participação',
         averageDays: 'Média de dias',
         summary: {
@@ -1496,6 +1496,13 @@ const translations: TranslationDeepObject<typeof en> = {
             setUp: 'Configurar',
             create: 'Criar',
             lessThanHours: (formattedHours: string) => `<${formattedHours} horas`,
+        },
+        sortOrder: {slowest: 'Mais lento', fastest: 'Mais rápido'},
+        fullyAutomated: {
+            title: 'Totalmente automatizado',
+            submitted: 'Todo relatório nesse intervalo foi enviado por regras ou por um agente de IA.',
+            approved: 'Todos os relatórios neste intervalo foram aprovados por regras ou por um agente de IA.',
+            paid: 'Cada relatório neste intervalo foi pago automaticamente.',
         },
     },
     allSettingsScreen: {

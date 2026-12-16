@@ -1323,9 +1323,9 @@ const translations: TranslationDeepObject<typeof en> = {
         efficiency: '效率',
         workflowEfficiency: '工作流程效率',
         averageProcessingTime: '平均处理时间',
-        longestToSubmit: '提交所用时间最长',
-        slowestToApprove: '审批最慢',
-        mostTimeToPay: '最长付款时间',
+        longestToSubmit: '提交时间',
+        slowestToApprove: '审批时间',
+        mostTimeToPay: '该付款了',
         share: '占比',
         averageDays: '平均天数',
         summary: {
@@ -1448,6 +1448,13 @@ const translations: TranslationDeepObject<typeof en> = {
             setUp: '设置',
             create: '创建',
             lessThanHours: (formattedHours: string) => `<${formattedHours} 小时`,
+        },
+        sortOrder: {slowest: '最慢', fastest: '最快'},
+        fullyAutomated: {
+            title: '全自动',
+            submitted: '此范围内的每份报表都是由规则或 AI 代理提交的。',
+            approved: '此范围内的每份报表都是由规则或 AI 代理批准的。',
+            paid: '此范围内的每份报表都已自动支付。',
         },
     },
     allSettingsScreen: {

@@ -1360,9 +1360,9 @@ const translations: TranslationDeepObject<typeof en> = {
         efficiency: '効率',
         workflowEfficiency: 'ワークフロー効率',
         averageProcessingTime: '平均処理時間',
-        longestToSubmit: '提出まで最も長い順',
-        slowestToApprove: '承認が最も遅い',
-        mostTimeToPay: '支払いまで最も時間がかかる',
+        longestToSubmit: '提出までの時間',
+        slowestToApprove: '承認までの時間',
+        mostTimeToPay: '支払いの時間です',
         share: 'シェア割合',
         averageDays: '平均日数',
         summary: {
@@ -1485,6 +1485,13 @@ const translations: TranslationDeepObject<typeof en> = {
             setUp: 'セットアップ',
             create: '作成',
             lessThanHours: (formattedHours: string) => `<${formattedHours} 時間`,
+        },
+        sortOrder: {slowest: '最も遅い', fastest: '最速'},
+        fullyAutomated: {
+            title: '完全自動',
+            submitted: 'この範囲内のレポートはすべて、ルールまたは AI エージェントによって提出されました。',
+            approved: 'この範囲内のすべてのレポートは、ルールまたは AI エージェントによって承認されました。',
+            paid: 'この範囲内のすべてのレポートは自動的に支払われました。',
         },
     },
     allSettingsScreen: {

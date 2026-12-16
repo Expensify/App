@@ -1412,9 +1412,9 @@ const translations: TranslationDeepObject<typeof en> = {
         efficiency: 'Αποδοτικότητα',
         workflowEfficiency: 'Αποδοτικότητα ροής εργασιών',
         averageProcessingTime: 'Μέσος χρόνος επεξεργασίας',
-        longestToSubmit: 'Περισσότερος χρόνος για υποβολή',
-        slowestToApprove: 'Πιο αργοί στην έγκριση',
-        mostTimeToPay: 'Περισσότερος χρόνος για πληρωμή',
+        longestToSubmit: 'Ώρα για υποβολή',
+        slowestToApprove: 'Ώρα για έγκριση',
+        mostTimeToPay: 'Ώρα να πληρώσετε',
         share: 'Μερίδιο',
         averageDays: 'Μέσος όρος ημερών',
         summary: {
@@ -1537,6 +1537,13 @@ const translations: TranslationDeepObject<typeof en> = {
             setUp: 'Ρύθμιση',
             create: 'Δημιουργία',
             lessThanHours: (formattedHours: string) => `<${formattedHours} ώρες`,
+        },
+        sortOrder: {slowest: 'Πιο αργό', fastest: 'Ταχύτερο'},
+        fullyAutomated: {
+            title: 'Πλήρως αυτοματοποιημένο',
+            submitted: 'Κάθε αναφορά σε αυτό το εύρος υποβλήθηκε από κανόνες ή πράκτορα τεχνητής νοημοσύνης.',
+            approved: 'Κάθε αναφορά σε αυτό το εύρος εγκρίθηκε από κανόνες ή από έναν πράκτορα τεχνητής νοημοσύνης.',
+            paid: 'Κάθε αναφορά σε αυτό το εύρος πληρώθηκε αυτόματα.',
         },
     },
     allSettingsScreen: {
