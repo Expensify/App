@@ -8,8 +8,8 @@ import type * as OnyxCommon from './OnyxCommon';
 
 /** Company card feed name */
 type CompanyCardFeed = ValueOf<typeof CONST.COMPANY_CARD.FEED_BANK_NAME>;
-/** Company card feed name with a number */
-type CompanyCardFeedWithNumber = CompanyCardFeed | `${CompanyCardFeed}${number}`;
+/** Company card feed name with a number, or a Plaid feed name made from the bank's institution ID (e.g. plaid.ins_123) */
+type CompanyCardFeedWithNumber = CompanyCardFeed | `${CompanyCardFeed}${number}` | `${typeof CONST.BANK_ACCOUNT.SETUP_TYPE.PLAID}.${string}`;
 
 /** Company card feed name with domain ID */
 type CompanyCardFeedWithDomainID = `${CompanyCardFeedWithNumber}${typeof CONST.COMPANY_CARD.FEED_KEY_SEPARATOR}${string}`;
@@ -20,9 +20,9 @@ type CompanyCardFeedWithDomainID = `${CompanyCardFeedWithNumber}${typeof CONST.C
 type CardFeed = CompanyCardFeed | typeof CONST.EXPENSIFY_CARD.BANK;
 
 /**
- * Either a company card feed name or the Expensify card bank name with a number.
+ * Either a company card feed name with a number or the Expensify card bank name, which never has a number.
  */
-type CardFeedWithNumber = CardFeed | `${CardFeed}${number}`;
+type CardFeedWithNumber = CompanyCardFeedWithNumber | typeof CONST.EXPENSIFY_CARD.BANK;
 
 /**
  * Card feed name with domain ID

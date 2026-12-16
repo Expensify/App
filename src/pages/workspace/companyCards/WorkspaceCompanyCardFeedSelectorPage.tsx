@@ -51,7 +51,6 @@ import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {CompanyCardFeedWithNumber} from '@src/types/onyx/CardFeeds';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 
 import {Str} from 'expensify-common';
@@ -93,9 +92,9 @@ function WorkspaceCompanyCardFeedSelectorPage({route}: WorkspaceCompanyCardFeedS
 
     const isUserFromPublicDomain = isEmailPublicDomain(primaryContactMethod);
 
-    // The card feed name types leave out Plaid feed keys (plaid.ins_*); adding them reaches the 68 src files that name those types
+    // useCompanyCards types these feeds by feed name, but getCompanyFeeds keys them by feed and domain ID, with the Expensify Card feeds left out
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-    const feeds: CardFeedListItem[] = (Object.entries(companyCardFeeds ?? {}) as Array<[CompanyCardFeedWithDomainID, CombinedCardFeed]>).map(([feedName, feedSettings]) => {
+    const feeds = (Object.entries(companyCardFeeds ?? {}) as Array<[CompanyCardFeedWithDomainID, CombinedCardFeed]>).map(([feedName, feedSettings]) => {
         const plaidUrl = getPlaidInstitutionIconUrl(feedSettings.feed);
         const domain = allDomains?.[`${ONYXKEYS.COLLECTION.DOMAIN}${feedSettings.domainID}`];
         const domainName = domain?.email ? Str.extractEmailDomain(domain.email) : undefined;
@@ -106,9 +105,6 @@ function WorkspaceCompanyCardFeedSelectorPage({route}: WorkspaceCompanyCardFeedS
 
         return {
             value: feedName,
-            // The card feed name types leave out Plaid feed keys (plaid.ins_*); adding them reaches the 68 src files that name those types
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-            feed: feedSettings.feed as CompanyCardFeedWithNumber,
             alternateText: domainName ?? policyName,
             text: getCustomOrFormattedFeedName(translate, feedSettings.feed, feedSettings.customFeedName),
             keyForList: feedName,
@@ -189,9 +185,9 @@ function WorkspaceCompanyCardFeedSelectorPage({route}: WorkspaceCompanyCardFeedS
     };
 
     // Other-workspace feeds are selected by the key they get in the main list once linked, so the checkmark follows the feed when it moves there on Save.
-    const getSelectionValue = (feed: CardFeedListItem<string>) => feed.selectionValue ?? feed.value;
+    const getSelectionValue = (feed: Pick<CardFeedListItem<string>, 'value' | 'selectionValue'>) => feed.selectionValue ?? feed.value;
 
-    const selectFeed = (feed: CardFeedListItem<string>) => {
+    const selectFeed = (feed: Pick<CardFeedListItem<string>, 'value' | 'selectionValue'>) => {
         setFeedWithError(undefined);
         setDraftFeed(getSelectionValue(feed));
     };

@@ -285,7 +285,7 @@ type BuildPolicyDataOptions = {
     expenseReportId?: string;
     engagementChoice?: OnboardingPurpose;
     currency: string | undefined;
-    file?: File;
+    file?: File | CustomRNImageManipulatorResult;
     shouldAddOnboardingTasks?: boolean;
     companySize?: OnboardingCompanySize;
     userReportedIntegration?: OnboardingAccounting;
@@ -3452,7 +3452,7 @@ function buildPolicyData(options: BuildPolicyDataOptions): OnyxData<BuildPolicyD
     }
 
     // We need to clone the file to prevent non-indexable errors.
-    const clonedFile = file ? (createFile(file) as File) : undefined;
+    const clonedFile = file ? createFile(file) : undefined;
 
     const features = featuresMap?.reduce<Record<string, boolean>>((acc, feature) => {
         acc[feature.id] = !!feature.enabled;
@@ -3582,7 +3582,7 @@ type CreateDraftWorkspaceParams = {
     policyOwnerEmail?: string;
     makeMeAdmin?: boolean;
     policyID?: string;
-    file?: File;
+    file?: File | CustomRNImageManipulatorResult;
 };
 
 function createDraftWorkspace({
@@ -3680,7 +3680,7 @@ function createDraftWorkspace({
     ];
 
     // We need to clone the file to prevent non-indexable errors.
-    const clonedFile = file ? (createFile(file) as File) : undefined;
+    const clonedFile = file ? createFile(file) : undefined;
 
     const params: CreateWorkspaceParams = {
         policyID,
@@ -4106,7 +4106,7 @@ function buildDuplicatePolicyData(sourcePolicy: Policy, options: DuplicatePolicy
     }
 
     // We need to clone the file to prevent non-indexable errors.
-    const clonedFile = file ? createFile(file as File) : undefined;
+    const clonedFile = file ? createFile(file) : undefined;
 
     const defaultDistanceRate = Object.values(PolicyUtils.getDistanceRateCustomUnit(newPolicy)?.rates ?? {})
         .filter((rate) => rate.enabled !== false)

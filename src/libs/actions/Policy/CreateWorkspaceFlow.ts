@@ -3,6 +3,7 @@
  */
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
+import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types';
 import getCurrentUrl from '@libs/Navigation/currentUrl';
 import willRouteNavigateToRHP from '@libs/Navigation/helpers/willRouteNavigateToRHP';
 import WorkspaceCreationReveal from '@libs/Navigation/helpers/WorkspaceCreationReveal';
@@ -36,7 +37,7 @@ type CreateWorkspaceWithPolicyDraftParams = {
     backTo?: string;
     policyID?: string;
     currency: string;
-    file?: File;
+    file?: File | CustomRNImageManipulatorResult;
     routeToNavigateAfterCreate?: Route;
     activePolicy: OnyxEntry<OnyxTypes.Policy>;
     conciergeChat: OnyxEntry<OnyxTypes.Report>;
@@ -193,7 +194,7 @@ type SavePolicyDraftByNewWorkspaceParams = {
     policyOwner?: PolicyOwner;
     makeMeAdmin?: boolean;
     currency?: string;
-    file?: File;
+    file?: File | CustomRNImageManipulatorResult;
     introSelected: OnyxEntry<OnyxTypes.IntroSelected>;
     activePolicy: OnyxEntry<OnyxTypes.Policy>;
     conciergeChat: OnyxEntry<OnyxTypes.Report>;

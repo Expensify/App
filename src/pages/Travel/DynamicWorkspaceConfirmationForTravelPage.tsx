@@ -38,8 +38,6 @@ function DynamicWorkspaceConfirmationForTravelPage() {
     };
 
     const onSubmit = (params: WorkspaceConfirmationSubmitFunctionParams) => {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- WorkspaceConfirmationForm can give an image-manipulator result on native; the workspace actions take File
-        const avatarFile = params.avatarFile as File | undefined;
         createDraftWorkspace({
             introSelected,
             workspaceName: params.name,
@@ -47,14 +45,14 @@ function DynamicWorkspaceConfirmationForTravelPage() {
             currentUserEmail: currentUserPersonalDetails.email ?? '',
             policyID: params.policyID,
             currency: params.currency || (currentUserPersonalDetails.localCurrencyCode ?? CONST.CURRENCY.USD),
-            file: avatarFile,
+            file: params.avatarFile,
         });
         createWorkspace({
             policyName: params.name,
             policyID: params.policyID,
             engagementChoice: undefined,
             currency: params.currency,
-            file: avatarFile,
+            file: params.avatarFile,
             introSelected,
             activePolicy,
             conciergeChat,

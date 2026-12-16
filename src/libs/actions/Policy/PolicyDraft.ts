@@ -4,6 +4,7 @@
  */
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
+import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types';
 import {generateHexadecimalValue} from '@libs/NumberUtils';
 
 import CONST from '@src/CONST';
@@ -123,7 +124,7 @@ type CreateDraftInitialWorkspaceParams = {
     currency: string | undefined;
     policyID?: string;
     makeMeAdmin?: boolean;
-    file?: File;
+    file?: File | CustomRNImageManipulatorResult;
     type?: CreatableWorkspaceType;
     isAnnualSubscription?: boolean;
 };
