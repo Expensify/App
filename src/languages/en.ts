@@ -1481,6 +1481,7 @@ const translations = {
         topExpenses: 'Top expenses',
         flaggedExpenses: 'Flagged expenses',
         noFlaggedExpensesInRange: 'No flagged expenses in this range',
+        editRule: 'Edit rule',
         summary: {
             shareOfDay: (percentage: string) => `${percentage} of the day's spend`,
             shareOfWeek: (percentage: string) => `${percentage} of the week's spend`,
