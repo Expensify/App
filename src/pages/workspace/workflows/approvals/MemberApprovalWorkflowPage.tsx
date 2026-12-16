@@ -129,7 +129,7 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
                 >
                     <Header>
                         <Header.BackButton onPress={goBack} />
-                        <Header.Title title={translate('workflowsEditApprovalsPage.title')} />
+                        <Header.Title title={translate(context?.isConfirmed && !context.destination ? 'workflowsApprovalPanel.newWorkflow' : 'workflowsApprovalPanel.editWorkflow')} />
                     </Header>
                     {!!approvalWorkflow && (
                         <>
