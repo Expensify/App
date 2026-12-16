@@ -27,32 +27,26 @@ function mergeOptions<Fn extends IsomorphicFn, MaxArgs extends number, Key>(opti
 }
 function truncateArgs<T extends unknown[], MaxArgs extends number = T['length']>(args: T, maxArgs?: MaxArgs): TakeFirst<T, MaxArgs> {
     // Hot paths are declared explicitly to avoid the overhead of the slice method
+    let truncatedArgs: unknown[];
 
     if (maxArgs === undefined) {
-        return args as unknown as TakeFirst<T, MaxArgs>;
+        truncatedArgs = args;
+    } else if (maxArgs >= args.length) {
+        truncatedArgs = args;
+    } else if (maxArgs === 0) {
+        truncatedArgs = [];
+    } else if (maxArgs === 1) {
+        truncatedArgs = [args[0]];
+    } else if (maxArgs === 2) {
+        truncatedArgs = [args[0], args[1]];
+    } else if (maxArgs === 3) {
+        truncatedArgs = [args[0], args[1], args[2]];
+    } else {
+        truncatedArgs = args.slice(0, maxArgs);
     }
 
-    if (maxArgs >= args.length) {
-        return args as unknown as TakeFirst<T, MaxArgs>;
-    }
-
-    if (maxArgs === 0) {
-        return [] as unknown as TakeFirst<T, MaxArgs>;
-    }
-
-    if (maxArgs === 1) {
-        return [args[0]] as unknown as TakeFirst<T, MaxArgs>;
-    }
-
-    if (maxArgs === 2) {
-        return [args[0], args[1]] as unknown as TakeFirst<T, MaxArgs>;
-    }
-
-    if (maxArgs === 3) {
-        return [args[0], args[1], args[2]] as unknown as TakeFirst<T, MaxArgs>;
-    }
-
-    return args.slice(0, maxArgs) as unknown as TakeFirst<T, MaxArgs>;
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- TakeFirst is computed from the generic tuple T, so TypeScript cannot match it to the arguments kept above
+    return truncatedArgs as unknown as TakeFirst<T, MaxArgs>;
 }
 
 export {mergeOptions, getEqualityComparator, truncateArgs};
