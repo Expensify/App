@@ -58,7 +58,8 @@ function FlatNavSavedSearchMenu({item, isSelected}: FlatNavSavedSearchMenuProps)
         progress.set(withTiming(isShown ? 1 : 0, {duration: CONST.FLAT_NAV_ROW_ACTION_ANIMATION.DURATION, easing: Easing.ease}));
     }, [isShown, progress]);
 
-    // The highlight's backdrop fades in over the bar's own while the indicator slides to this row, and out as it leaves, on the indicator's timing.
+    // The highlight's backdrop and the bar's own cross-fade with complementary opacities while the indicator slides to this row and away from it, on the indicator's timing.
+    // Fading only the highlight's in over the bar's would leave the bar's gradient tinting the highlight's at rest.
     const highlightProgress = useSharedValue(isSelected ? 1 : 0);
 
     useEffect(() => {
@@ -71,6 +72,7 @@ function FlatNavSavedSearchMenu({item, isSelected}: FlatNavSavedSearchMenuProps)
     }));
 
     const highlightBackdropStyle = useAnimatedStyle(() => ({opacity: highlightProgress.get()}));
+    const barBackdropStyle = useAnimatedStyle(() => ({opacity: 1 - highlightProgress.get()}));
 
     return (
         <Animated.View
@@ -81,10 +83,15 @@ function FlatNavSavedSearchMenu({item, isSelected}: FlatNavSavedSearchMenuProps)
                 style={[styles.pAbsolute, styles.l0, styles.r0, styles.t0, styles.b0]}
                 pointerEvents="none"
             >
-                <EdgeFade
-                    side="right"
-                    fadeEndOffset={BACKDROP_FADE_END_OFFSET}
-                />
+                <Animated.View
+                    style={[styles.pAbsolute, styles.l0, styles.r0, styles.t0, styles.b0, barBackdropStyle]}
+                    pointerEvents="none"
+                >
+                    <EdgeFade
+                        side="right"
+                        fadeEndOffset={BACKDROP_FADE_END_OFFSET}
+                    />
+                </Animated.View>
                 <Animated.View
                     style={[styles.pAbsolute, styles.l0, styles.r0, styles.t0, styles.b0, highlightBackdropStyle]}
                     pointerEvents="none"
