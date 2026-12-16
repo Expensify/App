@@ -14,7 +14,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import DomUtils from '@libs/DomUtils';
 import FS from '@libs/Fullstory';
-import isHTMLElement from '@libs/isHTMLElement';
 import ReportActionComposeFocusManager from '@libs/ReportActionComposeFocusManager';
 import type {OptionData} from '@libs/ReportUtils';
 import {startSpan} from '@libs/telemetry/activeSpans';
@@ -24,6 +23,7 @@ import {showContextMenu} from '@pages/inbox/report/ContextMenu/ReportActionConte
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import type {ComponentRef, ReactNode} from 'react';
 import type {GestureResponderEvent, LayoutChangeEvent, View, ViewStyle} from 'react-native';
@@ -173,7 +173,7 @@ function Pressable({
                         showPopover(event);
                         // Ensure that we blur the composer when opening context menu, so that only one component is focused at a time
                         const activeElement = DomUtils.getActiveElement();
-                        if (isHTMLElement(activeElement) || (typeof SVGElement !== 'undefined' && activeElement instanceof SVGElement)) {
+                        if (ObjectUtils.hasMethod(activeElement, 'blur')) {
                             activeElement.blur();
                         }
                     }}

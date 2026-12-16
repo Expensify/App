@@ -6,12 +6,12 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import {isCancellingDndKeyboardDrag} from '@libs/cancelDndKeyboardDrag';
 import {isTextFieldElement} from '@libs/FormElementUtils';
-import isHTMLElement from '@libs/isHTMLElement';
 import mergeRefs from '@libs/mergeRefs';
 import {isSidebarScreenName} from '@libs/Navigation/helpers/isNavigatorName';
 import sharedTrapStack from '@libs/sharedTrapStack';
 
 import CONST from '@src/CONST';
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import type {Ref} from 'react';
 
@@ -72,7 +72,7 @@ function FocusTrapForScreen({children, focusTrapSettings}: FocusTrapProps) {
                     if (isTextFieldElement(activeElement)) {
                         return;
                     }
-                    if (isHTMLElement(activeElement) || (typeof SVGElement !== 'undefined' && activeElement instanceof SVGElement)) {
+                    if (ObjectUtils.hasMethod(activeElement, 'blur')) {
                         activeElement.blur();
                     }
                 },
