@@ -149,6 +149,7 @@ function VacationDelegateFormPage() {
                     errors={isSaving ? undefined : getVacationDelegateErrors(vacationDelegate)}
                     pendingAction={vacationDelegate?.pendingAction}
                     isLoading={isSaving}
+                    isNewDelegateEnabledWhenOffline={false}
                     onCloseError={() => clearVacationDelegateError(vacationDelegate?.previousDelegate, vacationDelegate?.previousClearAfter)}
                 />
             )}
