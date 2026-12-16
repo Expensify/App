@@ -1,5 +1,7 @@
 import type {ViewableItemsChangedHandler} from '@components/FlashList/types';
 
+import useIsFinancialReportOrExpenseThread from '@hooks/useIsFinancialReportOrExpenseThread';
+
 import CONST from '@src/CONST';
 
 import type {ViewToken} from '@shopify/flash-list';
@@ -35,9 +37,6 @@ type Args = {
     /** Returns the list's visible index range as of now, or undefined before the list has a layout */
     getVisibleIndexRange?: () => {startIndex: number; endIndex: number} | undefined;
 
-    /** Whether the report is aligned to the top. When true, the "Latest messages" pill should never be shown. */
-    shouldBeAlignedToTop?: boolean;
-
     /** If pill tracking should be disabled, used during initial linked message positioning */
     shouldDisablePillTracking?: boolean;
 
@@ -55,7 +54,6 @@ export default function useReportUnreadMessageScrollTracking({
     isInverted,
     actionBadgeTargetIndex = -1,
     getVisibleIndexRange,
-    shouldBeAlignedToTop = false,
     shouldDisablePillTracking = false,
     hasMessages = true,
 }: Args) {
@@ -63,6 +61,7 @@ export default function useReportUnreadMessageScrollTracking({
     const [isActionBadgeAboveViewport, setIsActionBadgeAboveViewport] = useState(false);
     const [isActionBadgeBelowViewport, setIsActionBadgeBelowViewport] = useState(false);
     const isFocused = useIsFocused();
+    const shouldOfferLatestMessagesWhileBrowsing = !useIsFinancialReportOrExpenseThread(reportID);
     const ref = useRef<{
         previousViewableItems: Array<ViewToken<unknown>>;
         reportID: string;
@@ -110,7 +109,7 @@ export default function useReportUnreadMessageScrollTracking({
             currentVerticalScrollingOffsetRef.current > CONST.REPORT.ACTIONS.ACTION_VISIBLE_THRESHOLD &&
             !isFloatingMessageCounterVisible &&
             !hasUnreadMarkerReportAction &&
-            !shouldBeAlignedToTop &&
+            shouldOfferLatestMessagesWhileBrowsing &&
             hasMessages
         ) {
             setIsFloatingMessageCounterVisible(true);

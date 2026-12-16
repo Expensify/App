@@ -6,7 +6,6 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import {createNewReport} from '@libs/actions/Report';
 import getCreateReportRoute, {getReportsRootRoute, navigateToCreateReportWorkspaceSelection} from '@libs/Navigation/helpers/getCreateReportRoute';
@@ -31,7 +30,6 @@ const ITEM_ID = CONST.FAB_MENU_ITEM_IDS.CREATE_REPORT;
 
 function CreateReportMenuItem() {
     const {translate} = useLocalize();
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
     const icons = useMemoizedLazyExpensifyIcons(['Document']);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {getCurrencyDecimals} = useCurrencyListActions();
@@ -73,7 +71,7 @@ function CreateReportMenuItem() {
         });
     };
 
-    const {createReport, isVisible} = useCreateReport({
+    const createReport = useCreateReport({
         onCreateReport: handleCreateWorkspaceReport,
         onNavigateToWorkspaceSelection: () => navigateToCreateReportWorkspaceSelection({forceReplace: isReportInSearch}),
         shouldHandleNavigationBack: false,
@@ -83,12 +81,11 @@ function CreateReportMenuItem() {
         <FABFocusableMenuItem
             sentryLabel={CONST.SENTRY_LABEL.FAB_MENU.CREATE_REPORT}
             itemId={ITEM_ID}
-            isVisible={isVisible}
             pressableTestID={CONST.SENTRY_LABEL.FAB_MENU.CREATE_REPORT}
             icon={icons.Document}
             title={translate('report.newReport.createReport')}
             onPress={createReport}
-            shouldCallAfterModalHide={shouldUseNarrowLayout}
+            shouldPassMenuHidden
         />
     );
 }

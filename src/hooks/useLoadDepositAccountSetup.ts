@@ -5,10 +5,11 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {useRoute} from '@react-navigation/native';
 import {useEffect, useEffectEvent, useState} from 'react';
 
+import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 
 /**
- * Fetches the reimbursement countries the collect deposit account flow needs and reports whether that is in flight.
+ * Fetches the reimbursement countries the deposit account flows need and reports whether that is in flight.
  * Each page of the flow is its own navigation, so this only fires on the first page or when landing mid-flow.
  */
 function useLoadDepositAccountSetup(): boolean {
@@ -21,6 +22,16 @@ function useLoadDepositAccountSetup(): boolean {
             return;
         }
         openDepositAccountSetup();
+    });
+
+    useNetwork({
+        onReconnect: () => {
+            // A read cut off by the disconnect never gets a response, so the loading flag would never clear
+            if (!isLoadingDepositAccountSetup) {
+                return;
+            }
+            openDepositAccountSetup();
+        },
     });
 
     useEffect(() => {

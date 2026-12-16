@@ -20,6 +20,7 @@ import type {AnyRequest} from '@src/types/onyx/Request';
 
 import Onyx from 'react-native-onyx';
 
+import getOnyxValue from '../utils/getOnyxValue';
 import OnyxUpdateMockUtils from '../utils/OnyxUpdateMockUtils';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
@@ -696,6 +697,65 @@ describe('OnyxUpdateManager', () => {
 
         // Then the second batch waits for the first batch's cycle instead of joining it and being cleared when it finishes
         expect(ApplyUpdates.applyUpdates).toHaveBeenCalledWith({[update6.lastUpdateID]: update6});
+        expect(lastUpdateIDAppliedToClient).toBe(6);
+    });
+
+    it('should apply the successData of a held WRITE response after a later catch-up covers its update', async () => {
+        // Given a WRITE staged for the deferred flush
+        await ActualOnyxUpdates.apply({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: 1,
+            lastUpdateID: 2,
+            request: {command: 'AddComment', data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}},
+            response: {jsonCode: 200, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_PRIORITY_MODE, value: CONST.PRIORITY_MODE.GSD}]},
+        });
+        await waitForBatchedUpdates();
+
+        // Given an optimistic deletion that only the successData of the next WRITE response clears
+        const reportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}1` as const;
+        await Onyx.merge(reportActionsKey, {
+            trackedExpenseAction: {reportActionID: 'trackedExpenseAction', actionName: CONST.REPORT.ACTIONS.TYPE.IOU, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+        });
+        const heldWriteUpdate: OnyxUpdatesFromServer<typeof reportActionsKey> = {
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: 3,
+            lastUpdateID: 4,
+            request: {
+                command: WRITE_COMMANDS.ADD_TRACKED_EXPENSE_TO_POLICY,
+                data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE},
+                successData: [{onyxMethod: Onyx.METHOD.MERGE, key: reportActionsKey, value: {trackedExpenseAction: {pendingAction: null}}}],
+            },
+            response: {jsonCode: 200, previousUpdateID: 3, lastUpdateID: 4, onyxData: []},
+        };
+        const mockQueuedCatchUp = (previousUpdateID: number, lastUpdateID: number) => {
+            const catchUpResponse = {jsonCode: 200, previousUpdateID, lastUpdateID, onyxData: []};
+            App.getMissingOnyxUpdates.mockImplementationOnce(async () => {
+                await ActualOnyxUpdates.apply({
+                    type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+                    previousUpdateID,
+                    lastUpdateID,
+                    request: {command: 'GetMissingOnyxMessages', data: {updateIDFrom: previousUpdateID, updateIDTo: lastUpdateID}},
+                    response: catchUpResponse,
+                });
+                return catchUpResponse;
+            });
+        };
+
+        // When the WRITE response arrives behind a gap whose catch-up queues behind the staged WRITE, so the response is held back
+        mockQueuedCatchUp(2, 3);
+        OnyxUpdateManager.handleMissingOnyxUpdates(heldWriteUpdate);
+        await OnyxUpdateManager.queryPromise;
+
+        // When a later gap fetch covers the held response's update before the staged updates flush
+        mockQueuedCatchUp(3, 5);
+        OnyxUpdateManager.handleMissingOnyxUpdates(update6);
+        await OnyxUpdateManager.queryPromise;
+        await flushQueue();
+        await waitForBatchedUpdates();
+
+        // Then the catch-up already brought the server data, but the request's successData still clears the deletion
+        const reportActions = await getOnyxValue(reportActionsKey);
+        expect(reportActions?.trackedExpenseAction?.pendingAction).toBeUndefined();
         expect(lastUpdateIDAppliedToClient).toBe(6);
     });
 

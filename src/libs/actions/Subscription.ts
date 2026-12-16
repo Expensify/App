@@ -1,6 +1,7 @@
 import * as API from '@libs/API';
 import type {
     CancelBillingSubscriptionParams,
+    ClearOutstandingBalanceParams,
     UpdatePersonalKarmaParams,
     UpdateSubscriptionAddNewUsersAutomaticallyParams,
     UpdateSubscriptionAutoRenewParams,
@@ -371,14 +372,16 @@ function clearUpdateSubscriptionSizeError() {
 
 /**
  * An SCA card that needs 3DS fails this charge with a 409 whose onyxData sets verify3dsSubscription to a new 3DS link.
+ * After that challenge, call it with isVerifying and no source: Auth then only checks whether the authenticated Payment Intent was paid.
  */
-function clearOutstandingBalance(source: string) {
+function clearOutstandingBalance(source?: string, isVerifying = false) {
     prepareCardAuthentication(source);
     const onyxData: OnyxData<
         | typeof ONYXKEYS.SUBSCRIPTION_RETRY_BILLING_STATUS_PENDING
         | typeof ONYXKEYS.SUBSCRIPTION_RETRY_BILLING_STATUS_SUCCESSFUL
         | typeof ONYXKEYS.SUBSCRIPTION_RETRY_BILLING_STATUS_FAILED
         | typeof ONYXKEYS.VERIFY_3DS_SUBSCRIPTION_SOURCE
+        | typeof ONYXKEYS.VERIFY_3DS_SUBSCRIPTION_IS_RETRY_PAYMENT
     > = {
         optimisticData: [
             {
@@ -420,11 +423,12 @@ function clearOutstandingBalance(source: string) {
                 key: ONYXKEYS.SUBSCRIPTION_RETRY_BILLING_STATUS_FAILED,
                 value: true,
             },
-            ...getVerify3dsSubscriptionSourceData(source),
+            ...getVerify3dsSubscriptionSourceData(source, true),
         ],
     };
 
-    API.write(WRITE_COMMANDS.CLEAR_OUTSTANDING_BALANCE, null, onyxData);
+    const parameters: ClearOutstandingBalanceParams = {isVerifying};
+    API.write(WRITE_COMMANDS.CLEAR_OUTSTANDING_BALANCE, parameters, onyxData);
 }
 
 function cancelBillingSubscription(cancellationReason: FeedbackSurveyOptionID, cancellationNote: string) {

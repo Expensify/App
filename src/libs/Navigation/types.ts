@@ -82,6 +82,11 @@ type DomainCardNavigatorParamList = {
     };
 };
 
+type TravelCVVNavigatorParamList = {
+    [SCREENS.SETTINGS.WALLET.TRAVEL_CVV]: undefined;
+    [SCREENS.SETTINGS.WALLET.TRAVEL_CVV_VERIFY_ACCOUNT]: undefined;
+};
+
 type TwoFactorAuthNavigatorParamList = {
     [SCREENS.TWO_FACTOR_AUTH.DYNAMIC_ROOT]: undefined;
     [SCREENS.TWO_FACTOR_AUTH.DYNAMIC_VERIFY_ACCOUNT]: undefined;
@@ -326,6 +331,13 @@ type MoneyRequestNavigatorParamList = {
         transactionID: string;
         reportID: string;
     };
+    [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE]: undefined;
+    [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE_CATEGORY]: undefined;
+    [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE_TAG]: {
+        tagListIndex: string;
+    };
+    [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE_TAX]: undefined;
+    [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE_ATTENDEES]: undefined;
     [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_WAYPOINT]: {
         iouType: IOUType;
         reportID: string;
@@ -455,8 +467,15 @@ type MoneyRequestNavigatorParamList = {
         transactionID: string;
         reportID: string;
         backToReport?: string;
+
+        /** Page of a draft receipt taken over several photos that the new photo replaces, counted from 1 */
+        receiptPage?: string;
     };
     [SCREENS.MONEY_REQUEST.DYNAMIC_RECEIPT_VIEW]: {
+        transactionID: string;
+    };
+    [SCREENS.MONEY_REQUEST.DYNAMIC_ADD_RECEIPT_PAGE]: {
+        /** ID of the draft transaction whose receipt gets more pages */
         transactionID: string;
     };
     [SCREENS.MONEY_REQUEST.DYNAMIC_HOLD_REASON]: {
@@ -887,6 +906,7 @@ type RightModalNavigatorParamList = {
     [SCREENS.RIGHT_MODAL.SETTINGS_TAGS]: NavigatorScreenParams<SettingsNavigatorParamList>;
     [SCREENS.RIGHT_MODAL.EXPENSIFY_CARD]: NavigatorScreenParams<SettingsNavigatorParamList>;
     [SCREENS.RIGHT_MODAL.DOMAIN_CARD]: NavigatorScreenParams<SettingsNavigatorParamList>;
+    [SCREENS.RIGHT_MODAL.TRAVEL_CVV]: NavigatorScreenParams<TravelCVVNavigatorParamList>;
     [SCREENS.RIGHT_MODAL.REPORT_DESCRIPTION]: NavigatorScreenParams<ReportDescriptionNavigatorParamList>;
     [SCREENS.RIGHT_MODAL.REPORT_HISTORY]: NavigatorScreenParams<ReportHistoryNavigatorParamList>;
     [SCREENS.RIGHT_MODAL.CHRONOS_SCHEDULE_OOO]: NavigatorScreenParams<ChronosScheduleOOONavigatorParamList>;
@@ -979,6 +999,10 @@ type TravelNavigatorParamList = {
         transactionID: string;
         sequenceIndex: string;
         pnr: string;
+    };
+    [SCREENS.TRAVEL.DYNAMIC_BOOKING_REJECT]: {
+        reportID: string;
+        pnrID: string;
     };
     [SCREENS.TRAVEL.DYNAMIC_DOMAIN_PERMISSION_INFO]: {
         domain: string;
@@ -1555,6 +1579,7 @@ type SearchFullscreenNavigatorParamList = {
         groupBy?: string;
         searchKey?: SearchKey;
     };
+    [SCREENS.SEARCH.SAVED_EMPTY]: undefined;
 };
 
 type MergeATSFiltersNavigatorParamList = {
@@ -1835,6 +1860,7 @@ export type {
     TaskDetailsNavigatorParamList,
     TeachersUniteNavigatorParamList,
     TransactionDuplicateNavigatorParamList,
+    TravelCVVNavigatorParamList,
     TravelNavigatorParamList,
     WalletStatementNavigatorParamList,
     WorkspaceSplitNavigatorParamList,

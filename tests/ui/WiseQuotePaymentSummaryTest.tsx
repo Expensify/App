@@ -126,6 +126,57 @@ describe('WiseQuotePaymentSummary', () => {
         expect(screen.queryByText(translateLocal('iou.wisePaymentSummary.floatingRateNote', {currency: 'EUR'}))).toBeNull();
     });
 
+    it("shows the notices Wise put on the quote, in Wise's words", async () => {
+        // Given a quote Wise attached two notices to, one of them with a link to more details
+        const notices = [
+            {text: 'Alipay recipients may need to link a bank card to their wallets.', link: null},
+            {text: 'Transfers to this bank can take an extra day.', link: 'https://wise.com/help/delays'},
+        ];
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${searchReport.reportID}`, {wiseQuote: {...wiseQuote, paymentCurrency: 'CNY', notices}});
+
+        // When the card shows the quote
+        renderSummary(true);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then each notice shows under the amounts as Wise wrote it, and only the one with a link offers to learn more
+        expect(screen.getByText('$159.62')).toBeTruthy();
+        for (const notice of notices) {
+            expect(screen.getByText(notice.text, {exact: false})).toBeTruthy();
+        }
+        const links = screen.getAllByRole(CONST.ROLE.LINK);
+        expect(links).toHaveLength(1);
+        expect(links.at(0)).toHaveTextContent(translateLocal('common.learnMore'));
+        expect(links.at(0)?.props.href).toBe('https://wise.com/help/delays');
+    });
+
+    it('shows the same card for a quote from a server that sends no notices', async () => {
+        // Given a quote without notices, as a server that doesn't know them sends it
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${searchReport.reportID}`, {wiseQuote});
+        renderSummary(true);
+        await waitForBatchedUpdatesWithAct();
+        const cardWithoutNotices = JSON.stringify(screen.toJSON());
+
+        // When the server sends the same quote with an empty list of notices
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${searchReport.reportID}`, {wiseQuote: {...wiseQuote, notices: []}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then nothing is added to the card
+        expect(JSON.stringify(screen.toJSON())).toBe(cardWithoutNotices);
+    });
+
+    it('hides the notices of a payment that needs no quote', async () => {
+        // Given a report that still holds a quote with a notice, paid by a route that needs no quote
+        const notice = {text: 'Alipay recipients may need to link a bank card to their wallets.', link: null};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${searchReport.reportID}`, {wiseQuote: {...wiseQuote, notices: [notice]}});
+
+        // When the card shows the report's own amounts
+        renderSummary(false);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the notice of the unused quote is left out
+        expect(screen.queryByText(notice.text, {exact: false})).toBeNull();
+    });
+
     it('renders nothing for a report that is not loaded yet', async () => {
         // Given a report that neither Search results nor Onyx hold yet
 
