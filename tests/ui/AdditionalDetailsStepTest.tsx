@@ -25,6 +25,7 @@ jest.mock('@userActions/Wallet', () => ({
 jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn(), goBack: jest.fn()}));
 
 const STORED_PHONE_NUMBER_WITH_COUNTRY_CODE = '+12025550123';
+const OLD_STORED_PHONE_NUMBER = '+12025559999';
 
 const FORM_VALUES = createMock<FormOnyxValues<typeof ONYXKEYS.FORMS.WALLET_ADDITIONAL_DETAILS>>({
     legalFirstName: 'Alberta',
@@ -47,13 +48,18 @@ describe('AdditionalDetailsStep', () => {
     });
 
     it('submits the details without a validateCode when the submitted phone matches the stored one', async () => {
-        // Given the stored phone number keeps its country code while the form holds the same number without it
-        await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {phoneNumber: STORED_PHONE_NUMBER_WITH_COUNTRY_CODE});
+        // Given the screen mounted while a different phone number was on file
+        await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {phoneNumber: OLD_STORED_PHONE_NUMBER});
         render(<AdditionalDetailsStep />);
         await waitForBatchedUpdatesWithAct();
-
-        // When the user submits the form
         const submit = jest.mocked(FormProvider).mock.lastCall?.[0].onSubmit;
+
+        // And the stored phone then changed to the submitted number (kept with its country code, while the form holds it without)
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {phoneNumber: STORED_PHONE_NUMBER_WITH_COUNTRY_CODE});
+        });
+
+        // When the user submits through the handler from the first render
         await act(async () => {
             await submit?.(FORM_VALUES);
         });
