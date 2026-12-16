@@ -3,6 +3,7 @@ import {
     clearTravelBillingSettlementFrequencyErrors,
     configureTravelBillingForPolicy,
     deactivateTravelBilling,
+    getUpcomingHotelStaysForTravelBillingDeactivation,
     retryTravelCardsProvisioning,
     setTravelBillingReconciliationBankAccount,
     setTravelBillingSettlementAccount,
@@ -592,5 +593,19 @@ describe('TravelBilling', () => {
                 ]),
             }),
         );
+    });
+
+    it('getUpcomingHotelStaysForTravelBillingDeactivation returns the count, or 0 without one', async () => {
+        // Given the API finds 3 upcoming hotel stays, then answers without a count
+        const spyAPISideEffects = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValueOnce({jsonCode: 200, upcomingHotelStayCount: 3}).mockResolvedValueOnce({jsonCode: 200});
+
+        // When the count is requested twice for the workspace turning travel billing off
+        const firstCount = await getUpcomingHotelStaysForTravelBillingDeactivation('123');
+        const secondCount = await getUpcomingHotelStaysForTravelBillingDeactivation('123');
+
+        // Then the workspace is sent, and a missing count means there's nothing to warn about
+        expect(spyAPISideEffects).toHaveBeenCalledWith('GetUpcomingHotelStaysForTravelBillingDeactivation', {policyID: '123'}, {});
+        expect(firstCount).toBe(3);
+        expect(secondCount).toBe(0);
     });
 });

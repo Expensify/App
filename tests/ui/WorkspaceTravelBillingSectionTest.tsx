@@ -6,7 +6,7 @@ import {CurrencyListContextProvider} from '@components/CurrencyListContextProvid
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
-import {deactivateTravelBilling, payTravelBillingSpend} from '@libs/actions/TravelBilling';
+import {deactivateTravelBilling, getUpcomingHotelStaysForTravelBillingDeactivation, payTravelBillingSpend} from '@libs/actions/TravelBilling';
 import {getTravelBillingCardSettingsKey} from '@libs/TravelBillingUtils';
 
 import WorkspaceTravelBillingSection from '@pages/workspace/travel/WorkspaceTravelBillingSection';
@@ -80,6 +80,7 @@ jest.mock('@libs/actions/TravelBilling', () => {
         ...actual,
         payTravelBillingSpend: jest.fn().mockResolvedValue(undefined),
         deactivateTravelBilling: jest.fn(),
+        getUpcomingHotelStaysForTravelBillingDeactivation: jest.fn().mockResolvedValue(0),
     };
 });
 
@@ -665,6 +666,38 @@ describe('WorkspaceTravelBillingSection', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then the toggle was on and the workspace account's travel billing is deactivated
+            expect(deactivateTravelBilling).toHaveBeenCalledWith(POLICY_ID, WORKSPACE_ACCOUNT_ID);
+        });
+
+        it('should warn about the upcoming hotel stays turning travel billing off would affect', async () => {
+            // Given two upcoming hotel stays on the Expensify Travel Cards turning it off would deactivate
+            jest.mocked(getUpcomingHotelStaysForTravelBillingDeactivation).mockResolvedValueOnce(2);
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, mockPolicy);
+                await Onyx.merge(cardSettingsKey, {
+                    TRAVEL_US: {
+                        isEnabled: true,
+                        paymentBankAccountID: 12345,
+                        currentBalance: 0,
+                        pendingSettlementAmount: 0,
+                    },
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // When the admin turns travel billing off
+            renderWorkspaceTravelBillingSection();
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByRole('switch'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the confirmation names those stays, so the admin knows travelers will need to rebook them
+            expect(getUpcomingHotelStaysForTravelBillingDeactivation).toHaveBeenCalledWith(POLICY_ID);
+            expect(mockShowConfirmModal).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    prompt: expect.stringContaining('2 upcoming hotel stays were booked with Expensify Travel Cards from this workspace.') as string,
+                }),
+            );
             expect(deactivateTravelBilling).toHaveBeenCalledWith(POLICY_ID, WORKSPACE_ACCOUNT_ID);
         });
 
