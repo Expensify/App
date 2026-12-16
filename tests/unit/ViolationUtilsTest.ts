@@ -5234,15 +5234,15 @@ describe('hasVisibleViolationsForUser', () => {
             [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${testTransactionID}`]: [missingCategoryViolation],
         };
 
-        // When checking whether the current user can see any violation
+        // When checking visibility for the current user
         const result = hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
 
-        // Then the violation counts as visible
+        // Then it is visible
         expect(result).toBe(true);
     });
 
     it('should return false when violations are hidden from submitter', () => {
-        // Given only a RECEIPT_NOT_SMART_SCANNED notice, which shouldShowViolation shows only to policy members, and the current user isn't a member of mockPolicy
+        // Given only a RECEIPT_NOT_SMART_SCANNED notice, which shouldShowViolation shows to policy members only (the current user isn't in mockPolicy)
         const violations = {
             [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${testTransactionID}`]: [
                 {
@@ -5252,7 +5252,7 @@ describe('hasVisibleViolationsForUser', () => {
             ],
         };
 
-        // When checking whether the current user can see any violation
+        // When checking visibility for the current user
         const result = hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
 
         // Then nothing is visible
@@ -5271,10 +5271,10 @@ describe('hasVisibleViolationsForUser', () => {
             ],
         };
 
-        // When checking whether the current user can see any violation
+        // When checking visibility for the current user
         const result = hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
 
-        // Then the one visible violation is enough
+        // Then the missing category violation makes the result true
         expect(result).toBe(true);
     });
 
@@ -5303,7 +5303,7 @@ describe('hasVisibleViolationsForUser', () => {
         // When checking both transactions
         const result = hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction, secondTransaction]);
 
-        // Then the visible violation on the second transaction counts
+        // Then the second transaction's violation makes the result true
         expect(result).toBe(true);
     });
 });

@@ -21,8 +21,8 @@ type Thread = {
 } & Report;
 
 /**
- * True for any report opened from a parent report action, not only chat threads: expense reports, tasks and transaction
- * threads count too. Use isChatThread for chat threads only.
+ * True when the report has a parent report action. That includes expense reports, tasks and transaction threads as well as
+ * chat threads; use isChatThread to match chat threads only.
  */
 function isThread(report: OnyxInputOrEntry<Report>): report is Thread {
     return !!(report?.parentReportID && report?.parentReportActionID);
