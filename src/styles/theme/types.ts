@@ -20,6 +20,7 @@ type ThemeColors = {
     border: Color;
     borderLighter: Color;
     borderFocus: Color;
+    borderSelected: Color;
     icon: Color;
     iconMenu: Color;
     iconHovered: Color;
