@@ -7826,8 +7826,12 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
                     },
                     disableModal: {
                         title: 'Désactiver la facturation voyage consolidée ?',
-                        body: "Les prochaines réservations d'hôtel et de location de voiture devront peut-être être réservées à nouveau avec un autre mode de paiement pour éviter une annulation.",
+                        body: 'Les cartes de voyage Expensify des voyageurs de cet espace de travail seront désactivées.',
                         confirm: 'Désactiver',
+                        upcomingHotelStays: ({count}: {count: number}) => ({
+                            one: '1 prochain séjour à l’hôtel a été réservé avec une Carte de voyage Expensify depuis cet espace de travail. La désactivation de la facturation de voyage consolidée désactive cette carte, et les hôtels peuvent annuler les réservations lorsque la carte enregistrée est refusée. Ce voyageur devra effectuer une nouvelle réservation avec une autre carte. Nous enverrons un message au voyageur pour l’informer qu’il doit réserver à nouveau si vous décidez tout de même de désactiver la facturation de voyage consolidée.',
+                            other: `${count} séjours à l'hôtel à venir ont été réservés avec des cartes Expensify Travel à partir de cet espace de travail. Désactiver la facturation groupée des voyages désactive ces cartes, et les hôtels peuvent annuler les réservations si la carte enregistrée est refusée. Ces voyageurs devront refaire leur réservation avec une autre carte. Nous enverrons un message à chaque voyageur pour l’informer qu’il doit refaire sa réservation si vous décidez tout de même de désactiver la facturation groupée des voyages.`,
+                        }),
                     },
                     outstandingBalanceModal: {
                         title: 'Impossible de désactiver la facturation de voyages consolidée',

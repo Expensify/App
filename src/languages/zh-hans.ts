@@ -7464,7 +7464,15 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                         setUpNewFeed: '设置新的差旅数据源',
                         feedSelectorIntro: '您的组织已设置合并差旅账单数据源。请选择该数据源，以将此工作区的差旅支出合并到同一月度账单中。',
                     },
-                    disableModal: {title: '关闭合并差旅结算？', body: '即将到来的酒店和汽车租赁预订可能需要使用不同的付款方式重新预订，以避免被取消。', confirm: '关闭'},
+                    disableModal: {
+                        title: '关闭合并差旅结算？',
+                        body: '此工作区中出行人的 Expensify Travel 卡将被停用。',
+                        confirm: '关闭',
+                        upcomingHotelStays: ({count}: {count: number}) => ({
+                            one: '此工作区有 1 笔即将到来的酒店入住是使用 Expensify Travel Card 预订的。关闭“合并差旅结算”将停用该卡，如果留存卡片被拒付，酒店可能会取消预订。该出行人需要使用其他卡重新预订。如果你仍决定关闭“合并差旅结算”，我们会发消息通知该出行人需要重新预订。',
+                            other: `此工作区使用 Expensify Travel Cards 预订了 ${count} 笔即将到来的酒店入住。关闭“合并差旅结算”将停用这些卡片，如果备案卡片被拒付，酒店可能会取消预订。这些出行人员将需要使用其他卡片重新预订。如果你仍然决定关闭“合并差旅结算”，我们会给每位出行人员发送消息，告知他们需要重新预订。`,
+                        }),
+                    },
                     outstandingBalanceModal: {title: '无法关闭“合并出行结算”', body: '你仍有未结清的差旅余额。请先支付该余额。', confirm: '明白了'},
                     payBalanceModal: {title: (amount: string) => `支付 ${amount} 的余额？`, body: '付款将被加入队列，并会在稍后处理。此操作一旦开始将无法撤销。'},
                     exportToPDF: '导出为 PDF',

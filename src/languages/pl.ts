@@ -7832,8 +7832,12 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
                     },
                     disableModal: {
                         title: 'Wyłączyć zbiorcze rozliczanie podróży?',
-                        body: 'Nadchodzące rezerwacje hoteli i wynajmu samochodów mogą wymagać ponownej rezerwacji z użyciem innej metody płatności, aby uniknąć anulowania.',
+                        body: 'Karty Expensify Travel podróżujących z tego obszaru roboczego zostaną dezaktywowane.',
                         confirm: 'Wyłącz',
+                        upcomingHotelStays: ({count}: {count: number}) => ({
+                            one: 'Z tego workspace’u zarezerwowano 1 nadchodzący pobyt w hotelu przy użyciu Karty Podróżnej Expensify. Wyłączenie Zbiorczego Rozliczania Podróży dezaktywuje tę kartę, a hotele mogą anulować rezerwacje, jeśli karta zapisana w systemie zostanie odrzucona. Ten podróżny będzie musiał dokonać nowej rezerwacji inną kartą. Jeśli mimo to zdecydujesz się wyłączyć Zbiorcze Rozliczanie Podróży, wyślemy temu podróżnemu wiadomość z informacją, że musi ponownie zarezerwować swój pobyt.',
+                            other: `Z tego workspace zarezerwowano ${count} nadchodzących pobytów hotelowych przy użyciu kart Expensify Travel. Wyłączenie Łącznego Rozliczania Podróży dezaktywuje te karty i hotele mogą anulować rezerwacje, jeśli karta zapisana w systemie zostanie odrzucona. Ci podróżnicy będą musieli ponownie zarezerwować pobyt inną kartą. Jeśli mimo to zdecydujesz się wyłączyć Łączne Rozliczanie Podróży, wyślemy każdemu z podróżnych wiadomość z informacją, że musi dokonać nowej rezerwacji.`,
+                        }),
                     },
                     outstandingBalanceModal: {
                         title: 'Nie można wyłączyć Zbiorczego Rozliczania Podróży',
