@@ -5,9 +5,8 @@ import Text from '@components/Text';
 
 import FontUtils from '@styles/utils/FontUtils';
 
-import type {TText} from '@native-html/render';
+import type {TDefaultRendererProps, TPhrasing, TText} from '@native-html/render';
 import type {ComponentProps} from 'react';
-import type {TextStyle} from 'react-native';
 
 import React from 'react';
 
@@ -33,8 +32,8 @@ const CODE_TAG_STYLE = {
 };
 
 // Like the engine's default renderer, this renders the node's own text unless a renderer passes children to wrap it
-function MockDefaultRenderer({tnode, style, children}: {tnode: {data: string}; style?: TextStyle; children?: React.ReactNode}) {
-    return children ?? <Text style={style}>{tnode.data}</Text>;
+function MockDefaultRenderer({tnode, style, children}: TDefaultRendererProps<TPhrasing | TText>) {
+    return children ?? <Text style={style}>{'data' in tnode ? tnode.data : null}</Text>;
 }
 
 const buildTNode = (data: string, parentTagName?: string) =>
