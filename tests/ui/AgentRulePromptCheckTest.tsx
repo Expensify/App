@@ -309,7 +309,7 @@ describe('Agent rule prompt check', () => {
         await submit(STANDARD_PROMPT, CREATE_ANYWAY);
 
         // Then the agent rule saves without another check, because the offer only suggests the standard rule
-        expect(onSave).toHaveBeenCalledWith({prompt: STANDARD_PROMPT});
+        expect(onSave).toHaveBeenCalledWith({prompt: STANDARD_PROMPT, title: ''});
         expect(getGenerateRuleRequests(writeSpy)).toHaveLength(1);
     });
 
@@ -338,7 +338,7 @@ describe('Agent rule prompt check', () => {
         await answerCheck(buildStandardRuleAnswer(getLastGenerationID(writeSpy), 'unknownRuleType'));
 
         // Then the agent rule saves, because the app cannot open that standard rule
-        expect(onSave).toHaveBeenCalledWith({prompt: STANDARD_PROMPT});
+        expect(onSave).toHaveBeenCalledWith({prompt: STANDARD_PROMPT, title: ''});
         expect(screen.queryByText(USE_STANDARD_RULE)).toBeNull();
     });
 
@@ -352,7 +352,7 @@ describe('Agent rule prompt check', () => {
         await answerCheck(buildStandardRuleAnswer(getLastGenerationID(writeSpy)));
 
         // Then the agent rule saves, because the editor would open the standard rule without its category
-        expect(onSave).toHaveBeenCalledWith({prompt: STANDARD_PROMPT});
+        expect(onSave).toHaveBeenCalledWith({prompt: STANDARD_PROMPT, title: ''});
         expect(screen.queryByText(USE_STANDARD_RULE)).toBeNull();
     });
 
@@ -369,7 +369,7 @@ describe('Agent rule prompt check', () => {
         await answerCheck({...buildStandardRuleAnswer(getLastGenerationID(writeSpy), CONST.GENERATED_RULE.RULE_TYPE.REQUIRE_FIELDS), rule: {category: 'Fees'}});
 
         // Then the agent rule saves, because the editor of a new require fields rule cannot use a category that has one
-        expect(onSave).toHaveBeenCalledWith({prompt: STANDARD_PROMPT});
+        expect(onSave).toHaveBeenCalledWith({prompt: STANDARD_PROMPT, title: ''});
         expect(screen.queryByText(USE_STANDARD_RULE)).toBeNull();
     });
 
@@ -672,7 +672,7 @@ describe('Agent rule prompt check', () => {
             await answerCheck(buildStandardRuleAnswer(getLastGenerationID(writeSpy)));
 
             // Then the agent rule updates with the text the admin typed
-            expect(updatePolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, RULE_ID, STANDARD_PROMPT, SAVED_PROMPT, 'Receipts');
+            expect(updatePolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, RULE_ID, STANDARD_PROMPT, SAVED_RULE, undefined);
         });
 
         it('hides the delete button during the check', async () => {
