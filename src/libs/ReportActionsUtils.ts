@@ -1869,6 +1869,7 @@ function canReportActionTriggerUnreadMarker(reportAction: ReportAction, currentU
         return !recipients || recipients.includes(currentUserAccountID);
     }
     if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW)) {
+        // A preview only triggers the marker for the accounts it is explicitly actionable for; previews with no recipient metadata (e.g. ordinary submissions) must not trigger it, so default to false.
         return getOriginalMessage(reportAction)?.actionableForAccountIDs?.includes(currentUserAccountID) ?? false;
     }
     return !(isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION) && getOriginalMessage(reportAction)?.label === CONST.EXPORT_LABELS.NETSUITE);
