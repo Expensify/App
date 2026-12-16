@@ -103,6 +103,7 @@ import {
     lastFourNumbersFromCardName,
     maskCardNumber,
     shouldShowPhoneNumberStep,
+    getIssueNewCardDataFromCard,
     getIssueNewCardShippingStepCount,
     getIssueNewCardStartStepIndex,
     shouldShowShippingAddressStep,
@@ -5049,6 +5050,65 @@ describe('shouldShowShippingAddressStep', () => {
         // Then neither gets the shipping address step
         expect(shouldShowShippingAddressStep(virtualCard)).toBe(false);
         expect(shouldShowShippingAddressStep(ukEuCard)).toBe(false);
+    });
+});
+
+describe('getIssueNewCardDataFromCard', () => {
+    const physicalCard: Card = {
+        cardID: 1234,
+        state: CONST.EXPENSIFY_CARD.STATE.OPEN,
+        bank: CONST.EXPENSIFY_CARD.BANK,
+        availableSpend: 160000,
+        domainName: 'expensify-policy1234.exfy',
+        lastFourPAN: '4321',
+        lastUpdated: '',
+        fraud: 'none',
+        nameValuePairs: {
+            cardTitle: "Alice's card",
+            limitType: CONST.EXPENSIFY_CARD.LIMIT_TYPES.SMART,
+            unapprovedExpenseLimit: 200000,
+            isVirtual: false,
+        },
+    };
+
+    it('copies the limit, limit type and name, and keeps a physical card physical', () => {
+        // Given a physical card without a spend rule
+        // When the admin replaces it
+        const data = getIssueNewCardDataFromCard(physicalCard, 'alice@example.com', CONST.CURRENCY.USD, undefined, undefined);
+
+        // Then the new card gets the same details for the same cardholder, with no spend rule
+        expect(data).toMatchObject({
+            assigneeEmail: 'alice@example.com',
+            currency: CONST.CURRENCY.USD,
+            cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL,
+            limitType: CONST.EXPENSIFY_CARD.LIMIT_TYPES.SMART,
+            limit: 200000,
+            cardTitle: "Alice's card",
+            spendRuleEnabled: false,
+        });
+        expect(data.validFrom).toBeUndefined();
+        expect(data.spendRuleID).toBeUndefined();
+    });
+
+    it('copies the expiration dates of a virtual card and the spend rule it uses', () => {
+        // Given a virtual card valid for December and January in Los Angeles, saved in UTC, with a spend rule
+        const virtualCard: Card = {
+            ...physicalCard,
+            nameValuePairs: {...physicalCard.nameValuePairs, isVirtual: true, validFrom: '2026-12-01 08:00:00', validThru: '2027-02-01 07:59:59'},
+        };
+
+        // When the admin replaces it
+        const data = getIssueNewCardDataFromCard(virtualCard, 'alice@example.com', CONST.CURRENCY.USD, '5678', 'America/Los_Angeles');
+
+        // Then the new card is virtual, gets the same calendar dates the issue card flow expects and copies the same spend rule
+        expect(data).toMatchObject({
+            cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.VIRTUAL,
+            validFrom: '2026-12-01',
+            validThru: '2027-01-31',
+            spendRuleEnabled: true,
+            spendRuleOption: CONST.EXPENSIFY_CARD.SPEND_RULE_OPTION.COPY_EXISTING,
+            spendRuleID: '5678',
+        });
     });
 });
 

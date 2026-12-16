@@ -1481,6 +1481,7 @@ const translations = {
         topExpenses: 'Top expenses',
         flaggedExpenses: 'Flagged expenses',
         noFlaggedExpensesInRange: 'No flagged expenses in this range',
+        editRule: 'Edit rule',
         summary: {
             shareOfDay: (percentage: string) => `${percentage} of the day's spend`,
             shareOfWeek: (percentage: string) => `${percentage} of the week's spend`,
@@ -4065,9 +4066,21 @@ const translations = {
         submitButton: 'Add workflow',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: 'Choose workflow',
+        chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
+            `${approver} is the first approver in more than one workflow. Choose the one ${member} should join.`,
+        createNewWorkflow: 'Create new workflow',
+        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) => `Add a new workflow for ${member} with ${approver} as the first approver.`,
+        memberNewWorkflowHeader: 'Add more approvers and confirm.',
+        memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} will join this workflow.`,
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} will move to this new workflow.`,
+        memberChangeDescription: ({member}: {member: string}) => `Changing the first approver moves only ${member} to a different workflow.`,
         title: 'Edit approval workflow',
         deleteTitle: 'Delete approval workflow',
         deletePrompt: 'Are you sure you want to delete this approval workflow? All members will subsequently follow the default workflow.',
+        hiddenRoutesTitle: 'Some reports will be routed differently',
+        hiddenRoutesPrompt:
+            'This workflow was set up with approvers who send some reports to other approvers, depending on the report total. Saving it keeps only the approvers shown here, so every report will go through them.',
     },
     workflowsExpensesFromPage: {
         title: 'Expenses from',
@@ -6286,6 +6299,9 @@ const translations = {
             },
         },
         connections: {
+            activeConnections: 'Active connections',
+            otherConnections: 'Other connections',
+            connectionIdentifier: ({label, value}: {label: string; value: string}) => `${label}: ${value}`,
             tabs: {
                 [CONST.TAB.CONNECTIONS.ALL]: 'All',
                 [CONST.TAB.CONNECTIONS.ACCOUNTING]: 'Accounting',
@@ -6383,6 +6399,7 @@ const translations = {
             missingPerDiemUnit: "Per diem isn't set up correctly on this workspace. Please reach out to Concierge for help.",
         },
         qbd: {
+            companyFile: 'Company file',
             exportOutOfPocketExpensesDescription: 'Set how out-of-pocket expenses export to QuickBooks Desktop.',
             exportOutOfPocketExpensesCheckToggle: 'Mark checks as “print later”',
             exportDescription: 'Configure how Expensify data exports to QuickBooks Desktop.',
@@ -6794,6 +6811,7 @@ const translations = {
             },
         },
         certinia: {
+            salesforceInstanceURL: 'Salesforce instance URL',
             title: 'Certinia',
             titleFFA: 'Certinia (FFA)',
             titlePSA: 'Certinia (PSA)',
@@ -9373,6 +9391,11 @@ const translations = {
                 deactivateCard: 'Deactivate card',
                 deactivateConfirmation: 'Deactivating this card will decline all future transactions and can’t be undone.',
             },
+            deactivatedCard: {
+                title: 'Card deactivated',
+                heading: 'Card deactivated. Issue a new one?',
+                description: 'The card has been successfully deactivated. Do you want to issue a new card to this member?',
+            },
         },
         accounting: {
             settings: 'settings',
@@ -9886,6 +9909,9 @@ const translations = {
             syncNow: 'Sync now',
             disconnect: 'Disconnect',
             disconnectTitle: (providerName: string) => `Disconnect ${providerName}`,
+            manageConnection: 'Manage connection',
+            manageConnectionTitle: (providerName: string) => `Manage ${providerName} connection`,
+            manageConnectionPrompt: (providerName: string) => `You'll sign in to ${providerName} again. Your settings stay the same.`,
             disconnectPrompt: (providerName: string) => `Are you sure you want to disconnect ${providerName}?`,
             lastSync: (relativeDate: string) => `Last synced ${relativeDate}`,
             notSync: 'Not synced',
@@ -12211,6 +12237,7 @@ const translations = {
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `${monthName} ${year} statement`,
+        notReadySubtitle: 'This statement will be ready after the month ends.',
     },
     keyboardShortcutsPage: {
         title: 'Keyboard shortcuts',
@@ -12258,6 +12285,8 @@ const translations = {
             monthEndClose: 'Month end close',
             exceptions: 'Exceptions',
             missingReceipt: 'Missing receipt',
+            audit: 'Audit',
+            outOfPolicy: 'Out of policy',
             export: 'Awaiting export',
             unapprovedCash: 'Cash accruals',
             unapprovedCard: 'Card accruals',
@@ -12341,6 +12370,10 @@ const translations = {
             emptyMissingReceiptResults: {
                 title: 'No missing receipts',
                 subtitle: 'Every draft and outstanding card expense has a receipt.',
+            },
+            emptyOutOfPolicyResults: {
+                title: 'No out of policy expenses',
+                subtitle: 'No expenses were approved with a policy violation in the last 30 days.',
             },
             staleResults: {
                 title: 'Refresh needed',
@@ -14545,6 +14578,18 @@ const translations = {
             consolidatedDomainBillingDescription: (domainName: string) =>
                 `<comment><muted-text-label>When enabled, the primary contact will pay for all workspaces owned by <strong>${domainName}</strong> members and receive all billing receipts.</muted-text-label></comment>`,
             consolidatedDomainBillingError: "Consolidated domain billing couldn't be changed. Please try again later.",
+            consolidatedDomainBillingLockedMessage: 'Only the primary contact can turn on consolidated domain billing. To turn it on, make yourself the primary contact first.',
+            primaryContactConsolidatedBillingMessage: (domainName: string) =>
+                `<muted-text>Consolidated domain billing is on, so you can only make yourself the primary contact. The primary contact pays for all workspaces owned by <strong>${domainName}</strong> members.</muted-text>`,
+            primaryContactPaymentCardTitle: 'Enter your payment card to become the primary contact',
+            consolidatedBillingPaymentCardTitle: 'Enter your payment card to turn on consolidated domain billing',
+            paymentCardSuccessTitle: 'Woohoo! All set.',
+            primaryContactSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>You're now the primary contact for <strong>${domainName}</strong>. Your card will pay for all workspaces owned by its members.</centered-text></muted-text>`,
+            consolidatedBillingSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>Consolidated domain billing is on for <strong>${domainName}</strong>. Your card will pay for all workspaces owned by its members.</centered-text></muted-text>`,
+            primaryContactNoCardMobileMessage: 'To become the primary contact with consolidated domain billing on, first add a payment card. You can’t add a payment card in the mobile app.',
+            consolidatedBillingNoCardMobileMessage: 'To turn on consolidated domain billing, first add a payment card. You can’t add a payment card in the mobile app.',
             addAdmin: 'Add admin',
             addAdminError: 'Unable to add this member as an admin. Please try again.',
             requests: 'Requests',
