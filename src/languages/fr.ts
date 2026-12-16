@@ -3913,9 +3913,22 @@ ${amount} pour ${merchant} - ${date}`,
         submitButton: 'Ajouter un workflow',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: 'Choisir un flux de travail',
+        createNewWorkflow: 'Créer un nouveau flux de travail',
+        memberNewWorkflowHeader: 'Ajoutez d’autres approbateurs et confirmez.',
+        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) =>
+            `Ajouter un nouveau flux de travail pour ${member} avec ${approver} comme premier approbateur.`,
+        chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
+            `${approver} est le premier approbateur dans plus d’un flux de travail. Choisissez celui que ${member} doit rejoindre.`,
+        memberChangeDescription: ({member}: {member: string}) => `Modifier le premier approbateur déplace uniquement ${member} vers un autre flux de travail.`,
+        memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} rejoindra ce flux de travail.`,
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} passera à ce nouveau flux de travail.`,
         title: 'Modifier le workflow d’approbation',
         deleteTitle: 'Supprimer le workflow d’approbation',
         deletePrompt: 'Voulez-vous vraiment supprimer ce workflow d’approbation ? Tous les membres suivront ensuite le workflow par défaut.',
+        hiddenRoutesTitle: 'Certaines notes de frais seront acheminées différemment',
+        hiddenRoutesPrompt:
+            'Ce flux de travail a été configuré avec des approbateurs qui envoient certaines notes de frais à d’autres approbateurs, en fonction du total de la note de frais. L’enregistrer conserve uniquement les approbateurs affichés ici, de sorte que chaque note de frais passera par eux.',
     },
     workflowsExpensesFromPage: {
         title: 'Dépenses de',
@@ -11838,6 +11851,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `Relevé de ${monthName} ${year}`,
+        notReadySubtitle: 'Ce relevé sera disponible une fois le mois terminé.',
     },
     keyboardShortcutsPage: {
         title: 'Raccourcis clavier',
@@ -11922,6 +11936,10 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             },
             staleResults: {title: 'Actualisation requise', subtitle: 'Cette page n’est plus à jour, actualisez-la pour voir les dernières informations', buttonText: 'Actualiser'},
             emptyMissingReceiptResults: {title: 'Aucun reçu manquant', subtitle: 'Chaque brouillon et chaque dépense de carte en cours a un reçu.'},
+            emptyOutOfPolicyResults: {
+                title: 'Aucune dépense hors politique',
+                subtitle: 'Aucune dépense n’a été approuvée avec une violation de la politique au cours des 30 derniers jours.',
+            },
         },
         columns: 'Colonnes',
         editColumns: 'Modifier les colonnes',
@@ -12281,6 +12299,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             monthEndClose: 'Clôture de fin de mois',
             exceptions: 'Exceptions',
             missingReceipt: 'Reçu manquant',
+            audit: 'Audit',
+            outOfPolicy: 'Hors politique',
         },
         mergeReports: {
             title: 'Fusionner des notes de frais',
