@@ -181,7 +181,7 @@ function ScreenWrapperContainer({
 
                     return isHorizontalSwipe && shouldDismissKeyboard;
                 },
-                onPanResponderGrant: Keyboard.dismiss,
+                onPanResponderGrant: () => Keyboard.dismiss(),
             }).panHandlers,
     );
 

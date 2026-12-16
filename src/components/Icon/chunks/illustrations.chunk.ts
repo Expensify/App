@@ -125,6 +125,7 @@ import BankX from '@assets/images/simple-illustrations/simple-illustration__bank
 import BankCoin from '@assets/images/simple-illustrations/simple-illustration__bankcoin.svg';
 import Binoculars from '@assets/images/simple-illustrations/simple-illustration__binoculars.svg';
 import BlueShield from '@assets/images/simple-illustrations/simple-illustration__blueshield.svg';
+import Bookmark from '@assets/images/simple-illustrations/simple-illustration__bookmark.svg';
 import BriefcaseHandshake from '@assets/images/simple-illustrations/simple-illustration__briefcase-handshake.svg';
 import Briefcase from '@assets/images/simple-illustrations/simple-illustration__briefcase.svg';
 import Broom from '@assets/images/simple-illustrations/simple-illustration__broom.svg';
@@ -132,7 +133,6 @@ import Building from '@assets/images/simple-illustrations/simple-illustration__b
 import BuildingCross from '@assets/images/simple-illustrations/simple-illustration__building_cross.svg';
 import Buildings from '@assets/images/simple-illustrations/simple-illustration__buildings.svg';
 import CalculatorMoney from '@assets/images/simple-illustrations/simple-illustration__calculator-money.svg';
-import CalendarMonthlyMuted from '@assets/images/simple-illustrations/simple-illustration__calendar-monthly-muted.svg';
 import CalendarMonthly from '@assets/images/simple-illustrations/simple-illustration__calendar-monthly.svg';
 import CarIce from '@assets/images/simple-illustrations/simple-illustration__car-ice.svg';
 import Car from '@assets/images/simple-illustrations/simple-illustration__car.svg';
@@ -436,10 +436,10 @@ const Illustrations = {
     Alert,
     Approval,
     Binoculars,
+    Bookmark,
     Buildings,
     CalculatorMoney,
     CalendarMonthly,
-    CalendarMonthlyMuted,
     Car,
     CardReaderAlt,
     ChatBubbles,

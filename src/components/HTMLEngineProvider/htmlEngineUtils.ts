@@ -1,6 +1,6 @@
 import variables from '@styles/variables';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 
 type Predicate = (node: TNode) => boolean;
 

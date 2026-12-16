@@ -1,6 +1,6 @@
 import {render, screen} from '@testing-library/react-native';
 
-import {usePersonalDetails} from '@components/OnyxListItemProvider';
+import {usePersonalDetails, useSession} from '@components/OnyxListItemProvider';
 
 import useOnyx from '@hooks/useOnyx';
 
@@ -135,12 +135,18 @@ jest.mock('@components/RenderHTML', () => {
 const mockOpenAgentsPage = jest.mocked(openAgentsPage);
 const mockUseOnyx = jest.mocked(useOnyx);
 const mockUsePersonalDetails = jest.mocked(usePersonalDetails);
+const mockUseSession = jest.mocked(useSession);
+
+const CURRENT_USER_ACCOUNT_ID = 100;
+const WORKSPACE_OWNER_ACCOUNT_ID = 200;
+const DOMAIN_OWNER_ACCOUNT_ID = 300;
 
 describe('AgentsPage', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockUseOnyx.mockReturnValue([undefined, {status: 'loaded'}]);
         mockUsePersonalDetails.mockReturnValue({});
+        mockUseSession.mockReturnValue({accountID: CURRENT_USER_ACCOUNT_ID});
     });
 
     it('renders page content', () => {
@@ -211,34 +217,47 @@ describe('AgentsPage', () => {
         expect(JSON.stringify(toJSON())).toContain('agentsPage.emptyAgents.title');
     });
 
-    it('shows agent list when agents exist in Onyx', () => {
-        const TEST_ACCOUNT_ID = 12345;
+    it('shows only agents owned by the current user when they can manage agents with mixed ownership', () => {
+        // Given a personal agent and company agents that the current user can manage.
+        const personalAgentID = 12345;
+        const workspaceAgentID = 12346;
+        const domainAgentID = 12347;
         mockUseOnyx.mockImplementation((key) => {
             if (key === ONYXKEYS.COLLECTION.AGENT) {
-                return [{[`${ONYXKEYS.COLLECTION.AGENT}${TEST_ACCOUNT_ID}`]: {prompt: 'Test prompt'}}, {status: 'loaded'}];
+                return [
+                    {
+                        [`${ONYXKEYS.COLLECTION.AGENT}${personalAgentID}`]: {prompt: 'Test prompt', ownerAccountID: CURRENT_USER_ACCOUNT_ID, ownerType: CONST.AGENTS.OWNER_TYPE.PERSON},
+                        [`${ONYXKEYS.COLLECTION.AGENT}${workspaceAgentID}`]: {
+                            prompt: 'Test prompt',
+                            ownerAccountID: WORKSPACE_OWNER_ACCOUNT_ID,
+                            ownerType: CONST.AGENTS.OWNER_TYPE.WORKSPACE,
+                        },
+                        [`${ONYXKEYS.COLLECTION.AGENT}${domainAgentID}`]: {prompt: 'Test prompt', ownerAccountID: DOMAIN_OWNER_ACCOUNT_ID, ownerType: CONST.AGENTS.OWNER_TYPE.DOMAIN},
+                    },
+                    {status: 'loaded'},
+                ];
             }
             return [undefined, {status: 'loaded'}];
         });
         mockUsePersonalDetails.mockReturnValue({
-            [TEST_ACCOUNT_ID]: {
-                accountID: TEST_ACCOUNT_ID,
-                displayName: 'Test Agent',
-                login: 'agent@example.com',
-                avatar: undefined,
-            },
+            [personalAgentID]: {accountID: personalAgentID, displayName: 'Personal agent', login: 'personal@expensify.ai'},
+            [workspaceAgentID]: {accountID: workspaceAgentID, displayName: 'Workspace agent', login: 'workspace@expensify.ai'},
+            [domainAgentID]: {accountID: domainAgentID, displayName: 'RuleBot', login: 'rulebot@expensify.ai'},
         });
 
+        // When the current user opens their personal Agents page.
         render(<AgentsPage />);
 
-        expect(screen.getByText('Test Agent')).toBeOnTheScreen();
+        // Then management access alone does not put a company agent in the personal list.
+        expect(screen.getByText('Personal agent')).toBeOnTheScreen();
+        expect(screen.queryByText('Workspace agent')).not.toBeOnTheScreen();
+        expect(screen.queryByText('RuleBot')).not.toBeOnTheScreen();
         expect(screen.queryByText('agentsPage.emptyAgents.title')).not.toBeOnTheScreen();
     });
 
-    it('shows the owning domain without requiring its personal details', () => {
-        // Given a domain-owned agent whose owner has no personal-details entry.
+    it('shows the normal empty state when the current user only administers company agents', () => {
+        // Given a domain-owned RuleBot and no agents owned by the current user.
         const agentAccountID = 12345;
-        const ownerAccountID = 67890;
-        const domainDefaultSecurityGroupIDKey = 'domain_defaultSecurityGroupID';
         mockUsePersonalDetails.mockReturnValue({
             [agentAccountID]: {accountID: agentAccountID, displayName: 'RuleBot', login: 'rulebot_12345@expensify.ai'},
         });
@@ -248,21 +267,8 @@ describe('AgentsPage', () => {
                     {
                         [`${ONYXKEYS.COLLECTION.AGENT}${agentAccountID}`]: {
                             prompt: 'Review reports',
-                            ownerAccountID,
+                            ownerAccountID: DOMAIN_OWNER_ACCOUNT_ID,
                             ownerType: CONST.AGENTS.OWNER_TYPE.DOMAIN,
-                        },
-                    },
-                    {status: 'loaded'},
-                ];
-            }
-            if (key === ONYXKEYS.COLLECTION.DOMAIN) {
-                return [
-                    {
-                        [`${ONYXKEYS.COLLECTION.DOMAIN}${ownerAccountID}`]: {
-                            accountID: ownerAccountID,
-                            email: '+@example.com',
-                            validated: true,
-                            [domainDefaultSecurityGroupIDKey]: '',
                         },
                     },
                     {status: 'loaded'},
@@ -271,18 +277,19 @@ describe('AgentsPage', () => {
             return [undefined, {status: 'loaded'}];
         });
 
-        // When the account Agents page renders.
+        // When the current user opens their personal Agents page.
         render(<AgentsPage />);
 
-        // Then the owner column identifies the domain instead of showing a blank label.
-        expect(screen.getByTestId('agent-RuleBot')).toHaveTextContent(/example\.com/);
+        // Then the company agent does not take the place of the personal empty state.
+        expect(screen.getByText('agentsPage.emptyAgents.title')).toBeOnTheScreen();
+        expect(screen.queryByText('RuleBot')).not.toBeOnTheScreen();
     });
 
     it('excludes agents whose personal details are missing from the list', () => {
         const TEST_ACCOUNT_ID = 12345;
         mockUseOnyx.mockImplementation((key) => {
             if (key === ONYXKEYS.COLLECTION.AGENT) {
-                return [{[`${ONYXKEYS.COLLECTION.AGENT}${TEST_ACCOUNT_ID}`]: {prompt: 'Test prompt'}}, {status: 'loaded'}];
+                return [{[`${ONYXKEYS.COLLECTION.AGENT}${TEST_ACCOUNT_ID}`]: {prompt: 'Test prompt', ownerAccountID: CURRENT_USER_ACCOUNT_ID}}, {status: 'loaded'}];
             }
             return [undefined, {status: 'loaded'}];
         });
@@ -292,5 +299,42 @@ describe('AgentsPage', () => {
         const {toJSON} = render(<AgentsPage />);
 
         expect(JSON.stringify(toJSON())).toContain('agentsPage.emptyAgents.title');
+    });
+
+    it.each([
+        {order: 'details before the real record, with the mapping', hasMapping: true, shownName: 'Created agent'},
+        {order: 'details before the mapping and the real record', hasMapping: false, shownName: 'Pending agent'},
+    ])('keeps a new agent listed once when another tab sends its $order', ({hasMapping, shownName}) => {
+        // Given a second tab that received the write replacing the new agent's temporary details with the real ones, but not
+        // the real agent's record yet, so the temporary record is the only one this tab holds
+        const temporaryAccountID = 7392018465730291;
+        const realAccountID = 12348;
+        mockUseOnyx.mockImplementation((key) => {
+            if (key === ONYXKEYS.COLLECTION.AGENT) {
+                return [
+                    {
+                        [`${ONYXKEYS.COLLECTION.AGENT}${temporaryAccountID}`]: {
+                            prompt: 'Pending prompt',
+                            ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+                            fallbackDisplayName: 'Pending agent',
+                            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                        },
+                    },
+                    {status: 'loaded'},
+                ];
+            }
+            if (key === ONYXKEYS.OPTIMISTIC_AGENT_ACCOUNT_ID_MAPPING) {
+                return [hasMapping ? {[temporaryAccountID]: realAccountID} : undefined, {status: 'loaded'}];
+            }
+            return [undefined, {status: 'loaded'}];
+        });
+        mockUsePersonalDetails.mockReturnValue({[realAccountID]: {accountID: realAccountID, displayName: 'Created agent', login: 'agent+12348@expensify.ai'}});
+
+        // When the Agents page renders
+        render(<AgentsPage />);
+
+        // Then the agent is listed once, with the real name once the mapping links them, or its saved name before that
+        expect(screen.getAllByText(shownName)).toHaveLength(1);
+        expect(screen.queryByText('agentsPage.emptyAgents.title')).not.toBeOnTheScreen();
     });
 });

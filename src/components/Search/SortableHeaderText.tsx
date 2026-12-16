@@ -22,6 +22,9 @@ import type {SortOrder} from './types';
 type SearchTableHeaderColumnProps = WithRequiredSentryLabel & {
     text: string;
     icon?: IconAsset;
+
+    /** Names an icon-only heading for screen readers. */
+    iconLabel?: string;
     isActive: boolean;
     sortOrder: SortOrder;
     isSortable?: boolean;
@@ -36,10 +39,10 @@ type SearchTableHeaderColumnProps = WithRequiredSentryLabel & {
     children?: React.ReactNode;
 };
 
-type SortableHeaderLabelProps = Pick<SearchTableHeaderColumnProps, 'text' | 'icon' | 'isActive' | 'sortOrder' | 'innerContainerStyle' | 'textStyle'>;
+type SortableHeaderLabelProps = Pick<SearchTableHeaderColumnProps, 'text' | 'icon' | 'iconLabel' | 'isActive' | 'sortOrder' | 'innerContainerStyle' | 'textStyle'>;
 
 /** A heading's icon and text, with the sort direction when the table is sorted by its column. */
-function SortableHeaderLabel({text, icon, isActive, sortOrder, innerContainerStyle, textStyle}: SortableHeaderLabelProps) {
+function SortableHeaderLabel({text, icon, iconLabel, isActive, sortOrder, innerContainerStyle, textStyle}: SortableHeaderLabelProps) {
     const icons = useMemoizedLazyExpensifyIcons(['ArrowDownLong', 'ArrowUpLong']);
     const styles = useThemeStyles();
     const theme = useTheme();
@@ -52,6 +55,7 @@ function SortableHeaderLabel({text, icon, isActive, sortOrder, innerContainerSty
                     fill={theme.icon}
                     height={variables.iconSizeSmall}
                     width={variables.iconSizeSmall}
+                    accessibilityLabel={text ? undefined : iconLabel}
                 />
             )}
             {!!text && (
@@ -77,6 +81,7 @@ function SortableHeaderLabel({text, icon, isActive, sortOrder, innerContainerSty
 export default function SortableHeaderText({
     text,
     icon,
+    iconLabel,
     sortOrder,
     isActive,
     textStyle,
@@ -93,6 +98,7 @@ export default function SortableHeaderText({
                 <SortableHeaderLabel
                     text={text}
                     icon={icon}
+                    iconLabel={iconLabel}
                     isActive={false}
                     sortOrder={sortOrder}
                     innerContainerStyle={innerContainerStyle}
@@ -110,13 +116,14 @@ export default function SortableHeaderText({
             <PressableWithFeedback
                 onPress={() => onPress(nextSortOrder)}
                 role={CONST.ROLE.BUTTON}
-                accessibilityLabel={text}
+                accessibilityLabel={!text && iconLabel ? iconLabel : text}
                 accessible
                 sentryLabel={sentryLabel}
             >
                 <SortableHeaderLabel
                     text={text}
                     icon={icon}
+                    iconLabel={iconLabel}
                     isActive={isActive}
                     sortOrder={sortOrder}
                     innerContainerStyle={innerContainerStyle}

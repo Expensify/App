@@ -4,7 +4,7 @@ import navigationRef from '@libs/Navigation/navigationRef';
 import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 
-import type {NativeEventSubscription} from 'react-native';
+import type {EventSubscription} from 'react-native';
 
 import * as Sentry from '@sentry/react-native';
 import {AppState, DeviceEventEmitter} from 'react-native';
@@ -91,7 +91,7 @@ let hasFlushedStartupWindow = false;
 // Flushes run one after another, so a flush requested while another is waiting for native data is queued, not dropped.
 let flushQueue: Promise<void> = Promise.resolve();
 let flushIntervalID: ReturnType<typeof setInterval> | undefined;
-let appStateSubscription: NativeEventSubscription | undefined;
+let appStateSubscription: EventSubscription | undefined;
 let scrollSubscription: {remove: () => void} | undefined;
 let longTaskObserver: PerformanceObserver | undefined;
 let removeNavigationActionListener: (() => void) | undefined;

@@ -528,7 +528,7 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
                 return;
             }
             const mountedVideoPlayersCurrentRef = mountedVideoPlayersRef;
-            if (mountedVideoPlayersCurrentRef.current.filter((u) => u === url).length > 0) {
+            if (mountedVideoPlayersCurrentRef.current.includes(url)) {
                 return;
             }
             const child = newParentRef.childNodes[0];
