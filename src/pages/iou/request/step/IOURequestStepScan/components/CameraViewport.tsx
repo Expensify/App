@@ -1,6 +1,7 @@
 import Icon from '@components/Icon';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 
+import useIsDisplayRotatedFromCamera from '@hooks/useIsDisplayRotatedFromCamera';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -147,6 +148,7 @@ function CameraViewport({
     // ultra-wide (zoom 1) also lets close receipts focus at once, instead of waiting on the wide lens to hand over to macro.
     const shouldHidePreview = cameraPlatformConfig.shouldHidePreviewUntilLive && !isPreviewLive;
     const previewStartCount = useRef(0);
+    const shouldFitViewfinder = useIsDisplayRotatedFromCamera();
 
     // VisionCamera applies the `zoom` prop in an effect after the render that reveals the preview, so revealing first
     // would show a frame or two of the ultra-wide lens. Switch to the wide lens through the controller, then reveal.
@@ -176,9 +178,9 @@ function CameraViewport({
     };
 
     return (
-        <View style={[styles.cameraView, styles.alignItemsCenter]}>
+        <View style={[styles.cameraView, styles.alignItemsCenter, shouldFitViewfinder && styles.justifyContentCenter]}>
             <GestureDetector gesture={tapGesture}>
-                <View style={StyleUtils.getCameraViewfinderStyle(cameraAspectRatio, isInLandscapeMode, shouldFillPortraitViewport)}>
+                <View style={StyleUtils.getCameraViewfinderStyle(cameraAspectRatio, isInLandscapeMode, shouldFillPortraitViewport, shouldFitViewfinder)}>
                     <NavigationAwareCamera
                         ref={camera}
                         device={device}

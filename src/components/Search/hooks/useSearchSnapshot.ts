@@ -12,6 +12,7 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
+import useReportAttributes from '@hooks/useReportAttributes';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useStableReference from '@hooks/useStableReference';
 
@@ -26,8 +27,6 @@ import type {PolicyCategories, PolicyTagLists, ReportNameValuePairs} from '@src/
 import type SearchResults from '@src/types/onyx/SearchResults';
 
 import type {OnyxCollection} from 'react-native-onyx';
-
-import {selectNoReportAttributes} from '@selectors/ReportAttributes';
 
 import useLiveFilteredReportActions from './useLiveFilteredReportActions';
 import useOptimisticSearchTracking from './useOptimisticSearchTracking';
@@ -246,7 +245,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
 
     // Only CHAT/TASK sections read report attributes, and only TASK sections read name-value pairs (parent archived state).
     // Both change on almost every report write, so other types select nothing and aren't re-rendered by them.
-    const [reportAttributesForSections] = useOnyx(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {selector: isChat || isTask ? undefined : selectNoReportAttributes});
+    const reportAttributesForSections = useReportAttributes(isChat || isTask);
     const [reportNameValuePairsForSections] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {selector: isTask ? undefined : selectNoReportNameValuePairs});
 
     const isLoading = !!searchResults?.search?.isLoading;
@@ -304,7 +303,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
                   onyxPersonalDetailsList,
                   isAttendeesEnabledForMovingPolicy,
                   convertToDisplayString,
-                  reportAttributesDerivedValue: reportAttributesForSections?.reports,
+                  reportAttributesDerivedValue: reportAttributesForSections,
                   optimisticTransactionID,
                   shouldReturnTripRooms,
                   accountIDToName: isTask || isExpenseReportType ? accountIDToName : undefined,
