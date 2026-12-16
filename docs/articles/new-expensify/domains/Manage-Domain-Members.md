@@ -17,7 +17,7 @@ There are two types of members within Domain Settings:
 
 ## Who can manage Domain Members
 
-Only Domain Admins can invite, remove, deactivate, promote, or sign out Domain Members.
+Only domain admins can invite, remove, deactivate, promote, or sign out domain members.
 
 Your domain must be verified before you can invite and manage members. Learn how to [claim and verify a domain](https://help.expensify.com/articles/new-expensify/domains/Claim-and-Verify-a-Domain).
 
@@ -62,9 +62,9 @@ Domain Admins can close a member’s account when they leave the company.
 
 ---
 
-## How to sign a Domain Member out on all devices
+## How to sign a domain member out on all devices
 
-Domain Admins can sign a member out of Expensify on every device, for example if the member loses a device or their account may be compromised. This option only appears for verified domains.
+Domain admins can sign a member out of Expensify on every device, for example if the member loses a device or their account may be compromised. This option only appears for verified domains.
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > Domains > [domain name] > Domain members**.
 2. Select the member.
@@ -75,7 +75,7 @@ You stay signed in, and a message confirms that the member has been signed out o
 
 If the sign-out fails, an error appears in the confirmation. Select **Sign out on all devices** to try again, or select **Cancel**.
 
-## What a Domain Member sees after being signed out on all devices
+## What a domain member sees after being signed out on all devices
 
 The member is signed out of Expensify on every device and must sign in again to keep using Expensify.
 
@@ -164,7 +164,7 @@ Yes. As a Domain Admin, you can add or remove a Vacation Delegate on behalf of a
 
 You're signed out of Expensify on every device, including the one you're using, and must sign in again. This works the same as signing out from **Device management**. [Learn how to manage logged-in devices](/articles/new-expensify/settings/Manage-Logged-in-Devices).
 
-## Can a copilot sign out a Domain Member on all devices?
+## Can a copilot sign out a domain member on all devices?
 
-No. You must be signed in to your own Domain Admin account to sign a member out on all devices.
+No. You must be signed in to your own domain admin account to sign a member out on all devices.
 
