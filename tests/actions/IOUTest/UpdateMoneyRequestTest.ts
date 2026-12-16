@@ -833,7 +833,8 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
         it('should recalculate a formula report title from the passed parent report RNVP', async () => {
             // Given the expense report's RNVP marks its title as a formula, but only the caller has it and Onyx doesn't,
             // so the title can only be recalculated if the RNVP entry is passed on to the write
-            const {policy, parentReport, transactionThreadReport, transaction, parentReportNameValuePairs, expectedReportName} = await setUpFormulaTitleExpense();
+            const {policy, parentReport, transactionThreadReport, transaction, parentReportNameValuePairs} = await setUpFormulaTitleExpense();
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Installing a test spy blocks requests; it does not execute API commands.
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             // When the amount is edited, in the same currency so the new report total can be worked out locally
@@ -848,7 +849,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 iouReportOwnerLogin: undefined,
                 reportPolicyTags: undefined,
                 amount: -2000,
-                currency: CONST.CURRENCY.USD,
+                currency: transaction.currency,
                 taxAmount: 0,
                 taxCode: '',
                 taxValue: '',
@@ -876,7 +877,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                     optimisticData: expect.arrayContaining([
                         expect.objectContaining({
                             key: `${ONYXKEYS.COLLECTION.REPORT}${parentReport.reportID}`,
-                            value: expect.objectContaining({reportName: expectedReportName}),
+                            value: expect.objectContaining({reportName: `${transaction.created} - ${convertToDisplayStringEnLocale(2000, parentReport.currency, getCurrencyDecimalsLocal)}`}),
                         }),
                     ]),
                 }),
