@@ -23,7 +23,7 @@ import {
 import markSubmitExpenseEnd from '@libs/telemetry/markSubmitExpenseEnd';
 import {getIsFromGlobalCreate} from '@libs/TransactionUtils';
 
-import {getPerDiemExpensePolicyID, hasCompletePerDiemCustomUnit, submitPerDiemExpenseForSelfDM, submitPerDiemExpense as submitPerDiemExpenseIOUActions} from '@userActions/IOU/PerDiem';
+import {commitPerDiemExpense, getPerDiemExpensePolicyID, hasCompletePerDiemCustomUnit, planPerDiemExpense, submitPerDiemExpenseForSelfDM} from '@userActions/IOU/PerDiem';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -194,10 +194,9 @@ function usePerDiemSubmission({
         const activeReportID = isExpenseReport ? report?.reportID : chatReportID;
         const notifyReportID = isExpenseReport && Navigation.getTopmostReportId() === report?.reportID ? report?.reportID : chatReportID;
 
-        const result = submitPerDiemExpenseIOUActions({
+        const perDiemExpensePlan = planPerDiemExpense({
             isVendorMatchingBetaEnabled,
             getCurrencyDecimals,
-            writeBarrier,
             report,
             participantParams: {
                 payeeEmail: currentUserPersonalDetails.login,
@@ -245,13 +244,14 @@ function usePerDiemSubmission({
 
         const targetReportID = backToReport ?? activeReportID;
 
-        if (result) {
+        if (perDiemExpensePlan) {
+            commitPerDiemExpense(perDiemExpensePlan, writeBarrier);
             cleanupAfterExpenseCreate({draftTransactionIDs: [CONST.IOU.OPTIMISTIC_TRANSACTION_ID], shouldWaitForUpcomingTransition: shouldHandleNavigation});
         }
-        if (result && targetReportID) {
+        if (perDiemExpensePlan && targetReportID) {
             navigateAfterExpenseCreate({
                 activeReportID: targetReportID,
-                transactionID: result.transactionID,
+                transactionID: perDiemExpensePlan.transactionID,
                 isFromGlobalCreate: getIsFromGlobalCreate(transaction),
                 hasMultipleTransactions: reportTransactions.length > 0,
                 shouldFlagNewTransactionForChatPreview: shouldHandleNavigation && targetReportID === chatReportID,

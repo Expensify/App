@@ -1,10 +1,11 @@
 import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
-import {createExpenseByType} from '@libs/actions/IOU/Duplicate';
+import {commitDuplicateExpense, planExpenseByType} from '@libs/actions/IOU/Duplicate';
 import * as PerDiem from '@libs/actions/IOU/PerDiem';
 import * as Split from '@libs/actions/IOU/Split';
 import * as TrackExpense from '@libs/actions/IOU/TrackExpense';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
+import {WRITE_COMMANDS} from '@libs/API/types';
 import {getTransactionDetails} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
@@ -19,6 +20,7 @@ import Onyx from 'react-native-onyx';
 import currencyList from '../../unit/currencyList.json';
 import {createRandomReport} from '../../utils/collections/reports';
 import createRandomTransaction from '../../utils/collections/transaction';
+import createMock from '../../utils/createMock';
 import {formatPhoneNumber, getCurrencyDecimalsLocal} from '../../utils/TestHelper';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
@@ -35,7 +37,8 @@ jest.mock('@libs/actions/IOU/Split', () => ({
 }));
 
 jest.mock('@libs/actions/IOU/PerDiem', () => ({
-    submitPerDiemExpense: jest.fn(),
+    planPerDiemExpense: jest.fn(() => ({iouReport: {reportID: 'planned-per-diem-report-id'}, transactionID: 'planned-per-diem-transaction-id'})),
+    commitPerDiemExpense: jest.fn(),
 }));
 
 jest.mock('@src/libs/Navigation/Navigation', () => ({
@@ -63,7 +66,7 @@ const PARTICIPANT_EMAIL = 'participant@test.com';
 
 OnyxUpdateManager();
 
-describe('actions/IOU/createExpenseByType', () => {
+describe('actions/IOU/planExpenseByType', () => {
     beforeAll(() => {
         Onyx.init({
             keys: ONYXKEYS,
@@ -149,10 +152,10 @@ describe('actions/IOU/createExpenseByType', () => {
         return {transaction, transactionDetails, params};
     }
 
-    function callCreateExpenseByType(
-        overrides: Partial<Parameters<typeof createExpenseByType>[0]> & Pick<Parameters<typeof createExpenseByType>[0], 'transactionType' | 'params' | 'transaction' | 'transactionDetails'>,
+    function callPlanExpenseByType(
+        overrides: Partial<Parameters<typeof planExpenseByType>[0]> & Pick<Parameters<typeof planExpenseByType>[0], 'transactionType' | 'params' | 'transaction' | 'transactionDetails'>,
     ) {
-        return createExpenseByType({
+        return planExpenseByType({
             waypoints: undefined,
             participants: [],
             policyRecentlyUsedCurrencies: [],
@@ -179,17 +182,17 @@ describe('actions/IOU/createExpenseByType', () => {
 
     function getLastPerDiemParams() {
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-        const [perDiemParams] = (PerDiem.submitPerDiemExpense as jest.Mock).mock.calls.at(0) as [Parameters<typeof PerDiem.submitPerDiemExpense>[0]];
+        const [perDiemParams] = (PerDiem.planPerDiemExpense as jest.Mock).mock.calls.at(0) as [Parameters<typeof PerDiem.planPerDiemExpense>[0]];
         return perDiemParams;
     }
 
     describe('default expense type', () => {
-        it('plans and commits a request for CASH type, and returns the planned IOU report and transaction ID', () => {
+        it('plans a request for CASH type without committing it', () => {
             // Given a cash expense to duplicate
             const {transaction, transactionDetails, params} = buildBaseParams();
 
             // When the duplicate path routes it by its transaction type
-            const result = callCreateExpenseByType({
+            const result = callPlanExpenseByType({
                 transactionType: CONST.SEARCH.TRANSACTION_TYPE.CASH,
                 params,
                 transaction,
@@ -197,31 +200,29 @@ describe('actions/IOU/createExpenseByType', () => {
                 participants: [{login: PARTICIPANT_EMAIL, accountID: PARTICIPANT_ACCOUNT_ID}],
             });
 
-            // Then the plan it builds is the one it writes, and its IOU report and transaction ID come back so the batch can add the next expense to that report
+            // Then the plan comes back with the command that writes it, and the write itself is left to the caller
             const plan: unknown = jest.mocked(TrackExpense.planRequestMoney).mock.results.at(0)?.value;
             expect(TrackExpense.planRequestMoney).toHaveBeenCalledTimes(1);
-            expect(TrackExpense.commitRequestMoney).toHaveBeenCalledWith(plan);
-            expect(result?.iouReport?.reportID).toBe('planned-iou-report-id');
-            expect(result?.transactionID).toBe('planned-request-transaction-id');
+            expect(result).toEqual({command: WRITE_COMMANDS.REQUEST_MONEY, plan});
+            expect(TrackExpense.commitRequestMoney).not.toHaveBeenCalled();
             expect(Split.planDistanceRequest).not.toHaveBeenCalled();
-            expect(PerDiem.submitPerDiemExpense).not.toHaveBeenCalled();
+            expect(PerDiem.planPerDiemExpense).not.toHaveBeenCalled();
         });
 
-        it('writes and returns nothing when the request cannot be planned', () => {
+        it('returns undefined when the request cannot be planned', () => {
             // Given a cash expense whose plan is refused, as for a SUBMIT with no tracked expense to move
             const {transaction, transactionDetails, params} = buildBaseParams();
             jest.mocked(TrackExpense.planRequestMoney).mockReturnValueOnce(undefined);
 
             // When the duplicate path routes it by its transaction type
-            const result = callCreateExpenseByType({
+            const result = callPlanExpenseByType({
                 transactionType: CONST.SEARCH.TRANSACTION_TYPE.CASH,
                 params,
                 transaction,
                 transactionDetails,
             });
 
-            // Then nothing is committed and no report comes back, so the batch does not add the next expense to a report that was never written
-            expect(TrackExpense.commitRequestMoney).not.toHaveBeenCalled();
+            // Then there is nothing to commit, so a batch does not add the next expense to a report that was never written
             expect(result).toBeUndefined();
         });
 
@@ -230,7 +231,7 @@ describe('actions/IOU/createExpenseByType', () => {
             const {transaction, transactionDetails, params} = buildBaseParams();
 
             // When the duplicate path routes it by its transaction type
-            callCreateExpenseByType({
+            callPlanExpenseByType({
                 transactionType: CONST.SEARCH.TRANSACTION_TYPE.CASH,
                 params,
                 transaction,
@@ -246,7 +247,7 @@ describe('actions/IOU/createExpenseByType', () => {
             const {transaction, transactionDetails, params} = buildBaseParams();
 
             // When the duplicate path routes it by its transaction type
-            callCreateExpenseByType({
+            callPlanExpenseByType({
                 transactionType: 'unknownType',
                 params,
                 transaction,
@@ -256,7 +257,7 @@ describe('actions/IOU/createExpenseByType', () => {
             // Then it is duplicated as a regular expense, so an unknown type still produces a copy instead of being dropped
             expect(TrackExpense.planRequestMoney).toHaveBeenCalledTimes(1);
             expect(Split.planDistanceRequest).not.toHaveBeenCalled();
-            expect(PerDiem.submitPerDiemExpense).not.toHaveBeenCalled();
+            expect(PerDiem.planPerDiemExpense).not.toHaveBeenCalled();
         });
     });
 
@@ -266,14 +267,14 @@ describe('actions/IOU/createExpenseByType', () => {
             waypoint1: {lat: 34.0522, lng: -118.2437, address: 'Los Angeles, CA'},
         };
 
-        it('plans and commits a distance request for DISTANCE type, and returns the planned transaction ID', () => {
+        it('plans a distance request for DISTANCE type without committing it', () => {
             // Given a distance expense to duplicate
             const {transaction, transactionDetails, params} = buildBaseParams({
                 comment: {comment: 'road trip', customUnit: {distanceUnit: 'mi'}},
             });
 
             // When the duplicate path routes it by its transaction type
-            const result = callCreateExpenseByType({
+            const result = callPlanExpenseByType({
                 transactionType: CONST.SEARCH.TRANSACTION_TYPE.DISTANCE,
                 params,
                 transaction,
@@ -282,13 +283,13 @@ describe('actions/IOU/createExpenseByType', () => {
                 participants: [{login: PARTICIPANT_EMAIL, accountID: PARTICIPANT_ACCOUNT_ID}],
             });
 
-            // Then the plan it builds is the one it writes, and its transaction ID comes back for the growl
+            // Then the plan comes back with the command that writes it, and the write itself is left to the caller
             const plan: unknown = jest.mocked(Split.planDistanceRequest).mock.results.at(0)?.value;
             expect(Split.planDistanceRequest).toHaveBeenCalledTimes(1);
-            expect(Split.commitDistanceRequest).toHaveBeenCalledWith(plan);
-            expect(result?.transactionID).toBe('planned-distance-transaction-id');
+            expect(result).toEqual({command: WRITE_COMMANDS.CREATE_DISTANCE_REQUEST, plan});
+            expect(Split.commitDistanceRequest).not.toHaveBeenCalled();
             expect(TrackExpense.planRequestMoney).not.toHaveBeenCalled();
-            expect(PerDiem.submitPerDiemExpense).not.toHaveBeenCalled();
+            expect(PerDiem.planPerDiemExpense).not.toHaveBeenCalled();
         });
 
         it('plans the distance request with the given optimistic transaction draft, not the draft in the request params', () => {
@@ -298,7 +299,7 @@ describe('actions/IOU/createExpenseByType', () => {
             const trackedExpenseDraft = buildBaseTransaction({transactionID: 'tracked-expense-draft'});
 
             // When the duplicate path routes it by its transaction type
-            callCreateExpenseByType({
+            callPlanExpenseByType({
                 transactionType: CONST.SEARCH.TRANSACTION_TYPE.DISTANCE,
                 params: {...params, existingTransactionDraft: trackedExpenseDraft},
                 transaction,
@@ -313,9 +314,11 @@ describe('actions/IOU/createExpenseByType', () => {
         });
 
         it('sets created to empty string on the existingTransaction', () => {
+            // Given a distance expense that has a date of its own
             const {transaction, transactionDetails, params} = buildBaseParams();
 
-            callCreateExpenseByType({
+            // When the duplicate path routes it by its transaction type
+            callPlanExpenseByType({
                 transactionType: CONST.SEARCH.TRANSACTION_TYPE.DISTANCE,
                 params,
                 transaction,
@@ -323,14 +326,17 @@ describe('actions/IOU/createExpenseByType', () => {
                 waypoints,
             });
 
+            // Then the existing transaction does not carry the date of the original, because the date of the copy comes from the request params
             const distanceParams = getLastDistanceRequestParams();
             expect(distanceParams.existingTransaction?.created).toBe('');
         });
 
         it('passes waypoints into existingTransaction.comment.waypoints', () => {
+            // Given a distance expense whose waypoints are passed next to it
             const {transaction, transactionDetails, params} = buildBaseParams();
 
-            callCreateExpenseByType({
+            // When the duplicate path routes it by its transaction type
+            callPlanExpenseByType({
                 transactionType: CONST.SEARCH.TRANSACTION_TYPE.DISTANCE,
                 params,
                 transaction,
@@ -338,14 +344,17 @@ describe('actions/IOU/createExpenseByType', () => {
                 waypoints,
             });
 
+            // Then they are set on the existing transaction, so it describes the same route as the request
             const distanceParams = getLastDistanceRequestParams();
             expect(distanceParams.existingTransaction?.comment?.waypoints).toEqual(waypoints);
         });
 
         it('sets transactionParams.validWaypoints from waypoints', () => {
+            // Given a distance expense whose waypoints are passed next to it
             const {transaction, transactionDetails, params} = buildBaseParams();
 
-            callCreateExpenseByType({
+            // When the duplicate path routes it by its transaction type
+            callPlanExpenseByType({
                 transactionType: CONST.SEARCH.TRANSACTION_TYPE.DISTANCE,
                 params,
                 transaction,
@@ -353,16 +362,19 @@ describe('actions/IOU/createExpenseByType', () => {
                 waypoints,
             });
 
+            // Then the request carries them as valid waypoints, which is where the server reads the route of the copy
             const distanceParams = getLastDistanceRequestParams();
             expect(distanceParams.transactionParams.validWaypoints).toEqual(waypoints);
         });
 
         it('strips hold and originalTransactionID from existingTransaction.comment', () => {
+            // Given a distance expense that is on hold and was split from another expense
             const {transaction, transactionDetails, params} = buildBaseParams({
                 comment: {comment: 'held trip', hold: 'someHold', originalTransactionID: 'origTx'},
             });
 
-            callCreateExpenseByType({
+            // When the duplicate path routes it by its transaction type
+            callPlanExpenseByType({
                 transactionType: CONST.SEARCH.TRANSACTION_TYPE.DISTANCE,
                 params,
                 transaction,
@@ -370,6 +382,7 @@ describe('actions/IOU/createExpenseByType', () => {
                 waypoints,
             });
 
+            // Then neither carries over, because the copy is a new expense that nobody held or split
             const distanceParams = getLastDistanceRequestParams();
             expect(distanceParams.existingTransaction?.comment?.hold).toBeUndefined();
             expect(distanceParams.existingTransaction?.comment?.originalTransactionID).toBeUndefined();
@@ -383,12 +396,14 @@ describe('actions/IOU/createExpenseByType', () => {
             quantity: 3,
         };
 
-        it('calls submitPerDiemExpense for PER_DIEM type', () => {
+        it('plans a per diem expense for PER_DIEM type without committing it', () => {
+            // Given a per diem expense to duplicate
             const {transaction, transactionDetails, params} = buildBaseParams({
                 comment: {comment: 'conference', customUnit},
             });
 
-            callCreateExpenseByType({
+            // When the duplicate path routes it by its transaction type
+            const result = callPlanExpenseByType({
                 transactionType: CONST.SEARCH.TRANSACTION_TYPE.PER_DIEM,
                 params,
                 transaction,
@@ -396,84 +411,120 @@ describe('actions/IOU/createExpenseByType', () => {
                 participants: [{login: PARTICIPANT_EMAIL, accountID: PARTICIPANT_ACCOUNT_ID}],
             });
 
-            expect(PerDiem.submitPerDiemExpense).toHaveBeenCalledTimes(1);
+            // Then the plan comes back with the command that writes it, and the write itself is left to the caller
+            const plan: unknown = jest.mocked(PerDiem.planPerDiemExpense).mock.results.at(0)?.value;
+            expect(PerDiem.planPerDiemExpense).toHaveBeenCalledTimes(1);
+            expect(result).toEqual({command: WRITE_COMMANDS.CREATE_PER_DIEM_REQUEST, plan});
+            expect(PerDiem.commitPerDiemExpense).not.toHaveBeenCalled();
             expect(TrackExpense.planRequestMoney).not.toHaveBeenCalled();
             expect(Split.planDistanceRequest).not.toHaveBeenCalled();
         });
 
-        it('always sets hasViolations to false', () => {
+        it('returns undefined when the per diem expense cannot be planned', () => {
+            // Given a per diem expense whose plan is refused, as when its custom unit is incomplete
             const {transaction, transactionDetails, params} = buildBaseParams({
-                comment: {comment: 'days away', customUnit},
+                comment: {comment: 'conference', customUnit},
             });
+            jest.mocked(PerDiem.planPerDiemExpense).mockReturnValueOnce(undefined);
 
-            callCreateExpenseByType({
+            // When the duplicate path routes it by its transaction type
+            const result = callPlanExpenseByType({
                 transactionType: CONST.SEARCH.TRANSACTION_TYPE.PER_DIEM,
                 params,
                 transaction,
                 transactionDetails,
             });
 
+            // Then there is nothing to commit, so a batch does not add the next expense to a report that was never written
+            expect(result).toBeUndefined();
+        });
+
+        it('always sets hasViolations to false', () => {
+            // Given a per diem expense to duplicate
+            const {transaction, transactionDetails, params} = buildBaseParams({
+                comment: {comment: 'days away', customUnit},
+            });
+
+            // When the duplicate path routes it by its transaction type
+            callPlanExpenseByType({
+                transactionType: CONST.SEARCH.TRANSACTION_TYPE.PER_DIEM,
+                params,
+                transaction,
+                transactionDetails,
+            });
+
+            // Then it is planned as having none, because violations belong to the original and the copy has not been checked yet
             const perDiemParams = getLastPerDiemParams();
             expect(perDiemParams.hasViolations).toBe(false);
         });
 
         it('forwards customUnit from transaction.comment to transactionParams', () => {
+            // Given a per diem expense whose destination and rate are saved in its custom unit
             const {transaction, transactionDetails, params} = buildBaseParams({
                 comment: {comment: 'offsite', customUnit},
             });
 
-            callCreateExpenseByType({
+            // When the duplicate path routes it by its transaction type
+            callPlanExpenseByType({
                 transactionType: CONST.SEARCH.TRANSACTION_TYPE.PER_DIEM,
                 params,
                 transaction,
                 transactionDetails,
             });
 
+            // Then the planner gets that custom unit, since the amount of the copy is worked out from it
             const perDiemParams = getLastPerDiemParams();
             expect(perDiemParams.transactionParams.customUnit).toEqual(customUnit);
         });
 
         it('uses raw comment (not html-parsed) in transactionParams', () => {
+            // Given a per diem expense whose description has HTML in it
             const rawComment = 'Team offsite <b>Berlin</b>';
             const {transaction, transactionDetails, params} = buildBaseParams({
                 comment: {comment: rawComment, customUnit},
             });
 
-            callCreateExpenseByType({
+            // When the duplicate path routes it by its transaction type
+            callPlanExpenseByType({
                 transactionType: CONST.SEARCH.TRANSACTION_TYPE.PER_DIEM,
                 params,
                 transaction,
                 transactionDetails,
             });
 
+            // Then the description is passed as it was saved, unlike a distance copy, whose description is converted to Markdown first
             const perDiemParams = getLastPerDiemParams();
-            // transactionDetails.comment comes from getDescription which returns the raw comment field
             expect(perDiemParams.transactionParams.comment).toBe(transactionDetails?.comment);
         });
 
         it('defaults customUnit to empty object when transaction.comment.customUnit is missing', () => {
+            // Given a per diem expense that was saved without a custom unit
             const {transaction, transactionDetails, params} = buildBaseParams({
                 comment: {comment: 'no custom unit'},
             });
 
-            callCreateExpenseByType({
+            // When the duplicate path routes it by its transaction type
+            callPlanExpenseByType({
                 transactionType: CONST.SEARCH.TRANSACTION_TYPE.PER_DIEM,
                 params,
                 transaction,
                 transactionDetails,
             });
 
+            // Then the planner gets an empty one, which it refuses as incomplete instead of crashing on a missing value
             const perDiemParams = getLastPerDiemParams();
             expect(perDiemParams.transactionParams.customUnit).toEqual({});
         });
 
-        it('forwards the policyTags param through to submitPerDiemExpense', () => {
+        it('forwards the policyTags param through to planPerDiemExpense', () => {
+            // Given a per diem expense to duplicate and the tags of the target workspace
             const {transaction, transactionDetails, params} = buildBaseParams({
                 comment: {comment: 'conference', customUnit},
             });
             const policyTags = {tagList: {name: 'tagList', required: false, tags: {}, orderWeight: 0}};
 
-            callCreateExpenseByType({
+            // When the duplicate path routes it by its transaction type
+            callPlanExpenseByType({
                 transactionType: CONST.SEARCH.TRANSACTION_TYPE.PER_DIEM,
                 params,
                 transaction,
@@ -481,8 +532,44 @@ describe('actions/IOU/createExpenseByType', () => {
                 policyTags,
             });
 
+            // Then the planner gets those tags, because the only workspace tags it knows are the ones it is given
             const perDiemParams = getLastPerDiemParams();
             expect(perDiemParams.policyTags).toBe(policyTags);
+        });
+    });
+
+    describe('commitDuplicateExpense', () => {
+        const COMMITTERS = [Split.commitDistanceRequest, PerDiem.commitPerDiemExpense, TrackExpense.commitRequestMoney, TrackExpense.commitTrackExpense];
+        const cases: Array<{duplicate: Parameters<typeof commitDuplicateExpense>[0]; expectedCommitter: unknown}> = [
+            {
+                duplicate: {command: WRITE_COMMANDS.CREATE_DISTANCE_REQUEST, plan: createMock<ReturnType<typeof Split.planDistanceRequest>>({transactionID: 'distance'})},
+                expectedCommitter: Split.commitDistanceRequest,
+            },
+            {
+                duplicate: {command: WRITE_COMMANDS.CREATE_PER_DIEM_REQUEST, plan: createMock<NonNullable<ReturnType<typeof PerDiem.planPerDiemExpense>>>({transactionID: 'per-diem'})},
+                expectedCommitter: PerDiem.commitPerDiemExpense,
+            },
+            {
+                duplicate: {command: WRITE_COMMANDS.REQUEST_MONEY, plan: createMock<NonNullable<ReturnType<typeof TrackExpense.planRequestMoney>>>({transactionID: 'request'})},
+                expectedCommitter: TrackExpense.commitRequestMoney,
+            },
+            {
+                duplicate: {command: WRITE_COMMANDS.TRACK_EXPENSE, plan: createMock<NonNullable<ReturnType<typeof TrackExpense.planTrackExpense>>>({transactionID: 'track'})},
+                expectedCommitter: TrackExpense.commitTrackExpense,
+            },
+        ];
+
+        it.each(cases)('commits a $duplicate.command plan with its own writer only', ({duplicate, expectedCommitter}) => {
+            // Given a planned copy and the command it was planned for
+
+            // When it is committed
+            commitDuplicateExpense(duplicate);
+
+            // Then only the writer for that command gets the plan, since another one would send the wrong request or write the copy twice
+            expect(expectedCommitter).toHaveBeenCalledWith(duplicate.plan);
+            for (const committer of COMMITTERS) {
+                expect(committer).toHaveBeenCalledTimes(committer === expectedCommitter ? 1 : 0);
+            }
         });
     });
 });
