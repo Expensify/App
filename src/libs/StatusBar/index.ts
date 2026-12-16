@@ -1,7 +1,5 @@
-// eslint-disable-next-line no-restricted-imports
-import {StatusBar as StatusBarRN} from 'react-native';
-
-import type StatusBarExtended from './types';
+import type {StatusBarExtended} from './types';
+import StatusBarRN from './types';
 
 const StatusBar: StatusBarExtended = Object.assign(StatusBarRN, {
     // Only has custom web implementation

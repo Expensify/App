@@ -2,15 +2,19 @@ import CONST from '@src/CONST';
 import type {BankAccountAdditionalData} from '@src/types/onyx/BankAccount';
 import type BankAccountJSON from '@src/types/onyx/BankAccount';
 
+import type {ValueOf} from 'type-fest';
+
 import {Str} from 'expensify-common';
 
-type ACHData = Partial<BankAccountAdditionalData> & {
+type State = ValueOf<typeof CONST.BANK_ACCOUNT.STATE>;
+
+type ACHData = {
     routingNumber: string;
     accountNumber: string;
     addressName: string;
     isSavings: boolean;
     bankAccountID: number;
-    state: string;
+    state: State;
     validateCodeExpectedDate: string;
     needsToUpgrade: boolean;
 };
@@ -207,7 +211,7 @@ class BankAccount {
             validateCodeExpectedDate: this.getValidateCodeExpectedDate(),
             needsToUpgrade: this.needsToUpgrade(),
             ...this.getAdditionalData(),
-        };
+        } as ACHData;
     }
 
     /**
