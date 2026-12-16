@@ -19,6 +19,7 @@ import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {editTransactionMerchantInline} from '@libs/actions/TransactionInlineEdit';
 import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
+import {convertToDisplayStringEnLocale} from '@libs/CurrencyUtils';
 import {getForReportAction} from '@libs/ModifiedExpenseMessage';
 import type * as PolicyUtils from '@libs/PolicyUtils';
 import {isActionOfType} from '@libs/ReportActionsUtils';
@@ -1021,9 +1022,9 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             expect(recentAttendees).toContainEqual({avatarUrl: '', displayName: 'Display Name Only'});
         });
 
-        it('should recalculate a formula report title from the passed parent report RNVP', async () => {
-            // Given the expense report's RNVP marks its title as a formula, but only the caller has it and Onyx doesn't,
-            // so the title can only be recalculated if the RNVP entry is passed on to the write
+        it('should preserve a formula report title when attendees change', async () => {
+            // Given a formula title whose RNVP only the caller has, not Onyx. Attendees are not a formula input, so the
+            // server's formatting of the existing title should survive the edit
             const {policy, parentReport, transactionThreadReport, transaction, parentReportNameValuePairs} = await setUpFormulaTitleExpense();
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Installing a test spy blocks requests; it does not execute API commands.
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
@@ -1055,7 +1056,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 isOffline: false,
             });
 
-            // Then the optimistic report update carries the recalculated title
+            // Then the optimistic report update preserves the existing title
             expect(writeSpy).toHaveBeenCalledWith(
                 WRITE_COMMANDS.UPDATE_MONEY_REQUEST_ATTENDEES,
                 expect.anything(),
@@ -1655,9 +1656,9 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             expect(transactionAfter?.billable).toBe(false);
         });
 
-        it('should recalculate a formula report title from the passed parent report RNVP', async () => {
-            // Given the expense report's RNVP marks its title as a formula, but only the caller has it and Onyx doesn't,
-            // so the title can only be recalculated if the RNVP entry is passed on to the write
+        it('should preserve a formula report title when billable changes', async () => {
+            // Given a formula title whose RNVP only the caller has, not Onyx. Billable is not a formula input, so the
+            // server's formatting of the existing title should survive the edit
             const {policy, parentReport, transactionThreadReport, transaction, parentReportNameValuePairs} = await setUpFormulaTitleExpense();
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Installing a test spy blocks requests; it does not execute API commands.
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
@@ -1688,7 +1689,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 isOffline: false,
             });
 
-            // Then the optimistic report update carries the recalculated title
+            // Then the optimistic report update preserves the existing title
             expect(writeSpy).toHaveBeenCalledWith(
                 WRITE_COMMANDS.UPDATE_MONEY_REQUEST_BILLABLE,
                 expect.anything(),
@@ -2522,7 +2523,8 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
         it('should recalculate a formula report title from the passed parent report RNVP', async () => {
             // Given the expense report's RNVP marks its title as a formula, but only the caller has it and Onyx doesn't,
-            // so the title can only be recalculated if the RNVP entry is passed on to the write
+            // so the title can only be recalculated if the RNVP entry is passed on to the write. Reimbursable changes the
+            // report's reimbursable totals, which formulas can reference, so the client formats the title again
             const {policy, parentReport, transactionThreadReport, transaction, parentReportNameValuePairs} = await setUpFormulaTitleExpense();
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Installing a test spy blocks requests; it does not execute API commands.
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
@@ -2562,7 +2564,9 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                     optimisticData: expect.arrayContaining([
                         expect.objectContaining({
                             key: `${ONYXKEYS.COLLECTION.REPORT}${parentReport.reportID}`,
-                            value: expect.objectContaining({reportName: parentReport.reportName}),
+                            value: expect.objectContaining({
+                                reportName: `${transaction.created} - ${convertToDisplayStringEnLocale(Math.abs(transaction.amount), transaction.currency, getCurrencyDecimalsLocal)}`,
+                            }),
                         }),
                     ]),
                 }),
