@@ -111,7 +111,7 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
     }, []);
 
     const submit = async () => {
-        if (!policyID) {
+        if (!policyID || isFeedNotLinkedToPolicy) {
             return;
         }
 
@@ -259,6 +259,7 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
                                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                                 size={CONST.BUTTON_SIZE.LARGE}
                                 isLoading={assignCard?.isAssigning}
+                                isDisabled={isFeedNotLinkedToPolicy}
                                 style={styles.w100}
                                 onPress={submit}
                                 testID={CONST.ASSIGN_CARD_BUTTON_TEST_ID}
