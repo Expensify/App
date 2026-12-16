@@ -6235,6 +6235,8 @@ const translations = {
                         return 'Editor';
                     case CONST.POLICY.ROLE.CARD_ADMIN:
                         return 'Card admin';
+                    case CONST.POLICY.ROLE.INTEGRATION_ADMIN:
+                        return 'Integration admin';
                     case CONST.POLICY.ROLE.PEOPLE_ADMIN:
                         return 'People admin';
                     case CONST.POLICY.ROLE.PAYMENTS_ADMIN:
@@ -9264,6 +9266,7 @@ const translations = {
             allMembers: 'All members',
             admins: 'Workspace Admins',
             cardAdmins: 'Card Admins',
+            integrationAdmins: 'Integration Admins',
             peopleAdmins: 'People Admins',
             paymentsAdmins: 'Payments Admins',
             approvers: 'Approvers',
@@ -9420,7 +9423,9 @@ const translations = {
             },
             errorODIntegration: (oldDotPolicyConnectionsURL: string) =>
                 `There's an error with a connection that's been set up in Expensify Classic. [Go to Expensify Classic to fix this issue.](${oldDotPolicyConnectionsURL})`,
+            errorODIntegrationNonAdmin: "There's an error with a connection that's been set up in Expensify Classic. Contact a Workspace admin to fix this issue.",
             goToODToSettings: 'Go to Expensify Classic to manage your settings.',
+            goToODToSettingsNonAdmin: 'This connection is managed in Expensify Classic. Contact a Workspace admin to manage its settings.',
             integrationWaitlist: {
                 comingSoon: 'Coming soon',
                 joinWaitlist: 'Join waitlist',
@@ -12936,7 +12941,7 @@ const translations = {
                     `the Plaid connection to your business bank account is broken. Please <a href='${walletRoute}'>reconnect your bank account ${maskedAccountNumber}</a> so you can continue to use your Expensify Cards.`,
                 addEmployee: (email: string, role: string, didJoinPolicy?: boolean) => {
                     const translatedRole = String(translations.workspace.common.roleName(role)).toLowerCase();
-                    const article = role === CONST.POLICY.ROLE.AUDITOR || role === CONST.POLICY.ROLE.APPROVE_ONLY ? 'an' : 'a';
+                    const article = role === CONST.POLICY.ROLE.AUDITOR || role === CONST.POLICY.ROLE.APPROVE_ONLY || role === CONST.POLICY.ROLE.INTEGRATION_ADMIN ? 'an' : 'a';
                     return didJoinPolicy ? `${email} joined via the workspace invite link` : `added ${email} as ${article} ${translatedRole}`;
                 },
                 updateRole: (email: string, currentRole: string, newRole: string) => `updated the role of ${email} to ${newRole} (previously ${currentRole})`,

@@ -5861,6 +5861,8 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
                         return '編集者';
                     case CONST.POLICY.ROLE.CARD_ADMIN:
                         return 'カード管理者';
+                    case CONST.POLICY.ROLE.INTEGRATION_ADMIN:
+                        return '連携管理者';
                     case CONST.POLICY.ROLE.PEOPLE_ADMIN:
                         return 'メンバー管理';
                     case CONST.POLICY.ROLE.PAYMENTS_ADMIN:
@@ -8277,6 +8279,7 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
             cardAdmins: 'カード管理者',
             peopleAdmins: 'People 管理者',
             paymentsAdmins: '支払い管理者',
+            integrationAdmins: '連携管理者',
             members: 'メンバー',
             workArrangement: '勤務形態',
             officeBased: 'オフィス勤務',
@@ -8430,6 +8433,8 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
             errorODIntegration: (oldDotPolicyConnectionsURL: string) =>
                 `Expensify Classic で設定されている接続にエラーがあります。[この問題を解決するには Expensify Classic に移動してください。](${oldDotPolicyConnectionsURL})`,
             goToODToSettings: '設定を管理するには、Expensify Classic に移動してください。',
+            errorODIntegrationNonAdmin: 'Expensify Classic で設定された接続にエラーがあります。この問題を解決するには、ワークスペース管理者に連絡してください。',
+            goToODToSettingsNonAdmin: 'この接続は Expensify Classic で管理されています。設定を管理するには、ワークスペース管理者に連絡してください。',
             integrationWaitlist: {
                 comingSoon: '近日公開予定',
                 joinWaitlist: 'ウェイトリストに参加',

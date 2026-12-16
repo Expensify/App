@@ -357,7 +357,7 @@ function filterGuideAndAccountManager<T extends {login?: string | null; alternat
     });
 }
 
-function getPreferredExporterEmployees(policy: OnyxEntry<Policy>): PolicyEmployee[] {
+function getAccountingWriterEmployees(policy: OnyxEntry<Policy>): PolicyEmployee[] {
     if (!policy?.employeeList) {
         return [];
     }
@@ -374,7 +374,7 @@ function isDeletedPolicyEmployee(policyEmployee: PolicyEmployee, isOffline: bool
 }
 
 export {
-    getPreferredExporterEmployees,
+    getAccountingWriterEmployees,
     getIneligibleInvitees,
     getExcludedUsers,
     getMemberAccountIDsForWorkspace,

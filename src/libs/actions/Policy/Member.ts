@@ -309,7 +309,7 @@ function resetAccountingPreferredExporter(policy: OnyxEntry<Policy>, loginList: 
     const owner = policy?.owner ?? ReportUtils.getPersonalDetailsForAccountID(policy?.ownerAccountID).login ?? '';
     const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
 
-    const exporterLoginList = loginList.filter((login) => canRoleWriteAccounting(policy?.employeeList?.[login]?.role));
+    const accountingWriterLoginList = loginList.filter((login) => canRoleWriteAccounting(policy?.employeeList?.[login]?.role));
     const connections = [
         CONST.POLICY.CONNECTIONS.NAME.XERO,
         CONST.POLICY.CONNECTIONS.NAME.QBO,
@@ -326,13 +326,13 @@ function resetAccountingPreferredExporter(policy: OnyxEntry<Policy>, loginList: 
         CONST.POLICY.CONNECTIONS.NAME.CERTINIA,
     ];
 
-    if (!exporterLoginList.length) {
+    if (!accountingWriterLoginList.length) {
         return {optimisticData, successData, failureData};
     }
     for (const connection of connections) {
         const config = policy?.connections?.[connection]?.config;
         const exporter = config && 'export' in config ? config.export?.exporter : undefined;
-        if (!exporter || !exporterLoginList.includes(exporter)) {
+        if (!exporter || !accountingWriterLoginList.includes(exporter)) {
             continue;
         }
 
@@ -375,7 +375,7 @@ function resetAccountingPreferredExporter(policy: OnyxEntry<Policy>, loginList: 
     }
 
     const exporter = policy?.connections?.netsuite?.options?.config?.exporter;
-    if (exporter && exporterLoginList.includes(exporter)) {
+    if (exporter && accountingWriterLoginList.includes(exporter)) {
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: policyKey,

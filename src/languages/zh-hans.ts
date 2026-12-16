@@ -5715,6 +5715,8 @@ ${amount}，商户：${merchant} - 日期：${date}`,
                         return '编辑';
                     case CONST.POLICY.ROLE.CARD_ADMIN:
                         return '卡管理员';
+                    case CONST.POLICY.ROLE.INTEGRATION_ADMIN:
+                        return '集成管理员';
                     case CONST.POLICY.ROLE.PEOPLE_ADMIN:
                         return '人员管理';
                     case CONST.POLICY.ROLE.PAYMENTS_ADMIN:
@@ -8065,6 +8067,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             cardAdmins: '卡片管理员',
             peopleAdmins: '人员管理员',
             paymentsAdmins: '付款管理员',
+            integrationAdmins: '集成管理员',
             members: '成员',
             workArrangement: '工作安排',
             officeBased: '以办公室为基地',
@@ -8214,6 +8217,8 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             },
             errorODIntegration: (oldDotPolicyConnectionsURL: string) => `Expensify Classic 中已设置的某个连接出错。[前往 Expensify Classic 解决此问题](${oldDotPolicyConnectionsURL})`,
             goToODToSettings: '前往 Expensify Classic 管理您的设置。',
+            errorODIntegrationNonAdmin: '在 Expensify Classic 中设置的连接出现错误。请联系工作区管理员以解决此问题。',
+            goToODToSettingsNonAdmin: '此连接在 Expensify Classic 中管理。请联系工作区管理员以管理其设置。',
             integrationWaitlist: {
                 comingSoon: '即将推出',
                 joinWaitlist: '加入候补名单',
