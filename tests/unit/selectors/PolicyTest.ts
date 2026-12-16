@@ -999,4 +999,31 @@ describe('reportFieldColumnNamesSelector', () => {
         // Then both workspaces' field shares one column, keyed the way its filter is, and the formula field gets no column since search can't read it
         expect(reportFieldColumnNames).toEqual({[`${CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX}afe-code`]: 'AFE Code'});
     });
+
+    it('leaves out invoice fields', () => {
+        // Given a workspace with an expense field, a field with no target, and an invoice field
+        const costCenter = createMock<PolicyReportField>({
+            fieldID: 'field_id_COST_CENTER',
+            name: 'Cost center',
+            type: CONST.REPORT_FIELD_TYPES.TEXT,
+            target: CONST.REPORT_FIELD_TARGETS.EXPENSE,
+        });
+        const projectCode = createMock<PolicyReportField>({fieldID: 'field_id_PROJECT_CODE', name: 'Project code', type: CONST.REPORT_FIELD_TYPES.TEXT});
+        const poNumber = createMock<PolicyReportField>({fieldID: 'field_id_PO_NUMBER', name: 'PO number', type: CONST.REPORT_FIELD_TYPES.TEXT, target: CONST.REPORT_FIELD_TARGETS.INVOICE});
+        const policies: OnyxCollection<Policy> = {
+            [`${ONYXKEYS.COLLECTION.POLICY}1`]: createMock<Policy>({
+                id: '1',
+                fieldList: {[costCenter.fieldID]: costCenter, [projectCode.fieldID]: projectCode, [poNumber.fieldID]: poNumber},
+            }),
+        };
+
+        // When the report field columns are named
+        const reportFieldColumnNames = reportFieldColumnNamesSelector(policies);
+
+        // Then only the fields that apply to expense reports get a column, since the columns only show on expense reports
+        expect(reportFieldColumnNames).toEqual({
+            [`${CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX}cost-center`]: 'Cost center',
+            [`${CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX}project-code`]: 'Project code',
+        });
+    });
 });
