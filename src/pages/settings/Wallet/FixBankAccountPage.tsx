@@ -7,6 +7,7 @@ import FormHelpMessage from '@components/FormHelpMessage';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
+import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 
 import useAccessibilityAnnouncement from '@hooks/useAccessibilityAnnouncement';
@@ -143,7 +144,7 @@ function FixBankAccountPage() {
                 )}
                 {!didSend && !isInsufficientFunds && (
                     <>
-                        <View style={[styles.flex1, styles.ph5]}>
+                        <ScrollView contentContainerStyle={[styles.flexGrow1, styles.ph5]}>
                             <Text
                                 role={CONST.ROLE.HEADING}
                                 aria-level={1}
@@ -154,7 +155,7 @@ function FixBankAccountPage() {
                             <RenderHTML
                                 html={isDebitBlocked ? translate('walletPage.fixBankAccount.debitBlockedBody') : translate('walletPage.bankAccountStatus.validationFailedFallback')}
                             />
-                        </View>
+                        </ScrollView>
                         {isDebitBlocked && <FixedFooter>{resendButton}</FixedFooter>}
                     </>
                 )}
