@@ -242,7 +242,7 @@ describe('SearchTransactionsChangeReport', () => {
         rerender(<SearchTransactionsChangeReport />);
 
         // When the modal's original callback is pressed after newer data has rendered
-        await moveFromOpenModal?.();
+        expect(await moveFromOpenModal?.()).toBe(true);
 
         // Then the remaining source expense and updated transaction fields are preserved in the move payload
         expect(mockChangeTransactionsReport).toHaveBeenCalledWith(
@@ -278,7 +278,7 @@ describe('SearchTransactionsChangeReport', () => {
             [destinationReportKey]: isPendingDeletion ? {...destinationReport, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE} : undefined,
         };
         rerender(<SearchTransactionsChangeReport />);
-        await mockSuggestMergeReports.mock.calls.at(0)?.at(0)?.onMove();
+        expect(await mockSuggestMergeReports.mock.calls.at(0)?.at(0)?.onMove()).toBe(false);
 
         // Then the expenses stay on their original report and the user is prompted to pick another destination
         expect(mockChangeTransactionsReport).not.toHaveBeenCalled();

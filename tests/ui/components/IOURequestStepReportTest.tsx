@@ -556,7 +556,7 @@ describe('IOURequestStepReport', () => {
             });
             await waitForBatchedUpdatesWithAct();
             await act(async () => {
-                await mockSuggestMergeReports.mock.calls.at(0)?.at(0)?.onMove();
+                expect(await mockSuggestMergeReports.mock.calls.at(0)?.at(0)?.onMove()).toBe(true);
             });
             await waitForBatchedUpdatesWithAct();
 

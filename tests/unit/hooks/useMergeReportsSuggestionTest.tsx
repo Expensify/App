@@ -133,7 +133,7 @@ const getParams = () => ({
     destinationReport,
     selectedTransactionIDs: [transaction.transactionID],
     selectedTransactions: [transaction],
-    onMove: jest.fn(),
+    onMove: jest.fn(() => true),
     onMerge: jest.fn((performMerge: () => void) => performMerge()),
 });
 
@@ -758,6 +758,25 @@ describe('useMergeReportsSuggestion', () => {
             expect(mockTrackFullstoryEvent).toHaveBeenCalledWith('Merge_reports_suggestion', {outcome: 'moved_anyway'});
         },
     );
+
+    it('does not record a move when the picker cannot dispatch it', async () => {
+        // Given the destination becomes unavailable during the final picker check
+        const params = getParams();
+        params.onMove.mockReturnValue(false);
+        mockShowFeatureTrainingModal.mockImplementation(async ({children}) => {
+            children?.props.onMove();
+            return {action: ModalActions.CLOSE};
+        });
+        const {result} = renderHook(useMergeReportsSuggestion);
+
+        // When Just move reaches the picker but the picker rejects the move
+        await result.current.suggestMergeReports(params);
+
+        // Then only the suggestion display is recorded
+        expect(params.onMove).toHaveBeenCalledTimes(1);
+        expect(mockTrackFullstoryEvent).toHaveBeenCalledTimes(1);
+        expect(mockTrackFullstoryEvent).toHaveBeenCalledWith('Merge_reports_suggestion', {outcome: 'shown'});
+    });
 
     it('does nothing when the suggestion closes without a choice', async () => {
         // Given an eligible suggestion closes through backdrop, Escape, or Back

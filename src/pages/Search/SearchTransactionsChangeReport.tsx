@@ -344,6 +344,7 @@ function SearchTransactionsChangeReport() {
             }
             changeTransactionsReport(moveParams);
             Navigation.goBack(undefined, {afterTransition: clearSelectedTransactions});
+            return true;
         };
         const sourceReport = selectedReportID ? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${selectedReportID}`] : undefined;
         const wasIntercepted =

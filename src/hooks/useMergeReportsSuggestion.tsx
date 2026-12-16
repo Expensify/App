@@ -46,7 +46,8 @@ type SuggestMergeReportsParams = {
     selectedTransactionIDs: string[];
     selectedTransactions: Transaction[];
     hash?: number;
-    onMove: () => boolean | void | Promise<boolean | void>;
+    /** True once the move has been dispatched, even if it is queued offline. */
+    onMove: () => boolean | Promise<boolean>;
     navigateBeforeMerge?: (mergeAfterNavigation: () => void) => void;
     onMerge: (performMerge: () => void) => void;
 };
@@ -212,8 +213,7 @@ function useMergeReportsSuggestion() {
                 return;
             }
 
-            const didMove = await onMove();
-            if (didMove !== false) {
+            if (await onMove()) {
                 trackOutcome(CONST.FULLSTORY.MERGE_REPORTS_SUGGESTION_OUTCOME.MOVED_ANYWAY);
             }
         };
