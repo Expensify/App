@@ -64,7 +64,6 @@ import type DatabaseSizeMeasurement from './DatabaseSizeMeasurement';
 import type DeferredAttachmentEdits from './DeferredAttachmentEdits';
 import type {
     CardFeedErrorsDerivedValue,
-    GuideAccountIDsDerivedValue,
     SpendDataSignatureDerivedValue,
     LoginToAccountIDMapDerivedValue,
     NonPersonalAndWorkspaceCardListDerivedValue,
@@ -296,10 +295,11 @@ import type WalletStatement from './WalletStatement';
 import type WalletTerms from './WalletTerms';
 import type WalletTransfer from './WalletTransfer';
 import type WiseBankAccountFields from './WiseBankAccountFields';
-import type {WiseKYCReviewEmbeddedLink} from './WiseKYCReview';
+import type {WiseEmbeddedLink} from './WiseKYCReview';
 import type WiseOnboardingUnsavedPages from './WiseOnboardingUnsavedPages';
 import type WiseQuote from './WiseQuote';
 import type WiseQuoteRequired from './WiseQuoteRequired';
+import type WiseUnsavedPaymentInstrument from './WiseUnsavedPaymentInstrument';
 import type WorkspaceCategoriesSelectedForBulkEdit from './WorkspaceCategoriesSelectedForBulkEdit';
 import type WorkspaceMembersSelectedForBulkEdit from './WorkspaceMembersSelectedForBulkEdit';
 import type WorkspaceMembersSelectedForRoleChange from './WorkspaceMembersSelectedForRoleChange';
@@ -555,10 +555,11 @@ export type {
     ShareTempFile,
     CorpayFields,
     WiseBankAccountFields,
-    WiseKYCReviewEmbeddedLink,
+    WiseEmbeddedLink,
     WiseOnboardingUnsavedPages,
     WiseQuote,
     WiseQuoteRequired,
+    WiseUnsavedPaymentInstrument,
     CorpayFormField,
     DynamicFormAddressField,
     DynamicFormChoiceField,
@@ -601,7 +602,6 @@ export type {
     PersonalAndWorkspaceCardListDerivedValue,
     CardFeedErrorsDerivedValue,
     LoginToAccountIDMapDerivedValue,
-    GuideAccountIDsDerivedValue,
     SpendDataSignatureDerivedValue,
     OneOnOneChatReportIDsDerivedValue,
     ScheduleCallDraft,

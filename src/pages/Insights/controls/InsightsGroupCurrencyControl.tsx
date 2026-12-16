@@ -8,9 +8,7 @@ import CONST from '@src/CONST';
 
 import React from 'react';
 
-import type {InsightsControlProps} from './insightsControls';
-
-import INSIGHTS_CONTROL_ANCHOR_ALIGNMENT from './insightsControls';
+import type {InsightsControlPopoverProps, InsightsControlProps} from './insightsControls';
 
 type InsightsGroupCurrencyControlProps = InsightsControlProps<string> & {
     /** Currency Reset returns to, the one the dashboard starts from */
@@ -37,7 +35,7 @@ function InsightsGroupCurrencyPopup({value, defaultValue, onChange, closeOverlay
     );
 }
 
-function InsightsGroupCurrencyControl({value, defaultValue, onChange}: InsightsGroupCurrencyControlProps) {
+function InsightsGroupCurrencyControl({value, defaultValue, onChange, popoverAnchorAlignment}: InsightsGroupCurrencyControlProps & InsightsControlPopoverProps) {
     const {translate} = useLocalize();
     const label = translate('common.groupCurrency');
 
@@ -55,7 +53,7 @@ function InsightsGroupCurrencyControl({value, defaultValue, onChange}: InsightsG
             label={label}
             value={value}
             sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CONTROL_GROUP_CURRENCY}
-            popoverAnchorAlignment={INSIGHTS_CONTROL_ANCHOR_ALIGNMENT}
+            popoverAnchorAlignment={popoverAnchorAlignment}
             PopoverComponent={currencyPopover}
         />
     );
