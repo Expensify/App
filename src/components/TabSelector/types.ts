@@ -1,3 +1,4 @@
+import type {TabSwipeProgress} from '@components/TabSwipeArea/types';
 import type {EducationalTooltipProps} from '@components/Tooltip/types';
 
 import type {ThemeColors} from '@styles/theme/types';
@@ -10,9 +11,20 @@ import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 import type {MaterialTopTabBarProps} from '@react-navigation/material-top-tabs';
 import type {ComponentRef, Ref} from 'react';
 // eslint-disable-next-line no-restricted-imports
-import type {Animated, StyleProp, View, ViewStyle} from 'react-native';
+import type {Animated, LayoutChangeEvent, StyleProp, View, ViewStyle} from 'react-native';
+import type {SharedValue} from 'react-native-reanimated';
 
 type TabSelectorItemRole = typeof CONST.ROLE.TAB | typeof CONST.ROLE.RADIO;
+
+/** Place of each tab in the row, by tab key */
+type TabLayouts = Record<string, {x: number; width: number} | undefined>;
+
+/** What a tab needs to follow a swipe over the content */
+type TabSwipeState = {
+    progress: SharedValue<TabSwipeProgress | null>;
+    tabKey: string;
+    isActive: boolean;
+};
 
 type TabSelectorProps = MaterialTopTabBarProps & {
     onTabPress?: (name: string) => void;
@@ -90,6 +102,9 @@ type TabSelectorBaseProps<K extends string = string> = {
     /** Animated position from a navigator (optional). */
     position?: Animated.AnimatedInterpolation<number>;
 
+    /** Progress of a swipe over the content below the row. With it, the selected tab's background slides along with the content. */
+    swipeProgress?: SharedValue<TabSwipeProgress | null>;
+
     shouldShowLabelWhenInactive?: boolean;
 
     /** Whether tabs should have equal width. */
@@ -119,6 +134,11 @@ type TabSelectorItemProps = WithRequiredSentryLabel & {
     onPress?: () => void;
 
     onLongPress?: () => void;
+
+    onLayout?: (event: LayoutChangeEvent) => void;
+
+    /** Progress of a swipe over the content below the row, which the icon and label fade along with */
+    swipeProgress?: SharedValue<TabSwipeProgress | null>;
 
     /** Icon to display on tab */
     icon?: IconAsset;
@@ -210,4 +230,15 @@ type BackgroundColor = Animated.AnimatedInterpolation<string> | string;
 
 type Opacity = 1 | 0 | Animated.AnimatedInterpolation<number>;
 
-export type {TabSelectorProps, BackgroundColor, GetBackgroundColorConfig, Opacity, GetOpacityConfig, TabSelectorBaseProps, TabSelectorBaseItem, TabSelectorItemProps};
+export type {
+    TabLayouts,
+    TabSwipeState,
+    TabSelectorProps,
+    BackgroundColor,
+    GetBackgroundColorConfig,
+    Opacity,
+    GetOpacityConfig,
+    TabSelectorBaseProps,
+    TabSelectorBaseItem,
+    TabSelectorItemProps,
+};

@@ -5,9 +5,15 @@ import useTheme from '@hooks/useTheme';
 import CONST from '@src/CONST';
 import type IconAsset from '@src/types/utils/IconAsset';
 
-import React from 'react';
 // eslint-disable-next-line no-restricted-imports
-import {Animated, StyleSheet, View} from 'react-native';
+import type {Animated} from 'react-native';
+
+import React from 'react';
+import {StyleSheet, View} from 'react-native';
+
+import type {TabSwipeState} from './types';
+
+import TabStateLayer from './TabStateLayer';
 
 type TabIconProps = {
     /** Icon to display on tab */
@@ -18,28 +24,39 @@ type TabIconProps = {
 
     /** Animated opacity value while the icon is in active state */
     activeOpacity?: number | Animated.AnimatedInterpolation<number>;
+
+    swipe?: TabSwipeState;
 };
 
-function TabIcon({icon, activeOpacity = 0, inactiveOpacity = 1}: TabIconProps) {
+function TabIcon({icon, activeOpacity = 0, inactiveOpacity = 1, swipe}: TabIconProps) {
     const theme = useTheme();
     return (
         <View>
             {!!icon && (
                 <>
-                    <Animated.View style={{opacity: inactiveOpacity}}>
+                    <TabStateLayer
+                        isSelectedLook={false}
+                        opacity={inactiveOpacity}
+                        swipe={swipe}
+                    >
                         <Icon
                             src={icon}
                             fill={theme.icon}
                             size={CONST.ICON_SIZE.SMALL}
                         />
-                    </Animated.View>
-                    <Animated.View style={[StyleSheet.absoluteFill, {opacity: activeOpacity}]}>
+                    </TabStateLayer>
+                    <TabStateLayer
+                        isSelectedLook
+                        opacity={activeOpacity}
+                        swipe={swipe}
+                        style={StyleSheet.absoluteFill}
+                    >
                         <Icon
                             src={icon}
                             fill={theme.iconMenu}
                             size={CONST.ICON_SIZE.SMALL}
                         />
-                    </Animated.View>
+                    </TabStateLayer>
                 </>
             )}
         </View>

@@ -38,6 +38,8 @@ function TabSelectorItem({
     title = '',
     onPress = () => {},
     onLongPress,
+    onLayout,
+    swipeProgress,
     backgroundColor = '',
     activeOpacity = 0,
     inactiveOpacity = 1,
@@ -79,6 +81,8 @@ function TabSelectorItem({
     const isPressableDisabled = !disabledAction && isDisabled;
     const tabAccessibilityTitle = shouldShowRedDotIndicator ? `${title}. ${translate('common.yourReviewIsRequired')}` : title;
 
+    const swipe = swipeProgress ? {progress: swipeProgress, tabKey, isActive} : undefined;
+
     const children = (
         <AnimatedPressableWithSecondaryInteraction
             ref={tabRef}
@@ -98,7 +102,10 @@ function TabSelectorItem({
                 scrollToTab(tabKey);
                 onPress();
             }}
-            onWrapperLayout={(event) => onTabLayout(tabKey, event)}
+            onWrapperLayout={(event) => {
+                onTabLayout(tabKey, event);
+                onLayout?.(event);
+            }}
             onHoverIn={() => setIsHovered(true)}
             onHoverOut={() => setIsHovered(false)}
             role={role}
@@ -109,6 +116,7 @@ function TabSelectorItem({
         >
             <TabIcon
                 icon={icon}
+                swipe={swipe}
                 activeOpacity={styles.tabOpacity(isDisabled, isHovered, isActive, activeOpacity, inactiveOpacity).opacity}
                 inactiveOpacity={styles.tabOpacity(isDisabled, isHovered, isActive, inactiveOpacity, activeOpacity).opacity}
             />
@@ -119,6 +127,7 @@ function TabSelectorItem({
                     activeOpacity={styles.tabOpacity(isDisabled, isHovered, isActive, activeOpacity, inactiveOpacity).opacity}
                     inactiveOpacity={styles.tabOpacity(isDisabled, isHovered, isActive, inactiveOpacity, activeOpacity).opacity}
                     hasIcon={!!icon}
+                    swipe={swipe}
                 />
             )}
             {shouldShowRedDotIndicator && (

@@ -1,3 +1,5 @@
+import type {TabSwipeAreaProps} from '@components/TabSwipeArea/types';
+
 import useInboxTabSpanLifecycle from '@hooks/useInboxTabSpanLifecycle';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -13,9 +15,10 @@ import {useIsFocused} from '@react-navigation/native';
 import * as Sentry from '@sentry/react-native';
 import {View} from 'react-native';
 
+import InboxTabSwipeArea from './InboxTabSwipeArea';
 import SidebarLinks from './SidebarLinks';
 
-type SidebarLinksDataProps = {
+type SidebarLinksDataProps = Pick<TabSwipeAreaProps<string>, 'swipeProgress'> & {
     /** Safe area insets required for mobile devices margins */
     insets: EdgeInsets;
 
@@ -23,13 +26,13 @@ type SidebarLinksDataProps = {
     listHeaderComponent?: React.ReactNode;
 };
 
-function SidebarLinksData({insets, listHeaderComponent}: SidebarLinksDataProps) {
+function SidebarLinksData({insets, listHeaderComponent, swipeProgress}: SidebarLinksDataProps) {
     const isFocused = useIsFocused();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const [priorityMode = CONST.PRIORITY_MODE.DEFAULT] = useOnyx(ONYXKEYS.NVP_PRIORITY_MODE);
 
-    const {filteredReportIDs, orderedReportIDs} = useSidebarOrderedReportsState();
+    const {orderedReportIDs} = useSidebarOrderedReportsState();
 
     const onLayout = useInboxTabSpanLifecycle();
 
@@ -41,14 +44,19 @@ function SidebarLinksData({insets, listHeaderComponent}: SidebarLinksDataProps) 
             style={[styles.flex1, styles.h100]}
             onLayout={onLayout}
         >
-            <SidebarLinks
-                // Forwarded props:
-                insets={insets}
-                listHeaderComponent={listHeaderComponent}
-                priorityMode={priorityMode ?? CONST.PRIORITY_MODE.DEFAULT}
-                // Data props:
-                reportIDs={filteredReportIDs}
-                hasReportData={orderedReportIDs.length > 0}
+            <InboxTabSwipeArea
+                swipeProgress={swipeProgress}
+                renderList={(reportIDs) => (
+                    <SidebarLinks
+                        // Forwarded props:
+                        insets={insets}
+                        listHeaderComponent={listHeaderComponent}
+                        priorityMode={priorityMode ?? CONST.PRIORITY_MODE.DEFAULT}
+                        // Data props:
+                        reportIDs={reportIDs}
+                        hasReportData={orderedReportIDs.length > 0}
+                    />
+                )}
             />
         </View>
     );

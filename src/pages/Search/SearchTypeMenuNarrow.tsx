@@ -1,12 +1,10 @@
 import type BaseModalProps from '@components/Modal/types';
 import PopoverMenu from '@components/PopoverMenu';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
-import {useSearchQueryContext} from '@components/Search/SearchContext';
 import type {SearchQueryJSON} from '@components/Search/types';
 import TabSelectorBase from '@components/TabSelector/TabSelectorBase';
 import TabSelectorContextProvider from '@components/TabSelector/TabSelectorContext';
-import type {TabSelectorBaseItem} from '@components/TabSelector/types';
-import type {TabSwipeDirection} from '@components/TabSwipeArea/types';
+import type {TabSelectorBaseItem, TabSelectorBaseProps} from '@components/TabSelector/types';
 
 import useDeleteSavedSearch from '@hooks/useDeleteSavedSearch';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
@@ -14,31 +12,16 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
-import {useSearchTypeMenuSectionsForNavigation} from '@hooks/useSearchTypeMenuSections';
 import useShareSavedSearch, {MENU_CLOSE_DELAY_MS} from '@hooks/useShareSavedSearch';
-import useStableReference from '@hooks/useStableReference';
 import useThemeStyles from '@hooks/useThemeStyles';
-import useTodoCounts from '@hooks/useTodoCounts';
 
 import {setSearchContext} from '@libs/actions/Search';
-import useActiveAccountingSubtabDefinition from '@libs/Navigation/FlatNav/useActiveAccountingSubtabDefinition';
-import {savedSearchIDToSearchKey, searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
+import {searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
-import {getValidLastQuery, normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
-import {
-    getItemBadgeText,
-    getLastSearchQuery,
-    getOverflowMenu,
-    getSearchTypeMenuTabSentryLabel,
-    SAVED_SEARCH_FALLBACK_ICON_NAME,
-    SAVED_SEARCH_ICON_NAMES,
-    SEARCH_TYPE_MENU_ICON_NAMES,
-} from '@libs/SearchUIUtils';
+import {getOverflowMenu} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import {isUnnamedSavedSearch} from '@src/selectors/SavedSearches';
-import type {SaveSearchItem} from '@src/types/onyx/SaveSearch';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import type {ComponentRef} from 'react';
@@ -46,28 +29,19 @@ import type {ComponentRef} from 'react';
 // NOTE: This component has a static twin in SearchPageNarrow/StaticSearchTypeMenu.tsx
 // used for fast perceived performance. If you change the UI here, verify the
 // static version still looks visually identical.
-import {useIsFocused, useNavigation} from '@react-navigation/native';
-import {deepEqual} from 'fast-equals';
-import React, {useImperativeHandle, useRef, useState} from 'react';
+import {useIsFocused} from '@react-navigation/native';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
-import useResolvedSavedSearchTitles from './hooks/useResolvedSavedSearchTitles';
-import useSavedSearchIcons from './hooks/useSavedSearchIcons';
+import useSearchTypeMenuTabs, {isHiddenSavedSearch} from './hooks/useSearchTypeMenuTabs';
+import {useSearchTypeMenuTabsActions} from './SearchPageNarrow/SearchTabSwipeArea/SearchTypeMenuTabsContext';
 
-type SearchTabSwitcherHandle = {
-    hasAdjacentTab: (direction: TabSwipeDirection) => boolean;
-    switchToAdjacentTab: (direction: TabSwipeDirection) => void;
-};
-
-type SearchTypeMenuNarrowProps = {
+type SearchTypeMenuNarrowProps = Pick<TabSelectorBaseProps, 'swipeProgress'> & {
     queryJSON?: SearchQueryJSON;
     onTabPress?: () => void;
-
-    /** Lets the page open the tab next to the active one, for the swipe over the results */
-    tabSwitcherRef?: React.RefObject<SearchTabSwitcherHandle | null>;
 };
 
-type SearchTypeMenuNarrowContentProps = {
+type SearchTypeMenuNarrowContentProps = Pick<TabSelectorBaseProps, 'swipeProgress'> & {
     tabs: Array<TabSelectorBaseItem<SearchKey>>;
     activeTabKey: SearchKey | undefined;
     onActiveTabPress?: (key: SearchKey) => void;
@@ -77,7 +51,16 @@ type SearchTypeMenuNarrowContentProps = {
     children?: React.ReactNode;
 };
 
-function SearchTypeMenuNarrowContent({tabs, activeTabKey, onActiveTabPress, onTabPress: onTabPressContent, onLongTabPress, containerRef, children}: SearchTypeMenuNarrowContentProps) {
+function SearchTypeMenuNarrowContent({
+    tabs,
+    activeTabKey,
+    swipeProgress,
+    onActiveTabPress,
+    onTabPress: onTabPressContent,
+    onLongTabPress,
+    containerRef,
+    children,
+}: SearchTypeMenuNarrowContentProps) {
     const styles = useThemeStyles();
     const {pageGutter} = useLayoutSpacing();
 
@@ -91,6 +74,7 @@ function SearchTypeMenuNarrowContent({tabs, activeTabKey, onActiveTabPress, onTa
                     contentContainerStyles={pageGutter}
                     tabs={tabs}
                     activeTabKey={activeTabKey}
+                    swipeProgress={swipeProgress}
                     onActiveTabPress={onActiveTabPress}
                     onTabPress={onTabPressContent}
                     onLongTabPress={onLongTabPress}
@@ -101,26 +85,17 @@ function SearchTypeMenuNarrowContent({tabs, activeTabKey, onActiveTabPress, onTa
     );
 }
 
-function isHiddenSavedSearch(savedSearch: SaveSearchItem, isOffline: boolean) {
-    return savedSearch.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && !isOffline;
-}
-
-function SearchTypeMenuNarrow({queryJSON, onTabPress, tabSwitcherRef}: SearchTypeMenuNarrowProps) {
+function SearchTypeMenuNarrow({queryJSON, onTabPress, swipeProgress}: SearchTypeMenuNarrowProps) {
     const {isOffline} = useNetwork();
-    const navigation = useNavigation();
-    const {translate, localeCompare} = useLocalize();
-    const styles = useThemeStyles();
+    const {translate} = useLocalize();
     const isFocused = useIsFocused();
-    const typeMenuSections = useSearchTypeMenuSectionsForNavigation(isFocused);
+    const menuTabs = useSearchTypeMenuTabs({isFocused, shouldResolveSavedSearchTitles: !!queryJSON});
+    const {tabs, activeTabKey, openTab} = menuTabs;
+    const {shareTabs} = useSearchTypeMenuTabsActions();
+    useEffect(() => shareTabs(menuTabs), [menuTabs, shareTabs]);
     const [restoreFocusType, setRestoreFocusType] = useState<BaseModalProps['restoreFocusType']>();
 
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
-    const [searchFilters] = useOnyx(ONYXKEYS.SEARCH_FILTERS);
-    const {counts: reportCounts} = useTodoCounts(isFocused);
-    const {currentSearchKey} = useSearchQueryContext();
-    const accountingSubtabDefinition = useActiveAccountingSubtabDefinition();
-
-    const savedSearchTitles = useResolvedSavedSearchTitles(savedSearches, !!queryJSON);
 
     const [savedSearchToModifyKey, setSavedSearchToModifyKey] = useState<SearchKey | null>(null);
     const menuAnchorRef = useRef<ComponentRef<typeof View>>(null);
@@ -128,75 +103,7 @@ function SearchTypeMenuNarrow({queryJSON, onTabPress, tabSwitcherRef}: SearchTyp
 
     const {copiedID, handleShare} = useShareSavedSearch();
 
-    const expensifyIcons = useMemoizedLazyExpensifyIcons([...SEARCH_TYPE_MENU_ICON_NAMES, ...SAVED_SEARCH_ICON_NAMES, 'Trashcan', 'LinkCopy', 'Checkmark']);
-
-    // Resolve each saved search's icon once per collection change (see useSavedSearchIcons for why).
-    const savedSearchIconNames = useSavedSearchIcons(savedSearches);
-
-    const queryMap = new Map<SearchKey, {query: string; name?: string}>();
-    const tabItems: Array<TabSelectorBaseItem<SearchKey>> = [];
-
-    const savedSearchesTabItems: Array<TabSelectorBaseItem<SearchKey>> = savedSearches
-        ? Object.entries(savedSearches)
-              .map(([key, item]): TabSelectorBaseItem<SearchKey> | null => {
-                  if (isHiddenSavedSearch(item, isOffline)) {
-                      return null;
-                  }
-
-                  const title = isUnnamedSavedSearch(item) ? (savedSearchTitles.get(item.query) ?? item.name) : item.name;
-
-                  const savedSearchKey = savedSearchIDToSearchKey(key);
-                  queryMap.set(savedSearchKey, {query: item.query ?? '', name: item.name});
-
-                  return {
-                      key: savedSearchKey,
-                      sentryLabel: CONST.SENTRY_LABEL.SEARCH.SAVED_SEARCH_TAB,
-                      icon: expensifyIcons[savedSearchIconNames.get(item.query) ?? SAVED_SEARCH_FALLBACK_ICON_NAME],
-                      title,
-                      isDisabled: item.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
-                      pendingAction: item.pendingAction,
-                      // Saved-search tabs opt into the long-press / right-click menu (share / delete) via onLongTabPress.
-                      shouldEnableLongPress: true,
-                  };
-              })
-              .filter((item) => item !== null)
-              .sort((a, b) => localeCompare(a?.title ?? '', b?.title ?? ''))
-        : [];
-
-    // A subtab page lists only its own searches, the way the wide layout shows them as its tabs. A link can open a search
-    // the user cannot see, and then the full list stays, since no pill could be selected.
-    const isOnVisibleSearch = typeMenuSections.some((section) => section.menuItems.some((item) => item.key === currentSearchKey));
-    const scopedSubtabDefinition = isOnVisibleSearch ? accountingSubtabDefinition : undefined;
-
-    for (const section of typeMenuSections) {
-        if (section.translationPath === 'search.savedSearchesMenuItemTitle') {
-            if (!scopedSubtabDefinition) {
-                tabItems.push(...savedSearchesTabItems);
-            }
-        } else {
-            for (const item of section.menuItems) {
-                if (scopedSubtabDefinition && !scopedSubtabDefinition.searchKeys.some((searchKey) => searchKey === item.key)) {
-                    continue;
-                }
-                const badgeText = getItemBadgeText(item.key, reportCounts);
-                const title = translate(item.translationPath);
-
-                tabItems.push({
-                    key: item.key,
-                    sentryLabel: getSearchTypeMenuTabSentryLabel(item.key),
-                    icon: expensifyIcons[item.icon],
-                    title,
-                    badgeText,
-                    isBadgeCondensed: true,
-                    badgeStyles: styles.tabSelectorBadge,
-                });
-                queryMap.set(item.key, {query: item.searchQuery});
-            }
-        }
-    }
-
-    // The sections are rebuilt on every policy, card or report write. Tab items must stay plain data for deepEqual to match.
-    const stableMenu = useStableReference({tabItems, queryMap}, deepEqual);
+    const expensifyIcons = useMemoizedLazyExpensifyIcons(['Pencil', 'Trashcan', 'LinkCopy', 'Checkmark']);
 
     const savedSearchIDToModify = searchKeyToSavedSearchID(savedSearchToModifyKey ?? undefined);
     const savedSearchToModify = savedSearchIDToModify ? savedSearches?.[savedSearchIDToModify] : undefined;
@@ -212,52 +119,21 @@ function SearchTypeMenuNarrow({queryJSON, onTabPress, tabSwitcherRef}: SearchTyp
             : getEmptyArray<PopoverMenuItem>();
     const shouldShowSavedSearchPopover = savedSearchToModifyKey && popoverMenuItems.length > 0;
 
-    const handleActiveTabPress = (tabKey: SearchKey) => {
-        const searchData = stableMenu.queryMap.get(tabKey);
-        if (!searchData) {
-            return;
-        }
+    const handleActiveTabPress = () => {
         onTabPress?.();
         setSearchContext(false);
     };
 
     const handleTabPress = (tabKey: SearchKey) => {
-        const searchData = stableMenu.queryMap.get(tabKey);
-        if (!searchData) {
-            return;
-        }
         onTabPress?.();
-        const query = normalizeDatePresetsInQuery(getValidLastQuery(getLastSearchQuery(searchFilters, tabKey), searchData.query, tabKey));
-        setSearchContext(false);
-        navigation.dispatch({
-            type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS,
-            payload: {
-                params: {q: query, name: searchData.name, rawQuery: undefined, searchKey: tabKey},
-            },
-        });
+        openTab(tabKey);
     };
-
-    const getAdjacentTab = (direction: TabSwipeDirection) => {
-        const tabs = stableMenu.tabItems.filter((tab) => !tab.isDisabled || tab.key === currentSearchKey);
-        const activeIndex = tabs.findIndex((tab) => tab.key === currentSearchKey);
-        return activeIndex === -1 ? undefined : tabs[activeIndex + direction];
-    };
-
-    useImperativeHandle(tabSwitcherRef, () => ({
-        hasAdjacentTab: (direction) => !!getAdjacentTab(direction),
-        switchToAdjacentTab: (direction) => {
-            const adjacentTab = getAdjacentTab(direction);
-            if (!adjacentTab) {
-                return;
-            }
-            handleTabPress(adjacentTab.key);
-        },
-    }));
 
     return (
         <SearchTypeMenuNarrowContent
-            tabs={stableMenu.tabItems}
-            activeTabKey={currentSearchKey}
+            tabs={tabs}
+            activeTabKey={activeTabKey}
+            swipeProgress={swipeProgress}
             onActiveTabPress={handleActiveTabPress}
             onTabPress={handleTabPress}
             onLongTabPress={setSavedSearchToModifyKey}
@@ -292,4 +168,4 @@ function SearchTypeMenuNarrow({queryJSON, onTabPress, tabSwitcherRef}: SearchTyp
 
 export {SearchTypeMenuNarrowContent};
 export default SearchTypeMenuNarrow;
-export type {SearchTabSwitcherHandle, SearchTypeMenuNarrowProps};
+export type {SearchTypeMenuNarrowProps};

@@ -4,11 +4,15 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import variables from '@styles/variables';
 
-import type {StyleProp, TextStyle} from 'react-native';
+// eslint-disable-next-line no-restricted-imports
+import type {Animated, StyleProp, TextStyle} from 'react-native';
 
 import React from 'react';
-// eslint-disable-next-line no-restricted-imports
-import {Animated, StyleSheet, View} from 'react-native';
+import {StyleSheet, View} from 'react-native';
+
+import type {TabSwipeState} from './types';
+
+import TabStateLayer from './TabStateLayer';
 
 type TabLabelProps = {
     title?: string;
@@ -23,28 +27,39 @@ type TabLabelProps = {
     hasIcon?: boolean;
 
     textStyle?: StyleProp<TextStyle>;
+
+    swipe?: TabSwipeState;
 };
 
-function TabLabel({title = '', activeOpacity = 0, inactiveOpacity = 1, hasIcon = false, textStyle}: TabLabelProps) {
+function TabLabel({title = '', activeOpacity = 0, inactiveOpacity = 1, hasIcon = false, textStyle, swipe}: TabLabelProps) {
     const styles = useThemeStyles();
     return (
         <View style={{maxWidth: variables.tabSelectorMaxTabLabelWidth}}>
-            <Animated.View style={[{opacity: activeOpacity}]}>
+            <TabStateLayer
+                isSelectedLook
+                opacity={activeOpacity}
+                swipe={swipe}
+            >
                 <Text
                     numberOfLines={1}
                     style={[styles.tabText(true, hasIcon), textStyle]}
                 >
                     {title}
                 </Text>
-            </Animated.View>
-            <Animated.View style={[StyleSheet.absoluteFill, {opacity: inactiveOpacity}]}>
+            </TabStateLayer>
+            <TabStateLayer
+                isSelectedLook={false}
+                opacity={inactiveOpacity}
+                swipe={swipe}
+                style={StyleSheet.absoluteFill}
+            >
                 <Text
                     numberOfLines={1}
                     style={[styles.tabText(false, hasIcon), textStyle]}
                 >
                     {title}
                 </Text>
-            </Animated.View>
+            </TabStateLayer>
         </View>
     );
 }

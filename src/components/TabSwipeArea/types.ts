@@ -1,20 +1,45 @@
 import type {ReactNode} from 'react';
+import type {SharedValue} from 'react-native-reanimated';
 
 type TabSwipeDirection = 1 | -1;
 
-type TabSwipeAreaProps = {
-    children: ReactNode;
+/** Where the content is between two tabs */
+type TabSwipeProgress = {
+    /** The tab the content rests on when no swipe runs */
+    from: string | undefined;
+
+    /** The tab the swipe pulls in, or undefined when there is none on that side */
+    to: string | undefined;
+
+    /** How much of `to` is in view, from 0 to 1 */
+    ratio: number;
+};
+
+type TabSwipeAreaProps<TTab extends string | undefined> = {
+    activeTab: TTab;
+
+    /** The tab before the active one, or undefined when the active one is the first */
+    previousTab: TTab | undefined;
+
+    /** The tab after the active one, or undefined when the active one is the last */
+    nextTab: TTab | undefined;
 
     isEnabled: boolean;
 
-    /** Changes when the area shows the content of another tab */
-    contentKey: string | number;
+    /**
+     * Renders the content of a tab. `isActive` is false while the tab only shows next to the active one during a swipe,
+     * and from the end of the swipe until `activeTab` changes to it.
+     */
+    renderTab: (tab: TTab, isActive: boolean) => ReactNode;
 
-    /** Whether there is a tab after (1) or before (-1) the active one */
-    hasAdjacentTab: (direction: TabSwipeDirection) => boolean;
+    /** Opens a tab the same way a tap on it would */
+    openTab: (tab: TTab) => void;
 
-    /** Opens the tab after (1) or before (-1) the active one, the same way a tap on it would */
-    onSwipe: (direction: TabSwipeDirection) => void;
+    /** Runs when a swipe starts to move the content */
+    onSwipeStart?: () => void;
+
+    /** Kept up to date with the swipe, for a tab row that moves along with the content */
+    swipeProgress?: SharedValue<TabSwipeProgress | null>;
 };
 
-export type {TabSwipeAreaProps, TabSwipeDirection};
+export type {TabSwipeAreaProps, TabSwipeDirection, TabSwipeProgress};

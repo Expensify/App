@@ -1,110 +1,152 @@
-// Lets a horizontal swipe over the content below a tab row open the next or previous tab.
-// Only the current content slides with the finger. The next tab opens on release through the same handler as a tab press,
-// so there is no pager whose animation could overlap a navigation.
+// Lets a horizontal swipe over the content below a tab row drag the next or previous tab in with the finger.
+// The neighbor mounts when the swipe starts and stays mounted when it lands, so nothing is swapped at the end of the slide.
+// The tab opens only after the slide, through the same handler as a tab press, so no navigation runs during the animation.
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import CONST from '@src/CONST';
 
 import React, {useEffect, useRef, useState} from 'react';
+import {View} from 'react-native';
 import {GestureDetector, usePanGesture} from 'react-native-gesture-handler';
-import Animated, {useAnimatedStyle, useSharedValue, withSpring, withTiming} from 'react-native-reanimated';
+import {cancelAnimation, clamp, Easing, useAnimatedReaction, useSharedValue, withTiming} from 'react-native-reanimated';
 import {scheduleOnRN} from 'react-native-worklets';
 
 import type {TabSwipeAreaProps, TabSwipeDirection} from './types';
 
-function TabSwipeArea({children, isEnabled, contentKey, hasAdjacentTab, onSwipe}: TabSwipeAreaProps) {
+import TabPane from './TabPane';
+
+type Pane<TTab> = {
+    /** Place of the pane in the row. It is also its key, so a tab press reuses the pane and a swipe moves on to the next one. */
+    slot: number;
+    tab: TTab;
+};
+
+type Panes<TTab> = {
+    current: Pane<TTab>;
+
+    /** The neighbors the running swipe has shown so far */
+    peeked: Array<Pane<TTab>>;
+
+    /** `activeTab` of the last render, to tell a change made outside the swipe */
+    lastActiveTab: TTab;
+};
+
+function TabSwipeArea<TTab extends string | undefined>({activeTab, previousTab, nextTab, isEnabled, renderTab, openTab, onSwipeStart, swipeProgress}: TabSwipeAreaProps<TTab>) {
     const styles = useThemeStyles();
     const {windowWidth} = useWindowDimensions();
-    const translateX = useSharedValue(0);
-    const hasPreviousTab = useSharedValue(false);
-    const hasNextTab = useSharedValue(false);
 
-    // The state takes a render to reach the gesture, so a second swipe that starts right after the first is stopped by the shared value.
-    const isSwitchingOnUI = useSharedValue(false);
+    const [panes, setPanes] = useState<Panes<TTab>>({current: {slot: 0, tab: activeTab}, peeked: [], lastActiveTab: activeTab});
 
-    // Rows must not take a tap while the content slides out and the next tab slides in.
-    const [isSwitching, setIsSwitching] = useState(false);
+    // Rows must not take a tap while the content slides to the other tab.
+    const [isLanding, setIsLanding] = useState(false);
 
-    const isMounted = useRef(true);
-    const pendingDirection = useRef<TabSwipeDirection | null>(null);
-    const slideInTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+    if (panes.lastActiveTab !== activeTab) {
+        const hasSwipeOpenedTab = panes.current.tab === activeTab;
+        setPanes(hasSwipeOpenedTab ? {...panes, lastActiveTab: activeTab} : {current: {slot: panes.current.slot, tab: activeTab}, peeked: [], lastActiveTab: activeTab});
+    }
 
-    const readAdjacentTabs = () => {
-        hasPreviousTab.set(hasAdjacentTab(-1));
-        hasNextTab.set(hasAdjacentTab(1));
-    };
+    const position = useSharedValue(0);
+    const currentSlot = useSharedValue(0);
+    const hasPreviousTab = useSharedValue(previousTab !== undefined);
+    const hasNextTab = useSharedValue(nextTab !== undefined);
+    const isDragging = useSharedValue(false);
 
-    const finishSwitch = () => {
-        isSwitchingOnUI.set(false);
-        setIsSwitching(false);
-    };
+    // Holds back a new swipe until the pane the last one landed on is the current one.
+    const isLandingOnUI = useSharedValue(false);
+    const dragStartPosition = useSharedValue(0);
+    const dragStartTranslation = useSharedValue(0);
+    const peekedDirection = useSharedValue<TabSwipeDirection | 0>(0);
 
-    const clearSlideInTimeout = () => {
-        if (!slideInTimeout.current) {
+    // The slide ends after the render its gesture callback was created in, so it reads the latest props from here.
+    const latestProps = useRef({previousTab, nextTab, openTab});
+    useEffect(() => {
+        latestProps.current = {previousTab, nextTab, openTab};
+        hasPreviousTab.set(previousTab !== undefined);
+        hasNextTab.set(nextTab !== undefined);
+    }, [previousTab, nextTab, openTab, hasPreviousTab, hasNextTab]);
+
+    const {current, peeked} = panes;
+
+    // The slot and the tabs around it change together, so the tab row never sees the new tab with the old slot.
+    const swipeTabs = useSharedValue<{slot: number; tab: string | undefined; previousTab: string | undefined; nextTab: string | undefined}>({
+        slot: current.slot,
+        tab: current.tab,
+        previousTab,
+        nextTab,
+    });
+    useEffect(() => {
+        swipeTabs.set({slot: current.slot, tab: current.tab, previousTab, nextTab});
+    }, [current.slot, current.tab, previousTab, nextTab, swipeTabs]);
+
+    useAnimatedReaction(
+        () => {
+            const tabs = swipeTabs.get();
+            const offset = position.get() - tabs.slot;
+            if (offset === 0) {
+                return {from: tabs.tab, to: undefined, ratio: 0};
+            }
+            const to = offset > 0 ? tabs.nextTab : tabs.previousTab;
+            return {from: tabs.tab, to, ratio: to === undefined ? 0 : Math.min(Math.abs(offset), 1)};
+        },
+        (progress) => swipeProgress?.set(progress),
+    );
+
+    // Without the area nothing updates the progress, and the tab row has to go by its active tab again.
+    useEffect(() => () => swipeProgress?.set(null), [swipeProgress]);
+
+    useEffect(() => {
+        currentSlot.set(current.slot);
+        position.set(current.slot);
+        isDragging.set(false);
+        isLandingOnUI.set(false);
+        // eslint-disable-next-line rulesdir/prefer-narrow-hook-dependencies -- a new object with the same slot has to move the content back
+    }, [current, currentSlot, position, isDragging, isLandingOnUI]);
+
+    // Opening a tab can end up on another one or do nothing, and the area must not stay on a tab that never opened.
+    const isWaitingForTab = current.tab !== activeTab;
+    useEffect(() => {
+        if (!isWaitingForTab) {
             return;
         }
-        clearTimeout(slideInTimeout.current);
-        slideInTimeout.current = null;
-    };
-
-    const slideToRest = () => {
-        translateX.set(
-            withTiming(0, {duration: CONST.TAB_SWIPE.SLIDE_DURATION}, () => {
-                scheduleOnRN(finishSwitch);
-            }),
+        const timeoutID = setTimeout(
+            () => setPanes((previous) => ({current: {slot: previous.current.slot, tab: previous.lastActiveTab}, peeked: [], lastActiveTab: previous.lastActiveTab})),
+            CONST.TAB_SWIPE.MAX_CONTENT_WAIT,
         );
-    };
+        return () => clearTimeout(timeoutID);
+    }, [isWaitingForTab]);
 
-    const slideIn = () => {
-        const direction = pendingDirection.current;
-        if (!direction) {
+    const getNeighbor = (direction: TabSwipeDirection) => (direction === 1 ? latestProps.current.nextTab : latestProps.current.previousTab);
+
+    const peekTab = (direction: TabSwipeDirection) => {
+        const tab = getNeighbor(direction);
+        if (tab === undefined) {
             return;
         }
-        pendingDirection.current = null;
-        clearSlideInTimeout();
-        translateX.set(direction * windowWidth * CONST.TAB_SWIPE.ENTER_OFFSET_RATIO);
-        slideToRest();
+        setPanes((previous) => {
+            const slot = previous.current.slot + direction;
+            return previous.peeked.some((pane) => pane.slot === slot) ? previous : {...previous, peeked: [...previous.peeked, {slot, tab}]};
+        });
     };
 
-    const openAdjacentTab = (direction: TabSwipeDirection) => {
-        if (!isMounted.current) {
-            return;
-        }
-
-        // The gesture decides on the UI thread from values that can be one tab behind, so the tab is checked again here.
-        if (!hasAdjacentTab(direction)) {
-            slideToRest();
-            return;
-        }
-
-        // A page can keep the previous content until the next tab's is ready, so the slide-in waits for it to change.
-        pendingDirection.current = direction;
-        clearSlideInTimeout();
-        slideInTimeout.current = setTimeout(slideIn, CONST.TAB_SWIPE.MAX_CONTENT_WAIT);
-        onSwipe(direction);
+    const removePeekedTabs = () => {
+        setPanes((previous) => (previous.peeked.length > 0 ? {...previous, peeked: []} : previous));
     };
 
-    useEffect(() => {
-        slideIn();
-        // Only a change of the shown content starts the slide-in.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [contentKey]);
-
-    // The tabs can change without a touch, so the gesture gets them after every render and not only when a swipe begins.
-    useEffect(readAdjacentTabs);
-
-    useEffect(() => {
-        isMounted.current = true;
-        return () => {
-            isMounted.current = false;
-            clearSlideInTimeout();
-        };
-        // The timeout lives in a ref, so the cleanup only has to run on unmount.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    const finishSwipe = (direction: TabSwipeDirection) => {
+        setIsLanding(false);
+        const tab = getNeighbor(direction);
+        if (tab === undefined) {
+            // The tab went away during the slide. A new object makes the effect above move the content back.
+            setPanes((previous) => ({...previous, current: {...previous.current}, peeked: []}));
+            return;
+        }
+        setPanes((previous) => ({...previous, current: {slot: previous.current.slot + direction, tab}, peeked: []}));
+        latestProps.current.openTab(tab);
+    };
 
     const edgeZoneWidth = windowWidth * CONST.TAB_SWIPE.EDGE_ZONE_RATIO;
+    const settleConfig = {duration: CONST.TAB_SWIPE.SETTLE_DURATION, easing: Easing.out(Easing.cubic)};
 
     const swipeGesture = usePanGesture({
         enabled: isEnabled,
@@ -114,49 +156,94 @@ function TabSwipeArea({children, isEnabled, contentKey, hasAdjacentTab, onSwipe}
         // The swipe only starts in the middle of the screen. The left edge belongs to the iOS back swipe,
         // and both edges stay free for a swipe on a single row.
         hitSlop: {left: -edgeZoneWidth, right: -edgeZoneWidth},
-        onBegin: () => {
-            scheduleOnRN(readAdjacentTabs);
+        onActivate: (event) => {
+            if (isLandingOnUI.get()) {
+                return;
+            }
+            // Stops a slide back that is still running, so the finger picks the content up where it is.
+            cancelAnimation(position);
+            isDragging.set(true);
+            dragStartPosition.set(position.get());
+            dragStartTranslation.set(event.translationX);
+            const direction = event.translationX < 0 ? 1 : -1;
+            peekedDirection.set(direction);
+            scheduleOnRN(peekTab, direction);
+            if (onSwipeStart) {
+                scheduleOnRN(onSwipeStart);
+            }
         },
         onUpdate: (event) => {
-            if (isSwitchingOnUI.get()) {
+            if (!isDragging.get()) {
                 return;
             }
-            const hasTab = event.translationX < 0 ? hasNextTab.get() : hasPreviousTab.get();
-            translateX.set(hasTab ? event.translationX : event.translationX * CONST.TAB_SWIPE.EDGE_RESISTANCE);
+            const dragged = (dragStartTranslation.get() - event.translationX) / windowWidth;
+            const offset = clamp(dragStartPosition.get() + dragged - currentSlot.get(), -1, 1);
+            const direction = offset > 0 ? 1 : -1;
+            const hasTab = direction === 1 ? hasNextTab.get() : hasPreviousTab.get();
+            position.set(currentSlot.get() + (hasTab ? offset : offset * CONST.TAB_SWIPE.EDGE_RESISTANCE));
+
+            // The finger can turn around and pull in the tab on the other side.
+            if (offset !== 0 && peekedDirection.get() !== direction) {
+                peekedDirection.set(direction);
+                scheduleOnRN(peekTab, direction);
+            }
         },
         onDeactivate: (event) => {
-            if (isSwitchingOnUI.get()) {
+            if (!isDragging.get()) {
                 return;
             }
-            const direction = event.translationX < 0 ? 1 : -1;
+            isDragging.set(false);
+            const offset = position.get() - currentSlot.get();
+            const direction = offset > 0 ? 1 : -1;
             const hasTab = direction === 1 ? hasNextTab.get() : hasPreviousTab.get();
-            const isFarEnough = Math.abs(event.translationX) >= windowWidth * CONST.TAB_SWIPE.MIN_DISTANCE_RATIO;
-            const isFastEnough = Math.abs(event.velocityX) >= CONST.TAB_SWIPE.MIN_VELOCITY;
-            if (event.canceled || !hasTab || (!isFarEnough && !isFastEnough)) {
-                translateX.set(withSpring(0, {overshootClamping: true}));
+
+            // Positive when the finger moves toward the peeked tab. A flick back keeps the current tab however far it was dragged.
+            const velocity = -event.velocityX * direction;
+            const isFlick = Math.abs(velocity) >= CONST.TAB_SWIPE.MIN_VELOCITY;
+            const shouldOpenTab = isFlick ? velocity > 0 : Math.abs(offset) >= CONST.TAB_SWIPE.MIN_DISTANCE_RATIO;
+            if (event.canceled || !hasTab || offset === 0 || !shouldOpenTab) {
+                position.set(
+                    withTiming(currentSlot.get(), settleConfig, (isFinished) => {
+                        if (!isFinished) {
+                            return;
+                        }
+                        scheduleOnRN(removePeekedTabs);
+                    }),
+                );
                 return;
             }
-            isSwitchingOnUI.set(true);
-            scheduleOnRN(setIsSwitching, true);
-            translateX.set(
-                withTiming(-direction * windowWidth, {duration: CONST.TAB_SWIPE.SLIDE_DURATION}, () => {
-                    scheduleOnRN(openAdjacentTab, direction);
+            isLandingOnUI.set(true);
+            scheduleOnRN(setIsLanding, true);
+            position.set(
+                withTiming(currentSlot.get() + direction, settleConfig, (isFinished) => {
+                    if (!isFinished) {
+                        scheduleOnRN(setIsLanding, false);
+                        return;
+                    }
+                    scheduleOnRN(finishSwipe, direction);
                 }),
             );
         },
     });
 
-    const slideStyle = useAnimatedStyle(() => ({transform: [{translateX: translateX.get()}]}));
-
     return (
         <GestureDetector gesture={swipeGesture}>
-            <Animated.View
-                style={[styles.flex1, slideStyle]}
-                pointerEvents={isSwitching ? 'none' : 'auto'}
+            <View
+                style={styles.flex1}
                 collapsable={false}
             >
-                {children}
-            </Animated.View>
+                {[current, ...peeked].map((pane) => (
+                    <TabPane
+                        key={pane.slot}
+                        slot={pane.slot}
+                        position={position}
+                        isCurrent={pane === current}
+                        isTouchable={pane === current && !isLanding}
+                    >
+                        {renderTab(pane.tab, pane === current && !isWaitingForTab)}
+                    </TabPane>
+                ))}
+            </View>
         </GestureDetector>
     );
 }

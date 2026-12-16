@@ -7,9 +7,12 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
 
-import React, {useEffect, useRef, useState} from 'react';
+import type {LayoutChangeEvent} from 'react-native';
 
-import type {TabSelectorBaseProps} from './types';
+import React, {useEffect, useRef, useState} from 'react';
+import {useSharedValue} from 'react-native-reanimated';
+
+import type {TabLayouts, TabSelectorBaseProps} from './types';
 
 import getBackgroundColor from './getBackground';
 import getOpacity from './getOpacity';
@@ -17,6 +20,7 @@ import TabBarAccessibilityContainer, {SHOULD_TAKE_CONTENT_STYLE} from './TabBarA
 import {useTabSelectorActions, useTabSelectorState} from './TabSelectorContext';
 import TabSelectorItem from './TabSelectorItem';
 import TabSelectorScrollFade from './TabSelectorScrollFade';
+import TabSelectorSwipePill from './TabSelectorSwipePill';
 
 /**
  * Navigation-agnostic tab selector UI that renders a row of TabSelectorItem components.
@@ -32,6 +36,7 @@ function TabSelectorBase<K extends string = string>({
     onLongTabPress,
     onActiveTabPress = () => {},
     position,
+    swipeProgress,
     shouldShowLabelWhenInactive = true,
     equalWidth = false,
     contentContainerStyles,
@@ -65,6 +70,20 @@ function TabSelectorBase<K extends string = string>({
     const scrollMetricsRef = useRef({offset: 0, viewportWidth: 0, contentWidth: 0});
     const [canScrollLeft, setCanScrollLeft] = useState(false);
     const [canScrollRight, setCanScrollRight] = useState(false);
+
+    const tabLayoutsRef = useRef<TabLayouts>({});
+    const tabLayouts = useSharedValue<TabLayouts>({});
+    // Tabs keep their own background until the pill has a place to show at, so the selected tab never shows without one.
+    const [isSwipePillPlaced, setIsSwipePillPlaced] = useState(false);
+
+    const saveTabLayout = (tabKey: K, event: LayoutChangeEvent) => {
+        const {x, width} = event.nativeEvent.layout;
+        tabLayoutsRef.current = {...tabLayoutsRef.current, [tabKey]: {x, width}};
+        tabLayouts.set(tabLayoutsRef.current);
+        if (tabKey === activeTabKey) {
+            setIsSwipePillPlaced(true);
+        }
+    };
 
     const updateScrollFade = (metrics: Partial<typeof scrollMetricsRef.current>) => {
         if (!shouldShowScrollFade) {
@@ -124,6 +143,13 @@ function TabSelectorBase<K extends string = string>({
                     isTabList={isTabList}
                     style={contentStyle}
                 >
+                    {!!swipeProgress && (
+                        <TabSelectorSwipePill
+                            activeTabKey={activeTabKey}
+                            swipeProgress={swipeProgress}
+                            tabLayouts={tabLayouts}
+                        />
+                    )}
                     {tabs.map((tab, index) => {
                         const isActive = index === activeIndex;
                         const activeOpacity = getOpacity({
@@ -177,7 +203,9 @@ function TabSelectorBase<K extends string = string>({
                                 onLongPress={onLongTabPress && tab.shouldEnableLongPress ? () => onLongTabPress(tab.key) : undefined}
                                 activeOpacity={activeOpacity}
                                 inactiveOpacity={inactiveOpacity}
-                                backgroundColor={backgroundColor}
+                                backgroundColor={swipeProgress && isSwipePillPlaced ? 'transparent' : backgroundColor}
+                                swipeProgress={swipeProgress}
+                                onLayout={swipeProgress ? (event) => saveTabLayout(tab.key, event) : undefined}
                                 isActive={isActive}
                                 testID={tab.testID}
                                 sentryLabel={tab.sentryLabel}

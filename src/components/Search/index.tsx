@@ -968,7 +968,8 @@ function Search({
     // deleted from the list has to leave the carousel too). The active IDs are a dependency, not just a guard, so
     // that it re-runs and stands down when another screen takes ownership - see TransactionThreadNavigation.ts.
     useEffect(() => {
-        if (shouldShowLoadingState) {
+        // A list that is only a preview of another tab has no expense open, so it must not take over the carousel.
+        if (shouldShowLoadingState || isInPreloadedTab) {
             return;
         }
         // The release below clears the carousel on the way out, which flips the active IDs and re-runs this effect.
@@ -982,7 +983,7 @@ function Search({
         setActiveTransactionIDs(carouselSiblingTransactionIDs, {source: carouselSource, snapshotHash: hash});
         hasSeededCarouselRef.current = true;
         // eslint-disable-next-line react-hooks/exhaustive-deps -- carouselSiblingsKey is an order-sensitive proxy for the array, which is rebuilt on every search data change
-    }, [carouselSiblingsKey, activeCarouselTransactionIDs, carouselSource, hash, shouldShowLoadingState, isFocused]);
+    }, [carouselSiblingsKey, activeCarouselTransactionIDs, carouselSource, hash, shouldShowLoadingState, isFocused, isInPreloadedTab]);
 
     // The effect above seeds the carousel with no row press, so this list has to release it when the user leaves
     // for another tab - otherwise the Spend page's expenses page on inside any one-transaction report opened later.
