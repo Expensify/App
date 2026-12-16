@@ -1,13 +1,15 @@
 import Log from '@libs/Log';
 
 import BootSplash from '@expensify/react-native-bootsplash';
-import {useEffect} from 'react';
+import {useEffect, useEffectEvent} from 'react';
 
 import type {SplashScreenHiderProps, SplashScreenHiderReturnType} from './types';
 
 const MAX_WAIT_FOR_IDLE_MS = 1000;
 
 function SplashScreenHider({onHide, shouldHideSplash}: SplashScreenHiderProps): SplashScreenHiderReturnType {
+    const onSplashHidden = useEffectEvent(onHide);
+
     useEffect(() => {
         if (!shouldHideSplash) {
             return;
@@ -18,12 +20,12 @@ function SplashScreenHider({onHide, shouldHideSplash}: SplashScreenHiderProps): 
         const idleCallbackID = requestIdleCallback(
             () => {
                 Log.info('[BootSplash] hiding splash screen', false);
-                BootSplash.hide().then(() => onHide());
+                BootSplash.hide().then(() => onSplashHidden());
             },
             {timeout: MAX_WAIT_FOR_IDLE_MS},
         );
         return () => cancelIdleCallback(idleCallbackID);
-    }, [shouldHideSplash, onHide]);
+    }, [shouldHideSplash]);
 
     return null;
 }

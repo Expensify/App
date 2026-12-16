@@ -79,6 +79,8 @@ RCT_EXPORT_MODULE();
   _loadingView = [[storyboard instantiateInitialViewController] view];
   _loadingView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
   _loadingView.frame = _rootView.bounds;
+  // The storyboard view lets touches through, which would reach the app rendered under the splash.
+  _loadingView.userInteractionEnabled = YES;
 
   [_rootView addSubview:_loadingView];
 
@@ -164,9 +166,6 @@ RCT_EXPORT_MODULE();
 + (void)shrinkLogoOut {
   CALayer *backgroundLayer = _loadingView.layer;
   CALayer *logoLayer = _loadingView.subviews.firstObject.layer;
-
-  // Swallow touches while the splash is still on screen, like the React Native overlay this replaced.
-  _loadingView.userInteractionEnabled = YES;
 
   [CATransaction begin];
   [CATransaction setCompletionBlock:^{
