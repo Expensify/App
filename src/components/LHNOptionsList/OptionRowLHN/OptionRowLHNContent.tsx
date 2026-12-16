@@ -60,13 +60,16 @@ function OptionRowLHNContent({optionDataParams, isReportFocused, viewMode, isIOU
         return isReportFocused ? null : <View style={placeholderRowStyle} />;
     }
 
+    // Check the Submit badge first. For users who track expenses on a Submit & Close workspace, shouldShowMarkAsDone looks up the next approver
+    // of each of their own reports, which scans the approval rules, and the result only matters for rows that show the Submit badge.
     const shouldShowMarkAsDoneCopy =
+        finalOptionItem.actionBadge === CONST.REPORT.ACTION_BADGE.SUBMIT &&
         shouldShowMarkAsDone({
             report: optionDataParams.report,
             isTrackIntentUser: optionDataParams.isTrackIntentUser,
             policy: optionDataParams.policy,
             rules: optionDataParams.rules,
-        }) && finalOptionItem?.actionBadge === CONST.REPORT.ACTION_BADGE.SUBMIT;
+        });
 
     return (
         <OptionRowLHN

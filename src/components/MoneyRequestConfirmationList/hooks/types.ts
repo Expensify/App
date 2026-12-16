@@ -1,3 +1,4 @@
+import type {OnActiveFieldChange} from '@components/MoneyRequestConfirmationFields/context';
 import type {ConfirmationListLayoutProps} from '@components/MoneyRequestConfirmationList/ConfirmationListLayout';
 import type {DistanceRequestControllerProps} from '@components/MoneyRequestConfirmationList/DistanceRequestController';
 import type {FieldAutoSelectorProps} from '@components/MoneyRequestConfirmationList/FieldAutoSelector';
@@ -100,9 +101,6 @@ type UseParticipantSectionParams = {
     /** Keeps the "To" header, so it pairs with the invoice "Send from" field. */
     isTypeInvoice: boolean;
 
-    /** Per diem and time participant rows can never be edited. */
-    isPerDiemRequest: boolean;
-
     /** Whether the expense is a time expense, whose participant row can never be edited. */
     isTimeRequest: boolean;
 
@@ -114,6 +112,12 @@ type UseParticipantSectionParams = {
 
     /** Whether the split rows render without editable amount inputs */
     shouldShowReadOnlySplits: boolean;
+
+    /** Whether the discard prompt covers the form, which keeps the editable split amounts read-only */
+    isDiscardModalVisible: boolean;
+
+    /** Reports the split amount the user moved to, so cancelling the discard prompt can put the cursor back in it */
+    onActiveFieldChange?: OnActiveFieldChange;
 
     /** Selected participants from MoneyRequestModal with login / accountID */
     selectedParticipantsProp: Participant[];

@@ -1,4 +1,4 @@
-import SkeletonRect from '@components/SkeletonRect';
+import Skeleton from '@components/Skeleton';
 
 import useContainerWidth from '@hooks/useContainerWidth';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -25,33 +25,38 @@ function MergeExpensesSkeleton({fixedNumItems, speed}: MergeExpensesSkeletonProp
     const skeletonItem = () => {
         return (
             <>
-                <SkeletonRect
-                    transform={[{translateX: 12}, {translateY: 12}]}
+                <Skeleton.Rect
+                    x={12}
+                    y={12}
                     width={36}
                     height={40}
                 />
-                <SkeletonRect
-                    transform={[{translateX: 66}, {translateY: 22}]}
+                <Skeleton.Rect
+                    x={66}
+                    y={22}
                     width={longBarWidth}
                     height={barHeight}
                 />
 
-                <SkeletonRect
-                    transform={[{translateX: 66}, {translateY: 36}]}
+                <Skeleton.Rect
+                    x={66}
+                    y={36}
                     width={mediumBarWidth}
                     height={barHeight}
                 />
 
-                <SkeletonRect
+                <Skeleton.Rect
                     // We have to calculate this value to make sure the element is aligned to the right border.
-                    transform={[{translateX: pageWidth - 12 - mediumBarWidth}, {translateY: 22}]}
+                    x={pageWidth - 12 - mediumBarWidth}
+                    y={22}
                     width={mediumBarWidth}
                     height={barHeight}
                 />
 
-                <SkeletonRect
+                <Skeleton.Rect
                     // We have to calculate this value to make sure the element is aligned to the right border.
-                    transform={[{translateX: pageWidth - 12 - shortBarWidth}, {translateY: 36}]}
+                    x={pageWidth - 12 - shortBarWidth}
+                    y={36}
                     width={shortBarWidth}
                     height={barHeight}
                 />

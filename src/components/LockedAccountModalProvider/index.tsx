@@ -30,6 +30,7 @@ function LockedAccountModalProvider({children}: React.PropsWithChildren) {
     const actionsValue = {
         showLockedAccountModal: () => {
             showConfirmModal({
+                settleOnSessionChange: true,
                 title: translate('lockedAccount.title'),
                 prompt: translate('lockedAccount.description'),
                 confirmText: translate('unlockAccountPage.chatWithConcierge'),

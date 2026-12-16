@@ -1,4 +1,3 @@
-/** Rendering coverage for the cardholder identity on admin Expensify Card details. */
 import {act, cleanup, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
@@ -21,6 +20,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import type {Card} from '@src/types/onyx';
 
+/** Covers the read-only cardholder contact on both admin card-details routes. */
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
@@ -73,7 +73,7 @@ function buildCard(isVirtual = false): Card {
         fundID: String(fundID),
         bank: CONST.EXPENSIFY_CARD.BANK,
         domainName: 'example.com',
-        lastUpdated: '2026-11-16',
+        lastUpdated: '2026-11-30',
         fraud: CONST.EXPENSIFY_CARD.FRAUD_TYPES.NONE,
         state: CONST.EXPENSIFY_CARD.STATE.OPEN,
         lastFourPAN: '1234',
@@ -82,7 +82,7 @@ function buildCard(isVirtual = false): Card {
     };
 }
 
-describe('Workspace Expensify Card details cardholder email', () => {
+describe('Workspace Expensify Card details cardholder contact', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
     });
@@ -123,7 +123,7 @@ describe('Workspace Expensify Card details cardholder email', () => {
         {isVirtual: true, displayName: 'Card Holder'},
         {isVirtual: true, displayName: ''},
     ])('shows the selected cardholder email with isVirtual=$isVirtual and displayName="$displayName"', async ({isVirtual, displayName}) => {
-        // Given cardholders can have display names unrelated to their email, neither should replace the other.
+        // Given display names can be unrelated to the contact, neither should replace the other.
         await act(async () => {
             await Onyx.set(workspaceCardsKey, {[cardID]: buildCard(isVirtual)});
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
@@ -135,42 +135,47 @@ describe('Workspace Expensify Card details cardholder email', () => {
         renderPage();
         await waitForBatchedUpdatesWithAct();
 
-        // Then the email is a separate read-only field between the unchanged nickname and card number.
-        const emailLabel = TestHelper.translateLocal('workspace.card.issueNewCard.cardholderEmail');
+        // Then the contact is read-only and placed between the unchanged nickname and card number.
+        const contactLabel = TestHelper.translateLocal('workspace.card.issueNewCard.cardholderContact');
         const cardNameLabel = TestHelper.translateLocal('workspace.card.issueNewCard.cardName');
         const numberLabel = TestHelper.translateLocal(isVirtual ? 'cardPage.virtualCardNumber' : 'cardPage.physicalCardNumber');
-        expect(screen.getByLabelText(`${emailLabel}, ${cardholderEmail}`)).toBeOnTheScreen();
-        expect(screen.queryByRole('button', {name: `${emailLabel}, ${cardholderEmail}`})).toBeNull();
+        expect(screen.getByLabelText(`${contactLabel}, ${cardholderEmail}`)).toBeOnTheScreen();
+        expect(screen.queryByRole('button', {name: `${contactLabel}, ${cardholderEmail}`})).toBeNull();
         expect(screen.getByText(cardName)).toBeOnTheScreen();
-        const labels = screen.getAllByText(new RegExp(`^(${cardNameLabel}|${emailLabel}|${numberLabel})$`));
+        const labels = screen.getAllByText(new RegExp(`^(${cardNameLabel}|${contactLabel}|${numberLabel})$`));
         expect(labels).toHaveLength(3);
         expect(labels[0]).toHaveTextContent(cardNameLabel);
-        expect(labels[1]).toHaveTextContent(emailLabel);
+        expect(labels[1]).toHaveTextContent(contactLabel);
         expect(labels[2]).toHaveTextContent(numberLabel);
         if (displayName) {
             expect(screen.getByText(displayName)).toBeOnTheScreen();
         }
     });
 
-    it.each([false, true])('formats phone-based cardholder logins with isVirtual=%s', async (isVirtual) => {
-        // Given phone-based accounts store an SMS login that should not be displayed as an email.
-        const phoneLogin = '+15857527441@expensify.sms';
+    it.each([
+        {isVirtual: false, countryCode: 1, login: '+15857527441@expensify.sms', expected: '+1 585-752-7441'},
+        {isVirtual: true, countryCode: 1, login: '+15857527441@expensify.sms', expected: '+1 585-752-7441'},
+        {isVirtual: true, countryCode: 44, login: '+442079460018@expensify.sms', expected: '+44 20 7946 0018'},
+        {isVirtual: false, countryCode: 1, login: '+442079460018@expensify.sms', expected: '+44 20 7946 0018'},
+    ])('keeps the country code for $login with viewer country $countryCode and isVirtual=$isVirtual', async ({isVirtual, countryCode, login, expected}) => {
+        // Given the contact must include its country code even for viewers in the same country.
         await act(async () => {
-            await Onyx.set(ONYXKEYS.COUNTRY_CODE, 1);
+            await Onyx.set(ONYXKEYS.COUNTRY_CODE, countryCode);
             await Onyx.set(workspaceCardsKey, {[cardID]: buildCard(isVirtual)});
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
-                [cardholderAccountID]: {accountID: cardholderAccountID, login: phoneLogin, displayName: 'Card Holder'},
+                [cardholderAccountID]: {accountID: cardholderAccountID, login, displayName: 'Card Holder'},
             });
         });
 
-        // When an admin opens either card type, the login needs the same formatting as card issuance.
+        // When an admin opens either card type, phone logins use international formatting.
         renderPage();
         await waitForBatchedUpdatesWithAct();
 
-        // Then the identity field shows the readable phone number without the internal SMS domain.
-        const emailLabel = TestHelper.translateLocal('workspace.card.issueNewCard.cardholderEmail');
-        expect(screen.getByLabelText(`${emailLabel}, (585) 752-7441`)).toBeOnTheScreen();
-        expect(screen.queryByText(phoneLogin)).toBeNull();
+        // Then the contact has a country code and no internal SMS domain or email label.
+        const contactLabel = TestHelper.translateLocal('workspace.card.issueNewCard.cardholderContact');
+        expect(screen.getByLabelText(`${contactLabel}, ${expected}`)).toBeOnTheScreen();
+        expect(screen.queryByText(login)).toBeNull();
+        expect(screen.queryByText('Cardholder email')).toBeNull();
     });
 
     it.each([SCREENS.WORKSPACE.DYNAMIC_EXPENSIFY_CARD_DETAILS, SCREENS.EXPENSIFY_CARD.DYNAMIC_EXPENSIFY_CARD_DETAILS])(
@@ -185,26 +190,26 @@ describe('Workspace Expensify Card details cardholder email', () => {
             renderPage(routeName);
             await waitForBatchedUpdatesWithAct();
 
-            // Then an unavailable email must not become an empty row or the viewing admin's email.
-            const emailLabel = TestHelper.translateLocal('workspace.card.issueNewCard.cardholderEmail');
-            expect(screen.queryByText(emailLabel)).toBeNull();
+            // Then an unavailable contact must not become an empty row or the viewing admin's email.
+            const contactLabel = TestHelper.translateLocal('workspace.card.issueNewCard.cardholderContact');
+            expect(screen.queryByText(contactLabel)).toBeNull();
             expect(screen.queryByText(adminEmail)).toBeNull();
 
-            // When only a display name arrives, it still cannot stand in for the email.
+            // When only a display name arrives, it still cannot stand in for the contact.
             await act(async () => {
                 await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[cardholderAccountID]: {accountID: cardholderAccountID, displayName: 'Card Holder'}});
             });
-            expect(screen.queryByText(emailLabel)).toBeNull();
+            expect(screen.queryByText(contactLabel)).toBeNull();
 
-            // Then a subsequent profile update supplies the selected cardholder's email without a remount.
+            // Then a subsequent profile update supplies the selected contact without a remount.
             await act(async () => {
                 await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[cardholderAccountID]: {login: cardholderEmail}});
             });
-            expect(await screen.findByLabelText(`${emailLabel}, ${cardholderEmail}`)).toBeOnTheScreen();
+            expect(await screen.findByLabelText(`${contactLabel}, ${cardholderEmail}`)).toBeOnTheScreen();
         },
     );
 
-    it('allows long email values to wrap and be selected without making the row editable', async () => {
+    it('allows long contacts to wrap and be selected without making the row editable', async () => {
         // Given an email can exceed the available width, its value must not be limited to one line.
         const longEmail = 'a.very.long.cardholder.email.address.for.narrow.layouts@example.com';
         await act(async () => {
@@ -212,16 +217,16 @@ describe('Workspace Expensify Card details cardholder email', () => {
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[cardholderAccountID]: {accountID: cardholderAccountID, login: longEmail, displayName: 'Card Holder'}});
         });
 
-        // When the email row is rendered and pressed, it must remain a read-only value.
+        // When the contact row is rendered and pressed, it must remain a read-only value.
         renderPage();
         await waitForBatchedUpdatesWithAct();
-        const emailRow = screen.getByLabelText(`${TestHelper.translateLocal('workspace.card.issueNewCard.cardholderEmail')}, ${longEmail}`);
-        fireEvent.press(emailRow);
+        const contactRow = screen.getByLabelText(`${TestHelper.translateLocal('workspace.card.issueNewCard.cardholderContact')}, ${longEmail}`);
+        fireEvent.press(contactRow);
 
-        // Then the full selectable value remains visible with no single-line cap or button role.
+        // Then the selectable value remains visible with no single-line cap or button role.
         expect(screen.getByText(longEmail)).toHaveProp('numberOfLines', 0);
         expect(screen.getByText(longEmail)).toHaveStyle({userSelect: 'text'});
-        expect(emailRow).not.toHaveProp('accessibilityRole', 'button');
+        expect(contactRow).not.toHaveProp('accessibilityRole', 'button');
         expect(screen.getByText(cardName)).toBeOnTheScreen();
     });
 });

@@ -16,6 +16,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import CONST from '@src/CONST';
 import type {DynamicFormField, DynamicFormFieldType} from '@src/types/onyx';
 
+import type {ReactNode} from 'react';
+
 import React from 'react';
 import {View} from 'react-native';
 
@@ -34,6 +36,9 @@ type DynamicFormFieldRowProps = Pick<
 
         /** The page title already says what the field asks, so its label is not drawn above the input. Inputs keep their own accessibility name. */
         shouldHideLabel?: boolean;
+
+        /** Drawn under the input, such as a help line about the answer */
+        children?: ReactNode;
     };
 
 /** Typed answers change on every keystroke, so they ask for new requirements when the user leaves the input instead */
@@ -52,6 +57,7 @@ function DynamicFormFieldRow({
     onListItemsChange,
     isSensitive = false,
     isRefreshingRequirements = false,
+    children,
     renderFields,
 }: DynamicFormFieldRowProps) {
     const {translate} = useLocalize();
@@ -96,7 +102,7 @@ function DynamicFormFieldRow({
             inputID: field.key,
             shouldSaveDraft: !isSensitive && !isSensitiveField(field),
             forwardedFSClass: CONST.FULLSTORY.CLASS.MASK,
-            onValueChange: shouldRefreshOnChange ? (value, key) => onRefreshRequirements?.(key, value) : undefined,
+            onValueChange: shouldRefreshOnChange ? (value, key, otherAnswers) => onRefreshRequirements?.(key, value, otherAnswers) : undefined,
             onBlur: shouldRefreshOnBlur ? refreshRequirements : undefined,
             disabled: (isOffline || isRefreshingRequirements) && !!field.refreshOnChange,
         },
@@ -116,6 +122,7 @@ function DynamicFormFieldRow({
             )}
             {!!description && <Text style={[styles.textSupporting, styles.mb3, isMenuRow && styles.ph5]}>{description}</Text>}
             <FSClassView forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>{input}</FSClassView>
+            {!!children && <View style={isMenuRow && styles.ph5}>{children}</View>}
         </View>
     );
 }

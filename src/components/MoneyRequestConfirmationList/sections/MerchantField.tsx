@@ -4,6 +4,7 @@ import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import {useConfirmationFields} from '@components/MoneyRequestConfirmationFields/context';
 import {recordFocusedConfirmationField, useRestoreConfirmationFieldFocus} from '@components/MoneyRequestConfirmationList/focusManager';
 import TextInput from '@components/TextInput';
+import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
@@ -39,8 +40,9 @@ type MerchantFieldProps = {
 };
 
 function MerchantField({isMerchantRequired, shouldDisplayFieldError, fieldError}: MerchantFieldProps) {
-    const {transactionID, isReadOnly, didConfirm, isEditingSplitBill, canEnterScanFieldsManually, fieldViewRefs} = useConfirmationFields();
+    const {transactionID, isReadOnly, didConfirm, isDiscardModalVisible, isEditingSplitBill, canEnterScanFieldsManually, fieldViewRefs, onActiveFieldChange} = useConfirmationFields();
     const {shouldUseDropdownRows} = useExpenseFormLayout();
+    const merchantInputRef = useRef<BaseTextInputRef | null>(null);
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
@@ -110,10 +112,10 @@ function MerchantField({isMerchantRequired, shouldDisplayFieldError, fieldError}
         // SplitBillDetailsPage and completeSplitBill read the latest value.
         if (isEditingSplitBill) {
             if (newMerchant.trim() === '') {
-                setDraftSplitTransaction(transactionID, baseTransaction, {merchant: '', isMerchantSet: false}, getCurrencyDecimals, getCurrencySymbol);
+                setDraftSplitTransaction(translate, transactionID, baseTransaction, {merchant: '', isMerchantSet: false}, getCurrencyDecimals, getCurrencySymbol);
                 return;
             }
-            setDraftSplitTransaction(transactionID, baseTransaction, {merchant: newMerchant, isMerchantSet: true}, getCurrencyDecimals, getCurrencySymbol);
+            setDraftSplitTransaction(translate, transactionID, baseTransaction, {merchant: newMerchant, isMerchantSet: true}, getCurrencyDecimals, getCurrencySymbol);
             return;
         }
 
@@ -134,11 +136,12 @@ function MerchantField({isMerchantRequired, shouldDisplayFieldError, fieldError}
                 <TextInput
                     ref={merchantInputRef}
                     value={merchantInput}
-                    readOnly={didConfirm}
+                    readOnly={didConfirm || isDiscardModalVisible}
                     onChangeText={handleMerchantInputChange}
                     onFocus={() => {
                         recordFocusedConfirmationField(transactionID, 'merchant');
                         setIsMerchantInputFocused(true);
+                        onActiveFieldChange?.(merchantInputRef);
                     }}
                     onBlur={() => {
                         setIsMerchantInputFocused(false);

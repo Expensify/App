@@ -12,7 +12,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 
 import {clearErrorFields, clearErrors} from '@libs/actions/FormActions';
-import {queueBulkExpenseAction, rejectMoneyRequestsOnSearch} from '@libs/actions/Search';
+import {queueBulkExpenseAction, rejectExpenseReportsOnSearch, rejectMoneyRequestsOnSearch} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import {getAllMatchingExpenseActionQuery} from '@libs/SearchUIUtils';
@@ -28,14 +28,16 @@ import type {Route} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/MoneyRequestRejectReasonForm';
 
+import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React, {useEffect} from 'react';
+import Onyx from 'react-native-onyx';
 
 type SearchRejectReasonPageProps =
     | PlatformStackScreenProps<SearchReportActionsParamList, typeof SCREENS.SEARCH.MONEY_REQUEST_REPORT_REJECT_TRANSACTIONS>
     | PlatformStackScreenProps<SearchReportActionsParamList, typeof SCREENS.SEARCH.SEARCH_REJECT_REASON_RHP>;
 
 function SearchRejectReasonPage({route}: SearchRejectReasonPageProps) {
-    const {selectedTransactionIDs, selectedTransactions, excludedTransactions, areAllMatchingItemsSelected} = useSearchSelectionContext();
+    const {selectedTransactionIDs, selectedTransactions, selectedReports, excludedTransactions, areAllMatchingItemsSelected} = useSearchSelectionContext();
     const {currentSearchHash, currentSearchKey, currentSearchQueryJSON} = useSearchQueryContext();
     const {currentSearchResults} = useSearchResultsContext();
     const {clearSelectedTransactions} = useSearchSelectionActions();
@@ -48,8 +50,9 @@ function SearchRejectReasonPage({route}: SearchRejectReasonPageProps) {
 
     const {isBetaEnabled} = usePermissions();
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const {accountID: currentUserAccountID, login: currentUserLogin} = useCurrentUserPersonalDetails();
+    const {accountID: currentUserAccountID, login: currentUserLogin, displayName: currentUserDisplayName, avatar: currentUserAvatar} = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
+    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     // When coming from the report view, selectedTransactions is empty, build it from selectedTransactionIDs
     const selectedTransactionsForReject =
         route.name === SCREENS.SEARCH.MONEY_REQUEST_REPORT_REJECT_TRANSACTIONS && reportID
@@ -72,7 +75,9 @@ function SearchRejectReasonPage({route}: SearchRejectReasonPageProps) {
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
     // "Select all" can cover more expenses than are loaded, so the backend rejects every match.
     const shouldQueueOnServer = route.name === SCREENS.SEARCH.SEARCH_REJECT_REASON_RHP && areAllMatchingItemsSelected;
-    const onSubmit = ({comment}: FormOnyxValues<typeof ONYXKEYS.FORMS.MONEY_REQUEST_REJECT_FORM>) => {
+    // The Reports view only offers Reject for whole reports, so the reason goes on each selected report rather than on its expenses.
+    const shouldRejectReports = route.name === SCREENS.SEARCH.SEARCH_REJECT_REASON_RHP && currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
+    const rejectSelectedMoneyRequests = async ({comment}: FormOnyxValues<typeof ONYXKEYS.FORMS.MONEY_REQUEST_REJECT_FORM>) => {
         if (isDelegateAccessRestricted) {
             showDelegateNoAccessModal();
             return;
@@ -90,12 +95,35 @@ function SearchRejectReasonPage({route}: SearchRejectReasonPageProps) {
             return;
         }
 
+        if (shouldRejectReports) {
+            rejectExpenseReportsOnSearch({
+                hash: currentSearchHash,
+                currentSearchKey,
+                reportIDs: selectedReports.map((report) => report.reportID).filter((selectedReportID): selectedReportID is string => !!selectedReportID),
+                comment,
+                searchData: currentSearchResults?.data,
+                allReports,
+                currentUserAccountID,
+                currentUserDisplayName,
+                currentUserAvatarSource: currentUserAvatar,
+                isTrackIntentUser,
+                delegateAccountID,
+                rules,
+            });
+            clearSelectedTransactions();
+            Navigation.dismissToSuperWideRHP();
+            return;
+        }
+
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a module-level Onyx.connect used only by handlers, never read a snapshot
+        const allReportNameValuePairs = await Onyx.get(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
         const urlToNavigateBack = rejectMoneyRequestsOnSearch({
             hash: currentSearchHash,
             selectedTransactions: selectedTransactionsForReject,
             comment,
             allPolicies,
             allReports,
+            allReportNameValuePairs,
             currentUserAccountIDParam: currentUserAccountID,
             currentUserLogin: currentUserLogin ?? '',
             isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
@@ -127,9 +155,13 @@ function SearchRejectReasonPage({route}: SearchRejectReasonPageProps) {
 
     return (
         <RejectReasonFormView
-            onSubmit={onSubmit}
+            onSubmit={(values) => {
+                rejectSelectedMoneyRequests(values);
+            }}
             validate={validate}
             enabledWhenOffline={!shouldQueueOnServer}
+            title={shouldRejectReports ? translate('iou.rejectReport.title', {count: selectedReports.length}) : undefined}
+            description={shouldRejectReports ? translate('iou.rejectReport.description', {count: selectedReports.length}) : undefined}
         />
     );
 }

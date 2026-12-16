@@ -244,7 +244,7 @@ function SubmitDetailsPage({
     }, [draftDestinationKey]);
 
     useEffect(() => {
-        if (transaction?.isAmountSet && transaction.currency) {
+        if ((transaction?.isAmountSet || transaction?.isCurrencySet) && transaction.currency) {
             enteredCurrencyRef.current = transaction.currency;
         }
 
@@ -277,6 +277,7 @@ function SubmitDetailsPage({
         hasOnlyPersonalPolicies,
         enteredDate,
         transaction?.isAmountSet,
+        transaction?.isCurrencySet,
         transaction?.currency,
     ]);
 
@@ -299,7 +300,7 @@ function SubmitDetailsPage({
 
     // Prefer the draft receipt (reflects Replace/Crop) for both display and upload — keeps them in sync.
     const currentReceiptSource = typeof transaction?.receipt?.source === 'string' ? transaction.receipt.source : sharedFileSource;
-    // Avoid getFileName(): its decodeURIComponent throws on raw '%' in filenames (e.g., "Receipt 100%.jpg").
+    // Avoid getFileName(): it percent-decodes its input, which would change a filename that contains '%' (e.g., "Receipt 100%25.jpg").
     const currentReceiptName = (transaction?.receipt?.filename?.split('/').pop() ?? '') || sharedFileName;
     const currentReceiptType = transaction?.receipt?.type ?? sharedFileType;
 
@@ -310,7 +311,7 @@ function SubmitDetailsPage({
     const participants = selectedParticipants.map((participant) => {
         const privateIsArchived = privateIsArchivedMap[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${participant.reportID}`];
         return participant?.accountID
-            ? getParticipantsOption(participant, personalDetails, translate)
+            ? getParticipantsOption(participant, personalDetails, translate, formatPhoneNumber)
             : getReportOption({
                   participant,
                   privateIsArchived,
@@ -513,6 +514,7 @@ function SubmitDetailsPage({
                         gpsPoint,
                     },
                     existingTransaction: transaction,
+                    existingTransactionDraft: transaction,
                     isASAPSubmitBetaEnabled,
                     currentUser: {accountID: currentUserPersonalDetails.accountID, email: currentUserPersonalDetails.login ?? ''},
                     currentUserPersonalDetails,
@@ -527,6 +529,8 @@ function SubmitDetailsPage({
                     delegateAccountID,
                     reportActionsList: undefined,
                     rules,
+                    // Only used for the optimistic manager of a new workspace expense report, and expenses tracked in the self DM never create one
+                    personalDetailsByLogins: undefined,
                 });
             } else {
                 const existingTransactionDraft = existingTransactionID ? transactionDrafts?.[existingTransactionID] : undefined;
@@ -794,6 +798,7 @@ function SubmitDetailsPage({
                         // offered behind "Show more" here, exactly as they are on the in-app Scan confirmation.
                         shouldShowSmartScanFields
                         canEnterScanFieldsManually
+                        isDiscardModalVisible={false}
                         action={CONST.IOU.ACTION.CREATE}
                         receiptOptions={{
                             receiptPath: currentReceiptSource,

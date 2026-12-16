@@ -32,6 +32,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
+import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {InvoiceReceiver, InvoiceReceiverType} from '@src/types/onyx/Report';
 import type {OnyxData} from '@src/types/onyx/Request';
 import type {Receipt} from '@src/types/onyx/Transaction';
@@ -73,13 +74,14 @@ type SendInvoiceInformation = {
         | typeof ONYXKEYS.PERSONAL_DETAILS_LIST
         | typeof ONYXKEYS.COLLECTION.POLICY
         | typeof ONYXKEYS.COLLECTION.SNAPSHOT
+        | typeof ONYXKEYS.SEARCH_SNAPSHOT_ACCESS
         | typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE
     >;
 };
 
 type SendInvoiceOptions = {
     transaction: OnyxEntry<OnyxTypes.Transaction>;
-    currentUserAccountID: number;
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
     policyRecentlyUsedCurrencies: string[];
     invoiceChatReport?: OnyxEntry<OnyxTypes.Report>;
     invoiceChatReportID?: string;
@@ -127,6 +129,7 @@ type BuildOnyxDataForInvoiceParams = {
     companyName?: string;
     companyWebsite?: string;
     participant?: Participant;
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
 };
 
 /** Builds the Onyx data for an invoice */
@@ -144,9 +147,10 @@ function buildOnyxDataForInvoice(
     | typeof ONYXKEYS.PERSONAL_DETAILS_LIST
     | typeof ONYXKEYS.COLLECTION.POLICY
     | typeof ONYXKEYS.COLLECTION.SNAPSHOT
+    | typeof ONYXKEYS.SEARCH_SNAPSHOT_ACCESS
     | typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE
 > {
-    const {chat, iou, transactionParams, policyParams, optimisticData: optimisticDataParams, companyName, companyWebsite, participant} = invoiceParams;
+    const {chat, iou, transactionParams, policyParams, optimisticData: optimisticDataParams, companyName, companyWebsite, participant, currentUserPersonalDetails} = invoiceParams;
     const transaction = transactionParams.transaction;
 
     const clearedPendingFields = Object.fromEntries(Object.keys(transactionParams.transaction.pendingFields ?? {}).map((key) => [key, null]));
@@ -163,6 +167,7 @@ function buildOnyxDataForInvoice(
             | typeof ONYXKEYS.PERSONAL_DETAILS_LIST
             | typeof ONYXKEYS.COLLECTION.POLICY
             | typeof ONYXKEYS.COLLECTION.SNAPSHOT
+            | typeof ONYXKEYS.SEARCH_SNAPSHOT_ACCESS
         >
     > = [
         {
@@ -580,6 +585,7 @@ function buildOnyxDataForInvoice(
     const searchUpdate = getSearchOnyxUpdate({
         transaction,
         participant,
+        currentUserPersonalDetails,
         iouReport: iou.report,
         iouAction: iou.action,
         policy: policyParams.policy,
@@ -621,7 +627,7 @@ function getReceiverType(receiverParticipant: Participant | InvoiceReceiver | un
 /** Gathers all the data needed to create an invoice. */
 function getSendInvoiceInformation({
     transaction,
-    currentUserAccountID,
+    currentUserPersonalDetails,
     policyRecentlyUsedCurrencies,
     invoiceChatReport,
     invoiceChatReportID,
@@ -638,6 +644,7 @@ function getSendInvoiceInformation({
     delegateAccountID,
     getCurrencyDecimals,
 }: SendInvoiceOptions): SendInvoiceInformation {
+    const currentUserAccountID = currentUserPersonalDetails.accountID;
     const {
         amount = 0,
         currency = '',
@@ -678,15 +685,7 @@ function getSendInvoiceInformation({
     }
 
     // STEP 2: Create a new optimistic invoice report.
-    const optimisticInvoiceReport = buildOptimisticInvoiceReport(
-        chatReport.reportID,
-        senderWorkspaceID,
-        receiverAccountID,
-        receiver.displayName ?? (receiverParticipant as Participant)?.login ?? '',
-        amount,
-        currency,
-        getCurrencyDecimals,
-    );
+    const optimisticInvoiceReport = buildOptimisticInvoiceReport(chatReport.reportID, senderWorkspaceID, receiverAccountID, amount, currency);
 
     // STEP 3: Build optimistic receipt and transaction
     const optimisticTransaction = buildOptimisticTransaction({
@@ -767,6 +766,7 @@ function getSendInvoiceInformation({
             policyRecentlyUsedTags: optimisticPolicyRecentlyUsedTags,
         },
         participant: receiver,
+        currentUserPersonalDetails,
         companyName,
         companyWebsite,
     });
@@ -788,7 +788,7 @@ function getSendInvoiceInformation({
 }
 
 function sendInvoice({
-    currentUserAccountID,
+    currentUserPersonalDetails,
     transaction,
     policyRecentlyUsedCurrencies,
     invoiceChatReport,
@@ -828,7 +828,7 @@ function sendInvoice({
         onyxData,
     } = getSendInvoiceInformation({
         transaction,
-        currentUserAccountID,
+        currentUserPersonalDetails,
         policyRecentlyUsedCurrencies,
         invoiceChatReportID,
         invoiceChatReport,
@@ -851,7 +851,7 @@ function sendInvoice({
         createdReportActionIDForThread,
         reportActionID,
         senderWorkspaceID,
-        accountID: currentUserAccountID,
+        accountID: currentUserPersonalDetails.accountID,
         amount: transaction?.amount ?? 0,
         currency: transaction?.currency ?? '',
         comment: parsedComment,

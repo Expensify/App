@@ -36,7 +36,6 @@ import ROUTES from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/OnboardingWorkEmailForm';
 import type {OnboardingPurpose} from '@src/types/onyx';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {useIsFocused} from '@react-navigation/native';
 import {hasSeenTourSelector} from '@selectors/Onboarding';
@@ -56,6 +55,15 @@ function getOnboardingChoices(customChoices: OnboardingPurpose[]) {
 
     return selectableOnboardingChoices.filter((choice) => customChoices.includes(choice));
 }
+
+const purposeItemSentryLabels = {
+    [CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE]: CONST.SENTRY_LABEL.ONBOARDING.PURPOSE_ITEM.JOIN_WORKSPACE,
+    [CONST.ONBOARDING_CHOICES.MANAGE_TEAM]: CONST.SENTRY_LABEL.ONBOARDING.PURPOSE_ITEM.MANAGE_TEAM,
+    [CONST.ONBOARDING_CHOICES.EMPLOYER]: CONST.SENTRY_LABEL.ONBOARDING.PURPOSE_ITEM.EMPLOYER,
+    [CONST.ONBOARDING_CHOICES.TRACK_BUSINESS]: CONST.SENTRY_LABEL.ONBOARDING.PURPOSE_ITEM.TRACK_BUSINESS,
+    [CONST.ONBOARDING_CHOICES.TRACK_PERSONAL]: CONST.SENTRY_LABEL.ONBOARDING.PURPOSE_ITEM.TRACK_PERSONAL,
+    [CONST.ONBOARDING_CHOICES.LOOKING_AROUND]: CONST.SENTRY_LABEL.ONBOARDING.PURPOSE_ITEM.LOOKING_AROUND,
+};
 
 function BaseOnboardingPurpose({shouldUseNativeStyles, shouldEnableMaxHeight, route}: BaseOnboardingPurposeProps) {
     const styles = useThemeStyles();
@@ -81,7 +89,7 @@ function BaseOnboardingPurpose({shouldUseNativeStyles, shouldEnableMaxHeight, ro
 
     const isPrivateDomainAndHasAccessiblePolicies = !account?.isFromPublicDomain && !!account?.hasAccessibleDomainPolicies;
 
-    const [onboardingErrorMessage, onboardingErrorMessageResult] = useOnyx(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY);
+    const [onboardingErrorMessage] = useOnyx(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY);
     const [onboardingPolicyID] = useOnyx(ONYXKEYS.ONBOARDING_POLICY_ID);
     const [onboardingAdminsChatReportID] = useOnyx(ONYXKEYS.ONBOARDING_ADMINS_CHAT_REPORT_ID);
     const [adminsChatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${onboardingAdminsChatReportID}`);
@@ -117,7 +125,7 @@ function BaseOnboardingPurpose({shouldUseNativeStyles, shouldEnableMaxHeight, ro
             iconStyles: [styles.mh3],
             wrapperStyle: [styles.purposeMenuItem],
             numberOfLinesTitle: 0,
-            sentryLabel: CONST.SENTRY_LABEL.ONBOARDING.PURPOSE_ITEM,
+            sentryLabel: purposeItemSentryLabels[choice],
             onPress: () => {
                 if (choice === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE && isJoinWorkspaceNavigationPending.current) {
                     return;
@@ -234,9 +242,6 @@ function BaseOnboardingPurpose({shouldUseNativeStyles, shouldEnableMaxHeight, ro
         return translate(onboardingErrorMessage);
     };
 
-    if (isLoadingOnyxValue(onboardingErrorMessageResult)) {
-        return null;
-    }
     return (
         <ScreenWrapper
             includeSafeAreaPaddingBottom

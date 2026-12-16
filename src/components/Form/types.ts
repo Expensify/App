@@ -1,6 +1,7 @@
 import type AddPlaidBankAccount from '@components/AddPlaidBankAccount';
 import type AddressSearch from '@components/AddressSearch';
-import type AmountForm from '@components/AmountForm';
+import type AmountFormInline from '@components/AmountFormAdapters/AmountFormInline';
+import type AmountFormKeypad from '@components/AmountFormAdapters/AmountFormKeypad';
 import type AmountTextInput from '@components/AmountTextInput';
 import type CheckboxWithLabel from '@components/CheckboxWithLabel';
 import type CountryPicker from '@components/CountryPicker';
@@ -8,20 +9,19 @@ import type CountrySelector from '@components/CountrySelector';
 import type CurrencyPicker from '@components/CurrencyPicker';
 import type CurrencySelector from '@components/CurrencySelector';
 import type DatePicker from '@components/DatePicker';
-import type CurrencyDropdownAdapter from '@components/DynamicForm/adapters/CurrencyDropdownAdapter';
 import type CurrencyInlineListAdapter from '@components/DynamicForm/adapters/CurrencyInlineListAdapter';
-import type DropdownChoiceAdapter from '@components/DynamicForm/adapters/DropdownChoiceAdapter';
 import type FileUploadAdapter from '@components/DynamicForm/adapters/FileUploadAdapter';
 import type InlineSelectionListAdapter from '@components/DynamicForm/adapters/InlineSelectionListAdapter';
 import type LabelledFileUploadAdapter from '@components/DynamicForm/adapters/LabelledFileUploadAdapter';
 import type ListFieldAdapter from '@components/DynamicForm/adapters/ListFieldAdapter';
-import type MultiChoiceDropdownAdapter from '@components/DynamicForm/adapters/MultiChoiceDropdownAdapter';
 import type TabsAdapter from '@components/DynamicForm/adapters/TabsAdapter';
 import type ToggleLinkAdapter from '@components/DynamicForm/adapters/ToggleLinkAdapter';
 import type YesNoAdapter from '@components/DynamicForm/adapters/YesNoAdapter';
 import type EmojiPickerButtonDropdown from '@components/EmojiPicker/EmojiPickerButtonDropdown';
+import type CurrencyDropdownAdapter from '@components/FormDropdownField/CurrencyDropdownAdapter';
+import type DropdownChoiceAdapter from '@components/FormDropdownField/DropdownChoiceAdapter';
+import type MultiChoiceDropdownAdapter from '@components/FormDropdownField/MultiChoiceDropdownAdapter';
 import type MenuItemFieldInput from '@components/MenuItemFieldInput';
-import type NumberWithSymbolForm from '@components/NumberWithSymbolForm';
 import type PercentageForm from '@components/PercentageForm';
 import type Picker from '@components/Picker';
 import type PushRowWithModal from '@components/PushRowWithModal';
@@ -35,11 +35,13 @@ import type TextPicker from '@components/TextPicker';
 import type TimeModalPicker from '@components/TimeModalPicker';
 import type UploadFile from '@components/UploadFile';
 import type ValuePicker from '@components/ValuePicker';
+import type ValueFieldDropdown from '@components/ValuePicker/ValueFieldDropdown';
 
 import type {AccessibilityFocusTarget} from '@libs/Accessibility/moveAccessibilityFocus/types';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
 import type ConstantSelector from '@pages/Debug/ConstantSelector';
+import type PerDiemTimeField from '@pages/iou/request/step/PerDiemTimeField';
 import type BusinessTypePicker from '@pages/ReimbursementAccount/USD/BusinessInfo/subSteps/TypeBusiness/BusinessTypePicker';
 import type DimensionTypeSelector from '@pages/workspace/accounting/intacct/import/DimensionTypeSelector';
 import type NetSuiteCustomFieldMappingPicker from '@pages/workspace/accounting/netsuite/import/NetSuiteImportCustomFieldNew/NetSuiteCustomFieldMappingPicker';
@@ -58,8 +60,10 @@ import type {DynamicFormListItem} from '@src/types/onyx';
 import type {FileObject} from '@src/types/utils/Attachment';
 import type WithSentryLabel from '@src/types/utils/SentryLabel';
 
-import type {ComponentType, FocusEvent, Key, ReactNode, Ref, RefObject} from 'react';
-import type {GestureResponderEvent, InputModeOptions, KeyboardTypeOptions, StyleProp, SubmitBehavior, TextInputSubmitEditingEvent, ViewStyle} from 'react-native';
+import type {ComponentRef, ComponentType, FocusEvent, Key, ReactNode, Ref, RefObject} from 'react';
+// eslint-disable-next-line no-restricted-imports -- type only
+import type {GestureResponderEvent, InputModeOptions, KeyboardTypeOptions, ScrollView, StyleProp, SubmitBehavior, TextInputSubmitEditingEvent, ViewStyle} from 'react-native';
+import type {AnimatedRef} from 'react-native-reanimated';
 import type {ValueOf} from 'type-fest';
 
 /**
@@ -76,14 +80,15 @@ type ValidInputs =
     | typeof CountrySelector
     | typeof CurrencySelector
     | typeof CurrencyPicker
-    | typeof AmountForm
-    | typeof NumberWithSymbolForm
+    | typeof AmountFormInline
+    | typeof AmountFormKeypad
     | typeof PercentageForm
     | typeof BusinessTypePicker
     | typeof DimensionTypeSelector
     | typeof StateSelector
     | typeof RoomNameInput
     | typeof ValuePicker
+    | typeof ValueFieldDropdown
     | typeof DatePicker
     | typeof RadioButtons
     | typeof TaxValuePicker
@@ -101,6 +106,7 @@ type ValidInputs =
     | typeof UploadFile
     | typeof PushRowWithModal
     | typeof TimeModalPicker
+    | typeof PerDiemTimeField
     | typeof FileUploadAdapter
     | typeof InlineSelectionListAdapter
     | typeof DropdownChoiceAdapter
@@ -202,6 +208,9 @@ type FormProps<TFormID extends OnyxFormKey = OnyxFormKey> = ForwardedFSClassProp
 
         shouldUseScrollView?: boolean;
 
+        /** When set, FormWrapper attaches its scroll view to this ref instead of its own, so the caller can scroll it, e.g. with useKeyboardDrivenScroll */
+        scrollViewRef?: AnimatedRef<ComponentRef<typeof ScrollView>>;
+
         /** Container styles */
         style?: StyleProp<ViewStyle>;
 
@@ -233,14 +242,10 @@ type FormRef<TFormID extends OnyxFormKey = OnyxFormKey> = {
     resetFormFieldError: (fieldID: keyof Form) => void;
     submit: () => void;
     scrollToEnd: () => void;
-    /** Delay by the keyboard transition duration by default; pass false when the keyboard has finished opening. */
-    scrollTo: (y: number, shouldDelayScroll?: boolean) => void;
 };
 
 type FormWrapperRef = {
     scrollToEnd: () => void;
-    /** Delay by the keyboard transition duration by default; pass false when the keyboard has finished opening. */
-    scrollTo: (y: number, shouldDelayScroll?: boolean) => void;
 };
 
 type InputRefs = Record<string, RefObject<InputComponentBaseProps>>;

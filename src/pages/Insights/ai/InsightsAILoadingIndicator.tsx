@@ -60,7 +60,7 @@ function InsightsAILoadingIndicator({searchKey}: InsightsAILoadingIndicatorProps
 
     return (
         <View
-            style={[styles.alignItemsCenter, styles.pv12, styles.ph5]}
+            style={[styles.alignItemsCenter, styles.ph5]}
             role={CONST.ROLE.STATUS}
             accessibilityLiveRegion="polite"
         >

@@ -1,6 +1,7 @@
 import {buildSearchQueryJSON, buildUserReadableQueryString} from '@libs/SearchQueryUtils';
 import type {BuildUserReadableQueryStringParams} from '@libs/SearchQueryUtils';
 
+import {hasUnnamedSavedSearchSelector, isUnnamedSavedSearch} from '@src/selectors/SavedSearches';
 import type {SaveSearchItem} from '@src/types/onyx/SaveSearch';
 
 import {deepEqual} from 'fast-equals';
@@ -18,13 +19,16 @@ function useSavedSearchTitles({savedSearches, translate, formatPhoneNumber, enab
     // `savedSearches`, `translate` and `formatPhoneNumber` are intentionally excluded from the deferred object.
     // `savedSearches` drives which items appear in the list — deferring it would cause a flash
     // `translate` and `formatPhoneNumber` are stable function references that never trigger heavy re-computation on their own.
-    const deferredRest = useDeferredValue(rest);
-    const {PersonalDetails, reports, taxRates, cardList, cardFeeds, policies, currentUserAccountID, feedKeysWithCards, reportAttributes, bankAccountList} = deferredRest;
+    // Defer only while resolving titles, since otherwise it just renders the caller twice per write. With no deferred value yet, `?? rest` reads current data, so no flash.
+    const shouldResolveTitles = enabled && hasUnnamedSavedSearchSelector(savedSearches);
+    const deferredRest = useDeferredValue(shouldResolveTitles ? rest : undefined);
+    const titleData = deferredRest ?? rest;
+    const {PersonalDetails, reports, taxRates, cardList, cardFeeds, policies, currentUserAccountID, feedKeysWithCards, reportAttributes, bankAccountList} = titleData;
 
     const titles = new Map<string, string>();
 
     for (const item of savedSearches && enabled ? Object.values(savedSearches) : []) {
-        if (item.name !== item.query || titles.has(item.query)) {
+        if (!isUnnamedSavedSearch(item) || titles.has(item.query)) {
             continue;
         }
 

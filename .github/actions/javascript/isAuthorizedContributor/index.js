@@ -26189,6 +26189,7 @@ var GithubUtils = class {
         }
       })
     );
+    return this.internalOctokit;
   }
   /**
    * Default initialize method assuming running in CI, getting the token from an input.
@@ -26201,7 +26202,7 @@ var GithubUtils = class {
       console.error("GitHubUtils could not find GITHUB_TOKEN");
       process.exit(1);
     }
-    this.initOctokitWithToken(token);
+    return this.initOctokitWithToken(token);
   }
   /**
    * Either give an existing instance of Octokit rest or create a new one
@@ -26210,10 +26211,7 @@ var GithubUtils = class {
    * @static
    */
   static get octokit() {
-    if (!this.internalOctokit) {
-      this.initOctokit();
-    }
-    return this.internalOctokit.rest;
+    return (this.internalOctokit ?? this.initOctokit()).rest;
   }
   /**
    * Get the graphql instance from internal octokit.
@@ -26221,10 +26219,7 @@ var GithubUtils = class {
    * @static
    */
   static get graphql() {
-    if (!this.internalOctokit) {
-      this.initOctokit();
-    }
-    return this.internalOctokit.graphql;
+    return (this.internalOctokit ?? this.initOctokit()).graphql;
   }
   /**
    * Either give an existing instance of Octokit paginate or create a new one
@@ -26233,10 +26228,7 @@ var GithubUtils = class {
    * @static
    */
   static get paginate() {
-    if (!this.internalOctokit) {
-      this.initOctokit();
-    }
-    return this.internalOctokit.paginate;
+    return (this.internalOctokit ?? this.initOctokit()).paginate;
   }
   /**
    * Fetch all pull requests given a list of PR numbers.
@@ -26254,7 +26246,7 @@ var GithubUtils = class {
         per_page: 100
       },
       ({ data }, done) => {
-        if (data.find((pr) => pr.number === oldestPR)) {
+        if (data.some((pr) => pr.number === oldestPR)) {
           done();
         }
         return data;
@@ -26561,10 +26553,7 @@ var GithubUtils = class {
     }
   }
   static async getPullRequestDiff(pullRequestNumber) {
-    if (!this.internalOctokit) {
-      this.initOctokit();
-    }
-    const response = await this.internalOctokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
+    const response = await (this.internalOctokit ?? this.initOctokit()).request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
       owner: CONST_default.GITHUB_OWNER,
       repo: CONST_default.APP_REPO,
       pull_number: pullRequestNumber,
@@ -26572,13 +26561,17 @@ var GithubUtils = class {
         format: "diff"
       }
     });
-    return response.data;
+    const diff = response.data;
+    if (typeof diff !== "string") {
+      throw new Error(`Expected a text diff for PR #${pullRequestNumber}, got ${typeof diff}`);
+    }
+    return diff;
   }
 };
 var GithubUtils_default = GithubUtils;
 
 // .github/libs/isTeamMember.ts
-async function isTeamMember(octokit, org, teamSlug, username) {
+async function getTeamMembership(octokit, org, teamSlug, username) {
   try {
     await octokit.teams.getMembershipForUserInOrg({
       org,
@@ -26591,9 +26584,12 @@ async function isTeamMember(octokit, org, teamSlug, username) {
       return false;
     }
     const message = error2 instanceof Error ? error2.message : String(error2);
-    warning(`Could not verify ${teamSlug} membership for ${username}. Assuming they are not a member: ${message}`);
-    return false;
+    warning(`Could not verify ${teamSlug} membership for ${username}: ${message}`);
+    return void 0;
   }
+}
+async function isTeamMember(octokit, org, teamSlug, username) {
+  return await getTeamMembership(octokit, org, teamSlug, username) ?? false;
 }
 var isTeamMember_default = isTeamMember;
 
@@ -26603,6 +26599,7 @@ var context2 = new Context();
 // .github/actions/javascript/isAuthorizedContributor/isAuthorizedContributor.ts
 var AUTHORIZED_ASSOCIATIONS = /* @__PURE__ */ new Set(["MEMBER", "OWNER", "CONTRIBUTOR", "COLLABORATOR"]);
 var CONTRIBUTOR_PLUS_TEAM_SLUG = "contributor-plus";
+var BACKEND_CONTRIBUTORS_TEAM_SLUG = "backend-contributors";
 var ENGINEERING_TEAM_SLUG = "engineering";
 var ISSUE_URL_PATTERN = /https:\/\/github\.com\/(Expensify\/[^/]+)\/issues\/(\d+)/g;
 function parseExpensifyLink(match) {
@@ -26623,11 +26620,17 @@ function logVerificationError(repoFullName, number, error2) {
   const message = error2 instanceof Error ? error2.message : String(error2);
   console.log(`Could not verify ${repoFullName}#${number}: ${message}`);
 }
-async function isContributorPlusMember(username, orgToken) {
+async function isAuthorizedTeamMember(username, orgToken, teamSlug) {
   GithubUtils_default.initOctokitWithToken(orgToken);
-  const isMember = await isTeamMember_default(GithubUtils_default.octokit, CONST_default.GITHUB_OWNER, CONTRIBUTOR_PLUS_TEAM_SLUG, username);
-  console.log(isMember ? `${username} is a Contributor+ member. Authorized.` : `${username} is not a Contributor+ member.`);
+  const isMember = await isTeamMember_default(GithubUtils_default.octokit, CONST_default.GITHUB_OWNER, teamSlug, username);
+  console.log(isMember ? `${username} is a ${teamSlug} member. Authorized.` : `${username} is not a ${teamSlug} member.`);
   return isMember;
+}
+function isContributorPlusMember(username, orgToken) {
+  return isAuthorizedTeamMember(username, orgToken, CONTRIBUTOR_PLUS_TEAM_SLUG);
+}
+function isBackendContributor(username, orgToken) {
+  return isAuthorizedTeamMember(username, orgToken, BACKEND_CONTRIBUTORS_TEAM_SLUG);
 }
 async function isInternalExpensifyEngineer(username, orgToken) {
   GithubUtils_default.initOctokitWithToken(orgToken);
@@ -26664,6 +26667,9 @@ async function isAuthorizedContributor({ prNumber, actor, actorAssociation, repo
     return true;
   }
   if (await isContributorPlusMember(actor, orgToken)) {
+    return true;
+  }
+  if (await isBackendContributor(actor, orgToken)) {
     return true;
   }
   console.log(`${actor} has association "${actorAssociation}". Checking linked issues...`);
@@ -26711,6 +26717,7 @@ var isAuthorizedContributor_default = run;
 export {
   isAuthorizedContributor_default as default,
   isAuthorizedContributor,
+  isBackendContributor,
   isContributorPlusMember,
   isInternalExpensifyEngineer
 };

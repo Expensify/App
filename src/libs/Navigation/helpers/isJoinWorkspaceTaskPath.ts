@@ -5,7 +5,12 @@ import {getSearchParamFromPath} from '@libs/Url';
 
 import ROUTES from '@src/ROUTES';
 
-const JOIN_WORKSPACE_TASK_PATHS = new Set<string>([ROUTES.ONBOARDING_WORK_EMAIL.route, ROUTES.ONBOARDING_WORK_EMAIL_VALIDATION.route, ROUTES.ONBOARDING_WORKSPACES.route]);
+const JOIN_WORKSPACE_TASK_PATHS = new Set<string>([
+    ROUTES.ONBOARDING_WORK_EMAIL.route,
+    ROUTES.ONBOARDING_WORK_EMAIL_VALIDATION.route,
+    ROUTES.ONBOARDING_PRIVATE_DOMAIN.route,
+    ROUTES.ONBOARDING_WORKSPACES.route,
+]);
 
 function getPathname(path: string) {
     return path.replace(/^\//, '').split(/[?#]/, 1).at(0) ?? '';
@@ -24,5 +29,13 @@ function isOnboardingPath(path: string) {
     return pathname === ROUTES.ONBOARDING_ROOT.route || pathname.startsWith(`${ROUTES.ONBOARDING_ROOT.route}/`);
 }
 
-export {hasJoinWorkspaceTaskParam, isOnboardingPath};
+/**
+ * Guided onboarding pages are the ones useOnboardingFlowRouter can resume. The Test Drive demo and the join-workspace task
+ * also live under onboarding/, but users reach them outside of guided onboarding.
+ */
+function isGuidedOnboardingPath(path: string) {
+    return isOnboardingPath(path) && !hasJoinWorkspaceTaskParam(path) && getPathname(path) !== ROUTES.TEST_DRIVE_DEMO_ROOT;
+}
+
+export {hasJoinWorkspaceTaskParam, isGuidedOnboardingPath, isOnboardingPath};
 export default isJoinWorkspaceTaskPath;
