@@ -196,7 +196,7 @@ describe('ConfirmationReceiptThumbnail', () => {
 
         // When the PDF then reports a load error
         const onLoadError = latestPDFThumbnailProps?.onLoadError;
-        act(() => onLoadError?.());
+        act(() => onLoadError?.('document'));
 
         // Then the badge is removed instead of keeping the last good count
         expect(screen.queryByTestId('receipt-page-count-badge')).toBeNull();

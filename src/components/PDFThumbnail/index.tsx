@@ -24,13 +24,11 @@ function PDFThumbnail({previewSourceURL, style, enabled = true, onPassword, onLo
     const styles = useThemeStyles();
     const [failedToLoad, setFailedToLoad] = useState(false);
 
-    const handleLoadError = () => {
-        if (onLoadError) {
-            onLoadError();
-        }
+    const reportLoadFailure = (reason: 'document' | 'worker') => {
+        onLoadError?.(reason);
         setFailedToLoad(true);
     };
-    const pdfWorkerStatus = usePDFWorker(previewSourceURL, handleLoadError);
+    const pdfWorkerStatus = usePDFWorker(previewSourceURL, () => reportLoadFailure('worker'));
 
     const thumbnail = (
         <Document
@@ -48,7 +46,7 @@ function PDFThumbnail({previewSourceURL, style, enabled = true, onPassword, onLo
                 }
                 onLoadSuccess(pdf.numPages);
             }}
-            onLoadError={handleLoadError}
+            onLoadError={() => reportLoadFailure('document')}
             error={() => null}
         >
             <View pointerEvents="none">

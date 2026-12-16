@@ -488,17 +488,18 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
     // kill the WebContent process on memory-constrained mobile Safari and reload the tab. Each thumbnail
     // advances validatedPDFCount when it settles (success/password/error), mounting the next one.
     const pdfFileToValidate = pdfFilesToRender.at(validatedPDFCount);
+    const acceptPDF = (file: FileObject) => {
+        validatedPDFs.current.push(file);
+        validFiles.current.push(file);
+        setValidatedPDFCount((count) => count + 1);
+        checkIfAllValidatedAndProceed();
+    };
     const PDFValidationComponent = pdfFileToValidate ? (
         <PDFThumbnail
             key={pdfFileToValidate.uri}
             style={styles.invisiblePDF}
             previewSourceURL={pdfFileToValidate.uri ?? ''}
-            onLoadSuccess={() => {
-                validatedPDFs.current.push(pdfFileToValidate);
-                validFiles.current.push(pdfFileToValidate);
-                setValidatedPDFCount((count) => count + 1);
-                checkIfAllValidatedAndProceed();
-            }}
+            onLoadSuccess={() => acceptPDF(pdfFileToValidate)}
             onPassword={() => {
                 validatedPDFs.current.push(pdfFileToValidate);
                 if (currentValidationState.current.isValidatingReceipts === true) {
@@ -509,7 +510,13 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
                 setValidatedPDFCount((count) => count + 1);
                 checkIfAllValidatedAndProceed();
             }}
-            onLoadError={() => {
+            onLoadError={(reason) => {
+                // Without the PDF.js worker (offline before it was downloaded) the PDF can't be checked, so accept it
+                // rather than report it as corrupted, as main does offline.
+                if (reason === 'worker') {
+                    acceptPDF(pdfFileToValidate);
+                    return;
+                }
                 validatedPDFs.current.push(pdfFileToValidate);
                 collectedErrors.current.push({error: CONST.FILE_VALIDATION_ERRORS.FILE_CORRUPTED});
                 setValidatedPDFCount((count) => count + 1);

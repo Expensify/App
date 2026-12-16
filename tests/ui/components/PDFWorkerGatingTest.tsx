@@ -94,6 +94,23 @@ const components: Array<[string, (onError: () => void) => React.ReactElement, st
     ],
 ];
 
+it('reports a PDFThumbnail worker failure with the worker reason', () => {
+    // Given a worker that can't be downloaded
+    mockPDFWorker.status = 'failed';
+    const onLoadError = jest.fn();
+
+    // When the worker can't be loaded
+    render(
+        <PDFThumbnail
+            previewSourceURL={SOURCE}
+            onLoadError={onLoadError}
+        />,
+    );
+
+    // Then the failure is reported as the worker's, not a broken PDF
+    expect(onLoadError).toHaveBeenCalledWith('worker');
+});
+
 describe.each(components)('%s', (_name, renderComponent, failureText) => {
     it.each([
         ['loading', 'loading', 0],

@@ -32,7 +32,7 @@ function PDFThumbnail({previewSourceURL, style, enabled = true, fitPolicy = 0, o
                                 return;
                             }
                             if (onLoadError) {
-                                onLoadError();
+                                onLoadError('document');
                             }
                             setFailedToLoad(true);
                         }}
