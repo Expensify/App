@@ -40,16 +40,21 @@ const TOKEN = 'tok';
 const USERNAME = 'me';
 
 /** A minimal fetch Response stub — only the members the resolver reads. */
-function fakeFetchResponse(body: string) {
-    return {ok: true, status: 200, text: () => Promise.resolve(body)};
+function fakeFetchResponse(body: string | null) {
+    return {ok: body !== null, status: body === null ? 404 : 200, text: () => Promise.resolve(body)};
 }
 
-/** Replaces global fetch with a queue of POM responses (one per candidate lookup). */
-function mockFetchBodies(bodies: string[]) {
+/** HEAD looks up archives separately so only POM requests consume the queue. */
+function mockFetchBodies(bodies: Array<string | null>, missingArchiveSuffix?: string) {
     let call = 0;
-    // `preconnect` is part of the fetch type but nothing here calls it.
     global.fetch = Object.assign(
-        jest.fn().mockImplementation(() => Promise.resolve(fakeFetchResponse(bodies.at(call++) ?? ''))),
+        jest.fn().mockImplementation((url: string, options: RequestInit) => {
+            if (options.method === 'HEAD') {
+                return Promise.resolve(fakeFetchResponse(missingArchiveSuffix && url.endsWith(missingArchiveSuffix) ? null : ''));
+            }
+            const body = bodies.at(call++);
+            return Promise.resolve(fakeFetchResponse(body === undefined ? '' : body));
+        }),
         {preconnect: () => {}},
     );
 }
@@ -159,6 +164,32 @@ describe('artifactsResolver', () => {
                 expect(result.githubUsername).toBe(USERNAME);
                 expect(result.artifactUrlPrefix).toBe('https://maven.pkg.github.com/Expensify/App/com/expensify/react-standalone/react-android/0.85.3-match/react-android-0.85.3-match');
             }
+        });
+
+        it('skips an iOS package version whose POM was never uploaded', async () => {
+            // Given the registry lists an empty newer version ahead of a complete compatible one.
+            mockLocalRepo();
+            mockVersions(['0.85.3-2', '0.85.3-1']);
+            mockFetchBodies([null, pomBody(LOCAL_HASH, HERMES_VERSION)]);
+
+            // When resolving the prebuilt artifacts.
+            const result = await resolveArtifacts({platform: 'ios', packageName: 'react-hybrid', newDotRoot: NEW_DOT_ROOT, isHybrid: true});
+
+            // Then the missing POM does not force a source build.
+            expect(result.version).toBe('0.85.3-1');
+        });
+
+        it('skips an iOS package with a matching POM but a missing release archive', async () => {
+            // Given both POMs match but only the older version has both XCFramework archives.
+            mockLocalRepo();
+            mockVersions(['0.85.3-2', '0.85.3-1']);
+            mockFetchBodies([pomBody(LOCAL_HASH, HERMES_VERSION), pomBody(LOCAL_HASH, HERMES_VERSION)], '-0.85.3-2-reactnative-core-release.tar.gz');
+
+            // When resolving the prebuilt artifacts.
+            const result = await resolveArtifacts({platform: 'ios', packageName: 'react-standalone', newDotRoot: NEW_DOT_ROOT, isHybrid: false});
+
+            // Then the installer receives a version with both archives.
+            expect(result.version).toBe('0.85.3-1');
         });
 
         it('falls back to source build when no candidate matches the local patches hash', async () => {
