@@ -271,14 +271,16 @@ describe('ReportAttachments', () => {
     );
 
     it.each([
-        {scenario: 'a loaded chat', hasLoaded: true, hasActions: true, attachmentID: undefined, shouldFetch: false},
-        {scenario: 'a cold chat', hasLoaded: false, hasActions: true, attachmentID: undefined, shouldFetch: true},
-        {scenario: 'evicted actions', hasLoaded: true, hasActions: false, attachmentID: undefined, shouldFetch: true},
-        {scenario: 'a missing target action', hasLoaded: true, hasActions: true, attachmentID: '90000001_0', shouldFetch: true},
-    ])('checks whether attachment preview needs OpenReport for $scenario', async ({hasLoaded, hasActions, attachmentID, shouldFetch}) => {
-        // Given a chat whose load state and messages match the scenario, because only a loaded chat can skip OpenReport
+        {scenario: 'a loaded chat', hasReport: true, hasLoaded: true, hasActions: true, attachmentID: undefined, shouldFetch: false},
+        {scenario: 'a chat not opened since reload', hasReport: true, hasLoaded: false, hasActions: true, attachmentID: undefined, shouldFetch: false},
+        {scenario: 'a chat without cached messages', hasReport: true, hasLoaded: false, hasActions: false, attachmentID: undefined, shouldFetch: false},
+        {scenario: 'a chat missing from Onyx', hasReport: false, hasLoaded: false, hasActions: false, attachmentID: undefined, shouldFetch: true},
+        {scenario: 'a missing target action', hasReport: true, hasLoaded: true, hasActions: true, attachmentID: '90000001_0', shouldFetch: true},
+    ])('checks whether attachment preview needs OpenReport for $scenario', async ({hasReport, hasLoaded, hasActions, attachmentID, shouldFetch}) => {
+        // Given a chat whose Onyx data matches the scenario, because a picked file only needs the chat itself to show its preview
         await act(async () => {
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportAttachmentID}`, reportAttachmentOnyx);
+            // Set explicitly, because a report written by an earlier test can land after Onyx.clear
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportAttachmentID}`, hasReport ? reportAttachmentOnyx : null);
             if (hasActions) {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportAttachmentID}`, reportActionsAttachmentOnyx);
             }

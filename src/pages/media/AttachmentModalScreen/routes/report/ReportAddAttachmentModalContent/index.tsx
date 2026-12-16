@@ -89,11 +89,10 @@ function ReportAddAttachmentModalContent({route, navigation}: AttachmentModalScr
         validFiles = Array.isArray(fileParam) ? fileParam : [fileParam];
     }
 
-    // A newly picked file has no report action to look up, so a chat that already loaded its messages doesn't need OpenReport,
-    // and the preview shows without waiting for it. A chat that hasn't loaded or whose messages were cleared still fetches,
-    // and so does a user who can't post, so OpenReport refreshes the permission that closes this modal.
-    const canPreviewLocalFile =
-        !!validFiles?.length && !attachmentID && canPerformWriteAction && !isEmptyObject(report) && !isEmptyObject(reportActions) && reportLoadingState?.hasOnceLoadedReportActions === true;
+    // A newly picked file has no report action to look up, so a chat that's already in Onyx doesn't need OpenReport and the
+    // preview shows without waiting for it. A missing chat still fetches, and so does a user who can't post, so OpenReport
+    // refreshes the permission that closes this modal.
+    const canPreviewLocalFile = !!validFiles?.length && !attachmentID && canPerformWriteAction && !isEmptyObject(report);
     const shouldFetchReport = !canPreviewLocalFile && isEmptyObject(reportActions?.[reportActionID ?? CONST.DEFAULT_NUMBER_ID]);
 
     const fetchReport = () => {
