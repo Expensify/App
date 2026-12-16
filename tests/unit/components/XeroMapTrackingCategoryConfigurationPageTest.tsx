@@ -4,11 +4,15 @@ import type {SelectionScreenProps} from '@components/SelectionScreen';
 import Text from '@components/Text';
 
 import getStateFromPath from '@libs/Navigation/helpers/getStateFromPath';
+import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
+
+import type {SettingsNavigatorParamList} from '@navigation/types';
 
 import XeroMapTrackingCategoryConfigurationPage from '@pages/workspace/accounting/xero/XeroMapTrackingCategoryConfigurationPage';
-import type {WithPolicyProps} from '@pages/workspace/withPolicy';
+import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 
 import ROUTES from '@src/ROUTES';
+import type SCREENS from '@src/SCREENS';
 import type {Policy} from '@src/types/onyx';
 
 import {findFocusedRoute} from '@react-navigation/native';
@@ -16,16 +20,12 @@ import React from 'react';
 
 import createMock from '../../utils/createMock';
 
+type PageProps = WithPolicyConnectionsProps & PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.ACCOUNTING.XERO_MAP_TRACKING_CATEGORY>;
+
 const MockText = Text;
 const POLICY_ID = 'ABC123';
 const CATEGORY_ID = '42';
 const mockPolicy = createMock<Policy>({id: POLICY_ID});
-let mockRoute: ReturnType<typeof findFocusedRoute>;
-
-jest.mock('@react-navigation/native', () => ({
-    ...jest.requireActual<Record<string, unknown>>('@react-navigation/native'),
-    useRoute: () => mockRoute,
-}));
 jest.mock('@hooks/useLocalize', () => () => ({
     translate: (key: string, ...params: unknown[]) => [key, ...params].join(' '),
 }));
@@ -42,14 +42,16 @@ jest.mock('@components/SelectionScreen', () => ({headerTitleAlreadyTranslated, h
         {headerContent}
     </>
 ));
-jest.mock('@pages/workspace/withPolicyConnections', () => (WrappedComponent: React.ComponentType<WithPolicyProps>) => {
-    function MockPolicyConnections({route}: Pick<WithPolicyProps, 'route'>) {
+jest.mock('@pages/workspace/withPolicyConnections', () => (WrappedComponent: React.ComponentType<PageProps>) => {
+    function MockPolicyConnections({route, navigation}: Pick<PageProps, 'route' | 'navigation'>) {
         return (
             <WrappedComponent
                 policy={mockPolicy}
                 policyDraft={undefined}
                 isLoadingPolicy={false}
+                isConnectionDataFetchNeeded={false}
                 route={route}
+                navigation={navigation}
             />
         );
     }
@@ -58,11 +60,13 @@ jest.mock('@pages/workspace/withPolicyConnections', () => (WrappedComponent: Rea
 
 function renderPageFromRoute(categoryName: string) {
     const path = ROUTES.POLICY_ACCOUNTING_XERO_TRACKING_CATEGORIES_MAP.getRoute(POLICY_ID, CATEGORY_ID, categoryName);
-    mockRoute = findFocusedRoute(getStateFromPath(path));
+    // The navigator passes the params it parsed from the path as the route prop
+    const route = createMock<PageProps['route']>({params: findFocusedRoute(getStateFromPath(path))?.params});
 
     return render(
         <XeroMapTrackingCategoryConfigurationPage
-            route={createMock<React.ComponentProps<typeof XeroMapTrackingCategoryConfigurationPage>['route']>({params: {policyID: POLICY_ID}})}
+            route={route}
+            navigation={createMock<PageProps['navigation']>({})}
             isConnectionDataFetchNeeded={false}
         />,
     );

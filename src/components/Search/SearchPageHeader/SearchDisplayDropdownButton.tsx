@@ -91,11 +91,16 @@ function SearchDisplayDropdownButton({queryJSON, searchResults, onSort}: SearchD
                                     testID="SearchDisplayChangedIndicator"
                                     style={[
                                         styles.statusIndicator,
-                                        isMediumScreenWidth ? styles.searchDisplayIndicatorSmall : styles.searchDisplayIndicator,
-                                        styles.statusIndicatorColor(theme.success),
-                                        !shouldUseNarrowLayout && StyleUtils.getBorderColorStyle(theme.buttonDefaultBG),
+                                        styles.searchDisplayIndicator,
+                                        isMediumScreenWidth && styles.searchDisplayIndicatorSmall,
+                                        !shouldUseNarrowLayout && StyleUtils.getBackgroundColorStyle(theme.buttonDefaultBG),
                                     ]}
-                                />
+                                >
+                                    <View
+                                        testID="SearchDisplayChangedIndicatorDot"
+                                        style={[styles.searchDisplayIndicatorDot, isMediumScreenWidth && styles.searchDisplayIndicatorDotSmall]}
+                                    />
+                                </View>
                             )}
                         </View>
                     </PressableWithFeedback>
