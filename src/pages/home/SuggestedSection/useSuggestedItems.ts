@@ -100,7 +100,7 @@ function useIsMemberOnly(): boolean {
 
 function useSuggestedItems(): SuggestedItem[] {
     const {translate} = useLocalize();
-    const icons = useMemoizedLazyExpensifyIcons(['Wallet', 'Phone', 'User', 'CreditCard']);
+    const icons = useMemoizedLazyExpensifyIcons(['Wallet', 'Phone', 'UserPencil', 'CreditCard', 'CreditCardMultiple']);
     const shouldSuppressPromotionalUI = useShouldSuppressPromotionalUI();
     const {accountID} = useCurrentUserPersonalDetails();
 
@@ -165,7 +165,7 @@ function useSuggestedItems(): SuggestedItem[] {
     } else if (companyCardsPolicyID && hasManyNonReimbursableExpenses && areCardsLoaded && !hasWorkspaceCards) {
         items.push({
             key: 'addCompanyCards',
-            icon: icons.CreditCard,
+            icon: icons.CreditCardMultiple,
             title: translate('homePage.suggestedSection.addCompanyCards.title'),
             subtitle: translate('homePage.suggestedSection.addCompanyCards.subtitle'),
             ctaText: translate('homePage.suggestedSection.addCompanyCards.cta'),
@@ -198,7 +198,7 @@ function useSuggestedItems(): SuggestedItem[] {
     if (hasFirstName === false) {
         items.push({
             key: 'addDisplayName',
-            icon: icons.User,
+            icon: icons.UserPencil,
             title: translate('homePage.suggestedSection.addDisplayName.title'),
             subtitle: translate('homePage.suggestedSection.addDisplayName.subtitle'),
             ctaText: translate('homePage.suggestedSection.addDisplayName.cta'),
