@@ -24,6 +24,8 @@ permissions:
 
 jobs:
   instruction-clock-study:
+    # Paused: path filters match the whole PR diff, so every push would rerun this 3-4 h study.
+    if: ${{ false }}
     # GitHub-hosted Arm runners pass hardware counters through; Blacksmith x64 runners read 0 and GitHub x64 has no PMU.
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 330
