@@ -7503,6 +7503,8 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             assignCardFailedError: 'Toewijzing van kaart mislukt.',
             unassignCardFailedError: 'Toewijzing van kaart ongedaan maken is mislukt.',
             cardAlreadyAssignedError: 'Deze kaart is al toegewezen aan een gebruiker in een andere werkruimte.',
+            feedNotLinkedError: 'Deze kaartfeed is niet gekoppeld aan deze werkruimte.',
+            linkFeed: 'Feed koppelen',
             importTransactions: {
                 title: 'Transacties uit bestand importeren',
                 description: 'Pas de instellingen voor je bestand aan die tijdens het importeren worden toegepast.',

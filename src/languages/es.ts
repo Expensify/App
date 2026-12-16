@@ -7479,6 +7479,8 @@ ${amount} para ${merchant} - ${date}`,
             assignCardFailedError: 'Error al asignar la tarjeta.',
             unassignCardFailedError: 'Error al desasignar la tarjeta.',
             cardAlreadyAssignedError: 'Esta tarjeta ya está asignada a un usuario en otro espacio de trabajo.',
+            feedNotLinkedError: 'Este feed de tarjetas no está vinculado a este espacio de trabajo.',
+            linkFeed: 'Vincular feed',
             importTransactions: {
                 title: 'Importar transacciones desde archivo',
                 description: 'Por favor, ajusta la configuración de archivo que se aplicará al importar.',

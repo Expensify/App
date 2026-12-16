@@ -7228,6 +7228,8 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             assignCardFailedError: '卡片分配失败。',
             unassignCardFailedError: '卡取消分配失败。',
             cardAlreadyAssignedError: '此卡已分配给另一个工作区中的用户。',
+            feedNotLinkedError: '此卡片交易源未关联到此工作区。',
+            linkFeed: '关联交易源',
             importTransactions: {
                 title: '从文件导入交易',
                 description: '请调整将于导入时应用到您的文件的设置。',
