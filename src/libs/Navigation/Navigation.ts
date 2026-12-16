@@ -215,8 +215,9 @@ const getTopmostReportId = (state = navigationRef.getState()) => getTopmostRepor
 /**
  * Extracts the report ID the user is focused on across RHP, central-pane inbox, and search fullscreen.
  * Prefer this over getTopmostReportId when suppressing notifications; getTopmostReportId only reads the central-pane report.
+ * useRootNavigationState passes undefined before the container is ready, and reading getState() then logs a console.error.
  */
-const getFocusedReportId = (state = navigationRef.getState()) => getFocusedReportParams(state)?.reportID;
+const getFocusedReportId = (state = navigationRef.isReady() ? navigationRef.getState() : undefined) => (state ? getFocusedReportParams(state)?.reportID : undefined);
 
 /**
  * Extracts from the topmost report its action id.
