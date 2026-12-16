@@ -630,7 +630,11 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                         />
                     )}
                 </HeaderWithBackButtonAndTitle>
-                <ScrollView addBottomSafeAreaPadding>
+                <ScrollView
+                    addBottomSafeAreaPadding
+                    // Otherwise, while a custom field's keyboard is up, the first tap on another row only closes the keyboard
+                    keyboardShouldPersistTaps="handled"
+                >
                     <View style={[styles.avatarSectionWrapper, styles.pt1, styles.pb0]}>
                         <OfflineWithFeedback pendingAction={details.pendingFields?.avatar}>
                             <UserAvatar
