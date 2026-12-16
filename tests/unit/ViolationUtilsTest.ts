@@ -5229,18 +5229,20 @@ describe('hasVisibleViolationsForUser', () => {
     });
 
     it('should return true when violations are visible to submitter', () => {
+        // Given a missing category violation, which shouldShowViolation shows to everyone while the category isn't being analyzed
         const violations = {
             [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${testTransactionID}`]: [missingCategoryViolation],
         };
 
-        // Mock shouldShowViolation to return true for missing category
-        jest.spyOn(require('@src/libs/TransactionUtils/violations'), 'shouldShowViolation').mockReturnValue(true);
-
+        // When checking whether the current user can see any violation
         const result = hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
+
+        // Then the violation counts as visible
         expect(result).toBe(true);
     });
 
     it('should return false when violations are hidden from submitter', () => {
+        // Given only a RECEIPT_NOT_SMART_SCANNED notice, which shouldShowViolation shows only to policy members, and the current user isn't a member of mockPolicy
         const violations = {
             [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${testTransactionID}`]: [
                 {
@@ -5250,19 +5252,15 @@ describe('hasVisibleViolationsForUser', () => {
             ],
         };
 
-        // Mock shouldShowViolation to return false for RECEIPT_NOT_SMART_SCANNED (hidden from submitter)
-        jest.spyOn(require('@src/libs/TransactionUtils/violations'), 'shouldShowViolation').mockImplementation((report, policy, violationName) => {
-            if (violationName === CONST.VIOLATIONS.RECEIPT_NOT_SMART_SCANNED) {
-                return false; // Hidden from submitter
-            }
-            return true;
-        });
-
+        // When checking whether the current user can see any violation
         const result = hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
+
+        // Then nothing is visible
         expect(result).toBe(false);
     });
 
     it('should return true when at least one violation is visible', () => {
+        // Given a transaction with a hidden RECEIPT_NOT_SMART_SCANNED notice and a visible missing category violation
         const violations = {
             [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${testTransactionID}`]: [
                 {
@@ -5273,21 +5271,15 @@ describe('hasVisibleViolationsForUser', () => {
             ],
         };
 
-        jest.spyOn(require('@src/libs/TransactionUtils/violations'), 'shouldShowViolation').mockImplementation((report, policy, violationName) => {
-            if (violationName === CONST.VIOLATIONS.RECEIPT_NOT_SMART_SCANNED) {
-                return false;
-            }
-            if (violationName === CONST.VIOLATIONS.MISSING_CATEGORY) {
-                return true;
-            }
-            return true;
-        });
-
+        // When checking whether the current user can see any violation
         const result = hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
+
+        // Then the one visible violation is enough
         expect(result).toBe(true);
     });
 
     it('should handle multiple transactions correctly', () => {
+        // Given a hidden RECEIPT_NOT_SMART_SCANNED notice on the first transaction and a visible missing category violation on the second
         const secondTransactionID = 'test-transaction-456';
         const secondTransaction = createMock<Transaction>({
             transactionID: secondTransactionID,
@@ -5308,17 +5300,10 @@ describe('hasVisibleViolationsForUser', () => {
             [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${secondTransactionID}`]: [missingCategoryViolation],
         };
 
-        jest.spyOn(require('@src/libs/TransactionUtils/violations'), 'shouldShowViolation').mockImplementation((report, policy, violationName) => {
-            if (violationName === CONST.VIOLATIONS.RECEIPT_NOT_SMART_SCANNED) {
-                return false;
-            }
-            if (violationName === CONST.VIOLATIONS.MISSING_CATEGORY) {
-                return true;
-            }
-            return true;
-        });
-
+        // When checking both transactions
         const result = hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction, secondTransaction]);
+
+        // Then the visible violation on the second transaction counts
         expect(result).toBe(true);
     });
 });

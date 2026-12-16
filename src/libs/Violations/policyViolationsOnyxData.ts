@@ -1,3 +1,7 @@
+/**
+ * Builds the optimistic Onyx updates for transaction violations and auto-selected categories and tags after a policy's categories,
+ * tags, vendors, taxes or rules change. Kept out of ReportUtils so ReportUtils doesn't import ViolationsUtils.
+ */
 import type PolicyData from '@hooks/usePolicyData/types';
 
 import {hasDependentTags as hasDependentTagsPolicyUtils} from '@libs/PolicyUtils';

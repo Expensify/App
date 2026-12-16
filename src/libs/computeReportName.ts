@@ -149,6 +149,7 @@ import {
 } from './ReportActionsUtils';
 import {buildReportIDToNameMap, getMentionedReportIDsInReportActions} from './ReportIDToNameMapUtils';
 import {buildReportNameFromParticipantNames, getGroupChatName, getInvoiceReportName, getInvoicesChatName, getMoneyRequestReportName, getPolicyExpenseChatName} from './ReportNameUtils';
+import {isThread} from './ReportTypeAndStatus';
 import {
     formatReportLastMessageText,
     getDisplayNameForParticipant,
@@ -178,7 +179,6 @@ import {
     isSelfDM,
     isSupportTicket,
     isTaskReport,
-    isThread,
     isTripRoom,
     isUserCreatedPolicyRoom,
     parseMovedTransactionReportIDs,

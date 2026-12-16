@@ -88,6 +88,7 @@ import type {OnboardingCompanySize, OnboardingMessage, OnboardingPurpose, Onboar
 import type {FormulaContext, compute as computeFormula, computeWithMetadata as computeFormulaWithMetadata} from './Formula';
 import type {PersonalDetailsOnyxUpdate} from './PersonalDetailsUtils';
 import type {PolicyPaymentAttribution} from './PolicyPaymentUtils';
+import type {LastVisibleMessage} from './ReportActionsUtils';
 import type {ReportIDToNameMap} from './ReportIDToNameMapUtils';
 import type {Thread} from './ReportTypeAndStatus';
 import type {AvatarSource} from './UserAvatarUtils';
@@ -252,14 +253,14 @@ import {getMentionedReportIDs, hasMentionedReportIDs} from './ReportIDToNameMapU
 // eslint-disable-next-line import/no-cycle
 import {getGroupChatName, getInvoicePayerName, getInvoiceReportName, getReportName} from './ReportNameUtils';
 import {isCurrentUserSubmitter as isCurrentUserSubmitterState, isReportManager as isReportManagerState} from './ReportRoles';
-import {doesReportContainRequestsFromMultipleUsers as doesReportContainRequestsFromMultipleUsersState, getReportTransactions} from './ReportTransactions';
+import {getReportTransactions} from './ReportTransactions';
 import {
     isInvoiceReport as isInvoiceReportState,
     isIOUReport as isIOUReportState,
     isOpenExpenseReport as isOpenExpenseReportState,
     isProcessingReport as isProcessingReportState,
     isSettled as isSettledState,
-    isThread as isThreadState,
+    isThread,
 } from './ReportTypeAndStatus';
 import {isTaskCompleted} from './TaskUtils';
 import {
@@ -1043,8 +1044,6 @@ type NonHeldAndFullAmount = {
      */
     hasValidNonHeldAmount: boolean;
 };
-
-type LastVisibleMessage = ReturnType<typeof getLastVisibleMessageReportActionsUtils>;
 
 type SelfDMParameters = {
     reportID?: string;
@@ -1834,13 +1833,6 @@ function isWorkspaceTaskReport(report: OnyxEntry<Report>): boolean {
     }
     const parentReport = report?.parentReportID ? getReport(report?.parentReportID, deprecatedAllReports) : undefined;
     return isPolicyExpenseChat(parentReport);
-}
-
-/**
- * Returns true if report has a parent
- */
-function isThread(report: OnyxInputOrEntry<Report>): report is Thread {
-    return isThreadState(report);
 }
 
 /**
@@ -15424,10 +15416,6 @@ function hasExportError(reportActions: OnyxEntry<ReportActions> | ReportAction[]
     return !getOriginalMessage(latestMessage)?.result?.reconciled && latestMessage.created > lastResetCreated;
 }
 
-function doesReportContainRequestsFromMultipleUsers(iouReport: OnyxEntry<Report>, shouldExcludeDeletedTransactions = false): boolean {
-    return doesReportContainRequestsFromMultipleUsersState(iouReport, shouldExcludeDeletedTransactions);
-}
-
 /**
  * Determines whether the report can be moved to the workspace.
  */
@@ -16820,7 +16808,6 @@ export {
     isSettled,
     isSystemChat,
     isTaskReport,
-    isThread,
     isThreadMemberProtectedByParentReport,
     isTripRoomTraveler,
     isTrackExpenseReport,
@@ -16963,7 +16950,6 @@ export {
     getReceiptUploadErrorReason,
     getAncestors,
     getParentReportChain,
-    doesReportContainRequestsFromMultipleUsers,
     shouldBlockSubmitDueToStrictPolicyRules,
     isWorkspaceChat,
     isOneTransactionReport,
