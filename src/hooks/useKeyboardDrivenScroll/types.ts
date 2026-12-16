@@ -8,6 +8,9 @@ type KeyboardScrollable = ComponentRef<typeof ScrollView>;
 type ScrollWithKeyboardOptions = {
     /** By default, a drag since the input got focus cancels the call, as the user scrolled away from it. Pass true for calls that aren't a reaction to a focus, e.g. the keyboard reopening for an input that kept it. */
     shouldIgnoreEarlierDrag?: boolean;
+
+    /** For calls made on every keystroke: only the first call after a drag scrolls, the others leave the content where it is. */
+    shouldScrollOnlyAfterDrag?: boolean;
 };
 
 /**

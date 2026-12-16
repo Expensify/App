@@ -176,6 +176,8 @@ function AgentAIPromptSection({accountID, parentScrollViewRef}: AgentAIPromptSec
 
     const handleChangeText = (text: string) => {
         setDraftPrompt(text);
+        // Typing sends no focus, so the first change after a drag brings Save and the typed line back
+        scrollToMultilineInput(scrollWithKeyboard, true, Number.MAX_SAFE_INTEGER, {shouldScrollOnlyAfterDrag: true});
         if (showEmptyError && text.trim()) {
             setShowEmptyError(false);
         }

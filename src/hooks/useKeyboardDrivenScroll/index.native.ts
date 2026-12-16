@@ -279,7 +279,7 @@ const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
         [],
     );
 
-    const scrollWithKeyboard: ScrollWithKeyboard = (target, {shouldIgnoreEarlierDrag = false} = {}) => {
+    const scrollWithKeyboard: ScrollWithKeyboard = (target, {shouldIgnoreEarlierDrag = false, shouldScrollOnlyAfterDrag = false} = {}) => {
         const scrollView = scrollableRef.current;
         if (!scrollView) {
             return;
@@ -292,10 +292,14 @@ const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
             if (measuredContentHeight !== null) {
                 contentHeight.set(measuredContentHeight);
             }
+            // Typing after the content was dragged away brings it back once, as Android's own scroll to the caret is off
+            if (shouldScrollOnlyAfterDrag && dragStartedAt.get() <= targetSetAt.get()) {
+                return;
+            }
             clearTarget();
             // The user dragged after focusing the input
             const focusedTag = getFocusedInputTag();
-            if (!shouldIgnoreEarlierDrag && focusedTag !== null && dragStartedAt.get() > focusChangedAt.get()) {
+            if (!shouldIgnoreEarlierDrag && !shouldScrollOnlyAfterDrag && focusedTag !== null && dragStartedAt.get() > focusChangedAt.get()) {
                 return;
             }
             pendingTarget.set(target);

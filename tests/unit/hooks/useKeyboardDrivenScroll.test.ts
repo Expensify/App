@@ -521,6 +521,49 @@ describe('useKeyboardDrivenScroll', () => {
         expect(mockScrollTo).toHaveBeenCalledWith(scrollableRef, 0, 120, true);
     });
 
+    it('brings the content back once on the first keystroke after a drag, and leaves it still on the others', () => {
+        // Given an open keyboard, an input whose target was applied, and the user who then dragged the content away
+        // A drag reports the content's height, and only content taller than the view can be dragged
+        mockContentHeight = 1000;
+        const {scrollWithKeyboard, startKeyboard, endKeyboard, startDrag} = renderKeyboardDrivenScroll();
+        startKeyboard(KEYBOARD_HEIGHT);
+        endKeyboard(KEYBOARD_HEIGHT);
+        setFocusedInput(SECOND_INPUT_TAG);
+        scrollWithKeyboard(120);
+        jest.advanceTimersByTime(100);
+        startDrag();
+        mockScrollTo.mockClear();
+
+        // When the user types, which calls on every keystroke
+        jest.advanceTimersByTime(100);
+        scrollWithKeyboard(120, {shouldScrollOnlyAfterDrag: true});
+        jest.advanceTimersByTime(100);
+        scrollWithKeyboard(120, {shouldScrollOnlyAfterDrag: true});
+
+        // Then only the first keystroke scrolls back to the input, as Android's own scroll to the caret is off
+        expect(mockScrollTo).toHaveBeenCalledTimes(1);
+        expect(mockScrollTo).toHaveBeenCalledWith(scrollableRef, 0, 120, true);
+    });
+
+    it('does not scroll on a keystroke when the user has not dragged', () => {
+        // Given an open keyboard and an input whose target was applied
+        const {scrollWithKeyboard, startKeyboard, endKeyboard} = renderKeyboardDrivenScroll();
+        startKeyboard(KEYBOARD_HEIGHT);
+        endKeyboard(KEYBOARD_HEIGHT);
+        setFocusedInput(SECOND_INPUT_TAG);
+        scrollWithKeyboard(120);
+        runFrameAfter(500);
+        mockScrollTo.mockClear();
+
+        // When the user types
+        jest.advanceTimersByTime(100);
+        scrollWithKeyboard(120, {shouldScrollOnlyAfterDrag: true});
+        runFrameAfter(500);
+
+        // Then the content stays where it is
+        expect(mockScrollTo).not.toHaveBeenCalled();
+    });
+
     it('applies the target when the user dragged before the input got focus', () => {
         // Given an open keyboard, and the user who dragged the content and then focused the second input
         // A drag reports the content's height, and only content taller than the view can be dragged

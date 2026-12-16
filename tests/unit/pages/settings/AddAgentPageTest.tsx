@@ -186,12 +186,28 @@ jest.mock('@components/Form/FormProvider', () => {
 const mockInputWrapperProps = jest.fn<void, [{inputID: string; maxLength?: number}]>();
 const mockInputRefs: Record<string, unknown> = {};
 const mockInputOnFocus: Record<string, (() => void) | undefined> = {};
+const mockInputOnValueChange: Record<string, ((value: unknown) => void) | undefined> = {};
 
 jest.mock('@components/Form/InputWrapper', () => {
-    function MockInputWrapper({inputID, defaultValue, maxLength, ref, onFocus}: {inputID: string; defaultValue?: string; maxLength?: number; ref?: unknown; onFocus?: () => void}) {
+    function MockInputWrapper({
+        inputID,
+        defaultValue,
+        maxLength,
+        ref,
+        onFocus,
+        onValueChange,
+    }: {
+        inputID: string;
+        defaultValue?: string;
+        maxLength?: number;
+        ref?: unknown;
+        onFocus?: () => void;
+        onValueChange?: (value: unknown) => void;
+    }) {
         mockInputWrapperProps({inputID, maxLength});
         mockInputRefs[inputID] = ref;
         mockInputOnFocus[inputID] = onFocus;
+        mockInputOnValueChange[inputID] = onValueChange;
         return `${inputID}::${defaultValue ?? ''}`;
     }
     return MockInputWrapper;
@@ -280,6 +296,18 @@ describe('AddAgentPage', () => {
 
         // Then the form scrolls to its top, where the name is
         expect(mockScrollWithKeyboard).toHaveBeenLastCalledWith(0, undefined);
+    });
+
+    it('brings the prompt back on typing, once the user dragged it away', () => {
+        // Given the Build custom agent form, where Android's own scroll to the caret is off
+        renderAddAgentPage();
+        mockScrollWithKeyboard.mockClear();
+
+        // When the user types in the prompt, which sends no focus event
+        mockInputOnValueChange.prompt?.('New text');
+
+        // Then the prompt asks for a scroll that only runs after a drag, so typing in place leaves the form still
+        expect(mockScrollWithKeyboard).toHaveBeenLastCalledWith(0, {shouldScrollOnlyAfterDrag: true});
     });
 
     it('renders page title', () => {

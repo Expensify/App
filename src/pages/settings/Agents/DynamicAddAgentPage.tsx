@@ -354,6 +354,8 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
                                 containerStyles={shouldAutoGrowPromptInput ? undefined : [styles.h100]}
                                 touchableInputWrapperStyle={shouldAutoGrowPromptInput ? undefined : [styles.flex1]}
                                 inputStyle={[!shouldAutoGrowPromptInput && styles.flex1, styles.textAlignVerticalTop]}
+                                // Typing sends no focus, so the first change after a drag brings the prompt back
+                                onValueChange={() => scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current, {shouldScrollOnlyAfterDrag: true})}
                                 onFocus={handleInputFocus}
                                 onBlur={() => {
                                     isPromptFocusedRef.current = false;

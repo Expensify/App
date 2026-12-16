@@ -494,6 +494,20 @@ describe('ProfilePage - agent account', () => {
         expect(scrollToMultilineInput).not.toHaveBeenCalled();
     });
 
+    it('brings Save back on typing in the AI prompt, once the user dragged the page away', async () => {
+        // Given an agent profile whose AI prompt is being edited
+        await setupUser('testbot_123@expensify.ai', true);
+        renderPageWithNavigation(SCREENS.SETTINGS.PROFILE.ROOT);
+        await waitForBatchedUpdatesWithAct();
+        jest.mocked(scrollToMultilineInput).mockClear();
+
+        // When the user types, which sends no focus event
+        fireEvent.changeText(screen.getByTestId('ai-prompt-input'), 'Updated prompt text');
+
+        // Then the page asks for a scroll to its end that only runs after a drag, so typing in place leaves it still
+        expect(scrollToMultilineInput).toHaveBeenLastCalledWith(expect.anything(), true, Number.MAX_SAFE_INTEGER, {shouldScrollOnlyAfterDrag: true});
+    });
+
     it('allows an AI prompt longer than a chat comment', async () => {
         // Given an agent account, whose profile shows a markdown prompt input that otherwise falls back to the chat comment limit
         await setupUser('testbot_123@expensify.ai', true);

@@ -34,7 +34,7 @@ let mockBack: () => void;
 jest.mock('@hooks/useDynamicBackPath', () => jest.fn(() => 'home'));
 
 const mockPromptMount = jest.fn();
-const mockPromptProps = jest.fn<void, [{onFocus?: () => void; onBlur?: () => void; maxLength?: number}]>();
+const mockPromptProps = jest.fn<void, [{onFocus?: () => void; onBlur?: () => void; onValueChange?: (value: unknown) => void; maxLength?: number}]>();
 
 jest.mock('@pages/settings/Agents/scrollToMultilineInput', () => jest.fn());
 
@@ -165,6 +165,25 @@ describe('EditPromptPage', () => {
 
         // Then the original input survives both layout changes, preserving native editing state.
         expect(mockPromptMount).toHaveBeenCalledTimes(1);
+        platform.restore();
+    });
+
+    it('brings the prompt back on typing, once the user dragged it away', () => {
+        // Given the prompt being edited in the scrollable layout
+        const platform = jest.replaceProperty(Platform, 'OS', 'ios');
+        render(
+            <EditPromptPage
+                route={mockRoute}
+                navigation={mockNavigation}
+            />,
+        );
+        jest.mocked(scrollToMultilineInput).mockClear();
+
+        // When the user types, which sends no focus event
+        act(() => mockPromptProps.mock.lastCall?.[0].onValueChange?.('New text'));
+
+        // Then the prompt asks for a scroll that only runs after a drag, so typing in place leaves the page still
+        expect(scrollToMultilineInput).toHaveBeenLastCalledWith(expect.anything(), true, 0, {shouldScrollOnlyAfterDrag: true});
         platform.restore();
     });
 
