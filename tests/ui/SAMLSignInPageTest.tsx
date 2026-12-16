@@ -88,9 +88,7 @@ describe('SAMLSignInPage', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
         mockedGetPlatform.mockReturnValue(CONST.PLATFORM.IOS);
-        // postSAMLLogin resolves with the parsed JSON body, and the page only reads its url.
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-        mockedPostSAMLLogin.mockResolvedValue({url: 'https://idp.example.com/sso'} as Response);
+        mockedPostSAMLLogin.mockResolvedValue({url: 'https://idp.example.com/sso'});
         mockedOpenAuthSessionAsync.mockResolvedValue({type: 'success', url: callbackURL});
         jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
         jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
