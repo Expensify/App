@@ -8,6 +8,7 @@ import {calculateRemainingFreeTrialDays, doesUserHavePaymentCardAdded, getEarlyD
 
 import useFreeTrial from '@pages/home/FreeTrialSection/useFreeTrial';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import Onyx from 'react-native-onyx';
@@ -102,11 +103,14 @@ describe('useFreeTrial', () => {
             expect(result.current.shouldShowFreeTrialSection).toBe(false);
         });
 
-        it('should not show section when all the owned paid workspaces are archived', () => {
-            // Given a trial user with no billing card whose only owned paid workspace was archived
+        it.each([
+            {state: 'archived', change: {archivedDate: '2026-12-14 00:06:54'}},
+            {state: 'pending delete', change: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+        ])('should not show section when all the owned paid workspaces are $state', ({change}) => {
+            // Given a trial user with no billing card whose only owned paid workspace was archived or is being deleted
             mockedIsUserOnFreeTrial.mockReturnValue(true);
             mockedDoesUserHavePaymentCardAdded.mockReturnValue(false);
-            mockedGetOwnedPaidPolicies.mockReturnValue([createMock<ReturnType<typeof getOwnedPaidPolicies>[number]>({id: 'policyID', archivedDate: '2026-12-14 00:06:54'})]);
+            mockedGetOwnedPaidPolicies.mockReturnValue([createMock<ReturnType<typeof getOwnedPaidPolicies>[number]>({id: 'policyID', ...change})]);
 
             // When the hook renders
             const {result} = renderHook(() => useFreeTrial());

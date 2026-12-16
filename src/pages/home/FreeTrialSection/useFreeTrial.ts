@@ -41,7 +41,7 @@ function useFreeTrial(): FreeTrialState {
     const subscriptionPlan = useSubscriptionPlan();
     const {accountID} = useCurrentUserPersonalDetails();
     const [ownedPaidPoliciesCounts] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: createOwnedPaidPoliciesCountsSelector(accountID)});
-    const hasOwnedPaidPolicy = !!ownedPaidPoliciesCounts?.total;
+    const hasOwnedPaidPolicy = !!ownedPaidPoliciesCounts?.active;
 
     const onFreeTrial = isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial);
     const hasPaymentCard = doesUserHavePaymentCardAdded(userBillingFundID);
