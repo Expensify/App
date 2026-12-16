@@ -305,6 +305,25 @@ describe('IOU setter functions', () => {
             expect(draft).toBeUndefined();
         });
 
+        it('should clear a share that an older draft stored under a key that is not an account ID', async () => {
+            // Given a split draft saved with a share under "undefined", from a participant that had no account ID
+            const transaction = createTransactionWithSplitShares();
+            transaction.splitShares = Object.fromEntries([
+                [String(USER_ACCOUNT_ID), {amount: 5000, isModified: false}],
+                ['undefined', {amount: 5000, isModified: false}],
+            ]);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, transaction);
+            await waitForBatchedUpdates();
+
+            // When the shares are set for the participants that have account IDs
+            setSplitShares(transaction, 10000, 'USD', [USER_ACCOUNT_ID, PARTICIPANT_ACCOUNT_ID], USER_ACCOUNT_ID, getCurrencyDecimalsLocal);
+            await waitForBatchedUpdates();
+
+            // Then the old key is gone, so the shares add up to the amount again
+            const draft = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`);
+            expect(Object.keys(draft?.splitShares ?? {}).sort()).toEqual([String(USER_ACCOUNT_ID), String(PARTICIPANT_ACCOUNT_ID)].sort());
+        });
+
         it('should do nothing when transaction is null', async () => {
             setSplitShares(undefined, 10000, 'USD', [USER_ACCOUNT_ID, PARTICIPANT_ACCOUNT_ID], USER_ACCOUNT_ID, getCurrencyDecimalsLocal);
             await waitForBatchedUpdates();
@@ -339,6 +358,31 @@ describe('IOU setter functions', () => {
             expect(draft?.splitShares).toBeDefined();
             expect(draft?.splitShares?.[USER_ACCOUNT_ID]).toBeDefined();
             expect(draft?.splitShares?.[PARTICIPANT_ACCOUNT_ID]).toBeDefined();
+        });
+
+        it('should not give a share to a key that is not an account ID', async () => {
+            // Given a split draft saved with a share under "undefined", from a participant that had no account ID
+            const transaction = createRandomTransaction(1);
+            transaction.transactionID = TRANSACTION_ID;
+            transaction.amount = 6000;
+            transaction.currency = 'USD';
+            transaction.splitShares = Object.fromEntries([
+                [String(USER_ACCOUNT_ID), {amount: 3000, isModified: false}],
+                [String(PARTICIPANT_ACCOUNT_ID), {amount: 3000, isModified: false}],
+                ['undefined', {amount: 3000, isModified: false}],
+            ]);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, transaction);
+            await waitForBatchedUpdates();
+
+            // When the shares are reset for a new amount
+            resetSplitShares(transaction, 8000, 'USD', USER_ACCOUNT_ID, getCurrencyDecimalsLocal);
+            await waitForBatchedUpdates();
+
+            // Then only the two real participants keep a share, and together they cover the new amount
+            const draft = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`);
+            const shares = draft?.splitShares ?? {};
+            expect(Object.keys(shares).sort()).toEqual([String(USER_ACCOUNT_ID), String(PARTICIPANT_ACCOUNT_ID)].sort());
+            expect(Object.values(shares).reduce((total, share) => total + (share?.amount ?? 0), 0)).toBe(8000);
         });
 
         it('should reset splitShares on TRANSACTION when isDraft is false', async () => {

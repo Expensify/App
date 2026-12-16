@@ -19,4 +19,7 @@ type AddressInputKeys = {
 
 type AddressErrors = Record<keyof Address, boolean>;
 
-export type {AddressErrors, AddressInputKeys};
+/** The starting values of an address form. The country comes from a saved draft, which can hold any string, not only a country code */
+type AddressDefaultValues = Omit<Address, 'country'> & {country?: string};
+
+export type {AddressDefaultValues, AddressErrors, AddressInputKeys};

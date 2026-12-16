@@ -1366,7 +1366,8 @@ function setSplitShares(
         return;
     }
 
-    const oldAccountIDs = Object.keys(transaction.splitShares ?? {}).map((key) => Number(key));
+    const oldShareKeys = Object.keys(transaction.splitShares ?? {});
+    const oldAccountIDs = oldShareKeys.map((key) => Number(key)).filter((accountID) => !Number.isNaN(accountID));
 
     // Create an array containing unique IDs of the current transaction participants and the new ones
     // The current userAccountID might not be included in newAccountIDs if this is called from the participants step using Global Create
@@ -1393,7 +1394,11 @@ function setSplitShares(
         return acc;
     }, {});
 
-    Onyx.merge(`${collectionKey}${transaction.transactionID}`, {splitShares});
+    // A draft saved before participants without an account ID were left out can hold a share under a key such as "undefined".
+    // Clear those keys too, or their amount still counts in the split total.
+    const invalidShareKeys = Object.fromEntries(oldShareKeys.filter((key) => Number.isNaN(Number(key))).map((key) => [key, null]));
+
+    Onyx.merge(`${collectionKey}${transaction.transactionID}`, {splitShares: {...invalidShareKeys, ...splitShares}});
 }
 
 function resetSplitShares(
@@ -1407,7 +1412,9 @@ function resetSplitShares(
     if (!transaction) {
         return;
     }
-    const accountIDs = Object.keys(transaction.splitShares ?? {}).map((key) => Number(key));
+    const accountIDs = Object.keys(transaction.splitShares ?? {})
+        .map((key) => Number(key))
+        .filter((accountID) => !Number.isNaN(accountID));
     if (accountIDs.length === 0) {
         return;
     }

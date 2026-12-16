@@ -48,10 +48,7 @@ import * as TransactionUtils from '@src/libs/TransactionUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {Transaction} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
-
-import type {OnyxEntry} from 'react-native-onyx';
 
 import {useRoute} from '@react-navigation/native';
 import React, {useCallback, useMemo, useRef, useState} from 'react';
@@ -65,7 +62,11 @@ function DynamicConfirmationPage() {
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.TRANSACTION_DUPLICATE_CONFIRMATION.path);
     const [reviewDuplicates] = useOnyx(ONYXKEYS.REVIEW_DUPLICATES);
     const [duplicatedTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(reviewDuplicates?.transactionID)}`);
-    const newTransaction = useMemo(() => buildNewTransactionAfterReviewingDuplicates(reviewDuplicates, duplicatedTransaction), [duplicatedTransaction, reviewDuplicates]);
+    // Until the kept expense is loaded there is no full expense to show, so the page stays on its loading screen
+    const newTransaction = useMemo(
+        () => (reviewDuplicates && duplicatedTransaction ? buildNewTransactionAfterReviewingDuplicates(reviewDuplicates, duplicatedTransaction) : undefined),
+        [duplicatedTransaction, reviewDuplicates],
+    );
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${route.params.reportID}`);
     const transactionID = TransactionUtils.getTransactionID(report);
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
@@ -88,7 +89,7 @@ function DynamicConfirmationPage() {
 
     const [duplicates] = useTransactionsByID(reviewDuplicates?.duplicates);
     const transactionsMergeParams = useMemo(
-        () => buildMergeDuplicatesParams(reviewDuplicates, duplicates ?? [], newTransaction, duplicatedTransaction),
+        () => buildMergeDuplicatesParams(reviewDuplicates, duplicates ?? [], newTransaction ?? {}, duplicatedTransaction),
         [duplicates, reviewDuplicates, newTransaction, duplicatedTransaction],
     );
     const transactionIDList = transactionsMergeParams.transactionList.map((transaction) => transaction.transactionID);
@@ -253,7 +254,7 @@ function DynamicConfirmationPage() {
                                     parentReportID={report?.parentReportID}
                                     expensePolicy={policy}
                                     readonly
-                                    updatedTransaction={newTransaction as OnyxEntry<Transaction>}
+                                    updatedTransaction={newTransaction}
                                     isFromReviewDuplicates
                                 />
                             </ShowContextMenuActionsContext.Provider>

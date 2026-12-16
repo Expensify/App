@@ -172,6 +172,19 @@ describe('Confirming the details kept from duplicate expenses', () => {
         expect(screen.queryByText(REMOVED_INFO)).not.toBeOnTheScreen();
     });
 
+    it('stays on the loading screen while the kept expense is not loaded', async () => {
+        // Given the review is saved but the expense it keeps is not in Onyx yet
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${KEPT_TRANSACTION_ID}`, null);
+        });
+
+        // When the submitter opens the page to confirm the details they're keeping
+        await renderPageAs(SUBMITTER_ACCOUNT_ID);
+
+        // Then no expense details are drawn from the review alone, since the review is only part of an expense
+        expect(screen.queryByTestId('money-request-view')).not.toBeOnTheScreen();
+    });
+
     describe('when the merge discards an expense of the report the review was started from', () => {
         const SOURCE_REPORT_ID = 'reportTheReviewStartedFrom';
         const KEPT_REPORT_ID = 'reportOfKeptExpense';

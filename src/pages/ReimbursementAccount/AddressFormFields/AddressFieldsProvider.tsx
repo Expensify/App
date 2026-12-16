@@ -11,17 +11,17 @@ import type {ReactNode} from 'react';
 
 import React, {createContext, useContext, useState} from 'react';
 
-import type {AddressErrors, AddressInputKeys} from './types';
+import type {AddressDefaultValues, AddressErrors, AddressInputKeys} from './types';
 
 type AddressFieldsContextValue = ForwardedFSClassProps & {
     inputKeys: AddressInputKeys;
-    defaultValues?: Address;
+    defaultValues?: AddressDefaultValues;
     values?: Address;
     errors?: AddressErrors;
     shouldSaveDraft: boolean;
 
-    /** The country the address is in right now, which picks the states listed and the zip code format shown */
-    country: Country;
+    /** The country the address is in right now, which picks the states listed and the zip code format shown. Blank when a saved value is not a country code */
+    country: Country | '';
 
     /** Records a country picked from the country list or found by the address search. The address search also passes the parts its pick fills in. */
     changeCountry: (country: unknown, pickedAddress?: PickedAddress) => void;
@@ -31,7 +31,7 @@ type AddressFieldsProviderProps = ForwardedFSClassProps & {
     /** Form keys each part of the address is stored under */
     inputKeys: AddressInputKeys;
 
-    defaultValues?: Address;
+    defaultValues?: AddressDefaultValues;
     values?: Address;
 
     /** Any errors that can arise from form validation */
@@ -52,8 +52,16 @@ function isCountry(country: string): country is Country {
     return country in CONST.ALL_COUNTRIES;
 }
 
+/** A missing country starts as the US. A saved value that is not a country code picks no country, so it gets no US zip format or keyboard */
+function getDefaultCountry(savedCountry: string | undefined): Country | '' {
+    if (!savedCountry) {
+        return CONST.COUNTRY.US;
+    }
+    return isCountry(savedCountry) ? savedCountry : '';
+}
+
 function AddressFieldsProvider({inputKeys, defaultValues, values, errors, shouldSaveDraft = false, onCountryChange, forwardedFSClass, children}: AddressFieldsProviderProps) {
-    const defaultCountry = defaultValues?.country === '' ? CONST.COUNTRY.US : (defaultValues?.country ?? CONST.COUNTRY.US);
+    const defaultCountry = getDefaultCountry(defaultValues?.country);
     const [countryInEditMode, setCountryInEditMode] = useState<Country | ''>('');
 
     const changeCountry = (country: unknown, pickedAddress?: PickedAddress) => {
