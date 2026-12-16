@@ -303,7 +303,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
                   onyxPersonalDetailsList,
                   isAttendeesEnabledForMovingPolicy,
                   convertToDisplayString,
-                  reportAttributesDerivedValue: reportAttributesForSections,
+                  reportAttributes: reportAttributesForSections,
                   optimisticTransactionID,
                   shouldReturnTripRooms,
                   accountIDToName: isTask || isExpenseReportType ? accountIDToName : undefined,
@@ -354,7 +354,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
                       onyxPersonalDetailsList,
                       convertToDisplayString,
                       reportActions: groupReportActions,
-                      reportAttributesDerivedValue: undefined,
+                      reportAttributes: undefined,
                   });
                   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- group children are flat transactions
                   const typedGroupTransactions = groupTransactions as TransactionListItemType[];
