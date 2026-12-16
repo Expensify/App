@@ -297,6 +297,25 @@ describe('useAutoCapture', () => {
         expect(onAutoCapture).toHaveBeenCalledTimes(1);
     });
 
+    it('fires on a receipt that never moved once its stretch starts over', async () => {
+        // Given a receipt that settled while a prompt covered the camera
+        const {reportGate, passArmDelay, onAutoCapture, rerender} = renderAutoCapture();
+        await passArmDelay();
+        rerender({canAutoCapture: false, canFocus: true, msSinceFocusTap: Infinity});
+        await reportGate(AUTO_CAPTURE_PHASE.PENDING);
+        await reportGate(AUTO_CAPTURE_PHASE.READY);
+
+        // When the prompt closes, the frame thread starts the stretch over, and the same receipt holds still again
+        rerender({canAutoCapture: true, canFocus: true, msSinceFocusTap: Infinity});
+        await reportGate(AUTO_CAPTURE_PHASE.IDLE);
+        await passArmDelay();
+        await reportGate(AUTO_CAPTURE_PHASE.PENDING);
+        await reportGate(AUTO_CAPTURE_PHASE.READY);
+
+        // Then it fires without the user having to move the receipt first
+        expect(onAutoCapture).toHaveBeenCalledTimes(1);
+    });
+
     it('fires when an earlier stretch focus finishes after the current one', async () => {
         // Given two focus requests the test finishes by hand, one for each steady stretch
         const {reportGate, passArmDelay, focusTo, onAutoCapture} = renderAutoCapture();

@@ -25,7 +25,7 @@ type DocumentDetectionProps = Pick<UseAutoCaptureParams, 'cameraRef' | 'canAutoC
 /** Runs receipt edge detection and auto-capture only where it is rendered, so cameras without it don't create the frame output's worklet runtime. */
 function DocumentDetection({cameraRef, isEnabled, canAutoCapture, canFocus, getMsSinceFocusTap, waitForFocusTap, onAutoCapture, children}: DocumentDetectionProps) {
     const {gate, updateGate} = useAutoCaptureGate();
-    const detection = useDocumentEdgeDetection({cameraRef, isEnabled, onAutoCaptureGateChange: updateGate});
+    const detection = useDocumentEdgeDetection({cameraRef, isEnabled, canAutoCapture, onAutoCaptureGateChange: updateGate});
     const isAutoCapturePending = useAutoCapture({
         gate,
         cameraRef,

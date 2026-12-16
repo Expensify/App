@@ -125,6 +125,9 @@ type UseDocumentEdgeDetectionParams = {
     cameraRef: RefObject<CameraRef | null>;
     isEnabled: boolean;
 
+    /** Whether auto-capture may take a photo now; each time it turns on, the receipt has to hold still again */
+    canAutoCapture: boolean;
+
     /** Called when the receipt's readiness for auto-capture changes, with the receipt's centre in preview view points */
     onAutoCaptureGateChange?: (phase: AutoCapturePhase, centreX: number, centreY: number) => void;
 };
@@ -227,7 +230,7 @@ function getTimestamp(): number {
     return typeof performance === 'undefined' ? Date.now() : performance.now();
 }
 
-function useDocumentEdgeDetection({cameraRef, isEnabled, onAutoCaptureGateChange}: UseDocumentEdgeDetectionParams) {
+function useDocumentEdgeDetection({cameraRef, isEnabled, canAutoCapture, onAutoCaptureGateChange}: UseDocumentEdgeDetectionParams) {
     const edge = useSharedValue<DocumentEdge | null>(null);
     const isMoving = useSharedValue(false);
     const [{lastAnalysisAt, loggedErrorCount, lastDetectedAt, lastPreviewCheckAt, skippedShapes, owner, outlineState, shownEdge, autoCaptureGateState, previewSize}] =
@@ -273,6 +276,16 @@ function useDocumentEdgeDetection({cameraRef, isEnabled, onAutoCaptureGateChange
         clearOutline();
         return clearOutline;
     }, [isFocused, outlineState, shownEdge, autoCaptureGateState, edge]);
+
+    // A stretch that began while auto-capture was off, under a prompt or during processing, is spent. Starting over when it
+    // comes back lets a receipt that never moved fire after a fresh hold, instead of waiting for the user to move it.
+    useEffect(() => {
+        if (!canAutoCapture) {
+            return;
+        }
+        autoCaptureGateState.setBlocking(IDLE_AUTO_CAPTURE_GATE);
+        resetAutoCaptureGate();
+    }, [canAutoCapture, autoCaptureGateState]);
 
     const setOutline = (outline: DocumentEdge | null) => {
         'worklet';
