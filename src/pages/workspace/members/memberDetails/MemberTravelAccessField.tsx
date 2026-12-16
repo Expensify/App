@@ -73,7 +73,6 @@ function MemberTravelAccessField({policy, memberLogin, accountID, canEdit}: Memb
                     title={translate('workspace.moreFeatures.travel.members.travelAccess')}
                     backButtonSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_TRAVEL_ACCESS_DROPDOWN_BACK_BUTTON}
                     items={items}
-                    alternateNumberOfSupportedLines={2}
                     selectedItem={items.find((item) => item.value === options.find((option) => option.isSelected)?.keyForList)}
                     onItemSelected={(item) => saveTravelAccess(item.value)}
                 />
