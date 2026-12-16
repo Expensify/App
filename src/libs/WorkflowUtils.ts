@@ -2262,6 +2262,24 @@ function groupApprovalWorkflowRulesBySubmitter(rules: Record<string, ApprovalWor
 }
 
 /**
+ * Grouping already checked the first from filter for this submitter. Keep only their email in that
+ * filter while resolving their chain so each hop doesn't rebuild a list of everyone on the workflow.
+ * Other conditions, including any additional from filters, still need to be evaluated as written.
+ */
+function getRulesForApprovalChain(submitter: string, submitterRules: Record<string, ApprovalWorkflowRule>): Record<string, ApprovalWorkflowRule> {
+    const rules: Record<string, ApprovalWorkflowRule> = {};
+    for (const [ruleID, rule] of Object.entries(submitterRules)) {
+        const from = getFilter(rule.filters, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM);
+        if (!Array.isArray(from?.right) || from.right.length <= 1) {
+            rules[ruleID] = rule;
+            continue;
+        }
+        rules[ruleID] = {...rule, filters: mapFilters(rule.filters, (leaf) => (leaf === from ? {...leaf, right: [submitter]} : leaf))};
+    }
+    return rules;
+}
+
+/**
  * Build a submitter's approvers from the routes their reports take. The first approver comes from the `ReportSubmit` rule, and
  * each approver's `to == approver` rules say where a report goes once they approve it, for its amount. Any step the rules don't
  * cover falls back to the legacy `employeeList` fields.
@@ -2563,7 +2581,7 @@ function buildApprovalWorkflowRulesDiffToUnflagMembers(
     const rulesBySubmitter = groupApprovalWorkflowRulesBySubmitter(existingRules);
     const workflowsByChain = new Map<string, ApprovalWorkflow>();
     for (const email of memberEmails) {
-        const approvers = buildApproverChainFromRules({submitter: email, rules: rulesBySubmitter.get(email) ?? {}, employees, personalDetailsByEmail: {}});
+        const approvers = buildApproverChainFromRules({submitter: email, rules: getRulesForApprovalChain(email, rulesBySubmitter.get(email) ?? {}), employees, personalDetailsByEmail: {}});
         const chainKey = getApproverChainKey(approvers);
         const workflow = workflowsByChain.get(chainKey) ?? {members: [], approvers, isDefault: false};
         workflow.members.push(...buildMembersFromEmails([email]));
@@ -2613,7 +2631,7 @@ function getRulesSubmitterToFirstApprover(rules: Record<string, ApprovalWorkflow
             continue;
         }
 
-        const firstApprover = resolveFirstApprover(submitter, submitterRules, employees);
+        const firstApprover = resolveFirstApprover(submitter, getRulesForApprovalChain(submitter, submitterRules), employees);
         if (!firstApprover) {
             continue;
         }
@@ -2635,7 +2653,7 @@ function getRulesSubmitterToWorkflowKey(rules: Record<string, ApprovalWorkflowRu
     const result: Record<string, string> = {};
     for (const [submitter, submitterRules] of groupApprovalWorkflowRulesBySubmitter(rules)) {
         // The key ignores display/avatar fields, so personal details aren't needed here.
-        const chain = buildApproverChainFromRules({submitter, rules: submitterRules, employees, personalDetailsByEmail: {}});
+        const chain = buildApproverChainFromRules({submitter, rules: getRulesForApprovalChain(submitter, submitterRules), employees, personalDetailsByEmail: {}});
         if (chain.length > 0) {
             result[submitter] = getApproverChainKey(chain);
         }
@@ -2702,7 +2720,7 @@ function convertApprovalWorkflowRulesToWorkflows({
         availableMembers.push(member);
 
         // Mirrors the legacy builder: a submitter whose approver is no longer on the workspace is still shown, flagged.
-        const submitterRules = rulesBySubmitter.get(email) ?? {};
+        const submitterRules = getRulesForApprovalChain(email, rulesBySubmitter.get(email) ?? {});
         const hasInitialRule = !!resolveFirstApprover(email, submitterRules, {});
         if (!hasInitialRule && !submitsTo) {
             continue;
