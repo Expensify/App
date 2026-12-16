@@ -3911,9 +3911,22 @@ ${amount} für ${merchant} – ${date}`,
         submitButton: 'Workflow hinzufügen',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: 'Workflow auswählen',
+        createNewWorkflow: 'Neuen Workflow erstellen',
+        memberNewWorkflowHeader: 'Fügen Sie weitere Genehmigende hinzu und bestätigen Sie.',
+        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) =>
+            `Fügen Sie einen neuen Workflow für ${member} hinzu, mit ${approver} als erster genehmigender Person.`,
+        chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
+            `${approver} ist die erste genehmigende Person in mehr als einem Workflow. Wählen Sie den Workflow aus, dem ${member} beitreten soll.`,
+        memberChangeDescription: ({member}: {member: string}) => `Wenn Sie die erste approver-rolle ändern, wird nur ${member} in einen anderen Workflow verschoben.`,
+        memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} wird diesem Workflow beitreten.`,
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} wird in diesen neuen Workflow wechseln.`,
         title: 'Genehmigungsworkflow bearbeiten',
         deleteTitle: 'Genehmigungsworkflow löschen',
         deletePrompt: 'Möchtest du diesen Genehmigungs-Workflow wirklich löschen? Alle Mitglieder werden anschließend dem Standard-Workflow folgen.',
+        hiddenRoutesTitle: 'Einige Berichte werden anders weitergeleitet',
+        hiddenRoutesPrompt:
+            'Dieser Workflow wurde mit Genehmigenden eingerichtet, die je nach Gesamtsumme des Berichts einige Berichte an andere Genehmigende weiterleiten. Wenn Sie ihn speichern, werden nur die hier angezeigten Genehmigenden beibehalten, sodass jeder Bericht über sie läuft.',
     },
     workflowsExpensesFromPage: {
         title: 'Ausgaben ab',
@@ -11812,6 +11825,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `Abrechnung ${monthName} ${year}`,
+        notReadySubtitle: 'Dieser Kontoauszug ist verfügbar, sobald der Monat endet.',
     },
     keyboardShortcutsPage: {
         title: 'Tastenkürzel',
@@ -11843,6 +11857,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             unsupportedGrouping: 'Diese Suche unterstützt keine Gruppierung oder Diagrammansicht. Entferne die Gruppierung und verwende die Tabellenansicht.',
             invalidReportID: 'Gib eine gültige Berichts-ID ein. Um nicht gemeldete Ausgaben zu finden, verwende status:unreported.',
             unsupportedFilter: 'Der Filter "is:" wird für diese Suche nicht unterstützt. Um nicht gemeldete Ausgaben zu finden, verwende status:unreported.',
+            unsupportedFilterForType: 'Ein oder mehrere Filter werden für diese Suche nicht unterstützt.',
             emptyResults: {
                 title: 'Nichts anzuzeigen',
                 subtitle: `Versuche, deine Suchkriterien anzupassen oder etwas mit der +‑Schaltfläche zu erstellen.`,
@@ -11917,6 +11932,11 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         deleteSavedSearchConfirm: 'Möchtest du diese Suche wirklich löschen?',
         searchName: 'Namen suchen',
         savedSearchesMenuItemTitle: 'Gespeichert',
+        savedSearchesEmptyState: {
+            title: 'Keine gespeicherten Ansichten',
+            subtitle: 'Filtere deine Ausgaben oder Berichte und speichere dann die Ansicht, um sie hier zu finden.',
+            goToExpenses: 'Zu den Ausgaben',
+        },
         mySavedSearch: 'Meine Ausgaben',
         urlCopied: 'URL kopiert',
         groupedExpenses: 'gruppierte Ausgaben',
@@ -13949,6 +13969,21 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
             consolidatedDomainBillingDescription: (domainName: string) =>
                 `<comment><muted-text-label>Wenn diese Option aktiviert ist, bezahlt die primäre Kontaktperson alle Workspaces, die Mitgliedern von <strong>${domainName}</strong> gehören, und erhält alle Abrechnungsbelege.</muted-text-label></comment>`,
             consolidatedDomainBillingError: 'Die konsolidierte Domain-Abrechnung konnte nicht geändert werden. Bitte versuchen Sie es später noch einmal.',
+            consolidatedDomainBillingLockedMessage:
+                'Nur die Hauptansprechperson kann die konsolidierte Domain-Abrechnung aktivieren. Machen Sie sich zuerst selbst zur Hauptansprechperson, um sie zu aktivieren.',
+            primaryContactConsolidatedBillingMessage: (domainName: string) =>
+                `<muted-text>Konsolidierte Domain-Abrechnung ist aktiviert, daher können Sie nur sich selbst als Hauptansprechpartner festlegen. Der Hauptansprechpartner bezahlt für alle Workspaces, die Mitgliedern von <strong>${domainName}</strong> gehören.</muted-text>`,
+            primaryContactPaymentCardTitle: 'Geben Sie Ihre Zahlungskarte ein, um Hauptansprechpartner zu werden',
+            consolidatedBillingPaymentCardTitle: 'Geben Sie Ihre Zahlungskarte ein, um die konsolidierte Domain-Abrechnung zu aktivieren',
+            paymentCardSuccessTitle: 'Juhu! Alles erledigt.',
+            primaryContactSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>Sie sind jetzt die Hauptkontaktperson für <strong>${domainName}</strong>. Ihre Karte zahlt für alle Workspaces, die den Mitgliedern gehören.</centered-text></muted-text>`,
+            consolidatedBillingSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>Die konsolidierte Domain-Abrechnung ist für <strong>${domainName}</strong> aktiviert. Ihre Karte bezahlt alle Workspaces, die ihren Mitgliedern gehören.</centered-text></muted-text>`,
+            primaryContactNoCardMobileMessage:
+                'Um die primäre Kontaktperson mit aktivierter konsolidierter Domain-Abrechnung zu werden, fügen Sie zuerst eine Zahlungskarte hinzu. Sie können in der mobilen App keine Zahlungskarte hinzufügen.',
+            consolidatedBillingNoCardMobileMessage:
+                'Um die konsolidierte Domain-Abrechnung zu aktivieren, fügen Sie zuerst eine Zahlungskarte hinzu. Sie können in der mobilen App keine Zahlungskarte hinzufügen.',
             addAdmin: 'Admin hinzufügen',
             addAdminError: 'Dieses Mitglied kann nicht als Admin hinzugefügt werden. Bitte versuche es erneut.',
             requests: 'Anfragen',

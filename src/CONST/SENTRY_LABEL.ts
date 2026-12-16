@@ -534,6 +534,7 @@ const SENTRY_LABEL = {
         SAVED_SEARCH_TAB_MENU_RENAME: 'Search-SavedSearchTabMenuRename',
         SAVED_SEARCH_TAB_MENU_SHARE: 'Search-SavedSearchTabMenuShare',
         SAVED_SEARCH_TAB_MENU_DELETE: 'Search-SavedSearchTabMenuDelete',
+        SAVED_SEARCHES_EMPTY_STATE_GO_TO_EXPENSES: 'Search-SavedSearchesEmptyStateGoToExpenses',
         TYPE_MENU_TAB: {
             EXPENSES: 'Search-TypeMenuTab-Expenses',
             MY_EXPENSES: 'Search-TypeMenuTab-MyExpenses',
@@ -2300,6 +2301,10 @@ const SENTRY_LABEL = {
             AUTHORIZED_PAYER: 'WorkspaceWorkflows-AuthorizedPayer',
             BUSINESS_BANK_ACCOUNT_COUNTRIES: 'WorkspaceWorkflows-BusinessBankAccountCountries',
             APPROVALS_EDIT_SAVE: 'WorkspaceWorkflows-ApprovalsEditSave',
+            MEMBER_WORKFLOW_SAVE: 'WorkspaceWorkflows-MemberWorkflowSave',
+            MEMBER_APPROVER_CONFIRM: 'WorkspaceWorkflows-MemberApproverConfirm',
+            MEMBER_WORKFLOW_CREATE: 'WorkspaceWorkflows-MemberWorkflowCreate',
+            MEMBER_WORKFLOW_SELECT: 'WorkspaceWorkflows-MemberWorkflowSelect',
             APPROVAL_EDITOR_MEMBERS: 'WorkspaceWorkflows-ApprovalEditorMembers',
             APPROVAL_EDITOR_APPROVER: 'WorkspaceWorkflows-ApprovalEditorApprover',
             APPROVAL_SECTION_EXPENSES_FROM: 'WorkspaceWorkflows-ApprovalSectionExpensesFrom',
@@ -3969,6 +3974,7 @@ const SENTRY_LABEL = {
             REQUEST_APPROVE: 'DomainAdmins-RequestApprove',
             REQUEST_DENY: 'DomainAdmins-RequestDeny',
             CONSOLIDATED_DOMAIN_BILLING_SWITCH: 'DomainAdmins-ConsolidatedDomainBillingSwitch',
+            PAYMENT_CARD_SUCCESS_CONFIRM: 'DomainAdmins-PaymentCardSuccessConfirm',
         },
         GROUPS: {
             CREATE_GROUP_BUTTON: 'DomainGroups-CreateGroupButton',

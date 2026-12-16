@@ -3886,9 +3886,21 @@ ${amount} per ${merchant} - ${date}`,
         submitButton: 'Aggiungi flusso di lavoro',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: 'Scegli il flusso di lavoro',
+        createNewWorkflow: 'Crea nuovo flusso di lavoro',
+        memberNewWorkflowHeader: 'Aggiungi altri approvatori e conferma.',
+        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) => `Aggiungi un nuovo flusso di lavoro per ${member} con ${approver} come primo approvatore.`,
+        chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
+            `${approver} è il primo approvatore in più di un flusso di lavoro. Scegli quello a cui ${member} deve unirsi.`,
+        memberChangeDescription: ({member}: {member: string}) => `Cambiare il primo approvatore sposta solo ${member} in un flusso di lavoro diverso.`,
+        memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} entrerà in questo flusso di lavoro.`,
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} passerà a questo nuovo flusso di lavoro.`,
         title: 'Modifica il flusso di approvazione',
         deleteTitle: 'Elimina flusso di approvazione',
         deletePrompt: 'Sei sicuro di voler eliminare questo flusso di approvazione? Tutti i membri seguiranno successivamente il flusso predefinito.',
+        hiddenRoutesTitle: 'Alcuni report verranno instradati in modo diverso',
+        hiddenRoutesPrompt:
+            'Questo flusso di lavoro è stato configurato con approvatori che inoltrano alcuni report ad altri approvatori, a seconda del totale del report. Salvandolo manterrai solo gli approvatori mostrati qui, quindi ogni report passerà attraverso di loro.',
     },
     workflowsExpensesFromPage: {
         title: 'Spese dal',
@@ -11748,6 +11760,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `Estratto conto di ${monthName} ${year}`,
+        notReadySubtitle: 'Questo estratto conto sarà disponibile al termine del mese.',
     },
     keyboardShortcutsPage: {
         title: 'Scorciatoie da tastiera',
@@ -11779,6 +11792,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             unsupportedGrouping: 'Questa ricerca non supporta il raggruppamento o le viste a grafico. Rimuovi il raggruppamento e usa la vista tabella.',
             invalidReportID: 'Inserisci un ID report valido. Per trovare le spese non rendicontate, usa status:unreported.',
             unsupportedFilter: 'Il filtro "is:" non è supportato per questa ricerca. Per trovare le spese non rendicontate, usa status:unreported.',
+            unsupportedFilterForType: 'Uno o più filtri non sono supportati per questa ricerca.',
             emptyResults: {
                 title: 'Niente da mostrare',
                 subtitle: `Prova a modificare i criteri di ricerca o a creare qualcosa con il pulsante +.`,
@@ -11852,6 +11866,11 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
         deleteSavedSearchConfirm: 'Sei sicuro di voler eliminare questa ricerca?',
         searchName: 'Cerca nome',
         savedSearchesMenuItemTitle: 'Salvato',
+        savedSearchesEmptyState: {
+            title: 'Nessuna vista salvata',
+            subtitle: 'Filtra le tue spese o i tuoi report, quindi salva la vista per trovarla qui.',
+            goToExpenses: 'Vai alle spese',
+        },
         mySavedSearch: 'Le mie spese',
         urlCopied: 'URL copiato',
         groupedExpenses: 'spese raggruppate',
@@ -13883,6 +13902,20 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
             consolidatedDomainBillingDescription: (domainName: string) =>
                 `<comment><muted-text-label>Se abilitata, la persona di contatto principale pagherà tutti gli spazi di lavoro di proprietà dei membri di <strong>${domainName}</strong> e riceverà tutte le ricevute di fatturazione.</muted-text-label></comment>`,
             consolidatedDomainBillingError: 'La fatturazione consolidata del dominio non può essere modificata. Riprova più tardi.',
+            consolidatedDomainBillingLockedMessage: 'Solo il contatto principale può attivare la fatturazione consolidata del dominio. Per attivarla, renditi prima il contatto principale.',
+            primaryContactConsolidatedBillingMessage: (domainName: string) =>
+                `<muted-text>La fatturazione consolidata del dominio è attiva, quindi puoi rendere solo te stessə il referente principale. Il referente principale paga per tutti gli spazi di lavoro di proprietà dei membri di <strong>${domainName}</strong>.</muted-text>`,
+            primaryContactPaymentCardTitle: 'Inserisci la tua carta di pagamento per diventare il contatto principale',
+            consolidatedBillingPaymentCardTitle: 'Inserisci la tua carta di pagamento per attivare la fatturazione del dominio consolidata',
+            paymentCardSuccessTitle: 'Fantastico! Tutto pronto.',
+            primaryContactSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>Ora sei il referente principale per <strong>${domainName}</strong>. La tua carta pagherà tutti gli spazi di lavoro di proprietà dei suoi membri.</centered-text></muted-text>`,
+            consolidatedBillingSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>La fatturazione di dominio consolidata è attiva per <strong>${domainName}</strong>. La tua carta pagherà per tutti gli spazi di lavoro di proprietà dei suoi membri.</centered-text></muted-text>`,
+            primaryContactNoCardMobileMessage:
+                'Per diventare il contatto principale con la fatturazione del dominio consolidata attiva, devi prima aggiungere una carta di pagamento. Non puoi aggiungere una carta di pagamento dall’app mobile.',
+            consolidatedBillingNoCardMobileMessage:
+                'Per attivare la fatturazione consolidata del dominio, aggiungi prima una carta di pagamento. Non puoi aggiungere una carta di pagamento dall’app mobile.',
             addAdmin: 'Aggiungi amministratore',
             addAdminError: 'Impossibile aggiungere questo membro come amministratore. Riprova.',
             requests: 'Richieste',

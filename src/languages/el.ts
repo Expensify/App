@@ -3952,9 +3952,22 @@ ${amount} για ${merchant} - ${date}`,
         submitButton: 'Προσθήκη ροής εργασίας',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: 'Επιλέξτε ροή εργασίας',
+        createNewWorkflow: 'Δημιουργία νέας ροής εργασιών',
+        memberNewWorkflowHeader: 'Προσθέστε περισσότερους εγκριτές και επιβεβαιώστε.',
+        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) =>
+            `Προσθέστε μια νέα ροή εργασίας για τον/την ${member} με τον/την ${approver} ως πρώτο/η εγκρίνων/ουσα.`,
+        chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
+            `Ο/Η ${approver} είναι ο πρώτος εγκρίνων σε περισσότερες από μία ροές εργασίας. Επιλέξτε σε ποια θα πρέπει να ενταχθεί ο/η ${member}.`,
+        memberChangeDescription: ({member}: {member: string}) => `Η αλλαγή του πρώτου εγκριτή μεταφέρει μόνο τον/την ${member} σε διαφορετική ροή εργασιών.`,
+        memberJoinWorkflowDescription: ({member}: {member: string}) => `Ο/Η ${member} θα συμμετάσχει σε αυτήν τη ροή εργασίας.`,
+        memberNewWorkflowDescription: ({member}: {member: string}) => `Ο/Η ${member} θα μεταφερθεί σε αυτή τη νέα ροή εργασίας.`,
         title: 'Επεξεργασία ροής έγκρισης',
         deleteTitle: 'Διαγραφή ροής έγκρισης',
         deletePrompt: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτή τη ροή έγκρισης; Όλα τα μέλη θα ακολουθούν στη συνέχεια την προεπιλεγμένη ροή.',
+        hiddenRoutesTitle: 'Ορισμένες αναφορές θα δρομολογηθούν διαφορετικά',
+        hiddenRoutesPrompt:
+            'Αυτή η ροή εργασίας έχει ρυθμιστεί με εγκριτές που στέλνουν ορισμένες αναφορές σε άλλους εγκριτές, ανάλογα με το συνολικό ποσό της αναφοράς. Αν την αποθηκεύσετε, θα διατηρηθούν μόνο οι εγκριτές που εμφανίζονται εδώ, επομένως κάθε αναφορά θα περνάει από αυτούς.',
     },
     workflowsExpensesFromPage: {
         title: 'Έξοδα από',
@@ -11982,6 +11995,7 @@ ${reportName}`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `αντίγραφο κίνησης ${monthName} ${year}`,
+        notReadySubtitle: 'Αυτό το αντίγραφο κίνησης θα είναι διαθέσιμο μόλις τελειώσει ο μήνας.',
     },
     keyboardShortcutsPage: {
         title: 'Συντομεύσεις πληκτρολογίου',
@@ -12054,6 +12068,7 @@ ${reportName}`,
             unsupportedGrouping: 'Αυτή η αναζήτηση δεν υποστηρίζει ομαδοποίηση ή προβολή γραφήματος. Αφαίρεσε την ομαδοποίηση και χρησιμοποίησε την προβολή πίνακα.',
             invalidReportID: 'Εισήγαγε ένα έγκυρο αναγνωριστικό αναφοράς. Για να βρεις μη αναφερόμενα έξοδα, χρησιμοποίησε status:unreported.',
             unsupportedFilter: 'Το φίλτρο "is:" δεν υποστηρίζεται για αυτήν την αναζήτηση. Για να βρεις μη αναφερόμενα έξοδα, χρησιμοποίησε status:unreported.',
+            unsupportedFilterForType: 'Ένα ή περισσότερα φίλτρα δεν υποστηρίζονται για αυτήν την αναζήτηση.',
             emptyResults: {
                 title: 'Τίποτα προς εμφάνιση',
                 subtitle: `Δοκιμάστε να προσαρμόσετε τα κριτήρια αναζήτησής σας ή να δημιουργήσετε κάτι με το κουμπί +.`,
@@ -12131,6 +12146,11 @@ ${reportName}`,
         deleteSavedSearchConfirm: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτήν την αναζήτηση;',
         searchName: 'Αναζήτηση ονόματος',
         savedSearchesMenuItemTitle: 'Αποθηκεύτηκε',
+        savedSearchesEmptyState: {
+            title: 'Δεν υπάρχουν αποθηκευμένες προβολές',
+            subtitle: 'Φιλτράρετε τα έξοδα ή τις αναφορές σας και, στη συνέχεια, αποθηκεύστε την προβολή για να τη βρείτε εδώ.',
+            goToExpenses: 'Μετάβαση στα έξοδα',
+        },
         urlCopied: 'Το URL αντιγράφηκε',
         spendOverTime: 'Δαπάνες με την πάροδο του χρόνου',
         groupedExpenses: 'ομαδοποιημένες δαπάνες',
@@ -14136,6 +14156,21 @@ ${reportName}`,
             consolidatedDomainBillingDescription: (domainName: string) =>
                 `<comment><muted-text-label>Όταν είναι ενεργοποιημένο, το κύριο άτομο επικοινωνίας θα πληρώνει για όλους τους χώρους εργασίας που ανήκουν σε μέλη του <strong>${domainName}</strong> και θα λαμβάνει όλες τις αποδείξεις χρέωσης.</muted-text-label></comment>`,
             consolidatedDomainBillingError: 'Η ενοποιημένη χρέωση τομέα δεν ήταν δυνατό να αλλάξει. Δοκιμάστε ξανά αργότερα.',
+            consolidatedDomainBillingLockedMessage:
+                'Μόνο το κύριο άτομο επικοινωνίας μπορεί να ενεργοποιήσει τη συγκεντρωτική χρέωση τομέα. Για να την ενεργοποιήσετε, κάντε πρώτα τον εαυτό σας κύριο άτομο επικοινωνίας.',
+            primaryContactConsolidatedBillingMessage: (domainName: string) =>
+                `<muted-text>Η ενοποιημένη χρέωση τομέα είναι ενεργή, επομένως μπορείτε να ορίσετε μόνο τον εαυτό σας ως κύρια επαφή. Η κύρια επαφή πληρώνει για όλους τους χώρους εργασίας που ανήκουν σε μέλη του <strong>${domainName}</strong>.</muted-text>`,
+            primaryContactPaymentCardTitle: 'Εισαγάγετε την κάρτα πληρωμής σας για να γίνετε το κύριο πρόσωπο επικοινωνίας',
+            consolidatedBillingPaymentCardTitle: 'Εισαγάγετε την κάρτα πληρωμής σας για να ενεργοποιήσετε την ενοποιημένη χρέωση τομέα',
+            paymentCardSuccessTitle: 'Τέλεια! Όλα έτοιμα.',
+            primaryContactSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>Είστε πλέον το κύριο πρόσωπο επικοινωνίας για το <strong>${domainName}</strong>. Η κάρτα σας θα πληρώνει για όλους τους χώρους εργασίας που ανήκουν στα μέλη του.</centered-text></muted-text>`,
+            consolidatedBillingSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>Η ενοποιημένη χρέωση τομέα είναι ενεργή για το <strong>${domainName}</strong>. Η κάρτα σας θα πληρώνει για όλους τους χώρους εργασίας που ανήκουν στα μέλη του.</centered-text></muted-text>`,
+            primaryContactNoCardMobileMessage:
+                'Για να γίνετε η κύρια επαφή με ενεργοποιημένη την ενοποιημένη χρέωση τομέα, προσθέστε πρώτα μια κάρτα πληρωμής. Δεν μπορείτε να προσθέσετε κάρτα πληρωμής από την εφαρμογή για κινητά.',
+            consolidatedBillingNoCardMobileMessage:
+                'Για να ενεργοποιήσετε την ενοποιημένη χρέωση τομέων, προσθέστε πρώτα μια κάρτα πληρωμής. Δεν μπορείτε να προσθέσετε κάρτα πληρωμής στην εφαρμογή για κινητά.',
             addAdmin: 'Προσθήκη διαχειριστή',
             addAdminError: 'Δεν είναι δυνατή η προσθήκη αυτού του μέλους ως διαχειριστή. Παρακαλούμε δοκιμάστε ξανά.',
             requests: 'Αιτήματα',

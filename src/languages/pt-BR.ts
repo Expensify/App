@@ -3887,9 +3887,22 @@ ${amount} para ${merchant} - ${date}`,
         submitButton: 'Adicionar fluxo de trabalho',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: 'Escolha o fluxo de trabalho',
+        createNewWorkflow: 'Criar novo fluxo de trabalho',
+        memberNewWorkflowHeader: 'Adicione mais aprovadores e confirme.',
+        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) =>
+            `Adicionar um novo fluxo de trabalho para ${member}, com ${approver} como primeiro aprovador.`,
+        chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
+            `${approver} é o primeiro aprovador em mais de um fluxo de trabalho. Escolha qual deles ${member} deve entrar.`,
+        memberChangeDescription: ({member}: {member: string}) => `Alterar o primeiro aprovador move apenas ${member} para um fluxo de aprovação diferente.`,
+        memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} vai participar deste fluxo de trabalho.`,
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} será movido(a) para este novo fluxo de trabalho.`,
         title: 'Editar fluxo de aprovação',
         deleteTitle: 'Excluir fluxo de aprovação',
         deletePrompt: 'Tem certeza de que deseja excluir este fluxo de aprovação? Todos os membros passarão a seguir o fluxo padrão.',
+        hiddenRoutesTitle: 'Alguns relatórios serão encaminhados de forma diferente',
+        hiddenRoutesPrompt:
+            'Este fluxo de aprovação foi configurado com aprovadores que enviam alguns relatórios para outros aprovadores, dependendo do total do relatório. Ao salvar, só serão mantidos os aprovadores mostrados aqui, então todo relatório passará por eles.',
     },
     workflowsExpensesFromPage: {
         title: 'Despesas de',
@@ -11727,6 +11740,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `Extrato de ${monthName} de ${year}`,
+        notReadySubtitle: 'Este extrato ficará disponível após o fim do mês.',
     },
     keyboardShortcutsPage: {
         title: 'Atalhos de teclado',
@@ -11758,6 +11772,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             unsupportedGrouping: 'Esta pesquisa não permite agrupamentos nem visualizações em gráfico. Remova o agrupamento e use a visualização em tabela.',
             invalidReportID: 'Insira um ID de relatório válido. Para encontrar despesas não relatadas, use status:unreported.',
             unsupportedFilter: 'O filtro "is:" não é compatível com esta pesquisa. Para encontrar despesas não relatadas, use status:unreported.',
+            unsupportedFilterForType: 'Um ou mais filtros não são compatíveis com esta pesquisa.',
             emptyResults: {
                 title: 'Nada para mostrar',
                 subtitle: `Tente ajustar seus critérios de pesquisa ou criar algo com o botão +.`,
@@ -11831,6 +11846,11 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         deleteSavedSearchConfirm: 'Tem certeza de que deseja excluir esta pesquisa?',
         searchName: 'Pesquisar nome',
         savedSearchesMenuItemTitle: 'Salvo',
+        savedSearchesEmptyState: {
+            title: 'Nenhuma visualização salva',
+            subtitle: 'Filtre suas despesas ou relatórios e salve a visualização para encontrá-la aqui.',
+            goToExpenses: 'Ir para despesas',
+        },
         mySavedSearch: 'Minhas despesas',
         urlCopied: 'URL copiado',
         groupedExpenses: 'despesas agrupadas',
@@ -13852,6 +13872,20 @@ Aqui está um *comprovante de teste* para mostrar como funciona:`,
             consolidatedDomainBillingDescription: (domainName: string) =>
                 `<comment><muted-text-label>Quando ativado, o contato principal pagará por todos os espaços de trabalho pertencentes aos membros de <strong>${domainName}</strong> e receberá todos os recibos de cobrança.</muted-text-label></comment>`,
             consolidatedDomainBillingError: 'A cobrança consolidada de domínios não pôde ser alterada. Tente novamente mais tarde.',
+            consolidatedDomainBillingLockedMessage: 'Somente o contato principal pode ativar a cobrança consolidada do domínio. Para ativá-la, torne-se o contato principal primeiro.',
+            primaryContactConsolidatedBillingMessage: (domainName: string) =>
+                `<muted-text>A cobrança de domínio consolidada está ativada, então você só pode se tornar o contato principal. O contato principal paga por todos os espaços de trabalho de membros de <strong>${domainName}</strong>.</muted-text>`,
+            primaryContactPaymentCardTitle: 'Insira seu cartão de pagamento para se tornar o contato principal',
+            consolidatedBillingPaymentCardTitle: 'Insira seu cartão de pagamento para ativar a cobrança consolidada do domínio',
+            paymentCardSuccessTitle: 'Uhuu! Tudo pronto.',
+            primaryContactSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>Agora você é o contato principal de <strong>${domainName}</strong>. Seu cartão pagará por todos os espaços de trabalho pertencentes aos membros.</centered-text></muted-text>`,
+            consolidatedBillingSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>A cobrança consolidada de domínio está ativada para <strong>${domainName}</strong>. Seu cartão pagará por todos os espaços de trabalho pertencentes aos membros dele.</centered-text></muted-text>`,
+            primaryContactNoCardMobileMessage:
+                'Para se tornar o contato principal com a cobrança de domínio consolidada ativada, primeiro adicione um cartão de pagamento. Você não pode adicionar um cartão de pagamento pelo app móvel.',
+            consolidatedBillingNoCardMobileMessage:
+                'Para ativar o faturamento consolidado de domínio, primeiro adicione um cartão de pagamento. Você não pode adicionar um cartão de pagamento pelo app móvel.',
             addAdmin: 'Adicionar administrador',
             addAdminError: 'Não foi possível adicionar este membro como administrador. Tente novamente.',
             requests: 'Solicitações',

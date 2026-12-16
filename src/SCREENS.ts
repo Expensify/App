@@ -56,6 +56,7 @@ const SCREENS = {
     },
     SEARCH: {
         ROOT: 'Search_Root',
+        SAVED_EMPTY: 'Search_Saved_Empty',
         MONEY_REQUEST_REPORT: 'Search_Money_Request_Report',
         DYNAMIC_MONEY_REQUEST_REPORT_HOLD_TRANSACTIONS: 'Dynamic_Search_Money_Request_Report_Hold_Transactions',
         MONEY_REQUEST_REPORT_REJECT_TRANSACTIONS: 'Search_Money_Request_Report_Reject_Transactions',
@@ -1356,6 +1357,8 @@ const SCREENS = {
         ADMIN_DETAILS: 'Domain_Admin_Details',
         ADMINS_SETTINGS: 'Admins_Settings',
         ADD_PRIMARY_CONTACT: 'Add_Primary_Contact',
+        DYNAMIC_PAYMENT_CARD: 'Dynamic_Domain_Payment_Card',
+        DYNAMIC_PAYMENT_CARD_SUCCESS: 'Dynamic_Domain_Payment_Card_Success',
         ADD_ADMIN: 'Domain_Add_Admin',
         MEMBERS: 'Domain_Members',
         MEMBER_DETAILS: 'Member_Details',

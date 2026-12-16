@@ -3891,9 +3891,21 @@ ${amount} voor ${merchant} - ${date}`,
         submitButton: 'Workflow toevoegen',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: 'Kies workflow',
+        createNewWorkflow: 'Nieuwe workflow maken',
+        memberNewWorkflowHeader: 'Voeg meer fiatteurs toe en bevestig.',
+        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) => `Voeg een nieuwe workflow toe voor ${member} met ${approver} als eerste fiatteur.`,
+        chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
+            `${approver} is de eerste goedkeurder in meer dan één workflow. Kies degene waar ${member} zich bij moet aansluiten.`,
+        memberChangeDescription: ({member}: {member: string}) => `Als je de eerste fiatteur wijzigt, wordt alleen ${member} naar een andere workflow verplaatst.`,
+        memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} neemt deel aan deze workflow.`,
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} gaat over naar deze nieuwe workflow.`,
         title: 'Goedkeuringsworkflow bewerken',
         deleteTitle: 'Goedkeuringsworkflow verwijderen',
         deletePrompt: 'Weet je zeker dat je deze goedkeuringsworkflow wilt verwijderen? Alle leden zullen daarna de standaardworkflow volgen.',
+        hiddenRoutesTitle: 'Sommige rapporten worden anders gerouteerd',
+        hiddenRoutesPrompt:
+            'Deze workflow is ingesteld met fiatteurs die sommige rapporten, afhankelijk van het totaalbedrag, naar andere fiatteurs doorsturen. Als je dit opslaat, blijven alleen de hier getoonde fiatteurs behouden, zodat elk rapport via hen loopt.',
     },
     workflowsExpensesFromPage: {
         title: 'Uitgaven vanaf',
@@ -11724,6 +11736,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `Overzicht van ${monthName} ${year}`,
+        notReadySubtitle: 'Dit overzicht is beschikbaar zodra de maand is afgelopen.',
     },
     keyboardShortcutsPage: {
         title: 'Sneltoetsen',
@@ -11755,6 +11768,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             unsupportedGrouping: 'Deze zoekopdracht ondersteunt geen groepering of grafiekweergave. Verwijder de groepering en gebruik de tabelweergave.',
             invalidReportID: 'Voer een geldige rapport-ID in. Gebruik status:unreported om niet-gerapporteerde uitgaven te zoeken.',
             unsupportedFilter: 'Het filter "is:" wordt niet ondersteund voor deze zoekopdracht. Gebruik status:unreported om niet-gerapporteerde uitgaven te zoeken.',
+            unsupportedFilterForType: 'Een of meer filters worden niet ondersteund voor deze zoekopdracht.',
             emptyResults: {
                 title: 'Niets om weer te geven',
                 subtitle: `Probeer je zoekcriteria aan te passen of iets te maken met de knop +.`,
@@ -11828,6 +11842,11 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         deleteSavedSearchConfirm: 'Weet je zeker dat je deze zoekopdracht wilt verwijderen?',
         searchName: 'Zoeknaam',
         savedSearchesMenuItemTitle: 'Opgeslagen',
+        savedSearchesEmptyState: {
+            title: 'Geen opgeslagen weergaven',
+            subtitle: 'Filter je uitgaven of rapporten en sla daarna de weergave op om die hier terug te vinden.',
+            goToExpenses: 'Ga naar uitgaven',
+        },
         mySavedSearch: 'Mijn uitgaven',
         urlCopied: 'URL gekopieerd',
         groupedExpenses: 'gegroepeerde uitgaven',
@@ -13852,6 +13871,21 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
             consolidatedDomainBillingDescription: (domainName: string) =>
                 `<comment><muted-text-label>Indien ingeschakeld betaalt de primaire contactpersoon voor alle werkruimtes die eigendom zijn van leden van <strong>${domainName}</strong> en ontvangt diegene alle factuurbewijzen.</muted-text-label></comment>`,
             consolidatedDomainBillingError: 'Gefactureerde geconsolideerde domeinen konden niet worden gewijzigd. Probeer het later opnieuw.',
+            consolidatedDomainBillingLockedMessage:
+                'Alleen de primaire contactpersoon kan geconsolideerde domeinfacturering inschakelen. Om dit in te schakelen, maak eerst jezelf de primaire contactpersoon.',
+            primaryContactConsolidatedBillingMessage: (domainName: string) =>
+                `<muted-text>Geconsolideerde domeinfacturatie is ingeschakeld, dus je kunt jezelf alleen als primaire contactpersoon instellen. De primaire contactpersoon betaalt voor alle werkruimtes die eigendom zijn van leden van <strong>${domainName}</strong>.</muted-text>`,
+            primaryContactPaymentCardTitle: 'Voer je betaalkaart in om de primaire contactpersoon te worden',
+            consolidatedBillingPaymentCardTitle: 'Voer je betaalkaart in om geconsolideerde domeinfacturatie in te schakelen',
+            paymentCardSuccessTitle: 'Yes! Helemaal klaar.',
+            primaryContactSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>Je bent nu de primaire contactpersoon voor <strong>${domainName}</strong>. Jouw kaart betaalt voor alle werkruimtes die eigendom zijn van de leden.</centered-text></muted-text>`,
+            consolidatedBillingSuccessMessage: (domainName: string) =>
+                `<muted-text><centered-text>Geconsolideerde domeinfacturatie is ingeschakeld voor <strong>${domainName}</strong>. Je kaart betaalt voor alle werkruimtes die eigendom zijn van de leden.</centered-text></muted-text>`,
+            primaryContactNoCardMobileMessage:
+                'Om de primaire contactpersoon te worden met geconsolideerde domeinfacturatie ingeschakeld, voeg je eerst een betaalkaart toe. Je kunt in de mobiele app geen betaalkaart toevoegen.',
+            consolidatedBillingNoCardMobileMessage:
+                'Om geconsolideerde domeinfacturatie in te schakelen, voeg eerst een betaalkaart toe. Je kunt geen betaalkaart toevoegen in de mobiele app.',
             addAdmin: 'Beheerder toevoegen',
             addAdminError: 'Kan dit lid niet als beheerder toevoegen. Probeer het opnieuw.',
             requests: 'Verzoeken',
