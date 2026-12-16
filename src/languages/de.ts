@@ -11825,6 +11825,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `Abrechnung ${monthName} ${year}`,
+        notReadySubtitle: 'Dieser Kontoauszug ist verfügbar, sobald der Monat endet.',
     },
     keyboardShortcutsPage: {
         title: 'Tastenkürzel',

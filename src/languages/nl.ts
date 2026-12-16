@@ -11736,6 +11736,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `Overzicht van ${monthName} ${year}`,
+        notReadySubtitle: 'Dit overzicht is beschikbaar zodra de maand is afgelopen.',
     },
     keyboardShortcutsPage: {
         title: 'Sneltoetsen',
