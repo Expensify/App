@@ -43,4 +43,4 @@ function getRankedRowCount(snapshot: OnyxEntry<SearchResults>, queryJSON: Readon
         .filter((key) => data[key].count > 0).length;
 }
 
-export {getRankedRowCount, getSelectedSortOrders, getSortOrderSearchKey};
+export {getRankedRowCount, getSelectedSortOrders, getSortOrderSearchKey, isSortOrder};
