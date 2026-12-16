@@ -3547,8 +3547,7 @@ describe('CardUtils', () => {
         function makePersonalPlaidCard(cardID: number): Card {
             return createMock<Card>({
                 accountID: 1,
-                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Plaid institution IDs are dynamic runtime bank names that Card cannot represent.
-                bank: 'plaid.ins_109508' as Card['bank'],
+                bank: 'plaid.ins_109508',
                 cardID,
                 cardName: 'Chase Checking',
                 domainName: '',
@@ -4077,8 +4076,7 @@ describe('CardUtils', () => {
         });
 
         it('should handle plaid feed with domain ID', () => {
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Plaid institution IDs are dynamic runtime feed names that the production parameter type cannot represent.
-            const result = splitCardFeedWithDomainID('plaid.ins_129663#12345' as Parameters<typeof splitCardFeedWithDomainID>[0]);
+            const result = splitCardFeedWithDomainID('plaid.ins_129663#12345');
             expect(result).toEqual({feedName: 'plaid.ins_129663', domainID: 12345});
         });
     });
@@ -4086,15 +4084,13 @@ describe('CardUtils', () => {
     describe('getPlaidInstitutionId', () => {
         it('should return institution ID from plaid feed name without domain ID', () => {
             const feedName = 'plaid.ins_123456';
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Plaid institution IDs are dynamic runtime feed names that the production parameter type cannot represent.
-            const institutionId = getPlaidInstitutionId(feedName as Parameters<typeof getPlaidInstitutionId>[0]);
+            const institutionId = getPlaidInstitutionId(feedName);
             expect(institutionId).toBe('ins_123456');
         });
 
         it('should return institution ID from plaid feed name with domain ID', () => {
             const feedName = 'plaid.ins_129663#12345';
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Plaid institution IDs are dynamic runtime feed names that the production parameter type cannot represent.
-            const institutionId = getPlaidInstitutionId(feedName as Parameters<typeof getPlaidInstitutionId>[0]);
+            const institutionId = getPlaidInstitutionId(feedName);
             expect(institutionId).toBe('ins_129663');
         });
 
@@ -4108,15 +4104,13 @@ describe('CardUtils', () => {
     describe('getPlaidInstitutionIconUrl', () => {
         it('should return correct icon URL for plaid feed without domain ID', () => {
             const feedName = 'plaid.ins_123456';
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Plaid institution IDs are dynamic runtime feed names that the production parameter type cannot represent.
-            const iconUrl = getPlaidInstitutionIconUrl(feedName as Parameters<typeof getPlaidInstitutionIconUrl>[0]);
+            const iconUrl = getPlaidInstitutionIconUrl(feedName);
             expect(iconUrl).toBe(`${CONST.COMPANY_CARD_PLAID}ins_123456.png`);
         });
 
         it('should return correct icon URL for plaid feed with domain ID', () => {
             const feedName = 'plaid.ins_129663#12345';
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Plaid institution IDs are dynamic runtime feed names that the production parameter type cannot represent.
-            const iconUrl = getPlaidInstitutionIconUrl(feedName as Parameters<typeof getPlaidInstitutionIconUrl>[0]);
+            const iconUrl = getPlaidInstitutionIconUrl(feedName);
             expect(iconUrl).toBe(`${CONST.COMPANY_CARD_PLAID}ins_129663.png`);
         });
     });
