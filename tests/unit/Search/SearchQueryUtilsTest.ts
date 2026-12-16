@@ -7517,6 +7517,20 @@ describe('SearchQueryUtils', () => {
             // Then it should, because those actions change the report's approver and workflow dates without changing a transaction
             expect(shouldRefetch).toBe(true);
         });
+
+        test.each([
+            `${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}:${CONST.SEARCH.DATE_PRESETS.THIS_MONTH}`,
+            `-${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}:${CONST.SEARCH.DATE_PRESETS.NEVER}`,
+        ])('returns true for the %s filter', (filter) => {
+            // Given a query filtered by the export failure date, whose matches change when an export fails, succeeds or is reconciled
+            const queryJSON = buildSearchQueryJSON(`type:expense-report ${filter}`);
+
+            // When checking whether report actions should refetch it
+            const shouldRefetch = queryJSON && shouldRefetchSearchOnReportActionChange(queryJSON);
+
+            // Then it should, because each of those exports adds a report action and changes the report's export failure date
+            expect(shouldRefetch).toBe(true);
+        });
     });
 
     describe('queryHasViolationFilter', () => {
