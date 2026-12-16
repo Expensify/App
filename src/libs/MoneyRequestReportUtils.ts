@@ -24,6 +24,7 @@ import {
     hasOnlyNonReimbursableTransactions,
     hasUpdatedTotal,
     isInvoiceReport,
+    isIOUReport,
     isMoneyRequestReport,
     isOneTransactionReport,
     isReportTransactionThread,
@@ -195,14 +196,17 @@ function shouldDisplayReportTableView(report: OnyxEntry<Report>, transactions: T
     );
 }
 
-/** Invoices and sent-money reports keep their existing single-expense presentation. */
+/**
+ * Invoices and sent-money reports keep their existing single-expense presentation. Moving a sent-money report to a
+ * workspace turns it into an expense report but keeps its pay action, so only an IOU report counts as one.
+ */
 function canUseSingleExpenseTableView(report: OnyxEntry<Report>, transactions: Transaction[], reportActions: ReportAction[]) {
     return (
         isMoneyRequestReport(report) &&
         !isInvoiceReport(report) &&
         !isReportTransactionThread(report) &&
         isSingleTransactionReport(report, transactions) &&
-        !reportActions.some(isSentMoneyReportAction)
+        !(isIOUReport(report) && reportActions.some(isSentMoneyReportAction))
     );
 }
 

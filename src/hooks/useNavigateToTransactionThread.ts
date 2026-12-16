@@ -4,7 +4,7 @@ import {useWideRHPActions} from '@components/WideRHPContextProvider';
 import {createTransactionThreadReport, setOptimisticTransactionThread} from '@libs/actions/Report';
 import {setActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
 import Navigation from '@libs/Navigation/Navigation';
-import {getExpenseCreationIOUActionForTransactionID} from '@libs/ReportActionsUtils';
+import {getExpenseCreationIOUActionForTransactionID, getOriginalMessage, isMoneyRequestAction, isSentMoneyReportAction} from '@libs/ReportActionsUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
@@ -65,7 +65,12 @@ function useNavigateToTransactionThread() {
         // approval and payment actions carry the same IOUTransactionID, and matching one of those would open its
         // system message thread instead of the expense. The carousel this seeds resolves siblings the same way, so
         // using the loose lookup here made a row press and a prev/next step onto the same expense disagree.
-        const iouAction = getExpenseCreationIOUActionForTransactionID(reportActions, transactionID);
+        // Money sent with Pay someone has no such action, only its pay action. Moving a Pay someone report to a workspace
+        // makes it an expense report that still shows a row for that money, so the row opens the pay action's thread, the
+        // only thread that money has. Building a thread without a parent action would only show "Not here".
+        const iouAction =
+            getExpenseCreationIOUActionForTransactionID(reportActions, transactionID) ??
+            reportActions.find((action) => isMoneyRequestAction(action) && isSentMoneyReportAction(action) && getOriginalMessage(action)?.IOUTransactionID === transactionID);
         const routeAtPress = Navigation.getActiveRoute();
         const resolvedBackTo = backTo ?? routeAtPress;
         let reportIDToNavigate = iouAction?.childReportID;
