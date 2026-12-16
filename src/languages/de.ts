@@ -1424,6 +1424,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Markierte Ausgaben',
         noFlaggedExpensesInRange: 'Keine markierten Ausgaben in diesem Zeitraum',
+        editRule: 'Regel bearbeiten',
         biggestChanges: 'Größte Änderungen',
         noSpenderData: 'Keine Daten zu ausgebenden Personen für diesen Zeitraum.',
         chartEmptyState: {
@@ -3911,9 +3912,22 @@ ${amount} für ${merchant} – ${date}`,
         submitButton: 'Workflow hinzufügen',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: 'Workflow auswählen',
+        createNewWorkflow: 'Neuen Workflow erstellen',
+        memberNewWorkflowHeader: 'Fügen Sie weitere Genehmigende hinzu und bestätigen Sie.',
+        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) =>
+            `Fügen Sie einen neuen Workflow für ${member} hinzu, mit ${approver} als erster genehmigender Person.`,
+        chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
+            `${approver} ist die erste genehmigende Person in mehr als einem Workflow. Wählen Sie den Workflow aus, dem ${member} beitreten soll.`,
+        memberChangeDescription: ({member}: {member: string}) => `Wenn Sie die erste approver-rolle ändern, wird nur ${member} in einen anderen Workflow verschoben.`,
+        memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} wird diesem Workflow beitreten.`,
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} wird in diesen neuen Workflow wechseln.`,
         title: 'Genehmigungsworkflow bearbeiten',
         deleteTitle: 'Genehmigungsworkflow löschen',
         deletePrompt: 'Möchtest du diesen Genehmigungs-Workflow wirklich löschen? Alle Mitglieder werden anschließend dem Standard-Workflow folgen.',
+        hiddenRoutesTitle: 'Einige Berichte werden anders weitergeleitet',
+        hiddenRoutesPrompt:
+            'Dieser Workflow wurde mit Genehmigenden eingerichtet, die je nach Gesamtsumme des Berichts einige Berichte an andere Genehmigende weiterleiten. Wenn Sie ihn speichern, werden nur die hier angezeigten Genehmigenden beibehalten, sodass jeder Bericht über sie läuft.',
     },
     workflowsExpensesFromPage: {
         title: 'Ausgaben ab',
@@ -6015,6 +6029,9 @@ ${amount} für ${merchant} – ${date}`,
             },
         },
         connections: {
+            activeConnections: 'Aktive Verbindungen',
+            otherConnections: 'Weitere Verbindungen',
+            connectionIdentifier: ({label, value}: {label: string; value: string}) => `${label}: ${value}`,
             tabs: {
                 [CONST.TAB.CONNECTIONS.ALL]: 'Alle',
                 [CONST.TAB.CONNECTIONS.ACCOUNTING]: 'Buchhaltung',
@@ -6114,6 +6131,7 @@ ${amount} für ${merchant} – ${date}`,
             missingPerDiemUnit: 'Per Diem ist in diesem Workspace nicht korrekt eingerichtet. Bitte wenden Sie sich für Hilfe an Concierge.',
         },
         qbd: {
+            companyFile: 'Unternehmensdatei',
             exportOutOfPocketExpensesDescription: 'Legen Sie fest, wie aus eigener Tasche bezahlte Ausgaben nach QuickBooks Desktop exportiert werden.',
             exportOutOfPocketExpensesCheckToggle: 'Schecks als „später drucken“ markieren',
             exportDescription: 'Konfigurieren Sie, wie Expensify-Daten nach QuickBooks Desktop exportiert werden.',
@@ -6532,6 +6550,7 @@ ${amount} für ${merchant} – ${date}`,
                 'Wenn Ihr Unternehmen die Kosten für die Währungsumrechnung bei einer im Ausland getätigten Zahlung übernimmt, buchen wir diese Kosten in Sage Intacct als Journalbuchung auf dieses Konto.',
         },
         certinia: {
+            salesforceInstanceURL: 'Salesforce-Instanz-URL',
             title: 'Certinia',
             titleFFA: 'Certinia (FFA)',
             titlePSA: 'Certinia (PSA)',
@@ -6751,6 +6770,8 @@ ${amount} für ${merchant} – ${date}`,
                 inviteEmployees: 'Mitarbeitende einladen und Freigaben festlegen',
                 inviteEmployeesDescription:
                     'NetSuite-Mitarbeitendendaten importieren und Mitarbeitende zu diesem Arbeitsbereich einladen. Ihr Genehmigungs-Workflow wird standardmäßig auf Managergenehmigung eingestellt und kann auf der Seite *Mitglieder* weiter konfiguriert werden.',
+                inviteEmployeesWithApproversDescription:
+                    'NetSuite-Mitarbeitendendaten importieren und Mitarbeitende zu diesem Arbeitsbereich einladen. NetSuite legt ihre Genehmigenden fest, daher werden Ihre Genehmigungs-Workflows in NetSuite verwaltet.',
                 autoCreateEntities: 'Mitarbeitende/Lieferanten automatisch erstellen',
                 enableCategories: 'Neu importierte Kategorien aktivieren',
                 customFormID: 'Benutzerdefinierte Formular-ID',
@@ -7145,6 +7166,16 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
             syncReimbursedReportsDescription: 'Wenn ein Bericht per ACH bezahlt oder als bezahlt markiert wird, wird in diesem Konto eine Zahlung erzeugt.',
             syncExpensifyCardSettlements: 'Expensify Kartenabrechnungen synchronisieren',
             settlementAccount: {label: 'Verrechnungskonto für Expensify Karte', description: 'Wählen Sie Ihr Abrechnungskonto, und wir erstellen die Zahlung in Rillet.'},
+            settlementStream: {
+                sync: (currency: string) => `${currency}-Expensify-Kartenabrechnungen synchronisieren`,
+                description: (currency: string) => `Wir erstellen jede ${currency}-Abrechnung als Banktransaktion auf dem untenstehenden Konto.`,
+                selectAccountFirst: 'Wählen Sie ein Bankkonto aus, um dies zu aktivieren.',
+                selectActiveAccount: (currency: string) => `Wählen Sie ein aktives ${currency}-Bankkonto aus, um die Synchronisierung zu aktivieren.`,
+                bankAccount: {
+                    label: (currency: string) => `${currency}-Abwicklungskonto`,
+                    description: (currency: string) => `Wählen Sie das ${currency}-Bankkonto, von dem Ihre Expensify Karte-Abrechnungen bezahlt werden.`,
+                },
+            },
             syncTravelBillingSettlements: 'Abgerechnete konsolidierte Reisekosten synchronisieren',
             travelBillingSettlementAccount: {
                 label: 'Konsolidiertes Abrechnungs­konto für Geschäftsreisen',
@@ -8464,6 +8495,13 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                 subtitle:
                     '<label-text>Geben Sie Mitgliedern genau den Zugriff, den sie benötigen – mit den neuen Rollen <strong>Nur genehmigen</strong> und <strong>Gast</strong>.</label-text>',
             },
+            memberDetailsPage: {
+                memberDetails: 'Mitgliederdetails',
+                workflow: 'Workflow',
+                expenseDetails: 'Ausgabendetails',
+                addAName: 'Fügen Sie einen Namen hinzu',
+                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `Endet auf ${lastFour}`,
+            },
         },
         card: {
             getStartedIssuing: 'Beginne, indem du deine erste virtuelle oder physische Karte ausstellst.',
@@ -8539,6 +8577,11 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                 deactivateConfirmation: 'Wenn du diese Karte deaktivierst, werden alle zukünftigen Transaktionen abgelehnt und dies kann nicht rückgängig gemacht werden.',
             },
             searchRules: 'Ausgaberegel finden',
+            deactivatedCard: {
+                title: 'Karte deaktiviert',
+                heading: 'Karte deaktiviert. Neue Karte ausstellen?',
+                description: 'Die Karte wurde erfolgreich deaktiviert. Möchten Sie diesem Mitglied eine neue Karte ausstellen?',
+            },
         },
         accounting: {
             settings: 'Einstellungen',
@@ -10504,6 +10547,9 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             syncNow: 'Jetzt synchronisieren',
             disconnect: 'Trennen',
             disconnectTitle: (providerName: string) => `${providerName} trennen`,
+            manageConnection: 'Verbindung verwalten',
+            manageConnectionTitle: (providerName: string) => `Verbindung zu ${providerName} verwalten`,
+            manageConnectionPrompt: (providerName: string) => `Du meldest dich erneut bei ${providerName} an. Deine Einstellungen bleiben unverändert.`,
             disconnectPrompt: (providerName: string) => `Möchten Sie ${providerName} wirklich trennen?`,
             lastSync: (relativeDate: string) => `Zuletzt synchronisiert ${relativeDate}`,
             notSync: 'Nicht synchronisiert',
@@ -11812,6 +11858,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `Abrechnung ${monthName} ${year}`,
+        notReadySubtitle: 'Dieser Kontoauszug ist verfügbar, sobald der Monat endet.',
     },
     keyboardShortcutsPage: {
         title: 'Tastenkürzel',
@@ -11897,6 +11944,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             },
             staleResults: {title: 'Aktualisierung erforderlich', subtitle: 'Diese Seite ist veraltet, aktualisieren Sie sie, um die neuesten Inhalte zu sehen', buttonText: 'Aktualisieren'},
             emptyMissingReceiptResults: {title: 'Keine fehlenden Belege', subtitle: 'Jeder Entwurf und jede ausstehende Kartenausgabe hat eine Quittung.'},
+            emptyOutOfPolicyResults: {title: 'Keine Ausgaben außerhalb der Richtlinie', subtitle: 'In den letzten 30 Tagen wurden keine Spesen mit einem Richtlinienverstoß genehmigt.'},
         },
         columns: 'Spalten',
         editColumns: 'Spalten bearbeiten',
@@ -12041,6 +12089,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             paidBy: 'Bezahlt von',
             paid: 'Bezahlt',
             exported: 'Exportiert',
+            exportFailed: 'Export fehlgeschlagen',
             posted: 'Gebucht',
             withdrawn: 'Zurückgezogen',
             billable: 'Abrechenbar',
@@ -12256,6 +12305,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             monthEndClose: 'Monatsabschluss',
             exceptions: 'Ausnahmen',
             missingReceipt: 'Quittung fehlt',
+            audit: 'Prüfung',
+            outOfPolicy: 'Außerhalb der Richtlinie',
         },
         mergeReports: {
             title: 'Berichte zusammenführen',
