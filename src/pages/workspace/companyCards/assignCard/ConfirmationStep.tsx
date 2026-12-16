@@ -40,6 +40,7 @@ import {
     assignWorkspaceCompanyCard,
     clearAssignCardErrors as clearAssignCardErrorsAction,
     clearAssignCardStepAndData,
+    linkCardFeedToPolicy,
     setAddNewCompanyCardStepAndData,
     setAssignCardStepAndData,
 } from '@userActions/CompanyCards';
@@ -69,6 +70,7 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
 
     const [assignCard] = useOnyx(ONYXKEYS.ASSIGN_CARD);
     const [cardError, setCardError] = useState<Errors>();
+    const [isLinkingFeed, setIsLinkingFeed] = useState(false);
     const policy = usePolicy(policyID);
     const {currencyList} = useCurrencyListState();
     const bankName = assignCard?.cardToAssign?.bankName ?? getCompanyCardFeed(feed);
@@ -149,6 +151,23 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
         }
 
         assignWorkspaceCompanyCard(policy, domainOrWorkspaceAccountID, {...cardToAssign, cardholder, bankName}, cardholderAccountID, currentUserAccountID);
+    };
+
+    const linkFeedToPolicy = async () => {
+        if (!companyCardFeedData?.domainID) {
+            return;
+        }
+
+        clearAssignCardErrorsAction();
+        setCardError(undefined);
+        setIsLinkingFeed(true);
+        try {
+            await linkCardFeedToPolicy(companyCardFeedData.domainID, policyID, CONST.COMPANY_CARD.LINK_FEED_TYPE.COMPANY_CARD, companyCardFeedData.country, getCompanyCardFeed(feed));
+        } catch {
+            setCardError(getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'));
+        } finally {
+            setIsLinkingFeed(false);
+        }
     };
 
     const editStep = (step: string) => {
@@ -246,6 +265,14 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
                                     messages={{error: translate('workspace.companyCards.feedNotLinkedError')}}
                                     type="error"
                                 />
+                                <ButtonDisabledWhenOffline
+                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.ASSIGN_CONFIRM_LINK_FEED}
+                                    size={CONST.BUTTON_SIZE.SMALL}
+                                    isLoading={isLinkingFeed}
+                                    onPress={linkFeedToPolicy}
+                                >
+                                    <Button.Text>{translate('workspace.companyCards.linkFeed')}</Button.Text>
+                                </ButtonDisabledWhenOffline>
                             </View>
                         )}
                         <OfflineWithFeedback
