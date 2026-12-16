@@ -225,7 +225,7 @@ function getSendMoneyParams({
             },
         },
     };
-    const optimisticChatReportActionsValue: Record<string, OnyxTypes.ReportAction> = {
+    const optimisticChatReportActionsValue: OnyxTypes.ReportActions = {
         [reportPreviewAction.reportActionID]: reportPreviewAction,
     };
     const optimisticChatReportActionsData: OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS> = {
