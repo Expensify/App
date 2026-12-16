@@ -168,7 +168,7 @@ function RetryFailedExportsPage({policy, route}: RetryFailedExportsPageProps) {
         content = (
             <>
                 {!!integrationName && (
-                    <Text style={[styles.textSupporting, styles.ph5, styles.pb3]}>{translate('workspace.accounting.failedExportsToRetry.description', {count, integrationName})}</Text>
+                    <Text style={[styles.textSupporting, styles.ph5, styles.pb6]}>{translate('workspace.accounting.failedExportsToRetry.description', {count, integrationName})}</Text>
                 )}
                 <SelectionList
                     data={listItems}
