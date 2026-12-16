@@ -80,6 +80,7 @@ function WalletStatementModal({statementPageURL}: WalletStatementProps) {
             ref={webViewRef}
             originWhitelist={['https://*']}
             source={getStatementWebViewSource(statementPageURL, authToken)}
+            // Avoid saving wallet statement data in the WebView cache.
             incognito
             startInLoadingState
             renderLoading={renderLoading}
