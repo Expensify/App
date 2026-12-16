@@ -11911,6 +11911,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             },
             staleResults: {title: 'Aktualisierung erforderlich', subtitle: 'Diese Seite ist veraltet, aktualisieren Sie sie, um die neuesten Inhalte zu sehen', buttonText: 'Aktualisieren'},
             emptyMissingReceiptResults: {title: 'Keine fehlenden Belege', subtitle: 'Jeder Entwurf und jede ausstehende Kartenausgabe hat eine Quittung.'},
+            emptyOutOfPolicyResults: {title: 'Keine Ausgaben außerhalb der Richtlinie', subtitle: 'In den letzten 30 Tagen wurden keine Spesen mit einem Richtlinienverstoß genehmigt.'},
         },
         columns: 'Spalten',
         editColumns: 'Spalten bearbeiten',
@@ -12270,6 +12271,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             monthEndClose: 'Monatsabschluss',
             exceptions: 'Ausnahmen',
             missingReceipt: 'Quittung fehlt',
+            audit: 'Prüfung',
+            outOfPolicy: 'Außerhalb der Richtlinie',
         },
         mergeReports: {
             title: 'Berichte zusammenführen',
