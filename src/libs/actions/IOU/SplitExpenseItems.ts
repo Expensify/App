@@ -469,8 +469,6 @@ function initDraftSplitExpenseDataForEdit(draftTransaction: OnyxEntry<OnyxTypes.
     const originalTransaction = getAllTransactions()?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionID}`];
     const splitTransactionData = draftTransaction?.comment?.splitExpenses?.find((item) => item.transactionID === splitExpenseTransactionID);
 
-    const transactionDetails = getTransactionDetails(originalTransaction);
-
     const editTransactionID = transactionID ?? CONST.IOU.OPTIMISTIC_TRANSACTION_ID;
 
     const editDraftTransaction = buildOptimisticTransaction({
@@ -479,7 +477,7 @@ function initDraftSplitExpenseDataForEdit(draftTransaction: OnyxEntry<OnyxTypes.
         existingTransaction: originalTransaction,
         transactionParams: {
             amount: Number(splitTransactionData?.amount),
-            currency: transactionDetails?.currency ?? CONST.CURRENCY.USD,
+            currency: getCurrency(originalTransaction),
             comment: splitTransactionData?.description,
             tag: splitTransactionData?.tags?.at(0),
             merchant: splitTransactionData?.merchant,
