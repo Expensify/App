@@ -15,6 +15,7 @@ import INPUT_IDS from '@src/types/form/MerchantRuleForm';
 import type {MerchantRuleSuggestion, Policy, Transaction} from '@src/types/onyx';
 import type {MerchantRuleSuggestionField} from '@src/types/onyx/MerchantRuleSuggestion';
 
+import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useOnyx from './useOnyx';
 import usePolicyFeatureWriteAccess from './usePolicyFeatureWriteAccess';
 import usePolicyForMovingExpenses from './usePolicyForMovingExpenses';
@@ -59,6 +60,7 @@ function useMerchantRuleSuggestion(reportID: string | undefined, policyID: strin
     const [transaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(offeringTransactionID)}`);
     const {canWrite: canWriteRules} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.RULES);
     const {policyForMovingExpenses} = usePolicyForMovingExpenses();
+    const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
 
     // The callout belongs on a screen showing the expense itself: its transaction thread, or a report holding only
     // that expense. A report listing several shows no expense detail. Asking the report what it holds beats trusting
@@ -68,7 +70,7 @@ function useMerchantRuleSuggestion(reportID: string | undefined, policyID: strin
     const suggestionReportID = offeringTransactionID ? storedSuggestion?.reportIDs?.[offeringTransactionID] : undefined;
     const isHostingReport = !!reportID && (reportID === suggestionReportID || isOneExpenseReportForSuggestion);
     const isForThisExpenseView = isMerchantRuleSuggestionLive(storedSuggestion, confirmation) && isHostingReport;
-    const ruleTarget = getRuleSuggestionTarget({policy, policyCategories, canWriteRules});
+    const ruleTarget = getRuleSuggestionTarget({policy, policyCategories, canWriteRules, currentUserLogin});
     const isPersonalRule = ruleTarget === 'personal';
     const suggestion = isForThisExpenseView && !!ruleTarget ? storedSuggestion : undefined;
 
@@ -84,7 +86,9 @@ function useMerchantRuleSuggestion(reportID: string | undefined, policyID: strin
     // under the wrong list.
     const tagPolicyID = offeringTransactionID ? storedSuggestion?.tagPolicyIDs?.[offeringTransactionID] : undefined;
     const canSeedTag = !isPersonalRule || (!!tagPolicyID && tagPolicyID === activePolicyID);
-    const canSeedTax = !isPersonalRule || isTaxRateSafeForPersonalRule;
+    // A tax code picked from another workspace may hold a different rate in the one the draft reads.
+    const taxPolicyID = offeringTransactionID ? storedSuggestion?.taxPolicyIDs?.[offeringTransactionID] : undefined;
+    const canSeedTax = !isPersonalRule || (!!taxPolicyID && taxPolicyID === draftPolicy?.id && isTaxRateSafeForPersonalRule);
     const fields = suggestion
         ? getOfferableMerchantRuleSuggestionFields(suggestion, confirmation).filter(
               (field) => (canSeedTag || field !== CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAG) && (canSeedTax || field !== CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAX),

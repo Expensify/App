@@ -55,7 +55,7 @@ async function setUpConfirmedEdits(
     edits: Partial<Record<MerchantRuleSuggestionField, boolean>>,
     activePolicyID?: string,
     transactionOverrides: Partial<Transaction> = {},
-    tagPolicyID = POLICY_ID,
+    editPolicyID = POLICY_ID,
 ) {
     await Onyx.multiSet({
         [ONYXKEYS.SESSION]: {email: CURRENT_USER_EMAIL, accountID: CURRENT_USER_ACCOUNT_ID},
@@ -64,7 +64,8 @@ async function setUpConfirmedEdits(
             transactionID: TRANSACTION_ID,
             reportIDs: {[TRANSACTION_ID]: REPORT_ID},
             editedFields: {[TRANSACTION_ID]: edits},
-            ...(edits.tag ? {tagPolicyIDs: {[TRANSACTION_ID]: tagPolicyID}} : {}),
+            ...(edits.tag ? {tagPolicyIDs: {[TRANSACTION_ID]: editPolicyID}} : {}),
+            ...(edits.tax ? {taxPolicyIDs: {[TRANSACTION_ID]: editPolicyID}} : {}),
         },
     });
     await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
@@ -246,6 +247,26 @@ describe('useMerchantRuleSuggestion', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then only the category seeds the rule, since the rule page would list the tag under another workspace's list
+        expect(result.current.isPersonalRule).toBe(true);
+        expect(result.current.fields).toEqual([CONST.MERCHANT_RULE_SUGGESTION_FIELDS.CATEGORY]);
+    });
+
+    it("leaves a tracked expense's tax out once the active workspace changed after the edit", async () => {
+        // Given category and tax edits on a tracked expense, the tax picked from a workspace that is no longer active,
+        // and the now active workspace holding the same code at another rate
+        const basePolicy = buildPolicyWithTax();
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${OTHER_POLICY_ID}`, {
+            ...basePolicy,
+            id: OTHER_POLICY_ID,
+            taxRates: {...basePolicy.taxRates, taxes: {[TAX_CODE]: {name: 'VAT', value: '20%'}}},
+        });
+        await setUpConfirmedEdits(basePolicy, {category: true, tax: true}, OTHER_POLICY_ID, TRACKED_EXPENSE, POLICY_ID);
+
+        // When the callout is resolved on the tracked expense's thread
+        const {result} = renderHook(() => useMerchantRuleSuggestion(REPORT_ID, undefined), {wrapper: OnyxListItemProvider});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the category seeds the rule, since the tax would be saved at the new workspace's rate
         expect(result.current.isPersonalRule).toBe(true);
         expect(result.current.fields).toEqual([CONST.MERCHANT_RULE_SUGGESTION_FIELDS.CATEGORY]);
     });

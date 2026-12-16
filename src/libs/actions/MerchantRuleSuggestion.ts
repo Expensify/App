@@ -81,7 +81,7 @@ function trackMerchantRuleSuggestion({
         // An edit that no rule could come from isn't recorded, otherwise one made with Rules off would surface the
         // moment somebody turned Rules on.
         const canWriteRules = canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.RULES);
-        if (!getRuleSuggestionTarget({policy, policyCategories, canWriteRules})) {
+        if (!getRuleSuggestionTarget({policy, policyCategories, canWriteRules, currentUserLogin})) {
             return;
         }
     }
@@ -100,6 +100,7 @@ function trackMerchantRuleSuggestion({
         // Keyed by level so editing several levels of one tag accumulates, the same way fields do.
         ...(editedTagLevels?.length ? {editedTagLevels: {[transactionID]: Object.fromEntries(editedTagLevels.map((level) => [level, true]))}} : {}),
         ...(field === CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAG && policy?.id ? {tagPolicyIDs: {[transactionID]: policy.id}} : {}),
+        ...(field === CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAX && policy?.id ? {taxPolicyIDs: {[transactionID]: policy.id}} : {}),
         // Editing this expense again asks afresh, so whatever became of its last offer is behind it now.
         retiredTransactionIDs: {[transactionID]: null},
         seenInReportID: null,
@@ -147,6 +148,7 @@ function clearMerchantRuleSuggestionFields(transactionID: string) {
         editedFields: {[transactionID]: null},
         editedTagLevels: {[transactionID]: null},
         tagPolicyIDs: {[transactionID]: null},
+        taxPolicyIDs: {[transactionID]: null},
         reportIDs: {[transactionID]: null},
     });
     Onyx.merge(`${ONYXKEYS.COLLECTION.SUGGEST_NEW_RULE_CREATION}${transactionID}`, null);

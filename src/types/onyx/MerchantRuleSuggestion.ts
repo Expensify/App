@@ -36,6 +36,9 @@ type MerchantRuleSuggestion = {
      */
     tagPolicyIDs?: Record<string, string>;
 
+    /** The workspace whose tax rates the last tax edit picked from, keyed by expense, for the same reason as tags */
+    taxPolicyIDs?: Record<string, string>;
+
     /** Expenses dismissed this session. Kept alongside the current offer, so a dismissal survives later edits. */
     dismissedTransactionIDs?: string[];
 

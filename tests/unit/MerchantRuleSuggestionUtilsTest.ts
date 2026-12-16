@@ -13,9 +13,11 @@ import CONST from '@src/CONST';
 import type {MerchantRuleSuggestion, MerchantRuleSuggestionConfirmation, Policy, Transaction} from '@src/types/onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
+import createMock from '../utils/createMock';
 
 const TRANSACTION_ID = '1234567890';
 const OTHER_TRANSACTION_ID = '9999';
+const CURRENT_USER_LOGIN = 'member@test.com';
 
 /**
  * A minimal expense the draft builder can read. Tests override only the fields they exercise, so the seeding table is
@@ -191,7 +193,7 @@ describe('getRuleSuggestionTarget', () => {
         const policy = buildPolicy(type, role);
 
         // When the kind of rule their edit could become is resolved
-        const target = getRuleSuggestionTarget({policy, policyCategories: undefined, canWriteRules});
+        const target = getRuleSuggestionTarget({policy, policyCategories: undefined, canWriteRules, currentUserLogin: CURRENT_USER_LOGIN});
 
         // Then only those who can open the workspace rule page get one, admins and editors elsewhere get nothing, and
         // everyone else gets a personal rule
@@ -203,9 +205,27 @@ describe('getRuleSuggestionTarget', () => {
         const policy = {...buildPolicy(CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.ADMIN), areRulesEnabled: false};
 
         // When the kind of rule an admin's edit could become is resolved
-        const target = getRuleSuggestionTarget({policy, policyCategories: undefined, canWriteRules: true});
+        const target = getRuleSuggestionTarget({policy, policyCategories: undefined, canWriteRules: true, currentUserLogin: CURRENT_USER_LOGIN});
 
         // Then nothing is offered, since the workspace rule page is unreachable and admins never get a personal rule
+        expect(target).toBeUndefined();
+    });
+
+    it.each([
+        ['an admin', CONST.POLICY.ROLE.ADMIN],
+        ['an editor', CONST.POLICY.ROLE.EDITOR],
+    ] as const)('offers nothing to %s of a Collect workspace whose role is only in its member list', (_, role) => {
+        // Given a Collect workspace that doesn't carry the user's role yet, but lists it for their login
+        const policy = createMock<Policy>({
+            ...buildPolicy(CONST.POLICY.TYPE.TEAM, CONST.POLICY.ROLE.USER),
+            role: undefined,
+            employeeList: {[CURRENT_USER_LOGIN]: {email: CURRENT_USER_LOGIN, role}},
+        });
+
+        // When the kind of rule their edit could become is resolved
+        const target = getRuleSuggestionTarget({policy, policyCategories: undefined, canWriteRules: false, currentUserLogin: CURRENT_USER_LOGIN});
+
+        // Then the role is read from the member list, so they get nothing rather than a member's personal rule
         expect(target).toBeUndefined();
     });
 });
@@ -253,22 +273,36 @@ describe('getRuleTagLevels', () => {
         // Given an edit to the second level of an independent multi-level tag
         // When the levels for the rule are worked out
         // Then the first level stays out, so the rule leaves it for the matched expense
-        expect(getRuleTagLevels([1], false)).toEqual([1]);
+        expect(getRuleTagLevels([1], 'Sales:Ops', false)).toEqual([1]);
     });
 
     it('adds the parent levels of a dependent tag', () => {
         // Given an edit to the second level of a dependent tag, which is only valid under its parent
         // When the levels for the rule are worked out
         // Then the parent level comes along, so the rule picker can select the child
-        expect(getRuleTagLevels([1], true)).toEqual([0, 1]);
-        expect(getRuleTagLevels([0, 2], true)).toEqual([0, 1, 2]);
+        expect(getRuleTagLevels([1], 'Sales:Ops', true)).toEqual([0, 1]);
+        expect(getRuleTagLevels([0, 2], 'Sales:Ops:East', true)).toEqual([0, 1, 2]);
+    });
+
+    it('adds no parent levels for a cleared dependent tag', () => {
+        // Given the second level of a dependent tag was cleared, leaving its parent unchanged
+        // When the levels for the rule are worked out
+        // Then the parent stays out, so the rule doesn't set a tag the user never changed
+        expect(getRuleTagLevels([1], 'Sales', true)).toEqual([1]);
+    });
+
+    it('adds parents only up to the deepest edited level that still has a value', () => {
+        // Given an edit that set the second level of a dependent tag and cleared the third
+        // When the levels for the rule are worked out
+        // Then the first level comes along for the second, and the cleared third adds nothing more
+        expect(getRuleTagLevels([1, 2], 'Sales:Ops', true)).toEqual([0, 1, 2]);
     });
 
     it('keeps an empty list empty', () => {
         // Given a tag edit that changed no level
         // When the levels for the rule are worked out on a dependent tag
         // Then nothing is added, since there is no edited level to anchor the parents to
-        expect(getRuleTagLevels([], true)).toEqual([]);
+        expect(getRuleTagLevels([], 'Sales', true)).toEqual([]);
     });
 });
 

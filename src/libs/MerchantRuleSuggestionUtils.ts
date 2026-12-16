@@ -21,12 +21,15 @@ type GetRuleSuggestionTargetParams = {
 
     /** Whether the user can write the workspace's Rules */
     canWriteRules: boolean;
+
+    /** The user's login, to read their role on a workspace that doesn't carry it yet */
+    currentUserLogin: string;
 };
 
 /**
  * Which kind of rule an edit on this workspace can be offered as, or undefined when none can.
  */
-function getRuleSuggestionTarget({policy, policyCategories, canWriteRules}: GetRuleSuggestionTargetParams): RuleSuggestionTarget | undefined {
+function getRuleSuggestionTarget({policy, policyCategories, canWriteRules, currentUserLogin}: GetRuleSuggestionTargetParams): RuleSuggestionTarget | undefined {
     // Offer it to exactly who the rule page lets in: write access to Rules on a Control workspace. Admins today, and
     // editors, who can already create the same rule from workspace settings. The rule page is Control-only, so
     // without that check a Collect workspace would be offered a callout that lands on Not Found.
@@ -37,7 +40,7 @@ function getRuleSuggestionTarget({policy, policyCategories, canWriteRules}: GetR
     // Admins and editors are only ever offered a workspace rule, so on a workspace that can't hold one they see
     // nothing. The server doesn't check them for a personal rule they already have. The personal workspace is the
     // exception, because its owner is also its admin.
-    if ((!isPolicyAdmin(policy) && !isPolicyEditor(policy)) || policy?.type === CONST.POLICY.TYPE.PERSONAL) {
+    if ((!isPolicyAdmin(policy, currentUserLogin) && !isPolicyEditor(policy, currentUserLogin)) || policy?.type === CONST.POLICY.TYPE.PERSONAL) {
         return 'personal';
     }
 
@@ -104,13 +107,16 @@ function getChangedTagLevels(previousTag: string, nextTag: string): number[] {
 
 /**
  * The tag levels a rule should carry for these edited ones. A dependent tag is only valid under its parents, so the
- * levels above the deepest edited one come along.
+ * levels above the deepest edited one that still has a value come along. A cleared level needs no parent.
  */
-function getRuleTagLevels(editedTagLevels: number[], isDependentTags: boolean): number[] {
-    if (!isDependentTags || editedTagLevels.length === 0) {
+function getRuleTagLevels(editedTagLevels: number[], nextTag: string, isDependentTags: boolean): number[] {
+    const nextLevels = getTagArrayFromName(nextTag);
+    const deepestSetLevel = Math.max(-1, ...editedTagLevels.filter((level) => !!nextLevels.at(level)));
+    if (!isDependentTags || deepestSetLevel < 0) {
         return editedTagLevels;
     }
-    return Array.from({length: Math.max(...editedTagLevels) + 1}, (_, level) => level);
+    const parentLevels = Array.from({length: deepestSetLevel}, (_, level) => level);
+    return [...new Set([...parentLevels, ...editedTagLevels])];
 }
 
 /** The expense's tax rate code as the workspace holds it now, since the rate may have been renamed since. */

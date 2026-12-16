@@ -177,4 +177,38 @@ describe('trackMerchantRuleSuggestion', () => {
         // Then that workspace is recorded, so switching the active workspace before the verdict leaves the tag out
         expect(suggestion?.tagPolicyIDs?.[TRANSACTION_ID]).toBe(OTHER_POLICY_ID);
     });
+
+    it('records which workspace a tracked expense took its tax from', async () => {
+        // Given a tax edit on a tracked expense, made with the rates of the active workspace
+        trackMerchantRuleSuggestion({
+            transactionID: TRANSACTION_ID,
+            field: CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAX,
+            reportID: THREAD_REPORT_ID,
+            policy: buildPolicy(CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.USER, OTHER_POLICY_ID),
+            policyCategories: undefined,
+            transaction,
+            parentReport: buildSelfDM(),
+            currentUserLogin: CURRENT_USER_EMAIL,
+        });
+        await waitForBatchedUpdates();
+
+        // When the stored offer is read back
+        const suggestion = await getRecordedSuggestion();
+
+        // Then that workspace is recorded, so switching the active workspace before the verdict leaves the tax out
+        expect(suggestion?.taxPolicyIDs?.[TRANSACTION_ID]).toBe(OTHER_POLICY_ID);
+    });
+
+    it("doesn't record an edit by an admin whose role is only in a Collect workspace's member list", async () => {
+        // Given a Collect workspace that doesn't carry the user's role yet, but lists them as an admin
+        const policy = createMock<Policy>({...buildPolicy(CONST.POLICY.TYPE.TEAM, CONST.POLICY.ROLE.ADMIN), role: undefined});
+
+        // When they edit a category on an expense there
+        trackCategoryEdit(policy, buildExpenseReport(POLICY_ID));
+        await waitForBatchedUpdates();
+
+        // Then nothing is recorded, since admins are only offered a workspace rule and Collect can't hold one
+        const suggestion = await getRecordedSuggestion();
+        expect(suggestion).toBeUndefined();
+    });
 });

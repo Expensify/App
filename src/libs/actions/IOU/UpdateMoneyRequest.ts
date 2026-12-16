@@ -1019,7 +1019,7 @@ function updateMoneyRequestTag({
         editedTagLevels = getChangedTagLevels(getTag(transaction), tag);
     }
     if (editedTagLevels) {
-        editedTagLevels = getRuleTagLevels(editedTagLevels, hasDependentTags(policy, policyTagList));
+        editedTagLevels = getRuleTagLevels(editedTagLevels, tag, hasDependentTags(policy, policyTagList));
     }
     API.write(WRITE_COMMANDS.UPDATE_MONEY_REQUEST_TAG, params, onyxData);
     trackMerchantRuleSuggestion({
