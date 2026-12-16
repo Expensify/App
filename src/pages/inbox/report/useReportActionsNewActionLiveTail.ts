@@ -106,9 +106,10 @@ function useReportActionsNewActionLiveTail({
             isSelfTourViewed,
             hasCompletedGuidedSetupFlow,
             fullPolicySnapshot: policyID && fullPolicySnapshotLastModified ? {policyID, lastModified: fullPolicySnapshotLastModified} : undefined,
+            liveTailRequestID,
         };
         liveTailParamsRef.current = params;
-        openReport({...params, liveTailRequestID});
+        openReport(params);
     };
 
     const leaveLinkForCachedNewestActions = () => {
@@ -128,6 +129,7 @@ function useReportActionsNewActionLiveTail({
             return;
         }
         const requestID = rand64();
+        // Results stay in Onyx when the screen that waited for them is gone, so each new jump removes the expired ones.
         pruneExpiredLiveTailResults(reportID, liveTailRequestResults, now);
         liveTailJumpRef.current = {stage: 'open_report', requestID, expiresAt: now + millisecondsInWeek};
         openReportAtLiveTail(requestID);
