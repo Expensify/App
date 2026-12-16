@@ -15,6 +15,7 @@ import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigati
 import type {ProfileNavigatorParamList, SettingsSplitNavigatorParamList} from '@libs/Navigation/types';
 
 import PublicProfilePage from '@pages/ProfilePage';
+import scrollToMultilineInput from '@pages/settings/Agents/scrollToMultilineInput';
 import StatusPage from '@pages/settings/Profile/CustomStatus/StatusPage';
 import ProfilePage from '@pages/settings/Profile/ProfilePage';
 
@@ -32,6 +33,7 @@ import type {ValueOf} from 'type-fest';
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
+import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import * as TestHelper from '../utils/TestHelper';
@@ -60,6 +62,9 @@ jest.mock('@components/RenderHTML', () => {
         return ReactMock.createElement(Text, null, plainText);
     };
 });
+
+// Spied on so the AI prompt tests can check when the page scrolls, without a native scroll view
+jest.mock('@pages/settings/Agents/scrollToMultilineInput', () => jest.fn());
 
 jest.mock('@libs/actions/Agent', () => ({
     openAgentsPage: jest.fn(),
@@ -456,6 +461,37 @@ describe('ProfilePage - agent account', () => {
         // Then only the agent profile turns off Android's scroll to the focused child, so it can't fight the prompt's own scroll
         const [scrollView] = screen.UNSAFE_root.findAll((node) => String(node.type) === 'RCTScrollView');
         expect(scrollView?.props.scrollsChildToFocus).toBe(shouldScrollChildToFocus);
+    });
+
+    it('scrolls to Save again when the focused AI prompt changes height', async () => {
+        // Given an agent profile whose AI prompt is being edited
+        await setupUser('testbot_123@expensify.ai', true);
+        renderPageWithNavigation(SCREENS.SETTINGS.PROFILE.ROOT);
+        await waitForBatchedUpdatesWithAct();
+        const prompt = screen.getByTestId('ai-prompt-input');
+        const promptContainer = screen.UNSAFE_getAllByType(View).find((view) => {
+            const child: unknown = view.props.children;
+            return React.isValidElement<{testID?: string}>(child) && child.props.testID === 'ai-prompt-input';
+        });
+        if (!promptContainer) {
+            throw new Error('Prompt container not found');
+        }
+        fireEvent(prompt, 'focus');
+        jest.mocked(scrollToMultilineInput).mockClear();
+
+        // When a typed line or a rotation changes the prompt's height without a new focus event
+        fireEvent(promptContainer, 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 300, height: 120}}});
+
+        // Then the page scrolls to its end again, so the typed line and Save stay above the keyboard
+        expect(scrollToMultilineInput).toHaveBeenLastCalledWith(expect.anything(), true, Number.MAX_SAFE_INTEGER);
+
+        // When editing ends, a later layout change must keep the user's scroll position
+        fireEvent(prompt, 'blur');
+        jest.mocked(scrollToMultilineInput).mockClear();
+        fireEvent(promptContainer, 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 300, height: 140}}});
+
+        // Then the page doesn't scroll
+        expect(scrollToMultilineInput).not.toHaveBeenCalled();
     });
 
     it('allows an AI prompt longer than a chat comment', async () => {

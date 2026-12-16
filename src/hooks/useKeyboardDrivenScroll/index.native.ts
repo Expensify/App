@@ -95,19 +95,21 @@ const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
     }
 
     /** A target past the end would otherwise be reached on the first frame. */
-    function getReachableOffset(targetOffset: number) {
+    function getReachableOffset(targetOffset: number, visibleHeight = getVisibleHeight()) {
         'worklet';
 
         const height = contentHeight.get();
-        return Math.max(Math.min(targetOffset, height === null ? targetOffset : height - getVisibleHeight()), 0);
+        return Math.max(Math.min(targetOffset, height === null ? targetOffset : height - visibleHeight), 0);
     }
 
     function scrollToOffset(offset: number, isAnimated: boolean) {
         'worklet';
 
-        heightAtLastScroll.set(getVisibleHeight());
+        // measure is synchronous, so it runs once per frame
+        const visibleHeight = getVisibleHeight();
+        heightAtLastScroll.set(visibleHeight);
         // Android's animated scrollTo goes past the end of the content and leaves the page blank
-        scrollTo(scrollableRef, 0, getReachableOffset(offset), isAnimated);
+        scrollTo(scrollableRef, 0, getReachableOffset(offset, visibleHeight), isAnimated);
     }
 
     function isTargetExpired() {

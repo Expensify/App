@@ -32,7 +32,7 @@ import type {AnimatedRef} from 'react-native-reanimated';
 
 import {Str} from 'expensify-common';
 import React, {useEffect, useRef, useState} from 'react';
-import {Keyboard} from 'react-native';
+import {Keyboard, View} from 'react-native';
 
 const MAX_VISIBLE_PROMPT_LINES = 15;
 const SAVED_CONFIRMATION_DURATION_MS = 2000;
@@ -135,11 +135,13 @@ function AgentAIPromptSection({accountID, parentScrollViewRef}: AgentAIPromptSec
         Keyboard.dismiss();
     };
 
+    const isInputFocusedRef = useRef(false);
     // Android reopens the keyboard for a prompt that kept focus without a new focus event, so the page must scroll again
     const resetScrollOnKeyboardReopen = useScrollOnKeyboardReopen(inputRef, () => scrollWithKeyboard(Number.MAX_SAFE_INTEGER, {shouldIgnoreEarlierDrag: true}), true);
 
     // Like scrollToEnd, as the scroll view stops at its end
     const scrollInputIntoView = () => {
+        isInputFocusedRef.current = true;
         resetScrollOnKeyboardReopen();
         scrollToMultilineInput(scrollWithKeyboard, true, Number.MAX_SAFE_INTEGER);
     };
@@ -201,26 +203,39 @@ function AgentAIPromptSection({accountID, parentScrollViewRef}: AgentAIPromptSec
             titleStyles={styles.accountSettingsSectionTitle}
         >
             <OfflineWithFeedback pendingAction={agentPrompt?.pendingAction}>
-                <TextInput
-                    ref={inputRef}
-                    label={translate('profilePage.aiPromptSection.prompt')}
-                    accessibilityLabel={translate('profilePage.aiPromptSection.prompt')}
-                    type="markdown"
-                    excludedMarkdownStyles={['mentionReport']}
-                    value={draftPrompt}
-                    onChangeText={handleChangeText}
-                    onKeyPress={handleKeyPress}
-                    maxLength={CONST.AGENT_PROMPT_MAX_LENGTH}
-                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.AI_PROMPT}
-                    multiline
-                    autoGrowHeight
-                    maxAutoGrowHeight={variables.lineHeightNormal * MAX_VISIBLE_PROMPT_LINES}
-                    errorText={errorText}
-                    containerStyles={[styles.mb3]}
-                    testID="ai-prompt-input"
-                    onFocus={scrollInputIntoView}
-                    onBlur={resetScrollOnKeyboardReopen}
-                />
+                <View
+                    // The prompt grows as the user types and changes height on rotation, which pushes the typed line and Save under the keyboard
+                    onLayout={() => {
+                        if (!isInputFocusedRef.current) {
+                            return;
+                        }
+                        scrollToMultilineInput(scrollWithKeyboard, true, Number.MAX_SAFE_INTEGER);
+                    }}
+                >
+                    <TextInput
+                        ref={inputRef}
+                        label={translate('profilePage.aiPromptSection.prompt')}
+                        accessibilityLabel={translate('profilePage.aiPromptSection.prompt')}
+                        type="markdown"
+                        excludedMarkdownStyles={['mentionReport']}
+                        value={draftPrompt}
+                        onChangeText={handleChangeText}
+                        onKeyPress={handleKeyPress}
+                        maxLength={CONST.AGENT_PROMPT_MAX_LENGTH}
+                        sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.AI_PROMPT}
+                        multiline
+                        autoGrowHeight
+                        maxAutoGrowHeight={variables.lineHeightNormal * MAX_VISIBLE_PROMPT_LINES}
+                        errorText={errorText}
+                        containerStyles={[styles.mb3]}
+                        testID="ai-prompt-input"
+                        onFocus={scrollInputIntoView}
+                        onBlur={() => {
+                            isInputFocusedRef.current = false;
+                            resetScrollOnKeyboardReopen();
+                        }}
+                    />
+                </View>
             </OfflineWithFeedback>
             <Text style={[styles.textMicroSupporting, styles.mt1, styles.mb5]}>{translate('workspace.rules.agentRules.disclaimer')}</Text>
             <Button
