@@ -52,12 +52,14 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Card, FundList, Policy} from '@src/types/onyx';
 import type {CompanyAddress, OfficeLocation} from '@src/types/onyx/Policy';
+import KeyboardUtils from '@src/utils/keyboard';
 
 import type {ComponentProps, ReactElement, ReactNode} from 'react';
 
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
 import React, {isValidElement} from 'react';
+import {Keyboard} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
@@ -1723,6 +1725,68 @@ describe('WorkspaceMemberDetailsPage', () => {
 
         // Then the member is saved as having no regular workplace
         expect(setWorkArrangementSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [invitedAccountID], false, expect.anything());
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('closes the keyboard before a row navigates, so a focused custom field saves first', async () => {
+        const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+        let navigateAfterKeyboardCloses: (() => void) | undefined;
+        const dismissSpy = jest.spyOn(KeyboardUtils, 'dismiss').mockImplementation((options) => {
+            navigateAfterKeyboardCloses = options?.afterTransition;
+            return Promise.resolve();
+        });
+
+        // Given a member with an approver, while a custom field holds the keyboard
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                approver: ownerEmail,
+                employeeList: {
+                    [invitedEmail]: {email: invitedEmail, role: CONST.POLICY.ROLE.USER, submitsTo: adminPayerEmail},
+                    [adminPayerEmail]: {email: adminPayerEmail, role: CONST.POLICY.ROLE.ADMIN, submitsTo: ownerEmail},
+                },
+            });
+        });
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the admin taps the approver row
+        fireEvent.press(await screen.findByTestId('member-approver-menu-item'), {nativeEvent: {}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the keyboard is closed first and the workflow opens only once it has
+        expect(dismissSpy).toHaveBeenCalled();
+        expect(navigateSpy).not.toHaveBeenCalled();
+        act(() => navigateAfterKeyboardCloses?.());
+        expect(navigateSpy).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policy.id, adminPayerEmail, undefined, invitedEmail));
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('closes the keyboard when a field opens its dropdown', async () => {
+        const keyboardDismissSpy = jest.spyOn(Keyboard, 'dismiss');
+
+        // Given a member whose role, work arrangement and travel access open dropdowns
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.TRAVEL_MEMBER_ACCESS, CONST.BETAS.COMMUTER_EXCLUSIONS_ARRANGEMENTS]);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                travelSettings: {spotnanaCompanyID: 'company1'},
+                commuterExclusions: {method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE},
+            });
+        });
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // When each field opens its dropdown
+        // Then each closes the keyboard first, so the bottom sheet opens at the bottom of the screen rather than above the keyboard
+        for (const testID of ['member-role-menu-item', 'member-work-arrangement-menu-item', 'member-travel-access-menu-item']) {
+            keyboardDismissSpy.mockClear();
+            const fieldProps: Partial<ComponentProps<typeof DropdownField>> =
+                screen.UNSAFE_getAllByType(DropdownField).find((dropdownField) => dropdownField.props.testID === testID)?.props ?? {};
+            act(() => fieldProps.onOpen?.());
+            expect(keyboardDismissSpy).toHaveBeenCalledTimes(1);
+        }
         unmount();
         await waitForBatchedUpdatesWithAct();
     });

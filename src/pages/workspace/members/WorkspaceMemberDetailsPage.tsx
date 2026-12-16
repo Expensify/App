@@ -100,6 +100,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {CompanyCardFeedWithDomainID, Card as MemberCard, PersonalDetails, Report} from '@src/types/onyx';
+import KeyboardUtils from '@src/utils/keyboard';
 
 import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -507,6 +508,11 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         askForConfirmationToRemove();
     };
 
+    // A custom field keeps its keyboard up when a row is tapped, so it closes first. That also blurs the field, which saves it.
+    const navigateAfterKeyboardCloses = (navigate: () => void) => {
+        KeyboardUtils.dismiss({afterTransition: navigate});
+    };
+
     const navigateToCategoryVisibility = () => {
         startSpan(CONST.TELEMETRY.SPAN_OPEN_MEMBER_CATEGORY_VISIBILITY, {
             name: CONST.TELEMETRY.SPAN_OPEN_MEMBER_CATEGORY_VISIBILITY,
@@ -685,7 +691,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                         text={translate('workspace.people.memberDetailsPage.addAName')}
                                         icon={icons.Pencil}
                                         badgeStyles={styles.ml0}
-                                        onPress={() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_MEMBER_DISPLAY_NAME.path))}
+                                        onPress={() => navigateAfterKeyboardCloses(() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_MEMBER_DISPLAY_NAME.path)))}
                                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_DISPLAY_NAME}
                                     />
                                 )}
@@ -769,7 +775,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                             }
                                             hasValueComponent={!!memberFirstApprover}
                                             accessibilityLabel={memberFirstApprover ? `${approverLabel}, ${memberFirstApprover.displayName}` : approverLabel}
-                                            onPress={openMemberApprovalWorkflow}
+                                            onPress={() => navigateAfterKeyboardCloses(openMemberApprovalWorkflow)}
                                             isInteractive={shouldAllowApproverEdit}
                                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_APPROVER}
                                             testID="member-approver-menu-item"
@@ -790,7 +796,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                             <DropdownFieldRow
                                                 name={translate('workspace.people.categoryVisibility')}
                                                 value={categoryVisibilityTitle}
-                                                onPress={navigateToCategoryVisibility}
+                                                onPress={() => navigateAfterKeyboardCloses(navigateToCategoryVisibility)}
                                                 isInteractive={canEditCategoryVisibility}
                                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.CATEGORY_VISIBILITY}
                                                 testID="member-category-visibility-menu-item"
@@ -829,7 +835,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                     >
                                         <AssignedCardRow
                                             card={memberCard}
-                                            onSelect={() => navigateToDetails(memberCard)}
+                                            onSelect={() => navigateAfterKeyboardCloses(() => navigateToDetails(memberCard))}
                                         />
                                     </OfflineWithFeedback>
                                 ))}

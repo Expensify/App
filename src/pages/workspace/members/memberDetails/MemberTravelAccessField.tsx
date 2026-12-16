@@ -6,6 +6,7 @@ import ValuePickerPopover from '@components/ValuePicker/ValuePickerPopover';
 import useLocalize from '@hooks/useLocalize';
 
 import {setPolicyTravelMemberAccess} from '@libs/actions/Policy/Travel';
+import ComposerFocusManager from '@libs/ComposerFocusManager';
 import Navigation from '@libs/Navigation/Navigation';
 import {canMemberUseTravel} from '@libs/PolicyUtils';
 import {getTravelMemberAccessName, getTravelMemberAccessOptions} from '@libs/TravelMemberOptionUtils';
@@ -17,6 +18,7 @@ import type {Policy} from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
+import {Keyboard} from 'react-native';
 
 type MemberTravelAccessFieldProps = {
     /** Workspace the member belongs to */
@@ -64,6 +66,11 @@ function MemberTravelAccessField({policy, memberLogin, accountID, canEdit}: Memb
             value={getTravelMemberAccessName(translate, canUseTravel)}
             onPress={openTravelAccessPage}
             shouldOpenInDropdown
+            // A custom field keeps its keyboard up when this row is tapped, so it closes first. Otherwise the bottom sheet opens above the keyboard.
+            onOpen={() => {
+                ComposerFocusManager.blurActiveInput();
+                Keyboard.dismiss();
+            }}
             isInteractive={canEdit}
             renderDropdown={(dropdownProps) => (
                 <ValuePickerPopover

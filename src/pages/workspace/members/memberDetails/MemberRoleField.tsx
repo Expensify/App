@@ -12,6 +12,7 @@ import useLocalize from '@hooks/useLocalize';
 import useSaveMemberRole from '@hooks/useSaveMemberRole';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import ComposerFocusManager from '@libs/ComposerFocusManager';
 import Navigation from '@libs/Navigation/Navigation';
 import {getAllowedRolesForMember, isPolicyReimburser} from '@libs/PolicyMemberRoleUtils';
 import {canMemberAssignRole, canReimburserChangeRole, isSubmitPolicy, tryNavigateToSubmitWorkspaceUpgrade} from '@libs/PolicyUtils';
@@ -23,7 +24,7 @@ import type {Policy} from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
-import {View} from 'react-native';
+import {Keyboard, View} from 'react-native';
 
 type MemberRoleFieldProps = {
     /** Workspace the member belongs to */
@@ -70,6 +71,11 @@ function MemberRoleField({policy, memberLogin, accountID}: MemberRoleFieldProps)
                 value={translate('workspace.common.roleName', role)}
                 onPress={openRolePage}
                 shouldOpenInDropdown={!isSubmitPolicy(policy)}
+                // A custom field keeps its keyboard up when this row is tapped, so it closes first. Otherwise the bottom sheet opens above the keyboard.
+                onOpen={() => {
+                    ComposerFocusManager.blurActiveInput();
+                    Keyboard.dismiss();
+                }}
                 isInteractive={canEditRole}
                 renderDropdown={(dropdownProps) => (
                     <AnchoredSelectionListPopover
