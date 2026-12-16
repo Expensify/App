@@ -137,7 +137,7 @@ function MapViewImpl({
             return;
         }
 
-        // Avoid animating the navigation to the same location
+        // Avoid animating the navigation to the same location. The first pan only places the map, so it has nothing to animate from.
         const prevPosition = prevPannedPositionRef.current;
         const shouldAnimatePan = !!prevPosition && (prevPosition.longitude !== currentPositionLongitude || prevPosition.latitude !== currentPositionLatitude);
         prevPannedPositionRef.current = {longitude: currentPositionLongitude, latitude: currentPositionLatitude};

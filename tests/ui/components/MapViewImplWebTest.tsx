@@ -13,12 +13,13 @@ import React from 'react';
 
 type Coordinate = [number, number];
 type UserLocation = {longitude: number; latitude: number};
-type ResizeCallback = (entries: Array<{contentRect: {width: number; height: number}}>) => void;
+type MapHandlers = {onDrag?: () => void};
 
 const mockFlyTo = jest.fn();
 const mockFitBounds = jest.fn();
 const mockUseOnyx = jest.fn();
-let mockOnDrag: (() => void) | undefined;
+// Records the handlers the component gives the map, so a test can act as the user on the map
+const mockMapHandlers = jest.fn<void, [MapHandlers]>();
 
 // The camera calls the component makes are what these tests count, so the map only exposes those
 const mockMapRef = {
@@ -41,7 +42,7 @@ jest.mock('react-map-gl/mapbox', () => {
     const ReactActual = jest.requireActual<typeof React>('react');
     function MockMap({ref, onDrag, children}: {ref?: React.Ref<typeof mockMapRef>; onDrag?: () => void; children?: React.ReactNode}) {
         ReactActual.useImperativeHandle(ref, () => mockMapRef, []);
-        mockOnDrag = onDrag;
+        mockMapHandlers({onDrag});
         return children;
     }
     return {__esModule: true, default: MockMap, Marker: () => null};
@@ -81,21 +82,33 @@ jest.mock('@react-navigation/native', () => ({
     useFocusEffect: jest.fn(),
 }));
 
-let resizeCallbacks: ResizeCallback[] = [];
 let mockUserLocation: UserLocation | undefined;
 
 // Records every observer so a test can report a container size to the map's wrapper and to the map itself
-class MockResizeObserver {
+let resizeObservers: MockResizeObserver[] = [];
+class MockResizeObserver implements ResizeObserver {
+    callback: ResizeObserverCallback;
+
     observe = jest.fn();
 
     unobserve = jest.fn();
 
     disconnect = jest.fn();
 
-    constructor(callback: ResizeCallback) {
-        resizeCallbacks.push(callback);
+    constructor(callback: ResizeObserverCallback) {
+        this.callback = callback;
+        resizeObservers.push(this);
     }
 }
+
+// The component only reads the reported content size
+const CONTAINER_SIZE_ENTRY: ResizeObserverEntry = {
+    contentRect: {x: 0, y: 0, width: 400, height: 400, top: 0, left: 0, right: 400, bottom: 400, toJSON: () => ({})},
+    borderBoxSize: [],
+    contentBoxSize: [],
+    devicePixelContentBoxSize: [],
+    target: document.createElement('div'),
+};
 
 const INITIAL_LOCATION: Coordinate = [-122.4194, 37.7749];
 const DEVICE_LOCATION: UserLocation = {longitude: -122.41, latitude: 37.77};
@@ -131,13 +144,19 @@ function expectedBounds(waypointCoordinates: Coordinate[], route: Coordinate[]) 
     return [northEast, southWest];
 }
 
-// Reports a real size to every observer registered so far: the wrapper then mounts the map, and a mounted map refits itself
+// Reports a real size to every observer registered so far: the wrapper then mounts the map, and a mounted map refits itself.
+// An observer the map registers while mounting is only added once act() flushes, so it is not called by the same report.
 function reportContainerSize() {
     act(() => {
-        for (const callback of [...resizeCallbacks]) {
-            callback([{contentRect: {width: 400, height: 400}}]);
+        for (const observer of resizeObservers) {
+            observer.callback([CONTAINER_SIZE_ENTRY], observer);
         }
     });
+}
+
+// Acts as the user dragging the map
+function dragMap() {
+    act(() => mockMapHandlers.mock.lastCall?.[0].onDrag?.());
 }
 
 // Renders a mounted map and forgets the camera calls made while mounting, so tests count only what happens next
@@ -152,9 +171,9 @@ function renderMap(props: MapViewProps) {
 
 describe('MapViewImpl (web)', () => {
     beforeEach(() => {
-        resizeCallbacks = [];
+        resizeObservers = [];
         mockUserLocation = undefined;
-        mockOnDrag = undefined;
+        mockMapHandlers.mockClear();
         mockFlyTo.mockClear();
         mockFitBounds.mockClear();
         mockUseOnyx.mockImplementation((key: string) => [key === ONYXKEYS.USER_LOCATION ? mockUserLocation : undefined]);
@@ -257,13 +276,41 @@ describe('MapViewImpl (web)', () => {
     it('does not pan to a new position after the user dragged the map', () => {
         // Given an empty map that the user has dragged away
         const {rerender} = renderMap(buildProps());
-        act(() => mockOnDrag?.());
+        dragMap();
 
         // When the device location arrives afterwards
         mockUserLocation = DEVICE_LOCATION;
         rerender(<MapViewImpl {...buildProps()} />);
 
         // Then the map stays where the user left it, because a drag turns off the automatic pan
+        expect(mockFlyTo).not.toHaveBeenCalled();
+    });
+
+    it('keeps a dragged map in place when the user picks the alternate route', () => {
+        // Given a route with an alternate route, on a map the user has dragged
+        const alternateCoordinates: Coordinate[] = [START, [-122.32, 37.76], STOP];
+        const {rerender} = renderMap(
+            buildProps({
+                waypoints: buildWaypoints([START, STOP]),
+                directionCoordinates: [...ROUTE],
+                alternateDirection: {coordinates: [...alternateCoordinates], isSelected: false, distanceInMeters: 1200},
+            }),
+        );
+        dragMap();
+
+        // When the user picks the alternate route, which re-renders the map with the same routes
+        rerender(
+            <MapViewImpl
+                {...buildProps({
+                    waypoints: buildWaypoints([START, STOP]),
+                    directionCoordinates: [...ROUTE],
+                    alternateDirection: {coordinates: [...alternateCoordinates], isSelected: true, distanceInMeters: 1200},
+                })}
+            />,
+        );
+
+        // Then the map stays where the user left it, because the waypoints and the framed routes did not change
+        expect(mockFitBounds).not.toHaveBeenCalled();
         expect(mockFlyTo).not.toHaveBeenCalled();
     });
 

@@ -15,12 +15,13 @@ type UserLocation = {longitude: number; latitude: number};
 
 const mockSetCamera = jest.fn();
 const mockUseOnyx = jest.fn();
-let mockOnTouchStart: (() => void) | undefined;
+// Records the handlers the component gives the map, so a test can act as the user on the map
+const mockMapHandlers = jest.fn<void, [{onTouchStart?: () => void}]>();
 
 jest.mock('@rnmapbox/maps', () => {
     const ReactActual = jest.requireActual<typeof React>('react');
     function MockMapView({onTouchStart, children}: {onTouchStart?: () => void; children?: React.ReactNode}) {
-        mockOnTouchStart = onTouchStart;
+        mockMapHandlers({onTouchStart});
         return children;
     }
     // The camera calls the component makes are what these tests count, so the camera only exposes setCamera
@@ -100,7 +101,7 @@ function renderMap(props: MapViewProps) {
 describe('MapView (native)', () => {
     beforeEach(() => {
         mockUserLocation = undefined;
-        mockOnTouchStart = undefined;
+        mockMapHandlers.mockClear();
         mockSetCamera.mockClear();
         mockUseOnyx.mockImplementation((key: string) => [key === ONYXKEYS.USER_LOCATION ? mockUserLocation : undefined]);
     });
@@ -133,7 +134,7 @@ describe('MapView (native)', () => {
     it('does not move the camera to a new position after the user touched the map', () => {
         // Given an empty map that the user has touched
         const {rerender} = renderMap(buildProps());
-        act(() => mockOnTouchStart?.());
+        act(() => mockMapHandlers.mock.lastCall?.[0].onTouchStart?.());
 
         // When the device location arrives afterwards
         mockUserLocation = DEVICE_LOCATION;
