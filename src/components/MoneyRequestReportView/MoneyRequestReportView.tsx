@@ -12,6 +12,7 @@ import useMarkOpenReportEndOnSkeleton from '@hooks/useMarkOpenReportEndOnSkeleto
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
+import useReportNewTransactions from '@hooks/useReportNewTransactions';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
@@ -208,6 +209,13 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
 
     const shouldShowEmptyActionsSkeleton = reportActions.length === 0;
     const shouldShowAppLoadSkeleton = !!report && isAppLoadPending;
+    const newTransactions = useReportNewTransactions({
+        report,
+        reportTransactions: transactions,
+        allReportTransactions: reportTransactions,
+        hasOnceLoadedReportActions: reportLoadingState?.hasOnceLoadedReportActions,
+        isTableShown: shouldDisplayMoneyRequestActionsList && !shouldShowOpenReportLoadingSkeleton && !shouldShowEmptyActionsSkeleton && !!report && !shouldShowAppLoadSkeleton,
+    });
     // These skeletons render before the report lands in Onyx, so the mark uses the route id.
     useMarkOpenReportEndOnSkeleton(reportIDFromRoute, shouldShowOpenReportLoadingSkeleton || shouldShowEmptyActionsSkeleton || shouldShowAppLoadSkeleton);
 
@@ -277,7 +285,10 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
                     <AgentZeroStatusProvider reportID={report.reportID}>
                         <View style={[styles.overflowHidden, styles.justifyContentEnd, styles.flex1]}>
                             {shouldDisplayMoneyRequestActionsList ? (
-                                <MoneyRequestReportActionsList onLayout={onLayout} />
+                                <MoneyRequestReportActionsList
+                                    onLayout={onLayout}
+                                    newTransactions={newTransactions}
+                                />
                             ) : (
                                 <>
                                     <ReportActionsList
