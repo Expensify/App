@@ -9,7 +9,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearXeroErrorField} from '@libs/actions/Policy/Policy';
 import {getLatestErrorField} from '@libs/ErrorUtils';
-import {getAdminEmployees, isExpensifyTeam, settingsPendingAction} from '@libs/PolicyUtils';
+import {getPreferredExporterEmployees, isExpensifyTeam, settingsPendingAction} from '@libs/PolicyUtils';
 
 import Navigation from '@navigation/Navigation';
 
@@ -34,7 +34,7 @@ function DynamicXeroPreferredExporterSelectPage({policy}: WithPolicyConnectionsP
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const policyOwner = policy?.owner ?? '';
-    const exporters = getAdminEmployees(policy);
+    const exporters = getPreferredExporterEmployees(policy);
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
 
     const policyID = policy?.id;

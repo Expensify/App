@@ -9,7 +9,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {clearCampfireErrorField, updateCampfireExporter} from '@libs/actions/connections/Campfire';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
-import {getAdminEmployees, isExpensifyTeam, settingsPendingAction} from '@libs/PolicyUtils';
+import {getPreferredExporterEmployees, isExpensifyTeam, settingsPendingAction} from '@libs/PolicyUtils';
 
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
@@ -32,7 +32,7 @@ function CampfirePreferredExporterPage({policy}: WithPolicyConnectionsProps) {
     const policyOwner = policy?.owner;
     const campfireConfig = policy?.connections?.campfire?.config;
     const exporter = campfireConfig?.export?.exporter ?? policyOwner;
-    const exporters = getAdminEmployees(policy);
+    const exporters = getPreferredExporterEmployees(policy);
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
     const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_CAMPFIRE_EXPORT.getRoute(policyID) : undefined;
 

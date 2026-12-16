@@ -366,6 +366,18 @@ function getAdminEmployees(policy: OnyxEntry<Policy>): PolicyEmployee[] {
         .filter((employee) => employee.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && employee.role === CONST.POLICY.ROLE.ADMIN);
 }
 
+function getPreferredExporterEmployees(policy: OnyxEntry<Policy>): PolicyEmployee[] {
+    if (!policy?.employeeList) {
+        return [];
+    }
+    return Object.keys(policy.employeeList)
+        .map((email) => ({...policy.employeeList?.[email], email}))
+        .filter(
+            (employee) =>
+                employee.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && (employee.role === CONST.POLICY.ROLE.ADMIN || employee.role === CONST.POLICY.ROLE.INTEGRATION_ADMIN),
+        );
+}
+
 /**
  * Check if the policy member is deleted from the workspace
  */
@@ -375,6 +387,7 @@ function isDeletedPolicyEmployee(policyEmployee: PolicyEmployee, isOffline: bool
 
 export {
     getAdminEmployees,
+    getPreferredExporterEmployees,
     getIneligibleInvitees,
     getExcludedUsers,
     getMemberAccountIDsForWorkspace,

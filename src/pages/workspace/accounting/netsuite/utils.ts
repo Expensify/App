@@ -200,7 +200,7 @@ function shouldShowNetSuiteOAuthMigrationNudge(policy: Policy | undefined, allPo
         const sharedNetSuite = sharedPolicy?.connections?.netsuite;
         return (
             !!sharedPolicy &&
-            sharedPolicy.role === CONST.POLICY.ROLE.ADMIN &&
+            (sharedPolicy.role === CONST.POLICY.ROLE.ADMIN || sharedPolicy.role === CONST.POLICY.ROLE.INTEGRATION_ADMIN) &&
             !isArchivedPolicy(sharedPolicy) &&
             sharedNetSuite?.accountID === netsuite.accountID &&
             sharedNetSuite.config?.authType !== CONST.NETSUITE_CONFIG.TOKEN_INPUT.AUTH_TYPE.OAUTH2 &&

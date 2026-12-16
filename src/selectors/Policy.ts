@@ -250,7 +250,14 @@ const createTimeSensitiveAdminPoliciesSelector =
                 achAccount: policy.achAccount,
                 policyAccountID: policy.policyAccountID,
             });
+        }
 
+        const connectionManagedPolicies = Object.values(policies ?? {}).filter(
+            (policy): policy is Policy =>
+                !!policy && !isArchivedOrPendingDeletePolicy(policy) && (isPolicyAdmin(policy, currentUserLogin) || policy.role === CONST.POLICY.ROLE.INTEGRATION_ADMIN),
+        );
+
+        for (const policy of connectionManagedPolicies) {
             const policyConnections = policy.connections;
             if (!policyConnections) {
                 continue;
@@ -640,7 +647,7 @@ const homeAndOfficeCommuterExclusionPolicyNameSelector = (policies: OnyxCollecti
     )?.name;
 
 function isAdminPolicyConnectedTo(policy: OnyxEntry<Policy>, connectionName: ReusablePolicyConnectionName): policy is Policy {
-    return !!policy && policy.role === CONST.POLICY.ROLE.ADMIN && !!policy.connections?.[connectionName];
+    return !!policy && (policy.role === CONST.POLICY.ROLE.ADMIN || policy.role === CONST.POLICY.ROLE.INTEGRATION_ADMIN) && !!policy.connections?.[connectionName];
 }
 
 const adminPoliciesConnectedToSageIntacctSelector = (policies: OnyxCollection<Policy>) =>

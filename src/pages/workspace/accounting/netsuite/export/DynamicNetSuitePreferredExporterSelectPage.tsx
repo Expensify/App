@@ -10,7 +10,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {updateNetSuiteExporter} from '@libs/actions/connections/NetSuiteCommands';
 import {clearNetSuiteErrorField} from '@libs/actions/Policy/Policy';
 import {getLatestErrorField} from '@libs/ErrorUtils';
-import {getAdminEmployees, isExpensifyTeam, settingsPendingAction} from '@libs/PolicyUtils';
+import {getPreferredExporterEmployees, isExpensifyTeam, settingsPendingAction} from '@libs/PolicyUtils';
 
 import Navigation from '@navigation/Navigation';
 
@@ -33,7 +33,7 @@ function DynamicNetSuitePreferredExporterSelectPage({policy}: WithPolicyConnecti
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const policyOwner = policy?.owner ?? '';
-    const exporters = getAdminEmployees(policy);
+    const exporters = getPreferredExporterEmployees(policy);
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
     const policyID = policy?.id;
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.POLICY_ACCOUNTING_NETSUITE_PREFERRED_EXPORTER_SELECT.path);

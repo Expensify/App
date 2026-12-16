@@ -15,6 +15,8 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspaceDocumentTitle from '@hooks/useWorkspaceDocumentTitle';
 
+import {isPolicyAdmin} from '@libs/PolicyUtils';
+
 import Navigation from '@navigation/Navigation';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
@@ -169,7 +171,7 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
                                 shouldRenderMessageAsHTML
                             />
                         )}
-                        {hasUnsupportedNDIntegration && !hasSyncError && !!policyID && (
+                        {hasUnsupportedNDIntegration && !hasSyncError && !!policyID && isPolicyAdmin(policy) && (
                             <FormHelpMessage
                                 shouldShowRedDotIndicator={false}
                                 style={styles.ph5}
