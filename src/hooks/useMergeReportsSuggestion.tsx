@@ -61,7 +61,7 @@ function getReportForMergeValidation(liveReport: Report, snapshotReport: OnyxEnt
     // Search displays the snapshot report state, while selection and report fields must reflect current edits.
     return {
         ...report,
-        fieldList: liveReport.fieldList ?? report.fieldList,
+        fieldList: liveReport.fieldList ?? snapshotReport?.fieldList,
         transactionCount: liveReport.transactionCount,
     };
 }

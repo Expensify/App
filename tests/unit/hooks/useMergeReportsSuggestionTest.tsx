@@ -214,9 +214,9 @@ describe('useMergeReportsSuggestion', () => {
     it.each([false, true])('uses live report state over the Search snapshot and blocks workflow changes while open: %s', async (didWorkflowChange) => {
         // Given search snapshots contain the selected reports but live Onyx contains current policy, NVP, and report fields
         const liveSourceReport = createMock<Report>({...sourceReport, reportName: 'live source', fieldList: {}});
-        const liveDestinationReport = createMock<Report>({...destinationReport, reportName: 'live destination', fieldList: {}});
+        const liveDestinationReport = createMock<Report>({...destinationReport, reportName: 'live destination'});
         const snapshotSourceReport = createMock<Report>({...sourceReport, reportName: 'snapshot source', stateNum: CONST.REPORT.STATE_NUM.OPEN});
-        const snapshotDestinationReport = createMock<Report>({...destinationReport, reportName: 'snapshot destination', stateNum: CONST.REPORT.STATE_NUM.OPEN});
+        const snapshotDestinationReport = createMock<Report>({...destinationReport, reportName: 'snapshot destination', stateNum: CONST.REPORT.STATE_NUM.OPEN, fieldList: {}});
         const livePolicy = createMock<Policy>({id: 'policy', role: CONST.POLICY.ROLE.ADMIN});
         const snapshotPolicy = createMock<Policy>({id: 'policy', role: CONST.POLICY.ROLE.USER});
         const liveSourceReportNameValuePairs = createMock<ReportNameValuePairs>({private_isArchived: 'false'});
@@ -269,13 +269,13 @@ describe('useMergeReportsSuggestion', () => {
             sourceReport: expect.objectContaining({
                 ...snapshotSourceReport,
                 ...liveSourceReport,
-                fieldList: liveSourceReport.fieldList ?? snapshotSourceReport.fieldList,
+                fieldList: liveSourceReport.fieldList,
                 transactionCount: liveSourceReport.transactionCount,
             }),
             destinationReport: expect.objectContaining({
                 ...snapshotDestinationReport,
                 ...liveDestinationReport,
-                fieldList: liveDestinationReport.fieldList ?? snapshotDestinationReport.fieldList,
+                fieldList: snapshotDestinationReport.fieldList,
                 transactionCount: liveDestinationReport.transactionCount,
             }),
             sourceReportExportData: expect.objectContaining({snapshotReport: snapshotSourceReport}),
