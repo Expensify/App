@@ -2,6 +2,7 @@ import {EditableCell, useInlineEditState} from '@components/EditableCell';
 import {useEditingCellActions} from '@components/EditableCell/EditingCellContext';
 import type {EditableProps} from '@components/EditableCell/types';
 import TextInput from '@components/TextInput';
+import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 import TextWithTooltip from '@components/TextWithTooltip';
 
@@ -92,8 +93,7 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
         hasInitializedSelectionRef.current = true;
         requestAnimationFrame(() => {
             const input = inputRef.current;
-            // BaseTextInputRef also includes HTMLFormElement (for masked inputs), which cannot be scrolled or have its selection moved.
-            if (!input || 'elements' in input) {
+            if (!isTextInputRef(input)) {
                 return;
             }
 

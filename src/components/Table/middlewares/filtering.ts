@@ -39,7 +39,6 @@ type IsItemInFilterCallback<DataType extends TableData> = (item: DataType, value
  */
 type FilteringMethods<FilterKey extends string = string> = {
     updateFilter: (params: {key: FilterKey; value: string[]}) => void;
-    getActiveFilters: () => Partial<Record<FilterKey, string[]>>;
 };
 
 /**
@@ -89,13 +88,10 @@ function useFiltering<DataType extends TableData, FilterKey extends string = str
         }));
     };
 
-    const getActiveFilters: FilteringMethods<FilterKey>['getActiveFilters'] = () => currentFilters;
-
     const middleware: Middleware<DataType> = (data) => filter({data, filters, currentFilters, isItemInFilter});
 
     const methods: FilteringMethods<FilterKey> = {
         updateFilter,
-        getActiveFilters,
     };
 
     const hasActiveFilters = getObjectValues(currentFilters).some((filterValues) => (filterValues?.length ?? 0) > 0);
