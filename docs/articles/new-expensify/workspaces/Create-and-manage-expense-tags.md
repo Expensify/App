@@ -41,7 +41,7 @@ Before you can manage tags, you need to enable the **Tags** feature for your wor
 
 ## How to import single-level Tags using a spreadsheet
 
-Use this option when you want one flat list of tags (for example: Marketing, Sales, IT).
+Use this option when you want one flat list of tags (for example: Marketing, Sales, IT) and your workspace isn't connected to an accounting integration.
 
 1. In the navigation tabs (on the left on web, and at the bottom on mobile), select **Workspaces** > **[workspace name]**
 2. Select **Tags**.
@@ -61,19 +61,20 @@ Use this option when you want one flat list of tags (for example: Marketing, Sal
 
 ## How to import multi-level Tags using a spreadsheet
 
-Use this option when you want multiple tag levels (for example: Department and Location). Multi-level tags are available on Control workspaces only. 
+Use this option when you want multiple tag levels (for example: Department and Location). Multi-level tags are available on Control workspaces only.
 
-1. In the navigation tabs (on the left on web, and at the bottom on mobile), select **Workspaces** > **[workspace name]**.
-2. Select **Tags**.
-3. Select **More** > **Import spreadsheet**.
-   - If no tags exist yet, select **Import** from the Tags page.
-4. Choose **Multi-level tags**.
-5. Select **Choose file** then upload your file. 
-6. Confirm the import settings:
-      - The first row is the title for each tag list
-      - These are independent tags
-      - There is a GL code in the adjacent column (if applicable)
-7. Select **Import**. 
+If your workspace is connected to an accounting integration, you can append custom tag lists without replacing your accounting tag lists. This is available when your existing tags are single-level or independent multi-level tags, not dependent tags. Appended custom tag lists are always independent.
+
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name] > Tags**.
+2. Select **More (⋮)**, then select **Append custom tag list** if your workspace is connected to an accounting integration. Otherwise, select **Import spreadsheet**.
+   - If no tags exist yet and your workspace isn't connected to an accounting integration, select **Import** from the **Tags** page.
+3. If your workspace isn't connected to an accounting integration, choose **Multi-level tags**. Appending custom tag lists skips this choice.
+4. Select **Choose file**, then upload your CSV or TSV file.
+5. Enable or disable the import settings to match your file:
+      - **The first row is the title for each tag list**
+      - **These are independent tags** (not shown when appending custom tag lists)
+      - **There is a GL code in the adjacent column**
+6. For independent tags, including appended custom tag lists, select **Next**, review the preview, then select **Import**. For dependent tags, select **Import** directly.
 
 The linked templates can be used to import multi-level tags: 
 - [Dependent tags with GL codes](https://help.expensify.com/assets/Files/Dependent+with+GL+codes+format.csv)
@@ -139,7 +140,7 @@ Example:
 
 If Level 1 is **Department** and Level 2 is **Location**, members can choose any department with any location.
 
-When importing multi-level Tags, enable **These are independent tags** to import the levels as independent. If this option is disabled, the Tags will be imported as dependent.
+When importing multi-level tags without an accounting connection, enable **These are independent tags** to import the levels as independent. If this option is disabled, the tags will be imported as dependent. Appended custom tag lists are always independent, so this setting isn't shown when appending.
 
 ---
 
@@ -244,7 +245,7 @@ Alternatively, you can enable tags on the workspace to edit the tag directly.
 
 ## Why can’t I enable multi-level tags?
 
-Multi-level tags are available on Control workspaces only. If your Control workspace is connected to an accounting integration, you will need to manage tags in your accounting system and sync them into Expensify.
+Multi-level tags are available on Control workspaces only. If your Control workspace is connected to an accounting integration, manage accounting tags in your accounting system and sync them into Expensify. You can also use **Append custom tag list** in **Workspaces > [workspace name] > Tags > More (⋮)** to add independent custom tag lists alongside your accounting tags, provided your existing tags are single-level or independent multi-level tags.
 
 ## Can members see Tag GL codes?
 
