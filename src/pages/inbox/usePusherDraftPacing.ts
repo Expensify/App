@@ -931,7 +931,8 @@ function usePusherDraftPacing(reportID: string, isGroupPolicyReport: boolean, is
     const finalRenderedHTMLRevealLastStageRef = useRef(0);
     // The processing indicator can clear before the saved reply arrives. Keep pacing until the list reconciles the draft.
     const shouldSubscribe = isActive || !!draft;
-    const [personalDetailsList] = useAllPersonalDetails((details) => (shouldSubscribe ? details : undefined));
+    // Omitting the selector avoids deep comparisons of the full list. Inactive chats ignore personal details updates.
+    const [personalDetailsList] = useAllPersonalDetails(shouldSubscribe ? undefined : () => undefined);
     const personalDetailsListRef = useRef(personalDetailsList);
     useEffect(() => {
         personalDetailsListRef.current = personalDetailsList;

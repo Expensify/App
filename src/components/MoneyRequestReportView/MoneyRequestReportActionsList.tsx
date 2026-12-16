@@ -28,10 +28,10 @@ import markOpenReportEnd from '@libs/telemetry/markOpenReportEnd';
 
 import ConciergeThinkingMessage from '@pages/home/report/ConciergeThinkingMessage';
 import {useActionListRef} from '@pages/inbox/ActionListContext';
+import {useConciergeDraft} from '@pages/inbox/ConciergeDraftContext';
 import CollapsedSystemMessages from '@pages/inbox/report/CollapsedSystemMessages';
 import FloatingMessageCounter from '@pages/inbox/report/FloatingMessageCounter';
 import {ReportActionPositionContextProvider, ReportActionScrollToNewestContext} from '@pages/inbox/report/ReportActionIndexContext';
-import useReportActionsWithStreamedReply from '@pages/inbox/report/ReportActionsList/useReportActionsWithStreamedReply';
 import ReportActionsListItemRenderer from '@pages/inbox/report/ReportActionsListItemRenderer';
 import useReportActionsPresentation from '@pages/inbox/report/useReportActionsPresentation';
 
@@ -117,6 +117,8 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout}: Mon
     const reportID = report?.reportID;
 
     const {reportActions: unfilteredReportActions, hasNewerActions, hasOlderActions} = usePaginatedReportActions(reportID, linkedReportActionID);
+    const {draftReportAction, isDraftPendingCompletion} = useConciergeDraft();
+    const draftReportActionID = draftReportAction?.reportActionID;
 
     const {reportActions, reportTransactions, transactions, arrivedTransactionCount, hasPendingDeletionTransaction, reportTransactionIDs, reportActionIDs} = useMoneyRequestReportData(
         reportIDFromRoute,
@@ -161,12 +163,7 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout}: Mon
     const shouldShowHarvestCreatedAction = isHarvestCreatedExpenseReport(reportNameValuePairs?.origin, reportNameValuePairs?.originalID);
     const isInvoiceLinkedToBill = isLinkedToBillSelector(reportNameValuePairs);
 
-    const {
-        visibleReportActions: savedVisibleReportActions,
-        visibleReportActionsNewestFirst,
-        lastAction,
-        firstVisibleReportActionID,
-    } = useMoneyRequestReportVisibleActions({
+    const {visibleReportActions, visibleReportActionsNewestFirst, lastAction, firstVisibleReportActionID} = useMoneyRequestReportVisibleActions({
         reportID,
         reportActions,
         reportTransactionIDs,
@@ -175,14 +172,6 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout}: Mon
         isOffline,
         isWaitingOnBankAccount: !!report?.isWaitingOnBankAccount,
     });
-
-    const {renderedVisibleReportActions, isSyntheticDraftVisible, draftReportAction, isDraftPendingCompletion} = useReportActionsWithStreamedReply(
-        visibleReportActionsNewestFirst,
-        reportActions,
-    );
-    const draftReportActionID = draftReportAction?.reportActionID;
-    // The non-inverted list renders oldest first. Keep unread and read receipts based on saved actions.
-    const visibleReportActions = isSyntheticDraftVisible ? renderedVisibleReportActions.slice().reverse() : savedVisibleReportActions;
 
     const listRef = useActionListRef();
     const didLayout = useRef(false);
@@ -219,7 +208,7 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout}: Mon
 
     const {unreadMarkerReportActionID} = useUnreadMarker({
         reportID: reportID ?? reportIDFromRoute ?? '',
-        sortedVisibleReportActions: savedVisibleReportActions,
+        sortedVisibleReportActions: visibleReportActions,
         isReversed: true,
         sortedReportActions: reportActions,
         oldestUnreadReportActionID: undefined,

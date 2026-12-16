@@ -9,6 +9,7 @@ import type {ReportAction} from '@src/types/onyx';
 
 import React, {createContext, useContext} from 'react';
 
+import {useAgentZeroStatus} from './AgentZeroStatusContext';
 import {CONCIERGE_DRAFT_STATUS} from './conciergeDraftState';
 import usePusherDraftPacing from './usePusherDraftPacing';
 
@@ -46,10 +47,10 @@ const ConciergeDraftActionsContext = createContext<ConciergeDraftActions>(defaul
 
 type ConciergeDraftProviderProps = React.PropsWithChildren<{
     reportID: string;
-    isActive: boolean;
 }>;
 
-function ConciergeDraftProvider({reportID, isActive, children}: ConciergeDraftProviderProps) {
+function ConciergeDraftProvider({reportID, children}: ConciergeDraftProviderProps) {
+    const {isActive} = useAgentZeroStatus();
     const isGroupPolicyReport = useOnyxState((state) => {
         const policyID = state[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]?.policyID;
         return !!policyID && isGroupPolicyByType(policyTypeSelector(state[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`]));

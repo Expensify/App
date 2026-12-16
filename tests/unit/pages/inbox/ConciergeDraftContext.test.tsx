@@ -8,9 +8,9 @@ import type {ConciergeDraftEvent, ConciergeDraftEventsEvent} from '@libs/Pusher/
 import {getReportActionHtml} from '@libs/ReportActionMessageUtils';
 
 import {AgentZeroStatusProvider} from '@pages/inbox/AgentZeroStatusContext';
-import {useConciergeDraft, useConciergeDraftActions} from '@pages/inbox/ConciergeDraftContext';
+import {ConciergeDraftProvider, useConciergeDraft, useConciergeDraftActions} from '@pages/inbox/ConciergeDraftContext';
 import {applyConciergeDraftEvent, getCachedDraft, setCachedDraft} from '@pages/inbox/conciergeDraftState';
-import useReportActionsWithStreamedReply from '@pages/inbox/report/ReportActionsList/useReportActionsWithStreamedReply';
+import useReportActionsListData from '@pages/inbox/report/ReportActionsList/useReportActionsListData';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -22,6 +22,10 @@ import {useEffect} from 'react';
 import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdates from '../../../utils/waitForBatchedUpdates';
+
+jest.mock('@pages/inbox/report/ReportActionsListContext', () => ({
+    useReportActionsListState: () => ({}),
+}));
 
 jest.mock('@libs/Pusher', () => ({
     TYPE: {
@@ -155,7 +159,11 @@ function useReconciledPendingResponse() {
 }
 
 function wrapper({children}: PropsWithChildren) {
-    return <AgentZeroStatusProvider reportID={REPORT_ID}>{children}</AgentZeroStatusProvider>;
+    return (
+        <AgentZeroStatusProvider reportID={REPORT_ID}>
+            <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>
+        </AgentZeroStatusProvider>
+    );
 }
 
 describe('ConciergeDraftContext', () => {
@@ -214,8 +222,7 @@ describe('ConciergeDraftContext', () => {
                     mounted();
                 }, []);
                 const [actions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`);
-                const saved = Object.values(actions ?? {});
-                return useReportActionsWithStreamedReply(saved, saved);
+                return useReportActionsListData({sortedVisibleReportActions: Object.values(actions ?? {}), linkedReportActionID: undefined, unreadMarkerReportActionID: null});
             },
             {wrapper},
         );
@@ -242,7 +249,7 @@ describe('ConciergeDraftContext', () => {
         });
 
         // Then only the first part is visible at first
-        expect(getFirstMessageText(result.current.draftReportAction)).toBe('H');
+        expect(getFirstMessageText(result.current.listData.at(0) ?? null)).toBe('H');
 
         // When the indicator clears before the saved reply arrives
         await act(async () => {
@@ -252,15 +259,20 @@ describe('ConciergeDraftContext', () => {
 
         // Then the draft finishes revealing without disappearing
         await waitFor(() => expect(result.current.isDraftPendingCompletion).toBe(false));
-        expect(getFirstMessageText(result.current.draftReportAction)).toBe(COMPLETED_BODY_MARKDOWN);
+        expect(getFirstMessageText(result.current.listData.at(0) ?? null)).toBe(COMPLETED_BODY_MARKDOWN);
 
-        // When Onyx delivers the saved reply and another turn starts
+        // When Onyx delivers the saved reply
         const savedAction = createReportAction(FINAL_RENDERED_HTML);
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[REPORT_ACTION_ID]: savedAction});
             await waitForBatchedUpdates();
         });
-        await waitFor(() => expect(result.current.draftReportAction).toBeNull());
+
+        // Then the saved reply replaces the draft
+        await waitFor(() => expect(result.current.draftReportActionID).toBeUndefined());
+        expect(result.current.listData).toEqual([savedAction]);
+
+        // When another turn starts and an old batch arrives
         getMockPusherSubscribe().mockClear();
         await act(async () => {
             await Onyx.merge(indicatorKey, indicator);
@@ -269,8 +281,8 @@ describe('ConciergeDraftContext', () => {
         act(() => emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_EVENTS, {events: [start]}));
 
         // Then a late batch cannot replace the saved reply
-        expect(result.current.renderedVisibleReportActions).toEqual([savedAction]);
-        expect(result.current.draftReportAction).toBeNull();
+        expect(result.current.listData).toEqual([savedAction]);
+        expect(result.current.draftReportActionID).toBeUndefined();
         expect(mounted).toHaveBeenCalledTimes(1);
         unmount();
     });

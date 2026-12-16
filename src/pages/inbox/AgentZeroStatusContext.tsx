@@ -20,9 +20,10 @@ import {agentZeroProcessingAgentIDsSelector} from '@selectors/ReportNameValuePai
 import {accountIDSelector} from '@selectors/Session';
 import React, {createContext, useContext, useEffect} from 'react';
 
-import {ConciergeDraftProvider} from './ConciergeDraftContext';
-
 type AgentZeroStatusState = {
+    /** Drafts and reasoning stay eligible even when the thinking bubble is hidden. */
+    isActive: boolean;
+
     /**
      * Agent accountIDs to render thinking bubbles for: every agent the server is actively
      * processing for (the keys of the per-agent processing-indicator NVP) plus Concierge in
@@ -56,6 +57,7 @@ function reportMetaSelector(report: OnyxEntry<Report>): ReportMeta {
 }
 
 const defaultState: AgentZeroStatusState = {
+    isActive: false,
     candidateAgentIDs: [],
 };
 
@@ -228,23 +230,12 @@ function AgentZeroStatusGate({
         return a - b;
     });
 
-    const stateValue = {candidateAgentIDs};
+    const stateValue = {isActive, candidateAgentIDs};
     const actionsValue = {kickoffWaitingIndicator};
 
     return (
         <AgentZeroStatusActionsContext.Provider value={actionsValue}>
-            <AgentZeroStatusStateContext.Provider value={stateValue}>
-                {reportID ? (
-                    <ConciergeDraftProvider
-                        reportID={reportID}
-                        isActive={isActive}
-                    >
-                        {children}
-                    </ConciergeDraftProvider>
-                ) : (
-                    children
-                )}
-            </AgentZeroStatusStateContext.Provider>
+            <AgentZeroStatusStateContext.Provider value={stateValue}>{children}</AgentZeroStatusStateContext.Provider>
         </AgentZeroStatusActionsContext.Provider>
     );
 }
