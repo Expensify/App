@@ -150,7 +150,7 @@ function ConfirmationReceiptThumbnail({
 
     const receiptContainerStyle = isCompactMode && compactReceiptContainerStyle ? compactReceiptContainerStyle : styles.expenseViewImageSmall;
     const receiptThumbnailStyle = [styles.h100, styles.flex1];
-    const pdfPreviewSourceURL = isLocalFile && Str.isPDF(receiptFilename) ? resolvedReceiptImage : undefined;
+    const isPDF = isLocalFile && Str.isPDF(receiptFilename);
     const isPhotoPageReceipt = receiptPhotoPageCount > 1;
     const pdfPageCount = receiptPageCount || (detectedPDF.source === resolvedReceiptImage ? detectedPDF.pageCount : 0);
     const effectiveReceiptPageCount = isPhotoPageReceipt ? receiptPhotoPageCount : pdfPageCount;
@@ -177,7 +177,7 @@ function ConfirmationReceiptThumbnail({
         >
             {isLoadingReceipt && <ActivityIndicator />}
             {!isLoadingReceipt &&
-                (pdfPreviewSourceURL !== undefined ? (
+                (isPDF && resolvedReceiptImage !== undefined ? (
                     <PressableWithoutFocus
                         onPress={navigateToReceipt}
                         accessibilityRole={CONST.ROLE.BUTTON}
@@ -190,7 +190,7 @@ function ConfirmationReceiptThumbnail({
                         <PDFThumbnail
                             // Remount per source so a renderer still loading the replaced file can't report through the new file's callbacks.
                             key={resolvedReceiptImage}
-                            previewSourceURL={pdfPreviewSourceURL}
+                            previewSourceURL={resolvedReceiptImage}
                             style={styles.h100}
                             onLoadError={() => {
                                 resetDetectedPDF();
