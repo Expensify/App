@@ -1,14 +1,13 @@
-import {getApplyingFlushPromise, getCurrentFlushPromise, getQueuedCollectionMember} from '@libs/actions/QueuedOnyxUpdates';
+import {getQueuedCollectionMember} from '@libs/actions/QueuedOnyxUpdates';
 import type {ApiCommand} from '@libs/API/types';
 import Log from '@libs/Log';
-import {rand64} from '@libs/NumberUtils';
 import {isRecord} from '@libs/ObjectUtils';
 import {mergeAndSortContinuousPages, mergePagesByIDOverlap} from '@libs/PaginationUtils';
 
 import CONST from '@src/CONST';
 import type {OnyxPagesKey} from '@src/ONYXKEYS';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ReportAction, ReportActions, ReportLoadingState, ReportPaginationState, Request} from '@src/types/onyx';
+import type {ReportAction, ReportActions, ReportPaginationState, Request} from '@src/types/onyx';
 import type Pages from '@src/types/onyx/Pages';
 import type {AnyOnyxUpdate, PaginatedRequest} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
@@ -51,16 +50,6 @@ const resources = new Map<ReportActionsCollectionKey, OnyxCollection<ReportActio
 // Local cache of Onyx pages objects
 const pages = new Map<OnyxPagesKey, OnyxCollection<Pages>>();
 
-// Updates to this RAM-only state land only when the update manager accepts a response, so it records what accepted responses fetched.
-// It is a subscription because no-unsafe-onyx-read bans Onyx.get in src/libs and treats this middleware's PascalCase name as a component.
-let reportLoadingStates: OnyxCollection<ReportLoadingState>;
-Onyx.connectWithoutView({
-    key: ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE,
-    callback: (value) => {
-        reportLoadingStates = value;
-    },
-});
-
 function registerPaginationConfig({initialCommand, previousCommand, nextCommand, additionalReadyPromise = Promise.resolve(), ...config}: PaginationConfig): Promise<void> {
     const resourceSnapshot = Promise.withResolvers<void>();
     const pageSnapshot = Promise.withResolvers<void>();
@@ -92,42 +81,30 @@ function isPaginatedRequest<TKey extends OnyxKey>(request: Request<TKey> | Pagin
     return 'isPaginated' in request && request.isPaginated;
 }
 
-function getNewestID(pageList: Pages | undefined): string | undefined {
-    return pageList?.find((page) => page.at(0) === CONST.PAGINATION_START_ID)?.at(1);
-}
-
 function isPageList(value: unknown): value is Pages {
     return Array.isArray(value) && value.every((page: unknown) => Array.isArray(page) && page.every((id: unknown) => typeof id === 'string'));
 }
 
-async function processResponse<TKey extends OnyxKey>(
-    requestResponse: Promise<Response<TKey> | void>,
-    request: PaginatedRequest<TKey>,
-    paginationConfig: PaginationConfigMapValue,
-): Promise<Response<TKey> | void> {
+function processResponse<TKey extends OnyxKey>(requestResponse: Promise<Response<TKey> | void>, request: PaginatedRequest<TKey>, paginationConfig: PaginationConfigMapValue) {
     const {resourceCollectionKey, pageCollectionKey, sortItems, getItemID, type} = paginationConfig;
     const {resourceID, cursorID} = request;
-    const loadingStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${resourceID}` as const;
+    return Promise.all([requestResponse, paginationConfig.readyPromise]).then(([response]) => {
+        if (!response?.onyxData) {
+            return Promise.resolve(response);
+        }
 
-    /**
-     * Builds the page updates of a response. Returns undefined when there is no page to write, and null while a buffered collection replacement hides what will be stored.
-     *
-     * @param shouldRequireStoredItems true when the page is rebuilt after the flush that stored the response's items. That flush can drop them, so the page is skipped
-     * unless every item is in Onyx. False when the page lands together with its items.
-     */
-    const buildPaginationUpdates = (response: Response<TKey>, shouldRequireStoredItems = false): AnyOnyxUpdate[] | null | undefined => {
         const resourceKey = `${resourceCollectionKey}${resourceID}` as const;
         const pageKey = `${pageCollectionKey}${resourceID}` as const;
 
         // Create a new page based on the response
-        const pageValue = response.onyxData?.find((data) => data.key === resourceKey)?.value;
+        const pageValue = response.onyxData.find((data) => data.key === resourceKey)?.value;
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the response value for a report actions key is the server's report actions, and checking each action would need a decoder
         const pageItems = (isRecord(pageValue) ? pageValue : {}) as ReportActions;
         const sortedPageItems = sortItems(pageItems, resourceID);
         if (sortedPageItems.length === 0) {
             // Must have at least 1 action to create a page.
             Log.hmmm(`[Pagination] Did not receive any items in the response to ${request.command}`);
-            return undefined;
+            return Promise.resolve(response);
         }
 
         const newPage = sortedPageItems.map((item) => getItemID(item));
@@ -143,19 +120,12 @@ async function processResponse<TKey extends OnyxKey>(
         const resourceCollections = resources.get(resourceCollectionKey) ?? {};
         const pagesCollections = pages.get(pageCollectionKey) ?? {};
         const existingResource = resourceCollections[resourceKey];
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- queued updates are untyped and isRecord only checks for an object, so this trusts that the app queued report actions for a report actions key
-        const existingItems = getQueuedCollectionMember<Record<string, unknown>>(resourceCollectionKey, resourceID, isRecord(existingResource) ? existingResource : {}, isRecord) as
-            | ReportActions
-            | null
-            | undefined;
+        const existingItems = getQueuedCollectionMember(resourceCollectionKey, resourceID, isRecord(existingResource) ? existingResource : {}, isRecord);
         const bufferedPages = getQueuedCollectionMember(pageCollectionKey, resourceID, pagesCollections[pageKey] ?? [], isPageList);
         if (existingItems === null || bufferedPages === null) {
+            // Keep the server items. End can retry after the replacement commits without acknowledging an unverified page.
             Log.hmmm('[Pagination] Skipping page metadata during a buffered collection replacement', {resourceCollectionKey, pageCollectionKey});
-            return null;
-        }
-        // A replacement can drop the items it shared a flush with, and a stale response never stores its items. Neither gets a page.
-        if (shouldRequireStoredItems && !Object.keys(pageItems).every((id) => Object.hasOwn(existingItems ?? {}, id))) {
-            return undefined;
+            return response;
         }
         const existingPages = bufferedPages ?? [];
 
@@ -163,16 +133,10 @@ async function processResponse<TKey extends OnyxKey>(
         const sortedAllItems = sortItems(allItems, resourceID);
         const isMiddleInitialSlice = type === 'initial' && !cursorID && response.hasNewerActions === true && response.hasOlderActions === true;
 
-        // A historical slice has newer actions by definition. It can only invalidate a newest page confirmed this session if it reaches that page.
-        // Any other newest page can be stale, such as one loaded from disk or one GetOlderActions rebuilt around a Pusher message, so the slice strips its marker.
+        // A historical slice has newer actions by definition. It can only invalidate a known newest page if it reaches that page.
         const isHistoricalSlice = type === 'initial' && !!cursorID && response.hasNewerActions === true;
-        const newestKnownID = isHistoricalSlice ? getNewestID(existingPages) : undefined;
-        const isNewestPageConfirmedThisSession =
-            !!newestKnownID &&
-            newestKnownID ===
-                getQueuedCollectionMember<Record<string, unknown>>(ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE, resourceID, reportLoadingStates?.[loadingStateKey] ?? {}, isRecord)
-                    ?.confirmedNewestReportActionID;
-        const newestKnownIndex = isNewestPageConfirmedThisSession ? sortedAllItems.findIndex((item) => getItemID(item) === newestKnownID) : -1;
+        const newestKnownID = isHistoricalSlice ? existingPages.find((page) => page.at(0) === CONST.PAGINATION_START_ID)?.at(1) : undefined;
+        const newestKnownIndex = newestKnownID ? sortedAllItems.findIndex((item) => getItemID(item) === newestKnownID) : -1;
         const incomingNewestID = newPage.at(0);
         const isBeforeKnownNewest = newestKnownIndex >= 0 && newestKnownIndex < sortedAllItems.findIndex((item) => getItemID(item) === incomingNewestID);
         const shouldStripStartMarker = response.hasNewerActions === true && !isBeforeKnownNewest;
@@ -201,7 +165,7 @@ async function processResponse<TKey extends OnyxKey>(
         if (newestFetchedID && !isOlderDirection) {
             value.newestFetchedReportActionID = newestFetchedID;
         }
-        if (request.liveTailRequestID && newestFetchedID && shouldMarkNoNewerActions && response.jsonCode === CONST.JSON_CODE.SUCCESS) {
+        if (request.liveTailRequestID && newestFetchedID && shouldMarkNoNewerActions && response.jsonCode === 200) {
             // The update manager discards this receipt together with the page if the response is stale.
             value.liveTailRequestResults = {[request.liveTailRequestID]: {newestActionID: newestFetchedID}};
         }
@@ -215,68 +179,19 @@ async function processResponse<TKey extends OnyxKey>(
                 value,
             });
         }
-        if (shouldMarkNoNewerActions) {
-            paginationUpdates.push({
-                key: loadingStateKey,
-                onyxMethod: Onyx.METHOD.MERGE,
-                value: {confirmedNewestReportActionID: getNewestID(mergedPages)},
-            });
+
+        // Write responses queue all their updates into one flush, where later updates can land long before the items.
+        // OpenReport's linked-message check would then see a finished load without the linked action, so writes keep the page in onyxData.
+        if (request.data?.apiRequestType === CONST.API_REQUEST_TYPE.WRITE) {
+            (response.onyxData as AnyOnyxUpdate[]).push(...paginationUpdates);
+            return Promise.resolve(response);
         }
 
-        return paginationUpdates;
-    };
-
-    // A replacement from the previous flush can still be writing. Its subscribers update the collection copies above before it settles.
-    const [response] = await Promise.all([requestResponse, paginationConfig.readyPromise]);
-    await getApplyingFlushPromise();
-    if (!response?.onyxData) {
-        return response;
-    }
-
-    const paginationUpdates = buildPaginationUpdates(response);
-    if (paginationUpdates === null) {
-        if (request.liveTailRequestID) {
-            // Keep the server items. The caller retries after the replacement commits instead of acknowledging an unverified page.
-            (response.onyxData as AnyOnyxUpdate[]).push({
-                key: `${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${resourceID}`,
-                onyxMethod: Onyx.METHOD.MERGE,
-                value: {liveTailRequestResults: {[request.liveTailRequestID]: {shouldRetry: true}}},
-            });
-            return response;
-        }
-        // The replacement and these items land in the same flush. Without a page the items would be stored with no way to load the ones around them,
-        // so the page is built from what that flush left in Onyx. The marker lands with the items, so a response discarded as stale gets no page.
-        const pageRebuildID = rand64();
-        (response.onyxData as AnyOnyxUpdate[]).push({key: loadingStateKey, onyxMethod: Onyx.METHOD.MERGE, value: {acceptedPageRebuilds: {[pageRebuildID]: true}}});
-        const rebuildPageAfterFlush = async () => {
-            // flushQueue already logs a failed flush, and the page is only written for items that are stored.
-            await getCurrentFlushPromise().catch(() => {});
-            if (!reportLoadingStates?.[loadingStateKey]?.acceptedPageRebuilds?.[pageRebuildID]) {
-                return;
-            }
-            const clearMarker: AnyOnyxUpdate = {key: loadingStateKey, onyxMethod: Onyx.METHOD.MERGE, value: {acceptedPageRebuilds: {[pageRebuildID]: null}}};
-            await Onyx.update([...(buildPaginationUpdates(response, true) ?? []), clearMarker]);
-        };
-        rebuildPageAfterFlush().catch((error: unknown) =>
-            Log.hmmm('[Pagination] Failed to write the page after a collection replacement', {error: error instanceof Error ? error.message : String(error)}),
-        );
-        return response;
-    }
-    if (!paginationUpdates) {
-        return response;
-    }
-
-    // Write responses queue all their updates into one flush, where later updates can land long before the items.
-    // OpenReport's linked-message check would then see a finished load without the linked action, so writes keep the page in onyxData.
-    if (request.data?.apiRequestType === CONST.API_REQUEST_TYPE.WRITE) {
-        (response.onyxData as AnyOnyxUpdate[]).push(...paginationUpdates);
-        return response;
-    }
-
-    // A page written in the same batch as its items can land first, and lists then show only the cached items inside its range
-    response.paginationOnyxData = [];
-    (response.paginationOnyxData as AnyOnyxUpdate[]).push(...paginationUpdates);
-    return response;
+        // A page written in the same batch as its items can land first, and lists then show only the cached items inside its range
+        response.paginationOnyxData = [];
+        (response.paginationOnyxData as AnyOnyxUpdate[]).push(...paginationUpdates);
+        return Promise.resolve(response);
+    });
 }
 
 /**

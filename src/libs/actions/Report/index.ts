@@ -2188,7 +2188,6 @@ function openReport(params: OpenReportActionParams) {
         parentReportActionID,
         transactionID: transaction?.transactionID,
         includePartiallySetupBankAccounts: true,
-        // A live-tail request needs the newest page, not the page around the last unread action.
         useLastUnreadReportAction: shouldMarkAsRead && !liveTailRequestID ? true : undefined,
         includeLockedBankAccounts: true,
         fullPolicySnapshotPolicyID: fullPolicySnapshot?.policyID,
@@ -2523,7 +2522,6 @@ function openReport(params: OpenReportActionParams) {
         parameters,
         {optimisticData, successData, failureData, finallyData, liveTailRequestID},
         paginationConfig,
-        // A dropped deep-link request would never end the public room check, and a dropped live-tail request would lose the result its caller waits for.
         isFromDeepLink || liveTailRequestID ? undefined : {checkAndFixConflictingRequest: (persistedRequests) => resolveOpenReportDuplicationConflictAction(persistedRequests, parameters)},
     );
 }

@@ -3,12 +3,7 @@ import type {OnyxUpdatesFromServer} from '@src/types/onyx';
 
 import type {OnyxKey, OnyxUpdate} from 'react-native-onyx';
 
-const createUpdate = <TKey extends OnyxKey>(
-    lastUpdateID: number,
-    successData: Array<OnyxUpdate<TKey>> = [],
-    previousUpdateID?: number,
-    finallyData: Array<OnyxUpdate<TKey>> = [],
-): OnyxUpdatesFromServer<TKey> => ({
+const createUpdate = <TKey extends OnyxKey>(lastUpdateID: number, successData: Array<OnyxUpdate<TKey>> = [], previousUpdateID?: number): OnyxUpdatesFromServer<TKey> => ({
     type: CONST.ONYX_UPDATE_TYPES.HTTPS,
     lastUpdateID,
     previousUpdateID: previousUpdateID ?? lastUpdateID - 1,
@@ -17,7 +12,7 @@ const createUpdate = <TKey extends OnyxKey>(
         data: {apiRequestType: 'TestType'},
         successData,
         failureData: [],
-        finallyData,
+        finallyData: [],
         optimisticData: [],
     },
     response: {

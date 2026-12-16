@@ -6,7 +6,6 @@ import type {
     applyUpdates as applyUpdatesType,
     detectGapsAndSplit as detectGapsAndSplitType,
     isFetchQueuedBehindStagedWrites as isFetchQueuedBehindStagedWritesType,
-    settleDroppedRequests as settleDroppedRequestsType,
     validateAndApplyDeferredUpdates as validateAndApplyDeferredUpdatesType,
 } from '..';
 
@@ -16,7 +15,6 @@ type OnyxUpdateManagerUtilsModule = {
     applyUpdates: typeof applyUpdatesType;
     detectGapsAndSplit: typeof detectGapsAndSplitType;
     isFetchQueuedBehindStagedWrites: typeof isFetchQueuedBehindStagedWritesType;
-    settleDroppedRequests: typeof settleDroppedRequestsType;
     validateAndApplyDeferredUpdates: typeof validateAndApplyDeferredUpdatesType;
 };
 
@@ -38,7 +36,7 @@ const mockValues: OnyxUpdateManagerUtilsMockValues = {
 const mockValuesProxy = createProxyForObject(mockValues);
 
 const detectGapsAndSplit = jest.fn(UtilsImplementation.detectGapsAndSplit);
-const {isFetchQueuedBehindStagedWrites, settleDroppedRequests} = UtilsImplementation;
+const {isFetchQueuedBehindStagedWrites} = UtilsImplementation;
 
 const validateAndApplyDeferredUpdates = jest.fn((clientLastUpdateID?: number) => {
     if (mockValuesProxy.beforeValidateAndApplyDeferredUpdates === undefined) {
@@ -48,5 +46,5 @@ const validateAndApplyDeferredUpdates = jest.fn((clientLastUpdateID?: number) =>
     return mockValuesProxy.beforeValidateAndApplyDeferredUpdates(clientLastUpdateID).then(() => UtilsImplementation.validateAndApplyDeferredUpdates(clientLastUpdateID));
 });
 
-export {applyUpdates, detectGapsAndSplit, isFetchQueuedBehindStagedWrites, settleDroppedRequests, validateAndApplyDeferredUpdates, mockValuesProxy as mockValues};
+export {applyUpdates, detectGapsAndSplit, isFetchQueuedBehindStagedWrites, validateAndApplyDeferredUpdates, mockValuesProxy as mockValues};
 export type {OnyxUpdateManagerUtilsMock};

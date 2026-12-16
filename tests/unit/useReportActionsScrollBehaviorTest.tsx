@@ -122,6 +122,7 @@ jest.mock('@libs/Navigation/TransitionTracker', () => ({
 // --- Navigation ---
 const mockNavigate = jest.fn();
 const mockSetParams = jest.fn();
+let mockReportRHPActiveRoute: string | undefined;
 jest.mock('@libs/Navigation/Navigation', () => ({
     __esModule: true,
     default: {
@@ -131,6 +132,7 @@ jest.mock('@libs/Navigation/Navigation', () => ({
         setParams: (...args: unknown[]) => {
             mockSetParams(...args);
         },
+        getReportRHPActiveRoute: () => mockReportRHPActiveRoute,
     },
 }));
 
@@ -299,6 +301,7 @@ describe('useReportActionsScrollBehavior', () => {
         mockLinkedActionPosition = 40;
         mockListMetrics = undefined;
         mockIsFocused = true;
+        mockReportRHPActiveRoute = undefined;
         mockIsFloatingMessageCounterVisible = false;
         mockIsActionBadgeAboveViewport = false;
         mockIsActionBadgeBelowViewport = false;
@@ -1084,6 +1087,23 @@ describe('useReportActionsScrollBehavior', () => {
             expect(mockNavigate).not.toHaveBeenCalled();
             expect(mockScrollToBottom).not.toHaveBeenCalled();
             expect(mockMarkNewestActionAsRead).not.toHaveBeenCalled();
+        });
+
+        it('does not navigate when a report RHP route is already active', async () => {
+            // Given a historical page with another report open in the right pane.
+            mockLastVisibleActionCreated = '2099-01-01 00:00:00.000';
+            mockReportRHPActiveRoute = 'r/1/rhp';
+
+            const {result} = await renderScroll();
+            // When the reader asks for the latest messages.
+            act(() => {
+                result.current.scrollToBottomAndMarkReportAsRead();
+            });
+
+            // Then the catch-up request leaves the focused pane in place.
+            expect(mockNavigate).not.toHaveBeenCalled();
+            expect(mockRequestLiveTailJump).toHaveBeenCalledTimes(1);
+            expect(mockScrollToBottom).not.toHaveBeenCalled();
         });
     });
 

@@ -24,9 +24,6 @@ let flushPromise: Promise<void> | null = null;
 let resolveFlushPromise: (() => void) | undefined;
 let rejectFlushPromise: ((error: unknown) => void) | undefined;
 
-// flushQueue() empties the queue before Onyx applies it, so readers of Onyx snapshots wait on this to see a whole flush.
-let applyingFlushPromise: Promise<void> = Promise.resolve();
-
 // We use `connectWithoutView` because it is not connected to any UI component.
 Onyx.connectWithoutView({
     key: ONYXKEYS.SESSION,
@@ -97,7 +94,7 @@ function flushQueue(): Promise<void> {
     const frameDropOperationID = copyUpdates.length > 0 ? startOperation(CONST.TELEMETRY.FRAME_DROPS.OPERATION_QUEUED_UPDATES) : undefined;
     // WRITE requests gate their lastUpdateID watermark advance on this flush (see OnyxUpdates.apply), so a
     // failure here keeps the watermark back and the next reconnect can refetch and reapply the missed updates.
-    const flush = Onyx.update(copyUpdates)
+    return Onyx.update(copyUpdates)
         .finally(() => endOperation(frameDropOperationID))
         .then(() => resolveCurrentFlush?.())
         .catch((error: unknown) => {
@@ -107,18 +104,9 @@ function flushQueue(): Promise<void> {
             rejectCurrentFlush?.(error);
             throw error;
         });
-    // The catch above already logs a failure, and a reader only needs to know that the flush stopped writing.
-    // SequentialQueue doesn't wait for a flush before starting the next one, and a later flush can finish first, so readers wait for all of them.
-    applyingFlushPromise = Promise.all([applyingFlushPromise, flush.catch(() => {})]).then(() => {});
-    return flush;
 }
 
-/** Settles once every flushQueue() call so far stopped writing to Onyx. Subscribers have seen their values by then. */
-function getApplyingFlushPromise(): Promise<void> {
-    return applyingFlushPromise;
-}
-
-/** Read a buffered collection member. A deletion returns undefined. A whole-collection replacement makes the result indeterminate (null). */
+/** Read a buffered pagination value. A deletion returns undefined. A whole-collection replacement makes the result indeterminate (null). */
 function getQueuedCollectionMember<T extends Record<string, unknown> | unknown[]>(
     collectionKey: OnyxCollectionKey,
     id: string,
@@ -150,7 +138,7 @@ function getQueuedCollectionMember<T extends Record<string, unknown> | unknown[]
             const shouldMerge = isCollectionMerge || update.onyxMethod === Onyx.METHOD.MERGE;
             current = onyxValueUtils.fastMerge<T | undefined>(shouldMerge ? current : undefined, value, {shouldRemoveNestedNulls: true, objectRemovalMode: 'replace'}).result;
         } else if (value !== undefined) {
-            Log.hmmm('[QueuedOnyxUpdates] Ignoring a buffered value with an unexpected shape', {collectionKey, method: update.onyxMethod});
+            Log.hmmm('[Pagination] Ignoring a buffered value with an unexpected shape', {collectionKey, method: update.onyxMethod});
         }
     }
     return current;
@@ -164,4 +152,4 @@ function getCurrentAccountID() {
     return currentAccountID;
 }
 
-export {queueOnyxUpdates, flushQueue, getApplyingFlushPromise, getCurrentFlushPromise, getCurrentAccountID, getQueuedCollectionMember, isEmpty};
+export {queueOnyxUpdates, flushQueue, getCurrentFlushPromise, getCurrentAccountID, getQueuedCollectionMember, isEmpty};
