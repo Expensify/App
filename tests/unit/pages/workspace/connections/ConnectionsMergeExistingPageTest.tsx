@@ -174,6 +174,19 @@ describe('ConnectionsMergeExistingPage', () => {
         expect(ConnectToMergeFlow).not.toHaveBeenCalled();
     });
 
+    it('stays on the page while the copied connection lands, instead of flashing Not found', () => {
+        // Given the admin opens the Workday list
+        const page = renderPage();
+
+        // When they pick a workspace and the copied connection reaches Onyx at once
+        fireEvent.press(screen.getByText('Workspace 2'));
+        jest.mocked(usePolicy).mockReturnValue(makeSourcePolicy(1, CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, 'workday'));
+        page.rerender(buildPage(CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, 'workday'));
+
+        // Then the page keeps showing the list while it closes
+        expect(screen.queryByText('Not found')).not.toBeOnTheScreen();
+    });
+
     it('shares a recruiting connection the same way', () => {
         // Given the admin opens the Greenhouse list
         renderPage(CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS, 'greenhouse');

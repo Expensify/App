@@ -90,6 +90,7 @@ function ConnectionsMergeExistingPage({route}: ConnectionsMergeExistingPageProps
     const {isBetaEnabled} = usePermissions();
     const {canWrite, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.MORE_FEATURES);
     const [setupFlowAttempt, setSetupFlowAttempt] = useState(0);
+    const [hasStartedCopy, setHasStartedCopy] = useState(false);
 
     const connectionName = isMergeConnectionParam(connectionNameParam) ? connectionNameParam : undefined;
     const providerSlug = connectionName && isMergeProviderSlug(connectionName, providerSlugParam) ? providerSlugParam : undefined;
@@ -104,8 +105,8 @@ function ConnectionsMergeExistingPage({route}: ConnectionsMergeExistingPageProps
     // An unreleased provider is open only to its beta, the same as on the Connections page
     const isProviderUnavailable = !!provider?.beta && !isBetaEnabled(provider.beta);
 
-    // A new connection lands in Onyx while its setup flow is still open, so that must not block the page and unmount the flow
-    const shouldBeBlocked = !connectionName || !providerSlug || !provider || isProviderUnavailable || (isAlreadyConnected && setupFlowAttempt === 0);
+    // A new connection lands in Onyx while its setup flow is still open, and a copy lands it at once, so neither may block the page before it closes
+    const shouldBeBlocked = !connectionName || !providerSlug || !provider || isProviderUnavailable || (isAlreadyConnected && setupFlowAttempt === 0 && !hasStartedCopy);
 
     // The web setup opens in another tab and never reports back, so the new connection landing here is the only sign it finished
     useEffect(() => {
@@ -133,6 +134,7 @@ function ConnectionsMergeExistingPage({route}: ConnectionsMergeExistingPageProps
         }
 
         // The copy starts without the source's groups or filters, so the Connections page shows it as needing setup
+        setHasStartedCopy(true);
         copyExistingPolicyConnection(source.policyID, policyID, connectionName, {integration: providerSlug, accountID: source.accountID});
         goBackToConnections();
     };
