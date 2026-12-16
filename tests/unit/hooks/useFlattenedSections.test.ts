@@ -38,6 +38,25 @@ describe('useFlattenedSections', () => {
         expect(result.current.selectedItems.some(shouldTreatItemAsDisabled)).toBe(false);
     });
 
+    it('skips a row that does nothing on press', () => {
+        // Given a section with an interactive row and a read-only one, like a participant in a read-only split
+        const readOnlySections: Array<Section<CalendarPickerListItem>> = [
+            {
+                sectionIndex: 0,
+                data: [
+                    {keyForList: 'editable', value: 1},
+                    {keyForList: 'read-only', value: 2, isInteractive: false},
+                ],
+            },
+        ];
+
+        // When the hook flattens it
+        const {result} = renderHook(() => useFlattenedSections(readOnlySections));
+
+        // Then the arrow keys skip the read-only row, since focusing it would land on a row with no action
+        expect(result.current.disabledIndexes).toEqual([1]);
+    });
+
     it('reuses unchanged inputs and recomputes when the focus or sections change', () => {
         // Given the shared sections and a focus key that matches two rows.
         const {result, rerender} = renderHook(({data, focus}: {data: Array<Section<CalendarPickerListItem>>; focus: string}) => useFlattenedSections(data, focus), {

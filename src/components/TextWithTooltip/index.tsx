@@ -21,6 +21,7 @@ function TextWithTooltip({
     isSelectable = false,
     accessibilityRole,
     accessibilityLabel,
+    children,
 }: TextWithTooltipProps) {
     const [showTooltip, setShowTooltip] = useState(false);
     const textElementRef = useRef<HTMLElement>(null);
@@ -58,7 +59,7 @@ function TextWithTooltip({
                 fsClass={forwardedFSClass}
                 dataSet={isSelectable ? COPYABLE_TEXT_DATA_SET : undefined}
             >
-                {text}
+                {children ?? text}
             </Text>
         </Tooltip>
     );
