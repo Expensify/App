@@ -3918,19 +3918,30 @@ describe('PolicyUtils', () => {
                 },
             });
 
+            it('does not infer non-membership before members have loaded', () => {
+                // Given an inactive workspace summary can already have reimbursement settings but only one employee
+                const partialPolicy = {...policy, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES};
+
+                // When checking an approver absent from that partial list
+                const isNonMember = isNonMemberApprover(partialPolicy, 'approver@example.com', false);
+
+                // Then unknown membership must not show an error, regardless of the reimbursement or loading settings
+                expect(isNonMember).toBe(false);
+            });
+
             it('flags an approver who is no longer on the workspace, but not a member', () => {
                 // Given a workspace with one member
                 // When checking a removed approver and that member
                 // Then only the removed approver is flagged
-                expect(isNonMemberApprover(policy, 'removed@example.com')).toBe(true);
-                expect(isNonMemberApprover(policy, employeeEmail)).toBe(false);
+                expect(isNonMemberApprover(policy, 'removed@example.com', true)).toBe(true);
+                expect(isNonMemberApprover(policy, employeeEmail, true)).toBe(false);
             });
 
             it('does not flag the owner when their employee entry is missing', () => {
                 // Given a workspace whose employeeList has no entry for the owner
                 // When checking the owner as an approver
                 // Then they still count as a member, since the owner always belongs to the workspace
-                expect(isNonMemberApprover(policy, ownerEmail)).toBe(false);
+                expect(isNonMemberApprover(policy, ownerEmail, true)).toBe(false);
             });
         });
     });
