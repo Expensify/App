@@ -1,3 +1,5 @@
+import type {AnimatedTextInputRef} from '@components/RNTextInput';
+
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -9,7 +11,7 @@ import CONST from '@src/CONST';
 import type ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/HomeAddressForm';
 
-import type {ReactNode} from 'react';
+import type {ReactNode, Ref} from 'react';
 
 import {CONST as COMMON_CONST} from 'expensify-common';
 import React, {createContext, useContext} from 'react';
@@ -96,8 +98,6 @@ type AddressFormProps<TFormID extends AddressFormID> = ForwardedFSClassProps & {
      * default), otherwise the inset is padded twice, visible as extra bottom padding on iOS.
      */
     addBottomSafeAreaPadding?: boolean;
-    /** Defaults to false so opening an address form does not move focus unless its caller requests it. */
-    shouldAutoFocusAddressLine1?: boolean;
 };
 
 /** The values the address inputs start from and report changes to, shared by AddressForm with its AddressForm.Fields */
@@ -111,7 +111,6 @@ type AddressFieldsSettings = {
     onAddressChanged: (value: unknown, key: unknown) => void;
     shouldSaveDraft: boolean;
     shouldHideCountrySelector: boolean;
-    shouldAutoFocusAddressLine1: boolean;
 };
 
 const AddressFieldsContext = createContext<AddressFieldsSettings>({
@@ -124,14 +123,18 @@ const AddressFieldsContext = createContext<AddressFieldsSettings>({
     onAddressChanged: () => {},
     shouldSaveDraft: false,
     shouldHideCountrySelector: false,
-    shouldAutoFocusAddressLine1: false,
 });
 
+type AddressFormFieldsProps = {
+    /** Ref to Address line 1, so the containing screen can manage focus. */
+    ref?: Ref<AnimatedTextInputRef>;
+};
+
 /** The address inputs of an AddressForm */
-function AddressFormFields() {
+function AddressFormFields({ref}: AddressFormFieldsProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const {city, country, state, street1, street2, zip, onAddressChanged, shouldSaveDraft, shouldHideCountrySelector, shouldAutoFocusAddressLine1} = useContext(AddressFieldsContext);
+    const {city, country, state, street1, street2, zip, onAddressChanged, shouldSaveDraft, shouldHideCountrySelector} = useContext(AddressFieldsContext);
 
     const zipSampleFormat = (country && countryZipRegexData[country]?.samples) ?? '';
 
@@ -144,6 +147,7 @@ function AddressFormFields() {
             <View>
                 <InputWrapper
                     InputComponent={AddressSearch}
+                    ref={ref}
                     inputID={INPUT_IDS.ADDRESS_LINE_1}
                     label={translate('common.addressLine', 1)}
                     onValueChange={(data: unknown, key: unknown) => {
@@ -160,7 +164,6 @@ function AddressFormFields() {
                     }}
                     shouldSaveDraft={shouldSaveDraft}
                     autoComplete="address-line1"
-                    autoFocus={shouldAutoFocusAddressLine1}
                 />
             </View>
             <View style={styles.formSpaceVertical} />
@@ -260,7 +263,6 @@ function AddressForm<TFormID extends AddressFormID>({
     shouldRequireZip = false,
     shouldValidatePhysicalAddress = false,
     addBottomSafeAreaPadding = true,
-    shouldAutoFocusAddressLine1 = false,
     forwardedFSClass,
     children,
     validate,
@@ -356,7 +358,7 @@ function AddressForm<TFormID extends AddressFormID>({
             enabledWhenOffline={enabledWhenOfflineProp}
             addBottomSafeAreaPadding={addBottomSafeAreaPadding}
         >
-            <AddressFieldsContext.Provider value={{city, country, state, street1, street2, zip, onAddressChanged, shouldSaveDraft, shouldHideCountrySelector, shouldAutoFocusAddressLine1}}>
+            <AddressFieldsContext.Provider value={{city, country, state, street1, street2, zip, onAddressChanged, shouldSaveDraft, shouldHideCountrySelector}}>
                 {/* The class goes on the fields, not the form, so a masked address keeps the submit button readable in session recordings */}
                 <FSClassView forwardedFSClass={forwardedFSClass}>{children ?? <AddressFormFields />}</FSClassView>
             </AddressFieldsContext.Provider>

@@ -20,6 +20,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/HomeAddressForm';
 import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
 
+import type {ReactNode} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import React, {useEffect, useState} from 'react';
@@ -40,11 +41,11 @@ type AddressPageProps = ForwardedFSClassProps & {
     shouldRequireZip?: boolean;
 
     defaultCountry?: Country;
-    /** Opts in to focusing Address line 1 after navigation; other address forms keep their existing focus behavior. */
-    shouldAutoFocusAddressLine1?: boolean;
+    /** Custom address inputs, rendered inside the form's address context and privacy mask. */
+    children?: ReactNode;
 } & BackToParams;
 
-function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo, defaultCountry, shouldRequireZip, shouldAutoFocusAddressLine1, forwardedFSClass}: AddressPageProps) {
+function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo, defaultCountry, shouldRequireZip, children, forwardedFSClass}: AddressPageProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
 
@@ -125,9 +126,10 @@ function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo
                         street2={street2}
                         zip={zipcode}
                         shouldRequireZip={shouldRequireZip}
-                        shouldAutoFocusAddressLine1={shouldAutoFocusAddressLine1}
                         forwardedFSClass={forwardedFSClass}
-                    />
+                    >
+                        {children}
+                    </AddressForm>
                 )}
             </DelegateNoAccessWrapper>
         </ScreenWrapper>
