@@ -267,7 +267,7 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
         if (isValidateCodeFormSubmitting || !credentials?.login) {
             return;
         }
-        resendValidateCode({reasonCode: null}, credentials.login);
+        resendValidateCode({reasonCode: CONST.MERGE_ACCOUNT_VALIDATE_CODE_REASON}, credentials.login);
     };
 
     const closeOnboardingForClassic = () => {

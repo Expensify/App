@@ -7477,6 +7477,7 @@ const CONST = {
     LOGIN_CHARACTER_LIMIT: 254,
     // Lives in our own CONST until the reason is added to expensify-common's VALIDATE_CODE_REASONS
     CHANGE_ALERT_LOGIN_VALIDATE_CODE_REASON: 'change_alert_login',
+    MERGE_ACCOUNT_VALIDATE_CODE_REASON: 'merge_account',
     CATEGORY_NAME_LIMIT: 256,
     WORKSPACE_REPORT_FIELD_POLICY_MAX_LENGTH: 256,
     REPORT_NAME_LIMIT: 100,
