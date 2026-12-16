@@ -13,7 +13,19 @@ concurrency:
 jobs:
   typecheck:
     if: ${{ (github.actor != 'OSBotify' || github.event_name == 'workflow_call') && (github.event_name != 'pull_request' || github.actor != 'os-botify[bot]') }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ${{ matrix.runner || 'blacksmith-4vcpu-ubuntu-2404' }}
+    # Benchmark only (do not merge): each leg runs the same typecheck with different tsgo settings on its own runner.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {variant: c4-all, checkers: '', jestCheckers: '', maxConcurrent: ''}
+          - {variant: c1-all, checkers: '1', jestCheckers: '', maxConcurrent: ''}
+          - {variant: c1-jest2-all, checkers: '1', jestCheckers: '2', maxConcurrent: ''}
+          - {variant: single-all, checkers: 'single', jestCheckers: '', maxConcurrent: ''}
+          - {variant: 8vcpu-c4-all, checkers: '', jestCheckers: '', maxConcurrent: '', runner: blacksmith-8vcpu-ubuntu-2404}
+          - {variant: 8vcpu-c2-all, checkers: '2', jestCheckers: '', maxConcurrent: '', runner: blacksmith-8vcpu-ubuntu-2404}
+    name: typecheck (${{ matrix.variant }})
     env:
       # Use the PR's target branch so staging and production PRs are not compared with main.
       # Reusable calls have no base ref, so they retain the existing main behavior.
@@ -35,6 +47,9 @@ jobs:
         run: npm run typecheck
         env:
           CI: true
+          TYPECHECK_CHECKERS: ${{ matrix.checkers }}
+          TYPECHECK_JEST_CHECKERS: ${{ matrix.jestCheckers }}
+          TYPECHECK_MAX_CONCURRENT_BUILDS: ${{ matrix.maxConcurrent }}
           # Pull requests are only type-checked when they are opened or updated, so one that was green
           # before the native program changed can merge with native errors. On `main` those are recorded
           # in the baseline and reported as a warning instead of failing, so a stale PR can't stop deploys.

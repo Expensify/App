@@ -308,9 +308,126 @@ async function checkNativeDomLibraries(): Promise<ProjectOutcome> {
     };
 }
 
+// Benchmark knobs, read from the environment so one CI matrix can compare settings side by side.
+// tsgo checks each project with 4 checker threads by default; the TypeScript 7 announcement suggests
+// fewer on CI runners: https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/.
+// An empty TYPECHECK_CHECKERS leaves tsgo's default.
+const CHECKERS_PER_PROJECT = process.env.TYPECHECK_CHECKERS ?? '2';
+// Jest is the longest project, so it can get its own checker count. Empty or unset means CHECKERS_PER_PROJECT.
+const JEST_CHECKERS = process.env.TYPECHECK_JEST_CHECKERS || CHECKERS_PER_PROJECT;
+
+// How many `tsc --build` processes run at once. Empty or unset means every project at once.
+const MAX_CONCURRENT_BUILDS = Number(process.env.TYPECHECK_MAX_CONCURRENT_BUILDS) || Number.POSITIVE_INFINITY;
+
+// Most expensive first, so a concurrency limit never leaves a big project waiting behind small ones.
+const PROJECT_COST_ORDER = [
+    'tsconfig.jest.json',
+    'tsconfig.app.web.json',
+    'tsconfig.app.native.json',
+    'server/victory-chart-renderer',
+    'tsconfig.bun.json',
+    'tsconfig.node.json',
+    'tsconfig.worker.json',
+];
+
+function projectCostRank(project: string): number {
+    const rank = PROJECT_COST_ORDER.indexOf(path.normalize(project));
+    return rank === -1 ? PROJECT_COST_ORDER.length : rank;
+}
+
+/**
+ * Await every task, with at most `limit` of them started at a time. Returns results in task order.
+ */
+async function runWithConcurrencyLimit<T>(tasks: Array<() => Promise<T>>, limit: number): Promise<T[]> {
+    const results: T[] = new Array(tasks.length);
+    let next = 0;
+    const workers = Array.from({length: Math.min(limit, tasks.length)}, async () => {
+        while (next < tasks.length) {
+            const index = next++;
+            results[index] = await tasks[index]();
+        }
+    });
+    await Promise.all(workers);
+    return results;
+}
+
+function tryRun(command: string, args: string[]): string | undefined {
+    try {
+        const result = Bun.spawnSync([command, ...args]);
+        return result.exitCode === 0 ? result.stdout.toString() : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+const runStartedAt = performance.now();
+const secondsSinceStart = () => ((performance.now() - runStartedAt) / 1000).toFixed(1);
+
+/**
+ * Sample host RAM and swap (Linux `free -m`) every few seconds and the RSS of every tsgo process, and
+ * keep the peaks. Local macOS runs have no `free`, so only the RSS part works there.
+ */
+function startMemorySampler() {
+    const peak = {memUsedMB: 0, swapUsedMB: 0, minAvailableMB: Number.POSITIVE_INFINITY, rssByProjectMB: new Map<string, number>()};
+    const sample = () => {
+        const free = tryRun('free', ['-m']);
+        let line = `[typecheck memory] t=${secondsSinceStart()}s`;
+        if (free) {
+            const mem = /^Mem:\s+(\d+)\s+(\d+)\s+\d+\s+\d+\s+\d+\s+(\d+)/m.exec(free);
+            const swap = /^Swap:\s+\d+\s+(\d+)/m.exec(free);
+            if (mem) {
+                peak.memUsedMB = Math.max(peak.memUsedMB, Number(mem[2]));
+                peak.minAvailableMB = Math.min(peak.minAvailableMB, Number(mem[3]));
+                line += ` used=${mem[2]}MB available=${mem[3]}MB`;
+            }
+            if (swap) {
+                peak.swapUsedMB = Math.max(peak.swapUsedMB, Number(swap[1]));
+                line += ` swap=${swap[1]}MB`;
+            }
+        }
+        // The native tsgo process carries `--build <project>` in its args, so its RSS is attributed to the project.
+        const rssParts: string[] = [];
+        for (const psLine of (tryRun('ps', ['-eo', 'rss=,args=']) ?? '').split('\n')) {
+            const match = /^\s*(\d+)\s+(.*--build\s+(\S+).*)$/.exec(psLine);
+            if (!match || match[2].includes('scripts/typecheck')) {
+                continue;
+            }
+            const project = match[3];
+            const rssMB = Math.round(Number(match[1]) / 1024);
+            if (rssMB < 50) {
+                continue;
+            }
+            peak.rssByProjectMB.set(project, Math.max(peak.rssByProjectMB.get(project) ?? 0, rssMB));
+            rssParts.push(`${project}=${rssMB}MB`);
+        }
+        console.log(`${line}${rssParts.length > 0 ? ` rss: ${rssParts.join(' ')}` : ''}`);
+    };
+    sample();
+    const interval = setInterval(sample, 5000);
+    return () => {
+        clearInterval(interval);
+        sample();
+        const rss = [...peak.rssByProjectMB].map(([project, mb]) => `${project}=${mb}MB`).join(' ');
+        console.log(
+            `[typecheck summary] wall=${secondsSinceStart()}s checkers=${CHECKERS_PER_PROJECT || 'default'} jestCheckers=${JEST_CHECKERS || 'default'} maxConcurrent=${MAX_CONCURRENT_BUILDS} peakUsed=${peak.memUsedMB}MB minAvailable=${peak.minAvailableMB}MB peakSwap=${peak.swapUsedMB}MB peakRss: ${rss}`,
+        );
+    };
+}
+
 /** Type-check one project. Build mode doesn't check a project again when its build info file is current, and prints the errors recorded in that file. */
 async function typecheckProject(project: string): Promise<ProjectOutcome> {
-    const result = await $`${tsc} --build ${project}`.cwd(projectRoot).quiet().nothrow();
+    const startedAt = performance.now();
+    const checkers = path.normalize(project) === 'tsconfig.jest.json' ? JEST_CHECKERS : CHECKERS_PER_PROJECT;
+    let checkersArgs: string[] = [];
+    if (checkers === 'single') {
+        checkersArgs = ['--singleThreaded'];
+    } else if (checkers) {
+        checkersArgs = ['--checkers', checkers];
+    }
+    const result = await $`${tsc} --build ${project} ${checkersArgs}`.cwd(projectRoot).quiet().nothrow();
+    console.log(
+        `[typecheck timing] ${project}: started t=${((startedAt - runStartedAt) / 1000).toFixed(1)}s, took ${((performance.now() - startedAt) / 1000).toFixed(1)}s, finished t=${secondsSinceStart()}s, exit code ${result.exitCode}`,
+    );
     const output = `${result.stdout.toString()}${result.stderr.toString()}`.trim();
     if (isNativeProject(project)) {
         return checkNativeBaseline(output, result.exitCode);
@@ -329,16 +446,19 @@ const cli = new CLI({
     ],
 });
 
-const projects = cli.positionalArgs.projects.length > 0 ? cli.positionalArgs.projects : await getReferencedProjects();
+const projects = (cli.positionalArgs.projects.length > 0 ? cli.positionalArgs.projects : await getReferencedProjects()).sort((a, b) => projectCostRank(a) - projectCostRank(b));
 
-// All projects are checked concurrently. Projects share source files but each writes its own build
-// info file (`tsBuildInfoFile`), so there is nothing for concurrent builds to race over.
-// `--noEmit` lives in the configs because build mode rejects it as a flag.
-const checks = projects.map(async (project) => ({name: project, outcome: await typecheckProject(project)}));
-if (projects.some(isNativeProject)) {
-    checks.push(checkNativeDomLibraries().then((outcome) => ({name: `${NATIVE_PROJECT} (DOM lib)`, outcome})));
+const stopMemorySampler = startMemorySampler();
+// The DOM-lib check uses `--listFilesOnly`, so it builds no program and does not count against the limit.
+const domLibCheck = projects.some(isNativeProject) ? checkNativeDomLibraries().then((outcome) => ({name: `${NATIVE_PROJECT} (DOM lib)`, outcome})) : undefined;
+const results = await runWithConcurrencyLimit(
+    projects.map((project) => async () => ({name: project, outcome: await typecheckProject(project)})),
+    MAX_CONCURRENT_BUILDS,
+);
+if (domLibCheck) {
+    results.push(await domLibCheck);
 }
-const results = await Promise.all(checks);
+stopMemorySampler();
 
 const failed: string[] = [];
 for (const {name, outcome} of results) {
