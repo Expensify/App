@@ -1780,6 +1780,118 @@ describe('actions/PolicyMember', () => {
             expect(policyResult?.employeeList?.[nextApproverEmail]?.pendingAction).toBeUndefined();
             await mockFetch?.resume?.();
         });
+
+        it('should wait for the response before removing members from a workspace with Expensify Cards', async () => {
+            // Given a workspace with Expensify Cards and a member
+            const policyID = '45678';
+            const ownerEmail = 'owner@gmail.com';
+            const userEmail = 'user@gmail.com';
+            const policy = {
+                ...createRandomPolicy(Number(policyID)),
+                areExpensifyCardsEnabled: true,
+                owner: ownerEmail,
+                employeeList: {
+                    [ownerEmail]: {email: ownerEmail, role: CONST.POLICY.ROLE.ADMIN},
+                    [userEmail]: {email: userEmail, role: CONST.POLICY.ROLE.USER},
+                },
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+
+            // When the member is removed and the request is still pending
+            mockFetch?.pause?.();
+            Member.removeMembers(policy, [userEmail], {[userEmail]: 2});
+            await waitForBatchedUpdates();
+
+            // Then the member is crossed out but stays in the list while the request is pending, because the server may block their removal
+            let policyResult = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(policyResult?.employeeList?.[userEmail]?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+
+            // And we're marked as waiting for the server
+            expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_IS_REMOVING_WORKSPACE_MEMBERS)).toBe(true);
+
+            // When the request succeeds
+            await mockFetch?.resume?.();
+
+            // Then the member is removed and we're no longer marked as waiting
+            policyResult = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(policyResult?.employeeList?.[userEmail]).toBeUndefined();
+            expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_IS_REMOVING_WORKSPACE_MEMBERS)).toBe(false);
+        });
+
+        it('should keep only the members blocked by the server when a removal from a workspace with Expensify Cards partly fails', async () => {
+            // Given a workspace with Expensify Cards and two members, one of whom has outstanding Expensify Card expenses
+            const policyID = '56789';
+            const ownerEmail = 'owner@gmail.com';
+            const removedEmail = 'removed@gmail.com';
+            const blockedEmail = 'blocked@gmail.com';
+            const errorMessage = 'Has outstanding Expensify Card expenses';
+            const policy = {
+                ...createRandomPolicy(Number(policyID)),
+                areExpensifyCardsEnabled: true,
+                owner: ownerEmail,
+                employeeList: {
+                    [ownerEmail]: {email: ownerEmail, role: CONST.POLICY.ROLE.ADMIN},
+                    [removedEmail]: {email: removedEmail, role: CONST.POLICY.ROLE.USER},
+                    [blockedEmail]: {email: blockedEmail, role: CONST.POLICY.ROLE.USER},
+                },
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+
+            // When both are removed and the server removes one but returns an error for the other
+            mockFetch?.mockAPICommand?.(WRITE_COMMANDS.DELETE_MEMBERS_FROM_WORKSPACE, () => ({
+                jsonCode: 666,
+                onyxData: [
+                    {
+                        onyxMethod: Onyx.METHOD.MERGE,
+                        key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+                        value: {employeeList: {[removedEmail]: null, [blockedEmail]: {errors: {[DateUtils.getMicroseconds()]: errorMessage}}}},
+                    },
+                    {
+                        onyxMethod: Onyx.METHOD.SET,
+                        key: ONYXKEYS.BLOCKED_MEMBER_REMOVAL,
+                        value: {policyID, emails: [blockedEmail]},
+                    },
+                ],
+            }));
+            Member.removeMembers(policy, [removedEmail, blockedEmail], {[removedEmail]: 2, [blockedEmail]: 3});
+            await waitForBatchedUpdates();
+
+            // Then the removed member stays gone, because the server already removed them, and the blocked member stays crossed out with only the server's error
+            const policyResult = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(policyResult?.employeeList?.[removedEmail]).toBeUndefined();
+            expect(policyResult?.employeeList?.[blockedEmail]?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+            expect(Object.values(policyResult?.employeeList?.[blockedEmail]?.errors ?? {})).toEqual([errorMessage]);
+            expect(await getOnyxValue(ONYXKEYS.BLOCKED_MEMBER_REMOVAL)).toEqual({policyID, emails: [blockedEmail]});
+            expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_IS_REMOVING_WORKSPACE_MEMBERS)).toBe(false);
+        });
+
+        it('should ask the server to submit the Expensify Card expenses when told to', async () => {
+            // Given a workspace with a member who has blocking Expensify Card expenses
+            const policyID = '67890';
+            const ownerEmail = 'owner@gmail.com';
+            const userEmail = 'user@gmail.com';
+            const policy = {
+                ...createRandomPolicy(Number(policyID)),
+                owner: ownerEmail,
+                employeeList: {
+                    [ownerEmail]: {email: ownerEmail, role: CONST.POLICY.ROLE.ADMIN},
+                    [userEmail]: {email: userEmail, role: CONST.POLICY.ROLE.USER},
+                },
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+            let sentShouldSubmitExpensifyCardReports: unknown;
+            mockFetch?.mockAPICommand?.(WRITE_COMMANDS.DELETE_MEMBERS_FROM_WORKSPACE, (params) => {
+                sentShouldSubmitExpensifyCardReports = params.shouldSubmitExpensifyCardReports;
+                return {};
+            });
+
+            // When we choose to submit the member's blocking expenses and remove them
+            Member.removeMembers(policy, [userEmail], {[userEmail]: 2}, true);
+            await waitForBatchedUpdates();
+
+            // Then the request asks Web to submit them
+            expect(sentShouldSubmitExpensifyCardReports).toBe('true');
+        });
     });
 
     describe('importPolicyMembers', () => {

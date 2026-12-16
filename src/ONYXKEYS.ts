@@ -193,6 +193,9 @@ const ONYXKEYS = {
     /** Workspace members that couldn't be removed due to having outstanding Expensify Card expenses */
     BLOCKED_MEMBER_REMOVAL: 'blockedMemberRemoval',
 
+    /** Whether we're waiting for the server to remove workspace members */
+    RAM_ONLY_IS_REMOVING_WORKSPACE_MEMBERS: 'isRemovingWorkspaceMembers',
+
     /** Store the information of validateCode */
     VALIDATE_ACTION_CODE: 'validateActionCode',
 
@@ -2168,6 +2171,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.SUPPORTAL_PERMISSION_DENIED]: OnyxTypes.SupportalPermissionDenied | null;
     [ONYXKEYS.BLOCKED_ROLE_CHANGE]: OnyxTypes.BlockedRoleChange | null;
     [ONYXKEYS.BLOCKED_MEMBER_REMOVAL]: OnyxTypes.BlockedMemberRemoval | null;
+    [ONYXKEYS.RAM_ONLY_IS_REMOVING_WORKSPACE_MEMBERS]: boolean;
     [ONYXKEYS.RESET_REQUIRED]: boolean;
     [ONYXKEYS.PLAID_CURRENT_EVENT]: string;
     [ONYXKEYS.NVP_PRIVATE_TAX_EXEMPT]: boolean;
