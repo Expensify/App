@@ -182,6 +182,7 @@ import {
     getReportPreviewReportActionMessage,
     getReportStatusColorStyle,
     getReportStatusTranslation,
+    getReportStatusSortRank,
     getReportSubtitlePrefix,
     getRouteFromLink,
     getTaskAssigneeChatOnyxData,
@@ -21403,6 +21404,37 @@ describe('ReportUtils', () => {
                 mockTranslate('iou.deleted'),
             );
             expect(getReportStatusTranslation({stateNum: undefined, statusNum: undefined, isDeleted: true, translate: mockTranslate})).toBe(mockTranslate('iou.deleted'));
+        });
+    });
+
+    describe('getReportStatusSortRank', () => {
+        it('ranks a submitted and closed bill with Done while leaving other unrecognized statuses blank', () => {
+            // Given a submitted and closed bill and a normal Done report
+            const submittedAndClosed = {stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED};
+            const done = {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED};
+
+            // When their ranks are resolved, including an expense report with the same numbers as the bill
+            const billRank = getReportStatusSortRank({...submittedAndClosed, reportType: CONST.REPORT.TYPE.BILL});
+            const doneRank = getReportStatusSortRank(done);
+            const unknownRank = getReportStatusSortRank({...submittedAndClosed, reportType: CONST.REPORT.TYPE.EXPENSE});
+
+            // Then only the bill ranks as Done, and the blank status sorts before Unreported
+            expect(billRank).toBe(doneRank);
+            expect(unknownRank).toBeLessThan(getReportStatusSortRank({}));
+        });
+
+        it('preserves Deleted precedence over missing report status fields', () => {
+            // Given a deleted expense with no report and one whose old report was Paid
+            const paid = {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED};
+
+            // When their status ranks are resolved
+            const deletedWithoutReport = getReportStatusSortRank({isDeleted: true});
+            const deletedWithReport = getReportStatusSortRank({...paid, isDeleted: true});
+
+            // Then both Deleted rows share a rank distinct from Unreported and Paid
+            expect(deletedWithoutReport).toBe(deletedWithReport);
+            expect(deletedWithoutReport).not.toBe(getReportStatusSortRank({}));
+            expect(deletedWithReport).not.toBe(getReportStatusSortRank(paid));
         });
     });
 

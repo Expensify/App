@@ -16451,7 +16451,7 @@ function buildOptimisticMarkedAsResolvedReportAction(created = DateUtils.getDBTi
 }
 
 /**
- * Returns the translated, human-readable status of the report based on its state and status values.
+ * Returns the translation key for the report status, shared by display labels and sorting.
  * The status is determined by the stateNum and statusNum of the report.
  * The mapping is as follows:
  * ========================================
@@ -16467,35 +16467,58 @@ function buildOptimisticMarkedAsResolvedReportAction(created = DateUtils.getDBTi
  * ========================================
  */
 
-function getReportStatusTranslation({stateNum, statusNum, isDeleted, reportType, translate}: GetReportStatusParams): string {
+function getReportStatusTranslationKey({stateNum, statusNum, isDeleted, reportType}: Omit<GetReportStatusParams, 'translate'>): keyof typeof REPORT_STATUS_SORT_RANK | undefined {
     if (isDeleted) {
-        return translate('iou.deleted');
+        return 'iou.deleted';
     }
     if (stateNum === undefined || statusNum === undefined) {
-        return translate('common.unreported');
+        return 'common.unreported';
     }
 
     if (stateNum === CONST.REPORT.STATE_NUM.OPEN && statusNum === CONST.REPORT.STATUS_NUM.OPEN) {
-        return translate('common.draft');
+        return 'common.draft';
     }
     if (stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED) {
-        return translate('common.outstanding');
+        return 'common.outstanding';
     }
     if ((stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.CLOSED) || isSubmittedAndClosedBill(reportType, stateNum, statusNum)) {
-        return translate('common.done');
+        return 'common.done';
     }
     if (stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.APPROVED) {
-        return translate('iou.approved');
+        return 'iou.approved';
     }
     if (
         (stateNum === CONST.REPORT.STATE_NUM.APPROVED && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED) ||
         (stateNum === CONST.REPORT.STATE_NUM.BILLING && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED) ||
         (stateNum === CONST.REPORT.STATE_NUM.AUTOREIMBURSED && statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED)
     ) {
-        return translate('iou.settledExpensify');
+        return 'iou.settledExpensify';
     }
 
-    return '';
+    return undefined;
+}
+
+/** Returns the translated status without changing the label for unrecognized state/status combinations. */
+function getReportStatusTranslation({translate, ...params}: GetReportStatusParams): string {
+    const translationKey = getReportStatusTranslationKey(params);
+    return translationKey ? translate(translationKey) : '';
+}
+
+// Keep the lifecycle order in sync with the backend Search status sort, regardless of display language.
+const REPORT_STATUS_SORT_RANK = {
+    'common.unreported': 0,
+    'common.draft': 1,
+    'common.outstanding': 2,
+    'iou.approved': 3,
+    'iou.settledExpensify': 4,
+    'common.done': 5,
+    'iou.deleted': 6,
+} as const;
+
+/** All Paid states share a rank; blank statuses sort before recognized statuses, as empty labels did. */
+function getReportStatusSortRank(params: Omit<GetReportStatusParams, 'translate'>): number {
+    const translationKey = getReportStatusTranslationKey(params);
+    return translationKey ? REPORT_STATUS_SORT_RANK[translationKey] : -1;
 }
 
 /**
@@ -17402,6 +17425,7 @@ export {
     isWorkspaceThread,
     isMoneyRequestReportEligibleForMerge,
     getReportStatusTranslation,
+    getReportStatusSortRank,
     getReportStatusTooltipTranslation,
     getReportStatusColorStyle,
     getStatusBadgeBackgroundColor,
