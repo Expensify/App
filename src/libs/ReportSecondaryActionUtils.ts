@@ -1222,7 +1222,7 @@ function getSecondaryReportActions({
     const reportNameValuePairs = moveExpenseReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`];
 
     const isExported = isExportedUtils(reportActions, report);
-    const hasExportError = hasExportErrorUtils(reportActions, report);
+    const hasExportError = hasExportErrorUtils(report, reportNameValuePairs?.exportFailedTime);
     const didExportFail = !isExported && hasExportError;
 
     // Only BillPaymentButton can pay a bill, so Pay stays the primary action on a bill.

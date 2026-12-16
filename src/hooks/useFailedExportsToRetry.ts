@@ -3,6 +3,7 @@
  */
 import type {SearchQueryJSON} from '@components/Search/types';
 
+import type {LiveExportFailure} from '@libs/actions/Report';
 import {search} from '@libs/actions/Search';
 import {canRetryFailedExport, getFailedExportReports, getFailedExportsQueryJSON, getWorkingConnectionName} from '@libs/FailedExportRetryUtils';
 import type {FailedExportReport} from '@libs/FailedExportRetryUtils';
@@ -19,10 +20,7 @@ import useOnyx from './useOnyx';
 import useOnyxState from './useOnyxState';
 import useShowSearchSnapshots from './useShowSearchSnapshots';
 
-type FailedExportToRetry = FailedExportReport & {
-    /** The `hasExportError` value of the live report, so that a failed request can restore it */
-    hasExportError: boolean | undefined;
-};
+type FailedExportToRetry = FailedExportReport & LiveExportFailure;
 
 type FailedExportsToRetry = {
     /** The accounting connection, when it works now */
@@ -93,23 +91,32 @@ function useFailedExportsToRetry(policyID: string): FailedExportsToRetry {
     const liveReportStates = useOnyxState(
         (state) => {
             const unavailableReportIDs: string[] = [];
-            const exportErrorByReportID: Record<string, boolean> = {};
+            const liveExportFailureByReportID: Record<string, LiveExportFailure> = {};
             for (const {reportID, snapshotReport} of candidateReports) {
                 const liveReport = state[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
                 if (!canRetryFailedExport(liveReport, state[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`], snapshotReport)) {
                     unavailableReportIDs.push(reportID);
-                } else if (liveReport?.hasExportError !== undefined) {
-                    exportErrorByReportID[reportID] = liveReport.hasExportError;
+                    continue;
                 }
+                liveExportFailureByReportID[reportID] = {
+                    hasExportError: liveReport?.hasExportError,
+                    exportErrorFields: liveReport?.errorFields?.export,
+                    liveExportFailedTime: state[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]?.exportFailedTime,
+                };
             }
-            return {unavailableReportIDs, exportErrorByReportID};
+            return {unavailableReportIDs, liveExportFailureByReportID};
         },
         {shouldUseLiveData: true},
     );
     const unavailableReportIDSet = new Set(liveReportStates.unavailableReportIDs);
     const reports = candidateReports
         .filter(({reportID}) => !unavailableReportIDSet.has(reportID))
-        .map((report) => ({...report, hasExportError: liveReportStates.exportErrorByReportID[report.reportID]}));
+        .map((report) => ({
+            ...report,
+            hasExportError: liveReportStates.liveExportFailureByReportID[report.reportID]?.hasExportError,
+            exportErrorFields: liveReportStates.liveExportFailureByReportID[report.reportID]?.exportErrorFields,
+            liveExportFailedTime: liveReportStates.liveExportFailureByReportID[report.reportID]?.liveExportFailedTime,
+        }));
 
     const hasMoreResults = !!connectionName && !!searchResults?.search?.hasMoreResults;
     // The server counts every page. When all pages are loaded, the list holds the changes of this device too.

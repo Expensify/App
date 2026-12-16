@@ -194,6 +194,19 @@ describe('useMoneyReportHeaderStatusBar - failed export to retry', () => {
         expect(result.current.statusBarType).toBe(CONST.REPORT.STATUS_BAR_TYPE.FAILED_EXPORT_TO_RETRY);
     });
 
+    it('shows the failed export status from the exportFailedTime name-value pair of the report', () => {
+        // Given a report whose export failed for another admin. Therefore the server sends this admin no export error fields.
+        setReport({hasExportError: false});
+        // The mocked useOnyx skips the selector, therefore the value is what the selector gives
+        mockOnyxValues[`reportNameValuePairs_${REPORT_ID}`] = '1708946640843000';
+
+        // When the report header decides its status bar
+        const {result} = renderHook(() => useMoneyReportHeaderStatusBar(REPORT_ID, CHAT_REPORT_ID));
+
+        // Then the admin sees that the export can run again
+        expect(result.current.statusBarType).toBe(CONST.REPORT.STATUS_BAR_TYPE.FAILED_EXPORT_TO_RETRY);
+    });
+
     it('hides the failed export status from a member who cannot export', () => {
         // Given a report with an export error, viewed by a member who is neither an admin nor the preferred exporter
         mockOnyxValues[`policy_${POLICY_ID}`] = buildPolicy(true, CONST.POLICY.ROLE.USER);

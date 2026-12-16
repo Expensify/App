@@ -58,7 +58,7 @@ import type {
 } from '@src/types/onyx';
 import type {ReportTransactionsAndViolations} from '@src/types/onyx/DerivedValues';
 import type {Attendee, Participant} from '@src/types/onyx/IOU';
-import type {OriginalMessageExportedToIntegration, OriginalMessageIntegrationsMessage} from '@src/types/onyx/OldDotAction';
+import type {OriginalMessageExportedToIntegration} from '@src/types/onyx/OldDotAction';
 import type Onboarding from '@src/types/onyx/Onboarding';
 import type {ErrorFields, Errors, Icon, PendingAction} from '@src/types/onyx/OnyxCommon';
 import type {OriginalMessageMergedReports, OriginalMessageModifiedExpense, PaymentMethodType} from '@src/types/onyx/OriginalMessage';
@@ -747,12 +747,6 @@ type OptimisticExportIntegrationAction = OriginalMessageExportedToIntegration &
     Pick<
         ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION>,
         'reportActionID' | 'actorAccountID' | 'avatar' | 'created' | 'lastModified' | 'message' | 'person' | 'shouldShow' | 'pendingAction' | 'errors' | 'automatic'
-    >;
-
-type OptimisticIgnoredFailedExportAction = OriginalMessageIntegrationsMessage &
-    Pick<
-        ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE>,
-        'reportActionID' | 'actorAccountID' | 'avatar' | 'created' | 'message' | 'person' | 'shouldShow' | 'pendingAction' | 'errors' | 'automatic'
     >;
 
 type OptimisticTaskReportAction = Pick<
@@ -11357,38 +11351,6 @@ function buildOptimisticExportIntegrationAction(
 }
 
 /**
- * Builds an optimistic INTEGRATIONS_MESSAGE report action that records that the current user ignored the failed export of a report.
- * The action is reconciled, therefore it does not count as an export error.
- */
-function buildOptimisticIgnoredFailedExportAction(label: string, message: string, currentUserAccountID: number): OptimisticIgnoredFailedExportAction {
-    return {
-        reportActionID: rand64(),
-        actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE,
-        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
-        actorAccountID: currentUserAccountID,
-        message: [],
-        person: [
-            {
-                type: CONST.REPORT.MESSAGE.TYPE.TEXT,
-                style: 'strong',
-                text: getCurrentUserDisplayNameOrEmail(),
-            },
-        ],
-        automatic: false,
-        avatar: getCurrentUserAvatar(),
-        created: DateUtils.getDBTime(),
-        shouldShow: true,
-        originalMessage: {
-            label,
-            result: {
-                reconciled: true,
-                messages: [message],
-            },
-        },
-    };
-}
-
-/**
  * A helper method to create transaction thread
  *
  * @param reportAction - the parent IOU report action from which to create the thread
@@ -15817,8 +15779,8 @@ function isExportInProgress(reportActions: OnyxEntry<ReportActions> | ReportActi
             continue;
         }
 
-        // Every outcome ends the attempt, finished exports and reconciled ones included, unlike `hasExportError` which only
-        // counts failures. A pending one is this client's own optimistic action, which says nothing about what the server did.
+        // Every outcome ends the attempt, finished exports and reconciled integration messages included. A pending one is this
+        // client's own optimistic action, which says nothing about what the server did.
         const isOutcome = (isExportIntegration || isIntegrationMessageAction(action)) && !action.pendingAction;
         // Resetting the approval state invalidates the export the same way it invalidates a finished one in `isExported`.
         if ((isOutcome || RESET_APPROVAL_ACTION_TYPES.has(action.actionName)) && action.created > lastExportResolvedCreated) {
@@ -15829,7 +15791,13 @@ function isExportInProgress(reportActions: OnyxEntry<ReportActions> | ReportActi
     return !!lastExportStartedCreated && lastExportResolvedCreated < lastExportStartedCreated;
 }
 
-function hasExportError(reportActions: OnyxEntry<ReportActions> | ReportAction[], report?: OnyxEntry<Report>) {
+/**
+ * Returns true when the export of the report to the accounting integration failed and nobody resolved the failure.
+ *
+ * @param exportFailedTime - The `exportFailedTime` name-value pair of the report. The server clears it when the report exports, when an admin
+ * reconciles or ignores the failure, and when a user unapproves or retracts the report.
+ */
+function hasExportError(report: OnyxEntry<Report>, exportFailedTime?: string | number) {
     if (report?.hasExportError) {
         return true;
     }
@@ -15839,28 +15807,7 @@ function hasExportError(reportActions: OnyxEntry<ReportActions> | ReportAction[]
         return true;
     }
 
-    // Fallback to checking actions for backward compatibility. Reconciled integration messages are informational
-    // (the export was already recorded in the integration), not errors.
-    if (!reportActions) {
-        return false;
-    }
-
-    const reportActionList = Array.isArray(reportActions) ? reportActions : Object.values(reportActions);
-
-    // A message older than the last reset describes an export the report has since moved past, which is how the
-    // server reads it too
-    const lastResetCreated = getLastApprovalResetTime(reportActionList);
-
-    // A message with errors is an optimistic message that the server rejected. It does not show the state of the export.
-    const integrationMessages = reportActionList.filter(isIntegrationMessageAction).filter((action) => isEmptyObject(action.errors));
-    if (integrationMessages.length === 0) {
-        return false;
-    }
-
-    // Only the latest integration message reflects the current export state. A later reconciled message clears an earlier failure.
-    const latestMessage = integrationMessages.reduce((latest, action) => (action.created > latest.created ? action : latest));
-
-    return !getOriginalMessage(latestMessage)?.result?.reconciled && latestMessage.created > lastResetCreated;
+    return !!exportFailedTime;
 }
 
 function doesReportContainRequestsFromMultipleUsers(iouReport: OnyxEntry<Report>, shouldExcludeDeletedTransactions = false): boolean {
@@ -17311,7 +17258,6 @@ export {
     canEditReportTitle,
     isChatUsedForOnboarding,
     buildOptimisticExportIntegrationAction,
-    buildOptimisticIgnoredFailedExportAction,
     getChatUsedForOnboarding,
     getFieldViolationTranslation,
     getFieldViolation,

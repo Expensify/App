@@ -12589,7 +12589,6 @@ ${reportName}`,
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `αποτυχία εξαγωγής αυτής της αναφοράς σε ${label} ("${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''}")`,
-                ignoredFailedExport: (label: string) => `αγνόησε αυτήν την αποτυχημένη εξαγωγή στο ${label}.`,
                 managerAttachReceipt: `πρόσθεσε μια απόδειξη`,
                 managerDetachReceipt: `αφαίρεσε μια απόδειξη`,
                 markedReimbursed: (amount: string, currency: string) => `πληρώθηκε ${currency}${amount} κάπου αλλού`,

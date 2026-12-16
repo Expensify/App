@@ -431,4 +431,4 @@ type OldDotOriginalMessageMap = {
 type OldDotAction = ValueOf<OldDotOriginalMessageMap>;
 
 export default OldDotAction;
-export type {OldDotOriginalMessageMap, OriginalMessageExportedToIntegration, OriginalMessageIntegrationsMessage};
+export type {OldDotOriginalMessageMap, OriginalMessageExportedToIntegration};

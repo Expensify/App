@@ -34104,7 +34104,7 @@ describe('ReportUtils', () => {
     describe('hasExportError', () => {
         it('returns true when report.hasExportError is true', () => {
             const report = createMock<Report>({hasExportError: true});
-            expect(hasExportError([], report)).toBe(true);
+            expect(hasExportError(report)).toBe(true);
         });
 
         it('returns true when errorFields.export is populated but hasExportError is false', () => {
@@ -34112,7 +34112,7 @@ describe('ReportUtils', () => {
                 hasExportError: false,
                 errorFields: {export: {'1708946640843000': 'export failed'}},
             });
-            expect(hasExportError([], report)).toBe(true);
+            expect(hasExportError(report)).toBe(true);
         });
 
         it('returns false when errorFields.export is cleared', () => {
@@ -34120,66 +34120,25 @@ describe('ReportUtils', () => {
                 hasExportError: false,
                 errorFields: {export: null},
             });
-            expect(hasExportError([], report)).toBe(false);
+            expect(hasExportError(report)).toBe(false);
         });
 
-        it('returns true when an integration message action exists in reportActions', () => {
+        it('returns true when the report has an exportFailedTime name-value pair', () => {
+            // Given a report whose export failed for another admin. Therefore the server sends this account no export error fields.
             const report = createMock<Report>({hasExportError: false});
-            const reportActions = createMock<ReportAction[]>([
-                {
-                    actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE,
-                    reportActionID: '1',
-                    created: '2024-01-01',
-                },
-            ]);
-            expect(hasExportError(reportActions, report)).toBe(true);
+
+            // When we check the report with its exportFailedTime name-value pair
+            // Then the report has an export error, because the server keeps the name-value pair until somebody resolves the failure
+            expect(hasExportError(report, '1708946640843000')).toBe(true);
         });
 
-        it('returns false when the only integration message action is reconciled', () => {
+        it('returns false when the report has no exportFailedTime name-value pair', () => {
+            // Given a report without export error fields
             const report = createMock<Report>({hasExportError: false});
-            const reportActions = createMock<ReportAction[]>([
-                {
-                    actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE,
-                    reportActionID: '1',
-                    created: '2024-01-01',
-                    originalMessage: {
-                        result: {
-                            success: true,
-                            reconciled: true,
-                        },
-                    },
-                },
-            ]);
-            expect(hasExportError(reportActions, report)).toBe(false);
-        });
 
-        it('ignores a reconciled integration message that the server rejected', () => {
-            // Given a failed export, and a later reconciled message from this device that the server rejected
-            const report = createMock<Report>({hasExportError: false});
-            const reportActions = createMock<ReportAction[]>([
-                {
-                    actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE,
-                    reportActionID: '1',
-                    created: '2024-01-01',
-                },
-                {
-                    actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE,
-                    reportActionID: '2',
-                    created: '2024-01-02',
-                    pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
-                    errors: {'1704153600000000': 'Unexpected error'},
-                    originalMessage: {
-                        result: {
-                            success: true,
-                            reconciled: true,
-                        },
-                    },
-                },
-            ]);
-
-            // When we check the report for an export error
-            // Then the failure stays, because the rejected message did not resolve it
-            expect(hasExportError(reportActions, report)).toBe(true);
+            // When we check the report without an exportFailedTime name-value pair, as after an admin ignores the failure
+            // Then the report has no export error, because neither the report fields nor the name-value pair record a failure
+            expect(hasExportError(report, undefined)).toBe(false);
         });
     });
 

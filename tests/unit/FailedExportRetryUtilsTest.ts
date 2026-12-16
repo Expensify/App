@@ -326,7 +326,16 @@ describe('FailedExportRetryUtils', () => {
 
             // When we decide the status of the report for an admin
             // Then the admin sees that the export can run again
-            expect(shouldShowFailedExportToRetry(report, [], buildPolicy(), ADMIN_LOGIN)).toBe(true);
+            expect(shouldShowFailedExportToRetry(report, [], undefined, buildPolicy(), ADMIN_LOGIN)).toBe(true);
+        });
+
+        it('shows the status to an admin who is not the exporter, from the exportFailedTime name-value pair', () => {
+            // Given an approved report whose export failed for another admin. Therefore the server sends this admin no export error fields.
+            const report = buildExpenseReport('1');
+
+            // When we decide the status of the report with its exportFailedTime name-value pair
+            // Then the admin sees that the export can run again
+            expect(shouldShowFailedExportToRetry(report, [], '1708946640843000', buildPolicy(), ADMIN_LOGIN)).toBe(true);
         });
 
         it('shows the status to the preferred exporter', () => {
@@ -348,7 +357,7 @@ describe('FailedExportRetryUtils', () => {
 
             // When we decide the status of the report for that member
             // Then the member sees the status, because the member can export the report
-            expect(shouldShowFailedExportToRetry(report, [], policy, SUBMITTER_LOGIN)).toBe(true);
+            expect(shouldShowFailedExportToRetry(report, [], undefined, policy, SUBMITTER_LOGIN)).toBe(true);
         });
 
         it('hides the status from a member who cannot export', () => {
@@ -358,7 +367,7 @@ describe('FailedExportRetryUtils', () => {
 
             // When we decide the status of the report for that member
             // Then the status is hidden, because the member cannot export the report
-            expect(shouldShowFailedExportToRetry(report, [], policy, SUBMITTER_LOGIN)).toBe(false);
+            expect(shouldShowFailedExportToRetry(report, [], undefined, policy, SUBMITTER_LOGIN)).toBe(false);
         });
 
         it('hides the status while the connection fails', () => {
@@ -367,7 +376,7 @@ describe('FailedExportRetryUtils', () => {
 
             // When we decide the status of the report
             // Then the status is hidden, because the export would fail again
-            expect(shouldShowFailedExportToRetry(report, [], buildPolicy({isSuccessful: false}), ADMIN_LOGIN)).toBe(false);
+            expect(shouldShowFailedExportToRetry(report, [], undefined, buildPolicy({isSuccessful: false}), ADMIN_LOGIN)).toBe(false);
         });
 
         it('hides the status without an export error', () => {
@@ -376,7 +385,7 @@ describe('FailedExportRetryUtils', () => {
 
             // When we decide the status of the report
             // Then the status is hidden
-            expect(shouldShowFailedExportToRetry(report, [], buildPolicy(), ADMIN_LOGIN)).toBe(false);
+            expect(shouldShowFailedExportToRetry(report, [], undefined, buildPolicy(), ADMIN_LOGIN)).toBe(false);
         });
 
         it('hides the status while an export is in progress', () => {
@@ -385,7 +394,7 @@ describe('FailedExportRetryUtils', () => {
 
             // When we decide the status of the report
             // Then the status is hidden until the server answers
-            expect(shouldShowFailedExportToRetry(report, [buildPendingExportAction()], buildPolicy(), ADMIN_LOGIN)).toBe(false);
+            expect(shouldShowFailedExportToRetry(report, [buildPendingExportAction()], undefined, buildPolicy(), ADMIN_LOGIN)).toBe(false);
         });
     });
 });

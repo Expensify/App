@@ -3558,6 +3558,37 @@ describe('isExportAction and isPreferredExporter for todos filtering', () => {
         expect(isExportAction(report, CURRENT_USER_EMAIL, policy)).toBe(true);
     });
 
+    it('isExportAction follows the exportFailedTime name-value pair when auto-sync is on', () => {
+        // Given an admin who is not the preferred exporter, and an approved report on a connection with auto-sync on
+        const policy = createMock<Policy>({
+            role: CONST.POLICY.ROLE.ADMIN,
+            connections: {
+                [CONST.POLICY.CONNECTIONS.NAME.QBO]: {
+                    config: {
+                        autoSync: {enabled: true},
+                        export: {exporter: 'other.exporter@mail.com'},
+                    },
+                },
+            },
+        });
+        const report = createMock<Report>({
+            reportID: '1',
+            type: CONST.REPORT.TYPE.EXPENSE,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+            isWaitingOnBankAccount: false,
+        });
+        jest.mocked(getValidConnectedIntegration).mockReturnValue(CONST.POLICY.CONNECTIONS.NAME.QBO);
+
+        // When the report has an exportFailedTime name-value pair
+        // Then the admin can export it, because auto-sync failed and the server sends this admin no export error fields
+        expect(isExportAction(report, CURRENT_USER_EMAIL, policy, [], {reportNameValuePairs: {exportFailedTime: '1708946640843000'}})).toBe(true);
+
+        // When the server cleared the name-value pair, as after an admin ignores the failure
+        // Then the admin cannot export it, because auto-sync owns the report again
+        expect(isExportAction(report, CURRENT_USER_EMAIL, policy, [], {reportNameValuePairs: {}})).toBe(false);
+    });
+
     it('isPreferredExporter returns false when user is not the configured exporter', () => {
         const policy = createMock<Policy>({
             connections: {

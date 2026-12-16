@@ -15,7 +15,6 @@ import type {ConfirmButtonOptions, ListItem} from '@components/SelectionList/typ
 import Text from '@components/Text';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
-import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useFailedExportsToRetry from '@hooks/useFailedExportsToRetry';
 import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -53,7 +52,6 @@ function RetryFailedExportsPage({policy, route}: RetryFailedExportsPageProps) {
     const {translate, dateFnsLocale, getLocalDateFromDatetime} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
     const {isOffline} = useNetwork();
-    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const icons = useMemoizedLazyExpensifyIcons(['DownArrow']);
     const illustrations = useMemoizedLazyIllustrations(['ThumbsUpStars']);
     const [selectedReportIDs, setSelectedReportIDs] = useState<string[]>([]);
@@ -111,13 +109,13 @@ function RetryFailedExportsPage({policy, route}: RetryFailedExportsPageProps) {
     };
 
     const ignoreSelectedReports = () => {
-        if (!integrationName || hash === undefined || selectedCount === 0) {
+        if (hash === undefined || selectedCount === 0) {
             return;
         }
         const reportsToDismiss = reports.filter(({reportID}) => selectedReportIDSet.has(reportID));
         // The action removes the reports from the snapshot. A Search response that the server built before the action must not bring them back.
         markInFlightSearchRequestsStale(hash);
-        dismissExportFailures(policyID, reportsToDismiss, hash, integrationName, translate('report.actions.type.ignoredFailedExport', integrationName), currentUserAccountID);
+        dismissExportFailures(policyID, reportsToDismiss, hash);
         finishAction();
     };
 

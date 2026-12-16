@@ -1,13 +1,8 @@
 type DismissExportFailuresParams = {
     policyID: string;
-    /**
-     * Stringified JSON object with type of following structure:
-     * Array<{
-     *   reportID: string;
-     *   optimisticReportActionID: string;
-     * }>
-     */
-    data: string;
+
+    /** The IDs of the reports whose failed exports the admin ignores, separated by commas */
+    reportIDList: string;
 };
 
 export default DismissExportFailuresParams;

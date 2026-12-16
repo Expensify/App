@@ -132,7 +132,6 @@ import {
     buildOptimisticCreatedReportAction,
     buildOptimisticEmptyReport,
     buildOptimisticExportIntegrationAction,
-    buildOptimisticIgnoredFailedExportAction,
     buildOptimisticGroupChatReport,
     buildOptimisticIOUReportAction,
     buildOptimisticMergedReportsAction,
@@ -282,6 +281,7 @@ import type {
     VisibleReportActionsDerivedValue,
 } from '@src/types/onyx';
 import type {DeferredAttachmentEdit} from '@src/types/onyx/DeferredAttachmentEdits';
+import type {Errors} from '@src/types/onyx/OnyxCommon';
 import type {Decision} from '@src/types/onyx/OriginalMessage';
 import type PersonalDetails from '@src/types/onyx/PersonalDetails';
 import type {CurrentUserPersonalDetails, Timezone} from '@src/types/onyx/PersonalDetails';
@@ -7893,66 +7893,60 @@ function markAsManuallyExported(reports: ReportToMarkAsExported[], connectionNam
     API.write(WRITE_COMMANDS.MARK_AS_EXPORTED, params, {optimisticData, successData, failureData});
 }
 
-/** A report whose failed export the admin ignores, with the values it had before, so a failed request can restore them */
-type FailedExportToDismiss = {
-    reportID: string;
-
+/** The export failure fields of the live report, so that a failed request can restore them */
+type LiveExportFailure = {
     /** The `hasExportError` value of the live report */
     hasExportError: boolean | undefined;
+
+    /** The `errorFields.export` value of the live report */
+    exportErrorFields: Errors | null | undefined;
+
+    /** The `exportFailedTime` name-value pair of the live report */
+    liveExportFailedTime: string | number | undefined;
+};
+
+/** A report whose failed export the admin ignores, with the values it had before, so a failed request can restore them */
+type FailedExportToDismiss = LiveExportFailure & {
+    reportID: string;
 
     /** The `exportFailedTime` value that the Search snapshot holds for the report */
     exportFailedTime: string | undefined;
 };
 
 /**
- * Ignores the failed exports of the reports. Each report gets a reconciled INTEGRATIONS_MESSAGE action, and the Search snapshot stops listing it.
- *
- * @param label - The label of the integration, which the action shows
- * @param message - The localized text of the action
+ * Ignores the failed exports of the reports. The server clears the export failure of each report, and the Search snapshot stops listing it.
  */
-function dismissExportFailures(policyID: string, reports: FailedExportToDismiss[], snapshotHash: number, label: string, message: string, currentUserAccountID: number) {
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [];
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [];
-    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [];
+function dismissExportFailures(policyID: string, reports: FailedExportToDismiss[], snapshotHash: number) {
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS | typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [];
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS | typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [];
     const optimisticSnapshotData: NullishDeep<SearchResultDataType> = {};
     const failureSnapshotData: NullishDeep<SearchResultDataType> = {};
-    const reportData: Array<{reportID: string; optimisticReportActionID: string}> = [];
 
-    for (const {reportID, hasExportError: hadExportError, exportFailedTime: previousExportFailedTime} of reports) {
-        const action = buildOptimisticIgnoredFailedExportAction(label, message, currentUserAccountID);
-        const optimisticReportActionID = action.reportActionID;
-        reportData.push({reportID, optimisticReportActionID});
-
+    for (const {reportID, hasExportError: hadExportError, exportErrorFields, liveExportFailedTime, exportFailedTime: previousExportFailedTime} of reports) {
         optimisticData.push(
             {
                 onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
-                value: {[optimisticReportActionID]: action},
+                key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
+                value: {hasExportError: false, errorFields: {export: null}},
             },
             {
                 onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
-                value: {hasExportError: false},
+                key: `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`,
+                value: {exportFailedTime: null},
             },
         );
         optimisticSnapshotData[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`] = {exportFailedTime: null};
 
-        successData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
-            value: {[optimisticReportActionID]: {pendingAction: null}},
-        });
-
         failureData.push(
             {
                 onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
-                value: {[optimisticReportActionID]: {errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')}},
+                key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
+                value: {hasExportError: hadExportError ?? null, errorFields: {export: exportErrorFields ?? null}},
             },
             {
                 onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
-                value: {hasExportError: hadExportError ?? null},
+                key: `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`,
+                value: {exportFailedTime: liveExportFailedTime ?? null},
             },
         );
         failureSnapshotData[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`] = {exportFailedTime: previousExportFailedTime ?? null};
@@ -7971,10 +7965,10 @@ function dismissExportFailures(policyID: string, reports: FailedExportToDismiss[
 
     const params = {
         policyID,
-        data: JSON.stringify(reportData),
+        reportIDList: reports.map(({reportID}) => reportID).join(','),
     } satisfies DismissExportFailuresParams;
 
-    API.write(WRITE_COMMANDS.DISMISS_EXPORT_FAILURES, params, {optimisticData, successData, failureData});
+    API.write(WRITE_COMMANDS.DISMISS_EXPORT_FAILURES, params, {optimisticData, failureData});
 }
 
 function exportReportToCSV({reportID, transactionIDList}: ExportReportCSVParams, onDownloadFailed: () => void, translate: LocalizedTranslate, reportTransactions: Transaction[]) {
@@ -10558,7 +10552,7 @@ function saveConciergePromptDraft(draft: string | null) {
     Onyx.set(ONYXKEYS.CONCIERGE_PROMPT_DRAFT, draft);
 }
 
-export type {Video, GuidedSetupData, GuidedSetupTask, TaskForParameters, IntroSelected, OpenReportActionParams};
+export type {Video, GuidedSetupData, GuidedSetupTask, TaskForParameters, IntroSelected, OpenReportActionParams, LiveExportFailure};
 
 export {
     addAttachmentWithComment,
