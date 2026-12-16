@@ -1,3 +1,5 @@
+import {isRecord} from '@libs/ObjectUtils';
+
 import type {ThemeStyles} from '@styles/index';
 
 import CONST from '@src/CONST';
@@ -51,9 +53,12 @@ function getBankIconAsset(bankNameKey: BankNameKey, isCard: boolean): IconAsset 
     const iconModule: unknown =
         iconMappings[bankValue] || (isCard ? require('@assets/images/cardicons/generic-bank-card.svg') : require('@assets/images/bank-icons/generic-bank-account.svg'));
 
+    // Web wraps the asset in its module object `{default}`; native returns the asset itself, so there is nothing to unwrap there.
+    const iconAsset: unknown = isRecord(iconModule) && 'default' in iconModule ? iconModule.default : iconModule;
+
     // require() is typed `any` and the module shape depends on the platform (the component on native, `{default}` on web), so no runtime check can prove IconAsset here.
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the only place the untyped require() results meet the typed return; the asset paths above are static.
-    return iconModule as IconAsset;
+    return iconAsset as IconAsset;
 }
 
 function getBankNameKey(bankName: string): BankNameKey | '' {

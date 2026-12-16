@@ -1932,6 +1932,19 @@ function getTransactionID(report: OnyxEntry<Report>, reportActions: OnyxEntry<Re
               .find(Boolean);
 }
 
+/**
+ * Returns the value a Debug selector reads from its route param, or undefined when there is no text value.
+ * A URL that repeats the param name gives an array: its first value is used, because `appendParam` rewrites the first match when a picker returns its value.
+ */
+function getFieldValueFromRouteParams(routeParams: unknown, name: string): string | undefined {
+    if (!isRecord(routeParams)) {
+        return undefined;
+    }
+    const paramValue = routeParams[name];
+    const fieldValue: unknown = Array.isArray(paramValue) ? paramValue.at(0) : paramValue;
+    return typeof fieldValue === 'string' ? fieldValue : undefined;
+}
+
 const DebugUtils = {
     stringifyJSON,
     onyxDataToDraftData,
@@ -1959,6 +1972,7 @@ const DebugUtils = {
     getReasonAndReportActionForGBRInLHNRow,
     getReasonAndReportActionForRBRInLHNRow,
     getTransactionID,
+    getFieldValueFromRouteParams,
     REPORT_ACTION_REQUIRED_PROPERTIES,
     REPORT_REQUIRED_PROPERTIES,
     TRANSACTION_REQUIRED_PROPERTIES,

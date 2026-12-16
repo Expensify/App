@@ -220,6 +220,23 @@ describe('DebugUtils', () => {
         });
     });
 
+    describe('getFieldValueFromRouteParams', () => {
+        it.each([
+            ['a single value', {currency: 'USD'}, 'USD'],
+            ['an empty value, which clears the field', {currency: ''}, ''],
+            ['the first value when the URL repeats the name', {currency: ['USD', 'EUR']}, 'USD'],
+            ['undefined when the param is missing', {}, undefined],
+            ['undefined when the route has no params', undefined, undefined],
+        ])('returns %s', (_description, routeParams, expected) => {
+            // Given the params of a Debug page route, which hold an array when the URL repeats a name
+            // When the selector reads its field from them
+            const fieldValue = DebugUtils.getFieldValueFromRouteParams(routeParams, 'currency');
+
+            // Then it gets one text value, so the form never receives an array
+            expect(fieldValue).toBe(expected);
+        });
+    });
+
     describe('validateNumber', () => {
         it('does not throw SyntaxError when value is "undefined"', () => {
             expect(() => {

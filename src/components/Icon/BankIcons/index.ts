@@ -8,14 +8,6 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import type {BankIcon} from '@src/types/onyx/Bank';
-import type IconAsset from '@src/types/utils/IconAsset';
-
-/**
- * It's a wrapper type for a bank icon asset. Bank icons are imported using require(), on the web platform after importing in this way it's necessary to use the property "default"
- */
-type BankIconAsset = {
-    default: IconAsset;
-};
 
 /**
  * Returns Bank Icon Object that matches to existing bank icons or default icons
@@ -28,7 +20,7 @@ export default function getBankIcon({styles, bankName, isCard = false, maxIconSi
         const bankNameKey = getBankNameKey(bankName.toLowerCase());
 
         if (bankNameKey && bankNameKey in CONST.BANK_NAMES) {
-            bankIcon.icon = (getBankIconAsset(bankNameKey, isCard) as BankIconAsset).default;
+            bankIcon.icon = getBankIconAsset(bankNameKey, isCard);
         }
     }
 
