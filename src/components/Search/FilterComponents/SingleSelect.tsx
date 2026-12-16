@@ -90,7 +90,7 @@ function SingleSelectImpl({
 
     const {options, noResultsFound} = (() => {
         if (isSearchable) {
-            const searchLower = debouncedSearchTerm.toLowerCase();
+            const searchLower = debouncedSearchTerm.trim().toLowerCase();
             const allOptions = orderedItems
                 .filter((item) => item.text.toLowerCase().includes(searchLower) || item.searchableText?.toLowerCase().includes(searchLower))
                 .map((item) => ({

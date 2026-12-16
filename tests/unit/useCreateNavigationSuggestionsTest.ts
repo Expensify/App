@@ -36,7 +36,7 @@ type MockOnyxOptions = {
 const APPROVER_EMAIL = 'approver@test.com';
 
 const mockCreateReport = jest.fn();
-const mockBlockIfDefaultWorkspaceLacksTravel = jest.fn(() => false);
+const mockBlockIfTravelUnavailable = jest.fn(() => false);
 const mockUseCreateReport = jest.fn<typeof mockCreateReport, [MockUseCreateReportParams]>(() => mockCreateReport);
 const mockUseOnyx = jest.fn<unknown[], [key: string, options?: MockOnyxOptions]>();
 // Enabling preventSpotnanaTravel blocks travel, so keep it off by default and let the cases that need it opt in
@@ -59,7 +59,7 @@ jest.mock('@hooks/useCreateReport', () => ({
 
 jest.mock('@hooks/useDefaultWorkspaceTravelGuard', () => ({
     __esModule: true,
-    default: () => mockBlockIfDefaultWorkspaceLacksTravel,
+    default: () => mockBlockIfTravelUnavailable,
 }));
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({

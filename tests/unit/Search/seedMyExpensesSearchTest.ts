@@ -1,7 +1,8 @@
-import {seedMyExpensesSearch} from '@libs/actions/Search';
+import {getMyExpensesSeedQuery, getMyExpensesSeedSavedSearchID, seedMyExpensesSearch} from '@libs/actions/Search';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {isSubmitterAndApprover} from '@libs/PolicyUtils';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
+import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -206,6 +207,31 @@ describe('seedMyExpensesSearch', () => {
         const fromFilter = queryJSON?.flatFilters.find((f) => f.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM);
         const fromValues = fromFilter?.filters.flatMap((f) => (Array.isArray(f.value) ? f.value : [f.value])) ?? [];
         expect(fromValues).toContain(String(ACCOUNT_ID));
+    });
+
+    it('stores the seeded search under the ID the delete targets', async () => {
+        // Given a seeded search
+        seedMyExpensesSearch(ACCOUNT_ID, 'My expenses', undefined);
+        await waitForBatchedUpdates();
+
+        // When we look for it under the ID the flat nav cleanup uses
+        const savedSearches = await getOnyxValue(ONYXKEYS.SAVED_SEARCHES);
+
+        // Then it is stored there, and the ID is a string, as the delete action expects
+        const seedSavedSearchID = getMyExpensesSeedSavedSearchID(ACCOUNT_ID);
+        expect(typeof seedSavedSearchID).toBe('string');
+        expect(Object.keys(savedSearches ?? {})).toEqual([seedSavedSearchID]);
+    });
+
+    it('seeds the same search that the fixed My expenses item opens', () => {
+        // Given the query the seed saves and the default query of the fixed item
+        const seedQueryJSON = buildSearchQueryJSON(getMyExpensesSeedQuery(ACCOUNT_ID));
+        const fixedItem = getSuggestedSearches(ACCOUNT_ID)[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES];
+
+        // When we compare their hashes
+        // Then they are equal, so deleting the seeded search loses nothing the fixed item does not show
+        expect(seedQueryJSON?.hash).toBeDefined();
+        expect(fixedItem.hash).toBe(seedQueryJSON?.hash);
     });
 
     it('does not re-seed when NVP is already true', async () => {

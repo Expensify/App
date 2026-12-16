@@ -26,11 +26,13 @@ import {getYear, parseISO} from 'date-fns';
 import React from 'react';
 
 import InsightsBiggestChanges from './InsightsBiggestChanges';
+import InsightsComplianceSummary from './InsightsComplianceSummary';
 import InsightsDetailsSectionError from './InsightsDetailsSectionError';
 import {getInsightsDetailsSectionStates} from './insightsDetailsSectionState';
 import InsightsRecentHistory from './InsightsRecentHistory';
-import InsightsSummary from './InsightsSummary';
+import InsightsSpendSummary from './InsightsSpendSummary';
 import InsightsTopExpenses from './InsightsTopExpenses';
+import InsightsViolationRule from './InsightsViolationRule';
 import useBiggestChangesGroupBy from './useBiggestChangesGroupBy';
 import useInsightsDetailsItem from './useInsightsDetailsItem';
 import useInsightsDetailsQueries from './useInsightsDetailsQueries';
@@ -48,9 +50,10 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     // The clicked item and the chart it was clicked on, from the URL
     const {graphKey, item: itemKey, start: periodStart, end: periodEnd, asOf} = route.params;
     const periodGroupBy = INSIGHTS_GROUP_BY_OPTIONS.find((option) => option === route.params.period);
-    const {dashboardID, chartSpec, chartTitle, filters, item, itemColor} = useInsightsDetailsItem(route.params);
+    const {dashboardID, chartSpec, chartTitle, filters, item, itemColor, violationStage} = useInsightsDetailsItem(route.params);
     const isCompliance = dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE;
     const isTopSpenders = graphKey === CONST.INSIGHTS.GRAPH.TOP_SPENDERS;
+    const isTopViolations = graphKey === CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS;
 
     const {
         groupBy: biggestChangesGroupBy,
@@ -71,10 +74,11 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
         periodGroupBy,
         asOf,
         biggestChangesGroupBy: requestedBiggestChangesGroupBy,
+        violationStage,
     });
 
     // Fetches the panel's sections and reads which of them have loaded
-    const {requestDetails, requestBiggestChanges} = useRequestInsightsDetails(
+    const {requestDetails, requestTopExpenses, requestBiggestChanges} = useRequestInsightsDetails(
         detailsQuery,
         // Top spenders gets its Top expenses only from the Details response, which covers just the workspaces the user can see spenders in
         isTopSpenders ? undefined : topExpensesQueryJSON,
@@ -96,7 +100,10 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
         shouldShowTopExpenses ? CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES : undefined,
     ].filter((section) => section !== undefined);
     const sectionStates = getInsightsDetailsSectionStates({details, isOffline, biggestChangesGroupBy, topExpensesState: topExpenses.state, shownSections});
-    const hasDetailsFailed = !!detailsQuery && !isOffline && sectionStates.hasErrors;
+    // The Edit rule row works offline, so Top violations keep their sections to show it
+    const shouldShowFullPageOffline = sectionStates.isEverySectionOffline && !isTopViolations;
+    // When Search loads the Top expenses, they stay on screen and the other sections show the error
+    const hasDetailsFailed = !!detailsQuery?.loadsTopExpenses && !isOffline && sectionStates.hasErrors;
 
     // View all opens the section's expenses in Spend. On Top spenders, they're kept to the workspaces the response covered
     const topExpensesViewAllQueryJSON = isTopSpenders ? scopeInsightsDrillDownQuery(topExpensesQueryJSON, details?.eligiblePolicyIDs) : topExpensesQueryJSON;
@@ -128,22 +135,38 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                     contentContainerStyle={[styles.flexGrow1, styles.ph5, styles.pb5, styles.gap5]}
                     addBottomSafeAreaPadding
                 >
-                    {sectionStates.isEverySectionOffline && <FullPageOfflineBlockingView addBottomSafeAreaPadding={false}>{null}</FullPageOfflineBlockingView>}
+                    {shouldShowFullPageOffline && <FullPageOfflineBlockingView addBottomSafeAreaPadding={false}>{null}</FullPageOfflineBlockingView>}
                     {hasDetailsFailed && (
                         <InsightsDetailsSectionError
                             isStale={details?.detailsResponseJsonCode === CONST.JSON_CODE.NO_RESPONSE}
                             onRetry={requestDetails}
                         />
                     )}
-                    {!sectionStates.isEverySectionOffline && !hasDetailsFailed && (
+                    {!shouldShowFullPageOffline && !hasDetailsFailed && (
                         <>
-                            {shouldShowSummary && (
-                                <InsightsSummary
+                            {shouldShowSummary && isCompliance && (
+                                <InsightsComplianceSummary
                                     query={detailsQuery}
-                                    graphKey={chartSpec.graphKey}
+                                    summary={details?.summary}
+                                    state={sectionStates.summary}
+                                    onRetry={requestDetails}
+                                >
+                                    {isTopViolations && (
+                                        <InsightsViolationRule
+                                            policyIDs={filters.policyIDs}
+                                            violation={itemKey}
+                                            style={[styles.ph4, styles.pt1, styles.pb4]}
+                                        />
+                                    )}
+                                </InsightsComplianceSummary>
+                            )}
+                            {shouldShowSummary && !isCompliance && (
+                                <InsightsSpendSummary
+                                    query={detailsQuery}
                                     currency={filters.groupCurrency}
                                     summary={details?.summary}
                                     state={sectionStates.summary}
+                                    onRetry={requestDetails}
                                 />
                             )}
                             {shouldShowRecentHistory && (
@@ -181,7 +204,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                     title={translate(isCompliance ? 'insightsPage.flaggedExpenses' : 'insightsPage.topExpenses')}
                                     emptyText={isCompliance ? translate('insightsPage.noFlaggedExpensesInRange') : undefined}
                                     viewAllQuery={!item.shouldHideViewAll && topExpensesViewAllQueryJSON ? buildViewOnSpendQuery(topExpensesViewAllQueryJSON) : undefined}
-                                    onRetry={requestDetails}
+                                    onRetry={requestTopExpenses}
                                 />
                             )}
                         </>

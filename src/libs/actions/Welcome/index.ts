@@ -15,6 +15,7 @@ import ROUTES from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/OnboardingWorkEmailForm';
 import type {OnboardingPurpose} from '@src/types/onyx';
 import type Onboarding from '@src/types/onyx/Onboarding';
+import type OnboardingAccountingDraft from '@src/types/onyx/OnboardingAccountingDraft';
 import type OnboardingRHPVariant from '@src/types/onyx/OnboardingRHPVariant';
 import type Report from '@src/types/onyx/Report';
 
@@ -25,6 +26,7 @@ import Onyx from 'react-native-onyx';
 
 import type {OnboardingCompanySize} from './OnboardingFlow';
 
+import {resetAppDataSync} from './AppDataSync';
 import {getOnboardingMessages} from './OnboardingFlow';
 
 type JoinWorkspaceOnboardingContentType = 'validateEmail' | 'joinWorkspace' | 'empty';
@@ -65,6 +67,10 @@ function setOnboardingCompanySize(value: OnboardingCompanySize) {
 
 function setOnboardingUserReportedIntegration(value: OnboardingAccounting | null) {
     Onyx.set(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION, value);
+}
+
+function setOnboardingAccountingDraft(value: OnboardingAccountingDraft | null) {
+    Onyx.set(ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT, value);
 }
 
 function setOnboardingAccountingEnabled(value: boolean | null) {
@@ -191,6 +197,7 @@ async function completeOnboardingAfterAccountMerge() {
         Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true}),
         Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {classicRedirect: {completedHybridAppOnboarding: true}}),
     ]);
+    await Onyx.set(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, null);
     if (CONFIG.IS_HYBRID_APP) {
         HybridAppModule.completeOnboarding({status: true});
     }
@@ -278,6 +285,7 @@ function resetAllChecks(shouldKeepPendingCallers = false) {
     }
     isLoadingReportData = true;
     hasStartedLoading = false;
+    resetAppDataSync();
 }
 
 function setSelfTourViewed(shouldUpdateOnyxDataOnlyLocally = false) {
@@ -338,6 +346,7 @@ export {
     updateOnboardingValuesAndNavigation,
     resetOnboardingWorkEmailValidation,
     setOnboardingUserReportedIntegration,
+    setOnboardingAccountingDraft,
     setOnboardingAccountingEnabled,
     setOnboardingInterestedFeaturesMap,
     setOnboardingPersonalTrackGoal,
