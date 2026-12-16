@@ -19,13 +19,12 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspaceAgentsTable from '@hooks/useWorkspaceAgentsTable';
 import useWorkspaceDocumentTitle from '@hooks/useWorkspaceDocumentTitle';
 
-import {openAgentsPage} from '@libs/actions/Agent';
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
-import {openWorkspaceMembersPage} from '@libs/actions/Policy/Member';
+import {openWorkspaceAgentsPage} from '@libs/actions/Policy/Agent';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
-import {canMemberRead, canMemberWrite, getMemberAccountIDsForWorkspace} from '@libs/PolicyUtils';
+import {canMemberWrite, getMemberAccountIDsForWorkspace} from '@libs/PolicyUtils';
 
 import type {WorkspaceSplitNavigatorParamList} from '@navigation/types';
 
@@ -62,24 +61,12 @@ function WorkspaceAgentsPage({route}: WorkspaceAgentsPageProps) {
     const canWriteAgents = canMemberWrite(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.AGENTS);
 
     const employeePersonalDetails = usePersonalDetailsByLogins(Object.keys(policy?.employeeList ?? {}));
-    const getWorkspaceMembers = () => {
-        if (!canMemberRead(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.MEMBERS)) {
-            return;
-        }
+    const getWorkspaceAgents = () => {
         const clientMemberEmails = Object.keys(getMemberAccountIDsForWorkspace(policy?.employeeList, employeePersonalDetails));
-        openWorkspaceMembersPage(route.params.policyID, clientMemberEmails);
+        openWorkspaceAgentsPage(route.params.policyID, clientMemberEmails);
     };
-    const fetchAgentsAndMembers = () => {
-        openAgentsPage();
-
-        // The OpenAgentsPage is only returning the owned agents
-        // and on deep link the non-owned agents i.e. policy members who happen to be agents
-        // are not displayed unless the user visit the Members page first
-        // Will be removed in https://github.com/Expensify/Expensify/issues/694677
-        getWorkspaceMembers();
-    };
-    useFetchAfterAppLoaded(fetchAgentsAndMembers);
-    useNetwork({onReconnect: fetchAgentsAndMembers});
+    useFetchAfterAppLoaded(getWorkspaceAgents);
+    useNetwork({onReconnect: getWorkspaceAgents});
 
     useWorkspaceDocumentTitle(policy?.name, 'agentsPage.title');
 
