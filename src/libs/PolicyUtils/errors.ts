@@ -210,6 +210,7 @@ function settingsPendingAction(settings?: string[], pendingFields?: PendingField
 }
 
 export {
+    canCurrentUserWriteAccounting,
     getUKFuelRatesWithInvalidTax,
     shouldShowUKFuelRateTaxError,
     getUKFuelRateTaxErrors,
