@@ -30,7 +30,7 @@ const DEFAULT_CONFIG = {
 const defaultCallback = (): Promise<MultifactorAuthenticationCallbackResponse> => Promise.resolve(CONST.MULTIFACTOR_AUTHENTICATION.CALLBACK_RESPONSE.SHOW_OUTCOME_SCREEN);
 
 function customConfig<const T extends MultifactorAuthenticationScenarioCustomConfig<never>>(config: T) {
-    const merged = {
+    return {
         ...DEFAULT_CONFIG,
         ...config,
         modals: {...DEFAULT_CONFIG.modals, ...config.modals},
@@ -39,9 +39,7 @@ function customConfig<const T extends MultifactorAuthenticationScenarioCustomCon
         defaultClientFailureScreen: config.defaultClientFailureScreen ?? DEFAULT_CONFIG.defaultClientFailureScreen,
         defaultServerFailureScreen: config.defaultServerFailureScreen ?? DEFAULT_CONFIG.defaultServerFailureScreen,
         failureScreens: {...DEFAULT_CONFIG.failureScreens, ...config.failureScreens},
-    };
-    const readonlyConfig: Readonly<typeof merged> = merged;
-    return readonlyConfig;
+    } as const;
 }
 
 export default customConfig;
