@@ -302,6 +302,7 @@ describe('CopyPolicySettingsUtils', () => {
             hasOverviewContent: true,
             shouldShowCurrency: false,
             memberCount: 2,
+            hasAutomaticJoiningToCopy: false,
             categoriesCount: 1,
             totalTags: 1,
             reportFieldsCount: 1,
@@ -329,6 +330,17 @@ describe('CopyPolicySettingsUtils', () => {
         it('shows members only when there is more than one member', () => {
             expect(isCopyPolicySettingsPartEnabledOnSource('members', {...baseContext, memberCount: 1})).toBe(false);
             expect(isCopyPolicySettingsPartEnabledOnSource('members', baseContext)).toBe(true);
+        });
+
+        it('shows members for a single member source when pre-approve join requests can be copied', () => {
+            // Given a source with one member whose pre-approve join requests value differs from a target
+            const context = {...baseContext, memberCount: 1, hasAutomaticJoiningToCopy: true};
+
+            // When deciding whether to offer members
+            const result = isCopyPolicySettingsPartEnabledOnSource('members', context);
+
+            // Then members is offered, because the backend copies the value with members
+            expect(result).toBe(true);
         });
 
         it('shows categories when the source has categories', () => {
@@ -559,19 +571,30 @@ describe('CopyPolicySettingsUtils', () => {
             expect(result).toBe(false);
         });
 
-        it('returns false when the source or target value is not loaded', () => {
-            // Given values that are not loaded yet, so they can't be compared
-            const unknownSource = makePolicyWithAutomaticJoining(0, undefined);
-            const knownSource = makePolicyWithAutomaticJoining(0, true);
-            const unknownTarget = makePolicyWithAutomaticJoining(1, undefined);
+        it('treats a missing value as off', () => {
+            // Given policies without the value, which the backend treats as off
+            const missingSource = makePolicyWithAutomaticJoining(0, undefined);
+            const onSource = makePolicyWithAutomaticJoining(0, true);
+            const missingTarget = makePolicyWithAutomaticJoining(1, undefined);
 
-            // When copying settings into an existing target
-            const resultWithUnknownSource = hasAutomaticJoiningToCopy(unknownSource, [makePolicyWithAutomaticJoining(1, false)], false);
-            const resultWithUnknownTarget = hasAutomaticJoiningToCopy(knownSource, [unknownTarget], false);
+            // When comparing them with policies that have it on or off
+            const newPolicyResult = hasAutomaticJoiningToCopy(missingSource, [undefined], true);
+            const offTargetResult = hasAutomaticJoiningToCopy(missingSource, [makePolicyWithAutomaticJoining(1, false)], false);
+            const onSourceResult = hasAutomaticJoiningToCopy(onSource, [missingTarget], false);
 
-            // Then an unknown value never counts as a difference
-            expect(resultWithUnknownSource).toBe(false);
-            expect(resultWithUnknownTarget).toBe(false);
+            // Then a missing value differs from on and matches off
+            expect(newPolicyResult).toBe(true);
+            expect(offTargetResult).toBe(false);
+            expect(onSourceResult).toBe(true);
+        });
+
+        it('returns false when the source is not loaded', () => {
+            // Given no source policy yet
+            // When copying into a new workspace
+            const result = hasAutomaticJoiningToCopy(undefined, [undefined], true);
+
+            // Then there is nothing to copy
+            expect(result).toBe(false);
         });
     });
 

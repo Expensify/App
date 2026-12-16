@@ -286,10 +286,21 @@ describe('actions/Policy/CopyPolicySettings', () => {
                 // Then the target deletion remains effective.
                 expect(getOptimisticPolicy(optimisticData)?.fieldList).toEqual({});
             });
+
+            it('copies a missing pre-approve join requests value as off', () => {
+                // Given a source without the value, which the backend treats as off.
+                const source = makeSourcePolicy({automaticJoiningEnabled: undefined});
+
+                // When members are copied into a target that has it on.
+                const {optimisticData} = buildCopyPolicySettingsData(source, [makeTargetPolicy()], ['members'], {}, {}, {});
+
+                // Then the target shows it off instead of losing the value.
+                expect(getOptimisticPolicy(optimisticData)?.automaticJoiningEnabled).toBe(false);
+            });
             it.each<[Part, ReadonlyArray<keyof Policy>]>([
-                ['overview', ['address', 'description', 'officeLocations', 'automaticJoiningEnabled']],
+                ['overview', ['address', 'description', 'officeLocations']],
                 ['currency', ['outputCurrency']],
-                ['members', ['employeeList']],
+                ['members', ['employeeList', 'automaticJoiningEnabled']],
                 ['reports', ['fieldList', 'areReportFieldsEnabled', 'exportLayouts']],
                 ['accounting', ['connections', 'areConnectionsEnabled']],
                 ['categories', ['areCategoriesEnabled', 'mccGroup']],

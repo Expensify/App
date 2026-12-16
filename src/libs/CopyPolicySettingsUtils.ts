@@ -41,6 +41,7 @@ type CopyPolicySettingsSourceFeatureContext = {
     hasOverviewContent: boolean;
     shouldShowCurrency: boolean;
     memberCount: number;
+    hasAutomaticJoiningToCopy: boolean;
     categoriesCount: number;
     totalTags: number;
     reportFieldsCount: number;
@@ -265,15 +266,18 @@ function hasCurrencyConflictWithAnyTarget(source: Policy | undefined, targets: R
 }
 
 /**
- * Returns true when copying pre-approve join requests would change a target. New workspaces start with it on,
- * so only an off source is worth copying into them.
+ * Returns true when copying pre-approve join requests would change a target. The backend treats a missing value
+ * as off, and new workspaces start with it on, so only an off source is worth copying into them.
  */
 function hasAutomaticJoiningToCopy(source: Policy | undefined, targets: ReadonlyArray<Policy | undefined>, isNewPolicy: boolean): boolean {
-    const sourceValue = source?.automaticJoiningEnabled;
-    if (isNewPolicy) {
-        return sourceValue === false;
+    if (!source) {
+        return false;
     }
-    return sourceValue !== undefined && targets.some((target) => target?.automaticJoiningEnabled !== undefined && target.automaticJoiningEnabled !== sourceValue);
+    const sourceValue = source.automaticJoiningEnabled ?? false;
+    if (isNewPolicy) {
+        return !sourceValue;
+    }
+    return targets.some((target) => !!target && (target.automaticJoiningEnabled ?? false) !== sourceValue);
 }
 
 /**
@@ -313,7 +317,7 @@ function isCopyPolicySettingsPartEnabledOnSource(part: Part, context: CopyPolicy
         case 'currency':
             return context.shouldShowCurrency;
         case 'members':
-            return context.memberCount > 1;
+            return context.memberCount > 1 || context.hasAutomaticJoiningToCopy;
         case 'reports':
             return (
                 context.reportFieldsCount > 0 || Object.values(policy?.exportLayouts ?? {}).some((layout) => !!layout && layout.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)

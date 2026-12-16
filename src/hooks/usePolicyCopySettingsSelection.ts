@@ -107,14 +107,14 @@ function usePolicyCopySettingsSelection(
     const currencyBlockedByBA = isCurrencyBlockedByTargetBA(sourcePolicy, targets);
     const currencyNeededForWorkflows = needsCurrencyForWorkflows(sourcePolicy, targets);
     const hasOffices = Object.values(sourcePolicy?.officeLocations ?? {}).some((office) => !!office && office.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
-    const hasOverviewContent =
-        !!formattedAddress || !!sourcePolicy?.description || hasOffices || hasAutomaticJoiningToCopy(sourcePolicy, targets, isNewPolicy) || (isNewPolicy && !!sourcePolicy?.rulesDocumentURL);
+    const hasOverviewContent = !!formattedAddress || !!sourcePolicy?.description || hasOffices || (isNewPolicy && !!sourcePolicy?.rulesDocumentURL);
 
     const sourceFeatureContext = {
         policy: sourcePolicy,
         hasOverviewContent,
         shouldShowCurrency,
         memberCount,
+        hasAutomaticJoiningToCopy: hasAutomaticJoiningToCopy(sourcePolicy, targets, isNewPolicy),
         categoriesCount,
         totalTags,
         reportFieldsCount,
