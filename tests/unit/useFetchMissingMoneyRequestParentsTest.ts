@@ -7,6 +7,7 @@ import {openReport, readNewestAction} from '@libs/actions/Report';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, ReportAction} from '@src/types/onyx';
+import type {ReportAttributes} from '@src/types/onyx/DerivedValues';
 
 import type {ValueOf} from 'type-fest';
 
@@ -20,7 +21,10 @@ const EXPENSE_REPORT_ID = '200';
 const THREAD_REPORT_ID = '300';
 const IOU_ACTION_ID = '400';
 
+type MockReportAttributes = {reports: Record<string, Partial<ReportAttributes>>};
+
 let mockIsOffline = false;
+let mockReportAttributes: MockReportAttributes = {reports: {}};
 
 jest.mock('@libs/actions/Report', () => ({
     openReport: jest.fn(),
@@ -29,6 +33,9 @@ jest.mock('@libs/actions/Report', () => ({
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: CURRENT_USER_ACCOUNT_ID}));
 jest.mock('@hooks/useNetwork', () => () => ({isOffline: mockIsOffline}));
+jest.mock('@hooks/useReportAttributes', () => ({
+    useReportAttributesSelector: <TOutput>(selector: (attributes: MockReportAttributes) => TOutput) => selector(mockReportAttributes),
+}));
 
 /** The transaction thread OpenApp returns after a cache clear: it has the new comment, its expense report is left out. */
 const unreadThread = {
@@ -60,8 +67,8 @@ async function seedColdStart({
     });
 }
 
-async function setOneTransactionThread(threadReportID: string) {
-    await Onyx.merge(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {reports: {[EXPENSE_REPORT_ID]: {oneTransactionThreadReportID: threadReportID}}});
+function setOneTransactionThread(threadReportID: string) {
+    mockReportAttributes = {reports: {[EXPENSE_REPORT_ID]: {oneTransactionThreadReportID: threadReportID}}};
 }
 
 async function renderFetchMissingParents() {
@@ -80,6 +87,7 @@ describe('useFetchMissingMoneyRequestParents', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
         mockIsOffline = false;
+        mockReportAttributes = {reports: {}};
         await Onyx.clear();
         await waitForBatchedUpdates();
     });
@@ -147,7 +155,7 @@ describe('useFetchMissingMoneyRequestParents', () => {
         // When it comes back read after the thread's last comment, since reading the report never moves the thread's read time
         await act(async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}`, {reportID: EXPENSE_REPORT_ID, lastReadTime: '2026-11-01 12:00:00.000'});
-            await setOneTransactionThread(THREAD_REPORT_ID);
+            setOneTransactionThread(THREAD_REPORT_ID);
             await waitForBatchedUpdates();
         });
 
@@ -164,7 +172,7 @@ describe('useFetchMissingMoneyRequestParents', () => {
         // When the parent comes back read, but its one transaction thread is a different report
         await act(async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}`, {reportID: EXPENSE_REPORT_ID, lastReadTime: '2026-11-01 12:00:00.000'});
-            await setOneTransactionThread('999');
+            setOneTransactionThread('999');
             await waitForBatchedUpdates();
         });
 
