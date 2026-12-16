@@ -14219,9 +14219,9 @@ ${reportName}`,
             consolidatedBillingSuccessMessage: (domainName: string) =>
                 `<muted-text><centered-text>La facturación consolidada del dominio está activada para <strong>${domainName}</strong>. Tu tarjeta pagará por todos los espacios de trabajo de sus miembros.</centered-text></muted-text>`,
             primaryContactNoCardMobileMessage:
-                'Para convertirte en el contacto principal con la facturación de dominio consolidada activada, primero añade una tarjeta de pago. No puedes añadir una tarjeta de pago en la app móvil.',
+                'Para convertirte en el contacto principal con la facturación consolidada del dominio activada, primero añade una tarjeta de pago. No puedes añadir una tarjeta de pago en la app móvil.',
             consolidatedBillingNoCardMobileMessage:
-                'Para activar la facturación de dominio consolidada, primero añade una tarjeta de pago. No puedes añadir una tarjeta de pago en la app móvil.',
+                'Para activar la facturación consolidada del dominio, primero añade una tarjeta de pago. No puedes añadir una tarjeta de pago en la app móvil.',
             addAdmin: 'Añadir administrador',
             addAdminError: 'No se pudo añadir a este miembro como administrador. Por favor, inténtalo de nuevo.',
             requests: 'Solicitudes',
