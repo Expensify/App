@@ -19,11 +19,8 @@ jobs:
       BUILD_WEB: ${{ steps.detectOSBotifyPush.outputs.BUILD_WEB || 'true' }}
       BUILD_MOBILE: ${{ steps.detectOSBotifyPush.outputs.BUILD_MOBILE || 'true' }}
     steps:
-      - name: Checkout
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
-
       - name: Validate that user is an Expensify employee
-        uses: ./.github/actions/composite/validateActor
+        uses: $/.github/actions/composite/validateActor
         with:
           REQUIRE_APP_DEPLOYER: false
           OS_BOTIFY_TOKEN: ${{ secrets.OS_BOTIFY_COMMIT_TOKEN }}
@@ -31,8 +28,7 @@ jobs:
       - name: Detect OSBotify automated push
         id: detectOSBotifyPush
         if: ${{ github.actor == 'OSBotify' }}
-        # v8
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        uses: actions/github-script@v8.0.0
         with:
           github-token: ${{ github.token }}
           script: |
@@ -49,8 +45,7 @@ jobs:
       - name: Get merged pull request
         id: getMergedPullRequest
         if: ${{ github.actor != 'OSBotify' }}
-        # v8
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        uses: actions/github-script@v8.0.0
         with:
           github-token: ${{ github.token }}
           script: |

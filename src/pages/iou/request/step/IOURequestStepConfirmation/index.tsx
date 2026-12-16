@@ -25,6 +25,8 @@ import useStableArrayReference from '@hooks/useStableArrayReference';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import blurActiveElement from '@libs/Accessibility/blurActiveElement';
+import {initBulkEditDraftTransaction} from '@libs/actions/IOU/BulkEdit';
 import {setMoneyRequestBillable, setDraftHasUserEdits, setMoneyRequestReimbursable} from '@libs/actions/IOU/MoneyRequest';
 import {isMobileSafari} from '@libs/Browser';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
@@ -83,6 +85,7 @@ import type {Report} from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
 import type {Receipt} from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
+import KeyboardUtils from '@src/utils/keyboard';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
@@ -93,6 +96,7 @@ import {View} from 'react-native';
 import type {IOURequestStepConfirmationProps} from './types';
 import type {ConfirmationSubmissionParams, ConfirmationVariantProps} from './variants/types';
 
+import useActiveFieldRefocus from './useActiveFieldRefocus';
 import useConfirmationDiscardGuard from './useConfirmationDiscardGuard';
 import useConfirmationTransactionPager from './useConfirmationTransactionPager';
 import useParticipantPickerState from './useParticipantPickerState';
@@ -145,6 +149,17 @@ function useConfirmationParticipants({participants, iouType, privateIsArchivedMa
     );
 }
 
+/** Bulk edit shows the fields of the report these expenses will be created on. A tracked expense isn't on one. */
+function getBulkEditReportType(iouType: IOUType, isPolicyExpenseChat: boolean) {
+    if (iouType === CONST.IOU.TYPE.TRACK) {
+        return undefined;
+    }
+    if (iouType === CONST.IOU.TYPE.INVOICE) {
+        return CONST.REPORT.TYPE.INVOICE;
+    }
+    return isPolicyExpenseChat ? CONST.REPORT.TYPE.EXPENSE : CONST.REPORT.TYPE.IOU;
+}
+
 function IOURequestStepConfirmationContent({report: reportReal, reportDraft, route, transaction: initialTransaction, shouldHideHeader = false, navigation}: IOURequestStepConfirmationProps) {
     const {convertToDisplayString} = useCurrencyListActions();
     const params = route.params;
@@ -189,7 +204,7 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
     const [reportNameValuePair] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(transaction?.reportID)}`);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
-    const expensifyIcons = useMemoizedLazyExpensifyIcons(['ReplaceReceipt', 'SmartScan']);
+    const expensifyIcons = useMemoizedLazyExpensifyIcons(['ReplaceReceipt', 'SmartScan', 'Pencil', 'Trashcan']);
 
     /*
      * We want to use a report from the transaction if it exists
@@ -357,6 +372,8 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         }
     }
 
+    const bulkEditReportType = getBulkEditReportType(iouType, isPolicyExpenseChat);
+
     // While the next receipt loads the pager still shows the previous one, so filter by the one shown.
     const siblingTransactions = transactions.filter((item) => item.transactionID !== transaction?.transactionID);
 
@@ -389,12 +406,14 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
     const submitLock = useSubmitLock();
     const {isConfirmed, formHasBeenSubmitted} = submitLock;
 
+    const {setActiveField, clearActiveFieldUnlessFocused, refocusActiveField} = useActiveFieldRefocus();
     const {setHasUnsavedAmountInput, suppressDiscardPrompt, isDiscardModalVisible} = useConfirmationDiscardGuard({
         // Embedded on the start page, this confirmation is the flow's first step, so leaving it throws the draft away
         shouldConfirmDiscardingChanges: shouldHideHeader,
         requestType,
         isAmountSet: !!transaction?.isAmountSet,
         isSubmitting: isConfirmed,
+        onCancel: refocusActiveField,
     });
 
     const {destinationReportID, optimisticP2PDestinationReportID, preMountDestinationReportID, revealPreMountDestination, cleanupPreMount, onExpenseWriteWillStart} =
@@ -604,9 +623,6 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         selectedParticipants: participants,
         onOpenParticipantPicker: openParticipantPicker,
         onToggleBillable: setBillable,
-        showRemoveExpenseConfirmModal: () => {
-            confirmRemoveCurrentTransaction();
-        },
         receiptOptions: {
             receiptPath,
             receiptFilename,
@@ -634,6 +650,7 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         onUnsavedAmountInputChange: setHasUnsavedAmountInput,
         onSubmitWillStart: suppressDiscardPrompt,
         isDiscardModalVisible,
+        onActiveFieldChange: setActiveField,
     };
 
     const renderSubmissionVariant = () => {
@@ -739,7 +756,38 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
                                 subtitle={hasMultipleTransactions ? `${currentTransactionIndex + 1} ${translate('common.of')} ${transactions.length}` : undefined}
                             />
                             {hasMultipleTransactions && (
-                                <View style={styles.pr2}>
+                                <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2, styles.pr2]}>
+                                    <Header.ThreeDotsMenu
+                                        onIconPress={() => {
+                                            // The merchant and description inputs stay focused otherwise, which keeps the keyboard over the menu
+                                            blurActiveElement();
+                                            KeyboardUtils.dismiss();
+                                        }}
+                                        items={[
+                                            {
+                                                icon: expensifyIcons.Pencil,
+                                                text: translate('search.bulkActions.editMultiple'),
+                                                sentryLabel: CONST.SENTRY_LABEL.MONEY_REQUEST.CONFIRMATION_MORE_MENU_EDIT_MULTIPLE,
+                                                onSelected: () => {
+                                                    initBulkEditDraftTransaction(
+                                                        transactions.map((item) => item.transactionID),
+                                                        policyID,
+                                                        bulkEditReportType,
+                                                    );
+                                                    Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_EDIT_MULTIPLE.path));
+                                                },
+                                            },
+                                            {
+                                                icon: expensifyIcons.Trashcan,
+                                                text: translate('iou.removeThisExpense'),
+                                                sentryLabel: CONST.SENTRY_LABEL.MONEY_REQUEST.CONFIRMATION_REMOVE_EXPENSE_BUTTON,
+                                                onSelected: () => {
+                                                    confirmRemoveCurrentTransaction();
+                                                },
+                                                shouldCallAfterModalHide: true,
+                                            },
+                                        ]}
+                                    />
                                     <PrevNextButtons
                                         isPrevButtonDisabled={currentTransactionIndex === 0}
                                         isNextButtonDisabled={currentTransactionIndex === transactions.length - 1}
@@ -752,7 +800,11 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
                             )}
                         </Header>
                     )}
-                    <View style={styles.flex1}>
+                    {/* Only the form listens, so moving focus to the header's Back button doesn't count as leaving the field */}
+                    <View
+                        style={styles.flex1}
+                        onFocus={clearActiveFieldUnlessFocused}
+                    >
                         {(isLoading || (isScanRequest(transaction) && !Object.values(receiptFiles).length)) && <LoadingIndicator />}
                         {PDFValidationComponent}
                         <DragAndDropConsumer onDrop={handleDroppingReceipt}>
