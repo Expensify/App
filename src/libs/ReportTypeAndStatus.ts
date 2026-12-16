@@ -1,7 +1,6 @@
 /**
  * Checks on a report's type, state and status. This file never imports ReportUtils, so modules whose graph reaches ReportUtils
- * (like TransactionUtils/violations) can use them without an import cycle. isThread lives only here. ReportUtils keeps same-named
- * wrappers for the rest, and its isIOUReport and isSettled also accept a report ID.
+ * (like TransactionUtils/violations) can use them without an import cycle.
  */
 import CONST from '@src/CONST';
 import type {OnyxInputOrEntry, Report} from '@src/types/onyx';
