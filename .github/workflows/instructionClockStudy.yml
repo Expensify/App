@@ -35,10 +35,10 @@ jobs:
         runner: [1, 2, 3]
     steps:
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@v6.0.2
 
       - name: Setup NodeJS
-        uses: ./.github/actions/composite/setupNode
+        uses: $/.github/actions/composite/setupNode
 
       - name: Record runner hardware and allow counter access
         shell: bash
@@ -119,8 +119,7 @@ jobs:
 
       - name: Upload results
         if: ${{ always() }}
-        # v6
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: instruction-clock-results-${{ matrix.runner }}
           path: ${{ runner.temp }}/study

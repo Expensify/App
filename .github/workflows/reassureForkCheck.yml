@@ -31,7 +31,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@v6.0.2
 
       - name: Setup Node
         # v6.1.0
@@ -57,8 +57,7 @@ jobs:
           ls -l "$RUNNER_TEMP/tgz"
 
       - name: Upload packages
-        # v6
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: reassure-fork-packages
           path: ${{ runner.temp }}/tgz
@@ -73,14 +72,13 @@ jobs:
         side: [baseline, same, slow]
     steps:
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@v6.0.2
 
       - name: Setup NodeJS
-        uses: ./.github/actions/composite/setupNode
+        uses: $/.github/actions/composite/setupNode
 
       - name: Download packages
-        # v7
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        uses: actions/download-artifact@v7.0.0
         with:
           name: reassure-fork-packages
           path: ${{ runner.temp }}/tgz
@@ -114,8 +112,7 @@ jobs:
 
       - name: Upload results
         if: ${{ always() }}
-        # v6
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: reassure-fork-${{ matrix.side }}
           path: .reassure/*.perf
@@ -127,7 +124,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@v6.0.2
 
       - name: Setup Node
         # v6.1.0
@@ -136,8 +133,7 @@ jobs:
           node-version-file: '.nvmrc'
 
       - name: Download packages and results
-        # v7
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        uses: actions/download-artifact@v7.0.0
         with:
           path: ${{ runner.temp }}/in
 
@@ -159,8 +155,7 @@ jobs:
 
       - name: Upload compare output
         if: ${{ always() }}
-        # v6
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: reassure-fork-compare
           path: ${{ runner.temp }}/out
