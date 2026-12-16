@@ -171,15 +171,13 @@ describe('HeaderView', () => {
                 childReportID: threadReport.reportID,
                 message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'Tracked hours', text: 'Tracked hours'}],
             };
-            await Onyx.multiSet({
-                [`${ONYXKEYS.COLLECTION.REPORT}${chronosReport.reportID}` as const]: chronosReport,
-                [`${ONYXKEYS.COLLECTION.REPORT}${threadReport.reportID}` as const]: threadReport,
-                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chronosReport.reportID}` as const]: {[parentAction.reportActionID]: parentAction},
-                [ONYXKEYS.PERSONAL_DETAILS_LIST]: {
-                    [CONST.ACCOUNT_ID.CHRONOS]: {accountID: CONST.ACCOUNT_ID.CHRONOS, displayName: 'Chronos'},
-                },
-                [ONYXKEYS.NVP_CHRONOS_TIME_TRACKING]: {startTime: isTimerRunning ? '2026-12-14 10:00:00' : ''},
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${chronosReport.reportID}`, chronosReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${threadReport.reportID}`, threadReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chronosReport.reportID}`, {[parentAction.reportActionID]: parentAction});
+            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [CONST.ACCOUNT_ID.CHRONOS]: {accountID: CONST.ACCOUNT_ID.CHRONOS, displayName: 'Chronos'},
             });
+            await Onyx.set(ONYXKEYS.NVP_CHRONOS_TIME_TRACKING, {startTime: isTimerRunning ? '2026-12-14 10:00:00' : ''});
             await waitForBatchedUpdates();
 
             // When the main conversation or its thread header is rendered
