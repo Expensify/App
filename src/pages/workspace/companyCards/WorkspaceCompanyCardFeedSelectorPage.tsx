@@ -92,8 +92,8 @@ function WorkspaceCompanyCardFeedSelectorPage({route}: WorkspaceCompanyCardFeedS
 
     const isUserFromPublicDomain = isEmailPublicDomain(primaryContactMethod);
 
-    // Spread into an array literal so the React Compiler knows `feeds` is an array and keeps caching `feeds.find` below
-    const feeds = (companyCardFeeds ? [...ObjectUtils.typedEntries(companyCardFeeds)] : []).map(([feedName, feedSettings]) => {
+    // Array.from tells the React Compiler that `feeds` is an array, so it keeps caching `feeds.find` below
+    const feeds = Array.from(companyCardFeeds ? ObjectUtils.typedEntries(companyCardFeeds) : [], ([feedName, feedSettings]) => {
         const plaidUrl = getPlaidInstitutionIconUrl(feedSettings.feed);
         const domain = allDomains?.[`${ONYXKEYS.COLLECTION.DOMAIN}${feedSettings.domainID}`];
         const domainName = domain?.email ? Str.extractEmailDomain(domain.email) : undefined;
