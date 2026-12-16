@@ -1,8 +1,5 @@
 import type {AddressSearchProps} from '@components/AddressSearch';
 import AddressSearch from '@components/AddressSearch';
-import type {StreetValue} from '@components/AddressSearch/types';
-
-import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
 
 import type {Meta, StoryFn} from 'storybook-react-rsbuild';
 
@@ -25,12 +22,16 @@ const story: Meta<typeof AddressSearch> = {
 };
 
 function Template(props: AddressSearchProps) {
-    const [value, setValue] = useState<string | number | Address | StreetValue>('');
+    const [value, setValue] = useState('');
     return (
         <AddressSearch
             inputID="addressLine1"
-            value={value as string}
-            onInputChange={(inputValue) => setValue(inputValue)}
+            value={value}
+            onInputChange={(inputValue) => {
+                if (typeof inputValue === 'string') {
+                    setValue(inputValue);
+                }
+            }}
             {...props}
         />
     );
