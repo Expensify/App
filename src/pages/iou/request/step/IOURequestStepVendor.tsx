@@ -74,21 +74,19 @@ function IOURequestStepVendor({
 
     const isVendorMatchingBetaEnabled = isBetaEnabled(CONST.BETAS.VENDOR_MATCHING);
     const isFeatureAvailable = hasVendorFeature(policy, isVendorMatchingBetaEnabled);
-    // Stale sessions may never have received the policyVendors_ collection, so fetch it if missing.
-    const fetchVendorsIfMissing = () => {
-        if (!isFeatureAvailable || !policy?.id || policyVendors !== undefined) {
+    const fetchVendors = () => {
+        if (!isFeatureAvailable || !policy?.id) {
             return;
         }
         openPolicyVendorsPage(policy.id);
     };
 
-    const {isOffline} = useNetwork({onReconnect: fetchVendorsIfMissing});
+    const {isOffline} = useNetwork({onReconnect: fetchVendors});
 
     useEffect(() => {
-        fetchVendorsIfMissing();
-        // Re-run when the policy loads or the collection is cleared, so a missing fetch retries.
+        fetchVendors();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isFeatureAvailable, policy?.id, policyVendors]);
+    }, [isFeatureAvailable, policy?.id]);
     const emptyState = getVendorEmptyState(policy, translate);
 
     // Block invoice access because invoices do not use expense-level vendors.
