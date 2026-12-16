@@ -995,8 +995,8 @@ const staticStyles = (theme: ThemeColors) =>
         // The active row's marker slides along this rule.
         flatNavigationBarSubnavRule: {
             position: 'absolute',
-            top: 0,
-            bottom: 0,
+            top: 4,
+            bottom: 4,
             left: flatNavigationBarSubnavRuleLeft,
             width: 1,
             backgroundColor: theme.border,
