@@ -79,7 +79,7 @@ describe('getImageManipulator (web)', () => {
         return canvas;
     }
 
-    function restoreProperty(target: object, key: string, descriptor: PropertyDescriptor | undefined) {
+    function restoreProperty(target: typeof globalThis | typeof URL, key: string, descriptor: PropertyDescriptor | undefined) {
         if (descriptor) {
             Object.defineProperty(target, key, descriptor);
             return;

@@ -10,6 +10,7 @@ type DecodedImage = {
 function loadImageElement(fileUri: string): Promise<DecodedImage> {
     return new Promise((resolve, reject) => {
         const image = new Image();
+        // Without CORS, a cross-origin image taints the canvas and toBlob throws a SecurityError.
         image.crossOrigin = 'anonymous';
         image.onload = () => resolve({source: image});
         image.onerror = () => reject(new Error('Failed to load image for resizing'));
@@ -62,27 +63,23 @@ export default async function getImageManipulator({fileUri, width, height, fileN
     const canvas = document.createElement('canvas');
 
     try {
-        canvas.width = targetWidth;
-        canvas.height = targetHeight;
+        try {
+            canvas.width = targetWidth;
+            canvas.height = targetHeight;
 
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-            throw new Error('Failed to create 2D canvas context');
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+                throw new Error('Failed to create 2D canvas context');
+            }
+
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(decoded.source, 0, 0, targetWidth, targetHeight);
+        } finally {
+            // The full-size decoded image is no longer needed once it is drawn, so free it before the slower encode.
+            decoded.close?.();
         }
 
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(decoded.source, 0, 0, targetWidth, targetHeight);
-    } catch (error) {
-        canvas.width = 0;
-        canvas.height = 0;
-        throw error;
-    } finally {
-        // The full-size decoded image is no longer needed once it is drawn, so free it before the slower encode.
-        decoded.close?.();
-    }
-
-    try {
         const resizedBlob = await new Promise<Blob>((resolve, reject) => {
             canvas.toBlob(
                 (blob) => {
