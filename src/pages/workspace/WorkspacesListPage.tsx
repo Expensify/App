@@ -1,8 +1,10 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import Button from '@components/Button';
+import NavigationDeferredMount from '@components/NavigationDeferredMount';
 import type {TableHandle} from '@components/Table';
 import type {WorkspaceRowData, WorkspaceTableColumnKey} from '@components/Tables/WorkspaceListTable';
 import WorkspaceListTable from '@components/Tables/WorkspaceListTable';
+import WorkspaceListTableSkeleton from '@components/Tables/WorkspaceListTable/WorkspaceListTableSkeleton';
 import WorkspaceListLayout, {WorkspaceListHeaderContent} from '@components/WorkspaceListLayout';
 
 import useAndroidBackButtonHandler from '@hooks/useAndroidBackButtonHandler';
@@ -47,6 +49,7 @@ import DeleteWorkspaceFlow from './deleteWorkspace/DeleteWorkspaceFlow';
 
 function WorkspacesListPage() {
     const tableRef = useRef<TableHandle<WorkspaceRowData, WorkspaceTableColumnKey, string>>(null);
+    const [isTableMounted, setIsTableMounted] = useState(false);
     const icons = useMemoizedLazyExpensifyIcons(['Plus']);
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber} = useLocalize();
@@ -183,7 +186,7 @@ function WorkspacesListPage() {
         const duplicatedWSPolicyID = duplicateWorkspacePolicyID;
         const filteredWorkspaces = tableRef.current?.getProcessedData() ?? [];
 
-        if (!duplicatedWSPolicyID || !filteredWorkspaces.length || !isFocused) {
+        if (!isTableMounted || !duplicatedWSPolicyID || !filteredWorkspaces.length || !isFocused) {
             return;
         }
 
@@ -199,7 +202,7 @@ function WorkspacesListPage() {
         });
 
         return () => handle.cancel();
-    }, [duplicateWorkspacePolicyID, isFocused, workspaceRows.length]);
+    }, [duplicateWorkspacePolicyID, isFocused, isTableMounted, workspaceRows.length]);
 
     // Scroll to the top when the list gets its first workspace, so it's visible. On web, returning from the create
     // flow restores the scroll position the empty list had (it was scrolled down to reach the "New workspace" button),
@@ -261,14 +264,26 @@ function WorkspacesListPage() {
                         </View>
                     </>
                 ) : (
-                    <WorkspaceListTable
-                        ref={tableRef}
-                        workspaces={workspaceRows}
-                        headerComponent={headerComponent}
-                        onDeleteWorkspace={setPolicyIDToDelete}
-                        onArchiveWorkspace={setPolicyIDToArchive}
-                        pendingDeletePolicyID={policyIDToDelete}
-                    />
+                    <NavigationDeferredMount
+                        waitForUpcomingTransition={false}
+                        canBeInterrupted={false}
+                        onMount={() => setIsTableMounted(true)}
+                        placeholder={
+                            <>
+                                {headerComponent}
+                                <WorkspaceListTableSkeleton rowCount={workspaceRows.filter((row) => !row.isArchived).length} />
+                            </>
+                        }
+                    >
+                        <WorkspaceListTable
+                            ref={tableRef}
+                            workspaces={workspaceRows}
+                            headerComponent={headerComponent}
+                            onDeleteWorkspace={setPolicyIDToDelete}
+                            onArchiveWorkspace={setPolicyIDToArchive}
+                            pendingDeletePolicyID={policyIDToDelete}
+                        />
+                    </NavigationDeferredMount>
                 )}
                 {!!policyIDToDelete && (
                     <DeleteWorkspaceFlow

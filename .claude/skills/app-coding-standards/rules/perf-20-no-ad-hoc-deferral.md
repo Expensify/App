@@ -164,7 +164,7 @@ Flag these patterns in added or changed lines:
     - the scheduled callback does nothing except set the flag (wrapping the setter in `startTransition` still counts as only setting the flag)
     - the flag is only used to decide whether children render (not in effects, event handlers or props)
 
-    Suggest `<NavigationDeferredMount>`, which mounts its children once after tracked transitions settle and yields to input with `startTransition`. It waits for an upcoming transition by default. Add a note that `waitForUpcomingTransition={false}` exists for components that can mount without a navigation transition (for example, remounted by a parent with a new `key`). Do not decide which value the component needs, since its mounting paths are usually not in the diff.
+    Suggest `<NavigationDeferredMount>`, which mounts its children once after tracked transitions settle and, unless `canBeInterrupted={false}`, yields to input with `startTransition`. It waits for an upcoming transition by default. Add a note that `waitForUpcomingTransition={false}` exists for components that can mount without a navigation transition (for example, remounted by a parent with a new `key`). Do not decide which value the component needs, since its mounting paths are usually not in the diff.
 
     Do not flag pattern 3 when the delay is a UI duration that doesn't depend on a transition (a tooltip hover delay, a toast that shows after N ms). A tooltip or toast delayed to wait for a navigation, modal or keyboard transition is not exempt. Also do not flag when a comment says the code needs a first frame or layout pass for a reason other than a transition (measuring, hydration).
 
