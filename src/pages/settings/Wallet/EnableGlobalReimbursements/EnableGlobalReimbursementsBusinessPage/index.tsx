@@ -1,3 +1,4 @@
+import isCountryCode from '@components/DynamicForm/utils/isCountryCode';
 import InteractiveStepWrapper from '@components/InteractiveStepWrapper';
 
 import useEnableGlobalReimbursementsNavigation from '@hooks/useEnableGlobalReimbursementsNavigation';
@@ -13,13 +14,15 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 
+import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
+
 import {clearErrors} from '@userActions/FormActions';
 
 import CONST from '@src/CONST';
-import type {Country} from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
+import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {bankAccountByIDSelector} from '@selectors/BankAccount';
 import React, {useEffect} from 'react';
@@ -48,8 +51,13 @@ const pages = [
 function EnableGlobalReimbursementsBusinessPage({route}: EnableGlobalReimbursementsBusinessPageProps) {
     const {translate} = useLocalize();
     const bankAccountID = route.params?.bankAccountID;
-    const [bankAccount] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: bankAccountByIDSelector(bankAccountID)});
-    const country = (route.params?.bankCountry ?? bankAccount?.bankCountry ?? '') as Country;
+    const [bankAccount, bankAccountMetadata] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: bankAccountByIDSelector(bankAccountID)});
+    const routeBankCountry = route.params?.bankCountry;
+    const bankAccountCountry = bankAccount?.bankCountry;
+    const validRouteCountry = typeof routeBankCountry === 'string' && isCountryCode(routeBankCountry) ? routeBankCountry : undefined;
+    const validBankAccountCountry = typeof bankAccountCountry === 'string' && isCountryCode(bankAccountCountry) ? bankAccountCountry : undefined;
+    const country = validRouteCountry ?? validBankAccountCountry ?? '';
+    const hasInvalidCountry = (routeBankCountry !== undefined && !validRouteCountry) || (!!bankAccountCountry && !validBankAccountCountry);
     const currency = route.params?.bankCurrency ?? bankAccount?.bankCurrency ?? '';
 
     const persistedRouteParams = {
@@ -91,6 +99,25 @@ function EnableGlobalReimbursementsBusinessPage({route}: EnableGlobalReimburseme
         Navigation.goBack(confirmRoute);
     };
 
+    const navigateBackToEntry = () => {
+        if (isDynamic) {
+            Navigation.goBack(getRootBackPath());
+            return;
+        }
+
+        switch (activeTab) {
+            case NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR:
+                Navigation.goBack(getRootBackPath());
+                break;
+            case NAVIGATORS.REPORTS_SPLIT_NAVIGATOR:
+                Navigation.closeRHPFlow();
+                break;
+            default:
+                Navigation.goBack();
+                break;
+        }
+    };
+
     const handleBackButtonPress = () => {
         clearErrors(ONYXKEYS.FORMS.ENABLE_GLOBAL_REIMBURSEMENTS);
         if (isEditing) {
@@ -99,27 +126,16 @@ function EnableGlobalReimbursementsBusinessPage({route}: EnableGlobalReimburseme
         }
 
         if (pageIndex === 0) {
-            if (isDynamic) {
-                Navigation.goBack(getRootBackPath());
-                return;
-            }
-
-            switch (activeTab) {
-                case NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR:
-                    Navigation.goBack(getRootBackPath());
-                    break;
-                case NAVIGATORS.REPORTS_SPLIT_NAVIGATOR:
-                    Navigation.closeRHPFlow();
-                    break;
-                default:
-                    Navigation.goBack();
-                    break;
-            }
+            navigateBackToEntry();
             return;
         }
 
         prevPage();
     };
+
+    if (!country && hasInvalidCountry && !isLoadingOnyxValue(bankAccountMetadata)) {
+        return <NotFoundPage onBackButtonPress={navigateBackToEntry} />;
+    }
 
     return (
         <InteractiveStepWrapper
