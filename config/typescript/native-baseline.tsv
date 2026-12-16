@@ -296,7 +296,7 @@
 "src/libs/moveContextMenuFocusWithArrowKey.ts"	16
 "src/libs/MultifactorAuthentication/Passkeys/WebAuthn.ts"	18
 "src/libs/MultifactorAuthentication/shared/challengeTypes.ts"	2
-"src/libs/Navigation/AppNavigator/createWorkspaceNavigator/WorkspaceRouter.ts"	3
+"src/libs/Navigation/AppNavigator/createWorkspaceNavigator/WorkspaceRouter.ts"	4
 "src/libs/Navigation/AppNavigator/FreezeWrapper/index.tsx"	2
 "src/libs/Navigation/AppNavigator/Navigators/Overlay/RHPOverlay.tsx"	1
 "src/libs/Navigation/AppNavigator/Navigators/RightModalNavigator.tsx"	1
