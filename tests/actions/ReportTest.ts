@@ -4441,37 +4441,35 @@ describe('actions/Report', () => {
     it('keeps lastMentionedTime on the newest remaining mention that is visible to the current user', async () => {
         const reportID = '3880';
         const currentUserAccountID = 3881;
-        const currentUserEmail = 'mentioned@test.com';
-        const mentionHtml = `hey <mention-user>@${currentUserEmail}</mention-user>`;
+        const mentionHtml = 'hey <mention-user accountID="3881"></mention-user>';
 
-        /** An older mention that is whispered to the current user, so only they can see it. */
         const whisperedMention = createMock<OnyxTypes.ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT>>({
             reportActionID: '1',
             reportID,
             created: '2024-01-01 00:00:00.000',
             actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
             message: [{type: 'COMMENT', html: mentionHtml, text: mentionHtml, whisperedTo: [currentUserAccountID]}],
-            originalMessage: {html: mentionHtml, whisperedTo: [currentUserAccountID]},
+            originalMessage: {html: mentionHtml, whisperedTo: [currentUserAccountID], mentionedAccountIDs: [currentUserAccountID]},
         });
-        /** The newest mention, which is the one being deleted. */
         const deletedMention = createMock<OnyxTypes.ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT>>({
             reportActionID: '2',
             reportID,
             created: '2024-01-02 00:00:00.000',
             actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
             message: [{type: 'COMMENT', html: mentionHtml, text: mentionHtml}],
-            originalMessage: {html: mentionHtml},
+            originalMessage: {html: mentionHtml, mentionedAccountIDs: [currentUserAccountID]},
         });
         const originalReportActions = {[whisperedMention.reportActionID]: whisperedMention, [deletedMention.reportActionID]: deletedMention};
 
-        // Given a report whose last mention of the current user is about to be deleted, with an older whisper to them that also mentions them
+        // Given a report whose last mention of the current user by account ID is about to be deleted, with an older whisper to them that also mentions them by account ID, while the session belongs to another account
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID + 1});
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, originalReportActions);
         const report = {...createRandomReport(Number(reportID), undefined), lastMentionedTime: deletedMention.created};
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, report);
         await waitForBatchedUpdates();
         const {result: ancestors} = renderHook(() => useAncestors(report));
 
-        // When the newest mention is deleted
+        // When the newest mention is deleted by the mentioned account
         Report.deleteReportComment({
             report,
             reportAction: deletedMention,
@@ -4480,13 +4478,13 @@ describe('actions/Report', () => {
             ancestors: ancestors.current,
             isReportArchived: undefined,
             isOriginalReportArchived: undefined,
-            currentEmail: currentUserEmail,
+            currentEmail: '',
             isOffline: false,
             currentUserAccountID,
         });
         await waitForBatchedUpdates();
 
-        // Then lastMentionedTime moves to the whisper, because the current user is its target
+        // Then lastMentionedTime moves to the whisper, because the passed account is both mentioned in it and its target
         const updatedReport = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
         expect(updatedReport?.lastMentionedTime).toBe(whisperedMention.created);
     });
