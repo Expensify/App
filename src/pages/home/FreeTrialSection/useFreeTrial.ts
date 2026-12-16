@@ -43,7 +43,7 @@ function useFreeTrial(): FreeTrialState {
     const onFreeTrial = isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial);
     const hasPaymentCard = doesUserHavePaymentCardAdded(userBillingFundID);
     const showDiscount = shouldShowDiscountBanner(hasOwnedPaidPolicy, hasTeam2025Pricing, subscriptionPlan, firstDayFreeTrial, lastDayFreeTrial, userBillingFundID);
-    const daysLeft = calculateRemainingFreeTrialDays(lastDayFreeTrial);
+    const daysLeft = calculateRemainingFreeTrialDays(firstDayFreeTrial, lastDayFreeTrial);
 
     const [discountInfo, setDiscountInfo] = useState<DiscountInfo | null>(() => (showDiscount ? getEarlyDiscountInfo(firstDayFreeTrial) : null));
 
