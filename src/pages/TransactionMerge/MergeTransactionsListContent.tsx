@@ -142,13 +142,11 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
 
                   return !isIOUReport(transaction?.reportID);
               })
-              .map(
-                  (eligibleTransaction): MergeTransactionListItemType => ({
-                      transaction: fillMissingReceiptSource(eligibleTransaction),
-                      keyForList: eligibleTransaction.transactionID,
-                      isSelected: eligibleTransaction.transactionID === mergeTransaction?.sourceTransactionID,
-                  }),
-              )
+              .map((eligibleTransaction): MergeTransactionListItemType => ({
+                  transaction: fillMissingReceiptSource(eligibleTransaction),
+                  keyForList: eligibleTransaction.transactionID,
+                  isSelected: eligibleTransaction.transactionID === mergeTransaction?.sourceTransactionID,
+              }))
               .sort((a, b) => localeCompare(getCreated(b.transaction), getCreated(a.transaction)));
 
     const shouldShowTextInput = data.length >= CONST.STANDARD_LIST_ITEM_LIMIT;
