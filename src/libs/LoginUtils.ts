@@ -86,11 +86,7 @@ function areEmailsFromSamePrivateDomain(email1: string, email2: string): boolean
     return Str.extractEmailDomain(email1).toLowerCase() === Str.extractEmailDomain(email2).toLowerCase();
 }
 
-type SAMLLoginResponse = {
-    url?: string;
-};
-
-async function postSAMLLogin(body: FormData): Promise<SAMLLoginResponse | undefined> {
+async function postSAMLLogin(body: FormData): Promise<{url: string} | undefined> {
     const response = await fetch(`${CONFIG.EXPENSIFY.SAML_URL}/login`, {
         method: CONST.NETWORK.METHOD.POST,
         body,

@@ -9,14 +9,12 @@ import {isRecord} from './ObjectUtils';
 
 type ModalId = number | undefined;
 
-type FocusableInput = {
+type InputElement = {
     focus: () => void;
     blur: () => void;
-};
+} | null;
 
-type InputElement = FocusableInput | null;
-
-function isFocusableInput(value: unknown): value is FocusableInput {
+function isFocusableInput(value: unknown): value is NonNullable<InputElement> {
     return isRecord(value) && typeof value.focus === 'function' && typeof value.blur === 'function';
 }
 

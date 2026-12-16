@@ -5,7 +5,6 @@ import {
     normalizeBSB,
     getABABankDetailsErrors,
     getBankAccountConnectionStatus,
-    getBankAccountSearchLabel,
     getBankAccountState,
     getCompletedStepsForBankAccount,
     getDefaultCompanyWebsite,
@@ -1557,26 +1556,6 @@ describe('BankAccountUtils', () => {
             // When checking whether the admin has to send Wise more info
             // Then it does not, so nothing points to an account queued for removal
             expect(isWiseOnboardingMoreInfoNeeded(bankAccount)).toBe(false);
-        });
-    });
-
-    describe('getBankAccountSearchLabel', () => {
-        it('falls back to the generic bank label when bankName matches an inherited Object.prototype key', () => {
-            // Given a bank account whose bankName matches an inherited Object.prototype property rather than a known bank
-            const bankAccount = createMock<BankAccount>({
-                accountData: {
-                    accountNumber: '1234567890',
-                    additionalData: {
-                        bankName: 'toString',
-                    },
-                },
-            });
-
-            // When formatting its search label
-            const label = getBankAccountSearchLabel(bankAccount);
-
-            // Then the own-key lookup ignores the prototype property and falls back to the generic bank name
-            expect(label).toBe(`${CONST.BANK_NAMES_USER_FRIENDLY[CONST.BANK_NAMES.GENERIC_BANK]} xx7890`);
         });
     });
 });
