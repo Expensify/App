@@ -1011,12 +1011,6 @@ const staticStyles = (theme: ThemeColors) =>
             height: variables.flatNavigationBarSubnavItemHeight,
         },
 
-        flatNavigationBarSubnavHighlight: {
-            ...StyleSheet.absoluteFill,
-            borderRadius: variables.componentBorderRadiusNormal,
-            backgroundColor: theme.hoverComponentBG,
-        },
-
         flatNavigationBarSubnavMarker: {
             position: 'absolute',
             top: (variables.flatNavigationBarSubnavItemHeight - variables.flatNavigationBarSubnavMarkerHeight) / 2,

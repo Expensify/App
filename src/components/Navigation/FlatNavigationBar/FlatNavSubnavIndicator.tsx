@@ -4,6 +4,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import CONST from '@src/CONST';
 
 import React, {useEffect} from 'react';
+import {StyleSheet} from 'react-native';
 import Animated, {Easing, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 
 type FlatNavSubnavIndicatorProps = {
@@ -39,7 +40,7 @@ function FlatNavSubnavIndicator({top}: FlatNavSubnavIndicatorProps) {
             style={[styles.flatNavigationBarSubnavIndicator, animatedStyle]}
             pointerEvents="none"
         >
-            <Animated.View style={styles.flatNavigationBarSubnavHighlight} />
+            <Animated.View style={[StyleSheet.absoluteFill, styles.borderRadiusComponentNormal, styles.hoveredComponentBG]} />
             <Animated.View style={styles.flatNavigationBarSubnavMarker} />
         </Animated.View>
     );
