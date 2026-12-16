@@ -28,7 +28,7 @@ import IntlStore from '@src/languages/IntlStore';
 import DistanceRequestUtils from '@src/libs/DistanceRequestUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
-import type {Attendee, SplitExpense} from '@src/types/onyx/IOU';
+import type {SplitExpense} from '@src/types/onyx/IOU';
 import type {Unit} from '@src/types/onyx/Policy';
 import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type {TransactionCustomUnit} from '@src/types/onyx/Transaction';
@@ -483,7 +483,7 @@ function initDraftSplitExpenseDataForEdit(draftTransaction: OnyxEntry<OnyxTypes.
             tag: splitTransactionData?.tags?.at(0),
             merchant: splitTransactionData?.merchant,
             participants: draftTransaction?.participants,
-            attendees: transactionDetails?.attendees as Attendee[],
+            attendees: Array.isArray(transactionDetails?.attendees) ? transactionDetails.attendees : undefined,
             reportID,
             created: splitTransactionData?.created ?? '',
             category: splitTransactionData?.category ?? '',

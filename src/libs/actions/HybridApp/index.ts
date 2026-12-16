@@ -76,6 +76,7 @@ function parseHybridAppSettings(hybridAppSettings: string | null): HybridAppSett
         return null;
     }
 
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- OldDot hands over these settings as a JSON string, and nothing checks the parsed object against HybridAppSettings at runtime
     return JSON.parse(hybridAppSettings) as HybridAppSettings;
 }
 
