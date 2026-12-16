@@ -13,8 +13,6 @@ concurrency:
 jobs:
   typecheck:
     if: ${{ (github.actor != 'OSBotify' || github.event_name == 'workflow_call') && (github.event_name != 'pull_request' || github.actor != 'os-botify[bot]') }}
-    # 8 vCPU / 32GB: the web, native, jest and victory programs need ~24GB when checked concurrently, so the 16GB
-    # 4 vCPU runner swaps ~10GB and takes ~150s. Here nothing swaps and the step takes ~48s.
     runs-on: blacksmith-8vcpu-ubuntu-2404
     env:
       # Use the PR's target branch so staging and production PRs are not compared with main.
