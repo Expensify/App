@@ -1063,7 +1063,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                     optimisticData: expect.arrayContaining([
                         expect.objectContaining({
                             key: `${ONYXKEYS.COLLECTION.REPORT}${parentReport.reportID}`,
-                            value: expect.objectContaining({reportName: expectedReportName}),
+                            value: expect.objectContaining({reportName: parentReport.reportName}),
                         }),
                     ]),
                 }),
@@ -1696,7 +1696,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                     optimisticData: expect.arrayContaining([
                         expect.objectContaining({
                             key: `${ONYXKEYS.COLLECTION.REPORT}${parentReport.reportID}`,
-                            value: expect.objectContaining({reportName: expectedReportName}),
+                            value: expect.objectContaining({reportName: parentReport.reportName}),
                         }),
                     ]),
                 }),
@@ -2562,7 +2562,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                     optimisticData: expect.arrayContaining([
                         expect.objectContaining({
                             key: `${ONYXKEYS.COLLECTION.REPORT}${parentReport.reportID}`,
-                            value: expect.objectContaining({reportName: expectedReportName}),
+                            value: expect.objectContaining({reportName: parentReport.reportName}),
                         }),
                     ]),
                 }),
