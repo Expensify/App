@@ -102,7 +102,8 @@ function DynamicIOURequestStepMerchant({
             return;
         }
 
-        if (newMerchant === '' && isInvalidMerchantValue(merchant)) {
+        // A saved expense has no draft, so clearing one here would only create a leftover draft with no transactionID.
+        if (!isEditing && newMerchant === '' && isInvalidMerchantValue(merchant)) {
             setIsSaved(true);
             armNavigateBack();
             clearMoneyRequestMerchant(transactionID);
