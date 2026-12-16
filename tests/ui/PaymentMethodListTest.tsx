@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, within} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import HTMLEngineProvider from '@components/HTMLEngineProvider';
@@ -320,8 +320,11 @@ describe('PaymentMethodList', () => {
         expect(screen.getByText('Chase Checking')).toBeOnTheScreen();
         expect(screen.getByLabelText('Global reimbursements enabled')).toBeOnTheScreen();
 
-        // And the row's label says so too, because a screen reader can't reach the globe inside the row's button
-        expect(screen.getByLabelText(/^Chase Checking, .*Global reimbursements enabled$/)).toBeOnTheScreen();
+        // And the globe sits inside the masked row, which records no label of its own, so screen readers name the row from
+        // its content, globe included
+        const row = screen.getByRole('button', {name: /Chase Checking/});
+        expect(row.props.fsClass).toBe(CONST.FULLSTORY.CLASS.MASK);
+        expect(within(row).getByLabelText('Global reimbursements enabled')).toBeOnTheScreen();
     });
 
     it.each([

@@ -1,10 +1,11 @@
 import Badge from '@components/Badge';
 import ConnectionStatusBadge from '@components/ConnectionStatusBadge';
 import ConnectionStatusMessage from '@components/ConnectionStatusMessage';
-import Hoverable from '@components/Hoverable';
 import Icon from '@components/Icon';
 import MenuItem from '@components/MenuItem';
+import {useMenuItemConfig, useMenuItemInteraction} from '@components/MenuItem/MenuItemContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import PlaidCardFeedIcon from '@components/PlaidCardFeedIcon';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 import type RenderHTML from '@components/RenderHTML';
@@ -14,11 +15,13 @@ import ThreeDotsMenu from '@components/ThreeDotsMenu';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {openExternalLink} from '@libs/actions/Link';
 import {getBankAccountState, hasBankAccountAllowDebit, isBankAccountPartiallySetup} from '@libs/BankAccountUtils';
+import getButtonState from '@libs/getButtonState';
 import Log from '@libs/Log';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -171,8 +174,55 @@ function isAccountNeedingAction(account: PaymentMethodItem) {
     return isAccountInSetupState(account) || !!account.isMissingPersonalInfo;
 }
 
+type PaymentMethodRightIconProps = {
+    src: IconAsset;
+
+    /** Whether the payment method is the active one, which tints the icon */
+    isComplete?: boolean;
+};
+
+/** A trailing icon other than the chevron, tinted by the row's state */
+function PaymentMethodRightIcon({src, isComplete}: PaymentMethodRightIconProps) {
+    const styles = useThemeStyles();
+    const StyleUtils = useStyleUtils();
+    const {isDisabled, isInteractive} = useMenuItemConfig();
+    const {isHovered, isPressed} = useMenuItemInteraction();
+
+    return (
+        <View style={[styles.menuItemTrailingIcon, isDisabled && styles.cursorDisabled]}>
+            <Icon
+                src={src}
+                fill={StyleUtils.getIconFillColor({buttonState: getButtonState({isActive: isHovered, isPressed, isComplete, isDisabled, isInteractive})})}
+                width={variables.iconSizeNormal}
+                height={variables.iconSizeNormal}
+            />
+        </View>
+    );
+}
+
+/** The bank or card logo: a Plaid institution logo when the method has one, the bank icon otherwise */
+function PaymentMethodIcon({item}: {item: PaymentMethodItem}) {
+    const styles = useThemeStyles();
+    const {isHovered} = useMenuItemInteraction();
+
+    return (
+        <View style={[styles.popoverMenuIcon, item.iconStyles]}>
+            {item.plaidUrl ? (
+                <PlaidCardFeedIcon plaidUrl={item.plaidUrl} />
+            ) : (
+                <Icon
+                    src={item.icon}
+                    width={item.iconWidth ?? item.iconSize}
+                    height={item.iconHeight ?? item.iconSize}
+                    fill={typeof item.iconFill === 'function' ? item.iconFill(isHovered) : item.iconFill}
+                />
+            )}
+        </View>
+    );
+}
+
 function PaymentMethodListItem({item, shouldShowDefaultBadge, threeDotsMenuItems, listItemStyle}: PaymentMethodListItemProps) {
-    const icons = useMemoizedLazyExpensifyIcons(['DotIndicator', 'FreezeCard', 'QuestionMark']);
+    const icons = useMemoizedLazyExpensifyIcons(['ArrowRight', 'DotIndicator', 'FreezeCard', 'QuestionMark']);
     const theme = useTheme();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -280,47 +330,65 @@ function PaymentMethodListItem({item, shouldShowDefaultBadge, threeDotsMenuItems
             />
         </View>
     ) : undefined;
-    const menuItemProps: React.ComponentProps<typeof MenuItem> = {
-        onPress: handleRowPress,
+    const isInteractive = item.interactive ?? true;
+    const brickRoadIndicator = connectionStatus?.message ? undefined : item.brickRoadIndicator;
+    const iconRight = isNeedingAction ? undefined : item.iconRight;
+    const shouldShowRightIcon = !showThreeDotsMenu && !!item.shouldShowRightIcon;
+    const rowProps = {
+        onPress: isInteractive ? handleRowPress : undefined,
         linkRoute: item.linkRoute,
         sentryLabel: CONST.SENTRY_LABEL.PAYMENT_METHOD_LIST_ITEM.ROW,
-        title: item.title,
-        titleAddon: item.isGlobalReimbursementsEnabled ? <GlobalReimbursementsEnabledIcon onPress={handleRowPress} /> : undefined,
-        // The globe sits inside the row's button, so screen readers only hear it through the row's label
-        accessibilityLabel: item.isGlobalReimbursementsEnabled ? [item.title, item.description, translate('walletPage.globalReimbursementsEnabled')].filter(Boolean).join(', ') : undefined,
-        description: item.description,
-        descriptionAddon,
-        icon: item.icon,
-        plaidUrl: item.plaidUrl,
-        disabled: item.disabled,
-        iconType: item.plaidUrl ? CONST.ICON_TYPE_PLAID : CONST.ICON_TYPE_ICON,
-        displayInDefaultIconColor: !item.iconFill,
-        iconHeight: item.iconHeight ?? item.iconSize,
-        iconWidth: item.iconWidth ?? item.iconSize,
-        iconStyles: item.iconStyles,
-        iconFill: item.iconFill,
-        badgeText,
-        badgeIcon,
-        wrapperStyle: [styles.paymentMethod, listItemStyle],
-        iconRight: isNeedingAction ? undefined : item.iconRight,
-        shouldShowRightIcon: !showThreeDotsMenu && item.shouldShowRightIcon,
-        shouldShowRightComponent: showThreeDotsMenu,
-        rightComponent,
-        interactive: item.interactive,
-        success: item.isMethodActive,
-        // The messages under the row share its hover background, so the row doesn't draw its own
-        ...(hasStatusMessages ? {shouldRemoveBackground: true, shouldRemoveHoverBackground: true} : {}),
-        ...(connectionStatus
-            ? {
-                  brickRoadIndicator: connectionStatus.message ? undefined : item.brickRoadIndicator,
-              }
-            : {
-                  isBadgeSuccess: isNeedingAction ? true : undefined,
-                  isBadgeError: isInLockedState,
-                  brickRoadIndicator: item.brickRoadIndicator,
-              }),
+        isDisabled: item.disabled,
+        style: [styles.paymentMethod, listItemStyle],
     };
-    const menuItem = <MenuItem {...menuItemProps} />;
+    const row = (
+        <MenuItem.Row>
+            <MenuItem.Leading>
+                <PaymentMethodIcon item={item} />
+            </MenuItem.Leading>
+            <MenuItem.Content>
+                {!!item.title && (
+                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.mw100]}>
+                        <MenuItem.Title forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>{item.title}</MenuItem.Title>
+                        {!!item.isGlobalReimbursementsEnabled && <GlobalReimbursementsEnabledIcon onPress={handleRowPress} />}
+                    </View>
+                )}
+                {(!!item.description || !!descriptionAddon) && (
+                    <View style={[styles.flexRow, styles.alignItemsCenter]}>
+                        {descriptionAddon}
+                        {!!item.description && (
+                            <Text style={[styles.flex1, !!descriptionAddon && styles.ml2]}>
+                                <MenuItem.Description forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>{item.description}</MenuItem.Description>
+                            </Text>
+                        )}
+                    </View>
+                )}
+            </MenuItem.Content>
+            <MenuItem.Trailing>
+                {!!badgeText && (
+                    <Badge
+                        text={badgeText}
+                        icon={badgeIcon}
+                        badgeStyles={styles.ml0}
+                        success={connectionStatus ? undefined : isNeedingAction || undefined}
+                        error={connectionStatus ? undefined : isInLockedState}
+                    />
+                )}
+                {!!brickRoadIndicator && <MenuItem.BrickRoadIndicator status={brickRoadIndicator} />}
+                {/* An arrow, or no icon at all, is the chevron. Any other icon, like the three dots of a row without a menu, is tinted by the row's state */}
+                {shouldShowRightIcon &&
+                    (!iconRight || iconRight === icons.ArrowRight ? (
+                        <MenuItem.Chevron />
+                    ) : (
+                        <PaymentMethodRightIcon
+                            src={iconRight}
+                            isComplete={item.isMethodActive}
+                        />
+                    ))}
+                {rightComponent}
+            </MenuItem.Trailing>
+        </MenuItem.Row>
+    );
 
     const bankAccountLabel = `${item.title ?? ''}, ${item.description}`;
     const actionAccessibilityLabel = connectionStatus?.actionText ? `${connectionStatus.actionText} ${bankAccountLabel}` : undefined;
@@ -334,44 +402,40 @@ function PaymentMethodListItem({item, shouldShowDefaultBadge, threeDotsMenuItems
             shouldShowErrorMessages={!!item.errors && (item.shouldShowErrorMessages ?? true)}
         >
             {hasStatusMessages ? (
-                <Hoverable>
-                    {(isHovered) => (
-                        <View style={[isHovered && styles.hoveredComponentBG]}>
-                            {menuItem}
-                            {!!connectionStatus?.message && (
-                                <View style={styles.mb2}>
-                                    <ConnectionStatusMessage
-                                        message={connectionStatus.message}
-                                        actionText={connectionStatus.actionText}
-                                        actionAccessibilityLabel={actionAccessibilityLabel}
-                                        onActionPress={connectionStatus.onActionPress}
-                                        actionSentryLabel={CONST.SENTRY_LABEL.PAYMENT_METHOD_LIST_ITEM.CONNECTION_STATUS_ACTION}
-                                        isActionDisabled={connectionStatus.isActionDisabled}
-                                        statusTone={connectionStatus.statusTone}
-                                        onLinkPress={connectionStatus.onLinkPress}
-                                    />
-                                </View>
-                            )}
-                            {!!item.wiseMoreInfoNeeded && (
-                                <View style={styles.mb2}>
-                                    <WiseMoreInfoNeededRow bankAccountID={item.wiseMoreInfoNeeded.bankAccountID} />
-                                </View>
-                            )}
-                            {!!item.wiseSetupInProgress && (
-                                <View style={styles.mb2}>
-                                    <WiseSetupInProgressRow
-                                        bankAccountID={item.wiseSetupInProgress.bankAccountID}
-                                        isInReview={item.wiseSetupInProgress.isInReview}
-                                        isOnboardingSubmitted={item.wiseSetupInProgress.isOnboardingSubmitted}
-                                        bankAccountLabel={bankAccountLabel}
-                                    />
-                                </View>
-                            )}
+                <MenuItem.SharedBackground>
+                    <MenuItem.SharedBackgroundRoot {...rowProps}>{row}</MenuItem.SharedBackgroundRoot>
+                    {!!connectionStatus?.message && (
+                        <View style={styles.mb2}>
+                            <ConnectionStatusMessage
+                                message={connectionStatus.message}
+                                actionText={connectionStatus.actionText}
+                                actionAccessibilityLabel={actionAccessibilityLabel}
+                                onActionPress={connectionStatus.onActionPress}
+                                actionSentryLabel={CONST.SENTRY_LABEL.PAYMENT_METHOD_LIST_ITEM.CONNECTION_STATUS_ACTION}
+                                isActionDisabled={connectionStatus.isActionDisabled}
+                                statusTone={connectionStatus.statusTone}
+                                onLinkPress={connectionStatus.onLinkPress}
+                            />
                         </View>
                     )}
-                </Hoverable>
+                    {!!item.wiseMoreInfoNeeded && (
+                        <View style={styles.mb2}>
+                            <WiseMoreInfoNeededRow bankAccountID={item.wiseMoreInfoNeeded.bankAccountID} />
+                        </View>
+                    )}
+                    {!!item.wiseSetupInProgress && (
+                        <View style={styles.mb2}>
+                            <WiseSetupInProgressRow
+                                bankAccountID={item.wiseSetupInProgress.bankAccountID}
+                                isInReview={item.wiseSetupInProgress.isInReview}
+                                isOnboardingSubmitted={item.wiseSetupInProgress.isOnboardingSubmitted}
+                                bankAccountLabel={bankAccountLabel}
+                            />
+                        </View>
+                    )}
+                </MenuItem.SharedBackground>
             ) : (
-                menuItem
+                <MenuItem.Root {...rowProps}>{row}</MenuItem.Root>
             )}
             {!!item.shouldShowMissingPersonalDetailsAction && !!item.cardID && (
                 <WalletPromptRow

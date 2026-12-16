@@ -266,9 +266,6 @@ type MenuItemBaseProps = ForwardedFSClassProps &
 
         shouldGreyOutWhenDisabled?: boolean;
 
-        /** Should we remove the background color of the menu item */
-        shouldRemoveBackground?: boolean;
-
         /** Should we remove the hover background color of the menu item */
         shouldRemoveHoverBackground?: boolean;
 
@@ -471,7 +468,6 @@ function MenuItem({
     brickRoadIndicator,
     shouldRenderAsHTML = false,
     shouldGreyOutWhenDisabled = true,
-    shouldRemoveBackground = false,
     shouldRemoveHoverBackground = false,
     hoveredStyle,
     hoveredTitleStyle,
@@ -770,20 +766,13 @@ function MenuItem({
                                         isCompact && styles.alignItemsCenter,
                                         isCompact && styles.optionRowCompact,
                                         isCompactPopoverItem && (description ? styles.compactPopoverMenuItemBase : styles.compactPopoverMenuItem),
-                                        !shouldRemoveBackground &&
-                                            StyleUtils.getButtonBackgroundColorStyle(
-                                                getButtonState({isActive: focused || isHovered, isPressed: pressed, isComplete: success, isDisabled: disabled, isInteractive: interactive}),
-                                                true,
-                                            ),
+                                        StyleUtils.getButtonBackgroundColorStyle(
+                                            getButtonState({isActive: focused || isHovered, isPressed: pressed, isComplete: success, isDisabled: disabled, isInteractive: interactive}),
+                                            true,
+                                        ),
                                         ...(Array.isArray(wrapperStyle) ? wrapperStyle : [wrapperStyle]),
                                         shouldGreyOutWhenDisabled && disabled && styles.buttonOpacityDisabled,
-                                        isHovered &&
-                                            interactive &&
-                                            !focused &&
-                                            !pressed &&
-                                            !shouldRemoveBackground &&
-                                            !shouldRemoveHoverBackground &&
-                                            (hoveredStyle ?? styles.hoveredComponentBG),
+                                        isHovered && interactive && !focused && !pressed && !shouldRemoveHoverBackground && (hoveredStyle ?? styles.hoveredComponentBG),
                                     ] as StyleProp<ViewStyle>
                                 }
                                 disabledStyle={shouldUseDefaultCursorWhenDisabled && [styles.cursorDefault]}
