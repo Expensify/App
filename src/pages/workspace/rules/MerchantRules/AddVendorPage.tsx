@@ -73,7 +73,7 @@ function AddVendorPage({route}: AddVendorPageProps) {
     // hasVendorFeature, because that itself depends on the connection data being fetched. The hook
     // already skips the fetch when the app is offline, when the workspace has no accounting
     // connection, and when the data has already been fetched.
-    const {isFetchNeeded, isLoadingFetchedFlag} = usePolicyConnectionsPrefetch(policy, true);
+    const {isFetchNeeded} = usePolicyConnectionsPrefetch(policy, true);
 
     const isVendorMatchingBetaEnabled = isBetaEnabled(CONST.BETAS.VENDOR_MATCHING);
     const isFeatureAvailable = hasVendorFeature(policy, isVendorMatchingBetaEnabled);
@@ -106,7 +106,7 @@ function AddVendorPage({route}: AddVendorPageProps) {
     // While the prefetch is in flight, show a loading indicator instead of falling through to the NotFoundPage
     // gate below. On a deep-link cold-load policy.connections is empty until the fetch lands, so hasVendorFeature
     // would briefly return false and flash NotFoundPage before the picker appears.
-    if (isFetchNeeded || isLoadingFetchedFlag) {
+    if (isFetchNeeded) {
         return <FullScreenLoadingIndicator onGoBack={() => Navigation.goBack(backToRoute)} />;
     }
 

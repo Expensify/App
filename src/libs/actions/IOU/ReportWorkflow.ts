@@ -34,11 +34,9 @@ import {
     buildOptimisticRetractedReportAction,
     buildOptimisticSubmittedReportAction,
     buildOptimisticUnapprovedReportAction,
-    getAllHeldTransactions as getAllHeldTransactionsReportUtils,
     getNextApproverAccountID,
     getReimbursableTotal,
     getReportOrDraftReport,
-    getReportTransactions,
     getUnheldReimbursableTotal,
     hasHeldExpenses as hasHeldExpensesReportUtils,
     hasOutstandingChildRequest,
@@ -62,12 +60,12 @@ import Onyx from 'react-native-onyx';
 
 import type AdditionalPayOnyxData from './types/AdditionalPayOnyxData';
 
-import {getAllTransactionViolations} from '.';
 import {getReportFromHoldRequestsOnyxData} from './Hold';
 import mergeAdditionalPayOnyxData from './mergeAdditionalPayOnyxData';
 
 type ApproveMoneyRequestFunctionParams = {
     expenseReport: OnyxEntry<OnyxTypes.Report>;
+    expenseReportTransactions: OnyxTypes.Transaction[];
     expenseReportPolicy: OnyxEntry<OnyxTypes.Policy>;
     rules: OnyxCollection<OnyxTypes.Rule>;
     currentUserAccountIDParam: number;
@@ -86,7 +84,9 @@ type ApproveMoneyRequestFunctionParams = {
     additionalOnyxData?: AdditionalPayOnyxData;
     shouldPlaySuccessSound?: boolean;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
+    allTransactionViolations: OnyxCollection<OnyxTypes.TransactionViolations>;
     personalDetailsByLogins: PersonalDetailsByLogin;
+    isChatReportArchived: boolean;
 };
 
 type SubmitReportFunctionParams = {
@@ -139,6 +139,7 @@ function getReportOriginalCreationTimestamp(expenseReport?: OnyxEntry<OnyxTypes.
 function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
     const {
         expenseReport,
+        expenseReportTransactions,
         rules,
         currentUserAccountIDParam,
         currentUserEmailParam,
@@ -157,7 +158,9 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
         shouldPlaySuccessSound = true,
         isTrackIntentUser,
         getCurrencyDecimals,
+        allTransactionViolations,
         personalDetailsByLogins,
+        isChatReportArchived,
     } = params;
     if (!expenseReport) {
         return;
@@ -177,10 +180,9 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
         return;
     }
 
-    const reportTransactions = getReportTransactions(expenseReport.reportID);
     const unheldTotal = getUnheldReimbursableTotal(expenseReport) + (expenseReport.unheldNonReimbursableTotal ?? 0);
     let total = getReimbursableTotal(expenseReport) + (expenseReport.nonReimbursableTotal ?? 0);
-    const hasHeldExpenses = hasHeldExpensesReportUtils(reportTransactions);
+    const hasHeldExpenses = hasHeldExpensesReportUtils(expenseReportTransactions);
     if (hasHeldExpenses && !full && !!unheldTotal) {
         total = unheldTotal;
     }
@@ -196,7 +198,7 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
     const isDEWPolicy = hasDynamicExternalWorkflow(expenseReportPolicy);
     const shouldAddOptimisticApproveAction = !isDEWPolicy || getIsOffline();
 
-    const nextApproverAccountID = getNextApproverAccountID(expenseReport, rules, undefined, undefined, personalDetailsByLogins);
+    const nextApproverAccountID = getNextApproverAccountID(expenseReport, rules, personalDetailsByLogins);
     const predictedNextStatus = !nextApproverAccountID ? CONST.REPORT.STATUS_NUM.APPROVED : CONST.REPORT.STATUS_NUM.SUBMITTED;
     const predictedNextState = !nextApproverAccountID ? CONST.REPORT.STATE_NUM.APPROVED : CONST.REPORT.STATE_NUM.SUBMITTED;
     const managerID = !nextApproverAccountID ? expenseReport.managerID : nextApproverAccountID;
@@ -284,10 +286,9 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
                     updatedExpenseReport,
                     currentUserEmailParam,
                     currentUserAccountIDParam,
-                    // TODO: https://github.com/Expensify/App/issues/66512
-                    // eslint-disable-next-line @typescript-eslint/no-deprecated
-                    getAllTransactionViolations(),
+                    allTransactionViolations,
                     undefined,
+                    isChatReportArchived,
                 ),
             },
         });
@@ -411,7 +412,7 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
 
     // Clear hold reason of all transactions if we approve all requests
     if (full && hasHeldExpenses) {
-        const heldTransactions = getAllHeldTransactionsReportUtils(expenseReport.reportID);
+        const heldTransactions = expenseReportTransactions.filter((transaction) => isOnHold(transaction));
         for (const heldTransaction of heldTransactions) {
             optimisticData.push({
                 onyxMethod: Onyx.METHOD.MERGE,
@@ -475,7 +476,7 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
     }
 
     // Remove duplicates violations if we approve the report
-    const duplicatedTransactions = getReportTransactions(expenseReport.reportID).filter((transaction) =>
+    const duplicatedTransactions = expenseReportTransactions.filter((transaction) =>
         isDuplicate(
             transaction,
             currentUserEmailParam,
@@ -483,17 +484,13 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
             expenseReport,
             ownerLogin,
             expenseReportPolicy,
-            // TODO: https://github.com/Expensify/App/issues/66512
-            // eslint-disable-next-line @typescript-eslint/no-deprecated
-            getAllTransactionViolations()?.[ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS + transaction.transactionID],
+            allTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`],
         ),
     );
     if (duplicatedTransactions.length) {
         const filteredTransactions = !full ? duplicatedTransactions.filter((transaction) => !isOnHold(transaction)) : duplicatedTransactions;
         for (const transaction of filteredTransactions) {
-            // TODO: https://github.com/Expensify/App/issues/66512
-            // eslint-disable-next-line @typescript-eslint/no-deprecated
-            const transactionViolations = getAllTransactionViolations()?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`] ?? [];
+            const transactionViolations = allTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`] ?? [];
             const newTransactionViolations = transactionViolations.filter((violation) => violation.name !== CONST.VIOLATIONS.DUPLICATED_TRANSACTION);
             optimisticData.push({
                 onyxMethod: Onyx.METHOD.MERGE,
@@ -733,6 +730,8 @@ function retractReport(
         currentUserEmailParam,
         hasViolations,
         isASAPSubmitBetaEnabled,
+        // Retracted reports require manual submission, just like reopened reports.
+        isReopen: true,
         isTrackIntentUser,
         personalDetailsByLogins: undefined,
     });
@@ -861,18 +860,34 @@ function retractReport(
     });
 }
 
-function unapproveExpenseReport(
-    expenseReport: OnyxEntry<OnyxTypes.Report>,
-    policy: OnyxEntry<OnyxTypes.Policy>,
-    currentUserAccountIDParam: number,
-    currentUserEmailParam: string,
-    hasViolations: boolean,
-    isASAPSubmitBetaEnabled: boolean,
-    delegateEmail: string | undefined,
-    isTrackIntentUser: boolean | undefined,
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
-    rules: OnyxCollection<OnyxTypes.Rule>,
-) {
+type UnapproveExpenseReportFunctionParams = {
+    expenseReport: OnyxEntry<OnyxTypes.Report>;
+    policy: OnyxEntry<OnyxTypes.Policy>;
+    currentUserAccountIDParam: number;
+    currentUserEmailParam: string;
+    hasViolations: boolean;
+    isASAPSubmitBetaEnabled: boolean;
+    delegateEmail: string | undefined;
+    isTrackIntentUser: boolean | undefined;
+    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
+    rules: OnyxCollection<OnyxTypes.Rule>;
+    /** Extra Onyx updates sent with the request, such as Search's row loading state */
+    additionalOnyxData?: AdditionalPayOnyxData;
+};
+
+function unapproveExpenseReport({
+    expenseReport,
+    policy,
+    currentUserAccountIDParam,
+    currentUserEmailParam,
+    hasViolations,
+    isASAPSubmitBetaEnabled,
+    delegateEmail,
+    isTrackIntentUser,
+    getCurrencyDecimals,
+    rules,
+    additionalOnyxData,
+}: UnapproveExpenseReportFunctionParams) {
     if (isEmptyObject(expenseReport)) {
         return;
     }
@@ -1006,11 +1021,7 @@ function unapproveExpenseReport(
         reportActionID: optimisticUnapprovedReportAction.reportActionID,
     };
 
-    API.write(WRITE_COMMANDS.UNAPPROVE_EXPENSE_REPORT, parameters, {
-        optimisticData,
-        successData,
-        failureData,
-    });
+    API.write(WRITE_COMMANDS.UNAPPROVE_EXPENSE_REPORT, parameters, mergeAdditionalPayOnyxData({optimisticData, successData, failureData}, additionalOnyxData));
 }
 
 function submitReport({

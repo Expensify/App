@@ -8,13 +8,12 @@ import ButtonDisabledWhenOffline from '@components/Button/composed/ButtonDisable
 import CardPreview from '@components/CardPreview';
 import DotIndicatorMessage from '@components/DotIndicatorMessage';
 import FrozenCardHeader from '@components/FrozenCardHeader';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import MenuItem from '@components/MenuItem';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import MenuItemNavigation from '@components/MenuItem/presets/MenuItemNavigation';
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import {useMultifactorAuthentication} from '@components/MultifactorAuthentication/Context';
 import {usePersonalDetails, useSession} from '@components/OnyxListItemProvider';
@@ -75,24 +74,23 @@ import PendingDigitalWalletApprovalRow from '@pages/settings/Wallet/PendingDigit
 import RedDotCardSection from '@pages/settings/Wallet/RedDotCardSection';
 import CardDetails from '@pages/settings/Wallet/WalletPage/CardDetails';
 
-import variables from '@styles/variables';
-
 import {openOldDotLink} from '@userActions/Link';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
-import type {Policy} from '@src/types/onyx';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
+import INPUT_IDS from '@src/types/form/PersonalDetailsForm';
+import type {Card, Policy} from '@src/types/onyx';
 
-import type {ViewStyle} from 'react-native';
 import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {useFocusEffect} from '@react-navigation/native';
+import {isActingAsDelegateSelector} from '@selectors/Account';
 import React, {useCallback} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type ExpensifyCardPageProps =
     | PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.WALLET.DYNAMIC_DOMAIN_CARD>
@@ -120,12 +118,9 @@ function getLimitTypeTranslationKeys(limitType: ValueOf<typeof CONST.EXPENSIFY_C
 function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
     const {cardID} = route.params;
     const {convertToDisplayString} = useCurrencyListActions();
-    const [account] = useOnyx(ONYXKEYS.ACCOUNT);
-    const [countryByIp] = useOnyx(ONYXKEYS.COUNTRY);
-    const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
-    const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
+    const [isSignedInAsDelegate = false] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isActingAsDelegateSelector});
+    const [isOfflinePINCountry] = useOnyx(ONYXKEYS.COUNTRY, {selector: isOfflinePINMarket});
     const cardList = useNonPersonalCardList();
-    const [, cardListResult] = useOnyx(ONYXKEYS.CARD_LIST);
     const [hasLoadedApp] = useOnyx(ONYXKEYS.HAS_LOADED_APP);
     const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
     const [cardSettings] = useOnyx(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${cardList?.[cardID]?.fundID}`);
@@ -190,8 +185,6 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
     const currentCardLimitTypeTranslationKey = getTranslationKeyForLimitType(currentCard?.nameValuePairs?.limitType);
     const remainingLimitHint = limitTitleKey ? translate(limitTitleKey, formattedAvailableSpendAmount) : undefined;
 
-    const isSignedInAsDelegate = !!account?.delegatedAccess?.delegate || false;
-
     const session = useSession();
     const isCardHolder = currentCard?.accountID === session?.accountID;
     const frozenByAccountID = currentCard?.nameValuePairs?.frozen?.byAccountID;
@@ -245,14 +238,6 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
     const shouldShowPhysicalCardFooterButton =
         currentPhysicalCard?.state === CONST.EXPENSIFY_CARD.STATE.NOT_ACTIVATED || currentPhysicalCard?.state === CONST.EXPENSIFY_CARD.STATE.STATE_NOT_ISSUED;
 
-    const scarfOverlayStyle: ViewStyle = {
-        top: 0,
-        left: (variables.cardPreviewWidth - variables.cardScarfOverlayWidth) / 2,
-        zIndex: variables.cardScarfOverlayZIndex,
-        width: variables.cardScarfOverlayWidth,
-        height: variables.cardScarfOverlayHeight,
-    };
-
     const handleFreezePress = () => {
         showConfirmModal({
             title: `${translate('cardPage.freezeCard')}?`,
@@ -284,8 +269,11 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
         });
     };
 
-    const handleAskToUnfreezePress = () => {
-        const cardHolderWorkspaceChatReportID = getPolicyExpenseChat(currentCard?.accountID, policyIDForCurrentCard)?.reportID;
+    const handleAskToUnfreezePress = async () => {
+        // The workspace chat is only needed on press, so read it once here instead of subscribing to every report
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces getPolicyExpenseChat's module-level Onyx.connect fallback, which never read a Search snapshot
+        const reports = await Onyx.get(ONYXKEYS.COLLECTION.REPORT);
+        const cardHolderWorkspaceChatReportID = getPolicyExpenseChat(currentCard?.accountID, policyIDForCurrentCard, reports)?.reportID;
         if (!cardHolderWorkspaceChatReportID) {
             return;
         }
@@ -294,14 +282,43 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
 
     const navigateToTransactions = () => navigateToCardTransactions(cardID);
 
+    const revealCardDetails = async (card: Card) => {
+        if (isAccountLocked) {
+            showLockedAccountModal();
+            return;
+        }
+
+        const [privatePersonalDetails, countryCode = CONST.DEFAULT_COUNTRY_CODE] = await Onyx.multiGet([ONYXKEYS.PRIVATE_PERSONAL_DETAILS, ONYXKEYS.COUNTRY_CODE]);
+        if (areAddressAndPersonalDetailsMissing(privatePersonalDetails)) {
+            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MISSING_PERSONAL_DETAILS.getRoute(String(card.cardID))));
+            return;
+        }
+
+        if (isUkEuExpensifyCard(card)) {
+            const personalDetailsForm = getNormalizedSubPageValues(privatePersonalDetails);
+            const personalDetailsParams = buildSetPersonalDetailsAndShipExpensifyCardsParams(personalDetailsForm, countryCode);
+            executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.SET_PERSONAL_DETAILS_AND_REVEAL_CARD_DETAILS, {
+                ...personalDetailsParams,
+                cardID: String(card.cardID),
+            });
+            return;
+        }
+
+        if (route.name === SCREENS.DOMAIN_CARD.DOMAIN_CARD_DETAIL) {
+            Navigation.navigate(ROUTES.SETTINGS_DOMAIN_CARD_CONFIRM_VALIDATE_CODE.getRoute(String(card.cardID)));
+            return;
+        }
+        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WALLET_CARD_REVEAL_VALIDATE_CODE.getRoute(String(card.cardID))));
+    };
+
     // Show the loading indicator instead of the NotFoundPage while the card could still arrive: Before the app has loaded for the first time (hasLoadedApp),
-    // while an OpenApp/reconnect is in flight (isLoadingApp), or while CARD_LIST is still hydrating.
-    const isLoadingCardData = !currentCard && (!hasLoadedApp || !!isLoadingApp || isLoadingOnyxValue(cardListResult));
+    // or while an OpenApp/reconnect is in flight (isLoadingApp).
+    const isLoadingCardData = !currentCard && (!hasLoadedApp || !!isLoadingApp);
 
     if (isLoadingCardData) {
         return (
             <ScreenWrapper testID="ExpensifyCardPage">
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={pageTitle}
                     onBackButtonPress={() => Navigation.closeRHPFlow()}
                 />
@@ -318,7 +335,7 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
 
     return (
         <ScreenWrapper testID="ExpensifyCardPage">
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={pageTitle}
                 onBackButtonPress={() => Navigation.closeRHPFlow()}
             />
@@ -330,13 +347,17 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
                         frozenDate={currentCard?.nameValuePairs?.frozen?.date}
                         style={styles.mt8}
                         canUnfreezeCard={canUnfreezeCard}
-                        onAskToUnfreezePress={handleAskToUnfreezePress}
+                        onAskToUnfreezePress={() => {
+                            handleAskToUnfreezePress();
+                        }}
                         onUnfreezePress={handleUnfreezePress}
                         cardPreview={
                             <CardPreview
                                 overlayImage={cardScarf}
-                                overlayContainerStyle={scarfOverlayStyle}
-                            />
+                                overlayContainerStyle={styles.cardScarfOverlay}
+                            >
+                                <CardPreview.CardHolder />
+                            </CardPreview>
                         }
                     >
                         <CardDetailsActionButton
@@ -351,7 +372,9 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
                     </FrozenCardHeader>
                 ) : (
                     <View style={[styles.flex1, styles.mb3, styles.mt8]}>
-                        <CardPreview />
+                        <CardPreview>
+                            <CardPreview.CardHolder />
+                        </CardPreview>
                     </View>
                 )}
 
@@ -478,6 +501,7 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
                                     <MenuItemField
                                         name={translate('cardPage.physicalCardPin')}
                                         value={maskPin(revealedPIN)}
+                                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                                     >
                                         {canRevealPIN && (
                                             <ButtonDisabledWhenOffline
@@ -505,13 +529,7 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
                                             pan={revealedDetails.pan}
                                             expiration={formatCardExpiration(revealedDetails.expiration ?? '')}
                                             cvv={revealedDetails.cvv}
-                                            onUpdateAddressPress={() => {
-                                                if (route.name === SCREENS.DOMAIN_CARD.DOMAIN_CARD_DETAIL) {
-                                                    Navigation.navigate(ROUTES.SETTINGS_DOMAIN_CARD_UPDATE_ADDRESS.getRoute(String(card.cardID)));
-                                                    return;
-                                                }
-                                                Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WALLET_CARD_DIGITAL_DETAILS_UPDATE_ADDRESS.path));
-                                            }}
+                                            onUpdateAddressPress={() => Navigation.navigate(ROUTES.SETTINGS_PRIVATE_PERSONAL_DETAILS.getRoute(INPUT_IDS.ADDRESS_LINE_1))}
                                             // The top-level "Limit type" row already shows the current card's limit. On combo card pages the
                                             // revealed virtual card differs from the current (physical) card, so render its own limit here to
                                             // avoid losing it; otherwise omit it to prevent a duplicate row for a single card.
@@ -529,53 +547,27 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
                                             }
                                         />
                                     ) : (
-                                        <MenuItemWithTopDescription
-                                            description={translate('cardPage.virtualCardNumber')}
-                                            title={maskCard('')}
-                                            interactive={false}
-                                            titleStyle={styles.walletCardNumber}
-                                            shouldShowRightComponent
-                                            shouldBeAccessible={isSignedInAsDelegate ? undefined : false}
-                                            rightComponent={
-                                                !isSignedInAsDelegate ? (
-                                                    <Button
-                                                        sentryLabel={CONST.SENTRY_LABEL.EXPENSIFY_CARD_PAGE.REVEAL_CARD_DETAILS}
-                                                        onPress={() => {
-                                                            if (isAccountLocked) {
-                                                                showLockedAccountModal();
-                                                                return;
-                                                            }
-
-                                                            if (areAddressAndPersonalDetailsMissing(privatePersonalDetails)) {
-                                                                Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MISSING_PERSONAL_DETAILS.getRoute(String(card.cardID))));
-                                                                return;
-                                                            }
-
-                                                            if (isUkEuExpensifyCard(card)) {
-                                                                const personalDetailsForm = getNormalizedSubPageValues(privatePersonalDetails);
-                                                                const personalDetailsParams = buildSetPersonalDetailsAndShipExpensifyCardsParams(personalDetailsForm, countryCode);
-                                                                executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.SET_PERSONAL_DETAILS_AND_REVEAL_CARD_DETAILS, {
-                                                                    ...personalDetailsParams,
-                                                                    cardID: String(card.cardID),
-                                                                });
-                                                                return;
-                                                            }
-
-                                                            if (route.name === SCREENS.DOMAIN_CARD.DOMAIN_CARD_DETAIL) {
-                                                                Navigation.navigate(ROUTES.SETTINGS_DOMAIN_CARD_CONFIRM_VALIDATE_CODE.getRoute(String(card.cardID)));
-                                                                return;
-                                                            }
-                                                            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WALLET_CARD_REVEAL_VALIDATE_CODE.getRoute(String(card.cardID))));
-                                                        }}
-                                                        isDisabled={isCardDetailsLoading[card.cardID] || isOffline}
-                                                        isLoading={isCardDetailsLoading[card.cardID]}
-                                                        size={CONST.BUTTON_SIZE.SMALL}
-                                                    >
-                                                        <Button.Text>{translate('cardPage.cardDetails.reveal')}</Button.Text>
-                                                    </Button>
-                                                ) : undefined
-                                            }
-                                        />
+                                        <MenuItem.Root shouldBeAccessible={isSignedInAsDelegate ? undefined : false}>
+                                            <MenuItem.Row>
+                                                <MenuItem.Content>
+                                                    <MenuItem.FieldName>{translate('cardPage.virtualCardNumber')}</MenuItem.FieldName>
+                                                    <MenuItem.FieldValue style={styles.walletCardNumber}>{maskCard('')}</MenuItem.FieldValue>
+                                                </MenuItem.Content>
+                                                {!isSignedInAsDelegate && (
+                                                    <MenuItem.Trailing>
+                                                        <Button
+                                                            sentryLabel={CONST.SENTRY_LABEL.EXPENSIFY_CARD_PAGE.REVEAL_CARD_DETAILS}
+                                                            onPress={() => revealCardDetails(card)}
+                                                            isDisabled={isCardDetailsLoading[card.cardID] || isOffline}
+                                                            isLoading={isCardDetailsLoading[card.cardID]}
+                                                            size={CONST.BUTTON_SIZE.SMALL}
+                                                        >
+                                                            <Button.Text>{translate('cardPage.cardDetails.reveal')}</Button.Text>
+                                                        </Button>
+                                                    </MenuItem.Trailing>
+                                                )}
+                                            </MenuItem.Row>
+                                        </MenuItem.Root>
                                     )}
                                 </React.Fragment>
                             );
@@ -586,26 +578,28 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
                                     {revealedCardDetails[String(card.cardID)]?.cvv ? (
                                         <CardDetails cvv={revealedCardDetails[String(card.cardID)]?.cvv} />
                                     ) : (
-                                        <MenuItemWithTopDescription
-                                            description={translate('cardPage.travelCardCvv')}
-                                            title="•••"
-                                            interactive={false}
-                                            titleStyle={styles.walletCardNumber}
-                                            shouldShowRightComponent
-                                            shouldBeAccessible={isSignedInAsDelegate ? undefined : false}
-                                            rightComponent={
-                                                !isSignedInAsDelegate ? (
-                                                    <Button
-                                                        sentryLabel={CONST.SENTRY_LABEL.EXPENSIFY_CARD_PAGE.REVEAL_CVV}
-                                                        onPress={() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WALLET_CARD_REVEAL_VALIDATE_CODE.getRoute(String(card.cardID))))}
-                                                        isDisabled={isCardDetailsLoading[card.cardID] || isOffline}
-                                                        isLoading={isCardDetailsLoading[card.cardID]}
-                                                    >
-                                                        <Button.Text>{translate('cardPage.cardDetails.revealCvv')}</Button.Text>
-                                                    </Button>
-                                                ) : undefined
-                                            }
-                                        />
+                                        <MenuItem.Root shouldBeAccessible={isSignedInAsDelegate ? undefined : false}>
+                                            <MenuItem.Row>
+                                                <MenuItem.Content>
+                                                    <MenuItem.FieldName>{translate('cardPage.travelCardCvv')}</MenuItem.FieldName>
+                                                    <MenuItem.FieldValue style={styles.walletCardNumber}>•••</MenuItem.FieldValue>
+                                                </MenuItem.Content>
+                                                {!isSignedInAsDelegate && (
+                                                    <MenuItem.Trailing>
+                                                        <Button
+                                                            sentryLabel={CONST.SENTRY_LABEL.EXPENSIFY_CARD_PAGE.REVEAL_CVV}
+                                                            onPress={() =>
+                                                                Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WALLET_CARD_REVEAL_VALIDATE_CODE.getRoute(String(card.cardID))))
+                                                            }
+                                                            isDisabled={isCardDetailsLoading[card.cardID] || isOffline}
+                                                            isLoading={isCardDetailsLoading[card.cardID]}
+                                                        >
+                                                            <Button.Text>{translate('cardPage.cardDetails.revealCvv')}</Button.Text>
+                                                        </Button>
+                                                    </MenuItem.Trailing>
+                                                )}
+                                            </MenuItem.Row>
+                                        </MenuItem.Root>
                                     )}
                                 </React.Fragment>
                             ))}
@@ -619,14 +613,12 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
                             <View style={styles.mt4}>
                                 {shouldShowChangePINRow && (
                                     <MenuItemNavigation
-                                        sentryLabel={
-                                            isOfflinePINMarket(countryByIp) ? CONST.SENTRY_LABEL.EXPENSIFY_CARD_PAGE.CHANGE_PIN.ATM : CONST.SENTRY_LABEL.EXPENSIFY_CARD_PAGE.CHANGE_PIN.IN_APP
-                                        }
+                                        sentryLabel={isOfflinePINCountry ? CONST.SENTRY_LABEL.EXPENSIFY_CARD_PAGE.CHANGE_PIN.ATM : CONST.SENTRY_LABEL.EXPENSIFY_CARD_PAGE.CHANGE_PIN.IN_APP}
                                         title={translate('cardPage.changePin')}
                                         icon={expensifyIcons.Key}
                                         onPress={() => {
                                             const physicalCardID = String(currentPhysicalCard?.cardID);
-                                            if (isOfflinePINMarket(countryByIp)) {
+                                            if (isOfflinePINCountry) {
                                                 Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WALLET_CARD_CHANGE_PIN_ATM.path));
                                             } else {
                                                 Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WALLET_CARD_CHANGE_PIN.getRoute(physicalCardID)));
@@ -687,6 +679,9 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
                                                 icon={expensifyIcons.CreditCardLock}
                                                 title={translate('cardPage.editSpendRules')}
                                                 onPress={navigateToSpendRulesPage}
+                                                linkRoute={
+                                                    policyIDForCurrentCard ? ROUTES.SETTINGS_WALLET_EXPENSIFY_CARD_SPEND_RULES.getRoute(policyIDForCurrentCard, spendRule?.ruleID) : undefined
+                                                }
                                             />
                                         )}
                                     </>

@@ -6,7 +6,6 @@ import {useChartInteractions} from '@components/Charts/hooks';
 import type {HitTestArgs, ResolveTargetIndexArgs} from '@components/Charts/hooks';
 import {X_KEY} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/constants';
 import {useVictoryChartContext} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/context/VictoryChartContext';
-import {useVictoryChartLayoutScale} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/context/VictoryChartLayoutContext';
 import type {CartesianChartData, PolarChartData, YKey} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/types';
 import getChartPointMetadataKey from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/getChartPointMetadataKey';
 import {getVictoryBarInteractionGeometry, isCursorInVerticalBar} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/getVictoryBarInteractionGeometry';
@@ -25,7 +24,7 @@ import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import ROUTES from '@src/ROUTES';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 import type {CartesianChartRenderArg} from 'victory-native';
 
 import {useState} from 'react';
@@ -149,10 +148,9 @@ function getActiveTooltipData(
 }
 
 function useVictoryBarInteractions() {
-    const {tnode, data, yKeys, pointMetadata, isHorizontal} = useVictoryChartContext();
+    const {tnode, data, yKeys, pointMetadata, isHorizontal, pixelScale} = useVictoryChartContext();
     const {numberFormat} = useLocalize();
     const {getSearchKeyForQuery} = useSearchQueryActions();
-    const coordinateScale = useVictoryChartLayoutScale();
     const rows = Object.values(data).filter(isCartesianChartData);
     const barSeriesConfig = isHorizontal ? {} : collectVerticalBarSeries(tnode.children);
     const interactiveBars = buildInteractiveBars(rows, yKeys, barSeriesConfig, pointMetadata);
@@ -225,7 +223,6 @@ function useVictoryBarInteractions() {
         resolveTargetIndex: resolveBarTargetIndex,
         chartBottom,
         yZero,
-        coordinateScale,
         shouldPinTooltipOnTouch: false,
     });
 
@@ -250,7 +247,7 @@ function useVictoryBarInteractions() {
         for (const bar of interactiveBars) {
             const seriesPoints = points[bar.yKey];
             const point = seriesPoints?.find((candidate) => candidate.xValue === bar.xValue);
-            const geometry = point ? getVictoryBarInteractionGeometry(point, chartBounds, seriesPoints.length, barSeriesConfig[bar.yKey]) : undefined;
+            const geometry = point ? getVictoryBarInteractionGeometry(point, chartBounds, seriesPoints.length, barSeriesConfig[bar.yKey], pixelScale) : undefined;
 
             xs.push(geometry?.x ?? 0);
             ys.push(geometry?.y ?? 0);

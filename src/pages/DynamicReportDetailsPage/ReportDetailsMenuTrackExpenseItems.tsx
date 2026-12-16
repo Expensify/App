@@ -9,6 +9,8 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useParentReportAction from '@hooks/useParentReportAction';
 import usePreferredPolicy from '@hooks/usePreferredPolicy';
+import useRestrictedPolicyCreationModal from '@hooks/useRestrictedPolicyCreationModal';
+import useWorkspaceCreationParams from '@hooks/useWorkspaceCreationParams';
 
 import {generateDefaultWorkspaceName} from '@libs/actions/Policy/Policy';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
@@ -37,8 +39,10 @@ function ReportDetailsMenuTrackExpenseItems({reportID, requestData}: ReportDetai
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const {isRestrictedToPreferredPolicy, preferredPolicyID} = usePreferredPolicy();
+    const {isRestrictedPolicyCreation, showRestrictedPolicyCreationModal} = useRestrictedPolicyCreationModal();
     const activePolicy = useActivePolicy();
     const lastWorkspaceNumber = useLastWorkspaceNumber();
+    const workspaceCreationParams = useWorkspaceCreationParams();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Send', 'Folder', 'UserPlus']);
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
@@ -88,6 +92,8 @@ function ReportDetailsMenuTrackExpenseItems({reportID, requestData}: ReportDetai
             amountOwed,
             ownerBillingGracePeriodEnd,
             restrictedPreferredPolicy: isRestrictedToPreferredPolicy ? preferredPolicy : undefined,
+            isRestrictedPolicyCreation,
+            showRestrictedPolicyCreationModal,
             transaction: iouTransaction,
             currentUserAccountID,
             currentUserEmail: currentUserEmail ?? '',
@@ -128,6 +134,7 @@ function ReportDetailsMenuTrackExpenseItems({reportID, requestData}: ReportDetai
                             ...baseSubmitParams,
                             actionName: CONST.IOU.ACTION.SUBMIT,
                             submitDestination: CONST.IOU.SUBMIT_DESTINATION.EMPLOYER,
+                            workspaceCreationParams,
                             defaultWorkspaceName,
                         });
                     }}

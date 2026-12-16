@@ -1,6 +1,8 @@
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import type {SwitchProps} from '@components/Switch';
 
+import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
+
 import type {ButtonVariant} from '@styles/utils/types';
 
 import type CONST from '@src/CONST';
@@ -8,7 +10,7 @@ import type {Errors} from '@src/types/onyx/OnyxCommon';
 import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
 import type DeepValueOf from '@src/types/utils/DeepValueOf';
 import type IconAsset from '@src/types/utils/IconAsset';
-import type WithSentryLabel from '@src/types/utils/SentryLabel';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ComponentRef, RefObject} from 'react';
 import type {GestureResponderEvent, StyleProp, TextStyle, View, ViewStyle} from 'react-native';
@@ -18,7 +20,7 @@ type WorkspaceMemberBulkActionType = DeepValueOf<typeof CONST.POLICY.MEMBERS_BUL
 
 type RoomMemberBulkActionType = DeepValueOf<typeof CONST.REPORT.ROOM_MEMBERS_BULK_ACTION_TYPES>;
 
-type DomainMemberBulkActionType = DeepValueOf<typeof CONST.DOMAIN.MEMBERS.BULK_ACTION_TYPES>;
+type DomainMemberBulkActionType = DeepValueOf<typeof CONST.DOMAIN.MEMBERS.BULK_ACTION_TYPES> | undefined;
 
 type WorkspaceDistanceRatesBulkActionType = DeepValueOf<typeof CONST.POLICY.BULK_ACTION_TYPES>;
 
@@ -28,7 +30,7 @@ type ReportExportType = DeepValueOf<typeof CONST.REPORT.EXPORT_OPTIONS>;
 
 type OnboardingHelpType = DeepValueOf<typeof CONST.ONBOARDING_HELP>;
 
-type DropdownOption<TValueType> = WithSentryLabel & {
+type DropdownOption<TValueType> = WithRequiredSentryLabel & {
     value: TValueType;
     text: string;
     icon?: IconAsset;
@@ -37,13 +39,16 @@ type DropdownOption<TValueType> = WithSentryLabel & {
     iconHeight?: number;
     iconDescription?: string;
     additionalIconStyles?: StyleProp<ViewStyle>;
-    onSelected?: () => void | Promise<void>;
+    /** Gets menuHidden only when picked from the menu with shouldPassMenuHidden set */
+    onSelected?: (menuHidden?: Promise<void>) => void | Promise<void>;
     disabled?: boolean;
     iconFill?: string;
     interactive?: boolean;
     numberOfLinesTitle?: number;
     titleStyle?: StyleProp<TextStyle>;
     shouldCloseModalOnSelect?: boolean;
+    /** Set it for an option that reads Onyx, so onSelected runs at the press and gets menuHidden to wait on */
+    shouldPassMenuHidden?: boolean;
     description?: string;
     /** Whether to show the description above the title (e.g. a gray label on top of a prominent value) */
     shouldShowDescriptionOnTop?: boolean;
@@ -62,6 +67,9 @@ type DropdownOption<TValueType> = WithSentryLabel & {
 
     /** When set, renders a Switch on the right of the option as an inline toggle row. The menu builds the Switch from this data so no JSX is threaded through the option config. */
     switchProps?: SwitchProps;
+
+    /** Tooltip shown on hover over the row, explaining why its switch is locked (web only) */
+    switchTooltipText?: string;
 
     /** Errors to display under the option (e.g. when an inline toggle's save fails) */
     errors?: Errors | null;
@@ -89,7 +97,8 @@ type DropdownOption<TValueType> = WithSentryLabel & {
     subMenuHeaderText?: string;
 };
 
-type ButtonWithDropdownMenuProps<TValueType> = WithSentryLabel & {
+type ButtonWithDropdownMenuProps<TValueType> = WithRequiredSentryLabel & {
+    forwardedFSClass?: ForwardedFSClassProps['forwardedFSClass'];
     /** The custom text to display on the main button instead of selected option */
     customText?: string;
 

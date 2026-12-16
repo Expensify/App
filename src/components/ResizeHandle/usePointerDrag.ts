@@ -6,6 +6,8 @@ import type {RefObject} from 'react';
 
 import {useEffect} from 'react';
 
+import {getResizeHandleInput} from './ResizeHandleBase';
+
 type PointerDragEvent = React.PointerEvent<HTMLDivElement>;
 
 type UsePointerDragParams<Drag> = {
@@ -36,6 +38,12 @@ function usePointerDrag<Drag>({dragRef, onMove, onEnd}: UsePointerDragParams<Dra
     };
 
     const startDrag = (event: PointerDragEvent, createDrag: () => Drag) => {
+        // The drag cancels pointerdown and the range input lets pointer events through, so the press would otherwise
+        // never focus the input for the arrow keys. It's focused before the drag starts, so the handle that loses focus
+        // still hides its line. A script focus inherits the last input's modality, so without `focusVisible: false` it
+        // would match :focus-visible after any key press and show the focus ring and line on a plain click.
+        getResizeHandleInput(event.currentTarget)?.focus({preventScroll: true, focusVisible: false});
+
         // Secondary buttons open context menus rather than dragging.
         if (event.button !== 0) {
             return false;

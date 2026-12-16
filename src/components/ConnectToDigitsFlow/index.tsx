@@ -10,13 +10,15 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useShouldBlockCurrencyChange from '@hooks/useShouldBlockCurrencyChange';
 
+import {getDigitsSetupLink} from '@libs/actions/connections/Digits';
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 
-import useStartDigitsOAuth from '@pages/workspace/accounting/digits/useStartDigitsOAuth';
+import useStartAccountingOAuth from '@pages/workspace/accounting/useStartAccountingOAuth';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Policy} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -36,7 +38,7 @@ function ConnectToDigitsFlow({policyID}: ConnectToDigitsFlowProps) {
     const [connectPrerequisites] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: connectPrerequisitesSelector});
     const hasReusablePoliciesConnectedToDigits = useHasReusablePoliciesConnectedTo(CONST.POLICY.CONNECTIONS.NAME.DIGITS, policyID);
     const shouldBlockCurrencyChange = useShouldBlockCurrencyChange(policyID);
-    const startDigitsOAuth = useStartDigitsOAuth();
+    const startDigitsOAuth = useStartAccountingOAuth({getSetupLink: getDigitsSetupLink, getOAuthRoute: ROUTES.POLICY_ACCOUNTING_DIGITS_OAUTH.getRoute});
     const hasStartedRef = useRef(false);
 
     const promptCurrencyChange = async () => {
@@ -51,7 +53,7 @@ function ConnectToDigitsFlow({policyID}: ConnectToDigitsFlowProps) {
         if (shouldBlockCurrencyChange || result.action !== ModalActions.CONFIRM) {
             return;
         }
-        Navigation.navigate(ROUTES.WORKSPACE_OVERVIEW_CURRENCY.getRoute(policyID));
+        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CURRENCY.getRoute()));
     };
 
     useEffect(() => {

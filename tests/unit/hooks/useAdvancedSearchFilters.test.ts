@@ -107,6 +107,36 @@ describe('useAdvancedSearchFilters', () => {
         await waitForBatchedUpdates();
     });
 
+    describe('violation filter visibility', () => {
+        it('shows the violation filter for an accessible group workspace', async () => {
+            // Given a group workspace where expenses can have violations even with Rules off
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, buildPolicy(1, {areRulesEnabled: false}));
+            await waitForBatchedUpdates();
+
+            // When the advanced filters are built for expenses
+            const {result} = renderHook(() => useAdvancedSearchFilters(CONST.SEARCH.DATA_TYPES.EXPENSE), {wrapper});
+            await waitForBatchedUpdates();
+
+            // Then the violation row is offered because violations do not require Rules to be enabled
+            expect(result.current.flat()).toContain(CONST.SEARCH.SYNTAX_FILTER_KEYS.RECEIPT_TYPE);
+            expect(result.current.flat()).toContain(CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION);
+        });
+
+        it('hides the violation filter when the user only has a personal workspace', async () => {
+            // Given only a personal workspace, which does not support violation search
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, buildPolicy(1, {type: CONST.POLICY.TYPE.PERSONAL}));
+            await waitForBatchedUpdates();
+
+            // When the advanced filters are built for expenses
+            const {result} = renderHook(() => useAdvancedSearchFilters(CONST.SEARCH.DATA_TYPES.EXPENSE), {wrapper});
+            await waitForBatchedUpdates();
+
+            // Then other expense filters remain available without exposing violation search
+            expect(result.current.flat()).toContain(CONST.SEARCH.SYNTAX_FILTER_KEYS.RECEIPT_TYPE);
+            expect(result.current.flat()).not.toContain(CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION);
+        });
+    });
+
     describe('category filter visibility', () => {
         it('shows category filter when no categories are configured', async () => {
             const policy = buildPolicy(1, {areCategoriesEnabled: false});
@@ -660,13 +690,15 @@ describe('useAdvancedSearchFilters', () => {
             // When the expense filters are listed
             const {result} = renderHook(() => useAdvancedSearchFilters(CONST.SEARCH.DATA_TYPES.EXPENSE), {wrapper});
 
-            // Then Keyword closes the core section, the empty card section is dropped instead of leaving a stray divider, and report actions keep their order
+            // Then Keyword closes the core section, travel filters get their own section, the empty card section is dropped instead of leaving a stray divider, and report actions keep their order
             await waitFor(() => {
                 expect(result.current.at(0)?.at(-1)).toBe(CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD);
-                expect(result.current).toHaveLength(6);
+                expect(result.current).toHaveLength(7);
                 expect(result.current.flat()).not.toContain(CONST.SEARCH.SYNTAX_FILTER_KEYS.POSTED);
-                expect(result.current.at(3)).toEqual([
+                expect(result.current.at(2)).toEqual([CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE, CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM]);
+                expect(result.current.at(4)).toEqual([
                     CONST.SEARCH.SYNTAX_FILTER_KEYS.SUBMITTED,
+                    CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_SUBMISSION,
                     CONST.SEARCH.SYNTAX_FILTER_KEYS.DECLINED,
                     CONST.SEARCH.SYNTAX_FILTER_KEYS.HELD,
                     CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVED,

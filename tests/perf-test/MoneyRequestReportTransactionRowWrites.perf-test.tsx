@@ -5,6 +5,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ScreenWrapperStatusContext from '@components/ScreenWrapper/ScreenWrapperStatusContext';
 import {SearchContextProvider} from '@components/Search/SearchContextProvider';
 
+import DateUtils from '@libs/DateUtils';
 import type Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
 import {setHasRadio} from '@libs/NetworkState';
@@ -26,6 +27,7 @@ import type React from 'react';
 
 import {NavigationContainer} from '@react-navigation/native';
 import Onyx from 'react-native-onyx';
+import {makeMutable} from 'react-native-reanimated';
 import {measureRenders} from 'reassure';
 
 import * as ReportTestUtils from '../utils/ReportTestUtils';
@@ -105,7 +107,15 @@ beforeAll(() => {
 
 const mockOnLayout = jest.fn();
 function buildActionListContextValue() {
-    return {scrollOffsetRef: {current: 0}, getScrollOffset: () => 0, registerListRef: () => {}, getListRef: () => null};
+    return {
+        scrollOffsetRef: {current: 0},
+        scrollMetricsSV: makeMutable({offset: 0, distanceToOldestEnd: 0, distanceToNewestEnd: 0, viewportHeight: 0}),
+        syncScrollSharedValues: () => {},
+        collapsedHeaderHeightSV: makeMutable(0),
+        getScrollOffset: () => 0,
+        registerListRef: () => {},
+        getListRef: () => null,
+    };
 }
 const actionListContextValue = buildActionListContextValue();
 const mockReactionListContextValue = {
@@ -235,7 +245,7 @@ async function measureWrites(write: (run: number, index: number) => Promise<unkn
         run++;
     };
     await waitForBatchedUpdates();
-    await measureRenders(<MoneyRequestReportActionsListWrapper />, {scenario});
+    await measureRenders(<MoneyRequestReportActionsListWrapper />, {scenario, runs: 5});
 }
 
 describe.each(['narrow', 'wide'])('%s layout', (layout) => {
@@ -266,9 +276,12 @@ describe.each(['narrow', 'wide'])('%s layout', (layout) => {
         await measureWrites((run, index) => {
             const newAction = ReportTestUtils.getFakeReportAction(1000 + run * WRITES_PER_SCENARIO + index, {
                 actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
-                created: `2023-09-15 00:${String(run % 60).padStart(2, '0')}:${String(index).padStart(2, '0')}.000`,
+                created: DateUtils.getDBTime(),
             });
-            return Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[newAction.reportActionID]: newAction});
+            return Onyx.update([
+                {onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, value: {[newAction.reportActionID]: newAction}},
+                {onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, value: {lastVisibleActionCreated: newAction.created}},
+            ]);
         });
     });
 

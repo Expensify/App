@@ -10,16 +10,13 @@ on:
 jobs:
   validate:
     if: ${{ github.event_name == 'pull_request_target' }}
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     outputs:
       IS_AUTHORIZED: ${{ steps.gate.outputs.IS_AUTHORIZED }}
     steps:
-      - name: Checkout
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
-
       - name: Check contributor authorization
         id: gate
-        uses: ./.github/actions/javascript/isAuthorizedContributor
+        uses: $/.github/actions/javascript/isAuthorizedContributor
         with:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           ACTOR: ${{ github.event.pull_request.user.login }}

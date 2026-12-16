@@ -1,9 +1,10 @@
-import type {LocaleContextProps} from '@components/LocaleContextProvider';
+import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
 
 import type useConfirmModal from '@hooks/useConfirmModal';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
+import ABA_BANK_DETAILS_INPUT_IDS from '@src/types/form/ABABankDetailsInputIDs';
 import INPUT_IDS from '@src/types/form/ReimbursementAccountForm';
 import type * as OnyxTypes from '@src/types/onyx';
 import type AccountData from '@src/types/onyx/AccountData';
@@ -36,6 +37,28 @@ function getDefaultCompanyWebsite(session: OnyxEntry<OnyxTypes.Session>, account
 
 function getLastFourDigits(bankAccountNumber: string): string {
     return bankAccountNumber ? bankAccountNumber.slice(-4) : '';
+}
+
+/**
+ * Normalizes a BSB entered without a dash to match the backend's expected xxx-xxx form.
+ */
+function normalizeBSB(bsbNumber: string): string {
+    const digits = bsbNumber.replace('-', '');
+    return `${digits.slice(0, 3)}-${digits.slice(3)}`;
+}
+
+/**
+ * Checks the format of the BSB and account number on an ABA bank account form. Empty fields get no error here, so each form reports them as required.
+ */
+function getABABankDetailsErrors(bsbNumber: string, accountNumber: string, translate: LocalizedTranslate): Partial<Record<ValueOf<typeof ABA_BANK_DETAILS_INPUT_IDS>, string>> {
+    const errors: Partial<Record<ValueOf<typeof ABA_BANK_DETAILS_INPUT_IDS>, string>> = {};
+    if (bsbNumber && !CONST.BANK_ACCOUNT.REGEX.AU_BSB_NUMBER.test(bsbNumber)) {
+        errors[ABA_BANK_DETAILS_INPUT_IDS.BSB_NUMBER] = translate('bankAccount.error.bsbNumber');
+    }
+    if (accountNumber && !CONST.BANK_ACCOUNT.REGEX.AU_ACCOUNT_NUMBER.test(accountNumber)) {
+        errors[ABA_BANK_DETAILS_INPUT_IDS.ACCOUNT_NUMBER] = translate('bankAccount.error.accountNumber');
+    }
+    return errors;
 }
 
 /**
@@ -231,12 +254,10 @@ function isBankAccountEligibleForGlobalReimbursements(accountData: AccountData |
 
 /**
  * Whether a payment from this account would be rejected until global reimbursements are set up, so the onboarding should open instead of paying.
- * Only an explicit `false` counts, so an account without the flag still goes to the backend, which makes the final call.
+ * An account without the flag counts too, because the backend only pays through global reimbursements once the flag is `true`.
  */
 function shouldSetUpGlobalReimbursementsBeforePaying(bankAccount: OnyxEntry<OnyxTypes.BankAccount>): boolean {
-    return (
-        bankAccount?.accountData?.additionalData?.isGlobalReimbursementEnabled === false && isBankAccountEligibleForGlobalReimbursements(bankAccount.accountData, bankAccount.bankCurrency)
-    );
+    return isBankAccountEligibleForGlobalReimbursements(bankAccount?.accountData, bankAccount?.bankCurrency);
 }
 
 /**
@@ -256,31 +277,57 @@ type WiseQuotePaymentParams = {
     wiseQuoteID?: string;
 };
 
-/** The Wise account a business bank account payment debits. Without a chosen account the backend pays from the workspace account */
-function getWiseBankAccountForPayment({paymentType, methodID, bankAccountList, isWiseReimbursementsBetaEnabled, policy}: WiseQuotePaymentParams): OnyxTypes.BankAccount | undefined {
-    const bankAccountID = methodID ?? policy?.achAccount?.bankAccountID;
+/** Without a chosen account the backend pays from the workspace account */
+function getBankAccountIDForPayment({methodID, policy}: Pick<WiseQuotePaymentParams, 'methodID' | 'policy'>): number | undefined {
+    return methodID ?? policy?.achAccount?.bankAccountID;
+}
+
+/** The business bank account a payment debits, for admins in the Wise beta */
+function getBusinessBankAccountForPayment({
+    paymentType,
+    methodID,
+    bankAccountList,
+    isWiseReimbursementsBetaEnabled,
+    policy,
+}: Pick<WiseQuotePaymentParams, 'paymentType' | 'methodID' | 'bankAccountList' | 'isWiseReimbursementsBetaEnabled' | 'policy'>): OnyxTypes.BankAccount | undefined {
+    const bankAccountID = getBankAccountIDForPayment({methodID, policy});
     if (!isWiseReimbursementsBetaEnabled || paymentType !== CONST.IOU.PAYMENT_TYPE.VBBA || !bankAccountID) {
         return undefined;
     }
-    const bankAccount = bankAccountList?.[bankAccountID];
+    return bankAccountList?.[bankAccountID];
+}
+
+/** The Wise account a business bank account payment debits */
+function getWiseBankAccountForPayment(params: WiseQuotePaymentParams): OnyxTypes.BankAccount | undefined {
+    const bankAccount = getBusinessBankAccountForPayment(params);
     const isWiseAccount = isGlobalReimbursementsEnabled(bankAccount) && bankAccount?.accountData?.additionalData?.globalReimbursementProvider === CONST.GLOBAL_REIMBURSEMENT_PROVIDER.WISE;
     return isWiseAccount ? bankAccount : undefined;
 }
 
-/** Whether Wise sends this report to the employee through a global provider, which it prices with a quote */
+/** Whether the submitter is paid in another currency than the bank account holds */
+function isPaidInDifferentCurrency(bankAccount: OnyxTypes.BankAccount, depositCurrency: string | undefined): boolean {
+    // `||` instead of `??`, because bankCurrency can be an empty string, which falls through to additionalData
+    const bankCurrency = bankAccount.bankCurrency || bankAccount.accountData?.additionalData?.currency;
+    return !!depositCurrency && depositCurrency !== bankCurrency;
+}
+
+/**
+ * Whether to ask Wise for a quote, which happens when the submitter is paid in another currency than the bank account, or the backend flags the report.
+ * The backend flags reports only when the workspace account pays them, and names the deposit currency for domestic reports too.
+ */
 function shouldGetWiseQuote(params: WiseQuotePaymentParams): boolean {
-    return !!params.iouReport?.nextStep?.requiresGlobalReimbursement && !!getWiseBankAccountForPayment(params);
+    const bankAccount = getWiseBankAccountForPayment(params);
+    if (!bankAccount) {
+        return false;
+    }
+    const isWorkspaceAccount = getBankAccountIDForPayment(params) === params.policy?.achAccount?.bankAccountID;
+    return (isWorkspaceAccount && !!params.iouReport?.nextStep?.requiresGlobalReimbursement) || isPaidInDifferentCurrency(bankAccount, params.iouReport?.nextStep?.depositCurrency);
 }
 
 /** Whether the admin confirms the Wise quote before paying, which happens when the submitter is paid in another currency than the bank account */
 function shouldConfirmWiseQuoteBeforePaying(params: WiseQuotePaymentParams): boolean {
     const bankAccount = getWiseBankAccountForPayment(params);
-    if (params.wiseQuoteID || !params.iouReport?.nextStep?.requiresGlobalReimbursement || !bankAccount) {
-        return false;
-    }
-    // `||` not `??`: bankCurrency can be an empty string, which falls through to additionalData
-    const bankCurrency = bankAccount.bankCurrency || bankAccount.accountData?.additionalData?.currency;
-    return params.iouReport.nextStep.depositCurrency !== bankCurrency;
+    return !params.wiseQuoteID && !!bankAccount && isPaidInDifferentCurrency(bankAccount, params.iouReport?.nextStep?.depositCurrency);
 }
 
 /**
@@ -291,9 +338,23 @@ function isWiseOnboardingSubmitted(accountData: AccountData | undefined): boolea
 }
 
 /**
+ * Whether the admin saved part of the Wise onboarding for any of their bank accounts. The server sets Wise as the provider on the first saved page,
+ * and from then on Wallet shows the account's setup so the admin can return to it.
+ * An account deleted offline still counts until the server removes it, so the banners don't show up before the deletion goes through.
+ */
+function hasStartedWiseOnboarding(bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>): boolean {
+    return Object.values(bankAccountList ?? {}).some((bankAccount) => bankAccount?.accountData?.additionalData?.globalReimbursementProvider === CONST.GLOBAL_REIMBURSEMENT_PROVIDER.WISE);
+}
+
+/**
  * Picks the bank account the Wallet global reimbursements banner points to: the most recently added eligible account.
  */
 function getWiseGlobalReimbursementsBannerBankAccountID(bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>): number | undefined {
+    // Once any account has a Wise setup, Wallet shows where it stands, so the banner has nothing left to promote
+    if (hasStartedWiseOnboarding(bankAccountList)) {
+        return undefined;
+    }
+
     const newest = Object.values(bankAccountList ?? {}).reduce<AccountData | undefined>((latest, bankAccount) => {
         // Accounts deleted offline stay in the list until the request syncs
         if (bankAccount.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
@@ -334,6 +395,11 @@ function getWorkspaceWiseGlobalReimbursementsBannerBankAccountID(policy: OnyxEnt
         return undefined;
     }
 
+    // Once any account has a Wise setup, Wallet shows where it stands, so the banner has nothing left to promote
+    if (hasStartedWiseOnboarding(bankAccountList)) {
+        return undefined;
+    }
+
     // Admins without a copy of the account can't see its currency, type or verifications, so the banner stays hidden for them
     const bankAccount = bankAccountList?.[bankAccountID];
     if (bankAccount?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || !isBankAccountEligibleForGlobalReimbursements(bankAccount?.accountData, bankAccount?.bankCurrency)) {
@@ -357,16 +423,34 @@ function isWiseOnboardingPendingSubmit(bankAccount: OnyxEntry<OnyxTypes.BankAcco
     );
 }
 
-/** Whether the account's Wise onboarding is submitted and Wise is reviewing it, with nothing for the admin to do */
-function isWiseOnboardingAwaitingDecision(bankAccount: OnyxEntry<OnyxTypes.BankAccount>): boolean {
-    return bankAccount?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && bankAccount?.accountData?.additionalData?.wise?.status === CONST.WISE.ONBOARDING_STATUS.IN_REVIEW;
+/** Whether the Wise onboarding status waits on the admin on one of Wise's own pages, for more info on the submitted business or for the authorization to debit the bank account */
+function isWiseOnboardingStatusWaitingOnAdmin(status: ValueOf<typeof CONST.WISE.ONBOARDING_STATUS> | undefined): boolean {
+    return status === CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED || status === CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED;
 }
 
-/** Whether Wise needs more info from the admin on its own form before it can decide on the submitted business */
-function isWiseOnboardingMoreInfoNeeded(bankAccount: OnyxEntry<Pick<OnyxTypes.BankAccount, 'accountData' | 'pendingAction'>>): boolean {
-    return (
-        bankAccount?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && bankAccount?.accountData?.additionalData?.wise?.status === CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED
-    );
+/**
+ * The account's Wise onboarding status as the app shows it. While the instrument from Wise's redirect is being recorded, a status waiting on the admin shows in review,
+ * since on web the redirect reloads the app and the updates it missed replay before the server answers.
+ */
+function getDisplayedWiseOnboardingStatus(bankAccount: OnyxEntry<Pick<OnyxTypes.BankAccount, 'accountData' | 'pendingFields'>>): ValueOf<typeof CONST.WISE.ONBOARDING_STATUS> | undefined {
+    const status = bankAccount?.accountData?.additionalData?.wise?.status;
+    const isRecordingPaymentInstrument = !!bankAccount?.pendingFields?.[CONST.WISE.PAYMENT_INSTRUMENT_FIELD];
+    return isRecordingPaymentInstrument && isWiseOnboardingStatusWaitingOnAdmin(status) ? CONST.WISE.ONBOARDING_STATUS.IN_REVIEW : status;
+}
+
+/** Whether the account's Wise onboarding is submitted and Wise is reviewing it, with nothing for the admin to do */
+function isWiseOnboardingAwaitingDecision(bankAccount: OnyxEntry<OnyxTypes.BankAccount>): boolean {
+    return bankAccount?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && getDisplayedWiseOnboardingStatus(bankAccount) === CONST.WISE.ONBOARDING_STATUS.IN_REVIEW;
+}
+
+/** Whether Wise waits on the admin on one of its own pages */
+function isWiseOnboardingMoreInfoNeeded(bankAccount: OnyxEntry<Pick<OnyxTypes.BankAccount, 'accountData' | 'pendingAction' | 'pendingFields'>>): boolean {
+    return bankAccount?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && isWiseOnboardingStatusWaitingOnAdmin(getDisplayedWiseOnboardingStatus(bankAccount));
+}
+
+/** Whether Wise waits on the admin to authorize it to debit the bank account, rather than for more info on the business */
+function isWiseDirectDebitRequired(bankAccount: OnyxEntry<Pick<OnyxTypes.BankAccount, 'accountData' | 'pendingFields'>>): boolean {
+    return getDisplayedWiseOnboardingStatus(bankAccount) === CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED;
 }
 
 /** Whether the account pays cross-border reports through Wise, or will once its Wise onboarding finishes */
@@ -439,8 +523,7 @@ function isPersonalBankAccountMissingInfo(accountData: AccountData | undefined):
     return !hasOwnerName(additionalData) || !hasOwnerAddress(additionalData) || !hasOwnerPhone(additionalData);
 }
 
-function getCompletedStepsForBankAccount(bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>, bankAccountID: number): number[] {
-    const bankAccount = bankAccountList?.[String(bankAccountID)];
+function getCompletedStepsForBankAccount(bankAccount: OnyxEntry<OnyxTypes.BankAccount>): number[] {
     if (!bankAccount) {
         return [];
     }
@@ -479,10 +562,7 @@ function isUserAddressVerificationRequired(
           }>
         | undefined,
 ): boolean {
-    return (
-        status !== CONST.BANK_ACCOUNT.KYB_STATUS.PASS &&
-        !!CONST.BANK_ACCOUNT.KYB_REQUESTOR_IDENTITY_ERROR.ADDRESS.find((error) => qualifiers?.map((qualifier) => qualifier.key).includes(error))
-    );
+    return status !== CONST.BANK_ACCOUNT.KYB_STATUS.PASS && CONST.BANK_ACCOUNT.KYB_REQUESTOR_IDENTITY_ERROR.ADDRESS.some((error) => qualifiers?.some((qualifier) => qualifier.key === error));
 }
 
 /** Compares error keys and searches for overlap. Based on the result we decide whether to gather extra file
@@ -499,9 +579,7 @@ function isUserDOBVerificationRequired(
           }>
         | undefined,
 ): boolean {
-    return (
-        status !== CONST.BANK_ACCOUNT.KYB_STATUS.PASS && !!CONST.BANK_ACCOUNT.KYB_REQUESTOR_IDENTITY_ERROR.DOB.find((error) => qualifiers?.map((qualifier) => qualifier.key).includes(error))
-    );
+    return status !== CONST.BANK_ACCOUNT.KYB_STATUS.PASS && CONST.BANK_ACCOUNT.KYB_REQUESTOR_IDENTITY_ERROR.DOB.some((error) => qualifiers?.some((qualifier) => qualifier.key === error));
 }
 
 /** Builds the list of KYB document inputIDs the user must upload, based on which verification checks did not pass.
@@ -545,6 +623,9 @@ function showUnlockAlreadyRequestedModal(showConfirmModal: ReturnType<typeof use
 }
 
 export {
+    getBankAccountIDForPayment,
+    getWiseBankAccountForPayment,
+    getBusinessBankAccountForPayment,
     getBankAccountSearchLabel,
     isFilterableBankAccount,
     isBankAccountEligibleForGlobalReimbursements,
@@ -558,6 +639,8 @@ export {
     isWiseOnboardingPendingSubmit,
     isWiseOnboardingAwaitingDecision,
     isWiseOnboardingMoreInfoNeeded,
+    isWiseDirectDebitRequired,
+    getDisplayedWiseOnboardingStatus,
     isWiseEnabledOrOnboarding,
     getDefaultCompanyWebsite,
     getBankAccountState,
@@ -568,6 +651,8 @@ export {
     getBankAccountConnectionStatus,
     getRequiredKYBDocuments,
     getLastFourDigits,
+    normalizeBSB,
+    getABABankDetailsErrors,
     hasPartiallySetupBankAccount,
     hasBrokenPlaidConnectionBankAccount,
     hasPersonalBankAccountMissingInfo,

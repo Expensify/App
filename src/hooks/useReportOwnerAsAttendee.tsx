@@ -18,7 +18,15 @@ function useReportOwnerAsAttendee(transaction: OnyxInputOrEntry<Transaction>): A
     const reportID = getNonEmptyStringOnyxID(transaction?.reportID);
     const [reportOwnerAccountID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: getReportOwnerAccountID});
     const [draftReportOwnerAccountID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${reportID}`, {selector: getReportOwnerAccountID});
-    const reportOwnerAccountIDAsAttendee = getReportOwnerAccountIDAsAttendee(transaction, currentUserPersonalDetails.accountID, reportOwnerAccountID ?? draftReportOwnerAccountID);
+    // Include workspace cards so admins viewing members' unreported card expenses get the card holder, not themselves
+    const cardID = transaction?.cardID;
+    const [cardHolderAccountID] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST, {selector: (cards) => (cardID ? cards?.[cardID]?.accountID : undefined)});
+    const reportOwnerAccountIDAsAttendee = getReportOwnerAccountIDAsAttendee(
+        transaction,
+        currentUserPersonalDetails.accountID,
+        reportOwnerAccountID ?? draftReportOwnerAccountID,
+        cardHolderAccountID,
+    );
     const [creatorDetails] = usePersonalDetail(reportOwnerAccountIDAsAttendee);
     return getReportOwnerAsAttendee(creatorDetails);
 }

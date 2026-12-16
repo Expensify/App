@@ -8,7 +8,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {
     BankAccountList,
     Card,
-    GuideAccountIDsDerivedValue,
     PersonalDetails,
     PersonalDetailsList,
     PolicyTagLists,
@@ -33,7 +32,7 @@ import type {Locale as DateFnsLocale} from 'date-fns';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
-import {startOfDay, subMonths} from 'date-fns';
+import {isValid, startOfDay, subMonths} from 'date-fns';
 
 import type {OptionData} from './ReportUtils';
 
@@ -67,7 +66,7 @@ import {
     isChatRoom,
     isChatThread,
     isConciergeChatReport,
-    isExpenseReport,
+    isExpenseOrBillReport,
     isExpenseRequest,
     isHiddenForCurrentUser,
     isInvoiceReport,
@@ -152,7 +151,7 @@ type ShouldDisplayReportInLHNParams = {
     isDefaultRoomsBetaEnabled: boolean;
     isBillPayBetaEnabled?: boolean;
     transactionViolations: OnyxCollection<TransactionViolation[]>;
-    draftComment: OnyxEntry<string>;
+    hasDraftComment: boolean;
     transactions: OnyxCollection<Transaction>;
     isOffline: boolean;
     isReportArchived?: boolean;
@@ -173,7 +172,7 @@ function shouldDisplayReportInLHN({
     isDefaultRoomsBetaEnabled,
     isBillPayBetaEnabled = false,
     transactionViolations,
-    draftComment,
+    hasDraftComment,
     transactions,
     isOffline,
     isReportArchived,
@@ -222,7 +221,7 @@ function shouldDisplayReportInLHN({
     const requiresAttention = reportAttributes?.[report?.reportID]?.requiresAttention;
     const isSystemChat = isSystemChatUtil(report);
     const shouldOverrideHidden =
-        !!draftComment ||
+        hasDraftComment ||
         hasErrorsOtherThanFailedReceipt ||
         isFocused ||
         // An anonymous user can only access public rooms, and such a room's notification preference
@@ -248,15 +247,19 @@ function shouldDisplayReportInLHN({
         isBillPayBetaEnabled,
         excludeEmptyChats: true,
         doesReportHaveViolations,
-        draftComment,
+        hasDraftComment,
         includeSelfDM: true,
         isReportArchived,
         requiresAttention,
+        // `requiresAttention` comes from reportAttributes, which already applies the pending-DEW-approve check with the
+        // real metadata. The metadata below is only read before reportAttributes has computed this report.
+        pendingExpenseActionMetadata: undefined,
         derivedIsEmptyReport: reportAttributes?.[report?.reportID]?.isEmpty,
         currentUserLogin,
         currentUserAccountID,
         conciergeReportID,
         hasGuidesEmails,
+        isOffline,
     });
 
     return {shouldDisplay};
@@ -264,6 +267,37 @@ function shouldDisplayReportInLHN({
 
 /** The LHN set produced by the most recent build, read on report open to detect unread chats the LHN did not surface. */
 let lastReportsToDisplayInLHN: ReportsToDisplayInLHN | undefined;
+
+/** The values a flagged LHN entry carries on top of its report */
+type FlaggedLHNEntryFields = {
+    requiresAttention: boolean;
+    hasErrorsOtherThanFailedReceipt: boolean | undefined;
+    isUnreadReport: boolean;
+    lastVisibleActionCreatedForInboxTab: string;
+};
+
+/** Source report of each flagged entry (a spread copy), so an unchanged report can reuse its entry */
+const flaggedLHNEntrySources = new WeakMap<ReportsToDisplayInLHN[string], Report>();
+
+function toFlaggedLHNEntry(report: Report, fields: FlaggedLHNEntryFields): ReportsToDisplayInLHN[string] {
+    const entry = {...report, ...fields};
+    flaggedLHNEntrySources.set(entry, report);
+    return entry;
+}
+
+/** Whether the existing flagged entry was built from this report with these values */
+function isFlaggedLHNEntryUpToDate(existingEntry: ReportsToDisplayInLHN[string] | undefined, report: Report, fields: FlaggedLHNEntryFields): boolean {
+    if (!existingEntry) {
+        return false;
+    }
+    return (
+        flaggedLHNEntrySources.get(existingEntry) === report &&
+        existingEntry.requiresAttention === fields.requiresAttention &&
+        existingEntry.hasErrorsOtherThanFailedReceipt === fields.hasErrorsOtherThanFailedReceipt &&
+        existingEntry.isUnreadReport === fields.isUnreadReport &&
+        existingEntry.lastVisibleActionCreatedForInboxTab === fields.lastVisibleActionCreatedForInboxTab
+    );
+}
 
 /** Used to detect when the focused report changes, so its LHN state is captured before the rebuild that opening triggers. */
 let lastBuildCurrentReportId: string | undefined;
@@ -329,7 +363,7 @@ function getReportsToDisplayInLHN({
     currentUserAccountID: number;
     reportNameValuePairs?: OnyxCollection<ReportNameValuePairs>;
     reportAttributes?: ReportAttributesDerivedValue['reports'];
-    guideAccountIDs?: GuideAccountIDsDerivedValue;
+    guideAccountIDs?: number[];
     conciergeReportID: string | undefined;
     session: OnyxEntry<Session>;
 }) {
@@ -356,7 +390,7 @@ function getReportsToDisplayInLHN({
             isDefaultRoomsBetaEnabled,
             isBillPayBetaEnabled,
             transactionViolations,
-            draftComment: reportDraftComment,
+            hasDraftComment: !!reportDraftComment,
             transactions,
             isOffline,
             isReportArchived,
@@ -375,7 +409,7 @@ function getReportsToDisplayInLHN({
             const lastVisibleActionCreatedForInboxTab = getReportLastVisibleActionCreated(report, oneTransactionThreadReport);
             reportsToDisplay[reportID] =
                 requiresAttention || hasErrorsOtherThanFailedReceipt || isUnreadReport
-                    ? {...report, requiresAttention, hasErrorsOtherThanFailedReceipt, isUnreadReport, lastVisibleActionCreatedForInboxTab}
+                    ? toFlaggedLHNEntry(report, {requiresAttention, hasErrorsOtherThanFailedReceipt, isUnreadReport, lastVisibleActionCreatedForInboxTab})
                     : report;
         }
     }
@@ -403,7 +437,7 @@ type UpdateReportsToDisplayInLHNProps = {
     isOffline: boolean;
     currentUserLogin: string;
     currentUserAccountID: number;
-    guideAccountIDs?: GuideAccountIDsDerivedValue;
+    guideAccountIDs?: number[];
     conciergeReportID: string | undefined;
     session: OnyxEntry<Session>;
 };
@@ -463,7 +497,7 @@ function updateReportsToDisplayInLHN({
             isDefaultRoomsBetaEnabled,
             isBillPayBetaEnabled,
             transactionViolations,
-            draftComment: reportDraftComment,
+            hasDraftComment: !!reportDraftComment,
             transactions,
             isOffline,
             isReportArchived,
@@ -484,13 +518,9 @@ function updateReportsToDisplayInLHN({
             const existingEntry = displayedReports[reportID];
 
             if (hasFlags) {
-                if (
-                    existingEntry !== report ||
-                    existingEntry?.requiresAttention !== requiresAttention ||
-                    existingEntry?.hasErrorsOtherThanFailedReceipt !== hasErrorsOtherThanFailedReceipt ||
-                    existingEntry?.isUnreadReport !== isUnreadReport
-                ) {
-                    getMutableCopy()[reportID] = {...report, requiresAttention, hasErrorsOtherThanFailedReceipt, isUnreadReport, lastVisibleActionCreatedForInboxTab};
+                const fields = {requiresAttention, hasErrorsOtherThanFailedReceipt, isUnreadReport, lastVisibleActionCreatedForInboxTab};
+                if (!isFlaggedLHNEntryUpToDate(existingEntry, report, fields)) {
+                    getMutableCopy()[reportID] = toFlaggedLHNEntry(report, fields);
                 }
             } else if (existingEntry !== report) {
                 getMutableCopy()[reportID] = report;
@@ -510,7 +540,7 @@ function categorizeReportsForLHN(
     reportsToDisplay: ReportsToDisplayInLHN,
     reportsDrafts: Record<string, boolean> | undefined,
     reportAttributes: ReportAttributesDerivedValue['reports'] | undefined,
-    reportNameValuePairs?: OnyxCollection<ReportNameValuePairs>,
+    archivedReportIDs?: Set<string>,
 ) {
     sortKeyCache.clear();
 
@@ -542,9 +572,7 @@ function categorizeReportsForLHN(
             continue;
         }
 
-        const reportNameValuePairsKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`;
-        const rNVPs = reportNameValuePairs?.[reportNameValuePairsKey];
-        const isArchived = isArchivedNonExpenseReport(report, !!rNVPs?.private_isArchived);
+        const isArchived = isArchivedNonExpenseReport(report, !!archivedReportIDs?.has(reportID));
         const hasErrors = !!report.hasErrorsOtherThanFailedReceipt && !isArchived;
 
         if (hasErrors) {
@@ -669,7 +697,7 @@ function sortReportsToDisplayInLHN(
     priorityMode: OnyxEntry<PriorityMode>,
     localeCompare: LocaleContextProps['localeCompare'],
     reportsDrafts: Record<string, boolean> | undefined,
-    reportNameValuePairs: OnyxCollection<ReportNameValuePairs> | undefined,
+    archivedReportIDs: Set<string> | undefined,
     reportAttributes: ReportAttributesDerivedValue['reports'] | undefined,
 ): string[] {
     const isInFocusMode = priorityMode === CONST.PRIORITY_MODE.GSD;
@@ -686,7 +714,7 @@ function sortReportsToDisplayInLHN(
     //      - Sorted by reportDisplayName in GSD (focus) view mode
 
     // Step 1: Categorize reports
-    const categories = categorizeReportsForLHN(reportsToDisplay, reportsDrafts, reportAttributes, reportNameValuePairs);
+    const categories = categorizeReportsForLHN(reportsToDisplay, reportsDrafts, reportAttributes, archivedReportIDs);
 
     // Step 2: Sort each category
     const sortedCategories = sortCategorizedReports(categories, isInDefaultMode, localeCompare);
@@ -750,11 +778,11 @@ function getReasonAndReportActionThatHasRedBrickRoad({
         };
     }
 
-    const {reportAction} = getAllReportActionsErrorsAndReportActionThatRequiresAttention(report, reportActions, transactions, currentUserAccountID, isReportArchived, reports);
-    const errors = reportErrors;
-    const hasErrors = Object.keys(errors).length !== 0;
+    const hasErrors = Object.keys(reportErrors).length !== 0;
 
     if (hasErrors) {
+        // This scans every action of the report and runs for every report, so only do it for the few reports that have errors.
+        const {reportAction} = getAllReportActionsErrorsAndReportActionThatRequiresAttention(report, reportActions, transactions, currentUserAccountID, isReportArchived, reports);
         return {
             reason: CONST.RBR_REASONS.HAS_ERRORS,
             reportAction,
@@ -786,6 +814,7 @@ function getOptionData({
     lastMessageTextFromReport: lastMessageTextFromReportProp,
     card,
     lastAction,
+    lastOriginalAction,
     translate,
     dateFnsLocale,
     convertToDisplayString,
@@ -807,6 +836,7 @@ function getOptionData({
     reportMetadata: reportMetadataParam,
     hasPendingJoinRequest,
     lastActionTransaction,
+    accountIDToName,
 }: {
     report: OnyxEntry<Report>;
     oneTransactionThreadReport: OnyxEntry<Report>;
@@ -820,6 +850,7 @@ function getOptionData({
     reportAttributes: OnyxEntry<ReportAttributes>;
     card: Card | undefined;
     lastAction: ReportAction | undefined;
+    lastOriginalAction: OnyxEntry<ReportAction>;
     translate: LocalizedTranslate;
     dateFnsLocale: DateFnsLocale | undefined;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
@@ -849,6 +880,7 @@ function getOptionData({
 
     /** The transaction of `lastAction`. Pass it from a subscription for the same reason as `reportMetadata`. */
     lastActionTransaction?: OnyxEntry<Transaction>;
+    accountIDToName?: Record<string, string>;
 }): OptionData | undefined {
     // When a user signs out, Onyx is cleared. Due to the lazy rendering with a virtual list, it's possible for
     // this method to be called after the Onyx data has been cleared out. In that case, it's fine to do
@@ -945,9 +977,9 @@ function getOptionData({
     result.isConciergeThread = isChatThread(report) && !!conciergeReportID && report.parentReportID === conciergeReportID;
     result.participants = report.participants;
 
-    const isExpense = isExpenseReport(report);
+    const isExpense = isExpenseOrBillReport(report);
     const hasMultipleParticipants = participantPersonalDetailList.length > 1 || result.isChatRoom || result.isPolicyExpenseChat || isExpense;
-    const subtitle = getChatRoomSubtitle(report, policy, conciergeReportID, translate, rules, false, isReportArchived);
+    const subtitle = getChatRoomSubtitle(report, policy, conciergeReportID, translate, undefined, isReportArchived);
 
     const status = personalDetail?.status ?? '';
 
@@ -991,6 +1023,7 @@ function getOptionData({
         reportAttributesDerived,
         visibleReportActionsData,
         oneTransactionThreadReportID: reportAttributes?.oneTransactionThreadReportID,
+        lastOriginalAction,
         currentUserAccountID,
         currentUserLogin,
         isTrackIntentUser,
@@ -1003,6 +1036,7 @@ function getOptionData({
         rules,
         bankAccountList,
         lastActionTransaction,
+        accountIDToName,
     });
 
     result.isIOUReportOwner = isIOUOwnedByCurrentUser(result as Report);
@@ -1080,7 +1114,8 @@ function getOptionData({
 function getIsUnreadReportForInboxTab(report: Report, oneTransactionThreadReport: OnyxEntry<Report>, isReportArchived: boolean, derivedIsEmptyReport: boolean | undefined): boolean {
     // isUnread() gates on isEmptyReport, so a chat whose only visible message was deleted never reaches this tab.
     // Comments on a single-expense report land on its hidden transaction thread, so the thread decides if the report is unread too.
-    return isUnread(report, oneTransactionThreadReport, isReportArchived, derivedIsEmptyReport) && getReportNotificationPreference(report) !== CONST.REPORT.NOTIFICATION_PREFERENCE.MUTE;
+    // The muted check comes first because it only reads the report, while isUnread can read the report's actions.
+    return getReportNotificationPreference(report) !== CONST.REPORT.NOTIFICATION_PREFERENCE.MUTE && isUnread(report, oneTransactionThreadReport, isReportArchived, derivedIsEmptyReport);
 }
 
 /** Gets the transaction thread of a single-expense report, which the LHN hides in favor of the report itself. */
@@ -1125,12 +1160,35 @@ function filterReportsForInboxTab(reportIDs: string[], reportsToDisplay: Reports
 }
 
 /**
+ * Whether an unread LHN report counts toward the "Mark all as read" tooltip. The current user must be a participant who
+ * gets notified about the report, and its newest message must have a valid date older than the stale cutoff.
+ */
+function isStaleUnreadReportForInboxTab(report: ReportsToDisplayInLHN[string], staleUnreadTime: string, currentUserAccountID: number): boolean {
+    const lastVisibleActionCreated = report.lastVisibleActionCreatedForInboxTab ?? report.lastVisibleActionCreated;
+
+    if (!lastVisibleActionCreated || lastVisibleActionCreated >= staleUnreadTime) {
+        return false;
+    }
+
+    // A zero date such as 0000-00-00 sorts before every real timestamp, so it looks older than the cutoff without being a real message time.
+    if (!isValid(new Date(lastVisibleActionCreated))) {
+        return false;
+    }
+
+    // A report the user can open without being a participant (for example from Search) has no lastReadTime for them,
+    // so isUnread treats it as unread. With no participant entry, its notification preference resolves to hidden.
+    return getReportNotificationPreference(report, currentUserAccountID) !== CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN;
+}
+
+/**
  * Summarizes the ordered reports for the Inbox tab row: how many fall into the To-do and Unread tabs (for the count
- * badge shown on each), and whether any unread report's newest message is older than CONST.INBOX_TAB_STALE_UNREAD_MONTHS.
+ * badge shown on each), and whether any unread report the user participates in has a newest message older than
+ * CONST.INBOX_TAB_STALE_UNREAD_MONTHS.
  */
 function getInboxTabSummary(
     reportIDs: string[],
     reportsToDisplay: ReportsToDisplayInLHN,
+    currentUserAccountID: number,
 ): {counts: Record<typeof CONST.INBOX_TAB.TODO | typeof CONST.INBOX_TAB.UNREAD, number>; hasStaleUnreadReport: boolean} {
     const staleUnreadTime = DateUtils.getDBTime(subMonths(startOfDay(new Date()), CONST.INBOX_TAB_STALE_UNREAD_MONTHS).valueOf());
     let todoCount = 0;
@@ -1147,7 +1205,7 @@ function getInboxTabSummary(
         }
         if (report.isUnreadReport) {
             unreadCount++;
-            hasStaleUnreadReport = hasStaleUnreadReport || (report.lastVisibleActionCreatedForInboxTab ?? report.lastVisibleActionCreated ?? '') < staleUnreadTime;
+            hasStaleUnreadReport = hasStaleUnreadReport || isStaleUnreadReportForInboxTab(report, staleUnreadTime, currentUserAccountID);
         }
     }
 

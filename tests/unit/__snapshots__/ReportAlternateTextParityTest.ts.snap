@@ -1,4 +1,4 @@
-// Jest Snapshot v1, https://goo.gl/fbAQLP
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
 exports[`getOptionData alternateText parity snapshots branches with bespoke payloads ACTIONABLE_CARD_FRAUD_ALERT with resolution 1`] = `"cleared the suspicious activity and reactivated card x4444. All set to keep expensing!"`;
 
@@ -65,6 +65,8 @@ exports[`getOptionData alternateText parity snapshots special-action chain branc
 exports[`getOptionData alternateText parity snapshots special-action chain branches (policy room) AUTOPAYFEEDISCLOSURE 1`] = `"Global Reimbursements was enabled by Hidden on the account ending in . Exact exchange rates and fees cannot be previewed prior to payment when cross-border reports are auto-paid. Review your auto-pay settings for more information on rates and fees."`;
 
 exports[`getOptionData alternateText parity snapshots special-action chain branches (policy room) COMPANYCARDCONNECTIONBROKEN 1`] = `"The  connection is broken. To restore card imports, log into your bank."`;
+
+exports[`getOptionData alternateText parity snapshots special-action chain branches (policy room) COMPANYCARDCONSENTEXPIRING 1`] = `"Your company card connection will need renewed consent soon. Transactions are still syncing now, but may stop importing if the connection isn't renewed. Reconnect the card connection before consent expires."`;
 
 exports[`getOptionData alternateText parity snapshots special-action chain branches (policy room) DELEGATESUBMIT 1`] = `"Alice: Fixture last message"`;
 

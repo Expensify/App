@@ -1,7 +1,7 @@
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
@@ -31,9 +31,12 @@ type HoldReasonFormViewProps = {
 
     /** Whether the current user is the submitter of the expense */
     isSubmitter?: boolean;
+
+    /** Whether the form can be submitted while offline (defaults to true) */
+    enabledWhenOffline?: boolean;
 };
 
-function HoldReasonFormView({backTo, validate, onSubmit, expenseCount = 1, isSubmitter = true}: HoldReasonFormViewProps) {
+function HoldReasonFormView({backTo, validate, onSubmit, expenseCount = 1, isSubmitter = true, enabledWhenOffline = true}: HoldReasonFormViewProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {inputCallbackRef} = useAutoFocusInput();
@@ -44,7 +47,7 @@ function HoldReasonFormView({backTo, validate, onSubmit, expenseCount = 1, isSub
             shouldEnableMaxHeight
             testID="HoldReasonFormView"
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('iou.holdExpense', {count: expenseCount})}
                 onBackButtonPress={() => Navigation.goBack(backTo)}
             />
@@ -54,10 +57,10 @@ function HoldReasonFormView({backTo, validate, onSubmit, expenseCount = 1, isSub
                 style={[styles.flexGrow1, styles.ph5]}
                 onSubmit={onSubmit}
                 validate={validate}
-                enabledWhenOffline
+                enabledWhenOffline={enabledWhenOffline}
                 shouldHideFixErrorsAlert
             >
-                <Text style={styles.mb6}>{translate(isSubmitter ? 'iou.explainHold' : 'iou.explainHoldApprover', {count: expenseCount})}</Text>
+                <Text style={styles.mb5}>{translate(isSubmitter ? 'iou.explainHold' : 'iou.explainHoldApprover', {count: expenseCount})}</Text>
                 <View>
                     <InputWrapper
                         InputComponent={TextInput}

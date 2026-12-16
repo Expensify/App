@@ -1,6 +1,7 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ValidateCodeActionContent from '@components/ValidateCodeActionModal/ValidateCodeActionContent';
@@ -63,6 +64,10 @@ jest.mock('@userActions/User', () => ({
 }));
 
 jest.mock('@components/ValidateCodeActionModal/ValidateCodeActionContent', () => jest.fn(() => null));
+jest.mock('@components/DelegateNoAccessModalProvider', () => ({
+    useDelegateNoAccessState: jest.fn(),
+    useDelegateNoAccessActions: jest.fn(),
+}));
 
 const SUB_PAGE_NAMES = CONST.ADD_PERSONAL_BANK_ACCOUNT.SUB_PAGE_NAMES;
 
@@ -78,6 +83,7 @@ const MANUAL_BANK_ACCOUNT_DRAFT = {
     routingNumber: '011000015',
     accountNumber: '1234567890',
 };
+const showDelegateNoAccessModal = jest.fn();
 
 const closeRHPFlowSpy = jest.spyOn(Navigation, 'closeRHPFlow').mockImplementation(() => {});
 const goBackSpy = jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
@@ -181,10 +187,30 @@ describe('AddPersonalBankAccountPage', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
+        jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: false, isDelegateAccessRestricted: false});
+        jest.mocked(useDelegateNoAccessActions).mockReturnValue({showDelegateNoAccessModal});
         await act(async () => {
             await Onyx.clear();
             await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
         });
+    });
+
+    it('keeps header back on the first setup step as a single ordinary back action', async () => {
+        // Given the user is on the first bank setup step
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, MANUAL_BANK_ACCOUNT_DRAFT);
+        });
+        await renderPageOverTab(
+            TAB_ROUTES.findIndex((route) => route.name === NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR),
+            SUB_PAGE_NAMES.MANUAL_BANK_ACCOUNT_DETAILS,
+        );
+
+        // When they use the page header rather than canceling Plaid
+        fireEvent.press(screen.getByLabelText('Back'));
+
+        // Then the header leaves the destination to the stack's immediate previous screen
+        expect(goBackSpy).toHaveBeenCalledTimes(1);
+        expect(goBackSpy).toHaveBeenCalledWith();
     });
 
     it('closes the RHP when the flow was started from the Home tab', async () => {
@@ -309,6 +335,58 @@ describe('AddPersonalBankAccountPage', () => {
 
             // Then they are sent to the magic code step first, as in Profile > Private, and nothing is submitted yet
             expect(navigateSpy).toHaveBeenCalledWith(ROUTES.BANK_ACCOUNT_PERSONAL.getRoute(SUB_PAGE_NAMES.VALIDATE_CODE, undefined));
+            expect(addPersonalBankAccount).not.toHaveBeenCalled();
+        });
+
+        it('shows the Copilot restriction before asking for a magic code to change the phone number', async () => {
+            // Given a Limited Copilot entered a different phone number
+            jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: true, isDelegateAccessRestricted: true});
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, SAVED_PRIVATE_PERSONAL_DETAILS);
+                await Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, {...MANUAL_BANK_ACCOUNT_DRAFT, phoneNumber: '+14155550199'});
+            });
+            await renderPageOverTab(settingsTabIndex, SUB_PAGE_NAMES.CONFIRMATION);
+
+            // When they confirm the bank account
+            fireEvent.press(screen.getByText('Confirm'));
+
+            // Then the owner must finish the change before a magic code can be requested
+            expect(showDelegateNoAccessModal).toHaveBeenCalledTimes(1);
+            expect(navigateSpy).not.toHaveBeenCalled();
+            expect(addPersonalBankAccount).not.toHaveBeenCalled();
+        });
+
+        it('adds the bank account as a Limited Copilot using the phone number already on file', async () => {
+            // Given the Copilot confirmed the owner's existing phone number in the edit step
+            jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: true, isDelegateAccessRestricted: true});
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {...SAVED_PRIVATE_PERSONAL_DETAILS, phoneNumber: '(415) 555-0123'});
+                await Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, {...MANUAL_BANK_ACCOUNT_DRAFT, phoneNumber: '+14155550123'});
+            });
+            await renderPageOverTab(settingsTabIndex, SUB_PAGE_NAMES.CONFIRMATION);
+
+            // When the Copilot confirms without editing the phone number
+            fireEvent.press(screen.getByText('Confirm'));
+
+            // Then the original number is sent without requiring a profile change
+            expect(addPersonalBankAccount).toHaveBeenCalledWith(expect.objectContaining({phoneNumber: '(415) 555-0123'}), undefined);
+            expect(navigateSpy).not.toHaveBeenCalled();
+        });
+
+        it('blocks a Limited Copilot when neither phone number can be parsed', async () => {
+            // Given a Limited Copilot whose draft and saved phone numbers differ but neither can be parsed
+            jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: true, isDelegateAccessRestricted: true});
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {...SAVED_PRIVATE_PERSONAL_DETAILS, phoneNumber: 'invalid saved number'});
+                await Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, {...MANUAL_BANK_ACCOUNT_DRAFT, phoneNumber: 'invalid draft number'});
+            });
+            await renderPageOverTab(settingsTabIndex, SUB_PAGE_NAMES.CONFIRMATION);
+
+            // When they confirm the restored draft
+            fireEvent.press(screen.getByText('Confirm'));
+
+            // Then the failed parses do not count as a match, so the bank account is not submitted
+            expect(showDelegateNoAccessModal).toHaveBeenCalledTimes(1);
             expect(addPersonalBankAccount).not.toHaveBeenCalled();
         });
 
@@ -743,6 +821,47 @@ describe('AddPersonalBankAccountPage', () => {
             expect(clearPersonalBankAccountErrors).toHaveBeenCalledTimes(1);
             expect(screen.queryByText('Unable to verify bank account ownership.')).toBeNull();
             expect(navigateSpy).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe('legal name step', () => {
+        const settingsTabIndex = TAB_ROUTES.findIndex((route) => route.name === NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR);
+
+        beforeEach(async () => {
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, MANUAL_BANK_ACCOUNT_DRAFT);
+            });
+        });
+
+        it('moves on to the address step when the legal name has hyphens', async () => {
+            // Given a new user whose legal first and last names are hyphenated
+            await renderPageOverTab(settingsTabIndex, SUB_PAGE_NAMES.LEGAL_NAME);
+            fireEvent.changeText(screen.getByLabelText('Legal first name'), 'Mary-Kate');
+            fireEvent.changeText(screen.getByLabelText('Legal last name'), 'Smith-Jones');
+            await waitForBatchedUpdatesWithAct();
+
+            // When they submit the legal name step
+            fireEvent.press(screen.getByText('Next'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then they move on, since the bank verifies account ownership against the name exactly as it is registered, hyphens included
+            expect(navigateSpy).toHaveBeenCalledWith(ROUTES.BANK_ACCOUNT_PERSONAL.getRoute(SUB_PAGE_NAMES.ADDRESS));
+        });
+
+        it('keeps the user on the legal name step when the names have a comma or semicolon', async () => {
+            // Given a new user with a comma or semicolon in each legal name, since the step checks each name on its own
+            await renderPageOverTab(settingsTabIndex, SUB_PAGE_NAMES.LEGAL_NAME);
+            fireEvent.changeText(screen.getByLabelText('Legal first name'), 'Jane;');
+            fireEvent.changeText(screen.getByLabelText('Legal last name'), 'Smith, Jr');
+            await waitForBatchedUpdatesWithAct();
+
+            // When they submit the legal name step
+            fireEvent.press(screen.getByText('Next'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then both names show the error naming the characters to remove, and they stay on the step to fix them
+            expect(screen.getAllByText('Name cannot contain a comma or semicolon')).toHaveLength(2);
+            expect(navigateSpy).not.toHaveBeenCalled();
         });
     });
 });

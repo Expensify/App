@@ -84,6 +84,7 @@ describe('modal screen registrations', () => {
             SCREENS.TRAVEL.DYNAMIC_UPGRADE,
             SCREENS.TRAVEL.DYNAMIC_TRIP_SUMMARY,
             SCREENS.TRAVEL.DYNAMIC_TRIP_DETAILS,
+            SCREENS.TRAVEL.DYNAMIC_BOOKING_REJECT,
             SCREENS.TRAVEL.DYNAMIC_DOMAIN_PERMISSION_INFO,
             SCREENS.TRAVEL.DYNAMIC_PUBLIC_DOMAIN_ERROR,
             SCREENS.TRAVEL.DYNAMIC_WORKSPACE_CONFIRMATION,
@@ -145,7 +146,7 @@ describe('modal screen registrations', () => {
             SCREENS.SEARCH.MONEY_REQUEST_REPORT_REJECT_TRANSACTIONS,
             SCREENS.SEARCH.TRANSACTION_HOLD_REASON_RHP,
         ]);
-        expect(mockScreenRegistrations).toHaveLength(22);
+        expect(mockScreenRegistrations).toHaveLength(16);
         expect(mockScreenRegistrations.every(({isLazyLoaderDefined}) => isLazyLoaderDefined)).toBe(true);
         const holdScreen = mockScreenRegistrations.at(0);
         const defaultScreen = mockScreenRegistrations.find(({name}) => name === SCREENS.SEARCH.CHANGE_APPROVER.ROOT);

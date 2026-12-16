@@ -1,3 +1,5 @@
+import type {ViewableItemsChangedHandler} from '@components/FlashList/types';
+
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
 import useReportScrollManager from '@hooks/useReportScrollManager';
@@ -16,7 +18,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 
-import type {LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, ViewToken} from 'react-native';
+import type {LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
 
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {useEffect, useEffectEvent, useRef} from 'react';
@@ -30,9 +32,6 @@ const STICK_TO_BOTTOM_DURATION_MS = 2000;
 
 type UseMoneyRequestReportScrollParams = {
     reportID: string | undefined;
-
-    /** Whether the report's list is aligned to the top instead of the bottom */
-    shouldBeAlignedToTop: boolean;
 
     /** Key that resets the new-message autoscroll tracking, usually the reportID */
     resetKey: string;
@@ -76,7 +75,7 @@ type UseMoneyRequestReportScrollResult = {
     trackVerticalScrolling: (event: NativeSyntheticEvent<NativeScrollEvent> | undefined) => void;
 
     /** FlashList onViewableItemsChanged handler */
-    onViewableItemsChanged: (info: {viewableItems: ViewToken[]; changed: ViewToken[]}) => void;
+    onViewableItemsChanged: ViewableItemsChangedHandler;
 
     /** "Latest messages" pill click handler. Scrolls to the bottom and marks the report as read once it lands */
     scrollToLatestMessages: () => void;
@@ -106,7 +105,6 @@ type UseMoneyRequestReportScrollResult = {
  */
 function useMoneyRequestReportScroll({
     reportID,
-    shouldBeAlignedToTop,
     resetKey,
     visibleReportActions,
     reportActionsLength,
@@ -120,7 +118,7 @@ function useMoneyRequestReportScroll({
     fullPolicySnapshot,
 }: UseMoneyRequestReportScrollParams): UseMoneyRequestReportScrollResult {
     const reportScrollManager = useReportScrollManager();
-    const {scrollOffsetRef} = useActionListContext();
+    const {scrollOffsetRef, syncScrollSharedValues} = useActionListContext();
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
@@ -168,13 +166,18 @@ function useMoneyRequestReportScroll({
         unreadMarkerReportActionIndex,
         isInverted: false,
         hasNewerActions,
-        shouldBeAlignedToTop,
         onTrackScrolling: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
             const {layoutMeasurement, contentSize, contentOffset} = event.nativeEvent;
             listContentHeightRef.current = contentSize.height;
             listLayoutHeightRef.current = layoutMeasurement.height;
             listScrollYRef.current = contentOffset.y;
             syncBottomOffset();
+            syncScrollSharedValues({
+                offset: -contentOffset.y,
+                distanceToOldestEnd: contentOffset.y,
+                distanceToNewestEnd: scrollingVerticalBottomOffset.current,
+                viewportHeight: layoutMeasurement.height,
+            });
 
             // The jump fired by "Latest messages" settles over several frames as deferred items hydrate, so the
             // report is marked as read only once the scroll really lands here.

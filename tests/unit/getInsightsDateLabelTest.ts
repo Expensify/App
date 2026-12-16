@@ -7,7 +7,11 @@ import getInsightsDateLabel from '@pages/Insights/getInsightsDateLabel';
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 
+import {de} from 'date-fns/locale/de';
 import {enUS} from 'date-fns/locale/en-US';
+
+/** `formatRange` puts thin spaces around the en dash in English ranges */
+const THIN_SPACE = '\u2009';
 
 describe('getInsightsDateLabel', () => {
     const translateEnglish: LocalizedTranslate = (key, ...parameters) => translate(CONST.LOCALES.EN, key, ...parameters);
@@ -42,7 +46,7 @@ describe('getInsightsDateLabel', () => {
         const label = getInsightsDateLabel(date, translateEnglish, enUS);
 
         // Then the year is implied, so only months and days show
-        expect(label).toBe('Sep 1 - Oct 15');
+        expect(label).toBe(`Sep 1${THIN_SPACE}–${THIN_SPACE}Oct 15`);
     });
 
     it('shows the year on both dates of a custom range that reaches outside the current year', () => {
@@ -53,7 +57,7 @@ describe('getInsightsDateLabel', () => {
         const label = getInsightsDateLabel(date, translateEnglish, enUS);
 
         // Then both dates show the year, so neither is ambiguous
-        expect(label).toBe('Nov 15, 2025 - Jan 10, 2026');
+        expect(label).toBe(`Nov 15, 2025${THIN_SPACE}–${THIN_SPACE}Jan 10, 2026`);
     });
 
     it('shows a custom day in the current year as a short date', () => {
@@ -76,5 +80,14 @@ describe('getInsightsDateLabel', () => {
 
         // Then the year shows, so it isn't mistaken for this year's date
         expect(label).toBe('Oct 5, 2025');
+    });
+
+    it('orders a custom day the way the date language does', () => {
+        // Given custom days in the current and the previous year
+        // When their labels are built with German dates
+        const labels = [getInsightsDateLabel({on: '2026-10-05'}, translateEnglish, de), getInsightsDateLabel({on: '2025-10-05'}, translateEnglish, de)];
+
+        // Then the day comes before the month, as German writes it. The hand-written `MMM d` produced `Okt. 5`.
+        expect(labels).toEqual(['5. Okt.', '5. Okt. 2025']);
     });
 });

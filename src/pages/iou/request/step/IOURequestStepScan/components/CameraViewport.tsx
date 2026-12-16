@@ -1,6 +1,7 @@
 import Icon from '@components/Icon';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 
+import useIsDisplayRotatedFromCamera from '@hooks/useIsDisplayRotatedFromCamera';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -103,6 +104,9 @@ type CameraViewportProps = {
     /** Whether the torch is requested. VisionCamera applies it asynchronously, so it may not be lit yet */
     isTorchOn?: boolean;
 
+    /** Drawn over the live preview, and hidden while the preview is hidden */
+    overlay?: ReactNode;
+
     /** Extra content rendered below the viewfinder, inside the camera view */
     children?: ReactNode;
 };
@@ -130,6 +134,7 @@ function CameraViewport({
     flash,
     hasFlash,
     setFlash,
+    overlay,
     isTorchOn = false,
     children,
 }: CameraViewportProps) {
@@ -143,6 +148,7 @@ function CameraViewport({
     // ultra-wide (zoom 1) also lets close receipts focus at once, instead of waiting on the wide lens to hand over to macro.
     const shouldHidePreview = cameraPlatformConfig.shouldHidePreviewUntilLive && !isPreviewLive;
     const previewStartCount = useRef(0);
+    const shouldFitViewfinder = useIsDisplayRotatedFromCamera();
 
     // VisionCamera applies the `zoom` prop in an effect after the render that reveals the preview, so revealing first
     // would show a frame or two of the ultra-wide lens. Switch to the wide lens through the controller, then reveal.
@@ -172,9 +178,9 @@ function CameraViewport({
     };
 
     return (
-        <View style={[styles.cameraView, styles.alignItemsCenter]}>
+        <View style={[styles.cameraView, styles.alignItemsCenter, shouldFitViewfinder && styles.justifyContentCenter]}>
             <GestureDetector gesture={tapGesture}>
-                <View style={StyleUtils.getCameraViewfinderStyle(cameraAspectRatio, isInLandscapeMode, shouldFillPortraitViewport)}>
+                <View style={StyleUtils.getCameraViewfinderStyle(cameraAspectRatio, isInLandscapeMode, shouldFillPortraitViewport, shouldFitViewfinder)}>
                     <NavigationAwareCamera
                         ref={camera}
                         device={device}
@@ -198,6 +204,7 @@ function CameraViewport({
                         orientationSource="interface"
                         implementationMode="compatible"
                     />
+                    {!shouldHidePreview && overlay}
                     <Animated.View style={[styles.cameraFocusIndicator, cameraFocusIndicatorAnimatedStyle]} />
                     <Animated.View
                         pointerEvents="none"
@@ -208,7 +215,8 @@ function CameraViewport({
             {shouldShowFlashButton ? (
                 <View style={[styles.flashButtonContainer, styles.primaryMediumIcon, flash && styles.bgGreenSuccess, !hasFlash && styles.opacity0]}>
                     <PressableWithFeedback
-                        role={CONST.ROLE.BUTTON}
+                        role={CONST.ROLE.SWITCH}
+                        aria-checked={flash}
                         accessibilityLabel={translate('receipt.flash')}
                         sentryLabel={flashSentryLabel}
                         disabled={cameraPermissionStatus !== RESULTS.GRANTED || !hasFlash}

@@ -2,6 +2,7 @@ import useCardFeedErrors from '@hooks/useCardFeedErrors';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useShowSearchSnapshots from '@hooks/useShowSearchSnapshots';
 import useTabFocusedRefresh from '@hooks/useTabFocusedRefresh';
 
 import {search} from '@libs/actions/Search';
@@ -85,6 +86,8 @@ function getYourSpendApplicability(policies: OnyxCollection<Policy> | undefined)
         paidGroupPolicyIDs,
     };
 }
+
+const EMPTY_APPLICABILITY: YourSpendApplicability = {isApprovalApplicable: false, isPaymentApplicable: false, paidGroupPolicyIDs: []};
 
 type YourSpendRowTotals = {
     total: number | undefined;
@@ -402,11 +405,11 @@ function useYourSpendData(): UseYourSpendDataReturn {
     const {accountID} = useCurrentUserPersonalDetails();
     const {isOffline} = useNetwork();
 
-    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
+    const [applicability] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: getYourSpendApplicability});
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
     const [spendDataSignature] = useOnyx(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE);
 
-    const {isApprovalApplicable, isPaymentApplicable, paidGroupPolicyIDs} = getYourSpendApplicability(policies);
+    const {isApprovalApplicable, isPaymentApplicable, paidGroupPolicyIDs} = applicability ?? EMPTY_APPLICABILITY;
 
     const awaitingApprovalQuery = buildAwaitingApprovalQuery(accountID, paidGroupPolicyIDs);
     const repaidLast30DaysQuery = buildRepaidLast30DaysQuery(accountID);
@@ -455,6 +458,7 @@ function useYourSpendData(): UseYourSpendDataReturn {
 
     const cardGroupQueryJSON = displayableCards.length > 0 ? buildSearchQueryJSON(buildCardGroupQuery(accountID)) : undefined;
     const [cardTotalsByCardID] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${cardGroupQueryJSON?.hash}`, {selector: getCardTotalsByCardID});
+    useShowSearchSnapshots([approvalQueryJSON?.hash, paymentQueryJSON?.hash, cardGroupQueryJSON?.hash].filter((hash): hash is number => hash !== undefined));
 
     const cardRows: YourSpendCardRow[] = displayableCards.reduce<YourSpendCardRow[]>((acc, {card, kind}) => {
         const totals = cardTotalsByCardID?.[card.cardID];
@@ -626,27 +630,4 @@ function useYourSpendData(): UseYourSpendDataReturn {
     };
 }
 
-export {
-    YOUR_SPEND_CARD_KIND,
-    YOUR_SPEND_ROW_STATE,
-    getYourSpendApplicability,
-    getYourSpendPendingBuckets,
-    getYourSpendReportsSignature,
-    getYourSpendRowState,
-    projectQueuedSpendRequests,
-    useOfflineFrozenSpendRow,
-    useYourSpendData,
-};
-export type {
-    FrozenSpendRow,
-    GetYourSpendRowStateParams,
-    QueuedSpendRequest,
-    UseYourSpendDataReturn,
-    YourSpendApplicability,
-    YourSpendCardKind,
-    YourSpendCardRow,
-    YourSpendPendingBuckets,
-    YourSpendReportsSignature,
-    YourSpendRowState,
-    YourSpendRowTotals,
-};
+export {YOUR_SPEND_CARD_KIND, YOUR_SPEND_ROW_STATE, getYourSpendApplicability, getYourSpendReportsSignature, getYourSpendRowState, useYourSpendData};

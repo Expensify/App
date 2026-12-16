@@ -24,6 +24,9 @@ type Login = OnyxValueWithOfflineFeedback<
         /** Whether the user validation code was sent */
         validateCodeSent?: boolean;
 
+        /** Name of the Integration Server OAuth partner (e.g. Acme) this login was issued to, only set on those logins */
+        integrationPartnerName?: string;
+
         /** Additional name-value pairs for this login */
         additionalData?: {
             /** The app version used where this account is logged in */
@@ -47,11 +50,14 @@ type Login = OnyxValueWithOfflineFeedback<
 
             /** Timestamp of when this device info was collected */
             timestamp: string;
+
+            /** Whether this login gets the account's time-sensitive alerts instead of the default contact method */
+            isAlertLogin?: boolean;
         };
 
-        errorFields?: ErrorFields<'revoke' | 'validateCodeSent' | 'addedLogin' | 'validateLogin' | 'defaultLogin' | 'deletedLogin'>;
+        errorFields?: ErrorFields<'revoke' | 'validateCodeSent' | 'addedLogin' | 'validateLogin' | 'defaultLogin' | 'alertLogin' | 'deletedLogin'>;
     },
-    'defaultLogin' | 'validateLogin' | 'addedLogin' | 'deletedLogin' | 'validateCodeSent'
+    'defaultLogin' | 'alertLogin' | 'validateLogin' | 'addedLogin' | 'deletedLogin' | 'validateCodeSent'
 >;
 
 /** Record of user login data, indexed by partnerID_partnerUserID */

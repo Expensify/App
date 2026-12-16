@@ -13,7 +13,7 @@ import type {ComponentRef} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import type {ScrollView as RNScrollView} from 'react-native';
 
-import {closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors} from '@dnd-kit/core';
+import {closestCenter, DndContext, KeyboardSensor, PointerSensor, TouchSensor, useSensor, useSensors} from '@dnd-kit/core';
 import {restrictToParentElement, restrictToVerticalAxis} from '@dnd-kit/modifiers';
 import {arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy} from '@dnd-kit/sortable';
 import React, {useEffect, useId, useRef} from 'react';
@@ -23,6 +23,26 @@ import type DraggableListProps from './types';
 import SortableItem from './SortableItem';
 
 const minimumActivationDistance = 5; // pointer must move at least this much before starting to drag
+
+// A touch that moves sooner is a scroll. Holding still this long starts a drag instead, like the long-press on native,
+// and it fires before the browser's own long-press text selection.
+const touchActivationDelayMs = 250;
+
+// A touch that moves more than this before the delay ends is a scroll, not a drag
+const touchScrollTolerance = 5;
+
+/**
+ * Drags rows with a mouse or pen. It listens to pointer events and not mouse events because list rows cancel
+ * mousedown to keep focus, and dnd-kit ignores a cancelled event. Touches are left to the TouchSensor.
+ */
+class NonTouchPointerSensor extends PointerSensor {
+    static activators: typeof PointerSensor.activators = [
+        {
+            eventName: 'onPointerDown',
+            handler: (event, options) => event.nativeEvent.pointerType !== 'touch' && PointerSensor.activators[0].handler(event, options),
+        },
+    ];
+}
 
 /**
  * Draggable (vertical) list using dnd-kit. Dragging is restricted to the vertical axis only.
@@ -91,6 +111,12 @@ function DraggableList<T>({
         if (event.activatorEvent instanceof KeyboardEvent) {
             return;
         }
+
+        // Rows prevent the default mouse-down focus change, so a pointer drag must explicitly end text input focus.
+        const activeElement = document.activeElement;
+        if (activeElement instanceof HTMLInputElement || activeElement instanceof HTMLTextAreaElement) {
+            activeElement.blur();
+        }
         DragCursor.show();
     };
 
@@ -148,9 +174,15 @@ function DraggableList<T>({
     });
 
     const sensors = useSensors(
-        useSensor(PointerSensor, {
+        useSensor(NonTouchPointerSensor, {
             activationConstraint: {
                 distance: minimumActivationDistance,
+            },
+        }),
+        useSensor(TouchSensor, {
+            activationConstraint: {
+                delay: touchActivationDelayMs,
+                tolerance: touchScrollTolerance,
             },
         }),
         useSensor(KeyboardSensor, {

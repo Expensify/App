@@ -399,6 +399,24 @@ describe('createOrUpdateDeployChecklist', () => {
         );
     });
 
+    test('fails without calling GitHub when package.json has no version', async () => {
+        // Given a package.json without a version, so the script cannot build the staging tag
+        vol.reset();
+        vol.fromJSON({
+            [PATH_TO_PACKAGE_JSON]: JSON.stringify({}),
+        });
+
+        // When the deploy job reads the package version to choose the staging tag for its checklist
+        const result = await run();
+
+        // Then it fails the job with a clear message instead of building an `undefined-staging` checklist,
+        // and it makes no GitHub request
+        expect(core.setFailed).toHaveBeenCalledWith('Could not read the version from package.json');
+        expect(mockListIssues).not.toHaveBeenCalled();
+        expect(mockCreateIssue).not.toHaveBeenCalled();
+        expect(result).toBeUndefined();
+    });
+
     describe('updates existing issue when there is one open', () => {
         const openDeployChecklistBefore = {
             url: `https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/issues/29`,
