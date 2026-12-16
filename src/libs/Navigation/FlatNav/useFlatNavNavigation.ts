@@ -2,26 +2,48 @@ import {useSearchSelectionActions} from '@components/Search/SearchContext';
 
 import useOnyx from '@hooks/useOnyx';
 
-import {getFlatNavItemRoute, getFlatNavSectionRoute, navigateToFlatNavItem, navigateToFlatNavSection} from '@libs/SearchNavigationUtils';
+import {getFlatNavItemRoute, navigateToFlatNavItem, navigateToFlatNavRoute} from '@libs/SearchNavigationUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {Route} from '@src/ROUTES';
 
 import type {FlatNavItem, FlatNavSection} from './types';
 
+import {getFlatNavSectionItemToOpen} from './FlatNavUtils';
+
 /**
- * Handlers that open a flat nav item or section on the query the user last left it with, and the routes the rows of
- * items and sections link to. Anonymous-user interception and navigation spans stay with the caller.
+ * Handlers that open a flat nav item on the query the user last left it with, the route it links to, and the item a
+ * section opens: the one the user last had open in it. A section with no item that can be opened opens its empty
+ * state. Anonymous-user interception and navigation spans stay with the caller.
  */
 function useFlatNavNavigation() {
     const [searchFilters] = useOnyx(ONYXKEYS.SEARCH_FILTERS);
+    const [lastItemKeys] = useOnyx(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION);
     const {clearSelectedTransactions} = useSearchSelectionActions();
 
+    const getSectionItemToOpen = (section: FlatNavSection, isSectionOnScreen?: boolean) => getFlatNavSectionItemToOpen(section, lastItemKeys?.[section.id], isSectionOnScreen);
     const navigateToItem = (item: FlatNavItem) => navigateToFlatNavItem(item, searchFilters, clearSelectedTransactions);
-    const navigateToSection = (section: FlatNavSection) => navigateToFlatNavSection(section, searchFilters, clearSelectedTransactions);
     const getItemRoute = (item: FlatNavItem) => getFlatNavItemRoute(item, searchFilters);
-    const getSectionRoute = (section: FlatNavSection) => getFlatNavSectionRoute(section, searchFilters);
 
-    return {navigateToItem, navigateToSection, getItemRoute, getSectionRoute};
+    /** The route a section row opens and links to: its item to open, otherwise its empty state. Undefined when it has neither. */
+    const getSectionRoute = (section: FlatNavSection, isSectionOnScreen?: boolean): Route | undefined => {
+        const item = getSectionItemToOpen(section, isSectionOnScreen);
+        return item ? getItemRoute(item) : section.emptyStateRoute;
+    };
+
+    /** Opens the page a section lands on: its item to open, otherwise its empty state. Does nothing when it has neither. */
+    const navigateToSection = (section: FlatNavSection, isSectionOnScreen?: boolean) => {
+        const item = getSectionItemToOpen(section, isSectionOnScreen);
+        if (item) {
+            navigateToItem(item);
+            return;
+        }
+        if (section.emptyStateRoute) {
+            navigateToFlatNavRoute(section.emptyStateRoute, clearSelectedTransactions);
+        }
+    };
+
+    return {navigateToItem, getItemRoute, getSectionItemToOpen, getSectionRoute, navigateToSection};
 }
 
 export default useFlatNavNavigation;

@@ -1,5 +1,4 @@
 import PopoverWithMeasuredContent from '@components/PopoverWithMeasuredContent';
-import withViewportOffsetTop from '@components/withViewportOffsetTop';
 
 import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
 import useKeyboardState from '@hooks/useKeyboardState';
@@ -9,6 +8,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useViewportOffsetTop from '@hooks/useViewportOffsetTop';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import getModalKeyboardPadding from '@libs/getModalKeyboardPadding';
@@ -42,7 +42,6 @@ type ButtonComponentProps = {
 };
 
 type FilterPopupButtonProps = {
-    viewportOffsetTop: number;
     wrapperStyle?: StyleProp<ViewStyle>;
     popoverWidth?: number;
     popoverAnchorAlignment?: AnchorAlignment;
@@ -62,7 +61,6 @@ const ANCHOR_ORIGIN = {
 };
 
 function FilterPopupButton({
-    viewportOffsetTop,
     popoverWidth,
     wrapperStyle,
     popoverAnchorAlignment: popoverAnchorAlignmentProp,
@@ -88,6 +86,7 @@ function FilterPopupButton({
     const shouldPadForKeyboard = isSmallScreenWidth && !isTablet();
     const {height: keyboardOffset} = useReanimatedKeyboardAnimation();
     const {windowHeight} = useWindowDimensions();
+    const viewportOffsetTop = useViewportOffsetTop();
     const modalWindowHeight = Dimensions.get('window').height;
     const keyboardRoomStyle = useAnimatedStyle(() => ({
         paddingBottom: getModalKeyboardPadding({
@@ -194,4 +193,4 @@ function FilterPopupButton({
 }
 
 export type {PopoverComponentProps, ButtonComponentProps, FilterPopupButtonProps};
-export default withViewportOffsetTop(FilterPopupButton);
+export default FilterPopupButton;
