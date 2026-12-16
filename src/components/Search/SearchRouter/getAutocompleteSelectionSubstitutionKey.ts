@@ -1,8 +1,7 @@
-import parseForAutocomplete from '@libs/SearchParser/parseForAutocomplete';
+import {parseAutocompleteRanges} from '@libs/SearchParser/parseForAutocomplete';
 
 function getAutocompleteSelectionSubstitutionKey(newSearchQuery: string, fieldKey: string, fallbackMapKey: string, fallbackSearchQuery: string): string {
-    const parsed = parseForAutocomplete(newSearchQuery);
-    const sameKeyRanges = parsed?.ranges.filter((range) => range.key === fieldKey) ?? [];
+    const sameKeyRanges = parseAutocompleteRanges(newSearchQuery).filter((range) => range.key === fieldKey);
     const lastRange = sameKeyRanges.at(-1);
     const rangeValue = lastRange?.value ?? fallbackSearchQuery;
     const index = sameKeyRanges.filter((range) => range.value === rangeValue).length - 1;

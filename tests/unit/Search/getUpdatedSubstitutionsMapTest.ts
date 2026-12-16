@@ -71,6 +71,22 @@ describe('getUpdatedSubstitutionsMap should return updated and cleaned substitut
             'policyID:Test Workspace:1': 'policyB',
         });
     });
+
+    test('preserves earlier duplicate substitutions when a trailing filter contains pasted Unicode whitespace', () => {
+        // Given two selected account IDs sharing the same display name and a trailing filter with a pasted em space
+        const substitutionsMock = {
+            'from:alice': '123',
+            'from:alice:1': '456',
+        };
+
+        // When the substitution map updates during the edit and the user then finishes typing the next filter
+        const updatedSubstitutions = getUpdatedSubstitutionsMap('from:alice,alice to:\u2003', substitutionsMock);
+        const submittedQuery = getQueryWithSubstitutions('from:alice,alice to:bob', updatedSubstitutions);
+
+        // Then both selected account IDs survive the edit and are substituted on submit
+        expect(updatedSubstitutions).toStrictEqual(substitutionsMock);
+        expect(submittedQuery).toBe('from:123,456 to:bob');
+    });
 });
 
 describe('template export queries', () => {

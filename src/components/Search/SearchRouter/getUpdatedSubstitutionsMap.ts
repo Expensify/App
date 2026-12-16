@@ -1,4 +1,4 @@
-import parseForAutocomplete from '@libs/SearchParser/parseForAutocomplete';
+import {parseAutocompleteRanges} from '@libs/SearchParser/parseForAutocomplete';
 
 import type {SubstitutionMap} from './getQueryWithSubstitutions';
 
@@ -18,7 +18,7 @@ import {getSubstitutionMapKeyWithIndex} from './getQueryWithSubstitutions';
  * return: {}
  */
 function getUpdatedSubstitutionsMap(query: string, substitutions: SubstitutionMap): SubstitutionMap {
-    const searchAutocompleteQueryRanges = parseForAutocomplete(query)?.ranges ?? [];
+    const searchAutocompleteQueryRanges = parseAutocompleteRanges(query);
 
     if (searchAutocompleteQueryRanges.length === 0) {
         return {};
