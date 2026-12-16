@@ -44,7 +44,7 @@ import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxInputValue, OnyxUpdate}
 import cloneDeep from 'lodash/cloneDeep';
 import Onyx from 'react-native-onyx';
 
-import {getAllReportActionsFromIOU, getAllTransactions} from '.';
+import {getAllReportActionsFromIOU, getAllReports, getAllTransactions} from '.';
 import {getReportPreviewReportAction, maybeUpdateReportNameForFormulaTitle} from './MoneyRequestBuilder';
 import {getGroupPendingDeleteOnyxUpdate} from './SearchUpdate';
 
@@ -276,7 +276,16 @@ function prepareToCleanUpMoneyRequest({
 
     if (updatedIOUReport) {
         const lastVisibleAction = getLastVisibleAction(iouReport?.reportID, canUserPerformWriteAction, updatedReportAction, undefined, undefined, currentUserAccountID);
-        const iouReportLastMessageText = getLastVisibleMessage(iouReport?.reportID, canUserPerformWriteAction, updatedReportAction).lastMessageText;
+        const iouReportLastMessageText = getLastVisibleMessage(
+            iouReport?.reportID,
+            canUserPerformWriteAction,
+            updatedReportAction,
+            undefined,
+            undefined,
+            currentUserAccountID,
+            undefined,
+            getAllReports(),
+        ).lastMessageText;
         updatedIOUReport.lastMessageText = iouReportLastMessageText;
         updatedIOUReport.lastVisibleActionCreated = lastVisibleAction?.created;
 
@@ -637,6 +646,8 @@ function cleanUpMoneyRequest({
             undefined,
             undefined,
             currentUserAccountID,
+            undefined,
+            getAllReports(),
         )?.lastMessageText;
         const lastVisibleActionCreated = getLastVisibleAction(
             iouReport?.chatReportID,

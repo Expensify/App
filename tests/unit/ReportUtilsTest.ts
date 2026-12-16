@@ -286,6 +286,7 @@ import {
     sortOutstandingReportsBySelected,
     getMentionedReportIDsInDescriptions,
     getPolicyDescriptionText,
+    getReportLastMessage,
     temporary_getMoneyRequestOptions,
     updateReportPreview,
 } from '@libs/ReportUtils';
@@ -673,6 +674,59 @@ describe('ReportUtils', () => {
         return waitForBatchedUpdates();
     });
     beforeEach(() => IntlStore.load(CONST.LOCALES.DEFAULT).then(waitForBatchedUpdates));
+
+    describe('getReportLastMessage', () => {
+        const REPORT_ID = '96601';
+        const ROOM_REPORT_ID = '96602';
+        const olderComment: ReportAction = {
+            ...createRandomReportAction(1),
+            reportActionID: '96603',
+            reportID: REPORT_ID,
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            created: '2026-12-01 10:00:00.000',
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: `see <mention-report reportID="${ROOM_REPORT_ID}"></mention-report>`, text: 'see'}],
+            originalMessage: {html: `see <mention-report reportID="${ROOM_REPORT_ID}"></mention-report>`, whisperedTo: []},
+            whisperedToAccountIDs: [],
+            pendingAction: null,
+            errors: undefined,
+        };
+        const newestComment: ReportAction = {
+            ...olderComment,
+            reportActionID: '96604',
+            created: '2026-12-01 11:00:00.000',
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'newest', text: 'newest'}],
+            originalMessage: {html: 'newest', whisperedTo: []},
+        };
+
+        beforeEach(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {
+                reportID: REPORT_ID,
+                type: CONST.REPORT.TYPE.CHAT,
+                participants: {[currentUserAccountID]: {notificationPreference: 'always'}},
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[olderComment.reportActionID]: olderComment, [newestComment.reportActionID]: newestComment});
+            await waitForBatchedUpdates();
+        });
+
+        afterEach(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, null);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, null);
+            await waitForBatchedUpdates();
+        });
+
+        it('names the rooms the previous message mentions after the newest one is removed optimistically', () => {
+            // Given a report whose previous comment mentions a room by reportID, and a room that only the passed reports collection knows,
+            // as when an action restores the LHN preview with the reports it already subscribes to
+            const reports: OnyxCollection<Report> = {[`${ONYXKEYS.COLLECTION.REPORT}${ROOM_REPORT_ID}`]: {reportID: ROOM_REPORT_ID, reportName: '#announce'}};
+
+            // When the newest comment is removed and the last message is recomputed with the reports collection
+            const result = getReportLastMessage(REPORT_ID, false, {[newestComment.reportActionID]: null}, currentUserAccountID, undefined, reports);
+
+            // Then the restored preview names the room instead of showing #Hidden
+            expect(result.lastMessageText).toBe('see #announce');
+            expect(result.lastVisibleActionCreated).toBe(olderComment.created);
+        });
+    });
 
     describe('navigateToLinkedReportAction', () => {
         it('returns to the linked parent action using cached visibility', () => {

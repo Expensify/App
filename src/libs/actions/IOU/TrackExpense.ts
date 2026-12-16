@@ -759,6 +759,8 @@ function getDeleteTrackExpenseInformation({
         undefined,
         undefined,
         currentUserAccountID,
+        undefined,
+        getAllReports(),
     );
 
     // STEP 4: Build Onyx data
