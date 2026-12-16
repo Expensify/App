@@ -402,7 +402,7 @@ type ContextMenuActionPayload = {
     interceptAnonymousUser: (callback: () => void, isAnonymousAction?: boolean) => void;
     anchor?: RefObject<HTMLDivElement | ComponentRef<typeof View> | ComponentRef<typeof RNText> | null>;
     checkIfContextMenuActive?: () => void;
-    openOverflowMenu: (event: GestureResponderEvent | MouseEvent | KeyboardEvent, anchorRef: RefObject<ComponentRef<typeof View> | null>) => void;
+    openOverflowMenu: (event: GestureResponderEvent | MouseEvent, anchorRef: RefObject<ComponentRef<typeof View> | null>) => void;
     event?: GestureResponderEvent | MouseEvent | KeyboardEvent;
     setIsEmojiPickerActive?: (state: boolean) => void;
     anchorRef?: RefObject<ComponentRef<typeof View> | null>;
@@ -2041,8 +2041,9 @@ const ContextMenuActions: ContextMenuAction[] = [
         icon: 'ThreeDots',
         shouldShow: ({isMini}) => isMini,
         onPress: (closePopover, {openOverflowMenu, event, openContextMenu, anchorRef}) => {
-            // The popover reads the press event to place itself, so a press without one keeps the menu closed
-            if (!event) {
+            // The mini menu is web-only, and its button turns Enter and Space into a click. The popover is placed from that pointer event,
+            // so a missing or raw key event, which this button never sends, keeps the menu closed.
+            if (!event || 'key' in event) {
                 return;
             }
             openOverflowMenu(event, anchorRef ?? {current: null});

@@ -81,13 +81,9 @@ function DeleteReportActionConfirmModal({
     );
 }
 
-function extractPointerEvent(event: GestureResponderEvent | MouseEvent | KeyboardEvent): MouseEvent | NativeTouchEvent | undefined {
+function extractPointerEvent(event: GestureResponderEvent | MouseEvent): MouseEvent | NativeTouchEvent {
     if ('nativeEvent' in event) {
         return event.nativeEvent;
-    }
-    // A key press has no pointer position, so pageX and pageY fall back to 0 and the menu is placed at its anchor
-    if (!('pageX' in event)) {
-        return undefined;
     }
     return event;
 }
@@ -248,9 +244,7 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
         const {onShow = () => {}, onHide = () => {}, setIsEmojiPickerActive = () => {}} = callbacks;
         setIsContextMenuOpening(true);
         setIsWithoutOverlay(withoutOverlay);
-        const pointerEvent = extractPointerEvent(event);
-        const pageX = pointerEvent?.pageX ?? 0;
-        const pageY = pointerEvent?.pageY ?? 0;
+        const {pageX = 0, pageY = 0} = extractPointerEvent(event);
         contextMenuAnchorRef.current = contextMenuAnchor;
         // On web the target is whichever element was pressed (a text span, an image, an icon), not only a div.
         // Native targets are not DOM elements and native never needs them: the image check cannot match them and the native popover ignores its anchor.
