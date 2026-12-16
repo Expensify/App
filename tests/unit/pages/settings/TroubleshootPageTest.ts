@@ -145,7 +145,7 @@ jest.mock('@src/CONFIG', () => ({
 }));
 jest.mock('@userActions/App', () => ({clearOnyxAndResetApp: jest.fn()}));
 jest.mock('@userActions/Welcome', () => ({resetAllChecks: jest.fn()}));
-jest.mock('@pages/settings/Troubleshoot/useTroubleshootSectionIllustration', () => jest.fn(() => ({})));
+jest.mock('@hooks/useSectionIllustrationWithMotion', () => jest.fn(() => ({})));
 
 const mockSwitchToClassic = jest.fn();
 
