@@ -50,7 +50,7 @@ function isPressableStyleCallback(style: unknown): style is (state: PressableSta
     return typeof style === 'function';
 }
 
-/** Resolves the row's pressable style for the given pressed state and returns its background color */
+/** The pressed state is resolved inside the pressable and the test renderer cannot hold a press, so the style callback MenuItem passes is called with the state instead */
 function getRowBackgroundColor(pressed: boolean): ColorValue | undefined {
     const style: unknown = screen.UNSAFE_getByType(PressableWithSecondaryInteraction).props.style;
     if (!isPressableStyleCallback(style)) {
