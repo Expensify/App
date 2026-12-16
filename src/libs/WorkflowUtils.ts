@@ -1539,6 +1539,8 @@ function getOpenConnectedToPolicyBusinessBankAccounts(
         return [];
     }
 
+    // This filter does not check `isCompanyPaidFXEnabled` (unlike `getBusinessBankAccountOptions`).
+    // A follow-up PR turns on company-paid FX when the account is linked to the workspace.
     return Object.values(bankAccountList).filter((account) => {
         return (
             (account.bankCurrency === policy?.outputCurrency || canUseMismatchedCurrencyBankAccount(account, isMismatchedReimbursementCurrencyBetaEnabled)) &&

@@ -1763,6 +1763,18 @@ describe('BankAccountUtils', () => {
                 expect(result).toBe(false);
             });
 
+            it('returns false for a non-US Corpay CAD copy', () => {
+                // Given a non-US Corpay copy of the linked account, and a CAD linked account
+                const bankAccountList = buildList(CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY, 'CA');
+                const cadAccount = {...achAccount, bankCurrency: 'CAD'};
+
+                // When the beta is on
+                const result = canUseMismatchedCurrencyPolicyBankAccount(cadAccount, true, false, bankAccountList);
+
+                // Then the account is rejected, because the no-copy path rejects Direct currencies too
+                expect(result).toBe(false);
+            });
+
             it('returns false for a US Corpay copy', () => {
                 // Given a US Corpay copy of the linked account
                 const bankAccountList = buildList(CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY, CONST.COUNTRY.US);

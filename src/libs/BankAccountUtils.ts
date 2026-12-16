@@ -321,10 +321,10 @@ function canUseMismatchedCurrencyPolicyBankAccount(
         return false;
     }
     const linkedBankAccount = achAccount.bankAccountID ? bankAccountList?.[achAccount.bankAccountID] : undefined;
-    if (linkedBankAccount) {
-        return isCorpayNonUSBankAccount(linkedBankAccount);
-    }
     const bankCurrency = getPolicyBankAccountCurrency(achAccount, bankAccountList) ?? '';
+    if (linkedBankAccount) {
+        return isCorpayNonUSBankAccount(linkedBankAccount) && !DIRECT_BANK_ACCOUNT_CURRENCIES.has(bankCurrency);
+    }
     return isCorpayCurrency(bankCurrency) && !DIRECT_BANK_ACCOUNT_CURRENCIES.has(bankCurrency);
 }
 
