@@ -7,6 +7,7 @@ import {getBankAccountSearchLabel, isFilterableBankAccount} from '@libs/BankAcco
 import {getCardFeedsForDisplay} from '@libs/CardFeedUtils';
 import {getCardDescription, isCard, isCardHiddenFromSearch} from '@libs/CardUtils';
 import {getDecodedCategoryName} from '@libs/CategoryUtils';
+import isSyntaxFilterSupported from '@libs/isSyntaxFilterSupported';
 import type {GetOptionsConfig, OptionList} from '@libs/OptionsListUtils';
 import {getSearchOptions} from '@libs/OptionsListUtils';
 import {getAllTaxRates, getCleanedTagName, getExpensifyTeamExclusions, shouldShowPolicy} from '@libs/PolicyUtils';
@@ -20,7 +21,7 @@ import {
     getAutocompleteTaxList,
     parseForAutocomplete,
 } from '@libs/SearchAutocompleteUtils';
-import {getUserFriendlyKey, getUserFriendlyValue, getViolationDisplayName, isFilterSupported, VIOLATION_FILTER_VALUES, isGroupBySupportedBySearch} from '@libs/SearchQueryUtils';
+import {getUserFriendlyKey, getUserFriendlyValue, getViolationDisplayName, isFilterSupported, isGroupBySupportedBySearch, VIOLATION_FILTER_VALUES} from '@libs/SearchQueryUtils';
 import {getTravelPlatformDisplayName, getTravelTypeDisplayName} from '@libs/SearchTravelUtils';
 import {getDatePresets, getHasOptionAvailability, getHasOptions} from '@libs/SearchUIUtils';
 
@@ -81,6 +82,8 @@ type UseAutocompleteSuggestionsParams = {
 };
 
 // Static autocomplete lists derived from CONST values, computed once at module load
+const SYNTAX_ROOT_KEY_VALUES = new Set<string>(Object.values(CONST.SEARCH.SYNTAX_ROOT_KEYS));
+
 const DATA_TYPE_VALUES = Object.values(CONST.SEARCH.DATA_TYPES);
 // Insights-only group-bys aren't suggested because Search can't group by them
 const GROUP_BY_FRIENDLY_VALUES = Object.values(CONST.SEARCH.GROUP_BY)
@@ -203,11 +206,24 @@ function useAutocompleteSuggestions({
         }
     }
 
-    const shouldLoadCategoryData = autocompleteKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY || ranges.some((range) => range.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY);
+    // The search parser applies repeated `type:` filters in order, so the last one decides the query type.
+    const typeFilter = parsedQuery?.ranges?.findLast((range) => range.key === CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE);
+    const currentType = (typeFilter?.value ?? CONST.SEARCH.DATA_TYPES.EXPENSE) as SearchDataTypes;
+    const shouldReturnTripRooms = currentType === CONST.SEARCH.DATA_TYPES.TRIP && isTravelApprovalBetaEnabled;
+
+    const isCategorySupported = !typeFilter || isSyntaxFilterSupported(CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY, currentType, shouldReturnTripRooms);
+    const shouldLoadCategoryData =
+        isCategorySupported && (autocompleteKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY || ranges.some((range) => range.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY));
     useLoadSearchCategoryData({shouldLoad: shouldLoadCategoryData});
 
     if (!autocompleteKey) {
         // Returns the same array reference on every render, so the consumer's `sections` memo stays valid and the list doesn't re-render.
+        return getEmptyArray<AutocompleteItemData>();
+    }
+
+    // Only suppress unsupported filter suggestions when an explicit `type:` is present (bare filters like `in:` still suggest),
+    // and allow root keys since `isSyntaxFilterSupported` only validates filter keys.
+    if (typeFilter && !SYNTAX_ROOT_KEY_VALUES.has(autocompleteKey) && !isSyntaxFilterSupported(autocompleteKey, currentType, shouldReturnTripRooms)) {
         return getEmptyArray<AutocompleteItemData>();
     }
 
@@ -218,10 +234,6 @@ function useAutocompleteSuggestions({
             })
             .map((range) => range.value.toLowerCase()),
     );
-
-    // The search parser applies repeated `type:` filters in order, so the last one decides the query type.
-    const typeFilter = parsedQuery?.ranges?.findLast((range) => range.key === CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE);
-    const currentType = (typeFilter?.value ?? CONST.SEARCH.DATA_TYPES.EXPENSE) as SearchDataTypes;
 
     switch (autocompleteKey) {
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.TAG: {
