@@ -22,7 +22,8 @@ Before committing, stage everything with `git add -A`. Then start a general-purp
 | Clean React Patterns | `CLEAN-REACT-PATTERNS-*` | Composition, component ownership, state structure, prop typing, function components |
 | UI | `UI-*` | Loading indicators, scrollable pages, styling conventions |
 | Privacy | `PRIVACY-*` | FullStory masking of sensitive data |
-| Betas | `BETA-*` | Changes that affect features gated behind other betas |
+| Betas | `BETA-*` | Testing advisories for changes that affect other beta features |
+| Onyx | `ONYX-*` | Onyx reads and hook selection |
 
 ## Quick Reference
 

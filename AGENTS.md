@@ -6,8 +6,8 @@
 
 CI enforces the `app-coding-standards` rules with the `code-inline-reviewer` agent. Follow these steps for every code change:
 
-1. **Before writing or editing code**, load the `app-coding-standards` skill (`.claude/skills/app-coding-standards/SKILL.md`) and read the full rule file in `rules/` for every rule category that applies to the files you touch (`PERF-*`, `CONSISTENCY-*`, `CLEAN-REACT-PATTERNS-*`, `UI-*`, `PRIVACY-*`, and `ONYX-*`). `SKILL.md` is only an index: the conditions, exceptions, and required fixes are in the rule files.
-2. **Before committing or creating a PR**, review your diff the same way CI does. Stage everything with `git add -A`. Then start a general-purpose subagent, tell it to follow `.claude/agents/code-inline-reviewer.md`, and have it review `git diff --cached $(git merge-base origin/main HEAD)` instead of `gh pr diff`. That diff covers committed, staged, and new files since your branch left `main`. Don't call the reviewer by name: tools register agents only from the folder where the session started, which is usually the Expensidev root. If your tool cannot run subagents, follow the reviewer's instructions yourself. Fix every violation, or explain in the PR why an exception applies.
+1. **Before writing or editing code**, load the `app-coding-standards` skill (`.claude/skills/app-coding-standards/SKILL.md`) and read the full rule file in `rules/` for every rule category that applies to the files you touch (`PERF-*`, `CONSISTENCY-*`, `CLEAN-REACT-PATTERNS-*`, `UI-*`, `PRIVACY-*`, `BETA-*`, and `ONYX-*`). `SKILL.md` is only an index: the conditions, exceptions, and required fixes are in the rule files.
+2. **Before committing or creating a PR**, review your diff the same way CI does. Stage everything with `git add -A`. Then start a general-purpose subagent, tell it to follow `.claude/agents/code-inline-reviewer.md`, and have it review `git diff --cached $(git merge-base origin/main HEAD)` instead of `gh pr diff`. That diff covers committed, staged, and new files since your branch left `main`. Don't call the reviewer by name: tools register agents only from the folder where the session started, which is usually the Expensidev root. If your tool cannot run subagents, follow the reviewer's instructions yourself. Fix every violation, or explain in the PR why an exception applies. BETA-1 is a testing advisory, exempt from code-fix requirements: test the affected flows and document the beta names and results in the PR's Tests section; do not change correct code merely to clear it.
 
 ## HybridApp Architecture
 
@@ -66,10 +66,6 @@ Use `useOnyx` for single-key reads. Use **`useOnyxState`** (`@hooks/useOnyxState
 ### React Native Best Practices
 
 Use the `/react-native-best-practices` skill when working on performance-sensitive code, native modules, or release preparation. This ensures code respects established best practices from the start, resulting in more consistent code, fewer review iterations, and better resilience against regressions.
-
-### Betas
-
-Many features are gated behind betas (`isBetaEnabled(CONST.BETAS.*)`, `Permissions.canUse*`). When a change reaches code behind a beta the PR isn't about, including direct callers of the changed code (at most one level, without following callers of callers), call it out: name the beta, where its code uses the changed code (`file:line`), and what changes for its users. See [BETA-1](.claude/skills/app-coding-standards/rules/beta-1-call-out-affected-betas.md).
 
 ### Memoization
 
