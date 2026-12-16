@@ -168,6 +168,7 @@ describe('KYCWall', () => {
             [bankAccountID]: {
                 methodID: bankAccountID,
                 bankCurrency: CONST.CURRENCY.USD,
+                bankCountry: CONST.COUNTRY.US,
                 accountData: {bankAccountID, type: CONST.BANK_ACCOUNT.TYPE.BUSINESS, state: CONST.BANK_ACCOUNT.STATE.VALIDATION_FAILED, additionalData: {lastNocCode: 'R03'}},
             },
         };
