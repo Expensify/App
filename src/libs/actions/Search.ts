@@ -50,7 +50,6 @@ import Log from '@libs/Log';
 import {markSearchSnapshotStale, releaseSearchSnapshot} from '@libs/Middleware/DiscardStaleSearchSnapshot';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
-import type {SearchFullscreenNavigatorParamList} from '@libs/Navigation/types';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import {isSupportAuthToken} from '@libs/Network/NetworkStore';
 import {getIsOffline} from '@libs/NetworkState';
@@ -91,6 +90,7 @@ import {
     getFooterSelectionFromQuery,
     getSearchQueryError,
     isGroupBySupportedBySearch,
+    isSearchRootParams,
     normalizeDatePresetsInQuery,
     serializeQueryJSONForBackend,
 } from '@libs/SearchQueryUtils';
@@ -128,7 +128,6 @@ import type {
     TransactionViolations,
 } from '@src/types/onyx';
 import type {ReportTransactionsAndViolationsDerivedValue} from '@src/types/onyx/DerivedValues';
-import type {PaymentInformation} from '@src/types/onyx/LastPaymentMethod';
 import type {ConnectionName} from '@src/types/onyx/Policy';
 import type {AnyOnyxUpdate, OnyxData} from '@src/types/onyx/Request';
 import type SearchFooterConversion from '@src/types/onyx/SearchFooterConversion';
@@ -136,7 +135,7 @@ import type {SearchResultDataType, SearchTransactionAction} from '@src/types/ony
 import type Nullable from '@src/types/utils/Nullable';
 
 import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
-import type {TupleToUnion, ValueOf} from 'type-fest';
+import type {ValueOf} from 'type-fest';
 
 import {SafeString} from 'expensify-common';
 import isEmpty from 'lodash/isEmpty';
@@ -573,7 +572,8 @@ function getLastPolicyBankAccountID(
         return undefined;
     }
     const lastPolicyPaymentMethod = lastPaymentMethods?.[policyID];
-    return typeof lastPolicyPaymentMethod === 'string' ? undefined : (lastPolicyPaymentMethod?.[reportType] as PaymentInformation)?.bankAccountID;
+    const paymentInformation = typeof lastPolicyPaymentMethod === 'string' ? undefined : lastPolicyPaymentMethod?.[reportType];
+    return typeof paymentInformation === 'string' ? undefined : paymentInformation?.bankAccountID;
 }
 
 function getLastPolicyPaymentMethod(
@@ -582,15 +582,15 @@ function getLastPolicyPaymentMethod(
     lastPaymentMethods: OnyxEntry<LastPaymentMethod>,
     reportType: keyof LastPaymentMethodType = 'lastUsed',
     isIOUReport?: boolean,
-): ValueOf<typeof CONST.IOU.PAYMENT_TYPE> | undefined {
+): string | undefined {
     if (!policyID) {
         return undefined;
     }
 
     const lastPolicyPaymentMethod = lastPaymentMethods?.[policyID] ?? (isIOUReport && personalPolicyID ? lastPaymentMethods?.[personalPolicyID] : undefined);
-    const result = typeof lastPolicyPaymentMethod === 'string' ? lastPolicyPaymentMethod : (lastPolicyPaymentMethod?.[reportType] as PaymentInformation)?.name;
-
-    return result as ValueOf<typeof CONST.IOU.PAYMENT_TYPE> | undefined;
+    const paymentInformation = typeof lastPolicyPaymentMethod === 'string' ? undefined : lastPolicyPaymentMethod?.[reportType];
+    const paymentInformationName = typeof paymentInformation === 'string' ? undefined : paymentInformation?.name;
+    return typeof lastPolicyPaymentMethod === 'string' ? lastPolicyPaymentMethod : paymentInformationName;
 }
 
 function getReportType(report: OnyxInputOrEntry<Report> | SelectedReports) {
@@ -768,7 +768,7 @@ function getPayActionCallback({
     }
     const lastPolicyPaymentMethod = getLastPolicyPaymentMethod(policyID, personalPolicyID, lastPaymentMethod, getReportType(snapshotReport));
 
-    if (!lastPolicyPaymentMethod || !Object.values(CONST.IOU.PAYMENT_TYPE).includes(lastPolicyPaymentMethod)) {
+    if (!lastPolicyPaymentMethod || !isStandardIOUPaymentType(lastPolicyPaymentMethod)) {
         goToItem();
         return;
     }
@@ -1660,7 +1660,7 @@ function search({
         return;
     }
 
-    const queryError = getSearchQueryError(queryJSON);
+    const queryError = getSearchQueryError(queryJSON, undefined, shouldReturnTripRooms);
     if (queryError) {
         const {optimisticData, finallyData} = getOnyxLoadingData(queryJSON.hash, queryJSON, offset, true, shouldCalculateTotals, shouldShowLoading);
         // Settle the snapshot as if Auth had rejected the query. The loading updates move it to its final loaded state, so
@@ -1819,6 +1819,7 @@ function search({
             .then((result) => {
                 const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}` as const;
                 // To-do responses list the other collections first and the snapshot last.
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Search response onyxData values are command-specific and not typed per key on the shared Response type
                 const response = result?.onyxData?.find((update) => update.key === snapshotKey)?.value as OnyxSearchResponse | undefined;
                 inFlightRequestState.didSucceed = result?.jsonCode === CONST.JSON_CODE.SUCCESS;
 
@@ -2098,7 +2099,10 @@ function submitMoneyRequestOnSearch({
     delegateEmail,
     shouldResolveAcknowledgedViolations,
 }: SubmitMoneyRequestOnSearchParams) {
-    const firstReport = (reportList.at(0) ?? {}) as Report;
+    const firstReport = reportList.at(0);
+    if (!firstReport) {
+        return;
+    }
     const firstPolicy = policy.at(0);
     const isDEWPolicy = hasDynamicExternalWorkflow(firstPolicy);
     const isSubmitAndClosePolicy = isSubmitAndClose(firstPolicy);
@@ -2106,7 +2110,7 @@ function submitMoneyRequestOnSearch({
     const shouldAddOptimisticSubmitAction = !isDEWPolicy || getIsOffline();
     const adminAccountID = firstPolicy?.role === CONST.POLICY.ROLE.ADMIN ? currentUserAccountID : undefined;
     const optimisticSubmittedReportAction = buildOptimisticSubmittedReportAction(
-        firstReport?.total ?? 0,
+        firstReport.total ?? 0,
         firstReport.currency ?? '',
         firstReport.reportID,
         adminAccountID,
@@ -2538,8 +2542,8 @@ function rejectMoneyRequestsOnSearch({
                 focusedNavigator?.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR &&
                 focusedNavigator?.state?.routes?.some((route) => route.name === SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT);
             if (isUserOnSearchPage) {
-                if (isUserOnSearchMoneyRequestReport && lastRoute?.params) {
-                    const searchParams = lastRoute.params as SearchFullscreenNavigatorParamList[typeof SCREENS.SEARCH.ROOT];
+                const searchParams = lastRoute?.params;
+                if (isUserOnSearchMoneyRequestReport && isSearchRootParams(searchParams)) {
                     urlToNavigateBack = ROUTES.SEARCH_ROOT.getRoute({
                         query: searchParams.q,
                         ...(searchParams?.rawQuery && {rawQuery: searchParams.rawQuery}),
@@ -2599,8 +2603,11 @@ function rejectExpenseReportsOnSearch({
     rules,
 }: RejectExpenseReportsOnSearchParams) {
     for (const reportID of reportIDs) {
-        // The live report comes first because a failed reject restores the fields read from it, like the next step, which the snapshot may not have.
-        const report = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] ?? searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+        const liveReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+        const snapshotReport = searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+        // The live report wins because a failed reject restores the fields read from it, like the next step, which the snapshot may not have.
+        // It is layered over the snapshot because rejecting a report the user never opened leaves a partial live report without the submitter.
+        const report = liveReport && snapshotReport ? {...snapshotReport, ...liveReport} : (liveReport ?? snapshotReport);
         if (!report?.ownerAccountID) {
             Log.info('[BulkRejectReports] Skipping report: report or its submitter not found in Onyx or the search snapshot', false, {reportID});
             continue;
@@ -2620,8 +2627,6 @@ function rejectExpenseReportsOnSearch({
         );
     }
 }
-
-type Params = Record<string, ExportSearchItemsToCSVParams>;
 
 function exportSearchItemsToCSV(
     {
@@ -2675,7 +2680,7 @@ function exportSearchItemsToCSV(
         isGroupExport,
         isGroupsOnly,
         ...(searchViolationNameList?.length ? {searchViolationNameList} : {}),
-    }) as Params;
+    });
 
     const formData = new FormData();
     for (const [key, value] of Object.entries(finalParameters)) {
@@ -3089,7 +3094,7 @@ function isValidBulkPayOption(item: PopoverMenuItem) {
     if (!item.key) {
         return false;
     }
-    return Object.values(CONST.PAYMENT_METHODS).includes(item.key as PaymentMethod) || Object.values(CONST.IOU.PAYMENT_TYPE).includes(item.key as ValueOf<typeof CONST.IOU.PAYMENT_TYPE>);
+    return Object.values(CONST.PAYMENT_METHODS).some((paymentMethod) => paymentMethod === item.key) || isStandardIOUPaymentType(item.key);
 }
 
 /**
@@ -3212,7 +3217,7 @@ function handleBulkPayItemSelected(params: {
         triggerKYCFlow({
             event: undefined,
             iouPaymentType: paymentType,
-            paymentMethod: item.key as PaymentMethod,
+            paymentMethod: item.key,
             policy: policyFromPaymentMethod ?? policyFromContext,
             personalBankAccountOnSuccessFallbackRoute: paymentType === CONST.IOU.PAYMENT_TYPE.EXPENSIFY || paymentType === CONST.IOU.PAYMENT_TYPE.VBBA ? ROUTES.ENABLE_PAYMENTS : undefined,
         });
@@ -3223,15 +3228,13 @@ function handleBulkPayItemSelected(params: {
     confirmPayment?.(paymentType as PaymentMethodType, item?.additionalData as BulkPaySelectionData | undefined);
 }
 
-type CurrencyType = TupleToUnion<typeof CONST.DIRECT_REIMBURSEMENT_CURRENCIES>;
-
 /**
  * Return true if selected reports/transactions have the same USD currency.
  */
 function isCurrencySupportWalletBulkPay(selectedReports: SelectedReports[], selectedTransactions: SelectedTransactions) {
     return selectedReports?.length > 0
-        ? Object.values(selectedReports).every((report) => isCurrencySupportedForGlobalReimbursement(report?.currency as CurrencyType))
-        : Object.values(selectedTransactions).every((transaction) => isCurrencySupportedForGlobalReimbursement(transaction.currency as CurrencyType));
+        ? Object.values(selectedReports).every((report) => isCurrencySupportedForGlobalReimbursement(report?.currency))
+        : Object.values(selectedTransactions).every((transaction) => isCurrencySupportedForGlobalReimbursement(transaction.currency));
 }
 
 /**
@@ -3313,9 +3316,6 @@ function setOptimisticDataForTransactionThreadPreview(
             iouReportID: reportID,
             created,
             reportActionID: moneyRequestReportActionID,
-            linkedExpenseReportAction: {
-                childReportID: IOUTransactionID,
-            } as ReportAction,
             delegateAccountIDParam: delegateAccountID,
             getCurrencyDecimals,
         });
@@ -3324,7 +3324,7 @@ function setOptimisticDataForTransactionThreadPreview(
         onyxUpdates.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
-            value: {[optimisticIOUAction.reportActionID]: optimisticIOUAction},
+            value: {[optimisticIOUAction.reportActionID]: {childReportID: IOUTransactionID, ...optimisticIOUAction}},
         });
     }
 
