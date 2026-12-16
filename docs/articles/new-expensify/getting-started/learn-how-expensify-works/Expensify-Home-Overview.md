@@ -50,10 +50,15 @@ These alerts appear when:
 - A workflow is blocked, such as a broken bank or accounting connection due to expired or invalid credentials
 - A bank account is locked, such as a business or personal bank account that has been locked due to a failed debit or bank-side restriction
 - A reimbursement is waiting for the payee to add a personal deposit account
+- Your workspace collects bank details for external reimbursement and you do not have an open personal bank account
 - There is potential risk, such as suspected Expensify Card fraud on an active card
 - An action must be taken within a short window, such as a limited-time offer or early adoption discount
 
-Alerts are only shown for active Expensify Cards. Deactivated or closed cards do not trigger **Time sensitive** alerts.
+The **Add a bank account to receive payments** task appears when you belong to an active workspace that collects bank details and you do not have an open personal bank account. Select **Fix** on the **Wallet** task to open the bank-detail collection flow. This reminder does not mean a payment has been initiated. A separate task can appear when a reimbursement is already waiting for your bank account.
+
+Learn how to [provide bank details for reimbursement outside Expensify](/articles/new-expensify/wallet-and-payments/Connect-a-Personal-Bank-Account#how-to-provide-bank-details-for-reimbursement-outside-expensify).
+
+Expensify Card alerts are only shown for active cards. Deactivated or closed cards do not trigger card-related **Time sensitive** alerts.
 
 Each **Time sensitive** row also shows the workspace or page it relates to above the row title, so you can tell which account or workspace needs attention.
 
@@ -208,4 +213,3 @@ The **Your spend** section only appears when at least one of the following appli
 - You have an active Expensify Card assigned to you
 
 If none of these conditions are met, the **Your spend** section won’t be visible.
-
