@@ -119,6 +119,8 @@ jobs:
         with:
           name: reassure-fork-${{ matrix.side }}-${{ matrix.shard }}
           path: .reassure/*.perf
+          # .reassure is a hidden folder, which upload-artifact skips by default.
+          include-hidden-files: true
 
   compare:
     needs: measure
@@ -135,9 +137,16 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Download packages and results
+      - name: Download packages
         uses: actions/download-artifact@v7.0.0
         with:
+          name: reassure-fork-packages
+          path: ${{ runner.temp }}/tgz
+
+      - name: Download results
+        uses: actions/download-artifact@v7.0.0
+        with:
+          pattern: reassure-fork-*-[1-4]
           path: ${{ runner.temp }}/in
 
       - name: Compare
@@ -146,7 +155,7 @@ jobs:
           set -e
           mkdir -p "$RUNNER_TEMP/cmp" && cd "$RUNNER_TEMP/cmp"
           npm init -y >/dev/null
-          npm install --no-audit --no-fund --ignore-scripts "$RUNNER_TEMP"/in/reassure-fork-packages/*.tgz
+          npm install --no-audit --no-fund --ignore-scripts "$RUNNER_TEMP"/tgz/*.tgz
           # Merge the shards: the header line of the first one, then every entry once.
           merge() { jq -c --slurp '.[0], (map(select(.name)) | unique_by(.name)[])' "$@"; }
           for side in same slow; do
