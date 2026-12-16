@@ -1597,6 +1597,53 @@ describe('MoneyRequestReportPreview', () => {
             expect(navigateSpy).not.toHaveBeenCalledWith(expect.stringContaining('approvalThread'));
         });
 
+        it("waits for the creation action when only the lone expense's approval is cached in the table view", async () => {
+            // Given a user who views single-expense reports in the table view, and an expense with no thread ID whose
+            // approval action is cached without the action that created it, so nothing tells which thread is the expense's
+            mockResponsiveLayoutOverride = narrowResponsiveLayout;
+            const openReportSpy = jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
+            setReportPreviewData({transactions: [mockTransaction]});
+            const approvalAction: ReportAction = {
+                ...mockAction,
+                reportActionID: 'approvalAction',
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                childReportID: 'approvalThread',
+                originalMessage: {
+                    type: CONST.IOU.REPORT_ACTION_TYPE.APPROVE,
+                    IOUTransactionID: mockTransaction.transactionID,
+                    amount: mockTransaction.amount,
+                    currency: mockTransaction.currency,
+                },
+            };
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockReturnValue(approvalAction);
+            await setSingleExpenseTableView({approvalAction});
+            await renderAndPopulateCarousel();
+
+            // When the lone expense is pressed
+            const {transactionDisplayAmount} = getTransactionDisplayAmountAndMetadataText(mockTransaction);
+            fireEvent.press(screen.getByText(transactionDisplayAmount));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the report actions are fetched before anything opens, instead of falling back to the report
+            expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: mockIOUReport.reportID}));
+            expect(navigateSpy).not.toHaveBeenCalled();
+
+            // When the action that created the expense loads
+            const creationAction = buildActionWithThread(mockIOUReport.reportID, mockTransaction.transactionID);
+            jest.spyOn(ReportActionUtils, 'getAllReportActions').mockReturnValue({approvalAction, ...(creationAction ? {creationAction} : {})});
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${mockIOUReport.reportID}`, {
+                    [`${mockAction.reportActionID}_loaded`]: mockAction,
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+            await settleCascade();
+
+            // Then the expense's own thread opens on top of its report, not the approval's thread
+            expect(navigateSpy).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: `thread_${mockTransaction.transactionID}`, backTo: narrowReportRoute()}));
+            expect(navigateSpy).not.toHaveBeenCalledWith(expect.stringContaining('approvalThread'));
+        });
+
         it('waits for the report actions before opening the lone expense of an IOU report in the table view', async () => {
             // Given a user who views single-expense reports in the table view, and an IOU report whose actions aren't
             // loaded yet, so nothing tells whether it is a sent-money report, although its expense knows its thread

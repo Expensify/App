@@ -29,6 +29,7 @@ import {
     getOriginalMessage,
     isDeletedAction,
     isMoneyRequestAction,
+    isSentMoneyReportAction,
     isSplitBillAction as isSplitBillActionReportActionsUtils,
     isTrackExpenseAction as isTrackExpenseActionReportActionsUtils,
 } from '@libs/ReportActionsUtils';
@@ -67,6 +68,19 @@ const PRESSED_EXPENSE_CASCADE_DELAY = 180;
 
 function isLiveIOUAction(reportAction: OnyxEntry<ReportAction>): reportAction is ReportAction {
     return !!reportAction && !isDeletedAction(reportAction) && reportAction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+}
+
+/**
+ * Paying, approving or rejecting an expense adds more IOU actions for the same transaction, and their threads show a
+ * system message instead of the expense. Any of them can be cached before the action that created the expense, so only
+ * that action counts, or the pay action of a sent-money report, which is the expense's own action there.
+ */
+function getExpenseIOUAction(transaction: Transaction): OnyxEntry<ReportAction> {
+    const firstIOUAction = getIOUActionForReportID(transaction.reportID, transaction.transactionID);
+    if (!firstIOUAction || !!getExpenseCreationTransactionID(firstIOUAction) || isSentMoneyReportAction(firstIOUAction)) {
+        return firstIOUAction;
+    }
+    return getExpenseCreationIOUActionForTransactionID(Object.values(getAllReportActions(transaction.reportID) ?? {}), transaction.transactionID);
 }
 
 function MoneyRequestReportPreview({
@@ -245,13 +259,7 @@ function MoneyRequestReportPreview({
     const transactionPreviewContainerStyles = [styles.h100, reportPreviewStyles.transactionPreviewCarouselStyle];
 
     const resolveChildReportID = (transaction: Transaction, conciergeChat: OnyxEntry<Report>, personalDetails: OnyxEntry<PersonalDetailsList>) => {
-        let transactionIOUAction = getIOUActionForReportID(transaction.reportID, transaction.transactionID);
-        // Paying, approving or rejecting an expense adds more IOU actions for the same transaction, and their threads
-        // show a system message instead of the expense. A paid single-expense report often has them, and in the table
-        // view its expense opens from here too.
-        if (transactionIOUAction && !getExpenseCreationTransactionID(transactionIOUAction)) {
-            transactionIOUAction = getExpenseCreationIOUActionForTransactionID(Object.values(getAllReportActions(transaction.reportID) ?? {}), transaction.transactionID);
-        }
+        let transactionIOUAction = getExpenseIOUAction(transaction);
         if (transactionIOUAction && !isLiveIOUAction(transactionIOUAction)) {
             const liveIOUAction = getExpenseCreationIOUActionForTransactionID(
                 Object.values(getAllReportActions(transaction.reportID) ?? {}).filter(isLiveIOUAction),
@@ -385,7 +393,7 @@ function MoneyRequestReportPreview({
         const conciergeReportID = await Onyx.get(ONYXKEYS.CONCIERGE_REPORT_ID);
         const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
         const personalDetails = getAllPersonalDetails();
-        const isIOUActionLoaded = !!getIOUActionForReportID(transaction.reportID, transaction.transactionID);
+        const isIOUActionLoaded = !!getExpenseIOUAction(transaction);
         // Only sent with the report actions fetch below, so it's read once and only when the press fetches: taps with cached actions or offline don't wait for it,
         // and no report preview in the chat subscribes to it. The stored flag is passed as-is so openReport keeps its own fallback when the NVP has no flag.
         const shouldFetchIOUReportActions = !isIOUActionLoaded && !!iouReportID && !isOffline;
