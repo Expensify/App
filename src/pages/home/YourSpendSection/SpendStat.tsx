@@ -25,7 +25,9 @@ import {View} from 'react-native';
 
 const SKELETON_LABEL_WIDTH = 100;
 const SKELETON_AMOUNT_WIDTH = 80;
-const SKELETON_HEIGHT = variables.lineHeightNormal + variables.lineHeightSizeH2;
+// Matches the `gap1` between the label and the amount.
+const LABEL_AMOUNT_GAP = 4;
+const SKELETON_HEIGHT = variables.lineHeightNormal + LABEL_AMOUNT_GAP + variables.lineHeightSizeH2;
 
 type SpendStatRootProps = WithRequiredSentryLabel & {
     accessibilityLabel: string;
@@ -54,7 +56,7 @@ function SpendStatRoot({accessibilityLabel, onPress, testID, sentryLabel, onFocu
             accessibilityLabel={accessibilityLabel}
             sentryLabel={sentryLabel}
             hoverDimmingValue={1}
-            style={[styles.p2, styles.br3]}
+            style={[styles.p2, styles.br2, styles.gap1]}
             hoverStyle={styles.hoveredComponentBG}
             // Focus returns to the stat after navigating back from a mouse click, so the fill is kept for keyboard focus only.
             focusStyle={() => (getHadTabNavigation() ? styles.hoveredComponentBG : undefined)}
@@ -75,7 +77,7 @@ function SpendStatLabel({text, children}: SpendStatLabelProps) {
     const styles = useThemeStyles();
 
     return (
-        <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2]}>
+        <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap1Half]}>
             {children}
             <Text
                 variant="label"
@@ -141,7 +143,7 @@ function SpendStatSkeleton({testID}: SpendStatSkeletonProps) {
                             height={BAR_HEIGHT}
                         />
                         <Skeleton.Rect
-                            y={variables.lineHeightNormal + (variables.lineHeightSizeH2 - BAR_HEIGHT) / 2}
+                            y={variables.lineHeightNormal + LABEL_AMOUNT_GAP + (variables.lineHeightSizeH2 - BAR_HEIGHT) / 2}
                             width={SKELETON_AMOUNT_WIDTH}
                             height={BAR_HEIGHT}
                         />

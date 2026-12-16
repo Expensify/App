@@ -7,6 +7,7 @@ import GenericTooltip from '@components/Tooltip/GenericTooltip';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getCardFeedWithDomainID} from '@libs/CardUtils';
@@ -37,13 +38,14 @@ function CardStat({cardRow}: CardStatProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
+    const {shouldUseNarrowLayout} = useResponsiveLayout();
     const limitBarRef = useRef<HostInstance>(null);
 
     const isExpensifyCard = cardRow.kind === YOUR_SPEND_CARD_KIND.EXPENSIFY;
 
     const iconProps = {
-        width: variables.cardMiniatureWidth,
-        height: variables.cardMiniatureHeight,
+        width: variables.homeSpendCardImageWidth,
+        height: variables.homeSpendCardImageHeight,
         additionalStyles: styles.cardMiniature,
     };
 
@@ -58,7 +60,11 @@ function CardStat({cardRow}: CardStatProps) {
     }
 
     const amount = cardRow.total !== undefined ? convertToDisplayString(cardRow.total, cardRow.currency) : undefined;
-    const label = isExpensifyCard ? translate('homePage.yourSpend.expensifyCard', {lastFour: cardRow.lastFour}) : translate('homePage.yourSpend.card', {lastFour: cardRow.lastFour});
+    // Narrow layouts drop "Expensify" from the label to leave room for the digits in a half-width column.
+    const label =
+        isExpensifyCard && !shouldUseNarrowLayout
+            ? translate('homePage.yourSpend.expensifyCard', {lastFour: cardRow.lastFour})
+            : translate('homePage.yourSpend.card', {lastFour: cardRow.lastFour});
     const remainingLimitText =
         cardRow.remainingLimit !== undefined ? translate('homePage.yourSpend.remainingLimit', {amount: convertToDisplayString(cardRow.remainingLimit, cardRow.limitCurrency)}) : undefined;
 

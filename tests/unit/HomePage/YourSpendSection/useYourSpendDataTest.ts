@@ -151,6 +151,12 @@ jest.mock('@hooks/useOnyx', () => ({
     default: (key: string, options?: {selector?: (v: unknown) => unknown}) => mockUseOnyx(key, options),
 }));
 
+// The selector reads the same fake store, so card rows follow whatever a test puts in `onyxData`.
+jest.mock('@hooks/useOnyxState', () => ({
+    __esModule: true,
+    default: (selector: (state: Record<string, unknown>) => unknown) => selector(onyxData),
+}));
+
 // Helpers
 
 function makeCorporatePolicy(overrides: Partial<Policy> = {}): Policy {

@@ -80,7 +80,7 @@ function YourSpendSection() {
                 <SpendSectionContainer
                     testID="reimbursements-section"
                     title={translate('homePage.yourSpend.reimbursementsTitle')}
-                    viewAllQuery={buildReimbursementsViewAllQuery(accountID)}
+                    viewAllQuery={personalCardRows.length > SPEND_SECTION_CARD_LIMIT ? buildReimbursementsViewAllQuery(accountID) : undefined}
                     menuSentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.REIMBURSEMENTS_OVERFLOW_MENU}
                     viewAllSentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.REIMBURSEMENTS_OVERFLOW_MENU_VIEW_ALL}
                 >
@@ -94,10 +94,14 @@ function YourSpendSection() {
                 <SpendSectionContainer
                     testID="company-spend-section"
                     title={translate('homePage.yourSpend.companySpendTitle')}
-                    viewAllQuery={buildCompanySpendViewAllQuery(
-                        accountID,
-                        companyCardRows.map((cardRow) => cardRow.cardID),
-                    )}
+                    viewAllQuery={
+                        companyCardRows.length > SPEND_SECTION_CARD_LIMIT
+                            ? buildCompanySpendViewAllQuery(
+                                  accountID,
+                                  companyCardRows.map((cardRow) => cardRow.cardID),
+                              )
+                            : undefined
+                    }
                     menuSentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.COMPANY_SPEND_OVERFLOW_MENU}
                     viewAllSentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.COMPANY_SPEND_OVERFLOW_MENU_VIEW_ALL}
                 >

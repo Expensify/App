@@ -9,6 +9,7 @@ import type {ReactElement} from 'react';
 import React from 'react';
 import {View} from 'react-native';
 
+import {NARROW_STATS_PER_ROW} from './const';
 import getStatRows from './getStatRows';
 
 type SpendStatGridProps = {
@@ -24,6 +25,7 @@ function SpendStatGrid({totals = [], cards}: SpendStatGridProps) {
     const {shouldUseNarrowLayout} = useResponsiveLayout();
 
     const rows = getStatRows({totals, cards, shouldUseNarrowLayout});
+    const columnCount = shouldUseNarrowLayout ? NARROW_STATS_PER_ROW : Math.max(1, ...rows.map((row) => row.length));
 
     // Stats pad their hover fill, so the grid pulls out by the same amount to line the text up with the header.
     return (
@@ -34,13 +36,19 @@ function SpendStatGrid({totals = [], cards}: SpendStatGridProps) {
                     style={styles.flexRow}
                 >
                     {row.map((stat) => (
-                        // Narrow rows keep fixed halves so a lone stat doesn't stretch across the row.
                         <View
                             key={stat.key}
-                            style={shouldUseNarrowLayout ? styles.w50 : styles.flex1}
+                            style={styles.flex1}
                         >
                             {stat}
                         </View>
+                    ))}
+                    {/* Empty cells keep a short row's stats in the same columns as a full row, aligned to the left. */}
+                    {Array.from({length: columnCount - row.length}, (_, index) => (
+                        <View
+                            key={`empty-${index}`}
+                            style={styles.flex1}
+                        />
                     ))}
                 </View>
             ))}

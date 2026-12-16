@@ -20,7 +20,7 @@ type CardFeedIconProps = {
     iconProps?: Partial<IconProps>;
     useSkeleton?: boolean;
 
-    /** Renders a Plaid institution icon at miniature size, since it ignores the size in `iconProps` */
+    /** Renders a Plaid institution icon at miniature size. Plaid icons read only the width and height from `iconProps`, and only with this set. */
     isSmall?: boolean;
 };
 

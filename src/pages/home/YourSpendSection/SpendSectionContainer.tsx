@@ -1,5 +1,6 @@
 /**
- * The card a Home spend section sits in: its title, a "View all" menu that opens the matching search, and the stats.
+ * The card a Home spend section sits in: its title, a "View all" menu that opens the matching search when some cards
+ * don't fit, and the stats.
  */
 import WidgetContainer from '@components/WidgetContainer';
 import WidgetHeaderMenu from '@components/WidgetHeaderMenu';
@@ -26,8 +27,8 @@ type SpendSectionContainerProps = {
 
     testID: string;
 
-    /** Search query the "View all" menu item opens */
-    viewAllQuery: string;
+    /** Search query the "View all" menu item opens. The menu shows only when this is set. */
+    viewAllQuery?: string;
 
     menuSentryLabel: SentryLabel;
 
@@ -48,19 +49,21 @@ function SpendSectionContainer({title, testID, viewAllQuery, menuSentryLabel, vi
             <WidgetContainer
                 title={title}
                 titleRightContent={
-                    <WidgetHeaderMenu
-                        testID={`${testID}-overflow-menu`}
-                        sentryLabel={menuSentryLabel}
-                        menuItems={[
-                            {
-                                text: translate('homePage.yourSpend.viewAll'),
-                                sentryLabel: viewAllSentryLabel,
-                                icon: icons.Receipt,
-                                onSelected: () => Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: viewAllQuery, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES})),
-                                shouldCallAfterModalHide: true,
-                            },
-                        ]}
-                    />
+                    !!viewAllQuery && (
+                        <WidgetHeaderMenu
+                            testID={`${testID}-overflow-menu`}
+                            sentryLabel={menuSentryLabel}
+                            menuItems={[
+                                {
+                                    text: translate('homePage.yourSpend.viewAll'),
+                                    sentryLabel: viewAllSentryLabel,
+                                    icon: icons.Receipt,
+                                    onSelected: () => Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: viewAllQuery, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES})),
+                                    shouldCallAfterModalHide: true,
+                                },
+                            ]}
+                        />
+                    )
                 }
                 containerStyles={styles.getWidgetContainerBottomPaddingStyle(shouldUseNarrowLayout)}
             >

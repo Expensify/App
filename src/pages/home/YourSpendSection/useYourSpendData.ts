@@ -2,6 +2,7 @@ import useCardFeedErrors from '@hooks/useCardFeedErrors';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
 import useShowSearchSnapshots from '@hooks/useShowSearchSnapshots';
 import useTabFocusedRefresh from '@hooks/useTabFocusedRefresh';
 
@@ -15,7 +16,7 @@ import {getSnapshotFooterTotal, isGroupEntry} from '@libs/SearchUIUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
-import type {Card, Policy, Report} from '@src/types/onyx';
+import type {Card, ExpensifyCardSettings, Policy, Report} from '@src/types/onyx';
 import type {CardFeedWithNumber} from '@src/types/onyx/CardFeeds';
 import type {AnyRequest} from '@src/types/onyx/Request';
 import type SearchResults from '@src/types/onyx/SearchResults';
@@ -380,6 +381,60 @@ function isUnconfirmedTotal(searchResults: OnyxEntry<SearchResults>): boolean {
     return !!searchResults && getSnapshotFooterTotal(searchResults.search) !== CONST.SEARCH.FOOTER_TOTAL.TOTAL;
 }
 
+type BuildCardRowsParams = {
+    displayableCards: TaggedCard[];
+    cardTotalsByCardID: Record<number, YourSpendRowTotals> | undefined;
+    accountID: number;
+    getCardSettings: (fundID: string) => OnyxEntry<ExpensifyCardSettings>;
+};
+
+function buildCardRows({displayableCards, cardTotalsByCardID, accountID, getCardSettings}: BuildCardRowsParams): YourSpendCardRow[] {
+    const cardRows = displayableCards.reduce<YourSpendCardRow[]>((acc, {card, kind}) => {
+        const totals = cardTotalsByCardID?.[card.cardID];
+        if (!totals) {
+            return acc;
+        }
+
+        // Fallback for third-party cards with empty `lastFourPAN` and digits in `cardName`
+        // (e.g. "CREDIT CARD...1234". No-space names fall through to ""). Ternary so
+        // empty-string `lastFourPAN` also falls through.
+        const lastFour = card.lastFourPAN ? card.lastFourPAN : lastFourNumbersFromCardName(card.cardName);
+        if (!lastFour) {
+            return acc;
+        }
+
+        let spentFraction: number | undefined;
+        let remainingLimit: number | undefined;
+        if (kind === YOUR_SPEND_CARD_KIND.EXPENSIFY) {
+            const unapprovedExpenseLimit = card.nameValuePairs?.unapprovedExpenseLimit;
+            // Without `availableSpend` we can't tell how much is left, so the bar stays hidden rather than reading as fully spent.
+            if (unapprovedExpenseLimit && card.availableSpend !== undefined) {
+                remainingLimit = Math.max(card.availableSpend, 0);
+                spentFraction = 1 - card.availableSpend / unapprovedExpenseLimit;
+            }
+        }
+        acc.push({
+            cardID: card.cardID,
+            lastFour,
+            query: buildRecentCardTransactionsQuery(accountID, card.cardID),
+            total: totals.total,
+            currency: totals.currency,
+            spentFraction,
+            remainingLimit,
+            // A UK/EU card may carry no currency of its own, so its program settings decide the limit's currency, as on the card's Wallet page.
+            limitCurrency: getCardOrFeedCurrency(card, card.fundID ? getCardSettings(card.fundID) : undefined),
+            kind,
+            bank: card.bank,
+            fundID: card.fundID,
+            isPersonal: isPersonalCard(card),
+        });
+        return acc;
+    }, []);
+    // `sort` is stable, so cards with equal spend keep the order above.
+    cardRows.sort((first, second) => (second.total ?? 0) - (first.total ?? 0));
+    return cardRows;
+}
+
 function getYourSpendRowState({isApplicable, isOffline, searchResults}: GetYourSpendRowStateParams): YourSpendRowState {
     if (!isApplicable) {
         return YOUR_SPEND_ROW_STATE.HIDDEN;
@@ -413,7 +468,6 @@ function useYourSpendData(): UseYourSpendDataReturn {
 
     const [applicability] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: getYourSpendApplicability});
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
-    const [cardSettingsByFund] = useOnyx(ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS);
     const [spendDataSignature] = useOnyx(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE);
 
     const {isApprovalApplicable, isPaymentApplicable, paidGroupPolicyIDs} = applicability ?? EMPTY_APPLICABILITY;
@@ -464,52 +518,19 @@ function useYourSpendData(): UseYourSpendDataReturn {
     ];
 
     const cardGroupQueryJSON = displayableCards.length > 0 ? buildSearchQueryJSON(buildCardGroupQuery(accountID)) : undefined;
-    const [cardTotalsByCardID] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${cardGroupQueryJSON?.hash}`, {selector: getCardTotalsByCardID});
+    const cardGroupSnapshotKey = cardGroupQueryJSON ? (`${ONYXKEYS.COLLECTION.SNAPSHOT}${cardGroupQueryJSON.hash}` as const) : undefined;
     useShowSearchSnapshots([approvalQueryJSON?.hash, paymentQueryJSON?.hash, cardGroupQueryJSON?.hash].filter((hash): hash is number => hash !== undefined));
 
-    const cardRows: YourSpendCardRow[] = displayableCards.reduce<YourSpendCardRow[]>((acc, {card, kind}) => {
-        const totals = cardTotalsByCardID?.[card.cardID];
-        if (!totals) {
-            return acc;
-        }
-
-        // Fallback for third-party cards with empty `lastFourPAN` and digits in `cardName`
-        // (e.g. "CREDIT CARD...1234". No-space names fall through to ""). Ternary so
-        // empty-string `lastFourPAN` also falls through.
-        const lastFour = card.lastFourPAN ? card.lastFourPAN : lastFourNumbersFromCardName(card.cardName);
-        if (!lastFour) {
-            return acc;
-        }
-
-        let spentFraction: number | undefined;
-        let remainingLimit: number | undefined;
-        if (kind === YOUR_SPEND_CARD_KIND.EXPENSIFY) {
-            const unapprovedExpenseLimit = card.nameValuePairs?.unapprovedExpenseLimit;
-            // Without `availableSpend` we can't tell how much is left, so the bar stays hidden rather than reading as fully spent.
-            if (unapprovedExpenseLimit && card.availableSpend !== undefined) {
-                remainingLimit = Math.max(card.availableSpend, 0);
-                spentFraction = 1 - card.availableSpend / unapprovedExpenseLimit;
-            }
-        }
-        acc.push({
-            cardID: card.cardID,
-            lastFour,
-            query: buildRecentCardTransactionsQuery(accountID, card.cardID),
-            total: totals.total,
-            currency: totals.currency,
-            spentFraction,
-            remainingLimit,
-            // A UK/EU card may carry no currency of its own, so its program settings decide the limit's currency, as on the card's Wallet page.
-            limitCurrency: getCardOrFeedCurrency(card, cardSettingsByFund?.[`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${card.fundID}`]),
-            kind,
-            bank: card.bank,
-            fundID: card.fundID,
-            isPersonal: isPersonalCard(card),
-        });
-        return acc;
-    }, []);
-    // `sort` is stable, so cards with equal spend keep the order above.
-    cardRows.sort((first, second) => (second.total ?? 0) - (first.total ?? 0));
+    // One selector reads the card-group snapshot and only the shown cards' program settings, so an unrelated
+    // card-program update doesn't rerender Home.
+    const cardRows = useOnyxState((state) =>
+        buildCardRows({
+            displayableCards,
+            cardTotalsByCardID: getCardTotalsByCardID(cardGroupSnapshotKey ? state[cardGroupSnapshotKey] : undefined),
+            accountID,
+            getCardSettings: (fundID) => state[`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${fundID}`],
+        }),
+    );
 
     const approvalRowStateRaw = getYourSpendRowState({isApplicable: isApprovalApplicable, isOffline, searchResults: approvalSearchResults});
     const paymentRowStateRaw = getYourSpendRowState({isApplicable: isPaymentApplicable, isOffline, searchResults: paymentSearchResults});

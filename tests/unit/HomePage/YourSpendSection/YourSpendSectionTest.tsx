@@ -1,5 +1,7 @@
 import {fireEvent, render, screen, within} from '@testing-library/react-native';
 
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
+
 import type * as CardUtils from '@libs/CardUtils';
 import Navigation from '@libs/Navigation/Navigation';
 
@@ -289,9 +291,22 @@ describe('YourSpendSection - Reimbursements', () => {
         expect(within(screen.getByTestId('company-spend-section')).getByTestId('your-spend-card-row-901')).toBeOnTheScreen();
     });
 
+    it('hides the menu when every personal card fits', () => {
+        // Given a total and four personal cards, which all fit on Home
+        const rows = [501, 502, 503, 504].map((cardID) => personalCardRow({cardID}));
+        mockHook({paymentRowState: YOUR_SPEND_ROW_STATE.READY, paymentTotals: {total: 100, currency: 'USD'}, cardRows: rows});
+
+        // When the section renders
+        render(<YourSpendSection />);
+
+        // Then there is nothing left for a View all menu to open
+        expect(screen.queryByTestId('reimbursements-section-overflow-menu')).toBeNull();
+    });
+
     it('opens the reimbursable expenses of the last 30 days from View all', () => {
-        // Given the Reimbursements section is visible
-        mockHook({paymentRowState: YOUR_SPEND_ROW_STATE.READY, paymentTotals: {total: 100, currency: 'USD'}});
+        // Given more personal cards than Home shows, so the section gets a View all menu
+        const rows = [501, 502, 503, 504, 505].map((cardID) => personalCardRow({cardID}));
+        mockHook({paymentRowState: YOUR_SPEND_ROW_STATE.READY, paymentTotals: {total: 100, currency: 'USD'}, cardRows: rows});
         render(<YourSpendSection />);
 
         // When View all is picked from its menu
@@ -354,6 +369,32 @@ describe('YourSpendSection - Company spend', () => {
         expect(within(screen.getByTestId('your-spend-card-row-901')).getByText('homePage.yourSpend.card')).toBeOnTheScreen();
         expect(within(screen.getByTestId('your-spend-card-row-1')).getByTestId('card-feed-icon-expensify')).toBeOnTheScreen();
         expect(within(screen.getByTestId('your-spend-card-row-901')).queryByTestId('card-feed-icon-expensify')).toBeNull();
+    });
+
+    it('drops "Expensify" from the card label on narrow layouts', () => {
+        // Given a narrow layout, where a card stat only gets half the row
+        const responsiveLayout = jest.mocked(useResponsiveLayout);
+        const wideLayout = responsiveLayout();
+        responsiveLayout.mockReturnValue({...wideLayout, shouldUseNarrowLayout: true, isSmallScreenWidth: true});
+        mockHook({cardRows: [expensifyCardRow()]});
+
+        // When the section renders
+        render(<YourSpendSection />);
+        responsiveLayout.mockReturnValue(wideLayout);
+
+        // Then the Expensify Card uses the shorter card label
+        expect(within(screen.getByTestId('your-spend-card-row-1')).getByText('homePage.yourSpend.card')).toBeOnTheScreen();
+    });
+
+    it('hides the menu when every company card fits', () => {
+        // Given four company cards, which all fit on Home
+        mockHook({cardRows: [1001, 1002, 1003, 1004].map((cardID) => companyCardRow({cardID}))});
+
+        // When the section renders
+        render(<YourSpendSection />);
+
+        // Then there is nothing left for a View all menu to open
+        expect(screen.queryByTestId('company-spend-section-overflow-menu')).toBeNull();
     });
 
     it('opens the card search when a card stat is pressed', () => {

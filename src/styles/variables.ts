@@ -80,6 +80,8 @@ export default {
     componentBorderRadiusRounded: 24,
     homeSpendLimitBarWidth: 48,
     homeSpendLimitBarHeight: 4,
+    homeSpendCardImageWidth: 18,
+    homeSpendCardImageHeight: 12,
     componentBorderRadiusCircle: 999,
     componentBorderWidth: 8,
     appModalAppIconSize: 48,

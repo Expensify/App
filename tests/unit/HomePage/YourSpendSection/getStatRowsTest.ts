@@ -61,13 +61,16 @@ describe('getStatRows', () => {
             ]);
         });
 
-        it('puts a single total alone above four cards in two rows of two', () => {
-            // Given one total and four cards, which the five-stat layout would split as a total and a card above three cards
+        it('fills a row of three before a row of two with a single total and four cards', () => {
+            // Given one total and four cards, where only an exact three cards get a row of their own
             // When the rows are built
             const rows = getStatRows({totals: stats('t', 1), cards: stats('c', 4), shouldUseNarrowLayout: false});
 
-            // Then no card shares the total's row, like the three-card case
-            expect(rows).toEqual([['t1'], ['c1', 'c2'], ['c3', 'c4']]);
+            // Then the stats fill a row of three from the left and the last two start the next row
+            expect(rows).toEqual([
+                ['t1', 'c1', 'c2'],
+                ['c3', 'c4'],
+            ]);
         });
 
         it('lays two totals and two cards out as two rows of two', () => {

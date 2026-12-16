@@ -1,10 +1,10 @@
 /**
  * Splits the stats of a Home spend section into grid rows, following the design's per-count layouts.
  */
-import {NARROW_STATS_PER_ROW, SPEND_SECTION_CARD_LIMIT} from './const';
+import {NARROW_STATS_PER_ROW} from './const';
 
 // Wide layout row sizes, indexed by stat count, from the design's per-count table.
-const WIDE_ROW_SIZES: number[][] = [[], [1], [2], [3], [2, 2], [2, 3], [3, 3]];
+const WIDE_ROW_SIZES: number[][] = [[], [1], [2], [3], [2, 2], [3, 2], [3, 3]];
 
 const CARDS_ON_OWN_ROW_COUNT = 3;
 
@@ -45,12 +45,6 @@ function getStatRows<T>({totals, cards, shouldUseNarrowLayout}: GetStatRowsParam
     // Three cards fill a row of their own, so the totals sit above them.
     if (totals.length > 0 && cards.length === CARDS_ON_OWN_ROW_COUNT) {
         return [totals, cards];
-    }
-
-    // A lone total with four cards would leave a card sharing its row, so the total stays alone and the cards
-    // make two rows of two, the same way three cards keep a row of their own.
-    if (totals.length === 1 && cards.length === SPEND_SECTION_CARD_LIMIT) {
-        return [totals, ...chunk(cards, NARROW_STATS_PER_ROW)];
     }
 
     const stats = [...totals, ...cards];
