@@ -23,7 +23,7 @@ import useInsightsChartData from '@pages/Insights/useInsightsChartData';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
-import type {Policy} from '@src/types/onyx';
+import type {InsightsExclusions, Policy} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
@@ -44,14 +44,26 @@ function policyIDsSelector(policies: OnyxCollection<Policy>): string {
         .join(',');
 }
 
+/**
+ * Builds the Home chart's query. It lives in its own hook because React Compiler treats `query` as mutable:
+ * any method call on it after a hook call keeps the compiler from memoizing it, and building it on every render rebuilds every chart row.
+ * The value a hook returns is frozen in its caller, so `useInsightData` can read `query` anywhere without losing that memoization.
+ */
+function useHomeInsightsQuery(chart: InsightsChartSpec, filters: InsightsFilters, exclusions: InsightsExclusions | undefined) {
+    // Force memoization because this hook does not call other React hooks.
+    'use memo';
+
+    const query = buildHomeInsightsJsonQuery(chart, filters, exclusions);
+    return {query, hash: query?.hash, snapshotHashesKey: query?.snapshotHashes.join(',')};
+}
+
 /** Requests the Spend dashboard chart Home shows and resolves its rows, comparison and state. */
 function useInsightData(chart: InsightsChartSpec, filters: InsightsFilters) {
     const {isOffline} = useNetwork();
     const [policyIDs] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: policyIDsSelector});
     const [exclusions] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: (searchFilters) => getExclusionsByGraph(searchFilters, RANKING_GRAPH_KEYS)});
 
-    const query = buildHomeInsightsJsonQuery(chart, filters, exclusions);
-    const hash = query?.hash;
+    const {query, hash, snapshotHashesKey} = useHomeInsightsQuery(chart, filters, exclusions);
     useShowSearchSnapshots(query?.snapshotHashes);
     const [dashboard] = useOnyx(`${ONYXKEYS.COLLECTION.INSIGHTS}${CONST.INSIGHTS.DASHBOARD.SPEND}_${hash}`);
 
@@ -83,7 +95,7 @@ function useInsightData(chart: InsightsChartSpec, filters: InsightsFilters) {
         getInsights(CONST.INSIGHTS.DASHBOARD.SPEND, hash, query.jsonQuery, query.snapshotHashes, queryType, rand64(), query.inputQuery, true);
     };
 
-    useTabFocusedRefresh(SCREENS.HOME, [hash, query?.snapshotHashes.join(','), isOffline, policyIDs ?? ''].join('|'), request);
+    useTabFocusedRefresh(SCREENS.HOME, [hash, snapshotHashesKey, isOffline, policyIDs ?? ''].join('|'), request);
 
     const hasFailedToLoad = !isOffline && Object.keys(dashboard?.errors ?? {}).length > 0;
     const view = getChartViewForComparison(chart, !!chartData.comparison);

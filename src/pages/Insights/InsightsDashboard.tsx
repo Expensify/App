@@ -36,7 +36,7 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {AIInsight, InsightsDashboard as InsightsDashboardRecord, InsightsDashboardID, InsightsFutureExpenses, InsightsGraphKey, InsightsScope, Policy} from '@src/types/onyx';
+import type {AIInsight, InsightsDashboard as InsightsDashboardRecord, InsightsDashboardID, InsightsExclusions, InsightsFutureExpenses, InsightsGraphKey, InsightsScope, Policy} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import viewRef from '@src/types/utils/viewRef';
 
@@ -46,7 +46,7 @@ import React, {useRef, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import Animated, {FadeIn, FadeOut, LinearTransition} from 'react-native-reanimated';
 
-import type {InsightsViolationStage, InsightsViolationStages} from './dashboardSpecs';
+import type {InsightsChartSpec, InsightsViolationStage, InsightsViolationStages} from './dashboardSpecs';
 import type {InsightsCaptureRef} from './exportInsightsDashboard/types';
 import type {InsightsFilters} from './insightsFilters';
 import type {InsightsHandledByStage, InsightsHandledByStages} from './insightsHandledByStage';
@@ -459,6 +459,46 @@ function InsightsDashboardContent({
     );
 }
 
+/** Resolves the Handled by stage each supporting chart is requested with, from the stages the user picked and the ones the workspaces in scope allow. */
+function resolveHandledByStages(
+    supportingSpecs: InsightsChartSpec[],
+    pickedStages: InsightsHandledByStages,
+    handledByStageOptions: InsightsHandledByStage[],
+): InsightsHandledByStages {
+    return Object.fromEntries(
+        supportingSpecs.flatMap((chart) => {
+            const stage = getHandledByStage(chart, pickedStages, handledByStageOptions);
+            return stage ? [[chart.graphKey, stage]] : [];
+        }),
+    );
+}
+
+/**
+ * Builds the dashboard's query and what it is built from. It lives in its own hook because React Compiler treats `query` as mutable:
+ * any method call on it after a hook call keeps the compiler from memoizing it, and building it on every render rebuilds every chart row.
+ * The value a hook returns is frozen in its caller, so `InsightsDashboard` can read `query` anywhere without losing that memoization.
+ * `eligibleCharts` and `handledByStages` are built here too, since a new object on every render would rebuild the query anyway.
+ */
+function useDashboardQuery(
+    dashboardID: InsightsDashboardID,
+    shouldBuild: boolean,
+    filters: InsightsFilters,
+    visibleGraphKeys: InsightsGraphKey[],
+    violationStages: InsightsViolationStages,
+    exclusions: InsightsExclusions | undefined,
+    pickedHandledByStages: InsightsHandledByStages,
+    handledByStageOptions: InsightsHandledByStage[],
+) {
+    // Force memoization because this hook does not call other React hooks.
+    'use memo';
+
+    const {supportingCharts} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
+    const eligibleCharts = supportingCharts.filter(({graphKey}) => visibleGraphKeys.includes(graphKey));
+    const handledByStages = resolveHandledByStages(supportingCharts, pickedHandledByStages, handledByStageOptions);
+    const query = shouldBuild ? buildInsightsJsonQuery(dashboardID, filters, eligibleCharts, violationStages, exclusions, handledByStages) : undefined;
+    return {eligibleCharts, handledByStages, query, hash: query?.hash, snapshotHashes: query?.snapshotHashes.join(',')};
+}
+
 /** Checks whether GetInsights has responded for any dashboard or filters. */
 function hasStoredDashboardResponse(dashboards: OnyxCollection<InsightsDashboardRecord>): boolean {
     return Object.values(dashboards ?? {}).some(hasDashboardResponse);
@@ -505,22 +545,20 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     const loadKey = getInsightsLoadKey(dashboardID, filters, violationStages, exclusions, pickedHandledByStages);
     const isPolicyAvailable = isDashboardPolicyEligible ? (policy: Policy) => isDashboardPolicyEligible(policy, login) : undefined;
     const shouldShowWorkspaceControl = useShouldShowInsightsWorkspaceControl(isPolicyAvailable);
-    const eligibleCharts = supportingSpecs.filter(({graphKey}) => scopeEligibility.visibleGraphKeys.includes(graphKey));
     const {handledByStageOptions} = scopeEligibility;
-    const resolveHandledByStages = (pickedStages: InsightsHandledByStages): InsightsHandledByStages =>
-        Object.fromEntries(
-            supportingSpecs.flatMap((chart) => {
-                const stage = getHandledByStage(chart, pickedStages, handledByStageOptions);
-                return stage ? [[chart.graphKey, stage]] : [];
-            }),
-        );
-    const handledByStages = resolveHandledByStages(pickedHandledByStages);
     // Settled from the policies already in Onyx, so the charts are never requested for a dashboard the upsell stands in for
     const shouldUpsell = arePoliciesLoaded && shouldUpsellControlPlan(policyIndex.controlPlanCoverage, filters.policyIDs);
     const upgradeablePolicyIDs = shouldUpsell ? scopeEligibility.upgradeablePolicyIDs : [];
-    const query = arePoliciesLoaded && !shouldUpsell ? buildInsightsJsonQuery(dashboardID, filters, eligibleCharts, violationStages, exclusions, handledByStages) : undefined;
-    const hash = query?.hash;
-    const snapshotHashes = query?.snapshotHashes.join(',');
+    const {eligibleCharts, handledByStages, query, hash, snapshotHashes} = useDashboardQuery(
+        dashboardID,
+        arePoliciesLoaded && !shouldUpsell,
+        filters,
+        scopeEligibility.visibleGraphKeys,
+        violationStages,
+        exclusions,
+        pickedHandledByStages,
+        handledByStageOptions,
+    );
     // A dashboard shows several snapshots at once, which must stay cached even when they outnumber the cap
     useShowSearchSnapshots(query?.snapshotHashes);
     // The bucket actually queried, which Running total resolves to a real day/month bucket. Toggling Running total alone leaves this unchanged, so it stays a client-side transform with no refetch.
@@ -633,7 +671,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         }
         // Without a request, a selection made before the charts show is part of the load still running, and a new span would cancel the span of that load
         if (!isDashboardContentVisible(state, charts, filters)) {
-            const nextQuery = buildInsightsJsonQuery(dashboardID, nextFilters, eligibleCharts, nextViolationStages, exclusions, resolveHandledByStages(nextPickedHandledByStages));
+            const nextQuery = buildInsightsJsonQuery(dashboardID, nextFilters, eligibleCharts, nextViolationStages, exclusions, resolveHandledByStages(supportingSpecs, nextPickedHandledByStages, handledByStageOptions));
             const needsRequest = nextQuery?.hash !== hash || nextQuery?.snapshotHashes.join(',') !== snapshotHashes || getQueryGroupBy(nextFilters) !== queryGroupBy;
             if (!needsRequest) {
                 return;
