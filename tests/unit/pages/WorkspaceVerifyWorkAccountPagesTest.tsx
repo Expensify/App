@@ -74,7 +74,7 @@ describe('Workspace work account verification pages', () => {
                 route={{
                     key: 'expensify-card-verify',
                     name: SCREENS.WORKSPACE.EXPENSIFY_CARD_VERIFY_WORK_EMAIL,
-                    params: {policyID: 'policy1', fundID: '123'},
+                    params: {policyID: 'policy1', fundID: 123},
                 }}
                 navigation={createMock<PlatformStackNavigationProp<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.EXPENSIFY_CARD_VERIFY_WORK_EMAIL>>({})}
             />,
