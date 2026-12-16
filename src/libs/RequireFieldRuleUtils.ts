@@ -8,6 +8,7 @@
  */
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {PolicyCategories} from '@src/types/onyx';
 import type {OnyxData} from '@src/types/onyx/Request';
 import type {RequireFieldAction, RequireFieldActionField, RequireFieldRule} from '@src/types/onyx/RequireFieldRules';
 import type Rule from '@src/types/onyx/Rule';
@@ -159,13 +160,35 @@ function categoryHasAnyRequireFieldRule(rulesCollection: OnyxCollection<Rule> | 
  * naming several categories belongs to each of them, and one naming none applies to every expense, which groups
  * under an empty category name.
  */
-function getRequireFieldRuleCategoryGroups(rulesCollection: OnyxCollection<Rule> | undefined, policyID: string | undefined): RequireFieldRuleCategoryGroup[] {
+/** Where each renamed category went, so a rule still naming the old one can be read against the new one. */
+function getRenamedCategoryNameByPreviousName(policyCategories: PolicyCategories | undefined): Map<string, string> {
+    const renamedCategoryNameByPreviousName = new Map<string, string>();
+
+    for (const [name, category] of Object.entries(policyCategories ?? {})) {
+        if (category.previousCategoryName === undefined || renamedCategoryNameByPreviousName.has(category.previousCategoryName)) {
+            continue;
+        }
+        renamedCategoryNameByPreviousName.set(category.previousCategoryName, name);
+    }
+
+    return renamedCategoryNameByPreviousName;
+}
+
+function getRequireFieldRuleCategoryGroups(
+    rulesCollection: OnyxCollection<Rule> | undefined,
+    policyID: string | undefined,
+    policyCategories?: PolicyCategories,
+): RequireFieldRuleCategoryGroup[] {
     const groups = new Map<string, RequireFieldRuleWithID[]>();
+    const renamedCategoryNameByPreviousName = getRenamedCategoryNameByPreviousName(policyCategories);
 
     for (const ruleWithID of getPolicyRequireFieldRules(rulesCollection, policyID)) {
         const categoryNames = getRequireFieldRuleCategories(ruleWithID.rule);
 
-        for (const categoryName of categoryNames.length > 0 ? categoryNames : ['']) {
+        for (const ruleCategoryName of categoryNames.length > 0 ? categoryNames : ['']) {
+            // A rename only reaches the rule once the server answers, so until then the rule still names the category
+            // the admin renamed and its row belongs to the name they now see.
+            const categoryName = policyCategories?.[ruleCategoryName] ? ruleCategoryName : (renamedCategoryNameByPreviousName.get(ruleCategoryName) ?? ruleCategoryName);
             const existingRules = groups.get(categoryName);
             if (existingRules) {
                 existingRules.push(ruleWithID);

@@ -105,6 +105,8 @@ function DynamicCategoryRequireReceiptsOverPage({
                     CONST.DISABLED_MAX_EXPENSE_VALUE,
                     CONST.DISABLED_MAX_EXPENSE_VALUE,
                     isVendorMatchingBetaEnabled,
+                    undefined,
+                    rules,
                 );
             } else {
                 setPolicyCategoryReceiptsRequired(policyData, categoryName, CONST.DISABLED_MAX_EXPENSE_VALUE, isVendorMatchingBetaEnabled, undefined, rules);

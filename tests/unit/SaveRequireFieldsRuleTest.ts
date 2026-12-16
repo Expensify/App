@@ -84,7 +84,7 @@ describe('saveRequireFieldsRule', () => {
     });
 
     it('keeps a waived receipt waived when an unrelated field changes', () => {
-        // Given a category that waives receipts, which the legacy command stores as the disabled sentinel
+        // Given a category that waives receipts, which the legacy command stores as the disabled placeholder amount
         const category: PolicyCategory = {
             name: CATEGORY_NAME,
             enabled: true,

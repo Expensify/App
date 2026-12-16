@@ -306,6 +306,47 @@ describe('RequireFieldRuleUtils', () => {
             expect(getRequireFieldRuleCategoryGroups(collection, POLICY_ID).map(({categoryName}) => categoryName)).toEqual(['']);
         });
 
+        it('reads a rule against the name a renamed category now carries', () => {
+            // Given a requirement on a category the admin renamed, which the rule still names until the server answers
+            const collection = {[`${ONYXKEYS.COLLECTION.RULE}1`]: asStoredRule(buildCategoryRule(FIELD.COMMENT))};
+            const policyCategories = {Vehicle: {name: 'Vehicle', enabled: true, previousCategoryName: 'Car'}};
+
+            // When the rules are grouped against the categories the admin sees
+            const groups = getRequireFieldRuleCategoryGroups(collection, POLICY_ID, policyCategories);
+
+            // Then the requirement sits under the new name, so its row survives the rename
+            expect(groups.map(({categoryName}) => categoryName)).toEqual(['Vehicle']);
+            expect(groups.at(0)?.rules.map(({ruleID}) => ruleID)).toEqual(['1']);
+        });
+
+        it('leaves a rule alone when a category still carries its name', () => {
+            // Given a requirement on Car, and another category that was once called Car before being renamed
+            const collection = {[`${ONYXKEYS.COLLECTION.RULE}1`]: asStoredRule(buildCategoryRule(FIELD.COMMENT))};
+            const policyCategories = {
+                Car: {name: 'Car', enabled: true},
+                Vehicle: {name: 'Vehicle', enabled: true, previousCategoryName: 'Car'},
+            };
+
+            // When the rules are grouped
+            // Then the live category keeps the requirement rather than the one that took its old name
+            expect(getRequireFieldRuleCategoryGroups(collection, POLICY_ID, policyCategories).map(({categoryName}) => categoryName)).toEqual(['Car']);
+        });
+
+        it('merges a renamed category into the group its new name already has', () => {
+            // Given one requirement naming the old name and another already naming the new one
+            const collection = {
+                [`${ONYXKEYS.COLLECTION.RULE}1`]: asStoredRule(buildCategoryRule(FIELD.COMMENT)),
+                [`${ONYXKEYS.COLLECTION.RULE}2`]: asStoredRule({...buildCategoryRule(FIELD.ATTENDEES), filters: {left: CATEGORY, operator: EQUAL_TO, right: 'Vehicle'}}),
+            };
+            const policyCategories = {Vehicle: {name: 'Vehicle', enabled: true, previousCategoryName: 'Car'}};
+
+            // When the rules are grouped
+            // Then one row holds both, rather than two rows sharing a name
+            const groups = getRequireFieldRuleCategoryGroups(collection, POLICY_ID, policyCategories);
+            expect(groups.map(({categoryName}) => categoryName)).toEqual(['Vehicle']);
+            expect(groups.at(0)?.rules.map(({ruleID}) => ruleID)).toEqual(['1', '2']);
+        });
+
         it("leaves out another policy's rules", () => {
             // Given a requirement belonging to a different workspace
             const collection = {[`${ONYXKEYS.COLLECTION.RULE}1`]: asStoredRule(buildCategoryRule(FIELD.COMMENT), OTHER_POLICY_ID)};

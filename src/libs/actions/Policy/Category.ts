@@ -286,7 +286,7 @@ function setWorkspaceCategoryEnabled({
 }
 
 /**
- * The rule change a receipt amount stands for. The sentinel the legacy commands use for "never require" is the
+ * The rule change a receipt amount stands for. The placeholder amount the legacy commands use for "never require" is the
  * waive, and any other amount is the threshold the requirement starts from.
  */
 function buildReceiptRequireFieldRuleChange(field: RequireFieldActionField, maxAmount: number): RequireFieldRuleChange {

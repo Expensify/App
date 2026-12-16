@@ -694,7 +694,7 @@ function getRequireFieldsTableData({
     const policyCurrency = policy.outputCurrency ?? CONST.CURRENCY.USD;
 
     return (
-        getRequireFieldRuleCategoryGroups(rules, policyID)
+        getRequireFieldRuleCategoryGroups(rules, policyID, policyCategories)
             // A rule naming no category, or one naming a category that is gone or turned off, has no row to sit in
             // while the per-category commands are what writes these settings back.
             .filter(({categoryName}) => !!policyCategories[categoryName]?.enabled)
