@@ -63,8 +63,8 @@ class ModuleInitTimingPlugin {
                 if (id === null) {
                     continue;
                 }
-                const resource = 'resource' in module && typeof module.resource === 'string' ? module.resource : undefined;
-                if (!resource) {
+                const resource = 'resource' in module ? module.resource : undefined;
+                if (!resource || typeof resource !== 'string') {
                     continue;
                 }
                 const relativePath = `./${path.relative(compiler.context, resource).replaceAll('\\', '/')}`;

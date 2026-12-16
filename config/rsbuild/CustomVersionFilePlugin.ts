@@ -3,6 +3,9 @@ import type {Compiler} from '@rspack/core';
 import fs from 'fs';
 import path from 'path';
 
+// @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
+// eslint-disable-next-line @dword-design/import-alias/prefer-alias
+import {getPackageJsonVersion} from '../../.github/libs/versionUpdater.ts';
 import packageJson from '../../package.json' with {type: 'json'};
 
 const APP_VERSION = packageJson.version;
@@ -21,8 +24,7 @@ class CustomVersionFilePlugin {
                 .mkdir(path.dirname(versionPath), {recursive: true})
                 .then(() => fs.promises.readFile(versionPath, 'utf8'))
                 .then((existingVersion) => {
-                    const existing: unknown = JSON.parse(existingVersion);
-                    const version = typeof existing === 'object' && existing !== null && 'version' in existing ? existing.version : undefined;
+                    const version = getPackageJsonVersion(JSON.parse(existingVersion));
 
                     if (version !== APP_VERSION) {
                         fs.promises.writeFile(versionPath, JSON.stringify({version: APP_VERSION}), 'utf8');
