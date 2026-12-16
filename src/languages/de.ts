@@ -3911,9 +3911,22 @@ ${amount} für ${merchant} – ${date}`,
         submitButton: 'Workflow hinzufügen',
     },
     workflowsEditApprovalsPage: {
+        chooseWorkflow: 'Workflow auswählen',
+        createNewWorkflow: 'Neuen Workflow erstellen',
+        memberNewWorkflowHeader: 'Fügen Sie weitere Genehmigende hinzu und bestätigen Sie.',
+        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) =>
+            `Fügen Sie einen neuen Workflow für ${member} hinzu, mit ${approver} als erster genehmigender Person.`,
+        chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
+            `${approver} ist die erste genehmigende Person in mehr als einem Workflow. Wählen Sie den Workflow aus, dem ${member} beitreten soll.`,
+        memberChangeDescription: ({member}: {member: string}) => `Wenn Sie die erste approver-rolle ändern, wird nur ${member} in einen anderen Workflow verschoben.`,
+        memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} wird diesem Workflow beitreten.`,
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} wird in diesen neuen Workflow wechseln.`,
         title: 'Genehmigungsworkflow bearbeiten',
         deleteTitle: 'Genehmigungsworkflow löschen',
         deletePrompt: 'Möchtest du diesen Genehmigungs-Workflow wirklich löschen? Alle Mitglieder werden anschließend dem Standard-Workflow folgen.',
+        hiddenRoutesTitle: 'Einige Berichte werden anders weitergeleitet',
+        hiddenRoutesPrompt:
+            'Dieser Workflow wurde mit Genehmigenden eingerichtet, die je nach Gesamtsumme des Berichts einige Berichte an andere Genehmigende weiterleiten. Wenn Sie ihn speichern, werden nur die hier angezeigten Genehmigenden beibehalten, sodass jeder Bericht über sie läuft.',
     },
     workflowsExpensesFromPage: {
         title: 'Ausgaben ab',
@@ -11812,6 +11825,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `Abrechnung ${monthName} ${year}`,
+        notReadySubtitle: 'Dieser Kontoauszug ist verfügbar, sobald der Monat endet.',
     },
     keyboardShortcutsPage: {
         title: 'Tastenkürzel',
@@ -11897,6 +11911,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             },
             staleResults: {title: 'Aktualisierung erforderlich', subtitle: 'Diese Seite ist veraltet, aktualisieren Sie sie, um die neuesten Inhalte zu sehen', buttonText: 'Aktualisieren'},
             emptyMissingReceiptResults: {title: 'Keine fehlenden Belege', subtitle: 'Jeder Entwurf und jede ausstehende Kartenausgabe hat eine Quittung.'},
+            emptyOutOfPolicyResults: {title: 'Keine Ausgaben außerhalb der Richtlinie', subtitle: 'In den letzten 30 Tagen wurden keine Spesen mit einem Richtlinienverstoß genehmigt.'},
         },
         columns: 'Spalten',
         editColumns: 'Spalten bearbeiten',
@@ -12256,6 +12271,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             monthEndClose: 'Monatsabschluss',
             exceptions: 'Ausnahmen',
             missingReceipt: 'Quittung fehlt',
+            audit: 'Prüfung',
+            outOfPolicy: 'Außerhalb der Richtlinie',
         },
         mergeReports: {
             title: 'Berichte zusammenführen',
