@@ -5,7 +5,6 @@ import ImageSVG from '@components/ImageSVG';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useOnyx from '@hooks/useOnyx';
-import usePrevious from '@hooks/usePrevious';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -75,7 +74,9 @@ function MapViewImpl({
     const [mapRef, setMapRef] = useState<MapRef | null>(null);
     const initialLocation = {longitude: initialState.location[0], latitude: initialState.location[1]};
     const currentPosition = userLocation ?? initialLocation;
-    const prevUserPosition = usePrevious(currentPosition);
+    const currentPositionLongitude = currentPosition?.longitude;
+    const currentPositionLatitude = currentPosition?.latitude;
+    const prevPannedPositionRef = useRef<{longitude: number; latitude: number} | null>(null);
     const [userInteractedWithMap, setUserInteractedWithMap] = useState(false);
     const [isWaypointsNextCenterTarget, setIsWaypointsNextCenterTarget] = useState(false);
     const [isHoveringDirection, setIsHoveringDirection] = useState(false);
@@ -90,10 +91,11 @@ function MapViewImpl({
     const [lastViewState, setLastViewState] = useState<ViewState>();
 
     // Determines if map can be panned to user's detected
-    // location without bothering the user. It will return
+    // location without bothering the user. It will be
     // false if user has already started dragging the map or
     // if there are one or more waypoints present.
-    const shouldPanMapToCurrentPosition = () => !userInteractedWithMap && shouldDisplayCurrentLocation && (!waypoints || waypoints.length === 0);
+    const hasWaypoints = !!waypoints?.length;
+    const shouldPanMapToCurrentPosition = !userInteractedWithMap && shouldDisplayCurrentLocation && !hasWaypoints;
 
     const setCurrentPositionToInitialState: GeolocationErrorCallback = (error) => {
         if (error?.code !== GeolocationErrorCode.PERMISSION_DENIED || !initialLocation) {
@@ -114,7 +116,7 @@ function MapViewImpl({
 
             shouldInitializeCurrentPosition.current = false;
 
-            if (!shouldPanMapToCurrentPosition()) {
+            if (!shouldPanMapToCurrentPosition) {
                 setCurrentPositionToInitialState();
                 return;
             }
@@ -127,24 +129,26 @@ function MapViewImpl({
     );
 
     useEffect(() => {
-        if (!currentPosition || !mapRef) {
+        if (currentPositionLongitude === undefined || currentPositionLatitude === undefined || !mapRef) {
             return;
         }
 
-        if (!shouldPanMapToCurrentPosition()) {
+        if (!shouldPanMapToCurrentPosition) {
             return;
         }
 
         // Avoid animating the navigation to the same location
-        const shouldAnimatePan = prevUserPosition.longitude !== currentPosition.longitude || prevUserPosition.latitude !== currentPosition.latitude;
+        const prevPosition = prevPannedPositionRef.current;
+        const shouldAnimatePan = !!prevPosition && (prevPosition.longitude !== currentPositionLongitude || prevPosition.latitude !== currentPositionLatitude);
+        prevPannedPositionRef.current = {longitude: currentPositionLongitude, latitude: currentPositionLatitude};
 
         mapRef.flyTo({
-            center: [currentPosition.longitude, currentPosition.latitude],
+            center: [currentPositionLongitude, currentPositionLatitude],
             zoom: CONST.MAPBOX.DEFAULT_ZOOM,
             animate: shouldAnimatePan,
             speed: CONST.MAPBOX.FLY_TO_SPEED,
         });
-    }, [currentPosition, mapRef, prevUserPosition.longitude, prevUserPosition.latitude, shouldPanMapToCurrentPosition]);
+    }, [currentPositionLongitude, currentPositionLatitude, mapRef, shouldPanMapToCurrentPosition]);
 
     const resetBoundaries = () => {
         if (!waypoints || waypoints.length === 0) {
@@ -184,13 +188,29 @@ function MapViewImpl({
         map.fitBounds([northEast, southWest], {padding: mapPadding, speed: CONST.MAPBOX.FLY_TO_SPEED});
     };
 
+    // Key the camera framing effect on primitive coordinates and padding so unrelated parent re-renders
+    // (such as switching Distance tabs) do not re-trigger flyTo/fitBounds when waypoints have not changed.
+    let boundariesKey = '';
+    if (waypoints?.length === 1) {
+        const firstCoordinate = waypoints.at(0)?.coordinate;
+        boundariesKey = firstCoordinate ? `${firstCoordinate[0]},${firstCoordinate[1]}` : '';
+    } else if (waypoints?.length) {
+        const waypointCoordinates = waypoints.map((waypoint) => waypoint.coordinate);
+        const {northEast, southWest} = utils.getBounds(waypointCoordinates, allDirectionCoordinates);
+        boundariesKey = `${waypointCoordinates.map((coordinate) => `${coordinate[0]},${coordinate[1]}`).join('|')};${southWest[0]},${southWest[1]};${northEast[0]},${northEast[1]};${allDirectionCoordinates.length};${mapPadding ?? ''}`;
+    }
+
     // The ResizeObserver outlives renders, so it reads the latest reset logic through a ref.
     useEffect(() => {
         resetBoundariesRef.current = resetBoundaries;
     }, [resetBoundaries]);
 
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- we need to reset Center button target when camera moves on waypoints change
-    useEffect(resetBoundaries, [resetBoundaries]);
+    useEffect(() => {
+        if (!boundariesKey || !mapRef) {
+            return;
+        }
+        resetBoundariesRef.current();
+    }, [boundariesKey, mapRef]);
 
     useEffect(() => {
         if (!mapRef) {

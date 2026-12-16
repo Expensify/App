@@ -80,10 +80,11 @@ function MapView({
     useMapboxLanguage(preferredLocale);
 
     // Determines if map can be panned to user's detected
-    // location without bothering the user. It will return
+    // location without bothering the user. It will be
     // false if user has already started dragging the map or
     // if there are one or more waypoints present.
-    const shouldPanMapToCurrentPosition = () => !userInteractedWithMap && shouldDisplayCurrentLocation && (!waypoints || waypoints.length === 0);
+    const hasWaypoints = !!waypoints?.length;
+    const shouldPanMapToCurrentPosition = !userInteractedWithMap && shouldDisplayCurrentLocation && !hasWaypoints;
 
     const setCurrentPositionToInitialState: GeolocationErrorCallback = (error) => {
         if (error?.code !== GeolocationErrorCode.PERMISSION_DENIED || !initialLocation) {
@@ -104,7 +105,7 @@ function MapView({
 
             shouldInitializeCurrentPosition.current = false;
 
-            if (!shouldPanMapToCurrentPosition()) {
+            if (!shouldPanMapToCurrentPosition) {
                 setCurrentPositionToInitialState();
                 return;
             }
@@ -133,11 +134,11 @@ function MapView({
     );
 
     useEffect(() => {
-        if (!currentPosition || !cameraRef.current) {
+        if (currentPositionLongitude === undefined || currentPositionLatitude === undefined || !cameraRef.current) {
             return;
         }
 
-        if (!shouldPanMapToCurrentPosition()) {
+        if (!shouldPanMapToCurrentPosition) {
             return;
         }
 
@@ -145,9 +146,9 @@ function MapView({
             zoomLevel: CONST.MAPBOX.DEFAULT_ZOOM,
             animationDuration: CONST.MAPBOX.ANIMATION_DURATION_LONG,
             animationMode: CONST.MAPBOX.CAMERA_ANIMATION_MODE,
-            centerCoordinate: [currentPosition.longitude, currentPosition.latitude],
+            centerCoordinate: [currentPositionLongitude, currentPositionLatitude],
         });
-    }, [currentPosition, shouldPanMapToCurrentPosition]);
+    }, [currentPositionLongitude, currentPositionLatitude, shouldPanMapToCurrentPosition]);
 
     const allDirectionCoordinates = utils.getCoordinatesFromAllDirections(directionCoordinates, alternateDirection);
 
@@ -300,8 +301,6 @@ function MapView({
             sw: southWest,
         };
     }
-
-    const hasWaypoints = !!waypoints?.length;
 
     let defaultSettings: Mapbox.CameraStop | undefined;
     if (interactive) {
