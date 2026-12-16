@@ -4416,7 +4416,7 @@ describe('actions/Report', () => {
             isOriginalReportArchived: undefined,
             currentEmail: '',
             isOffline: false,
-            currentUserAccountID: 1,
+            currentUserAccountID,
         });
         Report.deleteReportComment({
             report,
@@ -4428,7 +4428,7 @@ describe('actions/Report', () => {
             isOriginalReportArchived: undefined,
             currentEmail: '',
             isOffline: false,
-            currentUserAccountID: 1,
+            currentUserAccountID,
         });
 
         await waitForBatchedUpdates();
