@@ -57,6 +57,7 @@ const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
     const followStart = useSharedValue<FollowStart | null>(null);
 
     const pendingTarget = useSharedValue<number | null>(null);
+    const isEndFitRequired = useSharedValue(false);
     const targetInputTag = useSharedValue<number | null>(null);
     const targetSetAt = useSharedValue(0);
     const reapplyAt = useSharedValue<number | null>(null);
@@ -107,6 +108,11 @@ const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
         'worklet';
 
         heightAtLastScroll.set(visibleHeight);
+        const height = contentHeight.get();
+        // The window is too short to show the content's end with the offset in view, so the caller leaves it to Android's own scroll to the caret
+        if (isEndFitRequired.get() && height !== null && height - visibleHeight > offset) {
+            return;
+        }
         // Android's animated scrollTo goes past the end of the content and leaves the page blank
         scrollTo(scrollableRef, 0, getReachableOffset(offset, visibleHeight), isAnimated);
     }
@@ -279,7 +285,7 @@ const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
         [],
     );
 
-    const scrollWithKeyboard: ScrollWithKeyboard = (target, {shouldIgnoreEarlierDrag = false, shouldScrollOnlyAfterDrag = false} = {}) => {
+    const scrollWithKeyboard: ScrollWithKeyboard = (target, {shouldIgnoreEarlierDrag = false, shouldScrollOnlyAfterDrag = false, shouldScrollOnlyIfEndFits = false} = {}) => {
         const scrollView = scrollableRef.current;
         if (!scrollView) {
             return;
@@ -303,6 +309,7 @@ const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
                 return;
             }
             pendingTarget.set(target);
+            isEndFitRequired.set(shouldScrollOnlyIfEndFits);
             targetInputTag.set(focusedTag);
             targetSetAt.set(Date.now());
 

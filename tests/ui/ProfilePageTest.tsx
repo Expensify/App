@@ -448,9 +448,9 @@ describe('ProfilePage - agent account', () => {
     });
 
     it.each([
-        ['an agent account, whose AI prompt scrolls itself with the keyboard', 'testbot_123@expensify.ai', true, false],
-        ['a regular account, which keeps Android Tab focus navigation scrolling', 'user@expensify.com', false, true],
-    ])('sets Android focus scrolling for %s', async (_, email, isCustomAgent, shouldScrollChildToFocus) => {
+        ['an agent account, so hardware Tab still brings the rows above the AI prompt into view', 'testbot_123@expensify.ai', true],
+        ['a regular account', 'user@expensify.com', false],
+    ])('keeps Android focus scrolling for %s', async (_, email, isCustomAgent) => {
         // Given the Profile page of that account
         await setupUser(email, isCustomAgent);
 
@@ -458,9 +458,9 @@ describe('ProfilePage - agent account', () => {
         renderPageWithNavigation(SCREENS.SETTINGS.PROFILE.ROOT);
         await waitForBatchedUpdatesWithAct();
 
-        // Then only the agent profile turns off Android's scroll to the focused child, so it can't fight the prompt's own scroll
+        // Then Android's scroll to the focused child stays on, as the AI prompt leaves short windows to it instead of fighting it
         const [scrollView] = screen.UNSAFE_root.findAll((node) => String(node.type) === 'RCTScrollView');
-        expect(scrollView?.props.scrollsChildToFocus).toBe(shouldScrollChildToFocus);
+        expect(scrollView?.props.scrollsChildToFocus).not.toBe(false);
     });
 
     it('scrolls to Save again when the focused AI prompt changes height', async () => {
@@ -483,7 +483,7 @@ describe('ProfilePage - agent account', () => {
         fireEvent(promptContainer, 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 300, height: 120}}});
 
         // Then the page scrolls to its end again, so the typed line and Save stay above the keyboard
-        expect(scrollToMultilineInput).toHaveBeenLastCalledWith(expect.anything(), true, Number.MAX_SAFE_INTEGER, {shouldIgnoreEarlierDrag: true});
+        expect(scrollToMultilineInput).toHaveBeenLastCalledWith(expect.anything(), true, Number.MAX_SAFE_INTEGER, {shouldIgnoreEarlierDrag: true, shouldScrollOnlyIfEndFits: true});
 
         // When editing ends, a later layout change must keep the user's scroll position
         fireEvent(prompt, 'blur');
@@ -505,7 +505,7 @@ describe('ProfilePage - agent account', () => {
         fireEvent.changeText(screen.getByTestId('ai-prompt-input'), 'Updated prompt text');
 
         // Then the page asks for a scroll to its end that only runs after a drag, so typing in place leaves it still
-        expect(scrollToMultilineInput).toHaveBeenLastCalledWith(expect.anything(), true, Number.MAX_SAFE_INTEGER, {shouldScrollOnlyAfterDrag: true});
+        expect(scrollToMultilineInput).toHaveBeenLastCalledWith(expect.anything(), true, Number.MAX_SAFE_INTEGER, {shouldScrollOnlyAfterDrag: true, shouldScrollOnlyIfEndFits: true});
     });
 
     it('allows an AI prompt longer than a chat comment', async () => {

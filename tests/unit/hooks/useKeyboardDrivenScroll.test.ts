@@ -648,6 +648,26 @@ describe('useKeyboardDrivenScroll', () => {
         expect(mockScrollTo).toHaveBeenNthCalledWith(2, scrollableRef, 0, 700, true);
     });
 
+    it.each([
+        ['scrolls to the end when the window is tall enough to keep the target in view', 800, [700, 700, 700]],
+        ['leaves a window too short for that to Android, so its own scroll keeps the caret in view', 500, []],
+    ])('with shouldScrollOnlyIfEndFits, %s', (_case, target, expectedOffsets) => {
+        // Given 1000 px of content and a target only shown together with the end if the end is at or above it, like the Profile AI prompt's top
+        mockMeasuredContentHeight = 1000;
+        const {scrollWithKeyboard, startKeyboard, moveKeyboard, endKeyboard} = renderKeyboardDrivenScroll();
+        scrollWithKeyboard(target, {shouldScrollOnlyIfEndFits: true});
+        startKeyboard(KEYBOARD_HEIGHT);
+
+        // When the keyboard opens and the view shrinks to 300 px, so the end is at 700 px, and the target is applied again after the settle delay
+        mockVisibleHeight = 300;
+        moveKeyboard(KEYBOARD_HEIGHT);
+        endKeyboard(KEYBOARD_HEIGHT);
+        runFrameAfter(400);
+
+        // Then the content moves to the end only when the target stays in view there, and otherwise not at all
+        expect(mockScrollTo.mock.calls.map((call: unknown[]) => call.at(2))).toEqual(expectedOffsets);
+    });
+
     it('starts following from the first keyboard frame when the provider already reports the end height', () => {
         // Given a target set before the keyboard moved, and the provider already at the end height, as on iOS
         const {scrollWithKeyboard, startKeyboard, moveKeyboard} = renderKeyboardDrivenScroll();

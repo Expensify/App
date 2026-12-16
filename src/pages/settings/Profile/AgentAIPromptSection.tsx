@@ -8,6 +8,7 @@ import TextInput from '@components/TextInput';
 
 import useFetchAfterAppLoaded from '@hooks/useFetchAfterAppLoaded';
 import useKeyboardDrivenScroll from '@hooks/useKeyboardDrivenScroll';
+import type {ScrollWithKeyboardOptions} from '@hooks/useKeyboardDrivenScroll/types';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -135,15 +136,30 @@ function AgentAIPromptSection({accountID, parentScrollViewRef}: AgentAIPromptSec
         Keyboard.dismiss();
     };
 
+    const promptWrapperRef = useRef<View>(null);
+    // Scrolling to the end shows the prompt with Save. A window too short to keep the prompt's top in view, e.g. landscape, is left to Android's own scroll to the caret.
+    const getPromptTopOffset = () => {
+        let offset = Number.MAX_SAFE_INTEGER;
+        const contentView = parentScrollViewRef.current?.getInnerViewRef?.();
+        if (contentView) {
+            // Synchronous on the new architecture
+            promptWrapperRef.current?.measureLayout(contentView, (_x, y) => {
+                offset = y;
+            });
+        }
+        return offset;
+    };
+    const scrollPromptIntoView = (options?: ScrollWithKeyboardOptions) =>
+        scrollToMultilineInput(scrollWithKeyboard, true, getPromptTopOffset(), {...options, shouldScrollOnlyIfEndFits: true});
+
     const isInputFocusedRef = useRef(false);
     // Android reopens the keyboard for a prompt that kept focus without a new focus event, so the page must scroll again
-    const resetScrollOnKeyboardReopen = useScrollOnKeyboardReopen(inputRef, () => scrollWithKeyboard(Number.MAX_SAFE_INTEGER, {shouldIgnoreEarlierDrag: true}), true);
+    const resetScrollOnKeyboardReopen = useScrollOnKeyboardReopen(inputRef, () => scrollPromptIntoView({shouldIgnoreEarlierDrag: true}), true);
 
-    // Like scrollToEnd, as the scroll view stops at its end
     const scrollInputIntoView = () => {
         isInputFocusedRef.current = true;
         resetScrollOnKeyboardReopen();
-        scrollToMultilineInput(scrollWithKeyboard, true, Number.MAX_SAFE_INTEGER);
+        scrollPromptIntoView();
     };
 
     const handleSave = () => {
@@ -177,7 +193,7 @@ function AgentAIPromptSection({accountID, parentScrollViewRef}: AgentAIPromptSec
     const handleChangeText = (text: string) => {
         setDraftPrompt(text);
         // Typing sends no focus, so the first change after a drag brings Save and the typed line back
-        scrollToMultilineInput(scrollWithKeyboard, true, Number.MAX_SAFE_INTEGER, {shouldScrollOnlyAfterDrag: true});
+        scrollPromptIntoView({shouldScrollOnlyAfterDrag: true});
         if (showEmptyError && text.trim()) {
             setShowEmptyError(false);
         }
@@ -206,13 +222,14 @@ function AgentAIPromptSection({accountID, parentScrollViewRef}: AgentAIPromptSec
         >
             <OfflineWithFeedback pendingAction={agentPrompt?.pendingAction}>
                 <View
+                    ref={promptWrapperRef}
                     // The prompt grows as the user types and changes height on rotation, which pushes the typed line and Save under the keyboard
                     onLayout={() => {
                         if (!isInputFocusedRef.current) {
                             return;
                         }
                         // Typing brings the typed line back into view even after the user dragged the page, as the native caret scroll would
-                        scrollToMultilineInput(scrollWithKeyboard, true, Number.MAX_SAFE_INTEGER, {shouldIgnoreEarlierDrag: true});
+                        scrollPromptIntoView({shouldIgnoreEarlierDrag: true});
                     }}
                 >
                     <TextInput

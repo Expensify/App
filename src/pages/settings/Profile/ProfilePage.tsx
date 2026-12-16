@@ -296,8 +296,6 @@ function ProfilePage() {
                 contentContainerStyle={safeAreaPaddingBottomStyle}
                 scrollEnabled={scrollEnabled}
                 keyboardShouldPersistTaps="handled"
-                // The agent's AI prompt scrolls itself with the keyboard; Android's own scroll would move the page twice. Others keep it for Tab navigation.
-                scrollsChildToFocus={!isAgentAccount}
             >
                 <View style={[styles.flex1, shouldUseNarrowLayout ? styles.workspaceSectionMobile : styles.workspaceSection]}>
                     <Section

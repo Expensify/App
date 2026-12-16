@@ -11,6 +11,9 @@ type ScrollWithKeyboardOptions = {
 
     /** For calls made on every keystroke: only the first call after a drag scrolls, the others leave the content where it is. */
     shouldScrollOnlyAfterDrag?: boolean;
+
+    /** Native only. Scrolls only when the content's end can be shown with the offset still in view, i.e. to the end. In a shorter window it leaves the content to Android's own scroll to the caret. */
+    shouldScrollOnlyIfEndFits?: boolean;
 };
 
 /**
