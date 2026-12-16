@@ -1,6 +1,5 @@
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
-import getStringParam from '@components/Navigation/NavigationTabBar/getStringParam';
 
 import useOnyx from '@hooks/useOnyx';
 
@@ -43,7 +42,7 @@ type DateTimeSelectorProps = {
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 function DateTimeSelector({errorText = '', name, value, onInputChange, ref}: DateTimeSelectorProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
-    const fieldValue = getStringParam(useRoute().params, name);
+    const fieldValue = (useRoute().params as Record<string, string> | undefined)?.[name];
 
     useEffect(() => {
         // If no datetime is present in the URL, exit the effect early to avoid further processing.

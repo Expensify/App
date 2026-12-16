@@ -1,6 +1,5 @@
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
-import getStringParam from '@components/Navigation/NavigationTabBar/getStringParam';
 
 import useOnyx from '@hooks/useOnyx';
 
@@ -49,7 +48,7 @@ type ConstantSelectorProps = {
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 function ConstantSelector({formType, policyID, errorText = '', name, value, onInputChange, ref}: ConstantSelectorProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
-    const fieldValue = getStringParam(useRoute().params, name);
+    const fieldValue = (useRoute().params as Record<string, string> | undefined)?.[name];
 
     useEffect(() => {
         // If no constant is selected from the URL, exit the effect early to avoid further processing.
