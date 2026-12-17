@@ -133,7 +133,10 @@ function RecentlyAddedRow({item, onPress, shouldShowSeparator, isSeparatorHidden
                 // The separator spans the card content, so it stays narrower than the inset hover background.
                 // It keeps its height when hidden, so hovering a row doesn't shift the rows below.
                 <View style={cardPaddingHorizontal}>
-                    <View style={[styles.borderBottom, isSeparatorHidden && styles.borderTransparent]} />
+                    <View
+                        testID={`recentlyAddedRowSeparator-${expense.transactionID}`}
+                        style={[styles.borderBottom, isSeparatorHidden && styles.borderTransparent]}
+                    />
                 </View>
             )}
         </OfflineWithFeedback>
