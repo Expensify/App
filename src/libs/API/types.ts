@@ -2196,7 +2196,7 @@ type SideEffectRequestCommandParameters = {
     [SIDE_EFFECT_REQUEST_COMMANDS.OPEN_SEARCH_TAG_FILTERS_PAGE]: Parameters.OpenSearchTagFiltersPageParams;
     [SIDE_EFFECT_REQUEST_COMMANDS.OPEN_SEARCH_USER_FILTERS_PAGE]: Parameters.OpenSearchUserFiltersPageParams;
     [SIDE_EFFECT_REQUEST_COMMANDS.UPDATE_WISE_ONBOARDING_ADDITIONAL_DATA]: Parameters.UpdateWiseOnboardingAdditionalDataParams;
-    [SIDE_EFFECT_REQUEST_COMMANDS.GET_GMAIL_OAUTH_URL]: null;
+    [SIDE_EFFECT_REQUEST_COMMANDS.GET_GMAIL_OAUTH_URL]: Parameters.GetGmailOAuthURLParams;
 };
 
 type ApiRequestCommandParameters = WriteCommandParameters & ReadCommandParameters & SideEffectRequestCommandParameters;

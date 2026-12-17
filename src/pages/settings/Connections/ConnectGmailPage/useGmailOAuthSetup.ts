@@ -16,6 +16,9 @@ import getEmptyArray from '@src/types/utils/getEmptyArray';
 import {useState} from 'react';
 
 type GmailSignIn = {
+    /** Asks for a sign-in that returns to the app */
+    isMobile?: boolean;
+
     /** Runs on the tap before the URL request, so web can open its popup while the browser still allows it */
     prepare?: () => void;
 
@@ -26,7 +29,7 @@ type GmailSignIn = {
     cancel?: () => void;
 };
 
-function useGmailOAuthSetup({prepare, open, cancel}: GmailSignIn) {
+function useGmailOAuthSetup({isMobile, prepare, open, cancel}: GmailSignIn) {
     const {translate} = useLocalize();
     const [workingConnectionIDs = getEmptyArray<string>()] = useOnyx(ONYXKEYS.NVP_PRIVATE_OAUTH_CONNECTIONS, {selector: getWorkingGmailConnectionIDs});
     const [connectionIDsBeforeSetup, setConnectionIDsBeforeSetup] = useState<string[]>();
@@ -45,7 +48,7 @@ function useGmailOAuthSetup({prepare, open, cancel}: GmailSignIn) {
         setRequestErrors(null);
         setIsLoading(true);
         setConnectionIDsBeforeSetup(workingConnectionIDs);
-        getGmailOAuthURL()
+        getGmailOAuthURL(isMobile)
             .then((url) => {
                 if (url && open(url)) {
                     return;

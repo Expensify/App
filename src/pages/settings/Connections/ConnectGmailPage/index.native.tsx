@@ -1,15 +1,14 @@
 /**
- * Connects a Gmail account for receipt sync on mobile. Set up now opens Google's sign-in in a WebView, and the page shows its success state when the new connection arrives.
+ * Connects a Gmail account for receipt sync on mobile. Set up now opens Google's sign-in in the system browser, and the page shows its success state when the new connection arrives.
  */
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
-import LoadingIndicator from '@components/LoadingIndicator';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useLocalize from '@hooks/useLocalize';
 import usePermissions from '@hooks/usePermissions';
 
-import getUAForWebView from '@libs/getUAForWebView';
+import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 
 import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
@@ -17,10 +16,8 @@ import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 
-import type {WebViewNavigation} from 'react-native-webview';
-
-import React, {useState} from 'react';
-import {WebView} from 'react-native-webview';
+import {openAuthSessionAsync} from 'expo-web-browser';
+import React from 'react';
 
 import ConnectGmailContent from './ConnectGmailContent';
 import useGmailOAuthSetup from './useGmailOAuthSetup';
@@ -28,11 +25,15 @@ import useGmailOAuthSetup from './useGmailOAuthSetup';
 function ConnectGmailPage() {
     const {translate} = useLocalize();
     const {isBetaEnabled} = usePermissions();
-    const [oauthURL, setOAuthURL] = useState<string>();
 
     const {hasNewConnection, isLoading, requestErrors, setUpNow} = useGmailOAuthSetup({
+        isMobile: true,
+
+        // The browser closes on the redirect whether the user approved or declined. The page reads the result from Onyx, not from the redirect.
         open: (url) => {
-            setOAuthURL(url);
+            openAuthSessionAsync(url, CONST.OAUTH_CONNECTIONS.NATIVE_REDIRECT_URL, {preferEphemeralSession: true}).catch((error: unknown) => {
+                Log.hmmm('ConnectGmailPage - Failed to open the Google sign-in', {error});
+            });
             return true;
         },
     });
@@ -41,53 +42,21 @@ function ConnectGmailPage() {
         return <NotFoundPage />;
     }
 
-    // Google redirects here whether the user approved or declined, and the new connection reaches Onyx before the redirect
-    const closeWebViewOnRedirect = (navState: WebViewNavigation) => {
-        if (!navState.url.includes(ROUTES.CONNECTION_COMPLETE)) {
-            return;
-        }
-        setOAuthURL(undefined);
-    };
-
-    const isShowingSignIn = !!oauthURL && !hasNewConnection;
-
-    const goBack = () => {
-        if (isShowingSignIn) {
-            setOAuthURL(undefined);
-            return;
-        }
-        Navigation.goBack(ROUTES.SETTINGS_CONNECTIONS);
-    };
+    const goBack = () => Navigation.goBack(ROUTES.SETTINGS_CONNECTIONS);
 
     return (
-        <ScreenWrapper
-            testID="ConnectGmailPage"
-            shouldShowOfflineIndicator={false}
-            shouldEnablePickerAvoiding={false}
-            shouldEnableMaxHeight
-        >
+        <ScreenWrapper testID="ConnectGmailPage">
             <HeaderWithBackButtonAndTitle
                 title={translate('connectGmailPage.title')}
                 onBackButtonPress={goBack}
             />
             <FullPageOfflineBlockingView>
-                {isShowingSignIn ? (
-                    <WebView
-                        source={{uri: oauthURL}}
-                        userAgent={getUAForWebView()}
-                        incognito
-                        onNavigationStateChange={closeWebViewOnRedirect}
-                        startInLoadingState
-                        renderLoading={() => <LoadingIndicator />}
-                    />
-                ) : (
-                    <ConnectGmailContent
-                        hasNewConnection={hasNewConnection}
-                        isLoading={isLoading}
-                        requestErrors={requestErrors}
-                        onSetUpNow={setUpNow}
-                    />
-                )}
+                <ConnectGmailContent
+                    hasNewConnection={hasNewConnection}
+                    isLoading={isLoading}
+                    requestErrors={requestErrors}
+                    onSetUpNow={setUpNow}
+                />
             </FullPageOfflineBlockingView>
         </ScreenWrapper>
     );
