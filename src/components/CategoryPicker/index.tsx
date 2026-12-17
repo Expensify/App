@@ -220,6 +220,8 @@ function getCategoryPickerOptions(
     const categoriesCount = getEnabledCategoriesCount(categories);
     return {
         allCategories,
+        // A small local list can filter on the next task. Keep coalescing expensive searches for larger workspaces.
+        searchDelay: Object.keys(allCategories).length <= 100 ? 0 : CONST.TIMING.USE_DEBOUNCED_STATE_DELAY,
         hasDraftCategories: policyCategoriesDraft !== undefined,
         shouldShowTextInput: categoriesCount >= searchInputThreshold,
         // Drafts can show search in the list, but the sheet's search space and keyboard handling use saved categories.
@@ -389,7 +391,7 @@ function CategoryPicker({
     ...pickerProps
 }: CategoryPickerProps) {
     const options = useCategoryPickerOptions({policyID, selectedCategory, ownerAccountID, submitterAccountID, shouldShowNoneOption, shouldAlwaysShowGLCode, searchInputThreshold});
-    const [searchValue, debouncedSearchValue, setSearchValue] = useDebouncedState('');
+    const [searchValue, debouncedSearchValue, setSearchValue] = useDebouncedState('', options.searchDelay);
     const sections = options.getSections(debouncedSearchValue);
     const listProps = useCategoryPickerListProps({...pickerProps, policyID, selectedCategory, ownerAccountID, options, sections, searchValue, debouncedSearchValue, setSearchValue});
     return <SelectionListWithSections {...listProps} />;

@@ -75,7 +75,7 @@ function CategoryPickerModal({
     const {translate} = data;
     const options = shouldPrepareOptions ? getCategoryPickerOptions(data, {selectedCategory, shouldAlwaysShowGLCode, searchInputThreshold, ownerAccountID, submitterAccountID}) : undefined;
     const {rowCount, setRowCountFrozen, unfilteredSections} = usePickerPopoverRowCount(options ? () => options.getSections('') : undefined, searchKey);
-    const [search, debouncedSearch, setSearch] = useDebouncedState({searchKey, value: ''}, undefined, {
+    const [search, debouncedSearch, setSearch] = useDebouncedState({searchKey, value: ''}, options?.searchDelay, {
         onDebouncedValueChange: (nextSearch) => {
             // A pending debounce may finish after the list has opened again or switched between sheet and popover.
             if (nextSearch.searchKey !== searchKey) {

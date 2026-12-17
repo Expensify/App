@@ -3,6 +3,7 @@ import {render} from '@testing-library/react-native';
 import CategoryPicker from '@components/CategoryPicker';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
 
+import useDebouncedState from '@hooks/useDebouncedState';
 import useOnyx from '@hooks/useOnyx';
 
 import * as CategoryOptionListUtils from '@libs/CategoryOptionListUtils';
@@ -324,6 +325,22 @@ describe('CategoryPicker', () => {
                 }
                 return [undefined, {status: 'loaded'}];
             });
+        });
+
+        it.each([
+            [24, 0],
+            [100, 0],
+            [101, CONST.TIMING.USE_DEBOUNCED_STATE_DELAY],
+        ])('uses the expected local search delay for %i categories', (size, delay) => {
+            const categories = Object.fromEntries(Array.from({length: size}, (_, index) => [String(index), makeCategory(String(index), '')]));
+            mockedUseOnyx.mockImplementation((key) => [key === `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}` ? categories : undefined, {status: 'loaded'}]);
+            render(
+                <CategoryPicker
+                    policyID={POLICY_ID}
+                    onSubmit={jest.fn()}
+                />,
+            );
+            expect(useDebouncedState).toHaveBeenLastCalledWith('', delay);
         });
 
         it('hides the search input on the full-page picker until there are 12 categories', () => {
