@@ -588,6 +588,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
             text: translate('workspace.people.removeWorkspaceMemberButtonTitle'),
             icon: icons.RemoveMembers,
             onSelected: leaveOrRemoveMember,
+            disabled: isOffline,
             sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_REMOVE,
         });
     }
