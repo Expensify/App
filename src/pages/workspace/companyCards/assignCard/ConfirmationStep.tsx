@@ -303,7 +303,6 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
                                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                                 size={CONST.BUTTON_SIZE.LARGE}
                                 isLoading={isLinkingFeed || assignCard?.isAssigning}
-                                isDisabled={isUnlinkedDomainFeed}
                                 style={styles.w100}
                                 onPress={submit}
                                 testID={CONST.ASSIGN_CARD_BUTTON_TEST_ID}
