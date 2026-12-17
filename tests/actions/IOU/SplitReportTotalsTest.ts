@@ -3,6 +3,7 @@ import {buildPersonalDetailsByLogin} from '@components/PersonalDetailsByLoginPro
 import '@libs/actions/IOU/MoneyRequest';
 import {createSplitsAndOnyxData} from '@libs/actions/IOU/Split';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
+import {writeWhenReady} from '@libs/API/writeWhenReady';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {rand64} from '@libs/NumberUtils';
@@ -832,6 +833,15 @@ describe('actions/IOU', () => {
             };
         }
 
+        /** The failure data of the split write, which the mocked writeWhenReady holds instead of sending. */
+        function getSplitWriteFailureData() {
+            const onyxData = jest.mocked(writeWhenReady).mock.calls.at(-1)?.[2];
+            if (!onyxData?.failureData) {
+                throw new Error('Expected the split write to include failure data');
+            }
+            return onyxData.failureData;
+        }
+
         function getPendingNewTransactionIDsFromOnyx(reportID: string) {
             return new Promise<Record<string, unknown> | undefined>((resolve) => {
                 const connection = Onyx.connect({
@@ -1022,6 +1032,77 @@ describe('actions/IOU', () => {
             // Then the latest new split is queued for the expense-added growl
             const growlTransactionIDs = await getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS);
             expect(growlTransactionIDs?.['new-search-tx-2']).toBe(CONST.SEARCH.DATA_TYPES.EXPENSE);
+        });
+
+        it('moves the "Expense added" growl to the original expense when a split from Spend fails', async () => {
+            // Given a transaction is being split from the Search tab for the first time
+            jest.mocked(isSearchTopmostFullScreenRoute).mockReturnValue(true);
+            const params = buildBaseParams({
+                transactionData: {
+                    reportID: EXPENSE_REPORT_ID,
+                    originalTransactionID: ORIGINAL_TX_ID,
+                    splitExpenses: [
+                        {transactionID: 'failed-search-tx-1', reportID: EXPENSE_REPORT_ID, amount: 500, created: '2024-01-01'},
+                        {transactionID: 'failed-search-tx-2', reportID: EXPENSE_REPORT_ID, amount: 500, created: '2024-01-01'},
+                    ],
+                    splitExpensesTotal: 1000,
+                },
+            });
+
+            // When the split is saved and the server rejects it
+            updateSplitTransactionsFromSplitExpensesFlow(params);
+            await waitForBatchedUpdates();
+            await Onyx.update(getSplitWriteFailureData());
+            await waitForBatchedUpdates();
+
+            // Then the growl waits on the original expense instead, because the rejected splits are removed and the
+            // original is restored with the error, so the growl can show it and "View" opens an expense that still exists
+            const growlTransactionIDs = await getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS);
+            expect(growlTransactionIDs?.['failed-search-tx-2']).toBeUndefined();
+            expect(growlTransactionIDs?.[ORIGINAL_TX_ID]).toBe(CONST.SEARCH.DATA_TYPES.EXPENSE);
+        });
+
+        it('moves the "Expense added" growl to an existing split when adding a split from Spend fails', async () => {
+            // Given an expense that is already split, and a new split is added to it from the Search tab
+            jest.mocked(isSearchTopmostFullScreenRoute).mockReturnValue(true);
+            const existingChildTx = {
+                transactionID: 'existing-child-tx',
+                reportID: EXPENSE_REPORT_ID,
+                comment: {originalTransactionID: ORIGINAL_TX_ID, source: CONST.IOU.TYPE.SPLIT},
+            };
+            const otherChildTx = {
+                transactionID: 'other-child-tx',
+                reportID: EXPENSE_REPORT_ID,
+                comment: {originalTransactionID: ORIGINAL_TX_ID, source: CONST.IOU.TYPE.SPLIT},
+            };
+            const params = buildBaseParams({
+                allTransactionsList: {
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}existing-child-tx`]: existingChildTx,
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}other-child-tx`]: otherChildTx,
+                },
+                transactionData: {
+                    reportID: EXPENSE_REPORT_ID,
+                    originalTransactionID: ORIGINAL_TX_ID,
+                    splitExpenses: [
+                        {transactionID: 'existing-child-tx', reportID: EXPENSE_REPORT_ID, amount: 400, created: '2024-01-01'},
+                        {transactionID: 'other-child-tx', reportID: EXPENSE_REPORT_ID, amount: 300, created: '2024-01-01'},
+                        {transactionID: 'added-search-tx', reportID: EXPENSE_REPORT_ID, amount: 300, created: '2024-01-01'},
+                    ],
+                    splitExpensesTotal: 1000,
+                },
+            });
+
+            // When the split is saved and the server rejects it
+            updateSplitTransactionsFromSplitExpensesFlow(params);
+            await waitForBatchedUpdates();
+            await Onyx.update(getSplitWriteFailureData());
+            await waitForBatchedUpdates();
+
+            // Then the growl waits on a split that already existed, because the added split is removed and the existing
+            // splits carry the error, while the original expense is hidden behind its splits
+            const growlTransactionIDs = await getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS);
+            expect(growlTransactionIDs?.['added-search-tx']).toBeUndefined();
+            expect(growlTransactionIDs?.['existing-child-tx']).toBe(CONST.SEARCH.DATA_TYPES.EXPENSE);
         });
 
         it('does not signal the "Expense added" growl for a report without a parent outside Spend', async () => {

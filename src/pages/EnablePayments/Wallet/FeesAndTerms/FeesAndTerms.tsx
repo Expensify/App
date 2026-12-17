@@ -2,7 +2,6 @@ import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 import InteractiveStepWrapper from '@components/InteractiveStepWrapper';
 
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import useSubPage from '@hooks/useSubPage';
 import type {SubPageProps} from '@hooks/useSubPage/types';
 
@@ -17,6 +16,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 import FeesStep from './substeps/FeesStep';
 import TermsStep from './substeps/TermsStep';
@@ -30,9 +30,9 @@ const termsAndFeesPages = [
 
 function FeesAndTerms() {
     const {translate} = useLocalize();
-    const [walletTerms] = useOnyx(ONYXKEYS.WALLET_TERMS);
 
-    const submit = () => {
+    const submit = async () => {
+        const walletTerms = await Onyx.get(ONYXKEYS.WALLET_TERMS);
         acceptWalletTerms({
             hasAcceptedTerms: true,
             // eslint-disable-next-line rulesdir/no-default-id-values -- empty string is the expected fallback for acceptWalletTerms
