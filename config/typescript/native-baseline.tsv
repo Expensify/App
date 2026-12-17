@@ -212,7 +212,6 @@
 "src/hooks/usePageRefresh/index.ts"	6
 "src/hooks/useReceiptScanDrop.tsx"	5
 "src/hooks/useRepairExperienceCookie.ts"	5
-"src/hooks/useResponsiveLayoutOnWideRHP/index.ts"	1
 "src/hooks/useRestoreWorkspacesTabOnNavigate.ts"	4
 "src/hooks/useRevealFocusedInputAfterRotation/index.ts"	13
 "src/hooks/useRevealFocusedInputOnResize/index.ts"	6
