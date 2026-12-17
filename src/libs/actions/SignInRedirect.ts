@@ -34,6 +34,7 @@ type SignOutInProgress = {
     clearID: number;
     authTokenWriteCount: number;
     isSAMLReauthentication: boolean;
+    hasErrorMessage: boolean;
     promise: Promise<void>;
 };
 
@@ -203,7 +204,10 @@ async function clearStorageOnceAndRedirect(signOutReason: SignOutReason, errorMe
     if (runningSignOut && runningSignOut.isSAMLReauthentication === isSAMLReauthentication && runningSignOut.authTokenWriteCount === authTokenWriteCount) {
         Log.info('[SignInRedirect] Sign-out already in progress, waiting for its clear', false, {signOutReason, clearID: runningSignOut.clearID});
         await runningSignOut.promise;
-        setSignInErrorMessage(errorMessage);
+        // Each message is merged under its own key, so the sign-in page would list every one of them
+        if (!runningSignOut.hasErrorMessage) {
+            setSignInErrorMessage(errorMessage);
+        }
         return;
     }
 
@@ -212,6 +216,7 @@ async function clearStorageOnceAndRedirect(signOutReason: SignOutReason, errorMe
         clearID: lastClearID,
         authTokenWriteCount,
         isSAMLReauthentication,
+        hasErrorMessage: !!errorMessage,
         promise: clearStorageAndRedirect(signOutReason, lastClearID, errorMessage, isSAMLReauthentication),
     };
     signOutInProgress = signOut;

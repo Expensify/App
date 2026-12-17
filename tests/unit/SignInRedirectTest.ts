@@ -67,6 +67,20 @@ describe('redirectToSignIn', () => {
         expect(Object.values(session?.errors ?? {})).toEqual(['Your session expired']);
     });
 
+    it('should show one error message when sign-outs with different messages share a clear', async () => {
+        // Given a sign-out with an error message whose clear is still running
+        const firstSignOut = redirectToSignIn(CONST.SIGN_OUT_REASON.NO_CREDENTIALS, 'No credentials available');
+
+        // When a sign-out with another error message is requested before it finishes, as when a 407 burst also fails reauthentication
+        const laterSignOut = redirectToSignIn(CONST.SIGN_OUT_REASON.REAUTH_FAILED, 'Your session expired');
+        await Promise.all([firstSignOut, laterSignOut]);
+        await waitForBatchedUpdates();
+
+        // Then the sign-in page shows only the first message, since each message is merged under its own key
+        const session = await getOnyxValue(ONYXKEYS.SESSION);
+        expect(Object.values(session?.errors ?? {})).toEqual(['No credentials available']);
+    });
+
     it('should run a new clear for a sign-out requested after a new authToken was written', async () => {
         // Given a sign-out whose clear is held, and a new sign-in that writes a new authToken meanwhile
         const finishFirstClear = holdNextClear();
