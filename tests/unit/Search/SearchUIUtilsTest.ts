@@ -4678,7 +4678,7 @@ describe('SearchUIUtils', () => {
                 total: 100,
                 groupedBy: CONST.SEARCH.GROUP_BY.DAY,
                 formattedDay: 'September 15, 2026',
-                shortFormattedDay: 'Sep 15, ’26',
+                shortFormattedDay: 'Sep 15, 26',
                 lineChartFormattedDay: 'Sep 15',
                 transactions: [],
                 transactionsQueryJSON: undefined,

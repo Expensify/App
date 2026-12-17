@@ -1412,7 +1412,31 @@ describe('DateUtils', () => {
 
     describe('Search day formatting', () => {
         test('formats a compact day label', () => {
-            expect(DateUtils.getShortFormattedDayForSearch('2026-09-15', undefined)).toBe('Sep 15, ’26');
+            // Given no locale, which falls back to en-US
+            // When the compact date includes a year by default
+            const label = DateUtils.getShortFormattedDayForSearch('2026-09-15', undefined);
+
+            // Then the year stays compact and uses the locale's punctuation
+            expect(label).toBe('Sep 15, 26');
+        });
+
+        // cspell:ignore Juni
+        test.each([
+            {locale: enUS, withoutYear: 'Jun 20', withYear: 'Jun 20, 26'},
+            {locale: de, withoutYear: '20. Juni', withYear: '20. Juni 26'},
+            {locale: es, withoutYear: '20 jun', withYear: '20 jun 26'},
+            {locale: ja, withoutYear: '6月20日', withYear: '26年6月20日'},
+        ])('localizes compact day labels for $locale.code', ({locale, withoutYear, withYear}) => {
+            // Given the same calendar date in languages with different date ordering
+            const day = '2026-06-20';
+
+            // When the caller chooses each year mode
+            const shortLabel = DateUtils.getShortFormattedDayForSearch(day, locale, false);
+            const shortLabelWithYear = DateUtils.getShortFormattedDayForSearch(day, locale, true);
+
+            // Then order, suffixes, and punctuation follow the locale in both modes
+            expect(shortLabel).toBe(withoutYear);
+            expect(shortLabelWithYear).toBe(withYear);
         });
 
         test('formats compact labels without the year when asked to', () => {
