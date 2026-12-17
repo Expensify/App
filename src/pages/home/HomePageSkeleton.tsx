@@ -22,6 +22,7 @@ import {View} from 'react-native';
 import {ICON_SLOT_SIZE, useWidgetSkeletonRowGeometry, WidgetSkeletonRowIcon} from './common/widgetSkeletonRow';
 import useInsightChartPaddingStyle from './InsightsSection/useInsightChartPaddingStyle';
 import SpendStat from './YourSpendSection/SpendStat';
+import SpendStatGrid from './YourSpendSection/SpendStatGrid';
 
 // The stacked pair of text lines the two-bar rows stand in for: a merchant line over a muted label line.
 const FIRST_LINE_HEIGHT = lineHeightScale.text;
@@ -147,25 +148,24 @@ function HomePageSkeletonCard({children, hasBottomPadding = true, subtitle}: Hom
     );
 }
 
+const SPEND_STAT_SKELETONS = Array.from({length: STATS_PER_SPEND_CARD}, (_, index) => (
+    <SpendStat.Skeleton
+        key={`stat-${index}`}
+        testID={SPEND_STAT_TEST_ID}
+    />
+));
+
 // Stands in for the spend section, a row of stats each showing a label above an amount.
 function HomePageSkeletonSpendCard() {
-    const styles = useThemeStyles();
     const {cardPaddingHorizontal} = useLayoutSpacing();
 
     return (
         <HomePageSkeletonCard>
             <View style={cardPaddingHorizontal}>
-                {/* Stats pad their hover fill, so the row pulls out by the same amount, as the real section does. */}
-                <View style={[styles.mhn2, styles.flexRow]}>
-                    {Array.from({length: STATS_PER_SPEND_CARD}, (_, index) => (
-                        <View
-                            key={index}
-                            style={styles.flex1}
-                        >
-                            <SpendStat.Skeleton testID={SPEND_STAT_TEST_ID} />
-                        </View>
-                    ))}
-                </View>
+                <SpendStatGrid
+                    cards={[]}
+                    totals={SPEND_STAT_SKELETONS}
+                />
             </View>
         </HomePageSkeletonCard>
     );
