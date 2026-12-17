@@ -15,11 +15,11 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import {getParentNavigationSubtitle} from '@libs/ReportNameMessageUtils';
 import {
     canEditReportTitle,
     getAvailableReportFields,
     getInvoiceReceiverPolicyID,
-    getParentNavigationSubtitle,
     getReportFieldKey,
     isInvoiceReport as isInvoiceReportUtil,
     isMoneyRequest as isMoneyRequestUtil,

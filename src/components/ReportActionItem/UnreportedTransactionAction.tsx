@@ -7,7 +7,8 @@ import {useReportName} from '@hooks/useReportAttributes';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Parser from '@libs/Parser';
 import {hasReasoning} from '@libs/ReportActionsUtils';
-import {getUnreportedTransactionMessage, parseMovedTransactionReportIDs} from '@libs/ReportUtils';
+import {getUnreportedTransactionMessage} from '@libs/ReportNameMessageUtils';
+import {parseMovedTransactionReportIDs} from '@libs/ReportUtils';
 
 import ReportActionItemBasicMessage from '@pages/inbox/report/ReportActionItemBasicMessage';
 import ReportActionItemMessageWithExplain from '@pages/inbox/report/ReportActionItemMessageWithExplain';

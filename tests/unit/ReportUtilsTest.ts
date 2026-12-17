@@ -30,7 +30,14 @@ import {setHasRadio} from '@libs/NetworkState';
 import Parser from '@libs/Parser';
 import * as PolicyUtils from '@libs/PolicyUtils';
 import {getOriginalMessage, getReportAction, getReportActionHtml, getSortedReportActions, getSystemMessageDisplayState, isActionOfType, isWhisperAction} from '@libs/ReportActionsUtils';
-import {buildReportNameFromParticipantNames, getGroupChatName, getPolicyExpenseChatName, getReportName} from '@libs/ReportNameUtils';
+import {
+    getChatListItemReportName,
+    getMovedTransactionMessage,
+    getParentNavigationSubtitle,
+    getReportPreviewMessageForCopy,
+    getUnreportedTransactionMessage,
+} from '@libs/ReportNameMessageUtils';
+import {buildReportNameFromParticipantNames, getPolicyExpenseChatName, getReportName} from '@libs/ReportNameUtils';
 import type {OptionData} from '@libs/ReportUtils';
 import {
     applyLabelToUploadingAttachmentHtml,
@@ -112,7 +119,6 @@ import {
     getParticipantsChatKey,
     getChatsByParticipantsKey,
     getApproverAccountIDsOfOutstandingPolicyReports,
-    getChatListItemReportName,
     getChatReportFromMoneyRequestReport,
     getChatRoomSubtitle,
     getChildReportNotificationPreference,
@@ -131,6 +137,7 @@ import {
     getIndicatedMissingPaymentMethod,
     getInvoiceReceiverPersonalDetail,
     getIOUReportActionDisplayMessage,
+    getGroupChatName,
     getLatestStandingApprovalAction,
     getLinkedIOUTransaction,
     getMissingPaymentMethodForQueuedPayment,
@@ -138,7 +145,6 @@ import {
     getMoneyRequestSpendBreakdown,
     getMostRecentlyVisitedReport,
     getMovedActionMessage,
-    getMovedTransactionMessage,
     getNextApproverAccountID,
     getNonHeldAndFullAmount,
     getOneOnOneChatParticipants,
@@ -146,7 +152,6 @@ import {
     getOutstandingChildRequest,
     getOutstandingReportsForUser,
     getOwnerReportsManagerIDs,
-    getParentNavigationSubtitle,
     getParentReport,
     getParsedComment,
     getParticipantsAccountIDsForDisplay,
@@ -178,7 +183,6 @@ import {
     getReportOrDraftReport,
     getReportParticipantAccountIDSet,
     getReportPreviewMessage,
-    getReportPreviewMessageForCopy,
     getReportPreviewReportActionMessage,
     getReportStatusColorStyle,
     getReportStatusTranslation,
@@ -194,7 +198,6 @@ import {
     getTransactionSortValue,
     getTransactionsWithReceipts,
     getUnheldReimbursableTotal,
-    getUnreportedTransactionMessage,
     getUploadingAttachmentHtmlFromComment,
     getUserDetailTooltipText,
     getViolatingReportIDForRBRInLHN,
@@ -260,8 +263,6 @@ import {
     parseMovedTransactionReportIDs,
     parseReportRouteParams,
     prepareOnboardingOnyxData,
-    pushTransactionAutoSelectionsOnyxData,
-    pushTransactionViolationsOnyxData,
     reasonForReportToBeInOptionList,
     replaceLocalAttachmentReferences,
     restoreAttachmentAnchorAttributes,
@@ -291,8 +292,9 @@ import {
 } from '@libs/ReportUtils';
 import {buildTransactionsByReportID} from '@libs/TodosUtils';
 import {buildOptimisticTransaction} from '@libs/TransactionUtils';
+import {hasVisibleViolationsForUser} from '@libs/TransactionUtils/violations';
 import {generateAccountID} from '@libs/UserUtils';
-import ViolationsUtils from '@libs/Violations/ViolationsUtils';
+import {pushTransactionAutoSelectionsOnyxData, pushTransactionViolationsOnyxData} from '@libs/Violations/policyViolationsOnyxData';
 
 import type {ThemeColors} from '@styles/theme/types';
 
@@ -25955,9 +25957,7 @@ describe('ReportUtils', () => {
                     {name: CONST.VIOLATIONS.COMPANY_CARD_REQUIRED, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true},
                 ]);
 
-                expect(ViolationsUtils.hasVisibleViolationsForUser(expenseReport, transactionViolationsCollection, currentUserEmail, currentUserAccountID, policyData, [transaction])).toBe(
-                    true,
-                );
+                expect(hasVisibleViolationsForUser(expenseReport, transactionViolationsCollection, currentUserEmail, currentUserAccountID, policyData, [transaction])).toBe(true);
 
                 await Onyx.clear();
             });

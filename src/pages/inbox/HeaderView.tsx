@@ -57,6 +57,7 @@ import Parser from '@libs/Parser';
 import {getPersonalDetailsForAccountIDs, getPersonalDetailsListByIDs} from '@libs/PersonalDetailsUtils';
 import {getHumanAgentAccountIDFromReportAction, getHumanAgentFirstName, isTransactionThread} from '@libs/ReportActionsUtils';
 import {getReportNameFromNames} from '@libs/ReportAttributesUtils';
+import {getParentNavigationSubtitle} from '@libs/ReportNameMessageUtils';
 import {getReportName} from '@libs/ReportNameUtils';
 import {
     canJoinChat,
@@ -65,7 +66,6 @@ import {
     getChatRoomSubtitle,
     getDisplayNamesWithTooltips,
     getInvoiceReceiverPolicyID,
-    getParentNavigationSubtitle,
     getParticipantsAccountIDsForDisplay,
     getMentionedReportIDsInDescriptions,
     getPolicyDescriptionText,

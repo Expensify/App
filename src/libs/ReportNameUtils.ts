@@ -7,14 +7,11 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import CONST from '@src/CONST';
 import type {PersonalDetails, PersonalDetailsList, Policy, Report, Transaction} from '@src/types/onyx';
-import type {SelectedParticipant} from '@src/types/onyx/NewGroupChatDraft';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import getCollator from './CollatorUtils';
 import {temporaryGetDisplayNameOrDefault} from './PersonalDetailsUtils';
 import {isPolicyAdmin, isPolicyFieldListEmpty} from './PolicyUtils';
-// eslint-disable-next-line import/no-cycle
 import {
     getDisplayNameForParticipant,
     getInvoiceReceiverPersonalDetail,
@@ -78,72 +75,6 @@ const buildReportNameFromParticipantNames = ({
             }
             return formattedNames ? `${formattedNames}, ${name}` : name;
         }, '');
-
-/**
- * @private
- * This is a custom collator only for getGroupChatName function.
- * The reason for this is that the computation of default group name should not depend on the locale.
- * This is used to ensure that group name stays consistent across locales.
- */
-const customCollator = getCollator(CONST.LOCALES.EN);
-
-/**
- * Returns the report name if the report is a group chat
- *
- * Callers that pass a `report` must pass `pendingDeleteMemberAccountIDs` too (see pendingDeleteMemberAccountIDsSelector),
- * otherwise members pending removal are still listed. Callers that pass `participants` instead don't need it.
- */
-function getGroupChatName(
-    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
-    translate: LocalizedTranslate,
-    participants?: SelectedParticipant[],
-    shouldApplyLimit = false,
-    report?: OnyxEntry<Report>,
-    pendingDeleteMemberAccountIDs?: string[],
-    personalDetailsData?: Partial<PersonalDetailsList>,
-): string | undefined {
-    // If we have a report always try to get the name from the report.
-    if (report?.reportName) {
-        return report.reportName;
-    }
-
-    const pendingMemberAccountIDs = new Set(pendingDeleteMemberAccountIDs);
-    let participantAccountIDs =
-        participants?.map((participant) => participant.accountID) ??
-        Object.keys(report?.participants ?? {})
-            .map(Number)
-            .filter((accountID) => !pendingMemberAccountIDs.has(accountID.toString()));
-    const shouldAddEllipsis = participantAccountIDs.length > CONST.DISPLAY_PARTICIPANTS_LIMIT && shouldApplyLimit;
-    if (shouldApplyLimit) {
-        participantAccountIDs = participantAccountIDs.slice(0, CONST.DISPLAY_PARTICIPANTS_LIMIT);
-    }
-    const isMultipleParticipantReport = participantAccountIDs.length > 1;
-
-    if (isMultipleParticipantReport) {
-        // Resolve the translation once, not per participant.
-        const hiddenText = translate('common.hidden');
-        return participantAccountIDs
-            .map(
-                (participantAccountID, index) =>
-                    getDisplayNameForParticipant({
-                        accountID: participantAccountID,
-                        shouldUseShortForm: isMultipleParticipantReport,
-                        personalDetailsData,
-                        formatPhoneNumber,
-                        hiddenTranslation: hiddenText,
-                    }) || formatPhoneNumber(participants?.[index]?.login ?? ''),
-            )
-            .sort((first, second) => customCollator.compare(first ?? '', second ?? ''))
-            .filter(Boolean)
-            .join(', ')
-            .slice(0, CONST.REPORT_NAME_LIMIT)
-            .concat(shouldAddEllipsis ? '...' : '');
-    }
-    return translate(
-        'groupChat.defaultReportName',
-        getDisplayNameForParticipant({accountID: participantAccountIDs.at(0), personalDetailsData, formatPhoneNumber, hiddenTranslation: translate('common.hidden')}),
-    );
-}
 
 /**
  * Get the title for a policy expense chat
@@ -349,13 +280,4 @@ function getReportName(report?: Report, derivedReportName?: string): string {
     return derivedReportName ?? report.reportName ?? '';
 }
 
-export {
-    getReportName,
-    getInvoiceReportName,
-    getMoneyRequestReportName,
-    buildReportNameFromParticipantNames,
-    getInvoicePayerName,
-    getGroupChatName,
-    getPolicyExpenseChatName,
-    getInvoicesChatName,
-};
+export {getReportName, getInvoiceReportName, getMoneyRequestReportName, buildReportNameFromParticipantNames, getInvoicePayerName, getPolicyExpenseChatName, getInvoicesChatName};

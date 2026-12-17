@@ -47,14 +47,8 @@ import {
     resolveLastActionContext,
     shouldShowLastActorDisplayName,
 } from '@libs/ReportAlternateTextUtils';
-import {
-    buildOptimisticIOUReportAction,
-    formatReportLastMessageText,
-    getMovedActionMessage,
-    getMovedTransactionMessage,
-    getReportPreviewMessage,
-    parseMovedTransactionReportIDs,
-} from '@libs/ReportUtils';
+import {getMovedTransactionMessage} from '@libs/ReportNameMessageUtils';
+import {buildOptimisticIOUReportAction, formatReportLastMessageText, getMovedActionMessage, getReportPreviewMessage, parseMovedTransactionReportIDs} from '@libs/ReportUtils';
 import {isScanning} from '@libs/TransactionUtils';
 
 import initOnyxDerivedValues from '@userActions/OnyxDerived';

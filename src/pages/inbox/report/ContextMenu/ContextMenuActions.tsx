@@ -20,6 +20,7 @@ import downloadAttachmentFile from '@libs/fileDownload/downloadAttachmentFile';
 import {getDownloadFileName} from '@libs/fileDownload/FileUtils';
 import getAttachmentDetails from '@libs/fileDownload/getAttachmentDetails';
 import getPlatform from '@libs/getPlatform';
+import getWorkspaceCategoryUpdateMessage from '@libs/getWorkspaceCategoryUpdateMessage';
 import {getForReportAction} from '@libs/ModifiedExpenseMessage';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -140,7 +141,6 @@ import {
     getUpdateRoomDescriptionMessage,
     getWorkspaceAttendeeTrackingUpdateMessage,
     getWorkspaceCategoriesUpdatedMessage,
-    getWorkspaceCategoryUpdateMessage,
     getWorkspaceCurrencyUpdateMessage,
     getWorkspaceCustomUnitRateAddedMessage,
     getWorkspaceCustomUnitRateDeletedMessage,
@@ -195,6 +195,7 @@ import {
     isWhisperAction as isWhisperActionReportActionsUtils,
     wasActionTakenByCurrentUser,
 } from '@libs/ReportActionsUtils';
+import {getMovedTransactionMessage, getReportPreviewMessageForCopy, getUnreportedTransactionMessage} from '@libs/ReportNameMessageUtils';
 import {getReportName} from '@libs/ReportNameUtils';
 import {
     canDeleteReportAction,
@@ -205,15 +206,12 @@ import {
     getDeletedTransactionMessage,
     getIOUReportActionDisplayMessage,
     getMovedActionMessage,
-    getMovedTransactionMessage,
     parseMovedTransactionReportIDs,
     getPolicyChangeLogCopyMessage,
     getPolicyChangeMessage,
     getReimbursementDeQueuedOrCanceledActionMessage,
     getReimbursementQueuedActionMessage,
     getReportOrDraftReport,
-    getReportPreviewMessageForCopy,
-    getUnreportedTransactionMessage,
     getWorkspaceNameUpdatedMessage,
     isChatThread,
     isExpenseOrBillReport,

@@ -31,6 +31,7 @@ import type {Reservation} from '../../src/types/onyx/Transaction';
 import {actionR14932 as mockIOUAction, originalMessageR14932 as mockOriginalMessage} from '../../__mocks__/reportData/actions';
 import {chatReportR14932 as mockChatReport, iouReportR14932 as mockIOUReport} from '../../__mocks__/reportData/reports';
 import CONST from '../../src/CONST';
+import getWorkspaceCategoryUpdateMessage from '../../src/libs/getWorkspaceCategoryUpdateMessage';
 import * as ReportActionsUtils from '../../src/libs/ReportActionsUtils';
 import {
     getAddedCardFeedMessage,
@@ -10186,7 +10187,7 @@ describe('ReportActionsUtils', () => {
                 const action = buildRenameAction(oldName, newName);
 
                 // When formatting the audit message
-                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+                const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action);
 
                 // Then numeric names and HTML entities remain readable without losing leading zeroes in strings
                 expect(actual).toBe(`renamed the category "${expectedOldName}" to "${expectedNewName}"`);
@@ -10197,7 +10198,7 @@ describe('ReportActionsUtils', () => {
                 const actions = [buildRenameAction(name, 'Marketing'), buildRenameAction('Advertising', name)];
 
                 // When formatting each audit message
-                const messages = actions.map((action) => ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action));
+                const messages = actions.map((action) => getWorkspaceCategoryUpdateMessage(translateLocal, action));
 
                 // Then the existing text is preserved instead of decoding malformed values
                 expect(messages).toEqual(['Existing category rename message', 'Existing category rename message']);
@@ -10208,7 +10209,7 @@ describe('ReportActionsUtils', () => {
                 const action = buildRenameAction('Advertising', 'Marketing', {});
 
                 // When formatting the audit message
-                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+                const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action);
 
                 // Then the unused field does not prevent the rename from rendering
                 expect(actual).toBe('renamed the category "Advertising" to "Marketing"');
@@ -10232,7 +10233,7 @@ describe('ReportActionsUtils', () => {
             });
 
             // When formatting the audit message
-            const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+            const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action);
 
             // Then numeric names are supported and malformed names preserve the existing text
             expect(actual).toBe(expected);
@@ -10255,7 +10256,7 @@ describe('ReportActionsUtils', () => {
                 oldValue: '',
                 newValue: true,
             });
-            const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+            const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action);
             expect(actual).toBe('changed the "Advertising" category attendees to required (previously not required)');
         });
 
@@ -10266,7 +10267,7 @@ describe('ReportActionsUtils', () => {
                 oldValue: true,
                 newValue: false,
             });
-            const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+            const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action);
             expect(actual).toBe('changed the "Advertising" category attendees to not required (previously required)');
         });
 
@@ -10277,7 +10278,7 @@ describe('ReportActionsUtils', () => {
                 oldValue: false,
                 newValue: true,
             });
-            const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+            const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action);
             expect(actual).toBe('changed the "Advertising" category description to required (previously not required)');
         });
 
@@ -10288,7 +10289,7 @@ describe('ReportActionsUtils', () => {
                 oldValue: true,
                 newValue: false,
             });
-            const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+            const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action);
             expect(actual).toBe('changed the "Advertising" category description to not required (previously required)');
         });
 
@@ -10337,8 +10338,8 @@ describe('ReportActionsUtils', () => {
                 action.message = [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: 'Existing category visibility message'}];
 
                 // When formatting the restriction in the chat and at the top of its thread
-                const chatMessage = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
-                const threadMessage = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, true);
+                const chatMessage = getWorkspaceCategoryUpdateMessage(translateLocal, action);
+                const threadMessage = getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, true);
 
                 // Then malformed entries preserve the stored message rather than claiming the restriction was cleared
                 expect(chatMessage).toBe(expected);
@@ -10355,7 +10356,7 @@ describe('ReportActionsUtils', () => {
                 });
 
                 // When formatting the restriction at the top of its thread
-                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, true);
+                const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, true);
 
                 // Then the count and full list retain the numeric category instead of crashing or dropping it
                 expect(actual).toBe(
@@ -10375,7 +10376,7 @@ describe('ReportActionsUtils', () => {
                 });
 
                 // When the message is built
-                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+                const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action);
 
                 // Then it uses "set" and quotes each category, so admins can tell which categories Bob now sees
                 expect(actual).toBe('set Bob Sterling to only see the "Meals" and "Fuel" categories');
@@ -10391,7 +10392,7 @@ describe('ReportActionsUtils', () => {
                 });
 
                 // When the message is built
-                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+                const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action);
 
                 // Then it uses "changed" and the singular category wording
                 expect(actual).toBe('changed Bob Sterling to only see the "Meals" category');
@@ -10407,7 +10408,7 @@ describe('ReportActionsUtils', () => {
                 });
 
                 // When the message is built
-                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+                const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action);
 
                 // Then it says Bob can see all categories
                 expect(actual).toBe('changed Bob Sterling to see all categories');
@@ -10423,7 +10424,7 @@ describe('ReportActionsUtils', () => {
                 });
 
                 // When the message is built
-                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+                const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action);
 
                 // Then it names everyone instead of listing members
                 expect(actual).toBe('set everyone to only see the "Meals" and "Fuel" categories');
@@ -10439,8 +10440,8 @@ describe('ReportActionsUtils', () => {
                 });
 
                 // When the message is built for #admins and for the top of the thread
-                const adminsMessage = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
-                const threadMessage = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, true);
+                const adminsMessage = getWorkspaceCategoryUpdateMessage(translateLocal, action);
+                const threadMessage = getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, true);
 
                 // Then #admins shows a count so the entry stays short, and the thread repeats that message and then names every category
                 expect(adminsMessage).toBe('changed Cathy Parker to only see 14 categories');
@@ -10461,8 +10462,8 @@ describe('ReportActionsUtils', () => {
                 });
 
                 // When the message is built for #admins and for the top of the thread
-                const adminsMessage = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
-                const threadMessage = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, true);
+                const adminsMessage = getWorkspaceCategoryUpdateMessage(translateLocal, action);
+                const threadMessage = getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, true);
 
                 // Then #admins shows a count, and the thread repeats that message and then names every member
                 expect(adminsMessage).toBe('set 12 members to only see the "Fees" category');
@@ -10483,7 +10484,7 @@ describe('ReportActionsUtils', () => {
                 });
 
                 // When the message is built for the top of the thread
-                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, true);
+                const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, true);
 
                 // Then it is the same as in #admins, since there is no hidden list to show
                 expect(actual).toBe('set Bob Sterling to only see the "Meals" and "Fuel" categories');
@@ -10502,7 +10503,7 @@ describe('ReportActionsUtils', () => {
                 };
 
                 // When the message is built with those details
-                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, false, subscribedPersonalDetails);
+                const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, false, subscribedPersonalDetails);
 
                 // Then it uses the subscribed name, so a name change shows without waiting for an unrelated render
                 expect(actual).toBe('set Robert Sterling to only see the "Meals" category');
@@ -10521,7 +10522,7 @@ describe('ReportActionsUtils', () => {
                 });
 
                 // When the message is built
-                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+                const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action);
 
                 // Then it tells the admin why, so they know to review Bob's category visibility
                 expect(actual).toBe(`changed Bob Sterling to see all categories, since their only category was ${verb}. Update their category visibility if needed.`);

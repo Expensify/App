@@ -11,7 +11,8 @@ import useReportTransactionsCollection from '@hooks/useReportTransactionsCollect
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import {getChatListItemReportName, isChatThread, isInvoiceReport} from '@libs/ReportUtils';
+import {getChatListItemReportName} from '@libs/ReportNameMessageUtils';
+import {isChatThread, isInvoiceReport} from '@libs/ReportUtils';
 
 import {fontScale} from '@styles/typography';
 

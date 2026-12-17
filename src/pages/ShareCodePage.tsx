@@ -26,13 +26,13 @@ import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/crea
 import Navigation from '@libs/Navigation/Navigation';
 import type {BackToParams} from '@libs/Navigation/types';
 import {getReportNameFromNames} from '@libs/ReportAttributesUtils';
+import {getParentNavigationSubtitle} from '@libs/ReportNameMessageUtils';
 import {getReportName} from '@libs/ReportNameUtils';
 import {
     getChatRoomSubtitle,
     getDefaultWorkspaceAvatar,
     getDisplayNameForParticipant,
     getInvoiceReceiverPolicyID,
-    getParentNavigationSubtitle,
     getParticipantsAccountIDsForDisplay,
     getPolicyName,
     getReportForHeader,

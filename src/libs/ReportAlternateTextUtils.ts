@@ -33,6 +33,7 @@ import Onyx from 'react-native-onyx';
 import type {ReportIDToNameMap} from './ReportIDToNameMapUtils';
 
 import {getAddAgentRuleMessage, getDeleteAgentRuleMessage, getUpdateAgentRuleMessage} from './AgentRuleChangeLogUtils';
+import getWorkspaceCategoryUpdateMessage from './getWorkspaceCategoryUpdateMessage';
 import {isReportMessageAttachment} from './isReportMessageAttachment';
 import {formatList} from './Localize';
 import {getForReportAction, getMovedReportID} from './ModifiedExpenseMessage';
@@ -155,7 +156,6 @@ import {
     getUpdatedTimeRateMessage,
     getWorkspaceAttendeeTrackingUpdateMessage,
     getWorkspaceCategoriesUpdatedMessage,
-    getWorkspaceCategoryUpdateMessage,
     getWorkspaceCurrencyUpdateMessage,
     getWorkspaceCustomUnitRateAddedMessage,
     getWorkspaceCustomUnitRateDeletedMessage,
@@ -216,8 +216,10 @@ import {
     withDEWRoutedActionsArray,
 } from './ReportActionsUtils';
 import {buildMentionedReportIDToNameMapFromReportNames, buildReportIDToNameMapFromReportNames} from './ReportIDToNameMapUtils';
+import {getMovedTransactionMessage, getUnreportedTransactionMessage} from './ReportNameMessageUtils';
 import {getReportName} from './ReportNameUtils';
 import {getReportTransactions} from './ReportTransactions';
+import {isThread} from './ReportTypeAndStatus';
 import {
     canUserPerformWriteAction,
     excludeParticipantsForDisplay,
@@ -227,7 +229,6 @@ import {
     getDisplayNameForParticipant,
     getDisplayNamesWithTooltips,
     getMovedActionMessage,
-    getMovedTransactionMessage,
     parseMovedTransactionReportIDs,
     getParticipantsAccountIDsForDisplay,
     getPolicyChangeLogCopyMessage,
@@ -242,7 +243,6 @@ import {
     getReportOrDraftReport,
     getReportPreviewMessage,
     getReportSubtitlePrefix,
-    getUnreportedTransactionMessage,
     getWorkspaceNameUpdatedMessage,
     isAdminRoom,
     isAnnounceRoom,
@@ -264,7 +264,6 @@ import {
     isSelfDM as reportUtilsIsSelfDM,
     isSystemChat as isSystemChatUtil,
     isTaskReport,
-    isThread,
     shouldShowMarkAsDone,
 } from './ReportUtils';
 import {getAddExpensifyCardRuleMessage, getRemoveExpensifyCardRuleMessage, getUpdateExpensifyCardRuleMessage} from './SpendRuleChangeLogUtils';

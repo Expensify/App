@@ -8,8 +8,8 @@ import type {SetPolicyVendorsEnabledParams} from '@libs/API/parameters';
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
-import type {PolicyOptimisticOnyxData} from '@libs/ReportUtils';
-import {pushTransactionViolationsOnyxData} from '@libs/ReportUtils';
+import type {PolicyOptimisticOnyxData} from '@libs/Violations/policyViolationsOnyxData';
+import {pushTransactionViolationsOnyxData} from '@libs/Violations/policyViolationsOnyxData';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';

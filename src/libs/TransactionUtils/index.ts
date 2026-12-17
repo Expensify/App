@@ -13,21 +13,15 @@ import DateUtils from '@libs/DateUtils';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {roundToTwoDecimalPlaces} from '@libs/NumberUtils';
 import Parser from '@libs/Parser';
-import {
-    canSubmitPerDiemExpenseFromWorkspace,
-    getCommaSeparatedTagNameWithSanitizedColons,
-    getPerDiemCustomUnit,
-    isAttendeeTrackingEnabled as isAttendeeTrackingEnabledForPolicy,
-    isTimeTrackingEnabled,
-} from '@libs/PolicyUtils';
+import {getCommaSeparatedTagNameWithSanitizedColons, isAttendeeTrackingEnabled as isAttendeeTrackingEnabledForPolicy} from '@libs/PolicyUtils';
 import {getOriginalMessage, getReportAction, isMoneyRequestAction} from '@libs/ReportActionsUtils';
-import {getReportOrDraftReport, getTransactionDetails, hasOnlyHeldExpenses, isIOUReport, isThread} from '@libs/ReportUtils';
+import {getReportFromStore} from '@libs/ReportStore';
+import {isThread} from '@libs/ReportTypeAndStatus';
 import StringUtils from '@libs/StringUtils';
 
 import type {IOURequestType, IOUType} from '@src/CONST';
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
-import ONYXKEYS from '@src/ONYXKEYS';
 import type {Card, CardList, OnyxInputOrEntry, PersonalDetails, Policy, RecentWaypoint, Report, Transaction, TransactionViolations} from '@src/types/onyx';
 import type {Attendee} from '@src/types/onyx/IOU';
 import type {Errors, PendingAction} from '@src/types/onyx/OnyxCommon';
@@ -78,7 +72,6 @@ import getDistanceInMeters from './getDistanceInMeters';
 import getSelectedRouteKey from './getSelectedRouteKey';
 import getTagArrayFromName from './getTagArrayFromName';
 import {getClearedPendingFields, getDistanceMerchantForTransaction, getUpdatedTransaction} from './getUpdatedTransaction';
-import hasCreateFailed from './hasCreateFailed';
 import isCategoryBeingAnalyzed from './isCategoryBeingAnalyzed';
 import {
     calculateTaxAmount,
@@ -996,23 +989,6 @@ function hasHeldCorporateCardExpenses(transactions: Array<OnyxEntry<Transaction>
 
 type SubmitBlockReason = ValueOf<typeof CONST.REPORT.SUBMIT_BLOCK_REASON>;
 
-/**
- * Get the reason the backend would reject submitting a report with these expenses, or undefined when Submit can go ahead.
- * Every Submit entry point calls this so they block the same reports.
- */
-function getSubmitBlockReason(transactions: Transaction[], isCardStatementReport: boolean): SubmitBlockReason | undefined {
-    if (hasOnlyPendingCardTransactions(transactions)) {
-        return CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CARD;
-    }
-    if (hasOnlyHeldExpenses(transactions)) {
-        return CONST.REPORT.SUBMIT_BLOCK_REASON.ALL_HELD;
-    }
-    if (isCardStatementReport && hasHeldCorporateCardExpenses(transactions)) {
-        return CONST.REPORT.SUBMIT_BLOCK_REASON.HELD_CORPORATE_CARD_ON_STATEMENT;
-    }
-    return undefined;
-}
-
 const SUBMIT_BLOCK_PROMPTS = {
     [CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CARD]: {
         submit: 'iou.error.allTransactionsPendingDescription',
@@ -1237,7 +1213,7 @@ function getTransactionID(report?: OnyxEntry<Report>): string | undefined {
 function isExpenseSplit(transaction: OnyxEntry<Transaction>, originalTransaction?: OnyxEntry<Transaction>): boolean {
     const isAddedToReport = !!transaction?.reportID && transaction.reportID !== CONST.REPORT.SPLIT_REPORT_ID && transaction.reportID !== CONST.REPORT.UNREPORTED_REPORT_ID;
     if (isAddedToReport) {
-        const report = getReportOrDraftReport({reportID: transaction.reportID, reportDraft: {}});
+        const report = getReportFromStore(transaction.reportID);
         if (report && report.type !== CONST.REPORT.TYPE.EXPENSE) {
             return false;
         }
@@ -1351,102 +1327,6 @@ function createUnreportedExpenses(transactions: Array<OnyxEntry<Transaction> | u
             keyForList: transaction.transactionID,
             errors: transaction.errors as Errors | undefined,
         }));
-}
-
-type GetEligibleTransactionsToAddParams = {
-    transactions: OnyxCollection<Transaction>;
-    report: OnyxEntry<Report>;
-    policy: OnyxEntry<Policy>;
-    cardList: OnyxEntry<CardList>;
-    currentUserAccountID: number | undefined;
-    reportID: string;
-    allOpenReports: Record<string, true> | undefined;
-    openReportDrafts: Record<string, true> | undefined;
-};
-
-/**
- * Returns the transactions that can be added to the given expense or IOU report.
- */
-function getEligibleTransactionsToAdd({
-    transactions,
-    report,
-    policy,
-    cardList,
-    currentUserAccountID,
-    reportID,
-    allOpenReports,
-    openReportDrafts,
-}: GetEligibleTransactionsToAddParams): Transaction[] {
-    if (!transactions) {
-        return [];
-    }
-
-    const isIOU = isIOUReport(report);
-    const canSubmitPerDiemExpense = canSubmitPerDiemExpenseFromWorkspace(policy);
-    const workspacePerDiemUnitID = getPerDiemCustomUnit(policy)?.customUnitID;
-    const canSubmitTimeExpense = isTimeTrackingEnabled(policy);
-
-    return Object.values(transactions).filter((transaction): transaction is Transaction => {
-        if (!transaction) {
-            return false;
-        }
-
-        const isUnreported = isUnreportedTransaction(transaction);
-        if (isIOU && !isUnreported) {
-            return false;
-        }
-
-        // Split expenses can't be moved to a 1:1 DM chat, so they must not be offered when adding to an IOU report
-        if (isIOU) {
-            const originalTransaction = transactions[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.comment?.originalTransactionID}`];
-            const {isExpenseSplit: isExpenseSplitTransaction} = getOriginalTransactionWithSplitInfo(transaction, originalTransaction);
-            if (isExpenseSplitTransaction) {
-                return false;
-            }
-        }
-
-        const isOnOpenExpenseReport = !!(transaction.reportID && (allOpenReports?.[transaction.reportID] ?? openReportDrafts?.[transaction.reportID]));
-        if (!isUnreported && !isOnOpenExpenseReport) {
-            return false;
-        }
-
-        // Don't show expenses that are already on the current report
-        if (transaction.reportID === reportID) {
-            return false;
-        }
-
-        // The server has no such expense until its create goes through, so adding it to a report would only fail
-        if (hasCreateFailed(transaction)) {
-            return false;
-        }
-
-        // Check if the transaction belongs to the current user by verifying card ownership
-        if (transaction.cardID) {
-            const card = cardList?.[transaction.cardID];
-            if (card?.accountID !== currentUserAccountID) {
-                return false;
-            }
-        }
-
-        const transactionAmount = getTransactionDetails(transaction)?.amount ?? 0;
-        if (isIOU && transactionAmount <= 0) {
-            return false;
-        }
-
-        if (isPerDiemRequest(transaction)) {
-            // Only show per diem expenses if the target workspace has per diem enabled and the per diem expense was created in the same workspace
-            const perDiemCustomUnitID = transaction.comment?.customUnit?.customUnitID;
-
-            return canSubmitPerDiemExpense && (!perDiemCustomUnitID || perDiemCustomUnitID === workspacePerDiemUnitID);
-        }
-
-        // Only show time expenses if the target workspace has time tracking enabled
-        if (isTimeRequest(transaction)) {
-            return canSubmitTimeExpense;
-        }
-
-        return true;
-    });
 }
 
 function willFieldBeAutomaticallyFilled(transaction: OnyxEntry<Transaction>, fieldType: 'amount' | 'merchant' | 'date' | 'category'): boolean {
@@ -1703,7 +1583,6 @@ export {
     hasOnlyPendingCardTransactions,
     getSupersededPendingCardTransactionIDs,
     hasHeldCorporateCardExpenses,
-    getSubmitBlockReason,
     showSubmitBlockModal,
     isOnHold,
     getWaypoints,
@@ -1768,7 +1647,6 @@ export {
     isTransactionPendingDelete,
     getChildTransactions,
     createUnreportedExpenses,
-    getEligibleTransactionsToAdd,
     isDemoTransaction,
     shouldShowViolation,
     hasTransactionBeenRejected,

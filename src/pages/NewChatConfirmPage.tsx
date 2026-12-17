@@ -23,8 +23,7 @@ import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types
 import {readFileAsync} from '@libs/fileDownload/FileUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {getParticipantsOption} from '@libs/OptionsListUtils';
-import {getGroupChatName} from '@libs/ReportNameUtils';
-import {generateReportID, getDefaultGroupAvatar} from '@libs/ReportUtils';
+import {generateReportID, getDefaultGroupAvatar, getGroupChatName} from '@libs/ReportUtils';
 
 import {navigateToAndCreateGroupChat, setGroupDraft} from '@userActions/Report';
 

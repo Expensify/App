@@ -19,6 +19,7 @@ import {Str} from 'expensify-common';
 
 import {getAddAgentRuleMessage, getDeleteAgentRuleMessage, getUpdateAgentRuleMessage} from './AgentRuleChangeLogUtils';
 import {isBillReport} from './BillUtils';
+import getWorkspaceCategoryUpdateMessage from './getWorkspaceCategoryUpdateMessage';
 import {getForReportAction, getMovedReportID} from './ModifiedExpenseMessage';
 import createDynamicRoute from './Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import {getCurrentUserEmail} from './Network/NetworkStore';
@@ -110,7 +111,6 @@ import {
     getUpdatedOfficeLocationMessage,
     getUpdatedProhibitedExpensesMessage,
     getWorkspaceAttendeeTrackingUpdateMessage,
-    getWorkspaceCategoryUpdateMessage,
     getWorkspaceCurrencyUpdateMessage,
     getWorkspaceCustomUnitRateAddedMessage,
     getWorkspaceCustomUnitRateDeletedMessage,
@@ -148,19 +148,20 @@ import {
     wasActionTakenByCurrentUser,
 } from './ReportActionsUtils';
 import {buildReportIDToNameMap, getMentionedReportIDsInReportActions} from './ReportIDToNameMapUtils';
-import {buildReportNameFromParticipantNames, getGroupChatName, getInvoiceReportName, getInvoicesChatName, getMoneyRequestReportName, getPolicyExpenseChatName} from './ReportNameUtils';
+import {getMovedTransactionMessage, getUnreportedTransactionMessage} from './ReportNameMessageUtils';
+import {buildReportNameFromParticipantNames, getInvoiceReportName, getInvoicesChatName, getMoneyRequestReportName, getPolicyExpenseChatName} from './ReportNameUtils';
+import {isThread} from './ReportTypeAndStatus';
 import {
     formatReportLastMessageText,
     getDisplayNameForParticipant,
+    getGroupChatName,
     getInvoiceReceiverPolicyID,
     getMovedActionMessage,
-    getMovedTransactionMessage,
     getPolicyChangeLogCopyMessage,
     getPolicyChangeMessage,
     getReimbursementDeQueuedOrCanceledActionMessage,
     getReimbursementQueuedActionMessage,
     getTransactionReportName,
-    getUnreportedTransactionMessage,
     getWorkspaceNameUpdatedMessage,
     isAdminRoom,
     isArchivedNonExpenseReport,
@@ -178,7 +179,6 @@ import {
     isSelfDM,
     isSupportTicket,
     isTaskReport,
-    isThread,
     isTripRoom,
     isUserCreatedPolicyRoom,
     parseMovedTransactionReportIDs,
