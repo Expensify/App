@@ -13709,6 +13709,10 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         insights: {heading: 'Inzichten: je uitgaven, uitgelegd.', body: 'Zie in één klik waar je geld naartoe gaat, wat je afsluiting vertraagt en de cijfers achter dit alles.'},
         tryItOut: 'Probeer het uit',
     },
+    flatNavAnnouncement: {
+        title: 'De pagina Uitgaven bestaat nu uit meerdere pagina’s',
+        body: 'Declaraties, Rapporten, Boekhouding, Opgeslagen en meer hebben nu een eigen plek in je navigatie.',
+    },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>Begin <strong>hier!</strong></tooltip>',
         accountSwitcher: '<tooltip>Je kunt nu copilot worden in een ander account!</tooltip>',
@@ -13720,6 +13724,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         markAllAsRead: '<tooltip>Klik met de rechtermuisknop om <strong>alles als gelezen te markeren</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Houd ingedrukt om <strong>alles als gelezen te markeren</strong>.</tooltip>',
         connectionsMoved: 'Al je connecties op één plek',
+        flatNavMore: '<tooltip><strong>Boekhouding</strong>, <strong>Opgeslagen</strong>, <strong>Inzichten</strong> en <strong>Werkruimtes</strong> vind je nu hier</tooltip>',
     },
     discardChangesConfirmation: {
         title: 'Wijzigingen negeren?',
