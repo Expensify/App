@@ -1,7 +1,6 @@
 import EmptyStateComponent from '@components/EmptyStateComponent';
 
 import useBlockDistanceRequest from '@hooks/useBlockDistanceRequest';
-import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -25,24 +24,19 @@ import type * as OnyxTypes from '@src/types/onyx';
 
 import type {LayoutChangeEvent} from 'react-native';
 
+import {accountIDSelector} from '@selectors/Session';
 import React, {useEffect} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 const minModalHeight = 380;
 
 function SearchMoneyRequestReportEmptyState({report, policy, onLayout}: {report: OnyxTypes.Report; policy?: OnyxTypes.Policy; onLayout?: (event: LayoutChangeEvent) => void}) {
-    const {accountID} = useCurrentUserPersonalDetails();
-    const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const [reportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`);
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const illustrations = useMemoizedLazyIllustrations(['FolderWithPapersAndWatch']);
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Location', 'Plus']);
-    const [lastDistanceExpenseType] = useOnyx(ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE);
-    const distanceExpenseType = getDistanceExpenseTypeForPolicy(policy, lastDistanceExpenseType);
-    const [draftTransactionIDs] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftIDsSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const reportId = report.reportID;
     const isReportArchived = isArchivedReport(reportNameValuePairs);
@@ -63,10 +57,21 @@ function SearchMoneyRequestReportEmptyState({report, policy, onLayout}: {report:
                       text: translate('iou.createExpense'),
                       sentryLabel: CONST.SENTRY_LABEL.REPORT.EMPTY_STATE.CREATE_EXPENSE,
                       icon: expensifyIcons.Plus,
-                      onSelected: () => {
+                      shouldPassMenuHidden: true,
+                      onSelected: async (menuHidden?: Promise<void>) => {
                           if (!reportId) {
                               return;
                           }
+                          const [session, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, draftTransactions] = await Onyx.multiGet([
+                              ONYXKEYS.SESSION,
+                              ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+                              ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+                              ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+                              ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
+                          ]);
+                          const accountID = accountIDSelector(session) ?? CONST.DEFAULT_NUMBER_ID;
+                          const draftTransactionIDs = validTransactionDraftIDsSelector(draftTransactions);
+                          await menuHidden;
                           if (policy && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
                               Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
                               return;
@@ -79,10 +84,23 @@ function SearchMoneyRequestReportEmptyState({report, policy, onLayout}: {report:
                       text: translate('iou.trackDistance'),
                       sentryLabel: CONST.SENTRY_LABEL.REPORT.EMPTY_STATE.TRACK_DISTANCE,
                       icon: expensifyIcons.Location,
-                      onSelected: () => {
+                      shouldPassMenuHidden: true,
+                      onSelected: async (menuHidden?: Promise<void>) => {
                           if (!reportId) {
                               return;
                           }
+                          const [session, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, draftTransactions, lastDistanceExpenseType] = await Onyx.multiGet([
+                              ONYXKEYS.SESSION,
+                              ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+                              ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+                              ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+                              ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
+                              ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE,
+                          ]);
+                          const accountID = accountIDSelector(session) ?? CONST.DEFAULT_NUMBER_ID;
+                          const draftTransactionIDs = validTransactionDraftIDsSelector(draftTransactions);
+                          const distanceExpenseType = getDistanceExpenseTypeForPolicy(policy, lastDistanceExpenseType);
+                          await menuHidden;
                           if (policy && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
                               Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
                               return;
@@ -99,7 +117,16 @@ function SearchMoneyRequestReportEmptyState({report, policy, onLayout}: {report:
             text: translate('iou.addExistingExpense'),
             sentryLabel: CONST.SENTRY_LABEL.REPORT.EMPTY_STATE.ADD_EXISTING_EXPENSE,
             icon: icons.ReceiptPlus,
-            onSelected: () => {
+            shouldPassMenuHidden: true,
+            onSelected: async (menuHidden?: Promise<void>) => {
+                const [session, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed] = await Onyx.multiGet([
+                    ONYXKEYS.SESSION,
+                    ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+                    ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+                    ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+                ]);
+                const accountID = accountIDSelector(session) ?? CONST.DEFAULT_NUMBER_ID;
+                await menuHidden;
                 if (policy && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
                     Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
                     return;

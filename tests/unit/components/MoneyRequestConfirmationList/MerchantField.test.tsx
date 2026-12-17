@@ -14,6 +14,9 @@ import {setDraftSplitTransaction} from '@userActions/IOU/Split';
 import CONST from '@src/CONST';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
+
+import waitForBatchedUpdatesWithAct from '../../../utils/waitForBatchedUpdatesWithAct';
 
 let mockMerchantState = {merchant: '', isMerchantSet: false, hasReceipt: false};
 jest.mock('@components/MoneyRequestConfirmationList/sections/useTransactionSelector', () => () => mockMerchantState);
@@ -101,7 +104,12 @@ describe('MerchantField read-only dropdown row', () => {
 });
 
 describe('MerchantField on an edited split', () => {
-    it('records that the merchant was typed, so a placeholder the user typed can be told apart from one the split was seeded with', () => {
+    beforeEach(async () => {
+        jest.clearAllMocks();
+        await Onyx.clear();
+    });
+
+    it('records that the merchant was typed, so a placeholder the user typed can be told apart from one the split was seeded with', async () => {
         // Given an editable split showing its merchant input
         render(
             <ConfirmationFieldsProvider
@@ -121,6 +129,7 @@ describe('MerchantField on an edited split', () => {
 
         // When the user types a merchant
         fireEvent.changeText(screen.getByLabelText('common.merchant'), 'Hilton');
+        await waitForBatchedUpdatesWithAct();
 
         // Then the split draft gets the merchant together with the flag that it was typed
         expect(setDraftSplitTransaction).toHaveBeenCalledWith(expect.any(Function), '1', undefined, {merchant: 'Hilton', isMerchantSet: true}, expect.any(Function), expect.any(Function));

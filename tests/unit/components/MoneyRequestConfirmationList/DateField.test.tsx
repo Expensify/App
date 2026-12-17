@@ -8,11 +8,15 @@ import DateField from '@components/MoneyRequestConfirmationList/sections/DateFie
 import {updateDistanceRateOnExpenseDateChange} from '@libs/actions/IOU/MoneyRequest';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 import createRandomTransaction from '../../../utils/collections/transaction';
+import createMock from '../../../utils/createMock';
+import waitForBatchedUpdatesWithAct from '../../../utils/waitForBatchedUpdatesWithAct';
 
 let mockActiveTransaction: OnyxTypes.Transaction | undefined;
 let mockOnyxValues: Record<string, unknown> = {};
@@ -77,11 +81,13 @@ const dateFieldProps: React.ComponentProps<typeof DateField> = {
 };
 
 describe('DateField create flow', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
+        await Onyx.clear();
+        jest.clearAllMocks();
         mockOnyxValues = {};
     });
 
-    it('passes the transaction draft to updateDistanceRateOnExpenseDateChange when the date changes', () => {
+    it('passes the transaction draft to updateDistanceRateOnExpenseDateChange when the date changes', async () => {
         // Given a distance expense being created, whose fields live in the transaction draft
         const draftTransaction = createRandomTransaction(1);
         mockActiveTransaction = {
@@ -108,9 +114,40 @@ describe('DateField create flow', () => {
 
         // When the user picks a new date
         fireEvent.press(screen.getByText('Pick new date'));
+        await waitForBatchedUpdatesWithAct();
 
         // Then updateDistanceRateOnExpenseDateChange receives the transaction returned by useTransactionSelector, which is the draft rather than the missing saved transaction
         expect(updateDistanceRateOnExpenseDateChange).toHaveBeenCalledWith(expect.objectContaining({transaction: mockActiveTransaction}));
+    });
+
+    it('passes the stored last selected distance rates and rules to updateDistanceRateOnExpenseDateChange', async () => {
+        // Given a distance expense being created, with a last selected rate per workspace and a workspace rule stored
+        mockActiveTransaction = {...createRandomTransaction(1), transactionID: '1', created: '2024-01-01'};
+        const lastSelectedDistanceRates = {policyID: 'rateID'};
+        const ruleKey = `${ONYXKEYS.COLLECTION.RULE}1` as const;
+        const rule = createMock<OnyxTypes.Rule>({scope: CONST.RULES.SCOPE.POLICY, scopeID: 'policyID'});
+        await Onyx.multiSet({
+            [ONYXKEYS.NVP_LAST_SELECTED_DISTANCE_RATES]: lastSelectedDistanceRates,
+            [ruleKey]: rule,
+        });
+        render(
+            <ConfirmationFieldsProvider
+                transactionID="1"
+                reportID="2"
+                action={CONST.IOU.ACTION.CREATE}
+                iouType={CONST.IOU.TYPE.CREATE}
+                isDistanceRequest
+            >
+                <DateField {...dateFieldProps} />
+            </ConfirmationFieldsProvider>,
+        );
+
+        // When the user picks a new date
+        fireEvent.press(screen.getByText('Pick new date'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the stored last selected rates and rules still reach updateDistanceRateOnExpenseDateChange, so the rate is re-picked for the new date
+        expect(updateDistanceRateOnExpenseDateChange).toHaveBeenCalledWith(expect.objectContaining({lastSelectedDistanceRates, rules: {[ruleKey]: rule}}));
     });
 });
 

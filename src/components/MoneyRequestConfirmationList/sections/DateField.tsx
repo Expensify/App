@@ -27,16 +27,17 @@ import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/MoneyRequestDateForm';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {format} from 'date-fns';
 import React, {useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import AutomaticFieldHint from './AutomaticFieldHint';
 import ExpenseFieldContainer from './ExpenseFieldContainer';
 import {useExpenseFormLayout} from './ExpenseFormLayoutContext';
 import {dateStateSelector} from './selectors';
-import useSplitDraftBaseTransaction from './useSplitDraftBaseTransaction';
 import useTransactionSelector from './useTransactionSelector';
 
 type DateFieldProps = {
@@ -65,14 +66,11 @@ function DateField({shouldDisplayFieldError, didConfirm, isReadOnly, fieldError,
     const policyForTrackExpense = usePolicy(isTrackExpense ? policyForMovingExpensesID : undefined);
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
-    const [lastSelectedDistanceRates] = useOnyx(ONYXKEYS.NVP_LAST_SELECTED_DISTANCE_RATES);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const policy = usePolicy(report?.policyID);
     const personalPolicy = usePersonalPolicy();
 
     const dateState = useTransactionSelector(transactionID, dateStateSelector);
     const transaction = useTransactionSelector(transactionID, (t) => t);
-    const {baseTransaction} = useSplitDraftBaseTransaction(transactionID);
 
     const iouCreated = dateState?.iouCreated ?? '';
     const createdMissing = dateState?.isMissing ?? true;
@@ -97,7 +95,7 @@ function DateField({shouldDisplayFieldError, didConfirm, isReadOnly, fieldError,
     const dateErrorText = shouldDisplayFieldError && createdMissing ? translate('common.error.enterDate') : '';
     const inlineDateErrorText = fieldError ? translate(fieldError) : '';
 
-    const handleDateChange = (newDate: string) => {
+    const saveDate = async (newDate: string) => {
         if (!transactionID) {
             return;
         }
@@ -109,6 +107,12 @@ function DateField({shouldDisplayFieldError, didConfirm, isReadOnly, fieldError,
         }
 
         if (isEditingSplitBill) {
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a useOnyx read that never used the Search snapshot, since the confirmation fields mount outside SearchScopeProvider
+            const [splitDraftTransaction, savedTransaction] = await Onyx.multiGet([
+                `${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`,
+                `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
+            ]);
+            const baseTransaction = !isEmptyObject(splitDraftTransaction) ? splitDraftTransaction : savedTransaction;
             setDraftSplitTransaction(translate, transactionID, baseTransaction, {created: newDate}, getCurrencyDecimals, getCurrencySymbol);
             return;
         }
@@ -123,6 +127,7 @@ function DateField({shouldDisplayFieldError, didConfirm, isReadOnly, fieldError,
         setMoneyRequestCreated(transactionID, newDate, shouldUseTransactionDraft(action), transactionHasReceipt);
 
         if (action !== CONST.IOU.ACTION.EDIT) {
+            const [lastSelectedDistanceRates, rules] = await Onyx.multiGet([ONYXKEYS.NVP_LAST_SELECTED_DISTANCE_RATES, ONYXKEYS.COLLECTION.RULE]);
             updateDistanceRateOnExpenseDateChange({
                 transactionID,
                 transaction,
@@ -154,7 +159,7 @@ function DateField({shouldDisplayFieldError, didConfirm, isReadOnly, fieldError,
                     defaultValue={format(new Date(), CONST.DATE.FNS_FORMAT_STRING)}
                     label={translate('common.date')}
                     maxDate={CONST.CALENDAR_PICKER.MAX_DATE}
-                    onInputChange={handleDateChange}
+                    onInputChange={saveDate}
                     disabled={didConfirm}
                     errorText={inlineDateErrorText || dateErrorText}
                     shouldDeferShowUntilPositioned
