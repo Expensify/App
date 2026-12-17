@@ -24,7 +24,7 @@ Follow these steps to create a new workspace based on an existing one:
 3. Enter a name for your new workspace.  
 4. Choose which data and settings to carry over. You can select from:
    - Overview  
-   - **Currency**
+   - Currency
    - Members  
    - Reports  
    - Accounting Connection  
@@ -38,8 +38,8 @@ Follow these steps to create a new workspace based on an existing one:
    - Per Diem  
    - Invoices
    - Travel
-   - **Time**
-   - **Receipt partners**
+   - Time
+   - Receipt partners
 5. If you choose to copy Members, review and confirm your selections before proceeding.  
 6. Click **Continue** to create your new workspace.
 
