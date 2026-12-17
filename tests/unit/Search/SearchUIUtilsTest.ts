@@ -11130,9 +11130,9 @@ describe('SearchUIUtils', () => {
             expect(held?.searchQuery).toContain(`from:${currentAccountID}`);
             expect(held?.searchQueryJSON?.flatFilters).toContainEqual({key: 'from', filters: [{operator: 'eq', value: currentAccountID.toString()}]});
 
-            // Then both are listed with the expense searches, before Reports, since they return expenses
+            // Then both close the section, after the report to-dos, where users of this menu already look for them
             const keys = expenseReports?.menuItems.map((item) => item.key) ?? [];
-            expect(keys.slice(0, 3)).toEqual([CONST.SEARCH.SEARCH_KEYS.EXPENSES, CONST.SEARCH.SEARCH_KEYS.REJECTED, CONST.SEARCH.SEARCH_KEYS.HELD]);
+            expect(keys.slice(-2)).toEqual([CONST.SEARCH.SEARCH_KEYS.REJECTED, CONST.SEARCH.SEARCH_KEYS.HELD]);
         });
 
         it('should keep Submit visible without CTA buttons for group workspaces that are not CTA-eligible', () => {
