@@ -7650,6 +7650,24 @@ type FailedExportReport = {
     isExportPending?: boolean;
 };
 
+async function fetchReportNames(reportIDs: string[]): Promise<Record<string, string>> {
+    if (!reportIDs.length) {
+        return {};
+    }
+
+    try {
+        // eslint-disable-next-line rulesdir/no-api-side-effects-method -- Get returns report names outside onyxData.
+        const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.GET_REPORT_NAMES, {
+            returnValueList: 'reportNames',
+            reportIDList: reportIDs.join(','),
+        });
+        return response?.reportNames ?? {};
+    } catch {
+        // The picker still works with report IDs when names cannot be loaded.
+        return {};
+    }
+}
+
 /**
  * Retry failed reports listed in the workspace alert, including those the client has yet to load.
  *
@@ -10443,6 +10461,7 @@ export {
     exportReportToPDF,
     shareReport,
     exportToIntegration,
+    fetchReportNames,
     reExportFailedReports,
     joinReportViaSecureLink,
     flagComment,
