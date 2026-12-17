@@ -18,8 +18,7 @@ import {Alert, Linking, Platform} from 'react-native';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import ImageSize from 'react-native-image-size';
 
-import type {DownloadError} from './types';
-import type {ReadFileAsync, SplitExtensionFromFileName} from './types';
+import type {DownloadError, ReadFileAsync, SplitExtensionFromFileName} from './types';
 
 import getImageManipulator from './getImageManipulator';
 import getImageResolution from './getImageResolution';

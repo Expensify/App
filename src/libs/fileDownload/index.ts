@@ -13,7 +13,7 @@ const fileDownload: FileDownload = (
     shouldOpenExternalLink = false,
     formData = undefined,
     requestType = 'get',
-    onDownloadFailed,
+    onDownloadFailed = undefined,
     shouldUnlink = false,
     appendTimestamp = true,
 ) => fetchFileDownload(translate, url, fileName, successMessage, shouldOpenExternalLink, formData, requestType, onDownloadFailed, shouldUnlink, appendTimestamp);

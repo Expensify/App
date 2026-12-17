@@ -21,7 +21,7 @@ const fetchFileDownload: FileDownload = (
     shouldOpenExternalLink = false,
     formData = undefined,
     requestType = 'get',
-    onDownloadFailed,
+    onDownloadFailed = undefined,
     // `shouldUnlink` is part of the cross-platform FileDownload signature but has no meaning on web, so it is intentionally unused here.
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     shouldUnlink = false,
