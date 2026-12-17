@@ -1862,6 +1862,24 @@ describe('PolicyUtils', () => {
                 },
             );
 
+            it.each([
+                [CONST.POLICY.ROLE.ADMIN, true, true],
+                [CONST.POLICY.ROLE.PEOPLE_ADMIN, true, false],
+                [CONST.POLICY.ROLE.CARD_ADMIN, true, false],
+                [CONST.POLICY.ROLE.PAYMENTS_ADMIN, true, false],
+                [CONST.POLICY.ROLE.AUDITOR, true, false],
+                [CONST.POLICY.ROLE.USER, true, false],
+                [CONST.POLICY.ROLE.GUEST, false, false],
+            ])('gives %s read=%s and write=%s on the agents feature', (role, canRead, canWrite) => {
+                // Given a member with the role on a Control workspace
+                const policy = buildPolicy(role);
+
+                // When the app decides whether they can see the Agents page and create agents there
+                // Then only admins can write it, because the server rejects company agents created by anyone else
+                expect(canMemberRead(policy, memberLogin, CONST.POLICY.POLICY_FEATURE.AGENTS)).toBe(canRead);
+                expect(canMemberWrite(policy, memberLogin, CONST.POLICY.POLICY_FEATURE.AGENTS)).toBe(canWrite);
+            });
+
             it('allows auditors to read every policy feature but write only rooms and expense creation', () => {
                 const policy = buildPolicy(CONST.POLICY.ROLE.AUDITOR);
 
@@ -3921,19 +3939,30 @@ describe('PolicyUtils', () => {
                 },
             });
 
+            it('does not infer non-membership before members have loaded', () => {
+                // Given an inactive workspace summary can already have reimbursement settings but only one employee
+                const partialPolicy = {...policy, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES};
+
+                // When checking an approver absent from that partial list
+                const isNonMember = isNonMemberApprover(partialPolicy, 'approver@example.com', false);
+
+                // Then unknown membership must not show an error, regardless of the reimbursement or loading settings
+                expect(isNonMember).toBe(false);
+            });
+
             it('flags an approver who is no longer on the workspace, but not a member', () => {
                 // Given a workspace with one member
                 // When checking a removed approver and that member
                 // Then only the removed approver is flagged
-                expect(isNonMemberApprover(policy, 'removed@example.com')).toBe(true);
-                expect(isNonMemberApprover(policy, employeeEmail)).toBe(false);
+                expect(isNonMemberApprover(policy, 'removed@example.com', true)).toBe(true);
+                expect(isNonMemberApprover(policy, employeeEmail, true)).toBe(false);
             });
 
             it('does not flag the owner when their employee entry is missing', () => {
                 // Given a workspace whose employeeList has no entry for the owner
                 // When checking the owner as an approver
                 // Then they still count as a member, since the owner always belongs to the workspace
-                expect(isNonMemberApprover(policy, ownerEmail)).toBe(false);
+                expect(isNonMemberApprover(policy, ownerEmail, true)).toBe(false);
             });
         });
     });
@@ -7717,12 +7746,13 @@ describe('PolicyUtils', () => {
             });
 
         describe('Business Central vendors', () => {
-            it('requires a configured connection', () => {
+            it('requires a configured connection but not the matching beta', () => {
                 const policy = buildBusinessCentralPolicy();
                 expect(isBusinessCentralVendorMatchingActive(policy)).toBe(true);
                 expect(hasVendorFeature(policy, true)).toBe(true);
                 expect(hasVendorFeature(policy, false)).toBe(true);
                 expect(hasVendorFeature(buildBusinessCentralPolicy(undefined, {isConfigured: false}), true)).toBe(false);
+                expect(hasVendorFeature(buildBusinessCentralPolicy(undefined, {isConfigured: false}), false)).toBe(false);
                 expect(isBusinessCentralVendorMatchingActive(undefined)).toBe(false);
             });
 
@@ -7754,7 +7784,7 @@ describe('PolicyUtils', () => {
                 // When resolving the vendor source without the vendorMatching beta
                 const isVendorFeatureAvailable = hasVendorFeature(policy, false);
 
-                // Then Campfire is the source, so the vendor field never shows the beta-gated Business Central list
+                // Then Campfire is the source, so the vendor field uses its list
                 expect(isVendorFeatureAvailable).toBe(true);
                 expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE);
                 expect(getMatchingVendors(policy).map((vendor) => vendor.id)).toEqual(['cf-1']);
@@ -7780,7 +7810,7 @@ describe('PolicyUtils', () => {
                 // When resolving the vendor source without the vendorMatching beta
                 const isVendorFeatureAvailable = hasVendorFeature(policy, false);
 
-                // Then Zoho Books is the source, so the vendor field never shows the beta-gated Business Central list,
+                // Then Zoho Books is the source, so the vendor field never shows the Business Central list,
                 // and only active vendor-type records can be picked
                 expect(isVendorFeatureAvailable).toBe(true);
                 expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS);
@@ -7822,7 +7852,7 @@ describe('PolicyUtils', () => {
                 // When resolving the vendor source without the vendorMatching beta
                 const isVendorFeatureAvailable = hasVendorFeature(policy, false);
 
-                // Then Digits is the source, so the vendor field never shows the beta-gated Business Central list,
+                // Then Digits is the source, so the vendor field never shows the Business Central list,
                 // and every Digits vendor with an ID can be picked, including one without ledger activity yet
                 expect(isVendorFeatureAvailable).toBe(true);
                 expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.DIGITS);
@@ -8344,6 +8374,22 @@ describe('PolicyUtils', () => {
                 expect(hasVendorFeature(policy, true)).toBe(true);
                 expect(hasVendorFeature(policy, false)).toBe(true);
                 expect(isQuickbooksDesktopVendorMatchingActive(undefined)).toBe(false);
+            });
+
+            it('prefers Business Central when QuickBooks Desktop is configured and the beta is off', () => {
+                // Given a workspace with both Business Central and QuickBooks Desktop vendor connections
+                const policy = buildQBDPolicy(CONST.QUICKBOOKS_DESKTOP_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD);
+                policy.connections = createMock<Connections>({...policy.connections, ...buildBusinessCentralPolicy().connections});
+
+                // When resolving the vendor feature and its source without the beta
+                const isVendorFeatureAvailable = hasVendorFeature(policy, false);
+                const activeIntegration = getActiveVendorMatchingIntegration(policy);
+                const vendorIDs = getMatchingVendors(policy).map((vendor) => vendor.id);
+
+                // Then the generally available Business Central connection supplies the vendors
+                expect(isVendorFeatureAvailable).toBe(true);
+                expect(activeIntegration).toBe(CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL);
+                expect(vendorIDs).toEqual(['bc-1']);
             });
 
             it.each([
@@ -9161,25 +9207,14 @@ describe('PolicyUtils', () => {
                 expect(isVendorFeatureAvailable).toBe(true);
             });
 
-            it('is true for a Business Central workspace with the beta', () => {
-                // Given a configured Business Central workspace, an integration that still depends on the beta
+            it.each([true, false])('is true for a Business Central workspace with the beta set to %s', (betaEnabled) => {
+                // Given a configured Business Central workspace and one without vendor matching
                 const policies = {[businessCentralKey]: businessCentralPolicy, [plainKey]: plainPolicy};
 
-                // When the vendor feature is checked across the workspaces with the vendorMatching beta
-                const isVendorFeatureAvailable = hasVendorFeatureOnAnyPolicy(policies, true);
+                // When Search checks vendor availability with the beta enabled or disabled
+                const isVendorFeatureAvailable = hasVendorFeatureOnAnyPolicy(policies, betaEnabled);
 
-                // Then the feature is available because the beta unlocks Business Central
-                expect(isVendorFeatureAvailable).toBe(true);
-            });
-
-            it('is true for a Business Central workspace without the beta', () => {
-                // Given only a configured Business Central workspace
-                const policies = {[businessCentralKey]: businessCentralPolicy};
-
-                // When the vendor feature is checked across the workspaces without the vendorMatching beta
-                const isVendorFeatureAvailable = hasVendorFeatureOnAnyPolicy(policies, false);
-
-                // Then the feature is available across connected accounting workspaces
+                // Then Business Central makes the feature available regardless of beta enrollment
                 expect(isVendorFeatureAvailable).toBe(true);
             });
 
@@ -9191,7 +9226,7 @@ describe('PolicyUtils', () => {
                 const policyIDsWithBeta = getVendorFeaturePolicyIDs(policies, true);
                 const policyIDsWithoutBeta = getVendorFeaturePolicyIDs(policies, false);
 
-                // Then every connected workspace is listed regardless of beta
+                // Then every configured workspace is listed regardless of beta enrollment
                 expect(policyIDsWithBeta.toSorted()).toEqual(['businessCentral', 'qbo', 'xero']);
                 expect(policyIDsWithoutBeta.toSorted()).toEqual(['businessCentral', 'qbo', 'xero']);
             });

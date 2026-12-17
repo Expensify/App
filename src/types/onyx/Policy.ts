@@ -1891,6 +1891,23 @@ type RilletAutoSync = {
     enabled: boolean;
 };
 
+/** Key the backend stores a UK/EU settlement stream under, made of the card program and the currency. */
+type RilletSettlementStreamKey = ValueOf<typeof CONST.RILLET_SETTLEMENT_STREAM>;
+
+/** Currency a UK/EU settlement stream settles in. */
+type RilletSettlementStreamCurrency = keyof typeof CONST.RILLET_SETTLEMENT_STREAM;
+
+/**
+ * Settings of one UK/EU Expensify Card settlement stream in Rillet.
+ */
+type RilletSettlementStream = {
+    /** Whether the stream's settlements are synced. The backend only accepts true once a bank account is selected. */
+    enabled?: boolean;
+
+    /** Bank account the stream's settlements are booked against. It must be in the stream's currency. */
+    bankAccountID?: string;
+};
+
 /**
  * Synchronization settings for importing and updating data in Rillet.
  */
@@ -1915,7 +1932,13 @@ type RilletSync = {
 
     /** Bank account used for travel billing settlements. */
     travelInvoicingSettlementsBankAccountID: string;
+
+    /** UK/EU Expensify Card settlement streams. US settlements use syncExpensifyCardSettlements and settlementsBankAccountID. */
+    settlementStreams?: Partial<Record<RilletSettlementStreamKey, RilletSettlementStream>>;
 };
+
+/** Offline feedback key for one setting of a Rillet settlement stream */
+type RilletSettlementStreamOfflineFeedbackKey = `${typeof CONST.RILLET_CONFIG.SETTLEMENT_STREAM_PREFIX}${RilletSettlementStreamKey}_${keyof RilletSettlementStream}`;
 
 /**
  * Connection config for Rillet
@@ -1948,7 +1971,7 @@ type RilletConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Collection of form field errors  */
         errorFields?: OnyxCommon.ErrorFields;
     },
-    RilletCodingOfflineFeedbackKeys | RilletExportOfflineFeedbackKeys | keyof RilletAutoSync | keyof RilletSync
+    RilletCodingOfflineFeedbackKeys | RilletExportOfflineFeedbackKeys | keyof RilletAutoSync | keyof Omit<RilletSync, 'settlementStreams'> | RilletSettlementStreamOfflineFeedbackKey
 >;
 
 /**
@@ -3643,6 +3666,15 @@ type QBDConnectionConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
     {
         apiProvider: string;
 
+        /** Credentials of the connected QuickBooks Desktop company file. Backend redaction nulls fields that aren't allowlisted for roles without accounting read access. */
+        credentials?: {
+            /** Codat company ID, present only once the connection is upgraded to Codat. Visible to every role. */
+            companyID?: string;
+
+            /** Name of the connected company file, null for roles without accounting read access */
+            companyFileName?: string | null;
+        };
+
         /** Configuration of automatic synchronization from QuickBooks Desktop to the app */
         autoSync: {
             /** Job ID of the synchronization */
@@ -4948,7 +4980,12 @@ export type {
     RilletExport,
     RilletExportReimbursable,
     RilletBankAccount,
+    RilletConnectionData,
     RilletAutoSync,
+    RilletSettlementStream,
+    RilletSettlementStreamCurrency,
+    RilletSettlementStreamKey,
+    RilletSettlementStreamOfflineFeedbackKey,
     RilletSync,
     RilletSubsidiary,
     DualEntryConnectionsConfig,
