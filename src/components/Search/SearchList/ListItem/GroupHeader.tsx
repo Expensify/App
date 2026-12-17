@@ -335,7 +335,7 @@ function GroupHeader({
             style={[styles.flexColumn, styles.flex1, styles.userSelectNone]}
             dataSet={{[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true}}
         >
-            <View style={[styles.searchListHeaderContainerStyle, styles.groupSearchListTableContainerStyle, styles.bgTransparent, styles.pl8]}>
+            <View style={[styles.searchListHeaderContainerStyle, styles.groupSearchListTableContainerStyle, styles.bgTransparent, styles.groupSearchListTableHeaderInset]}>
                 <SearchTableHeader
                     canSelectMultiple
                     type={CONST.SEARCH.DATA_TYPES.EXPENSE}

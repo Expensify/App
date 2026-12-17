@@ -4305,6 +4305,11 @@ const staticStyles = (theme: ThemeColors) =>
             paddingRight: 44,
         },
 
+        // Lines a group's column headings up with its rows, which start after the checkbox column and the column gap
+        groupSearchListTableHeaderInset: {
+            paddingLeft: variables.tableCheckboxColumnWidth + variables.searchTableColumnGap,
+        },
+
         narrowSearchRouterInactiveStyle: {
             left: 0,
             right: 0,

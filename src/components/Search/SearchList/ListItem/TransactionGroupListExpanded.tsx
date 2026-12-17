@@ -296,7 +296,15 @@ function TransactionGroupListExpandedImpl({
         <View style={[styles.flexColumn, styles.flex1]}>
             {isLargeScreenWidth && !hideSearchTableHeader && !(isEmpty && shouldDisplayLoadingIndicator) && (
                 <>
-                    <View style={[styles.searchListHeaderContainerStyle, styles.groupSearchListTableContainerStyle, styles.bgTransparent, styles.pl8, styles.borderNone]}>
+                    <View
+                        style={[
+                            styles.searchListHeaderContainerStyle,
+                            styles.groupSearchListTableContainerStyle,
+                            styles.bgTransparent,
+                            styles.groupSearchListTableHeaderInset,
+                            styles.borderNone,
+                        ]}
+                    >
                         <SearchTableHeader
                             canSelectMultiple
                             type={CONST.SEARCH.DATA_TYPES.EXPENSE}
