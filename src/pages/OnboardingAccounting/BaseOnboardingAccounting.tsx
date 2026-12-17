@@ -206,6 +206,7 @@ function BaseOnboardingAccounting({shouldUseNativeStyles}: BaseOnboardingAccount
                 style={styles.flex1}
                 contentContainerStyle={[cardPaddingHorizontal, styles.flexGrow1, styles.pb5]}
                 keyboardShouldPersistTaps="handled"
+                shouldKeepScrollIndicatorsInSafeArea
             >
                 <View style={filteredOptions.length === 0 ? styles.flexGrow1 : undefined}>
                     <View style={onboardingIsMediumOrLargerScreenWidth && styles.mt5}>
