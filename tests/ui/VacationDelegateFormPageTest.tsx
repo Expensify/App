@@ -452,6 +452,39 @@ describe('VacationDelegateFormPage', () => {
         expect(apiWriteSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SET_VACATION_DELEGATE, expect.objectContaining({vacationDelegateEmail: DELEGATE_A_EMAIL}), expect.anything());
     });
 
+    it('keeps Save loading while the request is unanswered, then goes back to the profile page once the backend saves the delegate', async () => {
+        // Given a request held open, as when the connection drops right after the tap and the queued write waits for it to come back
+        const mockFetch = mockSetVacationDelegateResponse(() => getSavedDelegateResponse(DELEGATE_A_EMAIL));
+
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When a delegate row is tapped
+        fireEvent.press(screen.getByTestId('select-delegate-a'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the pick waits as pending without showing up as the delegate, Save keeps spinning and the page stays put, since the write is
+        // still queued rather than failed
+        expect(Navigation.goBack).not.toHaveBeenCalled();
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
+        expect(screen.getByTestId('save-loading')).toHaveTextContent('true');
+        const pendingVacationDelegate = await getOnyxValue(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE);
+        expect(pendingVacationDelegate?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+        expect(pendingVacationDelegate?.pendingDelegate).toBe(DELEGATE_A_EMAIL);
+        expect(pendingVacationDelegate?.delegate).toBeFalsy();
+
+        // When the request is answered
+        await act(async () => {
+            await mockFetch.resume();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the delegate is saved and the page goes back to the profile page
+        expect((await getOnyxValue(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE))?.delegate).toBe(DELEGATE_A_EMAIL);
+        expect(screen.getByTestId('save-loading')).toHaveTextContent('false');
+        expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.SETTINGS_PROFILE.route);
+    });
+
     it('rolls back to the last confirmed delegate, not to an unconfirmed one, when a previous change is still unresolved', async () => {
         // Given a queued write mocked so only what the page sends is under test, and an NVP already left in the state a failed change
         // the user has not dismissed leaves behind: delegateA shown but never saved
