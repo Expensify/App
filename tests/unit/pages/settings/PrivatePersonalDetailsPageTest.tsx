@@ -120,7 +120,9 @@ describe('PrivatePersonalDetailsPage state validation', () => {
         render(<PrivatePersonalDetailsPage />);
 
         // Then the Preferences default does not change Profile focus behavior
-        expect(jest.mocked(InputWrapper).mock.calls.some(([props]) => props.autoFocus === true)).toBe(false);
+        for (const [props] of jest.mocked(InputWrapper).mock.calls) {
+            expect(props).not.toEqual(expect.objectContaining({autoFocus: true}));
+        }
     });
 
     it('clears discarded edits after returning from verification', () => {
