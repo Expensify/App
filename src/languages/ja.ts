@@ -1720,6 +1720,8 @@ const translations: TranslationDeepObject<typeof en> = {
         totalAmountGreaterThanOriginal: (amount: string) => `合計金額が元の経費よりも${amount}多くなっています。`,
         totalAmountLessThanOriginal: (amount: string) => `合計金額は元の経費より${amount}少なくなっています。`,
         splitExpenseZeroAmount: '続行する前に有効な金額を入力してください。',
+        cardChargeSplitAmountError: (amount: string) => `分割後の各明細には、${amount}以下の正の金額を入力してください。`,
+        cardRefundSplitAmountError: (amount: string) => `分割後の各明細には負の金額を入力してください。各返金の上限は${amount}です。`,
         splitExpenseZeroDistance: '続行する前に有効な距離を入力してください。',
         splitExpenseOneMoreSplit: '分割が追加されていません。保存するには少なくとも 1 件追加してください。',
         splitExpenseEditTitle: (amount: string, merchant: string) => `${merchant} の ${amount} を編集`,

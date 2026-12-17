@@ -1674,6 +1674,8 @@ const translations: TranslationDeepObject<typeof en> = {
         totalAmountGreaterThanOriginal: (amount: string) => `总金额比原始报销多出 ${amount}。`,
         totalAmountLessThanOriginal: (amount: string) => `总金额比原始报销少 ${amount}。`,
         splitExpenseZeroAmount: '请在继续之前输入有效金额。',
+        cardChargeSplitAmountError: (amount: string) => `请为每个拆分项输入不超过${amount}的正数金额。`,
+        cardRefundSplitAmountError: (amount: string) => `请为每个拆分项输入负数金额。每笔退款最多为${amount}。`,
         splitExpenseZeroDistance: '请在继续之前输入有效距离。',
         splitExpenseOneMoreSplit: '尚未添加拆分。请至少添加一项以保存。',
         splitExpenseEditTitle: (amount: string, merchant: string) => `编辑 ${merchant} 的 ${amount}`,

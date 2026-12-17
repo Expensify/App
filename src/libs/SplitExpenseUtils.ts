@@ -94,6 +94,11 @@ function computeSplitSaveErrorMessage({splitExpenses, transactionDetailsAmount, 
     const difference = sumOfSplitExpenses - transactionDetailsAmount;
     const hasMixedSignSplits = splitExpenses.some((split) => (split.amount ?? 0) < 0 !== transactionDetailsAmount < 0);
 
+    if (isCard && (invalidSplit || hasMixedSignSplits)) {
+        const amount = convertToDisplayString(Math.abs(transactionDetailsAmount), currency);
+        return transactionDetailsAmount < 0 ? translate('iou.cardRefundSplitAmountError', amount) : translate('iou.cardChargeSplitAmountError', amount);
+    }
+
     if (invalidSplit && sumOfSplitExpenses !== transactionDetailsAmount && !isDistance) {
         if (hasMixedSignSplits ? difference > 0 : sumOfSplitExpenses > transactionDetailsAmount) {
             return translate('iou.totalAmountGreaterThanOriginal', convertToDisplayString(Math.abs(difference), currency));

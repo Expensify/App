@@ -244,6 +244,37 @@ describe('computeSplitSaveErrorMessage', () => {
         expect(result).toBe('iou.splitExpenseZeroAmount');
     });
 
+    // Given charges and refunds with balanced splits
+    it.each([
+        {
+            total: 10000,
+            amounts: [15000, -5000],
+            error: 'iou.cardChargeSplitAmountError',
+        },
+        {
+            total: -2000,
+            amounts: [-3000, 1000],
+            error: 'iou.cardRefundSplitAmountError',
+        },
+        {
+            total: 10000,
+            amounts: [6000, -1000, 5000],
+            error: 'iou.cardChargeSplitAmountError',
+        },
+        {total: -2000, amounts: [-1200, -800], error: ''},
+        {total: 10000, amounts: [6000, 4000], error: ''},
+    ])('validates each card split for $total with amounts $amounts', ({total, amounts, error}) => {
+        // When the user saves the card split
+        const result = computeSplitSaveErrorMessage({
+            ...baseParams,
+            transactionDetailsAmount: total,
+            splitExpenses: amounts.map((amount) => makeSplit(amount)),
+            isCard: true,
+        });
+        // Then each part must fit within the original charge or refund
+        expect(result).toBe(error ? `${error}:${convertToDisplayString(Math.abs(total), currency)}` : '');
+    });
+
     describe('invalidSplit errors (one split exceeds total)', () => {
         it('returns "greater" error when invalidSplit exists and sum > total', () => {
             const result = computeSplitSaveErrorMessage({

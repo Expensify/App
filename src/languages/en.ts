@@ -1883,6 +1883,8 @@ const translations = {
         totalAmountGreaterThanOriginal: (amount: string) => `Total amount is ${amount} greater than the original expense.`,
         totalAmountLessThanOriginal: (amount: string) => `Total amount is ${amount} less than the original expense.`,
         splitExpenseZeroAmount: 'Please enter a valid amount before continuing.',
+        cardChargeSplitAmountError: (amount: string) => `Enter a positive amount of ${amount} or less for each split.`,
+        cardRefundSplitAmountError: (amount: string) => `Enter a negative amount for each split. Each refund can be up to ${amount}.`,
         splitExpenseZeroDistance: 'Please enter a valid distance before continuing.',
         splitExpenseOneMoreSplit: 'No splits added. Add at least one to save.',
         splitExpenseEditTitle: (amount: string, merchant: string) => `Edit ${amount} for ${merchant}`,

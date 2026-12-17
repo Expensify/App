@@ -1,6 +1,7 @@
-import {fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import type {SplitListItemType} from '@components/SelectionList/ListItem/types';
@@ -122,6 +123,7 @@ function makeTransaction(transactionID: string, reportID: string, amount: number
         reportID,
         amount,
         currency: CONST.CURRENCY.USD,
+        managedCard: false,
         status: CONST.TRANSACTION.STATUS.POSTED,
     };
 }
@@ -137,7 +139,7 @@ function renderPage() {
         },
     });
     return render(
-        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrencyListContextProvider]}>
             <DynamicSplitExpensePage
                 route={route}
                 navigation={createMock<DynamicSplitExpensePageProps['navigation']>({})}
@@ -152,6 +154,7 @@ describe('DynamicSplitExpensePage', () => {
     });
 
     beforeEach(async () => {
+        jest.mocked(updateSplitTransactionsFromSplitExpensesFlow).mockClear();
         capturedSplitListData = [];
         mockSearchResultsData = undefined;
         await Onyx.clear();
@@ -275,6 +278,53 @@ describe('DynamicSplitExpensePage', () => {
 
         // Then the splits are saved with the names of the known users, so mentions in their descriptions stay readable
         expect(updateSplitTransactionsFromSplitExpensesFlow).toHaveBeenCalledWith(expect.objectContaining({accountIDToName: expectedAccountIDToName}));
+    });
+
+    it('keeps the card split editor open after an invalid amount and saves the corrected draft', async () => {
+        // Given a posted card charge and a draft with a credit among its parts
+        const split = {
+            transactionID: OPEN_SPLIT_TRANSACTION_ID,
+            created: '2024-01-01',
+        };
+        const otherSplit = {
+            transactionID: FROZEN_SPLIT_TRANSACTION_ID,
+            created: '2024-01-01',
+        };
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${ORIGINAL_TRANSACTION_ID}`, {managedCard: true, amount: -10000});
+        await Onyx.merge(SPLIT_DRAFT_KEY, {
+            amount: -10000,
+            comment: {
+                splitExpenses: [
+                    {...split, amount: 15000},
+                    {...otherSplit, amount: -5000},
+                ],
+            },
+        });
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user tries to save the draft
+        fireEvent.press(screen.getByText('Save'));
+        // Then the editor shows the amount error before submitting the split
+        expect(screen.getByText('Enter a positive amount of $100.00 or less for each split.')).toBeOnTheScreen();
+        expect(updateSplitTransactionsFromSplitExpensesFlow).not.toHaveBeenCalled();
+
+        // When the user corrects the draft in the same editor
+        await act(async () => {
+            await Onyx.merge(SPLIT_DRAFT_KEY, {
+                comment: {
+                    splitExpenses: [
+                        {...split, amount: 6000},
+                        {...otherSplit, amount: 4000},
+                    ],
+                },
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByText('Save'));
+        await waitForBatchedUpdatesWithAct();
+        // Then saving submits the corrected split
+        expect(updateSplitTransactionsFromSplitExpensesFlow).toHaveBeenCalled();
     });
 
     it('blocks Save for a $0-rate split with an amount but no distance of its own, and allows it once a distance is set', async () => {

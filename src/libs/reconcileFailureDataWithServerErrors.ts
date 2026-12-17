@@ -9,17 +9,20 @@ import {WRITE_COMMANDS} from './API/types';
 import {getLatestStringErrorMessage, isReceiptError} from './ErrorUtils';
 import {isRecord} from './ObjectUtils';
 
-const EXPENSE_CREATION_COMMANDS = new Set<string>([WRITE_COMMANDS.REQUEST_MONEY, WRITE_COMMANDS.TRACK_EXPENSE]);
+const EXPENSE_COMMANDS_WITH_SERVER_ERRORS = new Set<string>([WRITE_COMMANDS.REQUEST_MONEY, WRITE_COMMANDS.TRACK_EXPENSE, WRITE_COMMANDS.SPLIT_TRANSACTION]);
 
-function reconcileErrorsField(record: Record<string, unknown>, serverError: string): Record<string, unknown> {
-    if (!isRecord(record.errors)) {
+function reconcileErrorsField(record: Record<string, unknown>, serverError: string, copyServerError = false): Record<string, unknown> {
+    const {errors} = record;
+    if (errors !== null && !isRecord(errors)) {
         return record;
     }
 
     const updatedErrors: Record<string, unknown> = {};
-    for (const [errorKey, errorValue] of Object.entries(record.errors)) {
+    for (const [errorKey, errorValue] of Object.entries(errors ?? {})) {
         if (isReceiptError(errorValue)) {
             updatedErrors[errorKey] = {...errorValue, message: serverError};
+        } else if (copyServerError && typeof errorValue === 'string') {
+            updatedErrors[errorKey] = serverError;
         } else if (typeof errorValue !== 'string') {
             updatedErrors[errorKey] = errorValue;
         }
@@ -39,7 +42,7 @@ function reconcileFailureDataWithServerErrors<TKey extends OnyxKey>(
     failureData: Array<OnyxUpdate<TKey>>,
     responseOnyxData: Array<OnyxUpdate<TKey>> | undefined,
 ): Array<OnyxUpdate<TKey>> {
-    if (!command || !EXPENSE_CREATION_COMMANDS.has(command) || !responseOnyxData?.length) {
+    if (!command || !EXPENSE_COMMANDS_WITH_SERVER_ERRORS.has(command) || !responseOnyxData?.length) {
         return failureData;
     }
 
@@ -103,15 +106,24 @@ function reconcileFailureDataWithServerErrors<TKey extends OnyxKey>(
         }
 
         const actionServerErrors = reportActionErrors.get(update.key);
-        if (actionServerErrors) {
+        const isSplitActionUpdate = command === WRITE_COMMANDS.SPLIT_TRANSACTION && update.key.startsWith(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
+        if (actionServerErrors || isSplitActionUpdate) {
             const nextActions: Record<string, unknown> = {};
             for (const [actionID, actionValue] of Object.entries(value)) {
-                const actionServerError = actionServerErrors.get(actionID);
-                if (!actionServerError || !isRecord(actionValue)) {
+                if (!isRecord(actionValue)) {
                     nextActions[actionID] = actionValue;
                     continue;
                 }
-                const nextActionValue = reconcileErrorsField(actionValue, actionServerError);
+                const actionServerError = actionServerErrors?.get(actionID);
+                // Expense previews read action errors, but a split rejection can carry its reason only on the original transaction.
+                const transactionID = isSplitActionUpdate && isRecord(actionValue.originalMessage) && actionValue.originalMessage.IOUTransactionID;
+                const splitError = typeof transactionID === 'string' ? transactionErrors.get(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`) : undefined;
+                const serverError = actionServerError ?? splitError;
+                if (!serverError) {
+                    nextActions[actionID] = actionValue;
+                    continue;
+                }
+                const nextActionValue = reconcileErrorsField(actionValue, serverError, !actionServerError);
                 if (Object.keys(nextActionValue).length > 0) {
                     nextActions[actionID] = nextActionValue;
                 }

@@ -1824,6 +1824,8 @@ const translations: TranslationDeepObject<typeof en> = {
         totalAmountGreaterThanOriginal: (amount: string) => `Kwota łączna jest o ${amount} wyższa niż pierwotny wydatek.`,
         totalAmountLessThanOriginal: (amount: string) => `Kwota całkowita jest o ${amount} mniejsza niż pierwotny wydatek.`,
         splitExpenseZeroAmount: 'Wprowadź prawidłową kwotę przed kontynuowaniem.',
+        cardChargeSplitAmountError: (amount: string) => `Wprowadź dodatnią kwotę do ${amount} dla każdej części.`,
+        cardRefundSplitAmountError: (amount: string) => `Wprowadź ujemną kwotę dla każdej części. Każdy zwrot może wynosić maksymalnie ${amount}.`,
         splitExpenseZeroDistance: 'Wprowadź prawidłową odległość przed kontynuowaniem.',
         splitExpenseOneMoreSplit: 'Nie dodano podziałów. Dodaj co najmniej jeden, aby zapisać.',
         splitExpenseEditTitle: (amount: string, merchant: string) => `Edytuj ${amount} dla ${merchant}`,

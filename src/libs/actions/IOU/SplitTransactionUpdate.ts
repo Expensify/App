@@ -2338,7 +2338,12 @@ function updateSplitTransactions({
             onyxData.failureData?.push({
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${originalActionReportID}`,
-                value: {[firstIOU.reportActionID]: {errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericSplitFailureMessage')}},
+                value: {
+                    [firstIOU.reportActionID]: {
+                        originalMessage: {IOUTransactionID: originalTransactionID},
+                        errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericSplitFailureMessage'),
+                    },
+                },
             });
         }
     }

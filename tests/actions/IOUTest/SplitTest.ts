@@ -8367,7 +8367,7 @@ describe('updateSplitTransactions', () => {
         expect(Object.values(latestSplitTransactionFailureErrors).at(0)).toBe(localizedFallback);
     });
 
-    it('should remove the new split transactions and restore the original expense with an error when the first split fails', async () => {
+    it.each(['Invalid card split amount.', undefined])('restores the expense and surfaces the split rejection (server message: %s)', async (serverMessage) => {
         // Given an existing expense on an expense report
         const {expenseReport, originalTransactionID} = await createBaseExpense();
         if (!originalTransactionID || !expenseReport?.reportID) {
@@ -8385,7 +8385,18 @@ describe('updateSplitTransactions', () => {
         expect(split1ThreadReportID).toBeDefined();
         expect(split2ThreadReportID).toBeDefined();
 
-        mockFetch?.fail?.();
+        mockFetch.mockAPICommand(WRITE_COMMANDS.SPLIT_TRANSACTION, () => ({
+            jsonCode: 400,
+            onyxData: serverMessage
+                ? [
+                      {
+                          onyxMethod: Onyx.METHOD.MERGE,
+                          key: `${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionID}`,
+                          value: {errors: {[Date.now()]: serverMessage}},
+                      },
+                  ]
+                : [],
+        }));
         await mockFetch?.resume?.();
         await waitForBatchedUpdates();
 
@@ -8400,11 +8411,11 @@ describe('updateSplitTransactions', () => {
         // And the original expense is back on its report with the failure surfaced on it
         const originalTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionID}`);
         expect(originalTransaction?.reportID).toBe(expenseReport.reportID);
-        expect(Object.values(originalTransaction?.errors ?? {})).toContain(translateLocal('iou.error.genericSplitFailureMessage'));
+        expect(Object.values(originalTransaction?.errors ?? {})).toEqual([serverMessage ?? translateLocal('iou.error.genericSplitFailureMessage')]);
 
         // And the error is on the original expense's report action too, since expense previews and threads only render action errors
         const originalIOUActionAfterFailure = getIOUActionForReportID(expenseReport.reportID, originalTransactionID);
-        expect(Object.values(originalIOUActionAfterFailure?.errors ?? {})).toContain(translateLocal('iou.error.genericSplitFailureMessage'));
+        expect(Object.values(originalIOUActionAfterFailure?.errors ?? {})).toEqual([serverMessage ?? translateLocal('iou.error.genericSplitFailureMessage')]);
 
         // And the report totals match what they were before the split
         const reportAfterFailure = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
