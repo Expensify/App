@@ -3,6 +3,7 @@ import {render} from '@testing-library/react-native';
 import {MoreMenuActionsContext, MoreMenuStateContext} from '@components/Navigation/MoreMenu/MoreMenuContext';
 import type {MoreMenuActionsContextValue, MoreMenuState} from '@components/Navigation/MoreMenu/MoreMenuContext';
 import FlatNavMoreTabButton from '@components/Navigation/NavigationTabBar/FlatNavMoreTabButton';
+import FlatNavReportsTabButton from '@components/Navigation/NavigationTabBar/FlatNavReportsTabButton';
 import FlatNavSpendTabButton from '@components/Navigation/NavigationTabBar/FlatNavSpendTabButton';
 import FlatNavTabBarItems from '@components/Navigation/NavigationTabBar/FlatNavTabBarItems';
 import HomeTabButton from '@components/Navigation/NavigationTabBar/HomeTabButton';
@@ -14,7 +15,6 @@ import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import type FlatNavTabBarFocus from '@libs/Navigation/FlatNavTabBar/FlatNavTabBarFocus';
 import MORE_MENU from '@libs/Navigation/MoreMenu/MORE_MENU';
 
-import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import SCREENS from '@src/SCREENS';
 
@@ -27,6 +27,7 @@ import createMock from '../utils/createMock';
 jest.mock('@components/Navigation/NavigationTabBar/HomeTabButton', () => jest.fn(() => null));
 jest.mock('@components/Navigation/NavigationTabBar/InboxTabButton', () => jest.fn(() => null));
 jest.mock('@components/Navigation/NavigationTabBar/FlatNavSpendTabButton', () => jest.fn(() => null));
+jest.mock('@components/Navigation/NavigationTabBar/FlatNavReportsTabButton', () => jest.fn(() => null));
 jest.mock('@components/Navigation/NavigationTabBar/FlatNavMoreTabButton', () => jest.fn(() => null));
 jest.mock('@components/Navigation/NavigationTabBar/useFlatNavTabBarFocus', () => jest.fn());
 
@@ -52,12 +53,11 @@ function renderItems(selectedTab: ValueOf<typeof NAVIGATION_TABS>, focus: FlatNa
 }
 
 function getSelectedItems(): SelectedItems {
-    const spendCalls = jest.mocked(FlatNavSpendTabButton).mock.calls.map(([props]) => props);
     return {
         home: jest.mocked(HomeTabButton).mock.lastCall?.[0].isSelected,
         inbox: jest.mocked(InboxTabButton).mock.lastCall?.[0].isSelected,
-        expenses: spendCalls.findLast((props) => props.searchKey === CONST.SEARCH.SEARCH_KEYS.EXPENSES)?.isSelected,
-        reports: spendCalls.findLast((props) => props.searchKey === CONST.SEARCH.SEARCH_KEYS.REPORTS)?.isSelected,
+        expenses: jest.mocked(FlatNavSpendTabButton).mock.lastCall?.[0].isSelected,
+        reports: jest.mocked(FlatNavReportsTabButton).mock.lastCall?.[0].isSelected,
         more: jest.mocked(FlatNavMoreTabButton).mock.lastCall?.[0].isSelected,
     };
 }

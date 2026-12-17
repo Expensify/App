@@ -28,8 +28,8 @@ jest.mock('@libs/interceptAnonymousUser', () => jest.fn((callback: () => void) =
 const openMoreMenu = jest.fn();
 const closeMoreMenu = jest.fn();
 
-function renderButton(isSelected: boolean, moreTabItemID: MoreMenuItemID | undefined, moreMenuState: MoreMenuState = 'closed') {
-    render(
+function buildButton(isSelected: boolean, moreTabItemID: MoreMenuItemID | undefined, moreMenuState: MoreMenuState = 'closed') {
+    return (
         <MoreMenuStateContext.Provider value={{moreMenuState, moreMenuCard: undefined}}>
             <MoreMenuActionsContext.Provider value={createMock<MoreMenuActionsContextValue>({openMoreMenu, closeMoreMenu})}>
                 <FlatNavMoreTabButton
@@ -38,8 +38,12 @@ function renderButton(isSelected: boolean, moreTabItemID: MoreMenuItemID | undef
                     focusedTabRouteName={SCREENS.HOME}
                 />
             </MoreMenuActionsContext.Provider>
-        </MoreMenuStateContext.Provider>,
+        </MoreMenuStateContext.Provider>
     );
+}
+
+function renderButton(isSelected: boolean, moreTabItemID: MoreMenuItemID | undefined, moreMenuState: MoreMenuState = 'closed') {
+    render(buildButton(isSelected, moreTabItemID, moreMenuState));
 }
 
 describe('FlatNavMoreTabButton', () => {
@@ -90,5 +94,17 @@ describe('FlatNavMoreTabButton', () => {
         // Then the menu closes rather than opening again, as a tap on the More item of the native bar does
         expect(closeMoreMenu).toHaveBeenCalledTimes(1);
         expect(openMoreMenu).not.toHaveBeenCalled();
+    });
+
+    it('tells a screen reader whether the More menu is open', () => {
+        // Given the More tab with the menu closed
+        const {rerender} = render(buildButton(false, undefined));
+        expect(screen.getByRole(CONST.ROLE.TAB).props.accessibilityState).toMatchObject({expanded: false});
+
+        // When the menu opens
+        rerender(buildButton(true, undefined, 'open'));
+
+        // Then the tab is announced as expanded, because being selected alone does not say that a menu is up
+        expect(screen.getByRole(CONST.ROLE.TAB).props.accessibilityState).toMatchObject({expanded: true});
     });
 });

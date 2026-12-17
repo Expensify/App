@@ -17,5 +17,8 @@ type TabBarHorizontalInsetParams = {
 /** Distance from each side of the window to the side of the bar. */
 type GetTabBarHorizontalInset = (params: TabBarHorizontalInsetParams) => number;
 
+/** Distance from the bottom of the window to the top edge of the bar. Only the JS bar of narrow web changes height with the orientation. */
+type GetTabBarTop = (bottomInset: number, isInLandscapeMode: boolean) => number;
+
 export default NativeTabBarOptionsParams;
-export type {GetTabBarHorizontalInset};
+export type {GetTabBarHorizontalInset, GetTabBarTop};

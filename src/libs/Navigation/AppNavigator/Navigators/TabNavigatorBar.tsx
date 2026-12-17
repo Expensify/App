@@ -27,6 +27,7 @@ import KeyboardUtils from '@src/utils/keyboard';
 
 import type {BottomTabBarProps} from '@react-navigation/bottom-tabs';
 
+import {findFocusedRoute} from '@react-navigation/native';
 import React, {useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore} from 'react';
 import {View} from 'react-native';
 
@@ -51,6 +52,7 @@ function TabNavigatorBar({state}: Pick<BottomTabBarProps, 'state'>) {
     const activeRoute = state.routes[state.index];
     const selectedTab = ROUTE_TO_NAVIGATION_TAB[activeRoute?.name ?? SCREENS.HOME] ?? NAVIGATION_TABS.HOME;
     const isAtRoot = isTabRouteAtRoot(activeRoute);
+    const focusedRouteKey = (activeRoute?.state ? findFocusedRoute(activeRoute.state) : activeRoute)?.key;
     // --- Narrow-only animation logic (hooks must run unconditionally per Rules of Hooks) ---
     // Tab root screens draw their own copy of the tab bar while this one is hidden.
     // Delay showing this navigator's tab bar only when navigating back from a deeper screen
@@ -113,7 +115,7 @@ function TabNavigatorBar({state}: Pick<BottomTabBarProps, 'state'>) {
                 {/* A sibling of the bar rather than its child, so the menu is laid out over the whole tab navigator. */}
                 {isFlatNavEnabled && (
                     <TabNavigatorBarMoreMenu
-                        focusedTabRouteName={activeRoute?.name}
+                        focusedRouteKey={focusedRouteKey}
                         isFocusedTabAtRoot={isAtRoot}
                     />
                 )}

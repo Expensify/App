@@ -209,6 +209,7 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
                     onPress={openReportsSearch}
                 />
             )}
+            {/* MoreMenu draws nothing while the menu is closed, and the check here keeps the icon widths from being resolved for it. */}
             {moreMenuState !== 'closed' && <MoreMenu tabBarItemIconWidths={getTabBarItemIconWidths()} />}
         </>
     );

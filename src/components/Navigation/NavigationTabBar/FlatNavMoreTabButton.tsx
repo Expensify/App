@@ -58,7 +58,7 @@ function FlatNavMoreTabButton({isSelected, moreTabItemID, focusedTabRouteName}: 
             onPress={() => interceptAnonymousUser(() => (moreMenuState === 'open' ? closeMoreMenu() : openMoreMenu(focusedTabRouteName)), session)}
             role={CONST.ROLE.TAB}
             accessibilityLabel={getTabAccessibilityLabel(label, !!status, translate)}
-            accessibilityState={{selected: isSelected}}
+            accessibilityState={{selected: isSelected, expanded: moreMenuState === 'open'}}
             wrapperStyle={styles.navigationTabBarSlot}
             style={styles.navigationTabBarItem}
             sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.MORE}

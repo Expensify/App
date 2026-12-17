@@ -72,11 +72,11 @@ function getMoreMenuItems({sections, focusedTabRouteName, activeFlatNavSectionID
         });
     }
     items.push(
-        {id: MORE_MENU.ITEM.INSIGHTS, translationPath: 'common.insights', iconName: MORE_MENU.PAGE_ICON_NAMES.insights, isActive: activeItemID === MORE_MENU.ITEM.INSIGHTS},
+        {id: MORE_MENU.ITEM.INSIGHTS, translationPath: 'common.insights', iconName: MORE_MENU.PAGE_ICON_NAMES[MORE_MENU.ITEM.INSIGHTS], isActive: activeItemID === MORE_MENU.ITEM.INSIGHTS},
         {
             id: MORE_MENU.ITEM.WORKSPACES,
             translationPath: 'common.workspacesTabTitle',
-            iconName: MORE_MENU.PAGE_ICON_NAMES.workspaces,
+            iconName: MORE_MENU.PAGE_ICON_NAMES[MORE_MENU.ITEM.WORKSPACES],
             isActive: activeItemID === MORE_MENU.ITEM.WORKSPACES,
             indicatorColor: workspacesDotColor,
         },

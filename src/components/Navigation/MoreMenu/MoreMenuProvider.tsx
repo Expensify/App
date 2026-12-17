@@ -4,7 +4,7 @@
  */
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
 
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 
 import type {MoreMenuState} from './MoreMenuContext';
 
@@ -21,11 +21,17 @@ function MoreMenuProvider({children}: ChildrenProps) {
     // The tab the menu was opened over. A bar press switches the tab while the menu animates out, and the menu keeps
     // highlighting the entry it was opened on until it is gone.
     const [focusedTabRouteName, setFocusedTabRouteName] = useState<string>();
+    // The actions read the menu from here and not from the render they were made in, so they stay the same functions
+    // for as long as the provider is mounted. A component that only calls them does not render with every opening, and
+    // an effect that depends on them does not run again.
+    const menu = useRef({state: moreMenuState, visibility});
 
     const openMoreMenu = (tabRouteName: string | undefined) => {
         // A menu opened again while it animates out stops the exit, so its end does not unmount the menu.
-        visibility.exit.stopAnimation();
-        setVisibility(createMoreMenuCardVisibility());
+        menu.current.visibility.exit.stopAnimation();
+        const openingVisibility = createMoreMenuCardVisibility();
+        menu.current = {state: 'open', visibility: openingVisibility};
+        setVisibility(openingVisibility);
         setFocusedTabRouteName(tabRouteName);
         setOpeningCount((count) => count + 1);
         setMoreMenuState('open');
@@ -34,30 +40,26 @@ function MoreMenuProvider({children}: ChildrenProps) {
     // The exit starts before the state changes: a bar press renders the tab it opens at the end of the press, together
     // with this state, and the native driver starts the exit on the UI thread without waiting for that render.
     const exitMoreMenu = (closingState: Extract<MoreMenuState, 'closing' | 'closingAfterPick'>) => {
-        if (moreMenuState !== 'open') {
+        if (menu.current.state !== 'open') {
             return;
         }
-        startMoreMenuCardExit(visibility, ({finished}) => {
-            if (!finished) {
+        startMoreMenuCardExit(menu.current.visibility, ({finished}) => {
+            // The end of a finished exit can arrive after the menu was opened again, so it unmounts only a closing menu.
+            if (!finished || menu.current.state === 'open') {
                 return;
             }
-            // The end of a finished exit can arrive after the menu was opened again, so it unmounts only a closing menu.
-            setMoreMenuState((previousState) => (previousState === 'open' ? previousState : 'closed'));
+            menu.current.state = 'closed';
+            setMoreMenuState('closed');
         });
+        menu.current.state = closingState;
         setMoreMenuState(closingState);
     };
+    const closeMoreMenu = () => exitMoreMenu('closing');
+    const closeMoreMenuAfterPick = () => exitMoreMenu('closingAfterPick');
 
     return (
         <MoreMenuStateContext.Provider value={{moreMenuState, moreMenuCard: {openingCount, visibility, focusedTabRouteName}}}>
-            <MoreMenuActionsContext.Provider
-                value={{
-                    openMoreMenu,
-                    closeMoreMenu: () => exitMoreMenu('closing'),
-                    closeMoreMenuAfterPick: () => exitMoreMenu('closingAfterPick'),
-                }}
-            >
-                {children}
-            </MoreMenuActionsContext.Provider>
+            <MoreMenuActionsContext.Provider value={{openMoreMenu, closeMoreMenu, closeMoreMenuAfterPick}}>{children}</MoreMenuActionsContext.Provider>
         </MoreMenuStateContext.Provider>
     );
 }

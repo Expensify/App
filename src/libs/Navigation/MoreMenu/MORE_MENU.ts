@@ -2,19 +2,21 @@ import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 
 import type {TupleToUnion, ValueOf} from 'type-fest';
 
+const ITEM = {
+    INVOICES: FLAT_NAV.SECTION.INVOICES,
+    ACCOUNTING: FLAT_NAV.SECTION.ACCOUNTING,
+    SAVED: FLAT_NAV.SECTION.SAVED,
+    INSIGHTS: 'insights',
+    WORKSPACES: 'workspaces',
+} as const;
+
 const MORE_MENU = {
-    ITEM: {
-        INVOICES: FLAT_NAV.SECTION.INVOICES,
-        ACCOUNTING: FLAT_NAV.SECTION.ACCOUNTING,
-        SAVED: FLAT_NAV.SECTION.SAVED,
-        INSIGHTS: 'insights',
-        WORKSPACES: 'workspaces',
-    },
+    ITEM,
 
     /** The icons of the entries that open a page. An entry that opens a flat nav section takes the icon of its section. */
     PAGE_ICON_NAMES: {
-        insights: 'PieChart',
-        workspaces: 'Buildings',
+        [ITEM.INSIGHTS]: 'PieChart',
+        [ITEM.WORKSPACES]: 'Buildings',
     },
 
     /** The entries that open a flat nav section, in the order the More menu lists them. */

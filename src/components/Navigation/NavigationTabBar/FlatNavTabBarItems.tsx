@@ -15,6 +15,7 @@ import type {ValueOf} from 'type-fest';
 import React from 'react';
 
 import FlatNavMoreTabButton from './FlatNavMoreTabButton';
+import FlatNavReportsTabButton from './FlatNavReportsTabButton';
 import FlatNavSpendTabButton from './FlatNavSpendTabButton';
 import HomeTabButton from './HomeTabButton';
 import InboxTabButton from './InboxTabButton';
@@ -52,8 +53,7 @@ function FlatNavTabBarItems({selectedTab}: FlatNavTabBarItemsProps) {
                 isSearchFocused={isSearchFocused}
                 isSelected={selectedSlot === FLAT_NAV_TAB_BAR_SLOT.EXPENSES}
             />
-            <FlatNavSpendTabButton
-                searchKey={CONST.SEARCH.SEARCH_KEYS.REPORTS}
+            <FlatNavReportsTabButton
                 isSearchFocused={isSearchFocused}
                 isSelected={selectedSlot === FLAT_NAV_TAB_BAR_SLOT.REPORTS}
             />

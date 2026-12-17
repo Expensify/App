@@ -1,4 +1,4 @@
-/** The Expenses or Reports tab of the flat nav bar on narrow web, which opens Search on the query the user last left that search with. */
+/** The Expenses or Reports tab of the flat nav bar on narrow web, which opens Search on the query the user last left the tab's search with. */
 import {useMoreMenuActions} from '@components/Navigation/MoreMenu/MoreMenuContext';
 import {PressableWithFeedback} from '@components/Pressable';
 import {useSearchQueryContext, useSearchSelectionActions} from '@components/Search/SearchContext';
@@ -10,11 +10,11 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import openSearchFromTabBar from '@libs/Navigation/FlatNavTabBar/openSearchFromTabBar';
 import {getSpendTabRoute, getSpendTabSearch, navigateToSpendTab} from '@libs/SearchNavigationUtils';
-import type {SpendTabSearchKey} from '@libs/SearchNavigationUtils';
+import type {SpendTabSearch, SpendTabSearchKey} from '@libs/SearchNavigationUtils';
+import {getLastSearchQuery} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import {lastExpensesSearchQuerySelector, lastReportsSearchQuerySelector} from '@src/selectors/SearchFilters';
 
 import {authTokenTypeSelector} from '@selectors/Session';
 import React from 'react';
@@ -23,8 +23,11 @@ import TabBarItem from './TabBarItem';
 import useSignedInLinkRoute from './useSignedInLinkRoute';
 
 type FlatNavSpendTabButtonProps = {
-    /** The search the tab opens */
+    /** The tab, named by its own search */
     searchKey: SpendTabSearchKey;
+
+    /** The search the tab opens. Defaults to the tab's own search, e.g. all reports for Reports. */
+    search?: SpendTabSearch;
 
     /** Whether the Search page is the one on screen */
     isSearchFocused: boolean;
@@ -32,24 +35,23 @@ type FlatNavSpendTabButtonProps = {
     isSelected: boolean;
 };
 
-function FlatNavSpendTabButton({searchKey, isSearchFocused, isSelected}: FlatNavSpendTabButtonProps) {
+function FlatNavSpendTabButton({searchKey, search = getSpendTabSearch(searchKey), isSearchFocused, isSelected}: FlatNavSpendTabButtonProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Receipt', 'Document']);
     const isReportsTab = searchKey === CONST.SEARCH.SEARCH_KEYS.REPORTS;
-    const [lastSearchQuery] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: isReportsTab ? lastReportsSearchQuerySelector : lastExpensesSearchQuerySelector});
+    const [lastSearchQuery] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: (searchFilters) => getLastSearchQuery(searchFilters, search.searchKey)});
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const {currentSearchKey} = useSearchQueryContext();
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const getSignedInLinkRoute = useSignedInLinkRoute();
     const {closeMoreMenu} = useMoreMenuActions();
-    const search = getSpendTabSearch(searchKey);
     const label = translate(isReportsTab ? 'common.reports' : 'common.expenses');
 
     const openSpendTab = () => {
         closeMoreMenu();
         // A tap on the search already on screen does nothing, as on the native bar.
-        if (isSearchFocused && currentSearchKey === searchKey) {
+        if (isSearchFocused && currentSearchKey === search.searchKey) {
             return;
         }
         openSearchFromTabBar(() => navigateToSpendTab(search, lastSearchQuery, clearSelectedTransactions), isSearchFocused, session);
