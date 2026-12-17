@@ -988,6 +988,23 @@ describe('useAutocompleteSuggestions', () => {
     });
     /* eslint-enable @typescript-eslint/naming-convention */
 
+    describe('approval-type autocomplete', () => {
+        it('suggests the approval types that match and are not already picked', () => {
+            // Given "self" is already in the approval type filter and the user typed "e" for the next value
+            parseForAutocomplete.mockReturnValue({
+                autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_TYPE, value: 'e'},
+                ranges: [{key: CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_TYPE, length: 4, start: 14, value: 'self'}],
+            });
+
+            // When the suggestions are built
+            const {result} = renderHook(() => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: 'approval-type:self,e'}));
+
+            // Then the other approval types containing "e" are suggested in order, under the user-friendly key
+            expect(result.current.map((item) => item.text)).toEqual(['independent', 'none']);
+            expect(result.current.at(0)?.filterKey).toBe(CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.APPROVAL_TYPE);
+        });
+    });
+
     describe('withdrawal-status autocomplete', () => {
         it('returns all settlement statuses when value is empty', () => {
             parseForAutocomplete.mockReturnValue({

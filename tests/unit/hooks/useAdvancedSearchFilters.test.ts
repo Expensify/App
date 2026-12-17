@@ -710,6 +710,27 @@ describe('useAdvancedSearchFilters', () => {
             });
         });
 
+        it('lists Approval type on reports between Approved and Paid, and not on expenses', async () => {
+            // Given the backend only works out a report's approval type for expense report searches
+            // When the expense and report filters are listed
+            const {result: expenseResult} = renderHook(() => useAdvancedSearchFilters(CONST.SEARCH.DATA_TYPES.EXPENSE), {wrapper});
+            const {result: reportResult} = renderHook(() => useAdvancedSearchFilters(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT), {wrapper});
+
+            // Then the report filters offer Approval type in the approval section right before Paid, as in the mockup
+            await waitFor(() => {
+                expect(expenseResult.current.flat()).not.toContain(CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_TYPE);
+                expect(reportResult.current.at(3)).toEqual([
+                    CONST.SEARCH.SYNTAX_FILTER_KEYS.SUBMITTED,
+                    CONST.SEARCH.SYNTAX_FILTER_KEYS.DECLINED,
+                    CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVED,
+                    CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_TYPE,
+                    CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID,
+                    CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_BY,
+                    CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_STATUS,
+                ]);
+            });
+        });
+
         it('leads the invoice details with the amounts and gives report ID its own section', async () => {
             // Given no cards, so the invoice card transactions section has nothing to show
             // When the invoice filters are listed

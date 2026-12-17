@@ -310,6 +310,17 @@ describe('SearchAutocompleteUtils', () => {
             ]);
         });
 
+        it('should highlight APPROVAL_TYPE filter only with a known approval type', () => {
+            // Given an approval type filter with a known value and one with an unknown value
+            // When each is parsed for highlighting
+            const validResult = parseForLiveMarkdown('approval-type:self', currentUserName, mockSubstitutionMap, mockKnownValues);
+            const invalidResult = parseForLiveMarkdown('approval-type:invalid', currentUserName, mockSubstitutionMap, mockKnownValues);
+
+            // Then only the known value is highlighted, so a typo shows as plain text
+            expect(validResult).toEqual([{start: 14, type: 'mention-user', length: 4}]);
+            expect(invalidResult).toEqual([]);
+        });
+
         it('should not highlight WITHDRAWAL_STATUS filter with invalid value', () => {
             const input = 'withdrawal-status:invalid';
 
