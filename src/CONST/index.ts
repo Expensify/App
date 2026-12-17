@@ -3559,6 +3559,16 @@ const CONST = {
         TODO: 'todo',
         UNREAD: 'unread',
     },
+    TAB_SWIPE: {
+        ACTIVATION_DISTANCE: 15,
+        VERTICAL_TOLERANCE: 12,
+        EDGE_ZONE_RATIO: 0.2,
+        MIN_DISTANCE_RATIO: 0.3,
+        MIN_VELOCITY: 500,
+        EDGE_RESISTANCE: 0.2,
+        SETTLE_DURATION: 250,
+        MAX_CONTENT_WAIT: 700,
+    },
     THEME: {
         DEFAULT: 'system',
         FALLBACK: 'dark',

@@ -5331,6 +5331,15 @@ const staticStyles = (theme: ThemeColors) =>
             scrollMarginInline: variables.tabSelectorScrollMarginInline,
         },
 
+        tabSelectorSwipePill: {
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            height: variables.tabSelectorButtonHeight,
+            borderRadius: variables.buttonBorderRadius,
+            backgroundColor: theme.border,
+        },
+
         // Rows are spaced by each card's top margin so the zero-height fillers add no space. The negative margin cancels the first row's.
         connectionsGrid: {
             flexDirection: 'row',
