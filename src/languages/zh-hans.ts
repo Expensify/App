@@ -11485,7 +11485,7 @@ ${reportName}`,
             },
             describeSearch: {
                 title: '描述你的搜索',
-                description: '用简单的英文描述你想查看的报销记录，我们会自动为你应用合适的筛选条件。',
+                description: '描述你想查看的报销记录，我们会自动为你应用合适的筛选条件。',
                 inputLabel: '描述你的搜索',
                 buttonText: '应用',
             },

@@ -11801,7 +11801,7 @@ ${reportName}`,
             },
             describeSearch: {
                 title: '検索内容を入力してください',
-                description: '表示したい経費をわかりやすい英語で入力してください。適切なフィルターを自動的に適用します。',
+                description: '表示したい経費を入力してください。適切なフィルターを自動的に適用します。',
                 inputLabel: '検索内容を入力してください',
                 buttonText: '適用',
             },

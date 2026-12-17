@@ -11979,7 +11979,7 @@ ${reportName}`,
             },
             describeSearch: {
                 title: 'Describe tu búsqueda',
-                description: 'Describe en un inglés sencillo qué gastos quieres ver y aplicaremos los filtros adecuados automáticamente.',
+                description: 'Describe qué gastos quieres ver y aplicaremos los filtros adecuados automáticamente.',
                 inputLabel: 'Describe tu búsqueda',
                 buttonText: 'Aplicar',
             },

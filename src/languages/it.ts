@@ -11980,7 +11980,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             },
             describeSearch: {
                 title: 'Descrivi la tua ricerca',
-                description: 'Descrivi in inglese semplice quali spese vuoi vedere e applicheremo automaticamente i filtri giusti.',
+                description: 'Descrivi quali spese vuoi vedere e applicheremo automaticamente i filtri giusti.',
                 inputLabel: 'Descrivi la tua ricerca',
                 buttonText: 'Applica',
             },

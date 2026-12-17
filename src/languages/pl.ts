@@ -12064,7 +12064,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             },
             describeSearch: {
                 title: 'Opisz swoje wyszukiwanie',
-                description: 'Opisz po prostu po angielsku, jakie wydatki chcesz zobaczyć, a my automatycznie zastosujemy odpowiednie filtry.',
+                description: 'Opisz, jakie wydatki chcesz zobaczyć, a my automatycznie zastosujemy odpowiednie filtry.',
                 inputLabel: 'Opisz swoje wyszukiwanie',
                 buttonText: 'Zastosuj',
             },

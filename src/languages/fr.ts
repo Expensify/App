@@ -12073,7 +12073,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             },
             describeSearch: {
                 title: 'Décrivez votre recherche',
-                description: 'Décrivez en anglais simple les dépenses que vous souhaitez voir et nous appliquerons automatiquement les bons filtres.',
+                description: 'Décrivez les dépenses que vous souhaitez voir et nous appliquerons automatiquement les bons filtres.',
                 inputLabel: 'Décrivez votre recherche',
                 buttonText: 'Appliquer',
             },

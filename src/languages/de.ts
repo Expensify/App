@@ -12046,7 +12046,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             },
             describeSearch: {
                 title: 'Beschreiben Sie Ihre Suche',
-                description: 'Beschreiben Sie in einfachem Englisch, welche Ausgaben Sie sehen möchten, und wir wenden automatisch die richtigen Filter an.',
+                description: 'Beschreiben Sie, welche Ausgaben Sie sehen möchten, und wir wenden automatisch die richtigen Filter an.',
                 inputLabel: 'Beschreiben Sie Ihre Suche',
                 buttonText: 'Anwenden',
             },

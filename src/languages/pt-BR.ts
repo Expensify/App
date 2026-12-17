@@ -11960,7 +11960,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             },
             describeSearch: {
                 title: 'Descreva sua pesquisa',
-                description: 'Descreva em inglês simples quais despesas você quer ver e nós aplicaremos os filtros certos automaticamente.',
+                description: 'Descreva quais despesas você quer ver e nós aplicaremos os filtros certos automaticamente.',
                 inputLabel: 'Descreva sua pesquisa',
                 buttonText: 'Aplicar',
             },
