@@ -48,7 +48,7 @@ To set up a direct connection, you must:
 
 - Cards with recent expenses appear as a list and can be assigned to workspace members.
 - After a card is assigned, posted transactions import into the assigned member's account automatically as expenses.
-- If the card is connected through Plaid, pending transactions also import. They're marked as pending until they post. [Learn which connections import pending transactions](#do-pending-transactions-import-from-a-direct-connection).
+- Pending transactions also import for cards connected through Plaid, American Express direct, and Chase direct. They're marked as pending until they post. [Learn which connections import pending transactions](#do-pending-transactions-import-from-a-direct-connection).
 - For connections made through Plaid, the **Company cards** page shows the account's **Current balance** and **Remaining limit** when your bank reports them.
 
 [Learn how to assign company cards](/articles/new-expensify/connect-credit-cards/configure-and-manage-company-cards/Assign-Company-Cards).
@@ -96,7 +96,9 @@ Yes, direct connections can be shared across workspaces. [Learn how to share a c
 
 ## Do pending transactions import from a direct connection?
 
-Pending transactions import only for cards connected through Plaid (the **Other** option in the bank list). Cards connected to any other bank in the list import transactions after they post, which typically takes 1–3 business days.
+Pending transactions import for company and personal cards connected through Plaid, American Express direct, and Chase direct. To connect through Plaid, select **Other** in the bank list. Commercial feeds, including American Express GL1025, do not support pending imports. Other direct connections import transactions only after they post, which typically takes 1–3 business days.
+
+Pending transaction support does not change how often transactions import. Merchant posting time is separate from import frequency.
 
 When a pending transaction imports:
 
@@ -104,7 +106,7 @@ When a pending transaction imports:
 - It updates automatically when the transaction posts.
 - It's removed if the bank cancels the transaction or it doesn't post.
 
-A report can't be submitted or approved while every expense on it is pending.
+A report can't be submitted while every transaction on it is pending. Only posted expenses can be approved.
 
 If you delete a pending expense, the transaction may import again after it posts.
 
