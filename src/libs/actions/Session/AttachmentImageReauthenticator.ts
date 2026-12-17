@@ -33,7 +33,8 @@ Onyx.connectWithoutView({
 Onyx.connectWithoutView({
     key: ONYXKEYS.APP_DATA_REFRESH_ID,
     callback: (refreshID) => {
-        const hasRefreshed = refreshID !== appDataRefreshID;
+        // Reset and refresh clears the ID while keeping the session, and only the next successful answer refreshes it
+        const hasRefreshed = !!refreshID && refreshID !== appDataRefreshID;
         appDataRefreshID = refreshID;
         if (!hasRefreshed || !isWaitingForReconnect) {
             return;

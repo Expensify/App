@@ -121,6 +121,20 @@ describe('AttachmentImageReauthenticator', () => {
         expect(reauthenticate).not.toHaveBeenCalled();
     });
 
+    test('does not reauthenticate when reset and refresh clears the app data refresh ID', async () => {
+        // Given a receipt shown with an expired session that already reconnected
+        activateReauthenticator({authToken: 'seventhToken', encryptedAuthToken: 'seventhEncryptedToken'});
+        await jest.advanceTimersByTimeAsync(TIME_BEFORE_RECONNECT_MS);
+
+        // When reset and refresh clears the ID before OpenApp answers
+        await waitForOnyx(Onyx.set(ONYXKEYS.APP_DATA_REFRESH_ID, null));
+
+        // Then the app keeps waiting, and only signs in again once OpenApp answers without a new session
+        expect(reauthenticate).not.toHaveBeenCalled();
+        await answerReconnect();
+        expect(reauthenticate).toHaveBeenCalledTimes(1);
+    });
+
     test('does nothing while offline', async () => {
         // Given the app is offline
         jest.mocked(getIsOffline).mockReturnValue(true);
