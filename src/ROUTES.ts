@@ -25,6 +25,7 @@ import type {
     DualEntrySettlementStreamAccountSetting,
     DualEntrySettlementStreamCurrency,
     PolicyReportFieldType,
+    RilletSettlementStreamCurrency,
     SageIntacctMappingName,
 } from './types/onyx/Policy';
 import type {CustomFieldType} from './types/onyx/PolicyEmployee';
@@ -131,6 +132,7 @@ const DYNAMIC_ROUTES = {
             SCREENS.SETTINGS.TROUBLESHOOT,
             SCREENS.TEST_TOOLS_MODAL.ROOT,
             SCREENS.SETTINGS.ADD_BANK_ACCOUNT,
+            SCREENS.SETTINGS.AGENTS.DYNAMIC_ADD,
             SCREENS.SETTINGS.PROFILE.DYNAMIC_CONTACT_METHODS,
             SCREENS.WORKSPACE.COMPANY_CARDS,
             SCREENS.WORKSPACE.COMPANY_CARDS_SELECT_FEED,
@@ -1624,6 +1626,10 @@ const DYNAMIC_ROUTES = {
         entryScreens: [SCREENS.WORKSPACE.EXPENSIFY_CARD, SCREENS.WORKSPACE.MEMBER_DETAILS],
         getRoute: (cardID: string) => `card-details/${cardID}` as const,
     },
+    WORKSPACE_EXPENSIFY_CARD_DEACTIVATED: {
+        path: 'card-deactivated',
+        entryScreens: [SCREENS.WORKSPACE.EXPENSIFY_CARD, SCREENS.WORKSPACE.MEMBER_DETAILS],
+    },
     WORKSPACE_MEMBER_DISPLAY_NAME: {
         path: 'display-name',
         entryScreens: [SCREENS.WORKSPACE.MEMBER_DETAILS],
@@ -1716,7 +1722,12 @@ const DYNAMIC_ROUTES = {
     },
     WORKSPACE_EXPENSIFY_CARD_ISSUE_NEW: {
         path: 'issue-new',
-        entryScreens: [SCREENS.WORKSPACE.EXPENSIFY_CARD, SCREENS.WORKSPACE.EXPENSIFY_CARD_BANK_ACCOUNT, SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_EXPENSIFY_CARD_SELECT_FEED],
+        entryScreens: [
+            SCREENS.WORKSPACE.EXPENSIFY_CARD,
+            SCREENS.WORKSPACE.EXPENSIFY_CARD_BANK_ACCOUNT,
+            SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_EXPENSIFY_CARD_SELECT_FEED,
+            SCREENS.WORKSPACE.MEMBER_DETAILS,
+        ],
     },
     KEYBOARD_SHORTCUTS: {
         path: 'keyboard-shortcuts',
@@ -1729,6 +1740,31 @@ const DYNAMIC_ROUTES = {
     ADD_PAYMENT_CARD: {
         path: 'add-payment-card',
         entryScreens: ['*'],
+    },
+    INSIGHTS_RULES_REQUIRE_RECEIPTS: {
+        path: 'rules/require-receipts/:policyID',
+        entryScreens: [SCREENS.INSIGHTS_DETAILS],
+        getRoute: (policyID: string) => `rules/require-receipts/${policyID}` as const,
+    },
+    INSIGHTS_RULES_MAX_EXPENSE_AMOUNT: {
+        path: 'rules/max-expense-amount/:policyID',
+        entryScreens: [SCREENS.INSIGHTS_DETAILS],
+        getRoute: (policyID: string) => `rules/max-expense-amount/${policyID}` as const,
+    },
+    INSIGHTS_RULES_MAX_EXPENSE_AGE: {
+        path: 'rules/max-expense-age/:policyID',
+        entryScreens: [SCREENS.INSIGHTS_DETAILS],
+        getRoute: (policyID: string) => `rules/max-expense-age/${policyID}` as const,
+    },
+    INSIGHTS_RULES_PROHIBITED_EXPENSES: {
+        path: 'rules/prohibited/:policyID',
+        entryScreens: [SCREENS.INSIGHTS_DETAILS],
+        getRoute: (policyID: string) => `rules/prohibited/${policyID}` as const,
+    },
+    INSIGHTS_RULES_REQUIRE_FIELDS: {
+        path: 'rules/require-fields/:policyID',
+        entryScreens: [SCREENS.INSIGHTS_DETAILS],
+        getRoute: (policyID: string) => `rules/require-fields/${policyID}` as const,
     },
     PERSONAL_CARD_DETAILS: {
         path: 'personal-card/:cardID',
@@ -3761,12 +3797,17 @@ const ROUTES = {
     },
     WORKSPACE_WORKFLOWS_APPROVALS_EDIT: {
         route: 'workspaces/:policyID/workflows/approvals/:firstApproverEmail/edit',
-        getRoute: (policyID: string, firstApproverEmail: string, memberEmail?: string) =>
-            `workspaces/${policyID}/workflows/approvals/${encodeURIComponent(firstApproverEmail)}/edit${memberEmail ? `?memberEmail=${encodeURIComponent(memberEmail)}` : ''}` as const,
+        getRoute: (policyID: string, firstApproverEmail: string, memberEmail?: string, memberToMove?: string) => {
+            const query = [memberEmail ? `memberEmail=${encodeURIComponent(memberEmail)}` : '', memberToMove ? `memberToMove=${encodeURIComponent(memberToMove)}` : '']
+                .filter(Boolean)
+                .join('&');
+            return `workspaces/${policyID}/workflows/approvals/${encodeURIComponent(firstApproverEmail)}/edit${query ? `?${query}` : ''}` as const;
+        },
     },
     WORKSPACE_WORKFLOWS_APPROVALS_APPROVER: {
         route: 'workspaces/:policyID/workflows/approvals/approver',
-        getRoute: (policyID: string, approverIndex: number) => `workspaces/${policyID}/workflows/approvals/approver?approverIndex=${approverIndex}` as const,
+        getRoute: (policyID: string, approverIndex: number, chooserApproverEmail?: string) =>
+            `workspaces/${policyID}/workflows/approvals/approver?approverIndex=${approverIndex}${chooserApproverEmail ? `&chooserApproverEmail=${encodeURIComponent(chooserApproverEmail)}` : ''}` as const,
     },
     WORKSPACE_WORKFLOWS_APPROVALS_APPROVER_CHANGE: {
         route: 'workspaces/:policyID/workflows/approvals/approver-change',
@@ -5787,6 +5828,10 @@ const ROUTES = {
     POLICY_ACCOUNTING_RILLET_EXPENSIFY_CARD_SETTLEMENT_ACCOUNT: {
         route: 'workspaces/:policyID/accounting/rillet/advanced/expensify-card-settlement-account',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/rillet/advanced/expensify-card-settlement-account` as const,
+    },
+    POLICY_ACCOUNTING_RILLET_SETTLEMENT_STREAM_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/rillet/advanced/settlement-stream/:currency',
+        getRoute: (policyID: string, currency: RilletSettlementStreamCurrency) => `workspaces/${policyID}/accounting/rillet/advanced/settlement-stream/${currency}` as const,
     },
     POLICY_ACCOUNTING_RILLET_TRAVEL_BILLING_SETTLEMENT_ACCOUNT: {
         route: 'workspaces/:policyID/accounting/rillet/advanced/travel-billing-settlement-account',

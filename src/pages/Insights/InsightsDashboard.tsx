@@ -62,6 +62,7 @@ import InsightsFutureExpensesNote from './charts/InsightsFutureExpensesNote';
 import shouldShowInsightsFutureExpensesNote from './charts/shouldShowInsightsFutureExpensesNote';
 import InsightsFlatNavControls from './controls/InsightsFlatNavControls';
 import InsightsHandledByStageControl from './controls/InsightsHandledByStageControl';
+import InsightsMobileControls from './controls/InsightsMobileControls';
 import InsightsPageControls from './controls/InsightsPageControls';
 import InsightsTagLevelControl from './controls/InsightsTagLevelControl';
 import useShouldShowInsightsWorkspaceControl from './controls/useShouldShowInsightsWorkspaceControl';
@@ -90,6 +91,7 @@ import useInsightsExport from './useInsightsExport';
 import useInsightsFilters from './useInsightsFilters';
 import useInsightsTagLevelOptions from './useInsightsTagLevelOptions';
 import useReusableAverageGraph from './useReusableAverageGraph';
+import useShouldUseInsightsChipControls from './useShouldUseInsightsChipControls';
 
 const INSIGHTS_ROW_LAYOUT_TRANSITION = LinearTransition.duration(CONST.ANIMATED_TRANSITION);
 // Fades in while the charts slide down, so they don't cover the row as it appears.
@@ -671,6 +673,8 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
 
     // The flat navigation bar lists the dashboards and Reports-style controls replace the page's own, so the page carries neither tabs nor the right-hand controls there.
     const shouldUseFlatNavigationBar = useShouldUseFlatNavigationBar();
+    // On mobile the tabs stay, and the controls become chips with an icon-only Filters button.
+    const shouldUseChipControls = useShouldUseInsightsChipControls();
 
     const tabSelector =
         !shouldUseFlatNavigationBar && accessibleDashboards.length > 1 ? (
@@ -694,6 +698,15 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     let pageControls: React.ReactNode = null;
     if (shouldShowPageControls && shouldUseFlatNavigationBar) {
         pageControls = <InsightsFlatNavControls {...pageControlsProps} />;
+    } else if (shouldShowPageControls && shouldUseChipControls) {
+        pageControls = (
+            <InsightsMobileControls
+                filters={filters}
+                defaultFilters={defaultFilters}
+                onChange={updateFilters}
+                isPolicyAvailable={isPolicyAvailable}
+            />
+        );
     } else if (shouldShowPageControls) {
         pageControls = (
             <InsightsPageControls
