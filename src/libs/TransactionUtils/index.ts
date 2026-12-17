@@ -17,7 +17,6 @@ import {getCommaSeparatedTagNameWithSanitizedColons, isAttendeeTrackingEnabled a
 import {getOriginalMessage, getReportAction, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {getReportFromStore} from '@libs/ReportStore';
 import {isThread} from '@libs/ReportTypeAndStatus';
-import {hasOnlyHeldExpenses} from '@libs/ReportUtils';
 import StringUtils from '@libs/StringUtils';
 
 import type {IOURequestType, IOUType} from '@src/CONST';
@@ -990,23 +989,6 @@ function hasHeldCorporateCardExpenses(transactions: Array<OnyxEntry<Transaction>
 
 type SubmitBlockReason = ValueOf<typeof CONST.REPORT.SUBMIT_BLOCK_REASON>;
 
-/**
- * Get the reason the backend would reject submitting a report with these expenses, or undefined when Submit can go ahead.
- * Every Submit entry point calls this so they block the same reports.
- */
-function getSubmitBlockReason(transactions: Transaction[], isCardStatementReport: boolean): SubmitBlockReason | undefined {
-    if (hasOnlyPendingCardTransactions(transactions)) {
-        return CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CARD;
-    }
-    if (hasOnlyHeldExpenses(transactions)) {
-        return CONST.REPORT.SUBMIT_BLOCK_REASON.ALL_HELD;
-    }
-    if (isCardStatementReport && hasHeldCorporateCardExpenses(transactions)) {
-        return CONST.REPORT.SUBMIT_BLOCK_REASON.HELD_CORPORATE_CARD_ON_STATEMENT;
-    }
-    return undefined;
-}
-
 const SUBMIT_BLOCK_PROMPTS = {
     [CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CARD]: {
         submit: 'iou.error.allTransactionsPendingDescription',
@@ -1601,7 +1583,6 @@ export {
     hasOnlyPendingCardTransactions,
     getSupersededPendingCardTransactionIDs,
     hasHeldCorporateCardExpenses,
-    getSubmitBlockReason,
     showSubmitBlockModal,
     isOnHold,
     getWaypoints,

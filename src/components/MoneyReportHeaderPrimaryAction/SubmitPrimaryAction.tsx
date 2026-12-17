@@ -27,6 +27,7 @@ import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViol
 
 import {search} from '@libs/actions/Search';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import getSubmitBlockReason from '@libs/getSubmitBlockReason';
 import {markHomeTodoReviewActionUndone, pauseHomeTodoReview, resumeHomeTodoReview} from '@libs/HomeTodoReviewPause';
 import {hasDynamicExternalWorkflow, isSubmitPolicy} from '@libs/PolicyUtils';
 import {isSubmitViaPDFAction} from '@libs/ReportPrimaryActionUtils';
@@ -37,7 +38,7 @@ import {
     shouldBlockSubmitDueToStrictPolicyRules,
     shouldShowMarkAsDone,
 } from '@libs/ReportUtils';
-import {getSubmitBlockReason, showSubmitBlockModal} from '@libs/TransactionUtils';
+import {showSubmitBlockModal} from '@libs/TransactionUtils';
 
 import {retractReport, setPreferredReportSubmissionMethod, submitReport} from '@userActions/IOU/ReportWorkflow';
 
