@@ -11110,6 +11110,11 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             syncReimbursedReports: 'Synchronizuj rozliczone raporty',
             syncReimbursedReportsDescription: 'Gdy raport zostanie opłacony przez ACH lub oznaczony jako opłacony, w tym koncie zostanie wygenerowana płatność rachunku.',
             billPaymentAccount: {label: 'Konto do opłacania rachunków', description: 'Wybierz, z jakiego konta chcesz opłacać rachunki, a my utworzymy płatność w COUNT.'},
+            billPaymentAccountHasFeed: {
+                label: 'Ma połączenie bankowe w COUNT',
+                description:
+                    'Włącz tę opcję, jeśli konto do opłacania rachunków ma już połączenie bankowe w COUNT. Płatności trafią wtedy przez to połączenie, więc nie będziemy ich tworzyć.',
+            },
             syncExpensifyCardSettlements: 'Synchronizuj rozliczenia Karty Expensify',
             settlementAccount: {label: 'Rachunek rozliczeniowy Karty Expensify', description: 'Wybierz swoje konto rozliczeniowe, a my utworzymy płatność w COUNT.'},
             syncTravelBillingSettlements: 'Synchronizuj rozliczenia skonsolidowanego rozliczania podróży',

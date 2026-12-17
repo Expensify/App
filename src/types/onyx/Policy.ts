@@ -3911,6 +3911,12 @@ type CountAccount = {
 
     /** The account's group within its class, like `Cash & Bank` */
     subType?: string;
+
+    /** Hidden accounts aren't offered in COUNT, so the pickers leave them out */
+    isHidden?: boolean;
+
+    /** Whether transactions can be posted to the account. Payments can't go to an account that can't be posted to */
+    isPostable?: boolean;
 };
 
 /**
@@ -4007,13 +4013,16 @@ type CountSync = {
     /** The COUNT bank account that pays the bills of reports reimbursed in Expensify */
     billPaymentAccountID: string;
 
-    /** On when unset */
+    /** Whether the bill payment account has a bank feed in COUNT. The payment then comes in through the feed, so it isn't created. Off when unset */
+    billPaymentAccountHasFeed: boolean;
+
+    /** Off when unset */
     syncExpensifyCardSettlements: boolean;
 
     /** The COUNT bank account that Expensify Card settlements are paid from */
     settlementsBankAccountID: string;
 
-    /** On when unset */
+    /** Off when unset */
     syncTravelInvoicingSettlements: boolean;
 
     /** The COUNT bank account that Consolidated Travel Billing settlements are paid from */

@@ -11098,6 +11098,10 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             syncReimbursedReports: 'Erstattete Berichte synchronisieren',
             syncReimbursedReportsDescription: 'Wenn ein Bericht per ACH bezahlt oder als bezahlt markiert wird, wird in diesem Konto eine Rechnungszahlung erzeugt.',
             billPaymentAccount: {label: 'Rechnungskonto', description: 'Wählen Sie aus, von wo Sie Rechnungen bezahlen möchten, und wir erstellen die Zahlung in COUNT.'},
+            billPaymentAccountHasFeed: {
+                label: 'Hat einen Bankfeed in COUNT',
+                description: 'Aktivieren Sie diese Option, wenn das Rechnungskonto in COUNT bereits einen Bankfeed hat. Zahlungen kommen dann über den Feed, daher erstellen wir sie nicht.',
+            },
             syncExpensifyCardSettlements: 'Expensify Kartenabrechnungen synchronisieren',
             settlementAccount: {label: 'Expensify Karte Ausgleichskonto', description: 'Wählen Sie Ihr Ausgleichskonto und wir erstellen die Zahlung in COUNT.'},
             syncTravelBillingSettlements: 'Konsolidierte Reiserechnungsabrechnungen synchronisieren',

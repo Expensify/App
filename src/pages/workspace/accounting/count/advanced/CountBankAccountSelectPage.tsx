@@ -1,6 +1,6 @@
 /**
- * The COUNT bank account picker that the bill payment and settlement account pages share. It lists the active COUNT bank
- * accounts and marks the saved one.
+ * The COUNT bank account picker that the bill payment and settlement account pages share. It lists the COUNT bank
+ * accounts its page allows and marks the saved one.
  */
 import BlockingView from '@components/BlockingViews/BlockingView';
 import type {ListItem} from '@components/SelectionList/types';
@@ -30,8 +30,6 @@ import type {OnyxEntry} from 'react-native-onyx';
 import React from 'react';
 import {View} from 'react-native';
 
-import {getCountBankAccounts} from './CountAdvancedAccountUtils';
-
 type CountBankAccountSettingName = keyof Pick<CountSync, 'billPaymentAccountID' | 'settlementsBankAccountID' | 'travelInvoicingSettlementsBankAccountID'>;
 
 type CountBankAccountSelectPageProps = {
@@ -39,6 +37,9 @@ type CountBankAccountSelectPageProps = {
 
     /** The sync setting the page saves, which also scopes its pending state and errors */
     settingName: CountBankAccountSettingName;
+
+    /** The bank accounts the page offers */
+    accounts: CountAccount[];
 
     title: TranslationPaths;
     description: TranslationPaths;
@@ -55,7 +56,7 @@ type AccountListItem = ListItem & {
     value: CountAccount['id'];
 };
 
-function CountBankAccountSelectPage({policy, settingName, title, description, displayName, shouldBeBlocked, onSelectAccount}: CountBankAccountSelectPageProps) {
+function CountBankAccountSelectPage({policy, settingName, accounts, title, description, displayName, shouldBeBlocked, onSelectAccount}: CountBankAccountSelectPageProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const illustrations = useMemoizedLazyIllustrations(['Telescope']);
@@ -64,7 +65,7 @@ function CountBankAccountSelectPage({policy, settingName, title, description, di
     const savedAccountID = countConfig?.sync?.[settingName];
     const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_COUNT_ADVANCED.getRoute(policyID) : undefined;
 
-    const data: AccountListItem[] = getCountBankAccounts(policy).map((accountItem) => ({
+    const data: AccountListItem[] = accounts.map((accountItem) => ({
         value: accountItem.id,
         text: accountItem.name,
         keyForList: accountItem.id,

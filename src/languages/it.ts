@@ -11023,6 +11023,11 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             syncReimbursedReports: 'Sincronizza i report rimborsati',
             syncReimbursedReportsDescription: 'Quando un report viene pagato tramite ACH o contrassegnato come pagato, in questo conto verrà generato un pagamento di fattura.',
             billPaymentAccount: {label: 'Conto per il pagamento delle bollette', description: 'Scegli da dove pagare le fatture e creeremo il pagamento in COUNT.'},
+            billPaymentAccountHasFeed: {
+                label: 'Ha un flusso bancario in COUNT',
+                description:
+                    'Attiva questa opzione se il conto per il pagamento delle bollette ha già un flusso bancario in COUNT. I pagamenti arriveranno tramite il flusso, quindi non li creeremo.',
+            },
             syncExpensifyCardSettlements: 'Sincronizza i regolamenti della Carta Expensify',
             settlementAccount: {label: 'Conto di regolamento Carta Expensify', description: 'Scegli il tuo conto di regolamento e creeremo il pagamento in COUNT.'},
             syncTravelBillingSettlements: 'Sincronizza le liquidazioni di fatturazione viaggio consolidata',

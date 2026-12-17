@@ -2585,6 +2585,7 @@ const SENTRY_LABEL = {
                 ACCOUNTING_METHOD: 'WorkspaceAccountingCount-AccountingMethod',
                 SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingCount-SyncReimbursedReportsSwitch',
                 BILL_PAYMENT_ACCOUNT: 'WorkspaceAccountingCount-BillPaymentAccount',
+                BILL_PAYMENT_ACCOUNT_HAS_FEED_SWITCH: 'WorkspaceAccountingCount-BillPaymentAccountHasFeedSwitch',
                 SYNC_EXPENSIFY_CARD_SETTLEMENTS_SWITCH: 'WorkspaceAccountingCount-SyncExpensifyCardSettlementsSwitch',
                 SETTLEMENT_ACCOUNT: 'WorkspaceAccountingCount-SettlementAccount',
                 SYNC_TRAVEL_BILLING_SETTLEMENTS_SWITCH: 'WorkspaceAccountingCount-SyncTravelBillingSettlementsSwitch',

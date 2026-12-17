@@ -13,17 +13,19 @@ import CONST from '@src/CONST';
 
 import React from 'react';
 
+import {getCountSettlementBankAccounts} from './CountAdvancedAccountUtils';
 import CountBankAccountSelectPage from './CountBankAccountSelectPage';
 
 function CountExpensifyCardSettlementAccountPage({policy}: WithPolicyConnectionsProps) {
     const allCardSettings = useExpensifyCardFeeds(policy?.id);
     const isExpensifyCardsEnabled = Object.values(allCardSettings ?? {})?.some((cardSetting) => isExpensifyCardFullySetUp(policy, cardSetting));
-    const syncExpensifyCardSettlements = policy?.connections?.count?.config?.sync?.syncExpensifyCardSettlements ?? true;
+    const syncExpensifyCardSettlements = policy?.connections?.count?.config?.sync?.syncExpensifyCardSettlements ?? false;
 
     return (
         <CountBankAccountSelectPage
             policy={policy}
             settingName={CONST.COUNT_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID}
+            accounts={getCountSettlementBankAccounts(policy)}
             title="workspace.count.settlementAccount.label"
             description="workspace.count.settlementAccount.description"
             displayName="CountExpensifyCardSettlementAccountPage"

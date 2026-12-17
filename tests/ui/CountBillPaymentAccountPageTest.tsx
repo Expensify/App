@@ -37,9 +37,9 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 }));
 
 const ACCOUNTS: CountAccount[] = [
-    {id: 'bank', name: 'Operating Bank', type: 'Assets', subType: 'Cash & Bank', isActive: true},
-    {id: 'savings', name: 'Savings', type: 'Assets', subType: 'Cash & Bank', isActive: true},
-    {id: 'payable', name: 'Accounts Payable', type: 'Liabilities', subType: 'Accounts Payable', isActive: true},
+    {id: 'bank', name: 'Operating Bank', type: 'Assets', subType: 'Cash & Bank', isActive: true, isPostable: true},
+    {id: 'savings', name: 'Savings', type: 'Assets', subType: 'Cash & Bank', isActive: true, isPostable: true},
+    {id: 'payable', name: 'Accounts Payable', type: 'Liabilities', subType: 'Accounts Payable', isActive: true, isPostable: true},
 ];
 
 function renderPage(billPaymentAccountID?: string) {

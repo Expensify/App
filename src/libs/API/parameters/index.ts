@@ -181,6 +181,7 @@ export type {default as UpdateCountAutoSyncParams} from './UpdateCountAutoSyncPa
 export type {default as UpdateCountAccountingMethodParams} from './UpdateCountAccountingMethodParams';
 export type {default as UpdateCountSyncReimbursedReportsParams} from './UpdateCountSyncReimbursedReportsParams';
 export type {default as UpdateCountBillPaymentAccountParams} from './UpdateCountBillPaymentAccountParams';
+export type {default as UpdateCountBillPaymentAccountHasFeedParams} from './UpdateCountBillPaymentAccountHasFeedParams';
 export type {default as UpdateCountSyncExpensifyCardSettlementsParams} from './UpdateCountSyncExpensifyCardSettlementsParams';
 export type {default as UpdateCountSettlementsAccountParams} from './UpdateCountSettlementsAccountParams';
 export type {default as UpdateCountSyncTravelBillingSettlementsParams} from './UpdateCountSyncTravelBillingSettlementsParams';

@@ -10,6 +10,7 @@ import CONST from '@src/CONST';
 
 import React from 'react';
 
+import {getCountBankAccounts} from './CountAdvancedAccountUtils';
 import CountBankAccountSelectPage from './CountBankAccountSelectPage';
 
 function CountBillPaymentAccountPage({policy}: WithPolicyConnectionsProps) {
@@ -19,6 +20,7 @@ function CountBillPaymentAccountPage({policy}: WithPolicyConnectionsProps) {
         <CountBankAccountSelectPage
             policy={policy}
             settingName={CONST.COUNT_CONFIG.BILL_PAYMENT_ACCOUNT_ID}
+            accounts={getCountBankAccounts(policy)}
             title="workspace.count.billPaymentAccount.label"
             description="workspace.count.billPaymentAccount.description"
             displayName="CountBillPaymentAccountPage"

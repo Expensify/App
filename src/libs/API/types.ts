@@ -642,6 +642,7 @@ const WRITE_COMMANDS = {
     UPDATE_COUNT_ACCOUNTING_METHOD: 'UpdateCountAccountingMethod',
     UPDATE_COUNT_SYNC_REIMBURSED_REPORTS: 'UpdateCountSyncReimbursedReports',
     UPDATE_COUNT_BILL_PAYMENT_ACCOUNT: 'UpdateCountBillPaymentAccount',
+    UPDATE_COUNT_BILL_PAYMENT_ACCOUNT_HAS_FEED: 'UpdateCountBillPaymentAccountHasFeed',
     UPDATE_COUNT_SYNC_EXPENSIFY_CARD_SETTLEMENTS: 'UpdateCountSyncExpensifyCardSettlements',
     UPDATE_COUNT_SETTLEMENTS_ACCOUNT: 'UpdateCountSettlementsAccount',
     UPDATE_COUNT_SYNC_TRAVEL_BILLING_SETTLEMENTS: 'UpdateCountSyncTravelBillingSettlements',
@@ -1511,6 +1512,7 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.UPDATE_COUNT_ACCOUNTING_METHOD]: Parameters.UpdateCountAccountingMethodParams;
     [WRITE_COMMANDS.UPDATE_COUNT_SYNC_REIMBURSED_REPORTS]: Parameters.UpdateCountSyncReimbursedReportsParams;
     [WRITE_COMMANDS.UPDATE_COUNT_BILL_PAYMENT_ACCOUNT]: Parameters.UpdateCountBillPaymentAccountParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_BILL_PAYMENT_ACCOUNT_HAS_FEED]: Parameters.UpdateCountBillPaymentAccountHasFeedParams;
     [WRITE_COMMANDS.UPDATE_COUNT_SYNC_EXPENSIFY_CARD_SETTLEMENTS]: Parameters.UpdateCountSyncExpensifyCardSettlementsParams;
     [WRITE_COMMANDS.UPDATE_COUNT_SETTLEMENTS_ACCOUNT]: Parameters.UpdateCountSettlementsAccountParams;
     [WRITE_COMMANDS.UPDATE_COUNT_SYNC_TRAVEL_BILLING_SETTLEMENTS]: Parameters.UpdateCountSyncTravelBillingSettlementsParams;

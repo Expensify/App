@@ -8,6 +8,7 @@ import {
     updateCountAccountingMethod,
     updateCountAutoSync,
     updateCountBillPaymentAccount,
+    updateCountBillPaymentAccountHasFeed,
     updateCountCardHasFeed,
     updateCountCreditCardAccount,
     updateCountDefaultVendor,
@@ -378,6 +379,15 @@ describe('actions/connections/Count', () => {
                 oldConfig: {sync: {billPaymentAccountID: 'bank-1'}},
             },
             {
+                name: 'updateCountBillPaymentAccountHasFeed',
+                update: () => updateCountBillPaymentAccountHasFeed(MOCK_POLICY_ID, true, false),
+                command: WRITE_COMMANDS.UPDATE_COUNT_BILL_PAYMENT_ACCOUNT_HAS_FEED,
+                parameters: {policyID: MOCK_POLICY_ID, enabled: true},
+                settingName: CONST.COUNT_CONFIG.BILL_PAYMENT_ACCOUNT_HAS_FEED,
+                newConfig: {sync: {billPaymentAccountHasFeed: true}},
+                oldConfig: {sync: {billPaymentAccountHasFeed: false}},
+            },
+            {
                 name: 'updateCountSyncExpensifyCardSettlements',
                 update: () => updateCountSyncExpensifyCardSettlements(MOCK_POLICY_ID, false, true),
                 command: WRITE_COMMANDS.UPDATE_COUNT_SYNC_EXPENSIFY_CARD_SETTLEMENTS,
@@ -427,7 +437,8 @@ describe('actions/connections/Count', () => {
             // When the admin changes it on the COUNT Advanced page
             update();
 
-            // Then the backend gets the new value under the same param names Campfire, Zoho Books and Digits send
+            // Then the backend gets the new value under the param names it expects, the same ones Campfire, Zoho Books and Digits
+            // send for the settings they share
             expect(writeSpy).toHaveBeenCalledWith(command, parameters, expect.anything());
 
             // Then the setting changes right away with a pending indicator, and a failure puts the old value back with an error

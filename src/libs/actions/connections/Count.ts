@@ -7,6 +7,7 @@ import type {
     ConnectPolicyToCountParams,
     UpdateCountAccountingMethodParams,
     UpdateCountAutoSyncParams,
+    UpdateCountBillPaymentAccountHasFeedParams,
     UpdateCountBillPaymentAccountParams,
     UpdateCountCardHasFeedParams,
     UpdateCountCreditCardAccountParams,
@@ -248,6 +249,20 @@ function updateCountBillPaymentAccount(policyID: string, billPaymentAccountID: C
     write(WRITE_COMMANDS.UPDATE_COUNT_BILL_PAYMENT_ACCOUNT, parameters, onyxData);
 }
 
+function updateCountBillPaymentAccountHasFeed(policyID: string, enabled: CountSync['billPaymentAccountHasFeed'], oldEnabled?: CountSync['billPaymentAccountHasFeed']) {
+    const onyxData = prepareCountConfigOnyxData(
+        policyID,
+        CONST.COUNT_CONFIG.BILL_PAYMENT_ACCOUNT_HAS_FEED,
+        {sync: {billPaymentAccountHasFeed: enabled}},
+        {sync: {billPaymentAccountHasFeed: oldEnabled ?? null}},
+    );
+    const parameters: UpdateCountBillPaymentAccountHasFeedParams = {
+        policyID,
+        enabled,
+    };
+    write(WRITE_COMMANDS.UPDATE_COUNT_BILL_PAYMENT_ACCOUNT_HAS_FEED, parameters, onyxData);
+}
+
 function updateCountSyncExpensifyCardSettlements(policyID: string, enabled: CountSync['syncExpensifyCardSettlements'], oldEnabled?: CountSync['syncExpensifyCardSettlements']) {
     const onyxData = prepareCountConfigOnyxData(
         policyID,
@@ -344,6 +359,7 @@ export {
     updateCountAccountingMethod,
     updateCountSyncReimbursedReports,
     updateCountBillPaymentAccount,
+    updateCountBillPaymentAccountHasFeed,
     updateCountSyncExpensifyCardSettlements,
     updateCountSettlementsAccount,
     updateCountSyncTravelBillingSettlements,

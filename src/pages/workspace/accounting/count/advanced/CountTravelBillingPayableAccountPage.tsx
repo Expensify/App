@@ -34,7 +34,7 @@ function CountTravelBillingPayableAccountPage({policy}: WithPolicyConnectionsPro
 
     const travelBillingFundID = useTravelBillingFundID(policyID);
     const [isTravelBillingEnabled = false] = useOnyx(getTravelBillingCardSettingsKey(travelBillingFundID), {selector: isTravelBillingEnabledSelector});
-    const syncTravelInvoicingSettlements = countConfig?.sync?.syncTravelInvoicingSettlements ?? true;
+    const syncTravelInvoicingSettlements = countConfig?.sync?.syncTravelInvoicingSettlements ?? false;
 
     const data: Array<SelectorType<string>> = getCountTravelBillingPayableAccounts(policy).map((accountItem) => ({
         value: accountItem.id,

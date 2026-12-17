@@ -1,6 +1,6 @@
 /**
- * The COUNT Advanced settings: auto-sync and its export method, Sync reimbursed reports with its bill payment account,
- * and the Expensify Card and Consolidated Travel Billing settlement syncs with their accounts. Each settlement sync only
+ * The COUNT Advanced settings: auto-sync and its export method, Sync reimbursed reports with its bill payment account and
+ * whether that account has a bank feed in COUNT, and the Expensify Card and Consolidated Travel Billing settlement syncs with their accounts. Each settlement sync only
  * shows when the workspace has that feature.
  */
 import Accordion from '@components/Accordion';
@@ -19,6 +19,7 @@ import useTravelBillingFundID from '@hooks/useTravelBillingFundID';
 import {
     clearCountErrorField,
     updateCountAutoSync,
+    updateCountBillPaymentAccountHasFeed,
     updateCountSyncExpensifyCardSettlements,
     updateCountSyncReimbursedReports,
     updateCountSyncTravelBillingSettlements,
@@ -57,9 +58,10 @@ function CountAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const accountingMethod = countConfig?.export?.accountingMethod ?? COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL;
     const syncReimbursedReports = countConfig?.sync?.syncReimbursedReports ?? true;
     const billPaymentAccount = getCountAccount(policy, countConfig?.sync?.billPaymentAccountID);
-    const syncExpensifyCardSettlements = countConfig?.sync?.syncExpensifyCardSettlements ?? true;
+    const billPaymentAccountHasFeed = countConfig?.sync?.billPaymentAccountHasFeed ?? false;
+    const syncExpensifyCardSettlements = countConfig?.sync?.syncExpensifyCardSettlements ?? false;
     const settlementsBankAccount = getCountAccount(policy, countConfig?.sync?.settlementsBankAccountID);
-    const syncTravelInvoicingSettlements = countConfig?.sync?.syncTravelInvoicingSettlements ?? true;
+    const syncTravelInvoicingSettlements = countConfig?.sync?.syncTravelInvoicingSettlements ?? false;
     const travelBillingSettlementsBankAccount = getCountAccount(policy, countConfig?.sync?.travelInvoicingSettlementsBankAccountID);
     const travelBillingPayableAccount = getCountAccount(policy, countConfig?.export?.travelInvoicingPayableAccountID);
     const allCardSettings = useExpensifyCardFeeds(policyID);
@@ -153,6 +155,19 @@ function CountAdvancedPage({policy}: WithPolicyConnectionsProps) {
                         )}
                     </MenuItemField>
                 </OfflineWithFeedback>
+                <ToggleSettingOptionRow
+                    title={translate('workspace.count.billPaymentAccountHasFeed.label')}
+                    subtitle={translate('workspace.count.billPaymentAccountHasFeed.description')}
+                    switchAccessibilityLabel={translate('workspace.count.billPaymentAccountHasFeed.label')}
+                    switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.COUNT.BILL_PAYMENT_ACCOUNT_HAS_FEED_SWITCH}
+                    shouldPlaceSubtitleBelowSwitch
+                    wrapperStyle={[styles.mv3, styles.mh5]}
+                    isActive={billPaymentAccountHasFeed}
+                    onToggle={() => policyID && updateCountBillPaymentAccountHasFeed(policyID, !billPaymentAccountHasFeed, billPaymentAccountHasFeed)}
+                    pendingAction={settingsPendingAction([CONST.COUNT_CONFIG.BILL_PAYMENT_ACCOUNT_HAS_FEED], countConfig?.pendingFields)}
+                    errors={getLatestErrorField(countConfig ?? {}, CONST.COUNT_CONFIG.BILL_PAYMENT_ACCOUNT_HAS_FEED)}
+                    onCloseError={() => policyID && clearCountErrorField(policyID, CONST.COUNT_CONFIG.BILL_PAYMENT_ACCOUNT_HAS_FEED)}
+                />
             </Accordion>
             {isExpensifyCardsEnabled && (
                 <>
