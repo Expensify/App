@@ -1154,7 +1154,7 @@ describe('domainSelectors', () => {
 
         it('Should keep only each domain’s account-merge-request pending actions and drop domains without any', () => {
             // Given a pending-actions collection where only one domain has a merge-request denial in flight, while another only has an unrelated member change
-            const collection = {
+            const collection: OnyxCollection<DomainPendingActions> = {
                 [`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}1`]: {
                     accountMergeRequest: {'merge-1': {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
                     member: {user1: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}},

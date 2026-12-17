@@ -168,7 +168,7 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
     };
 
     const mergeRequests: DomainMembersMergeRequestRowData[] = Object.values(mergeRequestsToReview ?? {})
-        // A failed denial merges feedback back onto the entry, so a concurrently removed request can leave a partial object without requestID. Drop it.
+        // Guard against partial entries from server updates
         .filter((request): request is NonNullable<typeof request> => !!request?.requestID)
         .map((request) => {
             const sourceDetails = personalDetails?.[request.sourceAccountID];
