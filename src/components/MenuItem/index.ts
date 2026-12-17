@@ -50,6 +50,7 @@ import MenuItemBrickRoadIndicator from './leaves/trailing/icons/MenuItemBrickRoa
 import MenuItemChevron from './leaves/trailing/icons/MenuItemChevron';
 import MenuItemDownCaret from './leaves/trailing/icons/MenuItemDownCaret';
 import MenuItemNewWindowIcon from './leaves/trailing/icons/MenuItemNewWindowIcon';
+import MenuItemTrailingIcon from './leaves/trailing/icons/MenuItemTrailingIcon';
 import MenuItemCopy from './leaves/trailing/MenuItemCopy';
 import MenuItemExternalLink from './leaves/trailing/MenuItemExternalLink';
 import MenuItemRightLabel from './leaves/trailing/MenuItemRightLabel';
@@ -78,6 +79,7 @@ const MenuItem = Object.assign(LegacyMenuItem, {
     Chevron: MenuItemChevron,
     DownCaret: MenuItemDownCaret,
     NewWindowIcon: MenuItemNewWindowIcon,
+    TrailingIcon: MenuItemTrailingIcon,
     RightLabel: MenuItemRightLabel,
     Copy: MenuItemCopy,
     ExternalLink: MenuItemExternalLink,

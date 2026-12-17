@@ -1,8 +1,9 @@
 /** The member profile row that shows how many of one tag list's tags the member can use, and opens the picker that sets them */
-import DropdownFieldRow from '@components/DropdownFieldRow';
+import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 
 import useLocalize from '@hooks/useLocalize';
+import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
 import {getCleanedTagName, getCountOfEnabledTagsOfList, getMemberVisibleTagNames, getTagVisibilityFieldKey} from '@libs/PolicyUtils';
@@ -43,6 +44,7 @@ type MemberTagVisibilityFieldProps = {
 };
 
 function MemberTagVisibilityField({policyID, memberLogin, accountID, member, tagList, isLoading, canEdit}: MemberTagVisibilityFieldProps) {
+    const styles = useThemeStyles();
     const {translate} = useLocalize();
     const fieldKey = getTagVisibilityFieldKey(tagList.name);
 
@@ -64,15 +66,15 @@ function MemberTagVisibilityField({policyID, memberLogin, accountID, member, tag
         <OfflineWithFeedback
             pendingAction={member?.pendingFields?.[fieldKey]}
             errors={member?.errorFields?.[fieldKey]}
+            errorRowStyles={styles.ph5}
             onClose={() => clearPolicyMemberTagVisibilityError(policyID, memberLogin, tagList.name)}
         >
-            <DropdownFieldRow
+            <MenuItemField
                 name={translate('workspace.people.tagVisibility', getCleanedTagName(tagList.name))}
-                value={value}
-                onPress={navigateToTagVisibility}
-                isInteractive={canEdit}
-                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.TAG_VISIBILITY}
+                onPress={canEdit ? navigateToTagVisibility : undefined}
                 testID={`member-tag-visibility-menu-item-${tagList.orderWeight}`}
+                value={value}
+                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.TAG_VISIBILITY}
             />
         </OfflineWithFeedback>
     );
