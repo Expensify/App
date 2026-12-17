@@ -7,7 +7,6 @@ import GenericTooltip from '@components/Tooltip/GenericTooltip';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getCardFeedWithDomainID} from '@libs/CardUtils';
@@ -22,12 +21,13 @@ import type {CardFeedWithDomainID, CardFeedWithNumber} from '@src/types/onyx/Car
 
 import type {HostInstance} from 'react-native';
 
-import React, {useRef} from 'react';
+import React, {useContext, useRef} from 'react';
 
 import type {YourSpendCardRow} from './useYourSpendData';
 
 import RemainingLimitBar from './RemainingLimitBar';
 import SpendStat from './SpendStat';
+import SpendStatGridContext from './SpendStatGridContext';
 import {YOUR_SPEND_CARD_KIND} from './useYourSpendData';
 
 type CardStatProps = {
@@ -38,7 +38,7 @@ function CardStat({cardRow}: CardStatProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const {hasNarrowColumns} = useContext(SpendStatGridContext);
     const limitBarRef = useRef<HostInstance>(null);
 
     const isExpensifyCard = cardRow.kind === YOUR_SPEND_CARD_KIND.EXPENSIFY;
@@ -60,9 +60,9 @@ function CardStat({cardRow}: CardStatProps) {
     }
 
     const amount = cardRow.total !== undefined ? convertToDisplayString(cardRow.total, cardRow.currency) : undefined;
-    // Narrow layouts drop "Expensify" from the label to leave room for the digits in a half-width column.
+    // Narrow columns drop "Expensify" from the label to leave room for the digits.
     const label =
-        isExpensifyCard && !shouldUseNarrowLayout
+        isExpensifyCard && !hasNarrowColumns
             ? translate('homePage.yourSpend.expensifyCard', {lastFour: cardRow.lastFour})
             : translate('homePage.yourSpend.card', {lastFour: cardRow.lastFour});
     const remainingLimitText =

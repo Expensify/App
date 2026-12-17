@@ -95,6 +95,17 @@ describe('getStatRows', () => {
         });
     });
 
+    describe('wide screen with a squeezed section', () => {
+        it('fills rows of two from the left instead of starting the cards on a new row', () => {
+            // Given one total and four cards in a section too narrow for three stats per row
+            // When the rows are built
+            const rows = getStatRows({totals: stats('t', 1), cards: stats('c', 4), shouldUseNarrowLayout: false, isTooNarrowForWideRows: true});
+
+            // Then the stats float up to the left two at a time, as the design asks for two columns
+            expect(rows).toEqual([['t1', 'c1'], ['c2', 'c3'], ['c4']]);
+        });
+    });
+
     describe('narrow layout', () => {
         it('starts the cards on a new row after the totals', () => {
             // Given one total and three cards

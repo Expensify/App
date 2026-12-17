@@ -398,6 +398,26 @@ describe('YourSpendSection - Company spend', () => {
         expect(within(screen.getByTestId('your-spend-card-row-1')).getByText('homePage.yourSpend.card')).toBeOnTheScreen();
     });
 
+    it('drops "Expensify" from the card label when a wide screen squeezes the section', () => {
+        // Given a wide screen with an Expensify Card
+        mockHook({cardRows: [expensifyCardRow()]});
+        render(<YourSpendSection />);
+        expect(within(screen.getByTestId('your-spend-card-row-1')).getByText('homePage.yourSpend.expensifyCard')).toBeOnTheScreen();
+
+        // When the section's grid measures too little width for three stats per row
+        const grid = screen
+            .getByTestId('company-spend-section')
+            .findAll((node) => typeof node.type === 'string' && typeof node.props.onLayout === 'function')
+            .at(0);
+        if (!grid) {
+            throw new Error('The stat grid did not render');
+        }
+        fireEvent(grid, 'layout', {nativeEvent: {layout: {width: 272, height: 100, x: 0, y: 0}}});
+
+        // Then the card switches to the shorter label so its last four digits still fit the narrower column
+        expect(within(screen.getByTestId('your-spend-card-row-1')).getByText('homePage.yourSpend.card')).toBeOnTheScreen();
+    });
+
     it('hides the menu when every company card fits', () => {
         // Given four company cards, which all fit on Home
         mockHook({cardRows: [1001, 1002, 1003, 1004].map((cardID) => companyCardRow({cardID}))});

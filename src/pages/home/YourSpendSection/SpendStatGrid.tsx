@@ -12,6 +12,7 @@ import {View} from 'react-native';
 
 import {MIN_STAT_COLUMN_WIDTH, NARROW_STATS_PER_ROW, WIDE_MAX_STATS_PER_ROW} from './const';
 import getStatRows from './getStatRows';
+import SpendStatGridContext from './SpendStatGridContext';
 
 type SpendStatGridProps = {
     /** Reimbursable total stats, laid out before the cards. Each element needs a `key`. */
@@ -31,39 +32,41 @@ function SpendStatGrid({totals = [], cards}: SpendStatGridProps) {
         setIsTooNarrowForWideRows(event.nativeEvent.layout.width / WIDE_MAX_STATS_PER_ROW < MIN_STAT_COLUMN_WIDTH);
     };
 
-    const shouldUseNarrowLayout = isNarrowScreen || isTooNarrowForWideRows;
-    const rows = getStatRows({totals, cards, shouldUseNarrowLayout});
-    const columnCount = shouldUseNarrowLayout ? NARROW_STATS_PER_ROW : Math.max(1, ...rows.map((row) => row.length));
+    const hasNarrowColumns = isNarrowScreen || isTooNarrowForWideRows;
+    const rows = getStatRows({totals, cards, shouldUseNarrowLayout: isNarrowScreen, isTooNarrowForWideRows});
+    const columnCount = hasNarrowColumns ? NARROW_STATS_PER_ROW : Math.max(1, ...rows.map((row) => row.length));
 
     // Stats pad their hover fill, so the grid pulls out by the same amount to line the text up with the header.
     return (
-        <View
-            style={[styles.mhn2, styles.gap2]}
-            onLayout={updateRowWidth}
-        >
-            {rows.map((row) => (
-                <View
-                    key={row.map((stat) => stat.key).join('|')}
-                    style={styles.flexRow}
-                >
-                    {row.map((stat) => (
-                        <View
-                            key={stat.key}
-                            style={styles.flex1}
-                        >
-                            {stat}
-                        </View>
-                    ))}
-                    {/* Empty cells keep a short row's stats in the same columns as a full row, aligned to the left. */}
-                    {Array.from({length: columnCount - row.length}, (_, index) => (
-                        <View
-                            key={`empty-${index}`}
-                            style={styles.flex1}
-                        />
-                    ))}
-                </View>
-            ))}
-        </View>
+        <SpendStatGridContext.Provider value={{hasNarrowColumns}}>
+            <View
+                style={[styles.mhn2, styles.gap2]}
+                onLayout={updateRowWidth}
+            >
+                {rows.map((row) => (
+                    <View
+                        key={row.map((stat) => stat.key).join('|')}
+                        style={styles.flexRow}
+                    >
+                        {row.map((stat) => (
+                            <View
+                                key={stat.key}
+                                style={styles.flex1}
+                            >
+                                {stat}
+                            </View>
+                        ))}
+                        {/* Empty cells keep a short row's stats in the same columns as a full row, aligned to the left. */}
+                        {Array.from({length: columnCount - row.length}, (_, index) => (
+                            <View
+                                key={`empty-${index}`}
+                                style={styles.flex1}
+                            />
+                        ))}
+                    </View>
+                ))}
+            </View>
+        </SpendStatGridContext.Provider>
     );
 }
 
