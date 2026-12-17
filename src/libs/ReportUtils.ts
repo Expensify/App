@@ -129,7 +129,7 @@ import {isFullScreenName} from './Navigation/helpers/isNavigatorName';
 import isSearchTopmostFullScreenRoute from './Navigation/helpers/isSearchTopmostFullScreenRoute';
 import linkingPrefixes from './Navigation/linkingConfig/prefixes';
 import Navigation, {navigationRef} from './Navigation/Navigation';
-import {getDBTimeWithSkew, getServerAnchoredDBTime} from './NetworkState';
+import {getDBTimeWithSkew, getIsOffline, getServerAnchoredDBTime} from './NetworkState';
 import {rand64} from './NumberUtils';
 import {getObjectKeys, hasKey, hasOwnKey, isRecord} from './ObjectUtils';
 import {isTrackOnboardingChoice} from './OnboardingUtils';
@@ -13154,13 +13154,45 @@ function navigateToLinkedReportAction(
         const topmostRHP = rootState?.routes.findLast((route) => route.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR);
         const rhpState = topmostRHP?.state;
         const rhpIndex = rhpState?.index ?? (rhpState?.routes.length ? rhpState.routes.length - 1 : -1);
-        const routeBelow = rhpIndex > 0 ? rhpState?.routes.at(rhpIndex - 1) : undefined;
-        const routeBelowParams = routeBelow?.params as {reportID?: string} | undefined;
+        const routesBelow = rhpIndex > 0 ? (rhpState?.routes.slice(0, rhpIndex) ?? []) : [];
 
-        if (routeBelow?.key && routeBelowParams?.reportID === ancestor.report.reportID) {
-            Navigation.setParams({reportActionID: ancestor.reportAction.reportActionID}, routeBelow.key, rhpState?.key);
-            Navigation.goBack();
-            return;
+        // Looked up only when a one-expense report is below, since it reads report actions
+        let displayedAncestorReportID: string | undefined;
+        const getDisplayedAncestorReportID = () => {
+            displayedAncestorReportID ??= getDisplayedReportID(ancestor.report.reportID, getIsOffline());
+            return displayedAncestorReportID;
+        };
+
+        // In nested threads the ancestor's screen can be further down the stack, so the closest one is reused
+        const ancestorRoute = routesBelow.findLast((route) => {
+            const reportIDBelow = (route.params as {reportID?: string} | undefined)?.reportID;
+            if (!reportIDBelow) {
+                return false;
+            }
+            if (reportIDBelow === ancestor.report.reportID) {
+                return true;
+            }
+
+            // A one-expense report shows its transaction thread's comments inline
+            return isOneTransactionReport(getReport(reportIDBelow, deprecatedAllReports)) && reportIDBelow === getDisplayedAncestorReportID();
+        });
+        if (ancestorRoute?.key) {
+            // The link names the thread too, so it still finds the comment after more expenses join the report
+            const isAncestorShownInline = (ancestorRoute.params as {reportID?: string} | undefined)?.reportID !== ancestor.report.reportID;
+            Navigation.setParams(
+                {reportActionID: ancestor.reportAction.reportActionID, transactionThreadReportID: isAncestorShownInline ? ancestor.report.reportID : undefined},
+                ancestorRoute.key,
+                rhpState?.key,
+            );
+
+            // goBack keeps its transition handling, so it's used when the screen is right below
+            if (ancestorRoute.key === routesBelow.at(-1)?.key) {
+                Navigation.goBack();
+                return;
+            }
+            if (Navigation.popToRHPRoute(ancestorRoute.key)) {
+                return;
+            }
         }
 
         Navigation.navigate(
