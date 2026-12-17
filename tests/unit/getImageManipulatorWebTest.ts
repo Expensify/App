@@ -97,15 +97,15 @@ describe('getImageManipulator (web)', () => {
         restoreURLProperty('revokeObjectURL');
     });
 
-    it('loads the image within the target bounds instead of running a resize action, and returns a JPEG file', async () => {
-        // Given a large receipt that has to fit within 2400 x 1800
+    it('loads the image within the longest side on both axes instead of running a resize action, and returns a JPEG file', async () => {
+        // Given a large receipt whose longest side has to be cut to 2400 px
 
         // When the receipt is resized
         const resizedFile = await getImageManipulator(CONFIG);
 
         // Then Expo draws the image at the target size while loading it, so no JavaScript pixel resize runs
         expect(mockManipulate).toHaveBeenCalledTimes(1);
-        expect(mockManipulate).toHaveBeenCalledWith(FILE_URI, {maxWidth: 2400, maxHeight: 1800});
+        expect(mockManipulate).toHaveBeenCalledWith(FILE_URI, {maxWidth: 2400, maxHeight: 2400});
         expect(mockResize).not.toHaveBeenCalled();
 
         // Then the image is rendered once and saved once as JPEG
@@ -121,6 +121,18 @@ describe('getImageManipulator (web)', () => {
         expect(resizedFile.uri).toBe(RESIZED_FILE_URI);
         expect(mockCreateObjectURL).toHaveBeenCalledTimes(1);
         expect(mockCreateObjectURL).toHaveBeenCalledWith(resizedFile);
+    });
+
+    it('uses the same longest-side bound on both axes when the caller passes the size from before EXIF rotation', async () => {
+        // Given a portrait phone receipt with EXIF rotation, whose file header gives the landscape size, so the caller
+        // asks for 2400 x 1350 although the photo is displayed as 1350 x 2400
+        const swappedConfig: ImageManipulatorConfig = {...CONFIG, width: 2400, height: 1350};
+
+        // When the receipt is resized
+        await getImageManipulator(swappedConfig);
+
+        // Then both bounds are 2400 px, so Expo keeps the rotated photo's long side at 2400 px instead of 1350 px
+        expect(mockManipulate).toHaveBeenCalledWith(FILE_URI, {maxWidth: 2400, maxHeight: 2400});
     });
 
     it('frees the saved JPEG URL and the Expo image and context after creating the file, but not the caller source', async () => {

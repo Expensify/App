@@ -7,7 +7,10 @@ import type ImageManipulatorConfig from './type';
 export default async function getImageManipulator({fileUri, width, height, fileName}: ImageManipulatorConfig): Promise<File> {
     // Passing the bounds as load options makes Expo draw the image at the target size in one canvas draw.
     // A resize() action would instead resample every full-resolution pixel in JavaScript and freeze the page.
-    const context = ImageManipulator.manipulate(fileUri ?? '', {maxWidth: width, maxHeight: height});
+    // Both bounds use the longest side because the caller can read the size from the file header before EXIF rotation,
+    // so width and height may be swapped for rotated photos. Expo keeps the displayed aspect ratio within these bounds.
+    const maxDimension = Math.max(width, height);
+    const context = ImageManipulator.manipulate(fileUri ?? '', {maxWidth: maxDimension, maxHeight: maxDimension});
     let image: ImageRef | undefined;
     let savedImage: ImageResult | undefined;
     try {
