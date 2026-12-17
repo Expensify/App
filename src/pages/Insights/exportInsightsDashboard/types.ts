@@ -1,7 +1,8 @@
 import type {ComponentRef, RefObject} from 'react';
 import type {View} from 'react-native';
 
-type InsightsCaptureRef = RefObject<ComponentRef<typeof View> | HTMLElement | null>;
+type InsightsCaptureElement = ComponentRef<typeof View> | HTMLElement;
+type InsightsCaptureRef = RefObject<InsightsCaptureElement | null>;
 
 type ExportInsightsDashboard = (params: {
     headerRef: InsightsCaptureRef;
@@ -16,5 +17,5 @@ const INSIGHTS_EXPORT_PADDING = 20;
 const INSIGHTS_EXPORT_SCALE = 2;
 
 export {INSIGHTS_EXPORT_PADDING, INSIGHTS_EXPORT_SCALE};
-export type {InsightsCaptureRef};
+export type {InsightsCaptureElement, InsightsCaptureRef};
 export default ExportInsightsDashboard;

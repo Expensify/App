@@ -47,7 +47,7 @@ import {StyleSheet, View} from 'react-native';
 import Animated, {FadeIn, FadeOut, LinearTransition} from 'react-native-reanimated';
 
 import type {InsightsViolationStage, InsightsViolationStages} from './dashboardSpecs';
-import type {InsightsCaptureRef} from './exportInsightsDashboard/types';
+import type {InsightsCaptureElement, InsightsCaptureRef} from './exportInsightsDashboard/types';
 import type {InsightsFilters} from './insightsFilters';
 import type {InsightsHandledByStage, InsightsHandledByStages} from './insightsHandledByStage';
 import type {InsightsChartQuery} from './insightsQueries';
@@ -151,6 +151,7 @@ type InsightsDashboardContentProps = {
 
     /** Ref on the scrolling dashboard content so the export includes cards below the fold */
     captureRef: InsightsCaptureRef;
+    onCopyChartImage?: (chart: InsightsCaptureElement | null) => Promise<void>;
 
     /** Dashboard controls rendered inside the scroller to free vertical space on narrow layouts */
     children?: React.ReactNode;
@@ -197,6 +198,7 @@ function InsightsDashboardContent({
     tagLevelOptions,
     isWorkspaceControlShown,
     captureRef,
+    onCopyChartImage,
     children,
 }: InsightsDashboardContentProps) {
     const styles = useThemeStyles();
@@ -368,6 +370,7 @@ function InsightsDashboardContent({
             handledByStage={handledByStages[chart.graphKey]}
             asOfDate={asOfDate}
             isWorkspaceControlShown={isWorkspaceControlShown}
+            onCopyChartImage={onCopyChartImage}
         >
             {chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS && tagLevelOptions.length > 1 && (
                 <InsightsChartWidget.Controls>
@@ -495,7 +498,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     });
     // Until Onyx reads the policies, only the charts and stages that need no eligible workspace are shown
     const scopeEligibility = selectedScopeEligibility ?? getScopeEligibility(dashboardID, undefined, filters.policyIDs, login);
-    const {headerRef, controlsRef, contentRef, isExporting, isLoading: isChartLoading, exportDashboard, captureContext} = useInsightsExport(dashboardID, filters);
+    const {headerRef, controlsRef, contentRef, isExporting, isLoading: isChartLoading, exportDashboard, copyChartImage, captureContext} = useInsightsExport(dashboardID, filters);
     // Kept on screen, since GetInsights doesn't save it with the dashboard's filters. The dashboard's hash includes it, so each stage keeps its own entry.
     const [violationStages, setViolationStages] = useState<InsightsViolationStages>({});
     // Kept on screen only, like the violation stages. The pick is resolved against the stages the workspaces in scope offer before it reaches the query.
@@ -644,7 +647,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         startInsightsDashboardContentLoadSpan();
     };
     const updateFilters = (update: Partial<InsightsFilters>) => {
-        if (isExporting) {
+        if (captureContext.isCapturing) {
             return;
         }
         startContentLoadSpan({...filters, ...update}, violationStages, pickedHandledByStages);
@@ -653,7 +656,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     const updateViolationStage = (graphKey: InsightsGraphKey, stage: InsightsViolationStage) => {
         const chartSpec = [headlineSpec, ...supportingSpecs].find((spec) => spec.graphKey === graphKey);
         const isStageAlreadyShown = !!chartSpec && getViolationStage(chartSpec, violationStages) === stage;
-        if (isExporting || isStageAlreadyShown) {
+        if (captureContext.isCapturing || isStageAlreadyShown) {
             return;
         }
         startContentLoadSpan(filters, {...violationStages, [graphKey]: stage}, pickedHandledByStages);
@@ -664,7 +667,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     };
     const updateHandledByStage = (graphKey: InsightsGraphKey, stage: InsightsHandledByStage) => {
         const isStageAlreadyShown = handledByStages[graphKey] === stage;
-        if (isExporting || isStageAlreadyShown) {
+        if (captureContext.isCapturing || isStageAlreadyShown) {
             return;
         }
         startContentLoadSpan(filters, violationStages, {...pickedHandledByStages, [graphKey]: stage});
@@ -693,7 +696,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         captureRef: controlsRef,
         onExport: exportDashboard,
         isExporting,
-        isExportDisabled: isChartLoading,
+        isExportDisabled: isChartLoading || captureContext.isCapturing,
     };
     let pageControls: React.ReactNode = null;
     if (shouldShowPageControls && shouldUseFlatNavigationBar) {
@@ -788,6 +791,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                             tagLevelOptions={tagLevelOptions}
                             isWorkspaceControlShown={shouldShowWorkspaceControl}
                             captureRef={contentRef}
+                            onCopyChartImage={copyChartImage}
                         >
                             {shouldUseNarrowLayout && dashboardControls}
                         </InsightsDashboardContent>

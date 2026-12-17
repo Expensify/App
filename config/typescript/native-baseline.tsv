@@ -364,7 +364,6 @@
 "src/pages/inbox/sidebar/BaseSidebarScreen.tsx"	2
 "src/pages/inbox/WideRHPReceiptPanel.tsx"	1
 "src/pages/Insights/exportInsightsDashboard/index.native.ts"	1
-"src/pages/Insights/exportInsightsDashboard/index.ts"	22
 "src/pages/Insights/InsightsDashboard.tsx"	1
 "src/pages/iou/request/step/DistanceMapTabContent.tsx"	1
 "src/pages/iou/request/step/DynamicIOURequestStepDistanceManual.tsx"	2

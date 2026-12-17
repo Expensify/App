@@ -1,5 +1,6 @@
 import createDownloadLink from '@libs/fileDownload/createDownloadLink';
 
+import type * as CopyInsightsChartImageModule from '@pages/Insights/copyInsightsChartImage/index.web';
 import exportInsightsDashboardNative from '@pages/Insights/exportInsightsDashboard/index.native';
 import type ExportInsightsDashboard from '@pages/Insights/exportInsightsDashboard/types';
 import type {InsightsCaptureRef} from '@pages/Insights/exportInsightsDashboard/types';
@@ -49,7 +50,8 @@ jest.mock('react-native-skia', () => ({
 const fileName = 'Insights - Spend - This year - 2026-10-16.png';
 const backgroundColor = '#101010';
 const captureNode = jest.mocked<(node: Node, options?: Options) => Promise<HTMLCanvasElement>>(domToCanvas);
-const exportInsightsDashboard = jest.requireActual<{default: ExportInsightsDashboard}>('@pages/Insights/exportInsightsDashboard/index.ts').default;
+const exportInsightsDashboard = jest.requireActual<{default: ExportInsightsDashboard}>('@pages/Insights/exportInsightsDashboard/index.web.ts').default;
+const {default: copyInsightsChartImage} = jest.requireActual<typeof CopyInsightsChartImageModule>('@pages/Insights/copyInsightsChartImage/index.web.ts');
 
 describe('exportInsightsDashboard on web', () => {
     const fillRect = jest.fn();
@@ -120,6 +122,53 @@ describe('exportInsightsDashboard on web', () => {
         // Then the caller can restore the button and show its retry error
         await expect(capture).rejects.toThrow('Could not encode Insights image');
         expect(createDownloadLink).not.toHaveBeenCalled();
+    });
+
+    it('starts the clipboard write before capturing only the selected chart', async () => {
+        // Given a dashboard with multiple cards and a chart that needs a paint before capture
+        const dashboard = document.body.appendChild(document.createElement('div'));
+        const chart = dashboard.appendChild(document.createElement('div'));
+        dashboard.appendChild(document.createElement('div'));
+        const captureReady = Promise.withResolvers<void>();
+        const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+        const clipboardItem = Object.getOwnPropertyDescriptor(globalThis, 'ClipboardItem');
+        const write = jest.fn(async ([item]: Array<{data: Record<string, Promise<Blob>>}>) => {
+            await expect(item.data['image/png']).resolves.toMatchObject({type: 'image/png'});
+        });
+        Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {write}});
+        Object.defineProperty(globalThis, 'ClipboardItem', {
+            configurable: true,
+            value: class ClipboardItem {
+                constructor(readonly data: Record<string, Promise<Blob>>) {}
+            },
+        });
+        captureNode.mockResolvedValueOnce(document.createElement('canvas'));
+
+        try {
+            // When the menu click requests a copy, the browser receives the write before any async capture work
+            const copy = copyInsightsChartImage(chart, backgroundColor, captureReady.promise);
+            expect(write).toHaveBeenCalledTimes(1);
+            expect(captureNode).not.toHaveBeenCalled();
+            captureReady.resolve();
+            await copy;
+
+            // Then only the selected card is rendered into the clipboard PNG
+            expect(captureNode).toHaveBeenCalledTimes(1);
+            expect(captureNode).toHaveBeenCalledWith(chart, expect.objectContaining({scale: 2, backgroundColor}));
+            expect(createDownloadLink).not.toHaveBeenCalled();
+        } finally {
+            dashboard.remove();
+            if (clipboard) {
+                Object.defineProperty(navigator, 'clipboard', clipboard);
+            } else {
+                Reflect.deleteProperty(navigator, 'clipboard');
+            }
+            if (clipboardItem) {
+                Object.defineProperty(globalThis, 'ClipboardItem', clipboardItem);
+            } else {
+                Reflect.deleteProperty(globalThis, 'ClipboardItem');
+            }
+        }
     });
 
     it('copies WebGL buffers after redraw and preserves each canvas CSS size in the clone', async () => {

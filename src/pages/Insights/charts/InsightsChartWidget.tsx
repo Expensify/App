@@ -1,4 +1,4 @@
-import {useReportChartCaptureLoading} from '@components/Charts/context/ChartCaptureContext';
+import {ChartCaptureContext, useReportChartCaptureLoading} from '@components/Charts/context/ChartCaptureContext';
 import type {ChartAverage} from '@components/Search/buildChartSeries';
 import type {ChartStackStage} from '@components/Search/buildStackedSeries';
 import {buildViewOnSpendQuery} from '@components/Search/chartDrillDown';
@@ -32,6 +32,7 @@ import InsightsGroupByDropdown from '@pages/Insights/controls/InsightsGroupByDro
 import type {InsightsChartSpec, InsightsChartStage, InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
 import INSIGHTS_DASHBOARD_SPECS, {getChartViewForComparison, isStackedChart} from '@pages/Insights/dashboardSpecs';
 import {getInsightsDetailsItemParams} from '@pages/Insights/details/insightsDetailsItem';
+import type {InsightsCaptureElement} from '@pages/Insights/exportInsightsDashboard/types';
 import getInsightsLastDay from '@pages/Insights/getInsightsLastDay';
 import {buildExclusionsFilterQuery} from '@pages/Insights/insightsExclusions';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
@@ -49,10 +50,11 @@ import type {InsightsDashboardID, InsightsScope, SearchResults} from '@src/types
 import type {InsightsHeadlineSummary} from '@src/types/onyx/InsightsDashboard';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
 
+import type {ComponentRef} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 import type {NonEmptyTuple} from 'type-fest';
 
-import React from 'react';
+import React, {useContext, useState} from 'react';
 import {View} from 'react-native';
 import Animated, {FadeIn} from 'react-native-reanimated';
 
@@ -142,6 +144,8 @@ type InsightsChartWidgetProps = {
     /** Whether the page controls above the dashboard show Workspace, so an empty chart suggests picking another workspace */
     isWorkspaceControlShown: boolean;
 
+    onCopyChartImage?: (chart: InsightsCaptureElement | null) => Promise<void>;
+
     /** Controls children stay in the header; other children appear below the plot after loading, including empty charts. */
     children?: React.ReactNode;
 };
@@ -179,13 +183,22 @@ function InsightsChartWidget({
     handledByStage,
     asOfDate,
     isWorkspaceControlShown,
+    onCopyChartImage,
     children,
 }: InsightsChartWidgetProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate} = useLocalize();
     const {cardPaddingHorizontal, cardPaddingBottom} = useLayoutSpacing();
-    const icons = useMemoizedLazyExpensifyIcons(['Expand', 'Table', 'EyeDisabled']);
+    const icons = useMemoizedLazyExpensifyIcons(['Expand', 'Table', 'EyeDisabled', 'Copy']);
+    const [chartElement, setChartElement] = useState<ComponentRef<typeof View> | null>(null);
+    const captureContext = useContext(ChartCaptureContext);
+    const reportDashboardLoading = captureContext?.reportLoading;
+    const [isPlotLoading, setIsPlotLoading] = useState(false);
+    const reportPlotLoading = (id: string, isLoading: boolean) => {
+        reportDashboardLoading?.(id, isLoading);
+        setIsPlotLoading(isLoading);
+    };
     const {getCurrencyDecimals} = useCurrencyListActions();
     const controls: React.ReactNode[] = [];
     const notes: React.ReactNode[] = [];
@@ -326,16 +339,30 @@ function InsightsChartWidget({
 
     const canUseMenuActions = !!queryJSON && (state === INSIGHTS_CHART_STATE.READY || (isLoading && canOpenOnSpend));
     const tableSpec = chart.table;
-    const shownMenuActions = canUseMenuActions ? [...menuActions] : [];
+    const copyChartAction: InsightsChartMenuAction | undefined =
+        onCopyChartImage && state === INSIGHTS_CHART_STATE.READY && !isSummaryLoading && !isPlotLoading && !captureContext?.isCapturing
+            ? {
+                  text: translate('insightsPage.copyChartImage'),
+                  sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_COPY_IMAGE,
+                  icon: icons.Copy,
+                  onSelected: () => {
+                      onCopyChartImage(chartElement);
+                  },
+                  // The clipboard write must begin before the popover finishes closing.
+                  shouldCallAfterModalHide: false,
+              }
+            : undefined;
     // Exclude stays reachable while the chart has exclusions, even when they leave nothing to show, so they can be removed
-    if (rankedItems && (state === INSIGHTS_CHART_STATE.READY || excludedItemKeys.length > 0)) {
-        shownMenuActions.push({
-            text: excludedItemKeys.length > 0 ? translate('insightsPage.exclude.titleWithCount', excludedItemKeys.length) : translate('insightsPage.exclude.title'),
-            sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_EXCLUDE,
-            icon: icons.EyeDisabled,
-            onSelected: openExcludePanel,
-        });
-    }
+    const excludeAction =
+        rankedItems && (state === INSIGHTS_CHART_STATE.READY || excludedItemKeys.length > 0)
+            ? {
+                  text: excludedItemKeys.length > 0 ? translate('insightsPage.exclude.titleWithCount', excludedItemKeys.length) : translate('insightsPage.exclude.title'),
+                  sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_EXCLUDE,
+                  icon: icons.EyeDisabled,
+                  onSelected: openExcludePanel,
+              }
+            : undefined;
+    const shownMenuActions = [...(canUseMenuActions ? menuActions : []), ...(canUseMenuActions && copyChartAction ? [copyChartAction] : []), ...(excludeAction ? [excludeAction] : [])];
     const shownViolationStage = chart.hasViolationStageControl ? violationStage : undefined;
     let headerMenu: React.ReactNode = null;
     // The stage row stays reachable while the picked stage is empty or failed, so the user can switch back
@@ -355,7 +382,7 @@ function InsightsChartWidget({
                 size={CONST.BUTTON_SIZE.SMALL}
                 testID={`insightsChartMenu-${chart.graphKey}`}
                 sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU}
-                menuItems={shownMenuActions.map((action) => ({...action, shouldCallAfterModalHide: true}))}
+                menuItems={shownMenuActions.map((action) => ({shouldCallAfterModalHide: true, ...action}))}
                 accessibilityLabel={chartMenuAccessibilityLabel}
             />
         );
@@ -371,6 +398,7 @@ function InsightsChartWidget({
 
     return (
         <WidgetContainer
+            ref={onCopyChartImage ? setChartElement : undefined}
             title={translate(chart.titleKey)}
             titleContent={
                 shownViolationStage || exclusionsNote ? (
@@ -463,44 +491,46 @@ function InsightsChartWidget({
                             />
                         ))
                     ) : (
-                        <View style={cardPaddingBottom}>
-                            <SearchChartView
-                                queryJSON={queryJSON}
-                                view={view}
-                                groupBy={groupBy}
-                                data={data}
-                                metric={chart.metric}
-                                countDimension={countDimension}
-                                isLoading={isLoading}
-                                shouldDrillDownOnPress={supportsDrillIn && (!!openDetails || !!queryJSONForSearch)}
-                                drillDownQueryJSON={queryJSONForSearch}
-                                comparison={comparison}
-                                shouldShowRunningTotal={shouldShowRunningTotal}
-                                stages={stackStages}
-                                chartContainerStyle={cardPaddingHorizontal}
-                                dateFilterKey={chart.dateFilterKey}
-                                trackedFrom={trackedFrom}
-                                shouldNameAveragePeriod={chart.shouldNameAveragePeriod}
-                                today={today}
-                                shouldShowSinglePointAsBar
-                                shouldShowGroupLabels={isTimeGrouped}
-                                onGroupPress={openDetails}
-                                tooltipFooter={openDetails ? <Text style={[styles.chartTooltipText, styles.link, styles.mt2]}>{translate('insightsPage.viewDetails')}</Text> : undefined}
-                                renderDetails={
-                                    shouldShowTable
-                                        ? ({rows, formatValue}) => (
-                                              <InsightsDataTable
-                                                  rows={rows}
-                                                  formatValue={formatValue}
-                                                  isLoading={isLoading}
-                                                  skeletonRowCount={groupBy === CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE ? Object.keys(CONST.SEARCH.WORKFLOW_STAGES).length : undefined}
-                                                  onRowPress={openDetails}
-                                              />
-                                          )
-                                        : undefined
-                                }
-                            />
-                        </View>
+                        <ChartCaptureContext.Provider value={captureContext && {...captureContext, reportLoading: reportPlotLoading}}>
+                            <View style={cardPaddingBottom}>
+                                <SearchChartView
+                                    queryJSON={queryJSON}
+                                    view={view}
+                                    groupBy={groupBy}
+                                    data={data}
+                                    metric={chart.metric}
+                                    countDimension={countDimension}
+                                    isLoading={isLoading}
+                                    shouldDrillDownOnPress={supportsDrillIn && (!!openDetails || !!queryJSONForSearch)}
+                                    drillDownQueryJSON={queryJSONForSearch}
+                                    comparison={comparison}
+                                    shouldShowRunningTotal={shouldShowRunningTotal}
+                                    stages={stackStages}
+                                    chartContainerStyle={cardPaddingHorizontal}
+                                    dateFilterKey={chart.dateFilterKey}
+                                    trackedFrom={trackedFrom}
+                                    shouldNameAveragePeriod={chart.shouldNameAveragePeriod}
+                                    today={today}
+                                    shouldShowSinglePointAsBar
+                                    shouldShowGroupLabels={isTimeGrouped}
+                                    onGroupPress={openDetails}
+                                    tooltipFooter={openDetails ? <Text style={[styles.chartTooltipText, styles.link, styles.mt2]}>{translate('insightsPage.viewDetails')}</Text> : undefined}
+                                    renderDetails={
+                                        shouldShowTable
+                                            ? ({rows, formatValue}) => (
+                                                  <InsightsDataTable
+                                                      rows={rows}
+                                                      formatValue={formatValue}
+                                                      isLoading={isLoading}
+                                                      skeletonRowCount={groupBy === CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE ? Object.keys(CONST.SEARCH.WORKFLOW_STAGES).length : undefined}
+                                                      onRowPress={openDetails}
+                                                  />
+                                              )
+                                            : undefined
+                                    }
+                                />
+                            </View>
+                        </ChartCaptureContext.Provider>
                     ))}
             </Animated.View>
             {(state === INSIGHTS_CHART_STATE.READY || state === INSIGHTS_CHART_STATE.EMPTY) && (

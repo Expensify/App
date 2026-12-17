@@ -1,5 +1,6 @@
-import {render, screen, within} from '@testing-library/react-native';
+import {fireEvent, render, screen, within} from '@testing-library/react-native';
 
+import {ChartCaptureContext, useReportChartCaptureLoading} from '@components/Charts/context/ChartCaptureContext';
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
@@ -16,6 +17,7 @@ import {buildSearchQueryJSON, getFilterFromQuery} from '@libs/SearchQueryUtils';
 
 import InsightsChartWidget from '@pages/Insights/charts/InsightsChartWidget';
 import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
+import type {InsightsCaptureElement} from '@pages/Insights/exportInsightsDashboard/types';
 import {getExclusionsSearchKey} from '@pages/Insights/insightsExclusions';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
 import useInsightsChartData from '@pages/Insights/useInsightsChartData';
@@ -66,6 +68,7 @@ const FEBRUARY: GroupedItem = {
     sortKey: 202602,
 };
 const DATA: GroupedItem[] = [FEBRUARY];
+const chartCaptureLoading = jest.fn();
 
 function renderWidget({
     dashboardID = CONST.INSIGHTS.DASHBOARD.SPEND,
@@ -76,6 +79,7 @@ function renderWidget({
     isWorkspaceControlShown = true,
     isAwaitingData,
     eligiblePolicyIDs,
+    onCopyChartImage,
     controls,
     children,
 }: React.PropsWithChildren<{
@@ -87,34 +91,80 @@ function renderWidget({
     isWorkspaceControlShown?: boolean;
     isAwaitingData?: boolean;
     eligiblePolicyIDs?: string[];
+    onCopyChartImage?: (chart: InsightsCaptureElement | null) => Promise<void>;
     controls?: React.ReactNode;
 }> = {}) {
     return render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrencyListContextProvider]}>
-            <InsightsChartWidget
-                dashboardID={dashboardID}
-                chart={chart}
-                queryJSON={queryJSON}
-                snapshot={undefined}
-                previousPeriodQueryJSON={undefined}
-                previousPeriodSnapshot={undefined}
-                average={undefined}
-                isAverageLoaded={undefined}
-                isAwaitingData={isAwaitingData}
-                eligiblePolicyIDs={eligiblePolicyIDs}
-                filters={FILTERS}
-                insightsScope={{searchKey: INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND].searchKey, policyIDs: [], date: FILTERS.date, groupCurrency: FILTERS.groupCurrency}}
-                supportsDrillIn={supportsDrillIn}
-                onRetry={jest.fn()}
-                asOfDate={asOfDate}
-                isWorkspaceControlShown={isWorkspaceControlShown}
-            >
-                {!!controls && <InsightsChartWidget.Controls>{controls}</InsightsChartWidget.Controls>}
-                {children}
-            </InsightsChartWidget>
+            <ChartCaptureContext.Provider value={{isCapturing: false, reportLoading: chartCaptureLoading}}>
+                <InsightsChartWidget
+                    dashboardID={dashboardID}
+                    chart={chart}
+                    queryJSON={queryJSON}
+                    snapshot={undefined}
+                    previousPeriodQueryJSON={undefined}
+                    previousPeriodSnapshot={undefined}
+                    average={undefined}
+                    isAverageLoaded={undefined}
+                    isAwaitingData={isAwaitingData}
+                    eligiblePolicyIDs={eligiblePolicyIDs}
+                    filters={FILTERS}
+                    insightsScope={{searchKey: INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND].searchKey, policyIDs: [], date: FILTERS.date, groupCurrency: FILTERS.groupCurrency}}
+                    supportsDrillIn={supportsDrillIn}
+                    onRetry={jest.fn()}
+                    asOfDate={asOfDate}
+                    isWorkspaceControlShown={isWorkspaceControlShown}
+                    onCopyChartImage={onCopyChartImage}
+                >
+                    {!!controls && <InsightsChartWidget.Controls>{controls}</InsightsChartWidget.Controls>}
+                    {children}
+                </InsightsChartWidget>
+            </ChartCaptureContext.Provider>
         </ComposeProviders>,
     );
 }
+
+describe('Insights chart image action', () => {
+    beforeAll(() => Onyx.init({keys: ONYXKEYS}));
+
+    afterEach(() => {
+        jest.mocked(SearchChartView).mockReset();
+        return Onyx.clear();
+    });
+
+    it('waits for the plot to reveal and runs the copy on the menu click', async () => {
+        // Given ready data and a chart renderer whose first paint has not finished
+        await Onyx.set(ONYXKEYS.CURRENCY_LIST, currencyList);
+        function TestChartView() {
+            const [isPlotLoading, setIsPlotLoading] = React.useState(true);
+            useReportChartCaptureLoading(isPlotLoading);
+            return (
+                <Text
+                    onPress={() => setIsPlotLoading(false)}
+                    sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_COPY_IMAGE}
+                >
+                    Finish rendering chart
+                </Text>
+            );
+        }
+        jest.mocked(SearchChartView).mockImplementation(TestChartView);
+        jest.mocked(useInsightsChartData).mockReturnValue({state: INSIGHTS_CHART_STATE.READY, data: DATA, comparison: undefined, isEveryItemExcluded: false});
+        const onCopyChartImage = jest.fn(() => Promise.resolve());
+        const getCopyAction = () => jest.mocked(WidgetHeaderMenu).mock.lastCall?.[0].menuItems.find((item) => item.sentryLabel === CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_COPY_IMAGE);
+
+        // When the widget renders before and after its plot is ready
+        renderWidget({onCopyChartImage});
+        await waitForBatchedUpdatesWithAct();
+        expect(getCopyAction()).toBeUndefined();
+        fireEvent.press(screen.getByText('Finish rendering chart'));
+
+        // Then the action starts the clipboard write without waiting for the menu animation
+        const action = getCopyAction();
+        expect(action?.shouldCallAfterModalHide).toBe(false);
+        action?.onSelected?.();
+        expect(onCopyChartImage).toHaveBeenCalledTimes(1);
+    });
+});
 
 describe('Insights chart CSV action', () => {
     beforeAll(() => Onyx.init({keys: ONYXKEYS}));
