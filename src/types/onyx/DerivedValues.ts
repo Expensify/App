@@ -201,11 +201,6 @@ type CardFeedErrors = {
 };
 
 /**
- * The derived value for merged non-personal and workspace card feeds.
- */
-type NonPersonalAndWorkspaceCardListDerivedValue = CardList;
-
-/**
  * The derived value for sorted report actions, last report actions, and cached transaction thread report IDs.
  */
 type SortedReportActionsDerivedValue = {
@@ -259,7 +254,6 @@ export type {
     ApprovalRulesByPolicyIDDerivedValue,
     VisibleReportActionsDerivedValue,
     SortedReportActionsDerivedValue,
-    NonPersonalAndWorkspaceCardListDerivedValue,
     PersonalAndWorkspaceCardListDerivedValue,
     LoginToAccountIDMapDerivedValue,
     SpendDataSignatureDerivedValue,

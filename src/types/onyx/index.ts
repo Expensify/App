@@ -65,7 +65,6 @@ import type DeferredAttachmentEdits from './DeferredAttachmentEdits';
 import type {
     SpendDataSignatureDerivedValue,
     LoginToAccountIDMapDerivedValue,
-    NonPersonalAndWorkspaceCardListDerivedValue,
     OneOnOneChatReportIDsDerivedValue,
     OutstandingReportsByPolicyIDDerivedValue,
     ApprovalRulesByPolicyIDDerivedValue,
@@ -148,7 +147,6 @@ import type {
 } from './InsightsDashboard';
 import type InsightsDetails from './InsightsDetails';
 import type {InsightsBiggestChangesGroupBy, InsightsDetailsBiggestChange, InsightsDetailsHistoryPeriod, InsightsDetailsSummary} from './InsightsDetails';
-import type InsightsExplanation from './InsightsExplanation';
 import type IntroSelected from './IntroSelected';
 import type InvitedEmailsToAccountIDs from './InvitedEmailsToAccountIDs';
 import type JoinablePolicies from './JoinablePolicies';
@@ -374,7 +372,6 @@ export type {
     InsightsDetailsSummary,
     InsightsExclusions,
     InsightsExclusionsSearchKey,
-    InsightsExplanation,
     InsightsFutureExpenses,
     InsightsGraphKey,
     InsightsResponseTagLevels,
@@ -595,7 +592,6 @@ export type {
     ApprovalRulesByPolicyIDDerivedValue,
     VisibleReportActionsDerivedValue,
     SortedReportActionsDerivedValue,
-    NonPersonalAndWorkspaceCardListDerivedValue,
     PersonalAndWorkspaceCardListDerivedValue,
     LoginToAccountIDMapDerivedValue,
     SpendDataSignatureDerivedValue,
