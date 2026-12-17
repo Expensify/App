@@ -43,6 +43,8 @@ type ComputeFieldVisibilityParams = {
     shouldShowTax: boolean;
     /** Whether the attendees field should be displayed */
     shouldShowAttendees: boolean;
+    /** Whether the vendor field should be displayed */
+    shouldShowVendor: boolean;
     /** Whether the reimbursable toggle should be displayed */
     shouldShowReimbursable: boolean;
     /** Whether the billable toggle should be displayed */
@@ -87,6 +89,8 @@ type FieldVisibility = {
     tax: boolean;
     /** Whether the Attendees field should render below show-more */
     attendees: boolean;
+    /** Whether the Vendor field should render below show-more */
+    vendor: boolean;
     /** Whether the Reimbursable / Billable toggles should render below show-more */
     toggles: boolean;
     /** Whether the Report field should render below show-more */
@@ -106,6 +110,7 @@ function computeFieldVisibility({
     policyTagLists,
     shouldShowTax,
     shouldShowAttendees,
+    shouldShowVendor,
     shouldShowReimbursable,
     shouldShowBillable,
     isPolicyExpenseChat,
@@ -136,6 +141,7 @@ function computeFieldVisibility({
         tagsOptional,
         tax: shouldShowTax,
         attendees: shouldShowAttendees,
+        vendor: shouldShowVendor,
         toggles: shouldShowReimbursable || shouldShowBillable,
         report: isPolicyExpenseChat,
     };
@@ -157,6 +163,7 @@ function hasBelowShowMore(flags: FieldVisibility): boolean {
         flags.tagsOptional.length > 0 ||
         flags.tax ||
         flags.attendees ||
+        flags.vendor ||
         flags.toggles ||
         flags.report
     );
