@@ -9746,18 +9746,15 @@ describe('PolicyUtils', () => {
                 });
             });
 
-            it.each([
-                {name: 'no connection', connections: {}},
-                {name: 'Odoo', connections: {[CONST.POLICY.CONNECTIONS.NAME.ODOO]: {config: {isConfigured: true}}}},
-            ])('falls back to generic copy for $name', ({connections}) => {
-                // Given a policy without an active vendor matching source
-                const policy = createMock<Policy>({...createRandomPolicy(0), connections});
+            it('falls back to QBO default copy when no supported integration is active', () => {
+                // Given a policy with no active vendor-matching integration
+                const policy = createMock<Policy>({...createRandomPolicy(0), connections: {}});
 
                 // When retrieving the vendor empty state
-                // Then a generic message is shown instead of QBO-specific copy
+                // Then the QBO default messages are returned
                 expect(getVendorEmptyState(policy, translate)).toEqual({
-                    title: translate('workspace.common.noVendorsFound'),
-                    subtitle: translate('workspace.common.noVendorsFoundDescription'),
+                    title: translate('workspace.qbo.noAccountsFound'),
+                    subtitle: translate('workspace.qbo.noAccountsFoundDescription', 'QuickBooks Online'),
                 });
             });
         });

@@ -139,8 +139,7 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
     // connection, and when the data has already been fetched.
     usePolicyConnectionsPrefetch(policy, true);
 
-    // Keep the Vendors row discoverable for supported integrations, including Business Central,
-    // COUNT, and Odoo, while their connection settings are incomplete. QBD and NetSuite only
+    // Keep the Vendors row discoverable for supported integrations, including Business Central and COUNT, while their connection settings are incomplete. QBD and NetSuite only
     // show it when their vendor matching configuration is active and the beta is enabled.
     // Certinia only shows it for an FFA connection, never for PSA.
     const vendorMatchingConnection =
@@ -156,7 +155,6 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
             CONST.POLICY.CONNECTIONS.NAME.DIGITS,
             CONST.POLICY.CONNECTIONS.NAME.COUNT,
             CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL,
-            CONST.POLICY.CONNECTIONS.NAME.ODOO,
         ]);
     const isGenerallyAvailableVendorConnection =
         vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.QBO ||
@@ -169,8 +167,7 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
         vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.DIGITS ||
         vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.COUNT ||
         vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.CERTINIA ||
-        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL ||
-        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.ODOO;
+        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL;
 
     const shouldShowVendorsFeature = isGenerallyAvailableVendorConnection || (!!isVendorMatchingBetaEnabled && !!vendorMatchingConnection);
 

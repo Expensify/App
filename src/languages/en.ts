@@ -6122,7 +6122,6 @@ const translations = {
             categories: 'Categories',
             vendors: 'Vendors',
             noVendorsFound: 'No vendors found',
-            noVendorsFoundDescription: 'Add vendors in your accounting software and sync the connection again.',
             tags: 'Tags',
             customField1: 'Custom field 1',
             customField2: 'Custom field 2',

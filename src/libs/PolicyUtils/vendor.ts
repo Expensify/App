@@ -13,8 +13,6 @@ import type {TransactionCommentVendor} from '@src/types/onyx/Transaction';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import {getConnectedIntegration} from './connections';
-
 /**
  * True when the QBO connection is exporting non-reimbursables to a card account, which is the
  * mode that scopes the vendor field on QBO.
@@ -168,8 +166,7 @@ function hasVendorFeature(policy: OnyxEntry<Policy>, isVendorMatchingBetaEnabled
         isDigitsVendorMatchingActive(policy) ||
         isCountVendorMatchingActive(policy) ||
         isCertiniaVendorMatchingActive(policy) ||
-        isBusinessCentralVendorMatchingActive(policy) ||
-        !!getConnectedIntegration(policy, [CONST.POLICY.CONNECTIONS.NAME.ODOO])
+        isBusinessCentralVendorMatchingActive(policy)
     ) {
         return true;
     }
@@ -660,18 +657,14 @@ function getVendorEmptyState(policy: OnyxEntry<Policy>, translate: LocaleContext
                 title: translate('workspace.common.noVendorsFound'),
                 subtitle: translate('workspace.netsuite.noVendorsFoundDescription'),
             };
-        case CONST.POLICY.CONNECTIONS.NAME.QBO: {
+        case CONST.POLICY.CONNECTIONS.NAME.QBO:
+        default: {
             const integrationName = getQuickbooksOnlineIntegrationName(policy, translate);
             return {
                 title: translate('workspace.qbo.noAccountsFound'),
                 subtitle: translate('workspace.qbo.noAccountsFoundDescription', integrationName),
             };
         }
-        default:
-            return {
-                title: translate('workspace.common.noVendorsFound'),
-                subtitle: translate('workspace.common.noVendorsFoundDescription'),
-            };
     }
 }
 

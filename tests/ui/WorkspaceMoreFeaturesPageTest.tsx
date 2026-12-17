@@ -784,15 +784,26 @@ describe('WorkspaceMoreFeaturesPage', () => {
             }
         });
 
-        it.each([CONST.POLICY.CONNECTIONS.NAME.COUNT, CONST.POLICY.CONNECTIONS.NAME.ODOO])('shows the Vendors row for %s without the beta', async (connectionName) => {
-            // Given a configured COUNT or Odoo connection
-            const connections = {[connectionName]: {config: {isConfigured: true}}};
+        it('shows the Vendors row for COUNT without the beta', async () => {
+            // Given a configured COUNT connection
+            const connections = {[CONST.POLICY.CONNECTIONS.NAME.COUNT]: {config: {isConfigured: true}}};
 
             // When the More features page renders without the vendor matching beta
             await renderWithVendorMatching(connections, false);
 
             // Then the Vendors row stays visible and active
             expect(await findLockedSwitch('workspace.moreFeatures.vendors.subtitle')).toBeChecked();
+        });
+
+        it('hides the Vendors row on an Odoo-only workspace', async () => {
+            // Given Odoo is connected for accounting exports
+            const connections = {[CONST.POLICY.CONNECTIONS.NAME.ODOO]: {config: {isConfigured: true}}};
+
+            // When the admin opens More features with the vendor matching beta enabled
+            await renderWithVendorMatching(connections, true);
+
+            // Then Odoo alone does not qualify the workspace for expense vendor matching
+            expect(vendorsSwitchQuery()).toBeNull();
         });
 
         // Business Central vendor matching is generally available without the beta.
