@@ -344,7 +344,6 @@
 "../../src/components/TextInputWithSymbol/types.ts"	"@typescript-eslint/no-deprecated/TextInputWithSymbolProps"	1
 "../../src/components/TextPicker/TextSelectorModal.tsx"	"no-restricted-imports"	1
 "../../src/components/TextPicker/TextSelectorModal.tsx"	"react-hooks/set-state-in-effect"	1
-"../../src/components/TextWithTooltip/index.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/components/ThreeDotsMenu/index.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/components/ThreeDotsMenu/index.tsx"	"react-hooks/set-state-in-effect"	1
 "../../src/components/TimePicker/TimePicker.tsx"	"react-hooks/set-state-in-effect"	1
