@@ -1,6 +1,7 @@
 import {
     buildFilterFormValuesFromQuery,
     buildQueryStringFromFilterFormValues,
+    buildQueryStringWithResetDisplay,
     buildQueryStringWithResetFilters,
     buildSearchQueryJSON,
     buildSearchQueryString,
@@ -134,5 +135,36 @@ describe('excluded violations in Search queries', () => {
             expect(resetQueryJSON?.excludedViolations).toBeUndefined();
             expect(resetQueryJSON?.hash).toBe(defaultQueryJSON.hash);
         });
+    });
+
+    it('drops the exclusion when the Display Reset removes the violation grouping', () => {
+        // Given a violation-grouped Spend search with an exclusion, whose default search isn't grouped
+        const defaultQueryJSON = buildSearchQueryJSON('type:expense');
+        const currentQueryJSON = buildSearchQueryJSON(`type:expense groupBy:violation excludedViolations:${DUPLICATED_TRANSACTION}`);
+        if (!defaultQueryJSON || !currentQueryJSON) {
+            throw new Error('Failed to parse the queries');
+        }
+
+        // When the user presses Reset in the Display menu
+        const resetQueryJSON = buildSearchQueryJSON(buildQueryStringWithResetDisplay(currentQueryJSON, defaultQueryJSON));
+
+        // Then the exclusion goes with the grouping, so expenses that only have the excluded violation are listed again
+        expect(resetQueryJSON?.groupBy).toBeUndefined();
+        expect(resetQueryJSON?.excludedViolations).toBeUndefined();
+    });
+
+    it('keeps the exclusion when the Display Reset keeps the violation grouping', () => {
+        // Given a violation-grouped Spend search with an exclusion, whose default search is grouped by violation too
+        const defaultQueryJSON = buildSearchQueryJSON('type:expense groupBy:violation');
+        const currentQueryJSON = buildSearchQueryJSON(`type:expense groupBy:violation sortOrder:asc excludedViolations:${DUPLICATED_TRANSACTION}`);
+        if (!defaultQueryJSON || !currentQueryJSON) {
+            throw new Error('Failed to parse the queries');
+        }
+
+        // When the user presses Reset in the Display menu
+        const resetQueryJSON = buildSearchQueryJSON(buildQueryStringWithResetDisplay(currentQueryJSON, defaultQueryJSON));
+
+        // Then only display options reset, because the exclusion is a filter the grouping still uses
+        expect(resetQueryJSON?.excludedViolations).toEqual([DUPLICATED_TRANSACTION]);
     });
 });

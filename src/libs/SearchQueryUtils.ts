@@ -1618,6 +1618,7 @@ function buildQueryStringWithResetDisplay(currentQueryJSON: SearchQueryJSON, sea
         leftPinnedColumns: defaultQueryJSON.leftPinnedColumns,
         rightPinnedColumns: defaultQueryJSON.rightPinnedColumns,
         flatFilters: [...keptFilters, ...defaultGroupCurrencyFilters],
+        excludedViolations: defaultQueryJSON.groupBy === CONST.SEARCH.GROUP_BY.VIOLATION ? currentQueryJSON.excludedViolations : undefined,
     });
 }
 
