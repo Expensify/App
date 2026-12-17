@@ -4108,6 +4108,9 @@ const CONST = {
         },
         EVENT: {
             CONCIERGE_MESSAGE_SENT: 'Concierge_message_sent',
+            COMPONENT_VIEWED: 'Component_viewed',
+            COMPONENT_CLOSED: 'Component_closed',
+            CLICKABLE_ACTION: 'clickable_action',
         },
     },
 

@@ -134,7 +134,29 @@ function mockSection(name: string) {
 }
 
 jest.mock('@pages/home/FreeTrialSection', () => mockSection('FreeTrialSection'));
-jest.mock('@pages/home/GettingStartedSection', () => mockSection('GettingStartedSection'));
+// Reports a visibility the way the real section does, so Home's hand-off to Suggested can be asserted.
+let mockIsGettingStartedVisible = true;
+jest.mock('@pages/home/GettingStartedSection', () => {
+    const ReactModule = require('react');
+    const {View: RNView} = require('react-native');
+    function MockGettingStartedSection({onVisibilityChange}: {onVisibilityChange?: (isVisible: boolean) => void}) {
+        ReactModule.useEffect(() => {
+            onVisibilityChange?.(mockIsGettingStartedVisible);
+        }, [onVisibilityChange]);
+        return ReactModule.createElement(RNView, {testID: 'section-GettingStartedSection'});
+    }
+    return MockGettingStartedSection;
+});
+let mockSuggestedIsGettingStartedVisible: boolean | undefined;
+jest.mock('@pages/home/SuggestedSection', () => {
+    const ReactModule = require('react');
+    const {View: RNView} = require('react-native');
+    function MockSuggestedSection({isGettingStartedVisible}: {isGettingStartedVisible: boolean | undefined}) {
+        mockSuggestedIsGettingStartedVisible = isGettingStartedVisible;
+        return ReactModule.createElement(RNView, {testID: 'section-SuggestedSection'});
+    }
+    return MockSuggestedSection;
+});
 // Counts mounts because a remount blurs the Concierge input and drops the caret, which no presence
 // assertion can see: the card is on screen either way.
 let mockForYouSectionMountCount = 0;
@@ -257,6 +279,8 @@ describe('HomePage', () => {
         jest.clearAllMocks();
         mockForYouSectionMountCount = 0;
         mockShouldUseFlatNavigationBar = false;
+        mockIsGettingStartedVisible = true;
+        mockSuggestedIsGettingStartedVisible = undefined;
         setNarrowLayout();
         setIsOffline(false);
         await Onyx.clear();
@@ -401,6 +425,7 @@ describe('HomePage', () => {
                 'section-FreeTrialSection',
                 'section-ForYouSection',
                 'section-GettingStartedSection',
+                'section-SuggestedSection',
                 'section-UpcomingTravelSection',
                 'section-YourSpendSection',
                 'section-RecentlyAddedSection',
@@ -461,6 +486,40 @@ describe('HomePage', () => {
             renderHomePage();
 
             expect(screen.queryByTestId('section-AnnouncementSection')).not.toBeOnTheScreen();
+        });
+
+        it('renders Suggested at the top of the right column, above Your spend', async () => {
+            // Given a wide layout
+            setWideLayout();
+            await waitForBatchedUpdates();
+
+            // When the Home page renders
+            renderHomePage();
+
+            // Then Suggested sits in the right column above Your spend, where the design places it
+            const rightColumn = screen.getByTestId(RIGHT_COLUMN_TEST_ID);
+            const rightOrder = within(rightColumn)
+                .getAllByTestId(/^section-/)
+                .map((el) => String(el.props.testID));
+            expect(rightOrder.indexOf('section-SuggestedSection')).toBe(rightOrder.indexOf('section-YourSpendSection') - 1);
+            expect(within(screen.getByTestId(LEFT_COLUMN_TEST_ID)).queryByTestId('section-SuggestedSection')).not.toBeOnTheScreen();
+        });
+
+        it.each([
+            ['shows', true],
+            ['is hidden', false],
+        ])('tells Suggested when Getting started %s', async (_label, isVisible) => {
+            // Given Getting started that reports its visibility
+            mockIsGettingStartedVisible = isVisible;
+            setWideLayout();
+            await waitForBatchedUpdates();
+
+            // When the Home page renders
+            renderHomePage();
+            await waitForBatchedUpdates();
+
+            // Then Suggested gets the same answer, so the two never show together
+            expect(mockSuggestedIsGettingStartedVisible).toBe(isVisible);
         });
 
         // Getting started lives in the left column below For you, matching mobile placement.

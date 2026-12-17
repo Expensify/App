@@ -20,14 +20,18 @@ type UseIsCardInWalletType = {
     refreshWalletStatus: () => Promise<void>;
 };
 
-function useIsCardInWallet(card: Card): UseIsCardInWalletType {
-    const [walletStatus] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_CARD_WALLET_STATUS}${card.cardID}`);
+/** Accepts no card, so callers without one can still call it. */
+function useIsCardInWallet(card: Card | undefined): UseIsCardInWalletType {
+    const [walletStatus] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_CARD_WALLET_STATUS}${card?.cardID}`);
     const [isWalletAvailable, setIsWalletAvailable] = useState(false);
 
     // The stored status may be from an earlier visit (e.g. the card was added in the wallet app), so wait for a fresh read
     const [freshStatusCardIDs, setFreshStatusCardIDs] = useState<ReadonlySet<number>>(() => new Set());
-    const isCardAvailable = card.state === CONST.EXPENSIFY_CARD.STATE.OPEN;
+    const isCardAvailable = card?.state === CONST.EXPENSIFY_CARD.STATE.OPEN;
     const refreshWalletStatus = () => {
+        if (!card) {
+            return Promise.resolve();
+        }
         const {cardID} = card;
         return refreshCardWalletStatus(card).then(() => {
             setFreshStatusCardIDs((cardIDs) => (cardIDs.has(cardID) ? cardIDs : new Set(cardIDs).add(cardID)));
@@ -64,7 +68,7 @@ function useIsCardInWallet(card: Card): UseIsCardInWalletType {
     });
 
     return {
-        isInWallet: freshStatusCardIDs.has(card.cardID) ? (walletStatus?.isInWallet ?? null) : null,
+        isInWallet: card && freshStatusCardIDs.has(card.cardID) ? (walletStatus?.isInWallet ?? null) : null,
         isCardAvailable,
         isWalletAvailable,
         refreshWalletStatus,

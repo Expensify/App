@@ -128,6 +128,7 @@ import type Fund from './Fund';
 import type GeneratedRule from './GeneratedRule';
 import type GovernmentMileageRate from './GovernmentMileageRate';
 import type GpsDraftDetails from './GpsDraftDetails';
+import type HomeSuggestions from './HomeSuggestions';
 import type HomeTodoReview from './HomeTodoReview';
 import type {HomeTodoSearchKey} from './HomeTodoReview';
 import type HybridApp from './HybridApp';
@@ -579,6 +580,7 @@ export type {
     DynamicFormTextField,
     JoinablePolicies,
     DismissedProductTraining,
+    HomeSuggestions,
     TravelProvisioning,
     EnableGlobalReimbursementsModal,
     MembersNeedCategoryModal,

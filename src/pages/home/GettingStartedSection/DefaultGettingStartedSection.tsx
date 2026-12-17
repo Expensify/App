@@ -17,14 +17,16 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
 import {accountGuideDetailsSelector} from '@selectors/Account';
-import React from 'react';
+import React, {useEffect} from 'react';
 import {View} from 'react-native';
+
+import type GettingStartedSectionProps from './types';
 
 import GettingStartedRow from './GettingStartedRow';
 import useGettingStartedItems from './hooks/useGettingStartedItems';
 
 /** The Getting started list picked by the onboarding intent, with a footer that opens the workspace admins room. */
-function DefaultGettingStartedSection() {
+function DefaultGettingStartedSection({onVisibilityChange}: GettingStartedSectionProps) {
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {cardPaddingHorizontal, cardPaddingBottom} = useLayoutSpacing();
@@ -34,6 +36,10 @@ function DefaultGettingStartedSection() {
     const [guideDetails] = useOnyx(ONYXKEYS.ACCOUNT, {selector: accountGuideDetailsSelector});
     const hasAccountExecutive = !!guideDetails?.email && guideDetails.email.toLowerCase() !== CONST.EMAIL.CONCIERGE;
     const {shouldShowSection, items} = useGettingStartedItems();
+
+    useEffect(() => {
+        onVisibilityChange?.(shouldShowSection);
+    }, [onVisibilityChange, shouldShowSection]);
 
     const openAdminsRoom = () => {
         const policyAdminsReportID = activePolicy?.chatReportIDAdmins?.toString();
