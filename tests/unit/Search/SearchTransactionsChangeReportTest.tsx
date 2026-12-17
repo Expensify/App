@@ -34,6 +34,7 @@ const OTHER_OWNER_ACCOUNT_ID = 50;
 
 let mockSelectedTransactions: SelectedTransactions = {};
 let mockOnyxValues: Record<string, unknown> = {};
+let mockNonPersonalAndWorkspaceCards: CardList | undefined;
 let mockPolicyForMovingExpensesID: string | undefined;
 let mockShouldSelectPolicy = false;
 let mockIsOffline = false;
@@ -82,6 +83,7 @@ jest.mock('@libs/Navigation/helpers/setNavigationActionToMicrotaskQueue', () => 
     __esModule: true,
     default: (callback: () => void) => callback(),
 }));
+jest.mock('@hooks/useNonPersonalAndWorkspaceCardList', () => ({__esModule: true, default: () => mockNonPersonalAndWorkspaceCards}));
 jest.mock('@hooks/useAlertModals', () => ({__esModule: true, default: () => ({showOfflineModal: mockShowOfflineModal})}));
 jest.mock('@hooks/useChangeTransactionsReportReports', () => ({__esModule: true, default: () => ({})}));
 jest.mock('@hooks/useConditionalCreateEmptyReportConfirmation', () => ({
@@ -134,6 +136,7 @@ describe('SearchTransactionsChangeReport', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
         mockOnyxValues = {};
+        mockNonPersonalAndWorkspaceCards = undefined;
         mockSelectedTransactions = {};
         mockPolicyForMovingExpensesID = undefined;
         mockShouldSelectPolicy = false;
@@ -147,7 +150,7 @@ describe('SearchTransactionsChangeReport', () => {
     it("targets another cardholder's reports when moving their unreported card expenses", () => {
         // Given an admin moving two unreported expenses from a card on a feed they manage, owned by someone else
         const nonPersonalAndWorkspaceCards: CardList = {[FEED_CARD_ID]: createMock<Card>({cardID: FEED_CARD_ID, accountID: CARDHOLDER_ACCOUNT_ID})};
-        mockOnyxValues = {[ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST]: nonPersonalAndWorkspaceCards};
+        mockNonPersonalAndWorkspaceCards = nonPersonalAndWorkspaceCards;
         mockSelectedTransactions = {tx1: makeUnreportedCardExpense('tx1', FEED_CARD_ID), tx2: makeUnreportedCardExpense('tx2', FEED_CARD_ID)};
 
         // When the Move screen opens
@@ -165,7 +168,7 @@ describe('SearchTransactionsChangeReport', () => {
             [FEED_CARD_ID]: createMock<Card>({cardID: FEED_CARD_ID, accountID: CARDHOLDER_ACCOUNT_ID}),
             [SECOND_FEED_CARD_ID]: createMock<Card>({cardID: SECOND_FEED_CARD_ID, accountID: SECOND_CARDHOLDER_ACCOUNT_ID}),
         };
-        mockOnyxValues = {[ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST]: nonPersonalAndWorkspaceCards};
+        mockNonPersonalAndWorkspaceCards = nonPersonalAndWorkspaceCards;
         mockSelectedTransactions = {tx1: makeUnreportedCardExpense('tx1', FEED_CARD_ID), tx2: makeUnreportedCardExpense('tx2', SECOND_FEED_CARD_ID)};
 
         // When the Move screen opens

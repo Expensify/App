@@ -13108,6 +13108,7 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
     ): CreateDistanceRequestInformation {
         return {
             existingTransactionDraft: undefined,
+            policyDraft: undefined,
             personalDetailsByLogins: distanceMockPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
