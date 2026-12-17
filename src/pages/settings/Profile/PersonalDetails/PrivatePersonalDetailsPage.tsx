@@ -48,7 +48,7 @@ function PrivatePersonalDetailsPage() {
         | PlatformStackRouteProp<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS>
         | PlatformStackRouteProp<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS>
     >();
-    const fieldToFocus = route.name === SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS ? route.params?.fieldToFocus : undefined;
+    const fieldToFocus = route.name === SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS ? route.params?.fieldToFocus : INPUT_IDS.ADDRESS_LINE_1;
     const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
     const [draftValues] = useOnyx(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM_DRAFT);
     const [isLoadingApp = true] = useOnyx(ONYXKEYS.IS_LOADING_APP);

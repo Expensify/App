@@ -94,22 +94,33 @@ describe('PrivatePersonalDetailsPage state validation', () => {
         expect(setDraftValues).toHaveBeenLastCalledWith(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM, {country: 'US', state: 'CA', addressLine1: '123 Main St'});
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SETTINGS_HOME_ADDRESS_CONFIRM_VALIDATE_CODE);
         expect(form?.enabledWhenOffline).not.toBe(true);
-        expect(getInputProps(INPUT_IDS.ADDRESS_LINE_1)).not.toEqual(expect.objectContaining({autoFocus: true}));
+        expect(getInputProps(INPUT_IDS.ADDRESS_LINE_1)).toEqual(expect.objectContaining({autoFocus: true}));
     });
 
-    it('preserves field focus when opened from Profile', () => {
-        // Given a Profile entry point requesting address focus
+    it.each([INPUT_IDS.ADDRESS_LINE_1, INPUT_IDS.LEGAL_FIRST_NAME])('preserves %s focus when opened from Profile', (fieldToFocus) => {
+        // Given a Profile entry point requesting a specific field
         jest.mocked(useRoute).mockReturnValue({
             key: 'private-details',
             name: SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS,
-            params: {fieldToFocus: INPUT_IDS.ADDRESS_LINE_1},
+            params: {fieldToFocus},
         });
 
         // When the form opens
         render(<PrivatePersonalDetailsPage />);
 
-        // Then the requested address input still receives focus
-        expect(getInputProps(INPUT_IDS.ADDRESS_LINE_1)).toEqual(expect.objectContaining({autoFocus: true}));
+        // Then only the requested input receives focus
+        expect(getInputProps(fieldToFocus)).toEqual(expect.objectContaining({autoFocus: true}));
+        const otherField = fieldToFocus === INPUT_IDS.ADDRESS_LINE_1 ? INPUT_IDS.LEGAL_FIRST_NAME : INPUT_IDS.ADDRESS_LINE_1;
+        expect(getInputProps(otherField)).toEqual(expect.objectContaining({autoFocus: false}));
+    });
+
+    it('does not default to address focus when Profile has no requested field', () => {
+        // Given the default Profile route without fieldToFocus
+        // When the form opens
+        render(<PrivatePersonalDetailsPage />);
+
+        // Then the Preferences default does not change Profile focus behavior
+        expect(jest.mocked(InputWrapper).mock.calls.some(([props]) => props.autoFocus === true)).toBe(false);
     });
 
     it('clears discarded edits after returning from verification', () => {
