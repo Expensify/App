@@ -15,7 +15,7 @@ const DEFAULT_VIOLATIONS: Record<string, TransactionViolation[]> = {};
 function useReportWithTransactionsAndViolations(reportID?: string): [OnyxEntry<Report>, Transaction[], OnyxCollection<TransactionViolation[]>] {
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
 
-    const {transactions, violations} = useReportTransactionsAndViolations(reportID ?? String(CONST.DEFAULT_NUMBER_ID)) ?? {
+    const {transactions, violations} = useReportTransactionsAndViolations(reportID) ?? {
         transactions: DEFAULT_TRANSACTIONS,
         violations: DEFAULT_VIOLATIONS,
     };
