@@ -3,7 +3,7 @@ import type {ReplaceReceiptRetryParams} from '@libs/actions/IOU/Receipt';
 import type {StartSplitBilActionParams} from '@libs/actions/IOU/Split';
 import type {CreateTrackExpenseParams} from '@libs/actions/IOU/TrackExpense';
 
-import type {IOURequestType} from '@src/CONST';
+import type {IOURequestType, IOUType} from '@src/CONST';
 import type CONST from '@src/CONST';
 import type ONYXKEYS from '@src/ONYXKEYS';
 import type {FileObject} from '@src/types/utils/Attachment';
@@ -681,6 +681,21 @@ type Transaction = OnyxCommon.OnyxValueWithOfflineFeedback<
          * every selected transaction's own tag instead of overwriting all levels with one shared string.
          */
         bulkEditTagChanges?: Record<string, string>;
+
+        /**
+         * The workspace a bulk edit lists categories, tags and taxes from, when the caller already knows it.
+         * Expenses that are still being created aren't on a report yet, so the workspace can't be read from their reports.
+         */
+        bulkEditPolicyID?: string;
+
+        /** The kind of report the expenses of a bulk edit will be created on, while they are still being created. Undefined when they won't be on a report. */
+        bulkEditReportType?: ValueOf<typeof CONST.REPORT.TYPE>;
+
+        /** The kind of expense the expenses of a bulk edit are being created as, so a split keeps its shares in line with a new amount */
+        bulkEditIOUType?: IOUType;
+
+        /** Whether the expenses of a bulk edit may get a negative amount, decided by the confirmation page they are being created on */
+        bulkEditIsNegativeAmountAllowed?: boolean;
 
         /** The transaction tag */
         tag?: string;
