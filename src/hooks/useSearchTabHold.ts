@@ -1,4 +1,4 @@
-import type {SearchQueryContextValue, SearchResultsContextValue} from '@components/Search/types';
+import type {SearchQueryContextValue, SearchResultsContextValue, SearchResultsUIContextValue} from '@components/Search/types';
 
 import {createContext, useContext} from 'react';
 
@@ -6,6 +6,7 @@ import {createContext, useContext} from 'react';
 type SearchTabHold = {
     query: SearchQueryContextValue;
     results: SearchResultsContextValue;
+    resultsUI: SearchResultsUIContextValue;
 };
 
 // Undefined while not held. Each hold is a new object, so readers tell a new hold by its identity.

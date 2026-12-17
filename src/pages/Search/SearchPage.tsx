@@ -1,5 +1,5 @@
 import {ReportSubmitToPopoverHost, SEARCH_REPORT_SUBMIT_TO_POPOVER_ANCHOR_ALIGNMENT} from '@components/ReportSubmitToPopoverAnchor';
-import {useSearchQueryContext, useSearchResultsActions, useSearchResultsContext, useSearchSelectionActions} from '@components/Search/SearchContext';
+import {useSearchQueryContext, useSearchResultsActions, useSearchResultsContext, useSearchResultsUIContext, useSearchSelectionActions} from '@components/Search/SearchContext';
 import type {SearchParams, SearchQueryJSON} from '@components/Search/types';
 import {usePlaybackActionsContext} from '@components/VideoPlayerContexts/PlaybackContext';
 
@@ -48,7 +48,8 @@ function SearchPage({route}: SearchPageProps) {
     useDocumentTitle(translate('common.spend'));
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const styles = useThemeStyles();
-    const {lastSearchType, currentSearchResults, shouldUseLiveData} = useSearchResultsContext();
+    const {currentSearchResults, shouldUseLiveData} = useSearchResultsContext();
+    const {lastSearchType} = useSearchResultsUIContext();
     const {currentSearchKey, currentSearchQueryJSON} = useSearchQueryContext();
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const {setLastSearchType} = useSearchResultsActions();

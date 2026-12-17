@@ -275,6 +275,9 @@ type SearchResultsContextValue = {
     currentSearchViolations: OnyxCollection<TransactionViolation[]>;
     /** Whether we're on a main to-do search and should use live Onyx data instead of snapshots */
     shouldUseLiveData: boolean;
+};
+
+type SearchResultsUIContextValue = {
     sortedReportIDs: ReadonlyArray<string | undefined>;
     shouldShowFiltersBarLoading: boolean;
     lastSearchType: string | undefined;
@@ -378,7 +381,7 @@ type SearchShiftRangeGroupsActions = {
 };
 
 /** Composed value of all three Search state contexts. Kept as a union for callers that need the full bag shape (e.g. test fixtures, action `searchContext` payloads). */
-type SearchStateContextValue = SearchQueryContextValue & SearchResultsContextValue & SearchSelectionContextValue;
+type SearchStateContextValue = SearchQueryContextValue & SearchResultsContextValue & SearchResultsUIContextValue & SearchSelectionContextValue;
 
 /** Composed value of all three Search actions contexts. See `SearchStateContextValue`. */
 type SearchActionsContextValue = SearchQueryActionsValue & SearchResultsActionsValue & SearchSelectionActionsValue;
@@ -622,6 +625,7 @@ export type {
     SearchQueryContextValue,
     SearchQueryActionsValue,
     SearchResultsContextValue,
+    SearchResultsUIContextValue,
     SearchResultsActionsValue,
     SearchSelectionContextValue,
     SearchSelectionActionsValue,

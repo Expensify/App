@@ -41,6 +41,7 @@ jest.mock('@libs/SearchUIUtils', () => ({
 
 jest.mock('@components/Search/SearchContext', () => ({
     useSearchResultsContext: () => mockUseSearchResultsContext(),
+    useSearchResultsUIContext: () => mockUseSearchResultsContext(),
     useSearchQueryContext: () => mockUseSearchQueryContext(),
 }));
 

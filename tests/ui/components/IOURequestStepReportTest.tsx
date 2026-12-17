@@ -271,9 +271,6 @@ describe('IOURequestStepReport', () => {
                                     currentSearchTransactionsByReportID: new Map(),
                                     currentSearchViolations: {},
                                     shouldUseLiveData: false,
-                                    sortedReportIDs: [],
-                                    shouldShowFiltersBarLoading: false,
-                                    lastSearchType: undefined,
                                 }}
                             >
                                 <DynamicIOURequestStepReportWithWritableReportOrNotFound
@@ -392,9 +389,6 @@ describe('IOURequestStepReport', () => {
                                     currentSearchTransactionsByReportID: new Map(),
                                     currentSearchViolations: {},
                                     shouldUseLiveData: false,
-                                    sortedReportIDs: [],
-                                    shouldShowFiltersBarLoading: false,
-                                    lastSearchType: undefined,
                                 }}
                             >
                                 <DynamicIOURequestEditReportWithWritableReportOrNotFound

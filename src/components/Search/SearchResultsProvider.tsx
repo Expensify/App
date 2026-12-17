@@ -16,10 +16,10 @@ import React, {useState} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import {useOnyx} from 'react-native-onyx';
 
-import type {SearchResultsActionsValue, SearchResultsContextValue} from './types';
+import type {SearchResultsActionsValue, SearchResultsContextValue, SearchResultsUIContextValue} from './types';
 
 import {useSearchQueryContext} from './SearchContext';
-import {EMPTY_TRANSACTIONS_BY_REPORT_ID, SearchResultsActionsContext, SearchResultsContext, SearchShouldUseLiveDataContext} from './SearchContextDefinitions';
+import {EMPTY_TRANSACTIONS_BY_REPORT_ID, SearchResultsActionsContext, SearchResultsContext, SearchResultsUIContext, SearchShouldUseLiveDataContext} from './SearchContextDefinitions';
 
 type SearchResultsProviderProps = {
     children: React.ReactNode;
@@ -101,6 +101,9 @@ function SearchResultsProvider({children}: SearchResultsProviderProps) {
         currentSearchTransactionsByReportID,
         currentSearchViolations,
         shouldUseLiveData,
+    };
+
+    const resultsUIValue: SearchResultsUIContextValue = {
         sortedReportIDs,
         shouldShowFiltersBarLoading,
         lastSearchType,
@@ -115,7 +118,9 @@ function SearchResultsProvider({children}: SearchResultsProviderProps) {
     return (
         <SearchShouldUseLiveDataContext value={shouldUseLiveData}>
             <SearchResultsContext value={resultsValue}>
-                <SearchResultsActionsContext value={resultsActionsValue}>{children}</SearchResultsActionsContext>
+                <SearchResultsUIContext value={resultsUIValue}>
+                    <SearchResultsActionsContext value={resultsActionsValue}>{children}</SearchResultsActionsContext>
+                </SearchResultsUIContext>
             </SearchResultsContext>
         </SearchShouldUseLiveDataContext>
     );
