@@ -88,8 +88,6 @@ describe('SubscriptionUtils', () => {
             [CONST.PAYMENT_CARD_CURRENCY.USD, '$9', 1800],
             [CONST.PAYMENT_CARD_CURRENCY.GBP, '£7', 1400],
             [CONST.PAYMENT_CARD_CURRENCY.EUR, '€8', 1600],
-            [CONST.PAYMENT_CARD_CURRENCY.AUD, 'A$15', 3000],
-            [CONST.PAYMENT_CARD_CURRENCY.NZD, 'NZ$16', 3200],
         ] as const)('%s Control comparison pricing', (currency, price, payPerUsePrice) => {
             it.each([...Object.values(CONST.SUBSCRIPTION.TYPE), undefined])('advertises the minimum for %s subscriptions', (subscriptionType) => {
                 // Given a subscriber whose current billing cadence must not determine the advertised minimum
@@ -98,17 +96,63 @@ describe('SubscriptionUtils', () => {
                 // When they compare the Control plan with their current plan
                 const planInfo = getSubscriptionPlanInfo(translateLocal, plan, subscriptionType, currency, true, false, defaultIllustrations);
 
-                // Then every currency advertises its annual minimum, without changing the actual pay-per-use price
+                // Then the comparison advertises the annual minimum, without changing the actual pay-per-use price
                 expect(planInfo.subtitle).toBe('Custom pricing');
-                expect(planInfo.note).toBe(`as low as ${price} per active member/month`);
+                expect(planInfo.note).toBe(`as low as ${price}/member/month`);
                 expect(getSubscriptionPrice(plan, currency, CONST.SUBSCRIPTION.TYPE.PAY_PER_USE, false)).toBe(payPerUsePrice);
+            });
+        });
+
+        describe.each([
+            [CONST.PAYMENT_CARD_CURRENCY.AUD, 'A$15', 'A$30', 'A$0'],
+            [CONST.PAYMENT_CARD_CURRENCY.NZD, 'NZ$16', 'NZ$32', 'NZ$0'],
+        ] as const)('%s Control comparison pricing', (currency, annualPrice, payPerUsePrice, zeroPrice) => {
+            it.each([
+                [CONST.SUBSCRIPTION.TYPE.ANNUAL, annualPrice],
+                [CONST.SUBSCRIPTION.TYPE.PAY_PER_USE, payPerUsePrice],
+                [CONST.SUBSCRIPTION.TYPE.INVOICING, zeroPrice],
+                [undefined, zeroPrice],
+            ] as const)('preserves the original amount for %s subscriptions', (subscriptionType, price) => {
+                // Given a subscriber whose currency retains cadence-based comparison pricing
+                const plan = CONST.POLICY.TYPE.CORPORATE;
+
+                // When they view the Control comparison tile
+                const planInfo = getSubscriptionPlanInfo(translateLocal, plan, subscriptionType, currency, true, false, defaultIllustrations);
+
+                // Then only the wording changes, not the advertised amount
+                expect(planInfo.subtitle).toBe('Custom pricing');
+                expect(planInfo.note).toBe(`as low as ${price}/member/month`);
+            });
+        });
+
+        describe.each([
+            [CONST.PAYMENT_CARD_CURRENCY.USD, '$5'],
+            [CONST.PAYMENT_CARD_CURRENCY.GBP, '£5'],
+            [CONST.PAYMENT_CARD_CURRENCY.EUR, '€5'],
+            [CONST.PAYMENT_CARD_CURRENCY.AUD, 'A$8'],
+            [CONST.PAYMENT_CARD_CURRENCY.NZD, 'NZ$9'],
+        ] as const)('%s Collect comparison pricing', (currency, price) => {
+            describe.each([false, true])('with new Collect pricing: %s', (hasTeam2025Pricing) => {
+                it.each([...Object.values(CONST.SUBSCRIPTION.TYPE), undefined])('shows the current offer for %s subscriptions', (subscriptionType) => {
+                    // Given a subscriber whose existing pricing must not determine the current Collect offer
+                    const plan = CONST.POLICY.TYPE.TEAM;
+                    const originalPrice = getSubscriptionPrice(plan, currency, subscriptionType, hasTeam2025Pricing);
+
+                    // When they view the Collect comparison tile
+                    const planInfo = getSubscriptionPlanInfo(translateLocal, plan, subscriptionType, currency, true, hasTeam2025Pricing, defaultIllustrations);
+
+                    // Then the tile shows the current price and unit without changing the subscriber's billing rate
+                    expect(planInfo.subtitle).toBe(price);
+                    expect(planInfo.note).toBe('per member/month');
+                    expect(getSubscriptionPrice(plan, currency, subscriptionType, hasTeam2025Pricing)).toBe(originalPrice);
+                });
             });
         });
 
         it.each([
             [CONST.POLICY.TYPE.CORPORATE, false, false, 'Custom pricing', 'as low as $18 per active member/month'],
-            [CONST.POLICY.TYPE.TEAM, true, false, 'Custom pricing', 'as low as $10 per active member/month'],
-            [CONST.POLICY.TYPE.TEAM, true, true, '$5', 'per member/month'],
+            [CONST.POLICY.TYPE.TEAM, false, false, 'Custom pricing', 'as low as $10 per active member/month'],
+            [CONST.POLICY.TYPE.TEAM, false, true, '$5 per member/month', undefined],
         ] as const)('preserves other USD plan displays for %s (comparison: %s, new Collect pricing: %s)', (plan, isComparison, hasTeam2025Pricing, subtitle, note) => {
             // Given a plan display outside the USD Control comparison tile
             const currency = CONST.PAYMENT_CARD_CURRENCY.USD;

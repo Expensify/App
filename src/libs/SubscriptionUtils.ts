@@ -589,23 +589,27 @@ function getSubscriptionPlanInfo(
     hasTeam2025Pricing: boolean,
     illustrations: Record<'Mailbox' | 'ShieldYellow', IconAsset>,
 ): SubscriptionPlanInfo {
-    // Advertise the lowest Control price in plan comparisons, regardless of the current billing cadence.
-    const displaySubscriptionType = isFromComparisonModal && subscriptionPlan === CONST.POLICY.TYPE.CORPORATE ? CONST.SUBSCRIPTION.TYPE.ANNUAL : privateSubscriptionType;
-    const priceValue = getSubscriptionPrice(subscriptionPlan, preferredCurrency, displaySubscriptionType, hasTeam2025Pricing);
+    const isControlComparison = isFromComparisonModal && subscriptionPlan === CONST.POLICY.TYPE.CORPORATE;
+    // AUD and NZD retain their existing cadence-based prices rather than advertising the annual minimum.
+    const shouldShowAnnualControlPrice = isControlComparison && preferredCurrency !== CONST.PAYMENT_CARD_CURRENCY.AUD && preferredCurrency !== CONST.PAYMENT_CARD_CURRENCY.NZD;
+    const displaySubscriptionType = shouldShowAnnualControlPrice ? CONST.SUBSCRIPTION.TYPE.ANNUAL : privateSubscriptionType;
+    // The comparison advertises current Collect pricing even when the subscriber is on legacy pricing.
+    const priceValue =
+        isFromComparisonModal && subscriptionPlan === CONST.POLICY.TYPE.TEAM
+            ? CONST.SUBSCRIPTION_PRICES[preferredCurrency][CONST.POLICY.TYPE.TEAM][CONST.SUBSCRIPTION.PRICING_TYPE_2025]
+            : getSubscriptionPrice(subscriptionPlan, preferredCurrency, displaySubscriptionType, hasTeam2025Pricing);
     const price = convertToShortDisplayString(priceValue, preferredCurrency);
 
     if (subscriptionPlan === CONST.POLICY.TYPE.TEAM) {
         let subtitle = translate('subscription.yourPlan.customPricing');
         let note: string | undefined = translate('subscription.yourPlan.asLowAs', price);
 
-        if (hasTeam2025Pricing) {
-            if (isFromComparisonModal) {
-                subtitle = price;
-                note = translate('subscription.yourPlan.perMemberMonth');
-            } else {
-                subtitle = translate('subscription.yourPlan.pricePerMemberMonth', price);
-                note = undefined;
-            }
+        if (isFromComparisonModal) {
+            subtitle = price;
+            note = translate('subscription.yourPlan.perMemberMonth');
+        } else if (hasTeam2025Pricing) {
+            subtitle = translate('subscription.yourPlan.pricePerMemberMonth', price);
+            note = undefined;
         }
 
         return {
@@ -630,7 +634,7 @@ function getSubscriptionPlanInfo(
     return {
         title: translate('subscription.yourPlan.control.title'),
         subtitle: translate('subscription.yourPlan.customPricing'),
-        note: translate('subscription.yourPlan.asLowAs', price),
+        note: isControlComparison ? translate('subscription.yourPlan.asLowAsPerMemberMonth', price) : translate('subscription.yourPlan.asLowAs', price),
         benefits: [
             translate('subscription.yourPlan.control.benefit1'),
             translate('subscription.yourPlan.control.benefit2'),

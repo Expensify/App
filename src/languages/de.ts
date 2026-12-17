@@ -13195,6 +13195,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             exploreAllPlans: 'Alle Tarife anzeigen',
             customPricing: 'Individuelle Preise',
             asLowAs: (price: string) => `schon ab ${price} pro aktivem Mitglied/Monat`,
+            asLowAsPerMemberMonth: (price: string) => `schon ab ${price}/Mitglied/Monat`,
             pricePerMemberMonth: (price: string) => `${price} pro Mitglied/Monat`,
             pricePerMemberPerMonth: (price: string) => `${price} pro Mitglied und Monat`,
             perMemberMonth: 'pro Mitglied/Monat',
