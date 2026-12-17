@@ -878,7 +878,6 @@
 "../../src/pages/NewChatConfirmPage.tsx"	"no-restricted-imports"	1
 "../../src/pages/NewChatSelectorPage.tsx"	"no-restricted-imports"	1
 "../../src/pages/OnboardingInterestedFeatures/BaseOnboardingInterestedFeatures.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/pages/OnboardingPersonalTrackGoal/BaseOnboardingPersonalTrackGoal.tsx"	"@typescript-eslint/no-deprecated/MenuItem"	1
 "../../src/pages/PrivateNotes/PrivateNotesEditPage.tsx"	"no-restricted-imports"	1
 "../../src/pages/PrivateNotes/PrivateNotesListPage.tsx"	"no-restricted-imports"	1
 "../../src/pages/ProfilePage.tsx"	"no-restricted-imports"	1
