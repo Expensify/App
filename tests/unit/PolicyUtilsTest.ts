@@ -172,7 +172,7 @@ import {
     sortWorkspacesBySelected,
     tryNavigateToSubmitWorkspaceUpgrade,
 } from '@libs/PolicyUtils';
-import {getUKFuelRateTaxErrors, getUKFuelRatesWithInvalidTax, shouldShowUKFuelRateTaxError} from '@libs/PolicyUtils/errors';
+import {getUKFuelRateTaxErrors, getUKFuelRatesWithInvalidTax, shouldShowPolicyError, shouldShowUKFuelRateTaxError} from '@libs/PolicyUtils/errors';
 import {getApprovalChain, isWorkspaceEligibleForReportChange} from '@libs/ReportUtils';
 import {getTagArrayFromName} from '@libs/TransactionUtils';
 
@@ -5607,6 +5607,44 @@ describe('PolicyUtils', () => {
                 connections: {},
                 errors: {},
                 errorFields: {},
+            });
+
+            describe.each([CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, null])('report field errors with pendingAction %s', (pendingAction) => {
+                it.each([CONST.POLICY.ROLE.ADMIN, CONST.POLICY.ROLE.USER])('shows both workspace indicators only to admins: %s', (role) => {
+                    // Given a field-local creation or update failure without policy-level errors
+                    const policy = createMock<Policy>({
+                        ...baseAdminPolicy,
+                        role,
+                        fieldList: {test: {pendingAction, errors: {save: 'Field save failed'}}},
+                    });
+
+                    // When both workspace indicator entry points check this policy
+                    const hasPolicyError = shouldShowPolicyError(policy);
+                    const brickRoadStatus = getPolicyBrickRoadIndicatorStatus(policy, false);
+
+                    // Then the field-local failure alerts admins without exposing admin errors to members
+                    const isAdmin = role === CONST.POLICY.ROLE.ADMIN;
+                    expect(hasPolicyError).toBe(isAdmin);
+                    expect(brickRoadStatus).toBe(isAdmin ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined);
+                });
+            });
+
+            it.each([undefined, null, {}])('ignores report fields without active errors: %s', (errors) => {
+                // Given an error-free pending field or a field whose error has been dismissed
+                const policy = createMock<Policy>({
+                    ...baseAdminPolicy,
+                    fieldList: {test: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, errors}},
+                });
+
+                // When workspace indicators check for failures
+                const hasPolicyError = shouldShowPolicyError(policy);
+                const brickRoadStatus = getPolicyBrickRoadIndicatorStatus(policy, false);
+
+                // Then pending creation alone does not show an error indicator
+                expect(hasPolicyError).toBe(false);
+                expect(brickRoadStatus).toBeUndefined();
+                expect(shouldShowPolicyError(undefined)).toBe(false);
+                expect(getPolicyBrickRoadIndicatorStatus(undefined, false)).toBeUndefined();
             });
 
             it('does return an ERROR RBR when a sync error exists for an admin', () => {

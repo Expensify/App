@@ -77,7 +77,7 @@ type EnrichedPolicyReportField = {
 function ReportFieldView(
     reportField: EnrichedPolicyReportField,
     report: OnyxEntry<Report>,
-    policy: OnyxEntry<Policy>,
+    policyFieldList: NonNullable<Policy['fieldList']>,
     styles: ThemeStyles,
     onSaveValue: (reportField: PolicyReportField, value: string) => Promise<void>,
     onDelete: (reportField: EnrichedPolicyReportField) => Promise<void>,
@@ -101,7 +101,7 @@ function ReportFieldView(
                     value={reportField.fieldValue}
                     isDisabled={reportField.isFieldDisabled}
                     errorText={reportField.violationTranslation}
-                    fieldList={getReportFieldsWithoutFailedAdds(policy?.fieldList)}
+                    fieldList={policyFieldList}
                     onSaveValue={(value) => onSaveValue(reportField, value)}
                     onDelete={
                         reportField.isFieldDeletable
@@ -189,6 +189,7 @@ function MoneyRequestViewReportFields({report, policy, pendingAction, style, sho
         return null;
     }
 
+    const policyFieldList = getReportFieldsWithoutFailedAdds(policy?.fieldList);
     const pendingFieldsByKey = new Map(Object.entries(report?.pendingFields ?? {}));
     const columnCount = shouldUseNarrowLayout || shouldUseSingleColumn ? 1 : CONST.REPORT_FIELDS_PER_ROW;
     const fieldRows: EnrichedPolicyReportField[][] = [];
@@ -213,7 +214,7 @@ function MoneyRequestViewReportFields({report, policy, pendingAction, style, sho
                             ReportFieldView(
                                 reportField,
                                 report,
-                                policy,
+                                policyFieldList,
                                 styles,
                                 saveReportField,
                                 deleteField,

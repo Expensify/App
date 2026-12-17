@@ -6192,9 +6192,6 @@ function isFailedReportFieldAdd(reportField: OnyxValueWithOfflineFeedback<Policy
     return reportField?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD && !isEmptyObject(reportField.errors);
 }
 
-/**
- * Get the policy report fields without the ones that failed to be created
- */
 function getReportFieldsWithoutFailedAdds<TReportField extends OnyxValueWithOfflineFeedback<PolicyReportField>>(
     fieldList: Record<string, TReportField> | undefined,
 ): Record<string, TReportField> {
