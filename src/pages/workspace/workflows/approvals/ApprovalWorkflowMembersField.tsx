@@ -21,6 +21,7 @@ import sortAlphabetically from '@libs/sortAlphabetically';
 import tokenizedSearch from '@libs/tokenizedSearch';
 import {getEligibleApprovalWorkflowEmployees} from '@libs/WorkflowUtils';
 
+import {close} from '@userActions/Modal';
 import {setApprovalWorkflowMembers} from '@userActions/Workflow';
 
 import CONST from '@src/CONST';
@@ -115,21 +116,24 @@ function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, isVisible, o
         onClose();
     };
 
-    const applyMembers = async () => {
+    const applyMembers = () => {
         const selectedItems = memberItems.filter((memberItem) => selectedEmails.has(memberItem.login));
         const nextItems = memberItems.filter((memberItem) => memberItem.isSelected);
-        const isConfirmed = await confirmMembersChange(selectedItems, nextItems);
-        if (!isConfirmed) {
-            return;
-        }
 
-        setApprovalWorkflowMembers(
-            nextItems.map((nextItem) => {
-                const avatar = nextItem.icons?.at(0)?.source;
-                return {email: nextItem.login, displayName: nextItem.text ?? nextItem.login, avatar: typeof avatar === 'string' ? avatar : undefined};
-            }),
-        );
-        closeList();
+        // iOS can't show the confirm modal over the open sheet, so the list closes before asking
+        close(async () => {
+            const isConfirmed = await confirmMembersChange(selectedItems, nextItems);
+            if (!isConfirmed) {
+                return;
+            }
+
+            setApprovalWorkflowMembers(
+                nextItems.map((nextItem) => {
+                    const avatar = nextItem.icons?.at(0)?.source;
+                    return {email: nextItem.login, displayName: nextItem.text ?? nextItem.login, avatar: typeof avatar === 'string' ? avatar : undefined};
+                }),
+            );
+        });
     };
 
     return (

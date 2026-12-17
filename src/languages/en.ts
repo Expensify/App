@@ -4040,7 +4040,6 @@ const translations = {
         defaultWorkflowApproverNotWorkspaceMember: 'This approver is no longer a workspace member. Choose a new approver.',
         overLimitAmountBelowPreviousApprover: 'Enter a report total at least as high as the previous approver’s.',
         overLimitAmountAboveNextApprover: 'Enter a report total no higher than the next approver’s.',
-        defaultWorkflowFirstStepCondition: 'The default workflow’s first step approves every report. Remove its condition to save.',
         approverCircularReference: (name1: string, name2: string) =>
             `<strong>${name1}</strong> already approves reports to <strong>${name2}</strong>. Please choose a different approver to avoid a circular workflow.`,
         emptyContent: {
@@ -4119,7 +4118,6 @@ const translations = {
         removeApprover: ({approverName}: {approverName: string}) => `Remove ${approverName}`,
         ifReportIsOver: ({amount}: {amount: string}) => `If report is over <strong>${amount}</strong>`,
         saveWorkflow: 'Save workflow',
-        alwaysStepRequired: 'Add at least one step that approves every report.',
         removeAdvancedSettingsTitle: 'Remove Advanced settings?',
         removeAdvancedSettingsPrompt: "Saving in Simple removes this workflow's conditions. Steps that only applied to reports over a set amount will apply to every report.",
         saveAndRemove: 'Save and remove',

@@ -433,19 +433,15 @@ describe('Approval workflow editor', () => {
         expect(screen.queryByText('workflowsApprovalLimitPage.addCondition')).toBeNull();
     });
 
-    it.each([
-        ['a custom workflow', false, true],
-        ['the default workflow', true, false],
-    ])('with rules, offers a condition on the first step of %s only when it is not the default workflow', (_description, isDefault, shouldOfferCondition) => {
-        // Given approval workflow rules, which can route the first step by report total
+    it('never offers a condition on the first step, even with rules', () => {
+        // Given approval workflow rules, which can route the later steps by report total
         mockShouldUseApprovalWorkflowRules = true;
-        mockWorkflow.isDefault = isDefault;
 
         // When the editor is in Advanced
         renderEditor(CONST.APPROVAL_WORKFLOW.EDITOR_MODE.ADVANCED);
 
-        // Then the default workflow's first step can't get a condition, since its approver is the workspace's default approver
-        expect(!!screen.queryByText('workflowsApprovalLimitPage.addCondition')).toBe(shouldOfferCondition);
+        // Then the first step has no Add condition, since every report goes to the first approver
+        expect(screen.queryByText('workflowsApprovalLimitPage.addCondition')).toBeNull();
     });
 
     it('only offers to delete the steps after the first one', () => {
@@ -471,22 +467,6 @@ describe('Approval workflow editor', () => {
         // Then that step is taken out of the workflow
         expect(removeApprovalWorkflowApprover).toHaveBeenCalledWith({approverIndex: 1, currentApprovalWorkflow: mockWorkflow});
         expect(clearApprovalWorkflowStepApprover).not.toHaveBeenCalled();
-    });
-
-    it('offers to edit a first-step condition from a menu that has no Delete step', async () => {
-        // Given approval workflow rules and a first step that only gets the reports over an amount
-        mockShouldUseApprovalWorkflowRules = true;
-        mockWorkflow.approvers = [{email: 'approver@example.com', displayName: 'Approver One', overLimitAmount: 1000}];
-
-        // When the admin opens the first step's menu in Advanced
-        const view = renderEditor(CONST.APPROVAL_WORKFLOW.EDITOR_MODE.ADVANCED);
-        expect(view.UNSAFE_getAllByType(ThreeDotsMenu)).toHaveLength(1);
-        fireEvent.press(screen.getByLabelText('common.more'), pressEvent);
-        fireEvent.press(await screen.findByText('workflowsApprovalLimitPage.editCondition'));
-
-        // Then the condition page opens for that step, and the step can't be deleted since every workflow needs one
-        expect(screen.queryByText('workflowsApprovalPanel.deleteStep')).toBeNull();
-        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVAL_LIMIT.getRoute(policyID, 0, false));
     });
 
     it('offers to edit and delete a later step with a condition, and hides Edit condition in Simple', async () => {

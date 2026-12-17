@@ -17,7 +17,6 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import useShouldUseApprovalWorkflowRules from '@hooks/useShouldUseApprovalWorkflowRules';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -67,7 +66,6 @@ function WorkspaceWorkflowsApprovalsApprovalLimitPage({policy, isLoadingReportDa
     const [approvalWorkflow] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW);
     const {getCurrencyDecimals, convertToDisplayString} = useCurrencyListActions();
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
-    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
     const [editedCondition, setEditedCondition] = useState<ApproverCondition>();
     const [editedOverLimitAmount, setEditedOverLimitAmount] = useState<string>();
     const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -105,7 +103,7 @@ function WorkspaceWorkflowsApprovalsApprovalLimitPage({policy, isLoadingReportDa
     const amountError = hasSubmitted && amountErrorKey ? translate(amountErrorKey) : undefined;
     const canWriteApprovals = canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.WORKFLOWS_APPROVALS);
 
-    const canStepHaveCondition = canApprovalStepHaveCondition(approverIndex, shouldUseApprovalWorkflowRules, !!approvalWorkflow?.isDefault);
+    const canStepHaveCondition = canApprovalStepHaveCondition(approverIndex);
 
     const shouldShowNotFoundView =
         (isEmptyObject(policy) && !isLoadingReportData) ||

@@ -235,7 +235,7 @@ function ApprovalWorkflowEditor({approvalWorkflow, policy, policyID, mode, onMod
                                 approvalWorkflow={approvalWorkflow}
                                 stepIndex={stepIndex}
                                 isAdvancedMode={isAdvancedMode}
-                                canHaveCondition={canApprovalStepHaveCondition(stepIndex, shouldUseApprovalWorkflowRules, !!approvalWorkflow.isDefault)}
+                                canHaveCondition={canApprovalStepHaveCondition(stepIndex)}
                                 policyID={policyID}
                                 currency={currency}
                                 errorText={errorText}

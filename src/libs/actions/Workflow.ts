@@ -28,7 +28,6 @@ import {
     includesEveryWorkspaceMember,
     INITIAL_APPROVAL_WORKFLOW,
     isEmptyApprovalStep,
-    isOptionalOverLimitApprover,
     isOverLimitAmountBelowPreviousApprover,
     mergeApprovalWorkflowRulesDiffs,
     mergeWorkflowMembersWithAvailableMembers,
@@ -1080,7 +1079,7 @@ function setApprovalWorkflowStepCondition({approverIndex, overLimitAmount, curre
 }
 
 /** Errors about a step's condition */
-const CONDITION_ERRORS = new Set<TranslationPaths>(['workflowsPage.overLimitAmountBelowPreviousApprover', 'workflowsPage.defaultWorkflowFirstStepCondition']);
+const CONDITION_ERRORS = new Set<TranslationPaths>(['workflowsPage.overLimitAmountBelowPreviousApprover']);
 
 /** Clear the errors about step conditions, which Simple hides along with the conditions they point at */
 function clearApprovalWorkflowConditionErrors(currentApprovalWorkflow: ApprovalWorkflowOnyx | undefined) {
@@ -1287,11 +1286,6 @@ function validateApprovalWorkflow(approvalWorkflow: ApprovalWorkflowOnyx): appro
         const nonMemberApproverError = getNonMemberApproverError(approver, approvalWorkflow.isDefault);
         if (nonMemberApproverError) {
             errors[`approver-${approverIndex}`] = nonMemberApproverError;
-        }
-
-        // The default workflow's first approver is the workspace's default approver, which every report reaches
-        if (approvalWorkflow.isDefault && approverIndex === 0 && isOptionalOverLimitApprover(approver)) {
-            errors[`approver-${approverIndex}`] = 'workflowsPage.defaultWorkflowFirstStepCondition';
         }
 
         const previousOverLimitAmount = approverIndex > 0 ? approvalWorkflow.approvers.at(approverIndex - 1)?.overLimitAmount : undefined;

@@ -18,6 +18,7 @@ import {convertApprovalWorkflowRulesToWorkflows, convertPolicyEmployeesToApprova
 
 import WorkspaceWorkflowsApprovalsEditPage from '@pages/workspace/workflows/approvals/WorkspaceWorkflowsApprovalsEditPage';
 
+import * as ModalActions from '@userActions/Modal';
 import {removeApprovalWorkflow, updateApprovalWorkflow, updateApprovalWorkflowRules} from '@userActions/Workflow';
 import type * as WorkflowActions from '@userActions/Workflow';
 
@@ -702,20 +703,6 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
             options?.afterTransition?.();
         }
 
-        it("can't be saved when every step has a condition, since some reports would have no one to approve them", async () => {
-            // Given the only step of Alice's workflow only gets the reports over 100.00
-            await resumeEditWithApprovers([{...aliceApprover, overLimitAmount: 10000}]);
-
-            // When the admin tries to save
-            fireEvent.press(screen.getByText(translateLocal('workflowsApprovalPanel.saveWorkflow')));
-            await waitForBatchedUpdatesWithAct();
-
-            // Then the admin is told to add a step for every report, and nothing is saved
-            expect(screen.getByText(translateLocal('workflowsApprovalPanel.alwaysStepRequired'))).toBeOnTheScreen();
-            expect(Navigation.goBack).not.toHaveBeenCalled();
-            expect(updateApprovalWorkflow).not.toHaveBeenCalled();
-        });
-
         it('lets the admin press Save with an empty step, and points at the step instead of saving', async () => {
             // Given Alice's workflow has a second step with no approver yet
             await resumeEditWithApprovers([aliceApprover, {email: '', displayName: ''}]);
@@ -795,21 +782,6 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
             expect(Navigation.goBack).not.toHaveBeenCalled();
             expect(updateApprovalWorkflow).not.toHaveBeenCalled();
             expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.approvers.at(1)?.overLimitAmount).toBe(10000);
-        });
-
-        it('saves from Simple once the admin agrees, even when every step has a condition', async () => {
-            // Given every step only gets the reports over 100.00, while the admin is in Simple where every step gets every report
-            await resumeEditWithApprovers([{...aliceApprover, overLimitAmount: 10000}]);
-            fireEvent.press(screen.getByRole(CONST.ROLE.TAB, {name: new RegExp(translateLocal('workflowsApprovalPanel.simple'))}));
-            await waitForBatchedUpdatesWithAct();
-
-            // When the admin saves and agrees to remove the Advanced settings
-            await saveAndFinishTransition();
-
-            // Then the warning is shown instead of the error about a step for every report, and Alice is saved without her condition
-            expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
-            expect(screen.queryByText(translateLocal('workflowsApprovalPanel.alwaysStepRequired'))).not.toBeOnTheScreen();
-            expect(jest.mocked(updateApprovalWorkflow).mock.calls.at(0)?.[0].approvers.at(0)?.overLimitAmount).toBeUndefined();
         });
     });
 
@@ -902,6 +874,38 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
         // Then Alice joins the workflow next to Bob
         expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.members.map((member) => member.email).sort()).toEqual([ALICE_EMAIL, BOB_EMAIL]);
         jest.mocked(useResponsiveLayout).mockImplementation(actualUseResponsiveLayout);
+    });
+
+    it('closes the members list before it asks about or applies the change, since iOS cannot show a modal over the open sheet', async () => {
+        // Given Bob's workflow open in the editor, with the list's close held until the test lets it finish
+        let finishClosing: (() => void | Promise<void>) | undefined;
+        const closeSpy = jest.spyOn(ModalActions, 'close').mockImplementation((onModalCloseCallback) => {
+            finishClosing = onModalCloseCallback;
+        });
+        renderEditPage({...mockRoute, params: {policyID: POLICY_ID, firstApproverEmail: CAROL_EMAIL}});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the admin checks Alice and applies
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: new RegExp(`^${translateLocal('workflowsApprovalPanel.workflowAppliesTo')}`)}), {nativeEvent: {}});
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getAllByText(ALICE_EMAIL).at(0) ?? screen.getByText(ALICE_EMAIL));
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByText(translateLocal('common.apply')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the list starts closing and nothing changes until it has closed
+        expect(closeSpy).toHaveBeenCalledTimes(1);
+        expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.members.map((member) => member.email)).toEqual([BOB_EMAIL]);
+
+        // When the list has closed
+        await act(async () => {
+            await finishClosing?.();
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Alice joins the workflow
+        expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.members.map((member) => member.email).sort()).toEqual([ALICE_EMAIL, BOB_EMAIL]);
+        closeSpy.mockRestore();
     });
 
     it('announces circular-reference errors without reading HTML formatting aloud', async () => {

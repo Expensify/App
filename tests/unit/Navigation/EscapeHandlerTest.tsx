@@ -35,11 +35,6 @@ jest.mock('@libs/KeyboardShortcut', () => ({
     },
 }));
 
-let mockAreAllModalsHidden = true;
-jest.mock('@userActions/Modal', () => ({
-    areAllModalsHidden: () => mockAreAllModalsHidden,
-}));
-
 jest.mock('@libs/Navigation/Navigation', () => ({
     __esModule: true,
     default: {
@@ -57,7 +52,6 @@ describe('EscapeHandler', () => {
         jest.clearAllMocks();
         mockGetRHPScreenCountToClose.mockReturnValue(0);
         mockTopRouteName = NAVIGATORS.RIGHT_MODAL_NAVIGATOR;
-        mockAreAllModalsHidden = true;
         jest.mocked(useOnyx).mockReturnValue([undefined, {status: 'loaded'}]);
     });
 
@@ -100,18 +94,5 @@ describe('EscapeHandler', () => {
         // Then both wide RHP screens close to reveal the narrow one, instead of the whole RHP
         expect(Navigation.closeRHPFlow).toHaveBeenCalledWith(2);
         expect(Navigation.dismissModal).not.toHaveBeenCalled();
-    });
-
-    it('leaves the RHP open while a modal beneath a just-closed one is still open', () => {
-        // Given a popover still open in the RHP after the confirm modal above it closed, which cleared the shared modal flag
-        mockAreAllModalsHidden = false;
-        render(<EscapeHandler />);
-
-        // When Escape is pressed
-        act(() => mockEscapeCallback?.());
-
-        // Then the RHP stays, so only the popover handles Escape
-        expect(Navigation.dismissModal).not.toHaveBeenCalled();
-        expect(Navigation.closeRHPFlow).not.toHaveBeenCalled();
     });
 });

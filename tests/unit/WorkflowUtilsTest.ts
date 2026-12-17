@@ -1309,20 +1309,12 @@ describe('WorkflowUtils', () => {
     });
 
     describe('canApprovalStepHaveCondition', () => {
-        it('lets the first step have a condition only with rules and outside the default workflow', () => {
-            // Given the first step, where without rules every member submits whatever the report total
-            // When the workflow uses rules and isn't the default one
-            // Then only that case lets the first step get just the larger reports
-            expect(canApprovalStepHaveCondition(0, true, false)).toBe(true);
-            expect(canApprovalStepHaveCondition(0, false, false)).toBe(false);
-            expect(canApprovalStepHaveCondition(0, true, true)).toBe(false);
-        });
-
-        it('always lets a later step have a condition', () => {
-            // Given a step after the first one
-            // When checking it with or without rules
-            // Then it can always have a condition, since reports reach it from the step before
-            expect(canApprovalStepHaveCondition(1, false, true)).toBe(true);
+        it('only lets the steps after the first one have a condition', () => {
+            // Given the first step, which every report reaches, and a later one
+            // When checking whether each can only get the reports over an amount
+            // Then only the later step can
+            expect(canApprovalStepHaveCondition(0)).toBe(false);
+            expect(canApprovalStepHaveCondition(1)).toBe(true);
         });
     });
 
@@ -3008,20 +3000,6 @@ describe('WorkflowUtils', () => {
                     expect(approverEmails).toEqual(expectedApproverEmails);
                 });
 
-                it('Should send the reports a first step with a condition skips straight to the next step', () => {
-                    // Given a workflow whose first step only gets the reports over 500.00
-                    const workflow: ApprovalWorkflow = {
-                        members: [buildMember(5)],
-                        approvers: [buildApprover(1, {overLimitAmount: 50000}), buildApprover(2)],
-                        isDefault: false,
-                    };
-
-                    // When reports up to and over that amount go through its rules
-                    // Then only the report over it goes to the first step, and both go on to the step that gets every report
-                    expect(routeReport(workflow, '5@example.com', -50000)).toEqual(['2@example.com']);
-                    expect(routeReport(workflow, '5@example.com', -50001)).toEqual(['1@example.com', '2@example.com']);
-                });
-
                 const buildSharedOverLimitApproverWorkflow = (firstLimit: number, secondLimit: number): ApprovalWorkflow => ({
                     members: [buildMember(5)],
                     approvers: [buildApprover(1), buildApprover(9, {overLimitAmount: firstLimit}), buildApprover(2), buildApprover(9, {overLimitAmount: secondLimit}), buildApprover(3)],
@@ -3596,20 +3574,6 @@ describe('WorkflowUtils', () => {
         });
 
         describe('buildApproverChainFromRules', () => {
-            it.each([
-                ['the first step', [buildApprover(1, {overLimitAmount: 50000}), buildApprover(2)]],
-                ['the first and last steps', [buildApprover(1, {overLimitAmount: 50000}), buildApprover(2), buildApprover(3, {overLimitAmount: 100000})]],
-            ])('Should read back a workflow whose condition is on %s', (_description, approvers) => {
-                // Given the rules saved for a workflow whose first step only gets the reports over an amount
-                const rules = keyRules(buildApprovalWorkflowRules({members: [buildMember(5)], approvers, isDefault: false}));
-
-                // When the submitter's approvers are read from the rules
-                const chain = buildApproverChainFromRules({submitter: '5@example.com', rules, employees: {}, personalDetailsByEmail: {}});
-
-                // Then every step comes back in its place with the amount it only gets the reports over
-                expect(chain.map(({email, overLimitAmount}) => ({email, overLimitAmount}))).toEqual(approvers.map(({email, overLimitAmount}) => ({email, overLimitAmount})));
-            });
-
             it("Should not route a submitter through a shared approver's own workflow", () => {
                 // Given approver 1 submits to 2
                 // When the chains of submitters routed through 1 are built

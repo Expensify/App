@@ -20,7 +20,7 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 import {canMemberWrite, goBackFromInvalidPolicy, isControlPolicy, isPendingDeletePolicy, shouldHideDynamicExternalWorkflowPeople} from '@libs/PolicyUtils';
 import {shouldFilterExpensifyTeam} from '@libs/PolicyUtils/expensifyTeam';
-import {getWorkflowMemberEmails, hasAlwaysApprovalStep, hasApprovalWorkflowChanged, includesEveryWorkspaceMember, isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
+import {getWorkflowMemberEmails, hasApprovalWorkflowChanged, includesEveryWorkspaceMember, isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import withPolicyAndFullscreenLoading from '@pages/workspace/withPolicyAndFullscreenLoading';
@@ -82,9 +82,6 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
     useRedirectNonControlWorkspaceToApprovalsUpgrade(policy, shouldShowNotFoundView);
     useInitializeApprovalCreationDraft({policy, approvalWorkflow, availableMembers, usedApproverEmails, shouldShowNotFoundView});
 
-    // Simple drops the conditions on save, so it never needs a step that approves every report
-    const hasAlwaysStep = mode === CONST.APPROVAL_WORKFLOW.EDITOR_MODE.SIMPLE || hasAlwaysApprovalStep(approvalWorkflow?.approvers ?? []);
-
     const createApprovalWorkflow = async () => {
         if (!approvalWorkflow || !isControlWorkspace) {
             return;
@@ -92,11 +89,6 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
 
         // A workflow with everyone in it leaves every other workflow empty, so it becomes the default one
         const isDefault = includesEveryWorkspaceMember(getWorkflowMemberEmails(approvalWorkflow.members), policy?.employeeList, shouldFilterExpensifyTeam(policy?.owner, currentUserLogin));
-        // The reason shows above the button, so the press only stops here
-        if (!hasAlwaysStep) {
-            return;
-        }
-
         const workflowToCreate = {...approvalWorkflow, isDefault, approvers: getApproversToSave(approvalWorkflow.approvers)};
         if (!validateApprovalWorkflow(workflowToCreate)) {
             return;
@@ -156,8 +148,7 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
                             <FixedFooter addBottomSafeAreaPadding>
                                 <FormAlertWithSubmitButton
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVALS_CREATE_SUBMIT}
-                                    isAlertVisible={!isEmptyObject(approvalWorkflow?.errors) || !hasAlwaysStep}
-                                    message={hasAlwaysStep ? undefined : translate('workflowsApprovalPanel.alwaysStepRequired')}
+                                    isAlertVisible={!isEmptyObject(approvalWorkflow?.errors)}
                                     onSubmit={createApprovalWorkflow}
                                     onFixTheErrorsLinkPressed={() => {
                                         formRef.current?.scrollTo({y: 0, animated: true});

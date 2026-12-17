@@ -95,7 +95,7 @@ function useConfirmApprovalWorkflowMembersChange(policy: OnyxEntry<Policy>) {
         // Warn when adding a member who already belongs to another workflow. With rules this applies to both create and
         // edit, since a submitter can only be in one workflow and confirming moves them. Legacy keeps the create-only behavior.
         const shouldCheckCrossWorkflow = isCreateAction || shouldUseApprovalWorkflowRules;
-        if (!shouldCheckCrossWorkflow || nextMembers.length <= selectedMembers.length) {
+        if (!shouldCheckCrossWorkflow) {
             return true;
         }
 

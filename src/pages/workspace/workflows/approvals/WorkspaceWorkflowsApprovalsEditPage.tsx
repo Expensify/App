@@ -30,7 +30,6 @@ import {
     convertApprovalWorkflowRulesToWorkflows,
     convertPolicyEmployeesToApprovalWorkflows,
     getWorkflowMemberEmails,
-    hasAlwaysApprovalStep,
     hasApprovalWorkflowChanged,
     hasApprovalWorkflowForks,
     includesEveryWorkspaceMember,
@@ -135,9 +134,6 @@ function WorkspaceWorkflowsApprovalsEditPageContent({policy, isLoadingReportData
 
     const {currentApprovalWorkflow, defaultApprovalWorkflow, defaultWorkflowMembers, usedApproverEmails} = getApprovalWorkflowData();
 
-    // Simple drops the conditions on save, so it never needs a step that approves every report
-    const hasAlwaysStep = mode === CONST.APPROVAL_WORKFLOW.EDITOR_MODE.SIMPLE || hasAlwaysApprovalStep(approvalWorkflow?.approvers ?? []);
-
     const updateApprovalWorkflowCallback = async () => {
         if (!approvalWorkflow || !initialApprovalWorkflow) {
             return;
@@ -147,11 +143,6 @@ function WorkspaceWorkflowsApprovalsEditPageContent({policy, isLoadingReportData
         const isDefault =
             approvalWorkflow.isDefault ||
             includesEveryWorkspaceMember(getWorkflowMemberEmails(approvalWorkflow.members), policy?.employeeList, shouldFilterExpensifyTeam(policy?.owner, currentUserLogin));
-        // The reason shows above the button, so the press only stops here
-        if (!hasAlwaysStep) {
-            return;
-        }
-
         const workflowToSave = {...approvalWorkflow, isDefault, approvers: getApproversToSave(approvalWorkflow.approvers)};
         if (!validateApprovalWorkflow(workflowToSave)) {
             return;
@@ -327,8 +318,7 @@ function WorkspaceWorkflowsApprovalsEditPageContent({policy, isLoadingReportData
                             />
                             <FixedFooter addBottomSafeAreaPadding>
                                 <FormAlertWithSubmitButton
-                                    isAlertVisible={!isEmptyObject(approvalWorkflow?.errors) || !hasAlwaysStep}
-                                    message={hasAlwaysStep ? undefined : translate('workflowsApprovalPanel.alwaysStepRequired')}
+                                    isAlertVisible={!isEmptyObject(approvalWorkflow?.errors)}
                                     onSubmit={updateApprovalWorkflowCallback}
                                     onFixTheErrorsLinkPressed={() => {
                                         formRef.current?.scrollTo({y: 0, animated: true});

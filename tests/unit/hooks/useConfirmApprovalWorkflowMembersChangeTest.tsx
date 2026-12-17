@@ -94,6 +94,21 @@ describe('useConfirmApprovalWorkflowMembersChange', () => {
         expect(isConfirmed).toBe(true);
     });
 
+    it('warns about a member swapped in for another, even though the member count stays the same', async () => {
+        // Given a new workflow for Dave, and the hook that confirms its member changes
+        const {result} = renderHook(() => useConfirmApprovalWorkflowMembersChange(policy), {wrapper});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the admin unchecks Dave and applies Bob, who is in Carol's workflow
+        await act(async () => {
+            await result.current([{login: DAVE_EMAIL, text: 'dave'}], [{login: BOB_EMAIL, text: 'bob'}]);
+        });
+
+        // Then the admin is asked about moving Bob
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+        expect(mockShowConfirmModal.mock.calls.at(0)?.[0].prompt).toContain('bob');
+    });
+
     it('stops the whole change when the admin declines moving one of the members', async () => {
         // Given the admin will decline the warning
         mockShowConfirmModal.mockImplementationOnce(() => Promise.resolve({action: 'CLOSE'}));
