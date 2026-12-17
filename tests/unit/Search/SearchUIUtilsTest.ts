@@ -2630,6 +2630,119 @@ describe('SearchUIUtils', () => {
             },
         );
 
+        test.each([
+            ['prevents', true, false],
+            ['allows', false, true],
+        ])(
+            'Should decide `Approve` by the report approver, not the submit-to route, when the workspace %s self approval and the report was handed back to its owner',
+            (_, preventSelfApproval, shouldOfferApprove) => {
+                // Given a Control workspace where the owner's submit-to route points at another member, but a workflow edit
+                // made the backend hand the submitted report back to its owner, so the owner is now its approver
+                const controlPolicyID = 'controlHandedBackToOwnerPolicy';
+                const controlReportID = '6520936998330990';
+                const localSearchResults = {
+                    ...searchResults.data,
+                    [`policy_${controlPolicyID}`]: {
+                        ...policy,
+                        id: controlPolicyID,
+                        type: CONST.POLICY.TYPE.CORPORATE,
+                        approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                        preventSelfApproval,
+                        employeeList: {
+                            [adminEmail]: {
+                                email: adminEmail,
+                                role: CONST.POLICY.ROLE.ADMIN,
+                                submitsTo: submitterEmail,
+                            },
+                            [submitterEmail]: {
+                                email: submitterEmail,
+                                role: CONST.POLICY.ROLE.USER,
+                                submitsTo: adminEmail,
+                            },
+                        },
+                    },
+                    [`report_${controlReportID}`]: {
+                        ...report1,
+                        reportID: controlReportID,
+                        policyID: controlPolicyID,
+                        ownerAccountID: adminAccountID,
+                        managerID: adminAccountID,
+                        stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                        statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                    },
+                    [`transactions_${transactionID}`]: {
+                        ...searchResults.data[`transactions_${transactionID}`],
+                        reportID: controlReportID,
+                    },
+                };
+
+                // When the owner, who is now the report's approver, views the row's actions
+                const actions = SearchUIUtils.getActions(
+                    localSearchResults,
+                    {},
+                    `report_${controlReportID}`,
+                    CONST.SEARCH.SEARCH_KEYS.EXPENSES,
+                    adminEmail,
+                    adminAccountID,
+                    {},
+                    {},
+                    undefined,
+                );
+
+                // Then Approve matches the report header: hidden when the workspace forbids self approval, since the backend
+                // rejects it with CantSelfApprove, and still offered when self approval is allowed
+                expect(actions.includes(CONST.SEARCH.ACTION_TYPES.APPROVE)).toBe(shouldOfferApprove);
+            },
+        );
+
+        test('Should return `Approve` for the report approver when the submitter is not the approver, even if the submitter routes reports to themselves', () => {
+            // Given a Control workspace that prevents self approval, where the submitter's submit-to route is the submitter,
+            // but the submitted report is with another member as its approver
+            const controlPolicyID = 'controlOwnerRoutesToSelfPolicy';
+            const controlReportID = '6520936998330991';
+            const localSearchResults = {
+                ...searchResults.data,
+                [`policy_${controlPolicyID}`]: {
+                    ...policy,
+                    id: controlPolicyID,
+                    type: CONST.POLICY.TYPE.CORPORATE,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                    preventSelfApproval: true,
+                    employeeList: {
+                        [adminEmail]: {
+                            email: adminEmail,
+                            role: CONST.POLICY.ROLE.ADMIN,
+                            submitsTo: adminEmail,
+                        },
+                        [submitterEmail]: {
+                            email: submitterEmail,
+                            role: CONST.POLICY.ROLE.USER,
+                            submitsTo: submitterEmail,
+                        },
+                    },
+                },
+                [`report_${controlReportID}`]: {
+                    ...report1,
+                    reportID: controlReportID,
+                    policyID: controlPolicyID,
+                    ownerAccountID: submitterAccountID,
+                    managerID: adminAccountID,
+                    stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                    statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                },
+                [`transactions_${transactionID}`]: {
+                    ...searchResults.data[`transactions_${transactionID}`],
+                    reportID: controlReportID,
+                },
+            };
+
+            // When the approver, who did not submit the report, views the row's actions
+            const actions = SearchUIUtils.getActions(localSearchResults, {}, `report_${controlReportID}`, CONST.SEARCH.SEARCH_KEYS.EXPENSES, adminEmail, adminAccountID, {}, {}, undefined);
+
+            // Then Approve is offered, since approving someone else's report is not self approval
+            expect(actions).toContain(CONST.SEARCH.ACTION_TYPES.APPROVE);
+        });
+
         test('Should not return `Submit` action for a viewer who is not the owner on a Submit workspace that prevents self approval when the owner submits to themselves', () => {
             // Given a Submit workspace that prevents self approval, whose default approver is the submitter, so the submitter's
             // report routes back to the submitter
