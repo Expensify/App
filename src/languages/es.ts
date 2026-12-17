@@ -7777,6 +7777,8 @@ ${amount} para ${merchant} - ${date}`,
                             one: 'Se ha reservado 1 próxima estancia de hotel con una Expensify Travel Card de este espacio de trabajo. Si desactivas la facturación consolidada de viajes, se desactivará esa tarjeta y los hoteles pueden cancelar las reservas si la tarjeta registrada es rechazada. Esa persona viajera tendrá que volver a reservar con otra tarjeta. Le enviaremos un mensaje para informarle de que tiene que volver a reservar si aun así decides desactivar la facturación consolidada de viajes.',
                             other: `Se han reservado ${count} próximas estancias de hotel con Expensify Travel Cards de este espacio de trabajo. Desactivar la facturación consolidada de viajes desactiva esas tarjetas y los hoteles pueden cancelar las reservas si la tarjeta registrada es rechazada. Esas personas viajeras tendrán que volver a reservar con una tarjeta diferente. Avisaremos a cada persona viajera para informarle de que debe volver a reservar si aun así decides desactivar la facturación consolidada de viajes.`,
                         }),
+                        bodyWithReservations:
+                            'Las Expensify Travel Cards de los viajeros de este espacio de trabajo se desactivarán. Es posible que las próximas reservas de hotel realizadas con ellas deban volver a reservarse con una tarjeta diferente para evitar su cancelación.',
                     },
                     outstandingBalanceModal: {
                         title: 'No se puede desactivar la Facturación de Viajes Consolidada',

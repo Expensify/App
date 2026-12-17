@@ -7874,6 +7874,8 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
                             many: `${count} nadchodzących pobytów w hotelu zostało zarezerwowanych kartami Expensify Travel Card z tego miejsca pracy. Wyłączenie zbiorczego rozliczania podróży dezaktywuje te karty, a hotele mogą anulować rezerwacje, gdy zapisana karta zostanie odrzucona. Ci podróżni będą musieli zarezerwować ponownie inną kartą. Jeśli mimo to wyłączysz zbiorcze rozliczanie podróży, wyślemy każdemu podróżnemu wiadomość, że musi zarezerwować ponownie.`,
                             other: `${count} nadchodzących pobytów w hotelu zostało zarezerwowanych kartami Expensify Travel Card z tego miejsca pracy. Wyłączenie zbiorczego rozliczania podróży dezaktywuje te karty, a hotele mogą anulować rezerwacje, gdy zapisana karta zostanie odrzucona. Ci podróżni będą musieli zarezerwować ponownie inną kartą. Jeśli mimo to wyłączysz zbiorcze rozliczanie podróży, wyślemy każdemu podróżnemu wiadomość, że musi zarezerwować ponownie.`,
                         }),
+                        bodyWithReservations:
+                            'Karty Expensify Travel Card podróżnych z tego miejsca pracy zostaną dezaktywowane. Nadchodzące rezerwacje hotelowe opłacone tymi kartami mogą wymagać ponownego zarezerwowania z użyciem innej karty, aby uniknąć anulowania.',
                     },
                     outstandingBalanceModal: {
                         title: 'Nie można wyłączyć Zbiorczego Rozliczania Podróży',

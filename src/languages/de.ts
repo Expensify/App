@@ -7852,6 +7852,8 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
                             one: '1 anstehender Hotelaufenthalt wurde mit einer Expensify Travel Card aus diesem Arbeitsbereich gebucht. Wenn Sie die Konsolidierte Reiseabrechnung deaktivieren, wird diese Karte deaktiviert und Hotels können Reservierungen stornieren, wenn die hinterlegte Karte abgelehnt wird. Diese reisende Person muss mit einer anderen Karte neu buchen. Wir benachrichtigen die reisende Person und teilen ihr mit, dass sie neu buchen muss, falls Sie sich trotzdem entscheiden, die Konsolidierte Reiseabrechnung zu deaktivieren.',
                             other: `${count} anstehende Hotelaufenthalte wurden mit Expensify Travel Cards aus diesem Arbeitsbereich gebucht. Das Deaktivieren der Konsolidierten Reiseabrechnung deaktiviert diese Karten, und Hotels können Reservierungen stornieren, wenn die hinterlegte Karte abgelehnt wird. Diese Reisenden müssen mit einer anderen Karte neu buchen. Wir benachrichtigen alle Reisenden, dass sie neu buchen müssen, falls Sie sich dennoch entscheiden, die Konsolidierte Reiseabrechnung zu deaktivieren.`,
                         }),
+                        bodyWithReservations:
+                            'Die Expensify Travel Cards der Reisenden aus diesem Arbeitsbereich werden deaktiviert. Bevorstehende Hotelreservierungen, die mit diesen Karten gebucht wurden, müssen möglicherweise mit einer anderen Karte neu gebucht werden, um eine Stornierung zu vermeiden.',
                     },
                     outstandingBalanceModal: {
                         title: 'Konsolidierte Reiseabrechnung kann nicht deaktiviert werden',

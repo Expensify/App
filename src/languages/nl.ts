@@ -7789,6 +7789,8 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
                             one: 'Er is 1 aankomend hotelverblijf geboekt met een Expensify Travel Card vanuit deze werkruimte. Het uitschakelen van samengevoegde reiskostenfacturatie deactiveert die kaart, en hotels kunnen reserveringen annuleren wanneer de kaart in het bestand wordt geweigerd. Die reiziger moet dan opnieuw boeken met een andere kaart. We sturen de reiziger een bericht om te laten weten dat die opnieuw moet boeken als je er alsnog voor kiest om samengevoegde reiskostenfacturatie uit te schakelen.',
                             other: `Er zijn ${count} aankomende hotelverblijven geboekt met Expensify Travel Cards van deze werkruimte. Het uitschakelen van samengevoegde reiskostenfacturatie deactiveert deze kaarten, en hotels kunnen reserveringen annuleren wanneer de kaart in het bestand wordt geweigerd. Die reizigers moeten opnieuw boeken met een andere kaart. We sturen elke reiziger een bericht om te laten weten dat ze opnieuw moeten boeken als je er alsnog voor kiest samengevoegde reiskostenfacturatie uit te schakelen.`,
                         }),
+                        bodyWithReservations:
+                            'De Expensify Travel Cards van reizigers uit deze werkruimte worden gedeactiveerd. Toekomstige hotelreserveringen die met deze kaarten zijn gemaakt, moeten mogelijk met een andere kaart opnieuw worden geboekt om annulering te voorkomen.',
                     },
                     outstandingBalanceModal: {
                         title: 'Kan geconsolideerde reisfacturering niet uitschakelen',
