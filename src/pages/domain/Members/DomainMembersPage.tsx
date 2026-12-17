@@ -77,6 +77,9 @@ type DomainMembersPageProps = PlatformStackScreenProps<DomainSplitNavigatorParam
 // Guards double-tap denials in the same tick, before the optimistic pendingAction lands.
 const submittingDenials = new Set<string>();
 
+// Keeps the merge-request row's selection key in one place, so the row and its deselection on denial never drift apart.
+const getMergeRequestRowKey = (requestID: string) => `merge-request-${requestID}`;
+
 function DomainMembersPage({route}: DomainMembersPageProps) {
     const {domainAccountID} = route.params;
     const {translate, formatPhoneNumber} = useLocalize();
@@ -169,7 +172,7 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         }
         submittingDenials.add(submissionKey);
         // Deselect the request so its soon-to-be-disabled checkbox cannot linger in the selection and block the members' bulk actions.
-        const rowKey = `merge-request-${requestID}`;
+        const rowKey = getMergeRequestRowKey(requestID);
         setSelectedMembers((prevSelectedMembers) => (prevSelectedMembers.includes(rowKey) ? prevSelectedMembers.filter((key) => key !== rowKey) : prevSelectedMembers));
         denyDomainAccountMergeRequest(domainAccountID, requestID).finally(() => submittingDenials.delete(submissionKey));
     };
@@ -184,7 +187,7 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
             const pendingAction = mergeRequestPendingActions?.[request.requestID]?.pendingAction;
 
             return {
-                keyForList: `merge-request-${request.requestID}`,
+                keyForList: getMergeRequestRowKey(request.requestID),
                 rowType: CONST.DOMAIN.MEMBERS.ROW_TYPE.MERGE_REQUEST,
                 groupOrder: CONST.DOMAIN.MEMBERS.GROUP_ORDER.MERGE_REQUESTS,
                 accountID: request.sourceAccountID,
