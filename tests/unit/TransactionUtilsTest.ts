@@ -1,6 +1,7 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import DateUtils from '@libs/DateUtils';
+import getSubmitBlockReason from '@libs/getSubmitBlockReason';
 import {translate as translateWithLocale} from '@libs/Localize';
 import {
     doesMoneyRequestDraftHaveUserInput,
@@ -2064,7 +2065,7 @@ describe('TransactionUtils', () => {
 
             // When checking whether Submit is blocked
             // Then it is blocked because pending card transactions can't be submitted
-            expect(TransactionUtils.getSubmitBlockReason([pendingTransaction], false)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CARD);
+            expect(getSubmitBlockReason([pendingTransaction], false)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CARD);
         });
 
         it('returns the all held reason when every expense is held', () => {
@@ -2073,7 +2074,7 @@ describe('TransactionUtils', () => {
 
             // When checking whether Submit is blocked
             // Then the all held reason wins, because nothing would be left to submit
-            expect(TransactionUtils.getSubmitBlockReason([heldCardTransaction], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.ALL_HELD);
+            expect(getSubmitBlockReason([heldCardTransaction], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.ALL_HELD);
         });
 
         it('returns the held corporate card reason only for a card statement report', () => {
@@ -2083,8 +2084,8 @@ describe('TransactionUtils', () => {
 
             // When checking whether Submit is blocked on a statement report and on a regular report
             // Then only the statement report is blocked, because only there the held expense can't be moved off the report
-            expect(TransactionUtils.getSubmitBlockReason([heldCardTransaction, unheldTransaction], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.HELD_CORPORATE_CARD_ON_STATEMENT);
-            expect(TransactionUtils.getSubmitBlockReason([heldCardTransaction, unheldTransaction], false)).toBeUndefined();
+            expect(getSubmitBlockReason([heldCardTransaction, unheldTransaction], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.HELD_CORPORATE_CARD_ON_STATEMENT);
+            expect(getSubmitBlockReason([heldCardTransaction, unheldTransaction], false)).toBeUndefined();
         });
     });
 
