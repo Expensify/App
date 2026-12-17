@@ -88,7 +88,7 @@ describe('BaseModal', () => {
         const dismissButton = document.createElement('div');
         dismissButton.tabIndex = 0;
         document.body.appendChild(dismissButton);
-        const MockDismissButton = ({ref, onKeyDown}: PressableProps) => {
+        function MockDismissButton({ref, onKeyDown}: PressableProps) {
             React.useImperativeHandle(ref, () => dismissButton);
             return (
                 <View
@@ -96,7 +96,7 @@ describe('BaseModal', () => {
                     onKeyDown={onKeyDown}
                 />
             );
-        };
+        }
         jest.spyOn(PressableWithoutFeedbackModule, 'default').mockImplementation(MockDismissButton);
         jest.spyOn(HadTabNavigation, 'default').mockImplementation(() => hasTabbed);
         const useResponsiveLayout = useResponsiveLayoutModule.default;
