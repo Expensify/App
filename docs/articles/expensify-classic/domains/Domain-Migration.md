@@ -7,7 +7,7 @@ keywords: [Expensify Classic, domain migration, change email address, update com
 
 If your company updates its email domain (e.g., from `@old-domain.com` to `@new-domain.com`), Expensify offers two migration options: **automatic** and **manual**. This guide walks you through both.
 
-**Important:** If your company uses the Expensify Card, do not request cards or create a new domain manually. Select **Support > Talk to a human** to request an assisted migration. Account managers are available only to companies with **100+ paid users**; if you have an assigned account manager, you can contact them directly instead.
+**Important:** If your company uses the Expensify Card, do not request cards or create a new domain manually. Select **Support > Talk to a human** to request an assisted migration. If you have an assigned account manager, you can contact them directly instead.
 
 ---
 
