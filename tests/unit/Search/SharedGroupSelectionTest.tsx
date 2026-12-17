@@ -305,6 +305,28 @@ describe('Selecting violation groups that share an expense', () => {
         expect(getGroupKeysSelectedViaGroup(result.current.selectedTransactions)).toEqual([MISSING_CATEGORY_KEY]);
     });
 
+    it('checks an expense already loaded under another group when a collapsed group that holds it is checked', async () => {
+        // Given Receipt required expanded, so X is loaded but unchecked, and Missing category collapsed
+        buildGroups({isMissingCategoryLoaded: false, isReceiptRequiredLoaded: true});
+        const {result} = renderSelection();
+
+        // When Missing category's header is checked
+        await toggleGroup(result, missingCategoryGroup);
+
+        // Then X, which Missing category holds by its violation, reads checked through Missing category, as it does when it loads after the check,
+        // and the footer and the bar count Missing category alone
+        expect(result.current.selectedTransactions.X).toEqual(expect.objectContaining({isSelected: true, groupKey: MISSING_CATEGORY_KEY, isSelectedViaGroup: true, claimedGroupCount: 2}));
+        expect(Object.keys(mergeRowsIntoPartlyLoadedGroups(result.current.selectedTransactions, buildSearchData(), false))).toEqual([MISSING_CATEGORY_KEY]);
+
+        // When X is clicked under Receipt required
+        await toggleRow(result, receiptRequiredGroup.transactions.at(0));
+
+        // Then X is unchecked out of Missing category, which stays checked for Y, rather than X being counted a second time on top of the group
+        expect(result.current.selectedTransactions.X).toBeUndefined();
+        expect(Object.keys(result.current.selectedTransactions[MISSING_CATEGORY_KEY]?.uncheckedRows ?? {})).toEqual(['X']);
+        expect(getMissingCategoryCheckboxState(result.current.selectedTransactions)).toEqual({isSelectAllChecked: false, isIndeterminate: true});
+    });
+
     it('keeps an expense unchecked out of a collapsed group unchecked when the group is expanded', async () => {
         // Given Missing category checked while collapsed and X then unchecked under Receipt required
         const {result, rerender} = await checkMissingCategoryAndUncheckX();

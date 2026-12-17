@@ -1174,6 +1174,20 @@ function SearchWriteActionsProvider({
                     if (!lookups.getSharedGroupKeys) {
                         return withGroupEntry;
                     }
+                    // An expense this group holds can already be loaded under another group. Its row reads checked through this group, as it does when it loads
+                    // after the check, so a click on it unchecks it out of the group rather than adding it to the group's figures a second time. Under Select all
+                    // every loaded row is already checked.
+                    const claimedGroupCountField = getClaimedGroupCountField(emptyReportSelection.claimedGroupCount);
+                    for (const loadedRow of !areAllMatchingItemsSelected && isGroupedItemArray(filteredData) ? filteredData.flatMap((group) => group.transactions) : []) {
+                        if (
+                            withGroupEntry[loadedRow.keyForList] ||
+                            isTransactionPendingDelete(loadedRow) ||
+                            !lookups.getSharedGroupKeys(loadedRow).some((groupKey) => groupKey === reportKey)
+                        ) {
+                            continue;
+                        }
+                        withGroupEntry[loadedRow.keyForList] = buildHeaderCheckedEntry(loadedRow, reportKey, claimedGroupCountField)[1];
+                    }
                     // Its expenses aren't loaded, but one already selected can carry its violation, and the group's figures already count it.
                     // One unchecked out of another collapsed group is selected again by this check.
                     const withHeldRows = addGroupCheckToHeldRows(withGroupEntry, reportKey, emptyReportSelection.claimedGroupCount, new Set(), lookups.getSharedGroupKeys);
