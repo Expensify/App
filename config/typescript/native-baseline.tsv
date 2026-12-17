@@ -268,7 +268,6 @@
 "src/libs/FormElementUtils.ts"	3
 "src/libs/FraudProtection/GroupIBSdkBridge/index.ts"	4
 "src/libs/Fullstory/index.ts"	1
-"src/libs/getCaretRect.ts"	8
 "src/libs/getClickedTargetLocation/index.ts"	2
 "src/libs/getCurrentPosition/getGeolocationError/index.ts"	3
 "src/libs/getIsNarrowLayout/index.ts"	1
