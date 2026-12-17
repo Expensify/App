@@ -2163,7 +2163,7 @@ const translations: TranslationDeepObject<typeof en> = {
             paymentUnavailable: ({currency}: {currency: string}) =>
                 `We konden deze betaling niet instellen. Onze betalingspartner kan op dit moment geen geld overmaken naar een bankrekening in ${currency}, en we zijn op de hoogte gesteld. Als je nu wilt betalen, betaal dan op een andere manier en markeer het rapport als betaald.`,
             downloadReceipt: 'Bon downloaden',
-            paymentServicesProvidedByWise: 'Betaaldiensten geleverd door Wise',
+            paymentServicesProvidedByWise: 'Betalingsdiensten worden geleverd door Wise',
             companyPaid: 'Door bedrijf betaald',
             vet: 'VET (effectieve koers)',
             floatingRateNote: ({currency}: {currency: string}) => `De wisselkoers voor ${currency} is niet gegarandeerd, dus het bedrag dat de medewerker ontvangt is een schatting.`,
@@ -3307,7 +3307,7 @@ const translations: TranslationDeepObject<typeof en> = {
             confirmationTitle: 'Laten we controleren of alles klopt',
             representative: {
                 title: 'We hebben wat gegevens van je nodig',
-                description: 'We zijn verplicht deze informatie te verzamelen om betalingen te verwerken.',
+                description: 'We verzamelen deze informatie zodat onze betalingsprovider je internationale betalingen kan verwerken.',
                 legalFirstName: 'Wettelijke voornaam',
                 legalLastName: 'Wettelijke achternaam',
                 ssn: 'Amerikaans Social Security Number (SSN) of ITIN',
@@ -3567,13 +3567,13 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             terms: {
                 title: 'Voorwaarden accepteren',
-                subtitle: 'Accepteer de onderstaande voorwaarden.',
+                subtitle: 'Om je wereldwijde terugbetalingen te verwerken, werkt Expensify samen met Wise. Accepteer hieronder alsjeblieft de voorwaarden.',
                 certify: 'Ik verklaar dat de door mij verstrekte informatie waar en juist is.',
                 expensifyTerms: `Ik ga akkoord met de <a href="${CONST.OLD_DOT_PUBLIC_URLS.TERMS_URL}">algemene voorwaarden</a> en het <a href="${CONST.OLD_DOT_PUBLIC_URLS.PRIVACY_URL}">privacybeleid</a> van Expensify.`,
                 expensifyTermsAccessibilityLabel: 'Ik ga akkoord met de algemene voorwaarden en het privacybeleid van Expensify.',
-                wiseTerms: `Door op Bevestigen te klikken, accepteer ik de <a href="${CONST.WISE.TERMS_URL}">Gebruiksvoorwaarden</a> van Wise, ga ik akkoord met het ontvangen van elektronische documenten zoals beschreven in het <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Beleid voor elektronische communicatie</a> van Wise, en accepteer ik het <a href="${CONST.WISE.PRIVACY_URL}">Privacybeleid</a>.`,
+                wiseTerms: `<strong>Door op Bevestigen te klikken</strong>, machtig ik Wise om mijn overboekingen te verwerken en ga ik akkoord met Wise’ <a href="${CONST.WISE.TERMS_URL}">Gebruiksvoorwaarden</a>, stem ik in met het ontvangen van elektronische documenten zoals beschreven in Wise’ <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Beleid voor elektronische communicatie</a>, en met het <a href="${CONST.WISE.PRIVACY_URL}">Privacybeleid</a>.`,
                 wiseTermsAccessibilityLabel:
-                    'Door op Bevestigen te klikken, accepteer ik de Gebruiksvoorwaarden van Wise, ga ik akkoord met het ontvangen van elektronische documenten zoals beschreven in het Beleid voor elektronische communicatie van Wise, en accepteer ik het Privacybeleid.',
+                    'Door op Bevestigen te klikken, machtig ik Wise om mijn overboekingen te verwerken en ga ik akkoord met de Gebruiksvoorwaarden van Wise, stem ik in met het ontvangen van elektronische documenten zoals beschreven in het Beleid voor elektronische communicatie van Wise en het Privacybeleid.',
                 error: 'Accepteer alle voorwaarden om door te gaan.',
             },
             moreInfoNeeded: {

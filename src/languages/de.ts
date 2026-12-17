@@ -2174,7 +2174,7 @@ const translations: TranslationDeepObject<typeof en> = {
             paymentUnavailable: ({currency}: {currency: string}) =>
                 `Wir konnten diese Zahlung nicht einrichten. Unser Zahlungspartner kann derzeit kein Geld auf ein ${currency}-Bankkonto senden und wurde darüber informiert. Um jetzt zu bezahlen, wählen Sie eine andere Zahlungsmethode und markieren Sie den Bericht als bezahlt.`,
             downloadReceipt: 'Beleg herunterladen',
-            paymentServicesProvidedByWise: 'Zahlungsdienste bereitgestellt von Wise',
+            paymentServicesProvidedByWise: 'Zahlungsdienste werden von Wise bereitgestellt',
             companyPaid: 'Vom Unternehmen bezahlt',
             vet: 'VET (effektiver Kurs)',
             floatingRateNote: ({currency}: {currency: string}) =>
@@ -3324,7 +3324,7 @@ const translations: TranslationDeepObject<typeof en> = {
             confirmationTitle: 'Lassen Sie uns prüfen, ob alles stimmt',
             representative: {
                 title: 'Wir benötigen einige Angaben von Ihnen',
-                description: 'Wir sind verpflichtet, diese Informationen zur Zahlungsabwicklung zu erheben.',
+                description: 'Wir erfassen diese Informationen, damit unser Zahlungsanbieter Ihre internationalen Zahlungen verarbeiten kann.',
                 legalFirstName: 'Rechtlicher Vorname',
                 legalLastName: 'Rechtlicher Nachname',
                 ssn: 'Sozialversicherungsnummer oder ITIN',
@@ -3586,13 +3586,13 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             terms: {
                 title: 'Bedingungen akzeptieren',
-                subtitle: 'Bitte akzeptieren Sie die folgenden Bedingungen.',
+                subtitle: 'Um Ihre globalen Rückerstattungen zu verarbeiten, arbeitet Expensify mit Wise zusammen. Bitte akzeptieren Sie die folgenden Bedingungen.',
                 certify: 'Ich bestätige, dass meine Angaben wahr und korrekt sind.',
                 expensifyTerms: `Ich stimme den <a href="${CONST.OLD_DOT_PUBLIC_URLS.TERMS_URL}">Allgemeinen Geschäftsbedingungen</a> und der <a href="${CONST.OLD_DOT_PUBLIC_URLS.PRIVACY_URL}">Datenschutzerklärung</a> von Expensify zu.`,
                 expensifyTermsAccessibilityLabel: 'Ich stimme den Allgemeinen Geschäftsbedingungen und der Datenschutzerklärung von Expensify zu.',
-                wiseTerms: `Mit dem Klick auf Bestätigen akzeptiere ich die <a href="${CONST.WISE.TERMS_URL}">Nutzungsbedingungen</a> von Wise, willige ein, elektronische Unterlagen gemäß der <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Richtlinie zur elektronischen Kommunikation</a> von Wise zu erhalten, und akzeptiere die <a href="${CONST.WISE.PRIVACY_URL}">Datenschutzerklärung</a>.`,
+                wiseTerms: `<strong>Durch Klicken auf „Bestätigen“</strong> ermächtige ich Wise, meine Überweisungen zu verarbeiten, stimme den <a href="${CONST.WISE.TERMS_URL}">Nutzungsbedingungen</a> von Wise zu, erkläre mich mit dem Erhalt elektronischer Unterlagen gemäß der <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Richtlinie für elektronische Kommunikation</a> von Wise einverstanden und nehme die <a href="${CONST.WISE.PRIVACY_URL}">Datenschutzrichtlinie</a> zur Kenntnis.`,
                 wiseTermsAccessibilityLabel:
-                    'Mit dem Klick auf Bestätigen akzeptiere ich die Nutzungsbedingungen von Wise, willige ein, elektronische Unterlagen gemäß der Richtlinie zur elektronischen Kommunikation von Wise zu erhalten, und akzeptiere die Datenschutzerklärung.',
+                    'Durch Klicken auf „Bestätigen“ ermächtige ich Wise, meine Überweisungen zu verarbeiten, stimme den Nutzungsbedingungen von Wise zu, erkläre mich mit dem Erhalt elektronischer Unterlagen gemäß der Richtlinie für elektronische Kommunikation von Wise einverstanden und nehme die Datenschutzrichtlinie zur Kenntnis.',
                 error: 'Bitte akzeptieren Sie alle Bedingungen, um fortzufahren.',
             },
             moreInfoNeeded: {
