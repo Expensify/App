@@ -1422,8 +1422,8 @@ describe('DateUtils', () => {
             expect(DateUtils.getShortFormattedDayForSearch('2026-09-15', undefined, false)).toBe('Sep 15');
             expect(DateUtils.getShortFormattedMonthForSearch(2026, 9, undefined, false)).toBe('Sep');
             expect(DateUtils.getShortFormattedQuarterForSearch(2026, 3, undefined, false)).toBe('Q3');
-            expect(DateUtils.getShortFormattedDateRangeForSearch('2026-09-01', '2026-09-07', undefined, false)).toBe('Sep 1 - 7');
-            expect(DateUtils.getShortFormattedDateRangeForSearch('2026-09-28', '2026-10-04', undefined, false)).toBe('Sep 28 - Oct 4');
+            expect(DateUtils.getShortFormattedDateRangeForSearch('2026-09-01', '2026-09-07', undefined, false)).toBe('Sep 1\u2009–\u20097');
+            expect(DateUtils.getShortFormattedDateRangeForSearch('2026-09-28', '2026-10-04', undefined, false)).toBe('Sep 28\u2009–\u2009Oct 4');
         });
     });
 
@@ -1464,6 +1464,53 @@ describe('DateUtils', () => {
             // When its date range is formatted
             // Then both dates carry their year so the range is not ambiguous
             expect(DateUtils.getFormattedDateRange(translateLocal, undefined, new Date(2023, 11, 28), new Date(2024, 0, 5))).toBe('Dec 28, 2023 to Jan 5, 2024');
+        });
+    });
+
+    describe('getShortFormattedDateRangeForSearch', () => {
+        describe.each([enUS, de, es, ja])('in $code', (locale) => {
+            test.each([
+                ['2026-06-20', '2026-06-20', false, false],
+                ['2026-06-20', '2026-06-27', false, false],
+                ['2026-06-20', '2026-06-27', true, true],
+                ['2026-06-28', '2026-07-04', false, false],
+                ['2026-06-28', '2026-07-04', true, true],
+                ['2025-12-29', '2026-01-04', false, true],
+                ['2025-12-29', '2026-01-04', true, true],
+            ] as const)('localizes %s to %s with shouldShowYear=%s', (start, end, shouldShowYear, shouldIncludeYear) => {
+                // Given a calendar range and the locale's own interval formatting rules
+                const formatter = new Intl.DateTimeFormat(locale.code, {month: 'short', day: 'numeric', year: shouldIncludeYear ? '2-digit' : undefined, timeZone: 'UTC'});
+                const expected = formatter.formatRange(new Date(`${start}T00:00:00Z`), new Date(`${end}T00:00:00Z`));
+
+                // When the compact label is built, including when the caller asks to omit a cross-year range's years
+                const label = DateUtils.getShortFormattedDateRangeForSearch(start, end, locale, shouldShowYear);
+
+                // Then it uses localized ordering, year placement, and shared parts rather than a US pattern
+                expect(label).toBe(expected);
+            });
+        });
+
+        test('defaults to a compact year and English when no locale is given', () => {
+            // Given no explicit locale or year choice
+            const formatter = new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric', year: '2-digit', timeZone: 'UTC'});
+
+            // When a compact range is formatted
+            const label = DateUtils.getShortFormattedDateRangeForSearch('2026-06-20', '2026-06-27', undefined);
+
+            // Then it keeps the default year inclusion while using the engine's localized punctuation
+            expect(label).toBe(formatter.formatRange(new Date('2026-06-20T00:00:00Z'), new Date('2026-06-27T00:00:00Z')));
+        });
+
+        test.each([
+            ['not a date', '2026-06-27'],
+            ['2026-06-20', 'not a date'],
+        ])('returns an empty label for invalid endpoints %s to %s', (start, end) => {
+            // Given an unreadable range endpoint
+            // When a compact label is requested
+            const label = DateUtils.getShortFormattedDateRangeForSearch(start, end, enUS);
+
+            // Then malformed data cannot throw from Intl during render
+            expect(label).toBe('');
         });
     });
 
