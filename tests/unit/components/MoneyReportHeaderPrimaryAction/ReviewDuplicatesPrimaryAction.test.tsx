@@ -163,8 +163,8 @@ describe('ReviewDuplicatesPrimaryAction', () => {
         });
         await Onyx.clear();
         await Onyx.multiSet({
-            [`${ONYXKEYS.COLLECTION.REPORT}${IOU_REPORT_ID}`]: iouReport,
-            [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${IOU_REPORT_ID}`]: {[IOU_ACTION_ID]: iouAction},
+            [`${ONYXKEYS.COLLECTION.REPORT}${IOU_REPORT_ID}` as const]: iouReport,
+            [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${IOU_REPORT_ID}` as const]: {[IOU_ACTION_ID]: iouAction},
         });
         await waitForBatchedUpdates();
     });
@@ -174,7 +174,7 @@ describe('ReviewDuplicatesPrimaryAction', () => {
         {network: 'offline', isOffline: true},
     ])('links a thread without its parent to the expense before opening the review ($network)', async ({isOffline}) => {
         // Given the duplicate's thread is in Onyx without its parent link, as it is for an admin who never opened the expense
-        await Onyx.merge(ONYXKEYS.NETWORK, {isOffline});
+        await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: isOffline});
         await Onyx.set(THREAD_REPORT_KEY, {reportID: THREAD_REPORT_ID});
         await waitForBatchedUpdates();
 
