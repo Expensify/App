@@ -5,7 +5,11 @@ import MoreMenuPopover from '@components/Navigation/MoreMenu/MoreMenuPopover';
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import FlatNavTabPressListeners from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/FlatNavTabPressListeners';
 import type {NativeTabLayoutProps} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/NativeTabLayout';
+import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
+import useFlatNavSectionRows from '@libs/Navigation/FlatNav/useFlatNavSectionRows';
 import {navigateToSpendTab, showSpendTabSearchOnMountedSearchPage} from '@libs/SearchNavigationUtils';
+import type * as SearchUIUtils from '@libs/SearchUIUtils';
+import {getSuggestedSearches} from '@libs/SearchUIUtils';
 import {startNavigateToReportsTabSpans} from '@libs/telemetry/startTabNavigationSpans';
 
 import CONST from '@src/CONST';
@@ -23,8 +27,29 @@ import createMock from '../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@components/Navigation/MoreMenu/MoreMenuPopover', () => jest.fn(() => null));
-jest.mock('@components/Search/SearchContext', () => ({useSearchSelectionActions: () => ({clearSelectedTransactions: jest.fn()})}));
-jest.mock('@libs/SearchNavigationUtils', () => ({navigateToSpendTab: jest.fn(), showSpendTabSearchOnMountedSearchPage: jest.fn()}));
+jest.mock('@components/Search/SearchContext', () => ({
+    useSearchSelectionActions: () => ({clearSelectedTransactions: jest.fn()}),
+}));
+// The searches the Reports section lists, which the Spend menu decides
+let mockReportsSectionSearchKeys: Array<keyof ReturnType<typeof getSuggestedSearches>> = [];
+jest.mock('@libs/Navigation/FlatNav/useFlatNavSectionRows', () =>
+    jest.fn(() => {
+        const suggestedSearches = jest.requireActual<typeof SearchUIUtils>('@libs/SearchUIUtils').getSuggestedSearches(1);
+        const createItem = (key: keyof typeof suggestedSearches) => ({type: 'cannedSearch', key, sectionID: 'reports', searchQuery: suggestedSearches[key].searchQuery});
+        return [
+            {
+                id: 'reports',
+                rowItem: createItem('reports'),
+                items: mockReportsSectionSearchKeys.map(createItem),
+            },
+        ];
+    }),
+);
+jest.mock('@libs/SearchNavigationUtils', () => ({
+    getSpendTabSearch: (searchKey: string) => ({searchKey, searchQuery: `canned:${searchKey}`}),
+    navigateToSpendTab: jest.fn(),
+    showSpendTabSearchOnMountedSearchPage: jest.fn(),
+}));
 jest.mock('@libs/interceptAnonymousUser', () => jest.fn((callback: () => void) => callback()));
 jest.mock('@libs/telemetry/startTabNavigationSpans', () => ({startNavigateToReportsTabSpans: jest.fn()}));
 jest.mock('@libs/clearSelectedText/clearSelectedText', () => jest.fn());
@@ -171,7 +196,111 @@ describe('FlatNavTabPressListeners', () => {
         liveSearchTabParams = undefined;
         liveSearchNavigatorStateKey = undefined;
         liveScreenOverSearchPage = undefined;
+        mockReportsSectionSearchKeys = [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, CONST.SEARCH.SEARCH_KEYS.SUBMIT, CONST.SEARCH.SEARCH_KEYS.APPROVE, CONST.SEARCH.SEARCH_KEYS.PAY];
         await Onyx.set(ONYXKEYS.SEARCH_FILTERS, {[CONST.SEARCH.SEARCH_KEYS.REPORTS]: {timestamp: '2026-11-10 12:00:00', query: LAST_REPORTS_QUERY}});
+        await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, null);
+        await Onyx.set(ONYXKEYS.SESSION, null);
+    });
+
+    it('opens the search the user last had open in the Reports section when Reports is pressed from another tab', async () => {
+        // Given Home focused, after the user left Search on Needs approval
+        await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.APPROVE});
+        await renderListeners(SCREENS.HOME);
+
+        // When the user presses Reports
+        press(SCREENS.NATIVE_TAB_ITEM.REPORTS);
+
+        // Then Needs approval opens again instead of all reports, like the Reports row of the wide layout
+        const approveSearch = getSuggestedSearches(1)[CONST.SEARCH.SEARCH_KEYS.APPROVE];
+        expect(navigateToSpendTab).toHaveBeenCalledWith({searchKey: CONST.SEARCH.SEARCH_KEYS.APPROVE, searchQuery: approveSearch.searchQuery}, undefined, expect.any(Function));
+    });
+
+    it('opens all reports when Reports is pressed after the remembered search left the Reports section', async () => {
+        // Given Home focused, after the user left Search on Needs approval, which the Reports section no longer lists
+        // because the user approved their last report awaiting approval
+        mockReportsSectionSearchKeys = [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, CONST.SEARCH.SEARCH_KEYS.SUBMIT];
+        await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.APPROVE});
+        await renderListeners(SCREENS.HOME);
+
+        // When the user presses Reports
+        press(SCREENS.NATIVE_TAB_ITEM.REPORTS);
+
+        // Then all reports open on the query the user last left them with, like the Reports row of the wide layout
+        expect(navigateToSpendTab).toHaveBeenCalledWith(expect.objectContaining({searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS}), LAST_REPORTS_QUERY, expect.any(Function));
+    });
+
+    it.each([
+        ['nothing is remembered', null],
+        ['all reports are remembered', {[FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.REPORTS}],
+    ])('opens all reports without building the flat nav sections when %s in the Reports section', async (_, lastSearchKeyBySection) => {
+        // Given Home focused, with no Reports search to resolve against the sections
+        await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, lastSearchKeyBySection);
+        await renderListeners(SCREENS.HOME);
+
+        // When the user presses Reports
+        press(SCREENS.NATIVE_TAB_ITEM.REPORTS);
+
+        // Then all reports open, and the sections are never built, since every write to the data behind them would
+        // otherwise rebuild them in this always mounted component
+        expect(navigateToSpendTab).toHaveBeenCalledWith(expect.objectContaining({searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS}), LAST_REPORTS_QUERY, expect.any(Function));
+        expect(useFlatNavSectionRows).not.toHaveBeenCalled();
+    });
+
+    it('opens My reports without building the flat nav sections when the Reports section remembers it', async () => {
+        // Given Home focused, after the user left Search on My reports, which the Reports section lists for every user
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1});
+        await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
+        await renderListeners(SCREENS.HOME);
+
+        // When the user presses Reports
+        press(SCREENS.NATIVE_TAB_ITEM.REPORTS);
+
+        // Then My reports opens again, and the sections are never built, since nothing has to be checked against them
+        const myReportsSearch = getSuggestedSearches(1)[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS];
+        expect(navigateToSpendTab).toHaveBeenCalledWith({searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, searchQuery: myReportsSearch.searchQuery}, undefined, expect.any(Function));
+        expect(useFlatNavSectionRows).not.toHaveBeenCalled();
+    });
+
+    it('opens all reports when Reports is pressed while Search shows the search the Reports section remembers', async () => {
+        // Given Search focused on Needs approval, which the Reports section remembers
+        await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.APPROVE});
+        await renderListeners(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR, CONST.SEARCH.SEARCH_KEYS.APPROVE);
+
+        // When the user presses Reports
+        press(SCREENS.NATIVE_TAB_ITEM.REPORTS);
+
+        // Then all reports open, like the Reports row of the wide layout pressed in its own section
+        expect(navigateToSpendTab).toHaveBeenCalledWith(expect.objectContaining({searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS}), LAST_REPORTS_QUERY, expect.any(Function));
+    });
+
+    it.each([
+        {focusedRouteName: SCREENS.HOME, searchKey: CONST.SEARCH.SEARCH_KEYS.APPROVE},
+        {focusedRouteName: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES},
+        {focusedRouteName: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR, searchKey: CONST.SEARCH.SEARCH_KEYS.TRIPS},
+    ])('opens the remembered search when Reports is pressed from $focusedRouteName with Search on $searchKey', async ({focusedRouteName, searchKey}) => {
+        // Given Needs approval remembered in the Reports section, and either Search kept on it behind another tab, or
+        // Search focused on a search outside the Reports section
+        await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.APPROVE});
+        await renderListeners(focusedRouteName, searchKey);
+
+        // When the user presses Reports
+        press(SCREENS.NATIVE_TAB_ITEM.REPORTS);
+
+        // Then Needs approval opens, since only a press made while Search shows a Reports search opens all reports
+        expect(navigateToSpendTab).toHaveBeenCalledWith(expect.objectContaining({searchKey: CONST.SEARCH.SEARCH_KEYS.APPROVE}), undefined, expect.any(Function));
+    });
+
+    it('does nothing when Reports is pressed while Search shows all reports', async () => {
+        // Given Search focused on all reports, with Needs approval remembered in the Reports section
+        await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.APPROVE});
+        await renderListeners(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR, CONST.SEARCH.SEARCH_KEYS.REPORTS);
+
+        // When the user presses Reports
+        press(SCREENS.NATIVE_TAB_ITEM.REPORTS);
+
+        // Then nothing opens, since the native bar answers the repeated selection by itself
+        expect(navigateToSpendTab).not.toHaveBeenCalled();
+        expect(showSpendTabSearchOnMountedSearchPage).not.toHaveBeenCalled();
     });
 
     it('opens Search on the Reports search the user last left when Reports is pressed from another tab', async () => {
@@ -184,13 +313,13 @@ describe('FlatNavTabPressListeners', () => {
         // Then Search opens on that search, after the sign-in check and with the Spend navigation spans the Spend tab starts
         expect(interceptAnonymousUser).toHaveBeenCalledTimes(1);
         expect(startNavigateToReportsTabSpans).toHaveBeenCalledTimes(1);
-        expect(navigateToSpendTab).toHaveBeenCalledWith(CONST.SEARCH.SEARCH_KEYS.REPORTS, LAST_REPORTS_QUERY, expect.any(Function));
+        expect(navigateToSpendTab).toHaveBeenCalledWith(expect.objectContaining({searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS}), LAST_REPORTS_QUERY, expect.any(Function));
     });
 
     it.each([
-        {searchKey: CONST.SEARCH.SEARCH_KEYS.APPROVE, expectedNavigations: [[CONST.SEARCH.SEARCH_KEYS.EXPENSES, undefined, expect.any(Function)]]},
+        {searchKey: CONST.SEARCH.SEARCH_KEYS.APPROVE, expectedNavigations: [[expect.objectContaining({searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}), undefined, expect.any(Function)]]},
         {searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, expectedNavigations: []},
-        {searchKey: CONST.SEARCH.SEARCH_KEYS.TRIPS, expectedNavigations: [[CONST.SEARCH.SEARCH_KEYS.EXPENSES, undefined, expect.any(Function)]]},
+        {searchKey: CONST.SEARCH.SEARCH_KEYS.TRIPS, expectedNavigations: [[expect.objectContaining({searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}), undefined, expect.any(Function)]]},
     ])('opens Expenses from a focused Search on the $searchKey search only when it shows another search', async ({searchKey, expectedNavigations}) => {
         // Given Search focused on a Reports search, on the Expenses search, or on Trips, which has no item of its own and
         // so is drawn inside Expenses
@@ -221,7 +350,7 @@ describe('FlatNavTabPressListeners', () => {
             // Then the mounted page takes the Reports search as params, as its type tabs do, and the Search tab is focused
             // when the press came from another tab, since opening the route would mount a second Search page from scratch
             expect(showSpendTabSearchOnMountedSearchPage).toHaveBeenCalledWith(
-                CONST.SEARCH.SEARCH_KEYS.REPORTS,
+                expect.objectContaining({searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS}),
                 LAST_REPORTS_QUERY,
                 expect.any(Function),
                 expect.objectContaining({key: 'search-state-key'}),
@@ -241,7 +370,7 @@ describe('FlatNavTabPressListeners', () => {
         press(SCREENS.NATIVE_TAB_ITEM.REPORTS);
 
         // Then Reports opens through the search route, since new params would only change the page under the report
-        expect(navigateToSpendTab).toHaveBeenCalledWith(CONST.SEARCH.SEARCH_KEYS.REPORTS, LAST_REPORTS_QUERY, expect.any(Function));
+        expect(navigateToSpendTab).toHaveBeenCalledWith(expect.objectContaining({searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS}), LAST_REPORTS_QUERY, expect.any(Function));
         expect(showSpendTabSearchOnMountedSearchPage).not.toHaveBeenCalled();
     });
 
@@ -273,14 +402,14 @@ describe('FlatNavTabPressListeners', () => {
         press(SCREENS.NATIVE_TAB_ITEM.EXPENSES);
 
         // Then only Reports navigates for now, since a navigation made now would be overridden by those params
-        expect(jest.mocked(navigateToSpendTab).mock.calls.map(([searchKey]) => searchKey)).toEqual([CONST.SEARCH.SEARCH_KEYS.REPORTS]);
+        expect(jest.mocked(navigateToSpendTab).mock.calls.map(([search]) => search.searchKey)).toEqual([CONST.SEARCH.SEARCH_KEYS.REPORTS]);
 
         // When Search takes the Reports search and the tab navigator reports its new state
         liveSearchKey = CONST.SEARCH.SEARCH_KEYS.REPORTS;
         emitTabNavigatorState();
 
         // Then Expenses, the last tap, opens, so the bar ends on the item the user tapped last
-        expect(jest.mocked(navigateToSpendTab).mock.calls.map(([searchKey]) => searchKey)).toEqual([CONST.SEARCH.SEARCH_KEYS.REPORTS, CONST.SEARCH.SEARCH_KEYS.EXPENSES]);
+        expect(jest.mocked(navigateToSpendTab).mock.calls.map(([search]) => search.searchKey)).toEqual([CONST.SEARCH.SEARCH_KEYS.REPORTS, CONST.SEARCH.SEARCH_KEYS.EXPENSES]);
     });
 
     it('drops a queued tap when the user left Search before Search took the search of the previous tap', async () => {
@@ -298,7 +427,7 @@ describe('FlatNavTabPressListeners', () => {
         emitTabNavigatorState();
 
         // Then the queued Expenses tap is not replayed, so the user is not pulled back to Search
-        expect(jest.mocked(navigateToSpendTab).mock.calls.map(([searchKey]) => searchKey)).toEqual([CONST.SEARCH.SEARCH_KEYS.REPORTS]);
+        expect(jest.mocked(navigateToSpendTab).mock.calls.map(([search]) => search.searchKey)).toEqual([CONST.SEARCH.SEARCH_KEYS.REPORTS]);
     });
 
     it('opens the search of a tap made from another tab the user went to before Search took the search of the previous tap', async () => {
@@ -316,7 +445,7 @@ describe('FlatNavTabPressListeners', () => {
 
         // Then Expenses opens right away, because a tap queued behind the Reports navigation would be dropped once the
         // user is no longer on Search
-        expect(jest.mocked(navigateToSpendTab).mock.calls.map(([searchKey]) => searchKey)).toEqual([CONST.SEARCH.SEARCH_KEYS.REPORTS, CONST.SEARCH.SEARCH_KEYS.EXPENSES]);
+        expect(jest.mocked(navigateToSpendTab).mock.calls.map(([search]) => search.searchKey)).toEqual([CONST.SEARCH.SEARCH_KEYS.REPORTS, CONST.SEARCH.SEARCH_KEYS.EXPENSES]);
     });
 
     it('mounts the More menu only while it is shown or closing', async () => {
@@ -370,7 +499,9 @@ describe('FlatNavTabPressListeners', () => {
         expect(stopEntry).toHaveBeenCalledWith();
         expect(jest.mocked(Animated.timing).mock.invocationCallOrder.at(-1)).toBeLessThan(jest.mocked(navigateToSpendTab).mock.invocationCallOrder.at(-1) ?? Infinity);
         expect(getMoreMenuProps()?.isVisible).toBe(false);
-        expect(jest.mocked(navigateToSpendTab).mock.calls.map(([searchKey]) => searchKey)).toEqual(routeName === SCREENS.NATIVE_TAB_ITEM.REPORTS ? [CONST.SEARCH.SEARCH_KEYS.REPORTS] : []);
+        expect(jest.mocked(navigateToSpendTab).mock.calls.map(([search]) => search.searchKey)).toEqual(
+            routeName === SCREENS.NATIVE_TAB_ITEM.REPORTS ? [CONST.SEARCH.SEARCH_KEYS.REPORTS] : [],
+        );
     });
 
     it('keeps the More menu open when it is opened again while closing', async () => {
