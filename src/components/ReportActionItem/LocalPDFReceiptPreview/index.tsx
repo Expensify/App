@@ -128,7 +128,10 @@ function LocalPDFReceiptPreview({sourceURL, shouldUseFullHeight, onLoadFailure, 
     );
 
     // Show the top of the page like remote thumbnails. maxHeight only clamps in fixed-height parents.
-    return <View style={[styles.w100, shouldUseFullHeight ? styles.mh100 : styles.h100, styles.overflowHidden]}>{preview}</View>;
+    // Until the page ratio is known, center the fallback box so the loader and error icon stay centered when it is clipped.
+    return (
+        <View style={[styles.w100, shouldUseFullHeight ? styles.mh100 : styles.h100, styles.overflowHidden, pageAspectRatio === undefined && styles.justifyContentCenter]}>{preview}</View>
+    );
 }
 
 export default LocalPDFReceiptPreview;
