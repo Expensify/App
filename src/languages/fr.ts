@@ -7571,8 +7571,6 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
             assignCardFailedError: 'L’assignation de la carte a échoué.',
             unassignCardFailedError: 'L’annulation de l’assignation de la carte a échoué.',
             cardAlreadyAssignedError: 'Cette carte est déjà assignée à un utilisateur dans un autre espace de travail.',
-            feedNotLinkedError: "Ce flux de cartes n'est pas lié à cet espace de travail.",
-            linkFeed: 'Lier le flux',
             linkFeedFailedError: 'Nous n’avons pas pu lier ce flux de cartes à votre espace de travail. Veuillez réessayer.',
             importTransactions: {
                 title: 'Importer des transactions depuis un fichier',

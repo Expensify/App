@@ -7567,8 +7567,6 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
             assignCardFailedError: 'Kartenzuweisung fehlgeschlagen.',
             unassignCardFailedError: 'Kartenaufhebung fehlgeschlagen.',
             cardAlreadyAssignedError: 'Diese Karte ist bereits einem Nutzenden in einem anderen Workspace zugeordnet.',
-            feedNotLinkedError: 'Dieser Kartenfeed ist nicht mit diesem Workspace verknüpft.',
-            linkFeed: 'Feed verknüpfen',
             linkFeedFailedError: 'Wir konnten diesen Kartenfeed nicht mit deinem Workspace verknüpfen. Bitte versuche es erneut.',
             importTransactions: {
                 title: 'Transaktionen aus Datei importieren',
