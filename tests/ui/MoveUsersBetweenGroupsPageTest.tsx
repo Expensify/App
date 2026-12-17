@@ -55,7 +55,7 @@ jest.mock('@hooks/useLocalize', () =>
 jest.mock('@hooks/useOnyx', () => jest.fn((key: string, options?: {selector?: (value: Domain) => unknown}) => [key === mockSelectedMembersKey ? ['2'] : options?.selector?.(mockDomain)]));
 jest.mock('@hooks/usePersonalDetails', () => ({
     usePersonalDetail: jest.fn(() => ['member@example.com']),
-    usePersonalDetailsByIDs: jest.fn(() => [{2: {accountID: 2, login: 'member@example.com'}}]),
+    usePersonalDetailsByIDs: jest.fn(() => [{[2]: {accountID: 2, login: 'member@example.com'}}]),
 }));
 jest.mock('@libs/actions/Domain', () => ({changeDomainSecurityGroup: jest.fn(), clearDomainMembersSelectedForMove: jest.fn()}));
 jest.mock('@navigation/Navigation', () => ({navigate: jest.fn(), goBack: jest.fn()}));
@@ -65,12 +65,12 @@ type BulkPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof
 
 function buildDomain(names: string[]) {
     const domain = createMock<Domain>({email: 'admin@example.com'});
-    names.forEach((name, index) => {
+    for (const [index, name] of names.entries()) {
         domain[`${CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}${index + 1}`] = createMock<Domain[`${typeof CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}${string}`]>({
             name,
-            shared: index === 0 ? {2: 'read'} : {},
+            shared: index === 0 ? {[2]: 'read'} : {},
         });
-    });
+    }
     return domain;
 }
 
