@@ -30,6 +30,7 @@ const mockPage = jest.fn((props: BankInfoSubStepProps) => {
     return null;
 });
 const mockGetOnyxValue = jest.fn<unknown, [string]>();
+const mockNextPage = jest.fn();
 
 jest.mock('@components/InteractiveStepWrapper', () => ({children, handleBackButtonPress}: {children: ReactNode; handleBackButtonPress: () => void}) => {
     mockBack = handleBackButtonPress;
@@ -44,7 +45,7 @@ jest.mock('@pages/ReimbursementAccount/NonUSD/BankInfo/subSteps/Confirmation', (
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
 jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: false})));
 jest.mock('@hooks/useOnyx', () => jest.fn((key: string) => [mockGetOnyxValue(key)]));
-jest.mock('@hooks/useSubPage', () => jest.fn(() => ({CurrentPage: mockPage, isEditing: mockIsEditing, pageIndex: 1, isRedirecting: false})));
+jest.mock('@hooks/useSubPage', () => jest.fn(() => ({CurrentPage: mockPage, isEditing: mockIsEditing, pageIndex: 1, isRedirecting: false, nextPage: mockNextPage})));
 jest.mock('@react-navigation/native', () => ({useIsFocused: jest.fn(() => true)}));
 jest.mock('@libs/Navigation/Navigation', () => ({goBack: jest.fn()}));
 jest.mock('@userActions/BankAccounts', () => ({getCorpayBankAccountFields: jest.fn(), createCorpayBankAccount: jest.fn(), clearReimbursementAccountBankCreation: jest.fn()}));
@@ -119,6 +120,27 @@ describe('Corpay business bank rules', () => {
         expect(mockPageProps?.accountHolderCountry).toBe('CA');
         expect(getCorpayBankAccountFields).toHaveBeenLastCalledWith('CA', 'CAD', 'CA');
         expect(Navigation.goBack).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([false, true])('restores the latest confirmed country when returning to a previous screen (editing: %s)', (isEditing) => {
+        // Given a holder screen that advances after saving its US selection
+        mockIsEditing = isEditing;
+        const screen = render(<BankInfo {...props} />);
+        act(() => mockPageProps?.onAccountHolderCountryChange?.('US'));
+        draft = {...defaultDraft, accountHolderCountry: 'US', accountHolderRegion: 'NY', accountHolderPostal: '10001'};
+        act(() => mockPageProps?.onNext(draft));
+        jest.mocked(useIsFocused).mockReturnValue(false);
+        screen.rerender(<BankInfo {...props} />);
+
+        // When a summary edit confirms Canada and Back restores this mounted screen
+        draft = {...defaultDraft};
+        jest.mocked(useIsFocused).mockReturnValue(true);
+        screen.rerender(<BankInfo {...props} />);
+
+        // Then the saved country determines the visible selection and refreshed rules
+        expect(mockPageProps?.accountHolderCountry).toBe('CA');
+        expect(getCorpayBankAccountFields).toHaveBeenLastCalledWith('CA', 'CAD', 'CA');
+        expect(mockNextPage).toHaveBeenCalledWith(expect.objectContaining({accountHolderCountry: 'US'}));
     });
 
     it('refreshes the selected holder country on reconnect', () => {

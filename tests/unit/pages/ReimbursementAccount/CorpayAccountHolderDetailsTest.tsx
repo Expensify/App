@@ -168,6 +168,32 @@ describe('Corpay account holder details', () => {
         expect(setDraftValues).toHaveBeenCalledWith(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM, values);
     });
 
+    it.each([false, true])('restores the latest saved region after advancing (editing: %s)', (isEditing) => {
+        // Given a holder form that advances after confirming New York
+        const values = {...mockDraft, accountHolderCountry: 'US' as const, accountHolderRegion: 'NY', accountHolderPostal: '10001'};
+        jest.mocked(useOnyx).mockReturnValue([values, {status: 'loaded'}]);
+        const props = createMock<BankInfoSubStepProps>({onNext: jest.fn(), isEditing, accountHolderCountry: 'US', corpayFields: buildFields('US')});
+        const screen = render(<AccountHolderDetails {...props} />);
+        act(() => mockInputs.accountHolderRegion.onValueChange?.('NY', 'accountHolderRegion'));
+        act(() => mockFormProps?.onSubmit(values));
+
+        // When a summary edit saves Ontario before this form is shown again
+        jest.mocked(useOnyx).mockReturnValue([mockDraft, {status: 'loaded'}]);
+        screen.rerender(
+            <AccountHolderDetails
+                {...props}
+                accountHolderCountry="CA"
+                corpayFields={buildFields('CA')}
+            />,
+        );
+
+        // Then the confirmed country, region, and postal code stay consistent
+        expect(mockInputs.accountHolderCountry.value).toBe('CA');
+        expect(mockInputs.accountHolderRegion.value).toBe('ON');
+        expect(mockInputs.accountHolderPostal.defaultValue).toBe('M5V2H1');
+        expect(props.onNext).toHaveBeenCalledWith(expect.objectContaining({accountHolderRegion: 'NY'}));
+    });
+
     it('validates the preserved postal code against the new country rules', () => {
         // Given a Canadian postal code already entered
         const screen = render(<HolderForm />);
