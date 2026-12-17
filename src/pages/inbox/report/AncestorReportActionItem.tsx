@@ -31,6 +31,7 @@ import type {Errors} from '@src/types/onyx/OnyxCommon';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 import ReportActionItem from './ReportActionItem';
 import ThreadDivider from './ThreadDivider';
@@ -120,7 +121,10 @@ function AncestorReportActionItem({
 
     const {isInNarrowPaneModal} = useResponsiveLayout();
 
-    const openLinkedAncestorReport = (isArchived: boolean) => {
+    const openLinkedAncestorReport = async (isArchived: boolean) => {
+        // Read at the press, so the row doesn't re-render whenever the parent's actions change. Only the RHP needs them.
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a module-level Onyx.connect in ReportUtils that always read the live actions, never a Search snapshot
+        const ancestorParentReportActions = isInNarrowPaneModal ? await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(report.parentReportID)}`) : undefined;
         navigateToLinkedReportAction(
             {
                 report,
@@ -129,6 +133,7 @@ function AncestorReportActionItem({
             },
             isInNarrowPaneModal,
             canUserPerformWriteActionReportUtils(report, isArchived),
+            ancestorParentReportActions,
         );
     };
 

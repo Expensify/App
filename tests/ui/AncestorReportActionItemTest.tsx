@@ -1,9 +1,14 @@
-import {render} from '@testing-library/react-native';
+import {act, render} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+
+import type useResponsiveLayout from '@hooks/useResponsiveLayout';
+
+// eslint-disable-next-line no-restricted-imports -- Namespace import is required to spy on ReportUtils without replacing the production module.
+import * as ReportUtils from '@libs/ReportUtils';
 
 import AncestorReportActionItem from '@pages/inbox/report/AncestorReportActionItem';
 import type ReportActionItem from '@pages/inbox/report/ReportActionItem';
@@ -21,6 +26,12 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 jest.mock('@pages/inbox/report/ReportActionItem', () => jest.fn(() => null));
 jest.mock('@pages/inbox/report/ThreadDivider', () => jest.fn(() => null));
+
+let mockIsInNarrowPaneModal = false;
+jest.mock('@hooks/useResponsiveLayout', () => {
+    const actual = jest.requireActual<{default: typeof useResponsiveLayout}>('@hooks/useResponsiveLayout');
+    return {__esModule: true, default: () => ({...actual.default(), isInNarrowPaneModal: mockIsInNarrowPaneModal})};
+});
 
 const mockReportActionItem = jest.requireMock<jest.Mock<null, [React.ComponentProps<typeof ReportActionItem>]>>('@pages/inbox/report/ReportActionItem');
 
@@ -51,11 +62,16 @@ const conciergeComment = createComment('100', CONST.ACCOUNT_ID.CONCIERGE, '2026-
 const olderAgentComment = createComment('200', AGENT_ACCOUNT_ID, '2026-09-02 00:00:00.000');
 const newerAgentComment = createComment('300', AGENT_ACCOUNT_ID, '2026-09-03 00:00:00.000');
 
-async function renderParentAction(reportAction: ReportAction, currentUserAccountID = CURRENT_USER_ACCOUNT_ID, reportNameValuePairs?: OnyxCollection<ReportNameValuePairs>) {
+async function renderParentAction(
+    reportAction: ReportAction,
+    currentUserAccountID = CURRENT_USER_ACCOUNT_ID,
+    reportNameValuePairs?: OnyxCollection<ReportNameValuePairs>,
+    report = parentReport,
+) {
     render(
         <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider]}>
             <AncestorReportActionItem
-                report={parentReport}
+                report={report}
                 reportAction={reportAction}
                 shouldDisplayNewMarker={false}
                 reportNameValuePairs={reportNameValuePairs}
@@ -151,5 +167,47 @@ describe('AncestorReportActionItem feedback prompt', () => {
         // When a thread on the agent's newest comment opens
         // Then the agent is not asked to rate its own reply
         expect(await renderParentAction(newerAgentComment, AGENT_ACCOUNT_ID)).toBe(false);
+    });
+});
+
+describe('AncestorReportActionItem press', () => {
+    const GRANDPARENT_REPORT_ID = '200000';
+    const grandparentReportActions = {[olderAgentComment.reportActionID]: olderAgentComment};
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        mockReportActionItem.mockClear();
+        await Onyx.clear();
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${GRANDPARENT_REPORT_ID}`, grandparentReportActions);
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    afterEach(() => {
+        mockIsInNarrowPaneModal = false;
+        jest.restoreAllMocks();
+    });
+
+    it.each([
+        {place: 'in the RHP', isInNarrowPaneModal: true, expectedReportActions: grandparentReportActions},
+        {place: 'outside the RHP', isInNarrowPaneModal: false, expectedReportActions: undefined},
+    ])("hands over the actions of the ancestor's own parent only where they are needed ($place)", async ({isInNarrowPaneModal, expectedReportActions}) => {
+        // Given an ancestor whose own parent has actions in Onyx
+        mockIsInNarrowPaneModal = isInNarrowPaneModal;
+        const navigateSpy = jest.spyOn(ReportUtils, 'navigateToLinkedReportAction').mockImplementation(() => {});
+        jest.spyOn(ReportUtils, 'canCurrentUserOpenReport').mockReturnValue(true);
+        await renderParentAction(newerAgentComment, CURRENT_USER_ACCOUNT_ID, undefined, {...parentReport, parentReportID: GRANDPARENT_REPORT_ID});
+
+        // When the ancestor message is pressed
+        await act(async () => {
+            mockReportActionItem.mock.calls.at(-1)?.at(0)?.onPress?.();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the navigation gets them in the RHP, where they tell whether a screen below shows the message inline, and nowhere else
+        expect(navigateSpy).toHaveBeenCalledTimes(1);
+        expect(navigateSpy.mock.calls.at(0)?.at(3)).toEqual(expectedReportActions);
     });
 });

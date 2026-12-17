@@ -682,7 +682,7 @@ describe('ReportUtils', () => {
             jest.mocked(Navigation.goBack).mockClear();
 
             // When the reader taps the parent message, navigation must carry its link back to the parent.
-            navigateToLinkedReportAction({report: parentReport, reportAction: parentAction, shouldDisplayNewMarker: false}, false, true, {'1234': {'5678': true}});
+            navigateToLinkedReportAction({report: parentReport, reportAction: parentAction, shouldDisplayNewMarker: false}, false, true, undefined, {'1234': {'5678': true}});
 
             // Then the parent can position and highlight the message instead of restoring an unrelated viewport.
             expect(Navigation.goBack).toHaveBeenLastCalledWith(ROUTES.REPORT_WITH_ID.getRoute('1234', '5678'));
@@ -695,7 +695,7 @@ describe('ReportUtils', () => {
             jest.mocked(Navigation.goBack).mockClear();
 
             // When the reader returns from its thread.
-            navigateToLinkedReportAction({report: parentReport, reportAction: parentAction, shouldDisplayNewMarker: false}, false, true, {'1234': {'5678': false}});
+            navigateToLinkedReportAction({report: parentReport, reportAction: parentAction, shouldDisplayNewMarker: false}, false, true, undefined, {'1234': {'5678': false}});
 
             // Then the ordinary report remains reachable without targeting a message it cannot display.
             expect(Navigation.goBack).toHaveBeenCalledTimes(1);
