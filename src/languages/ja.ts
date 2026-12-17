@@ -3532,9 +3532,9 @@ const translations: TranslationDeepObject<typeof en> = {
                 certify: '提供した情報が真実かつ正確であることを証明します。',
                 expensifyTerms: `Expensifyの<a href="${CONST.OLD_DOT_PUBLIC_URLS.TERMS_URL}">利用規約</a>および<a href="${CONST.OLD_DOT_PUBLIC_URLS.PRIVACY_URL}">プライバシーポリシー</a>に同意します。`,
                 expensifyTermsAccessibilityLabel: 'Expensifyの利用規約およびプライバシーポリシーに同意します。',
-                wiseTerms: `<strong>[確認] をクリックすることで</strong>、Wise が振替処理を行うことを承認し、Wise の<a href="${CONST.WISE.TERMS_URL}">利用規約</a>に同意するとともに、Wise の<a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">電子通信ポリシー</a>および<a href="${CONST.WISE.PRIVACY_URL}">プライバシーポリシー</a>に記載されたとおり電子記録を受け取ることに同意します。`,
+                wiseTerms: `<strong>[確認] をクリックすることで</strong>、Wise が送金処理を行うことを承認し、Wise の<a href="${CONST.WISE.TERMS_URL}">利用規約</a>に同意するとともに、Wise の<a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">電子通信ポリシー</a>および<a href="${CONST.WISE.PRIVACY_URL}">プライバシーポリシー</a>に記載されたとおり電子記録を受け取ることに同意します。`,
                 wiseTermsAccessibilityLabel:
-                    '[確認] をクリックすることで、Wise が振替処理を行うことを承認し、Wise の利用規約に同意するとともに、Wise の電子通信ポリシーおよびプライバシーポリシーに記載されたとおり電子記録を受け取ることに同意します。',
+                    '[確認] をクリックすることで、Wise が送金処理を行うことを承認し、Wise の利用規約に同意するとともに、Wise の電子通信ポリシーおよびプライバシーポリシーに記載されたとおり電子記録を受け取ることに同意します。',
                 error: '続行するにはすべての規約に同意してください。',
             },
             moreInfoNeeded: {headerTitle: '詳細情報が必要です', title: '追加情報を確認', subtitle: '決済パートナーが直接、追加情報を必要としています。数分で完了します。'},
