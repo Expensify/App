@@ -203,6 +203,12 @@ describe('FlatNavTabPressListeners', () => {
         await Onyx.set(ONYXKEYS.SESSION, null);
     });
 
+    afterEach(() => {
+        // The create menu state lives in the module, so a test that failed with the menu open would leave it open for the next
+        const {result: createMenuState} = renderHook(() => useNativeTabBarCreateMenuState());
+        act(() => createMenuState.current[1](false));
+    });
+
     it('opens the search the user last had open in the Reports section when Reports is pressed from another tab', async () => {
         // Given Home focused, after the user left Search on Needs approval
         await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.APPROVE});
@@ -594,6 +600,28 @@ describe('FlatNavTabPressListeners', () => {
         // Then the menu stays unmounted until the user opens it again, which a closed create menu does not prevent
         expect(screen.queryByTestId('MoreMenu')).toBeNull();
         press(SCREENS.NATIVE_TAB_ITEM.MORE);
+        expect(getMoreMenuProps()?.isVisible).toBe(true);
+    });
+
+    it('leaves a closed More menu alone when the create menu opens', async () => {
+        // Given Home focused, with the More menu never opened
+        jest.mocked(MoreMenuPopover).mockImplementation(MountedMoreMenu);
+        holdMoreMenuFades();
+        await renderListeners(SCREENS.HOME);
+        const {result: createMenuState} = renderHook(() => useNativeTabBarCreateMenuState());
+
+        // When the create menu opens and closes
+        act(() => createMenuState.current[1](true));
+        act(() => createMenuState.current[1](false));
+
+        // Then the menu is neither mounted nor faded out, since closing a menu that is not shown must not start its exit
+        expect(MoreMenuPopover).not.toHaveBeenCalled();
+        expect(Animated.timing).not.toHaveBeenCalled();
+
+        // When the user presses More afterwards
+        press(SCREENS.NATIVE_TAB_ITEM.MORE);
+
+        // Then the menu opens as usual, so the create menu left no closing state behind
         expect(getMoreMenuProps()?.isVisible).toBe(true);
     });
 });
