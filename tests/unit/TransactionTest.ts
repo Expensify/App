@@ -30,6 +30,7 @@ import {getIOUActionForTransactionID, getOriginalMessage} from '@libs/ReportActi
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {CardList, TransactionViolation} from '@src/types/onyx';
+import type {ReportTransactionsAndViolationsDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {Attendee} from '@src/types/onyx/IOU';
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {Unit} from '@src/types/onyx/Policy';
@@ -108,6 +109,7 @@ const FAKE_SELF_DM_REPORT_ID = '4';
 type LegacyChangeTransactionsReportProps = Omit<
     Parameters<typeof changeTransactionsReportAction>[0],
     | 'transactions'
+    | 'allReportsTransactionsAndViolations'
     | 'allTransactionViolation'
     | 'personalPolicyOutputCurrency'
     | 'selfDMReportActions'
@@ -133,9 +135,18 @@ function changeTransactionsReport({
     ...rest
 }: LegacyChangeTransactionsReportProps) {
     const transactions = transactionIDs.map((id) => allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${id}`]).filter((transaction): transaction is Transaction => !!transaction);
+    const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsDerivedValue = {};
+    for (const transaction of Object.values(allTransactions ?? {})) {
+        if (!transaction?.reportID) {
+            continue;
+        }
+        allReportsTransactionsAndViolations[transaction.reportID] ??= {transactions: {}, violations: {}};
+        allReportsTransactionsAndViolations[transaction.reportID].transactions[transaction.transactionID] = transaction;
+    }
     changeTransactionsReportAction({
         transactionIDs,
         transactions,
+        allReportsTransactionsAndViolations,
         allTransactionViolation: transactionViolations,
         personalPolicyOutputCurrency,
         selfDMReportActions: undefined,

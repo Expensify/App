@@ -162,12 +162,13 @@ function useReportSelectionActions({
             return;
         }
 
-        const [allPolicyCategories, allPolicyTags, rules, cardList, introSelected] = await Onyx.multiGet([
+        const [allPolicyCategories, allPolicyTags, rules, cardList, introSelected, allReportsTransactionsAndViolations] = await Onyx.multiGet([
             ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
             ONYXKEYS.COLLECTION.POLICY_TAGS,
             ONYXKEYS.COLLECTION.RULE,
             ONYXKEYS.CARD_LIST,
             ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS,
         ]);
 
         handleGoBack();
@@ -202,6 +203,7 @@ function useReportSelectionActions({
                         policyCategories: allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${item.policyID}`],
                         policyTagList,
                         transactions: targetTransactions,
+                        allReportsTransactionsAndViolations,
                         allTransactionViolation: transactionViolations,
                         reports: reportsForCall,
                         rules,
@@ -226,11 +228,12 @@ function useReportSelectionActions({
         if (!transaction) {
             return;
         }
-        const [allPolicyTags, rules, cardList, introSelected] = await Onyx.multiGet([
+        const [allPolicyTags, rules, cardList, introSelected, allReportsTransactionsAndViolations] = await Onyx.multiGet([
             ONYXKEYS.COLLECTION.POLICY_TAGS,
             ONYXKEYS.COLLECTION.RULE,
             ONYXKEYS.CARD_LIST,
             ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS,
         ]);
         handleGoBack();
         TransitionTracker.runAfterTransitions({
@@ -249,6 +252,7 @@ function useReportSelectionActions({
                     policies: allPolicies,
                     policyTagList,
                     transactions: targetTransactions,
+                    allReportsTransactionsAndViolations,
                     allTransactionViolation: transactionViolations,
                     reports,
                     rules,

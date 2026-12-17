@@ -104,12 +104,13 @@ function DynamicIOURequestEditReport({route}: DynamicIOURequestEditReportProps) 
             return;
         }
 
-        const [allPolicyCategories, allPolicyTags, rules, cardList, introSelected] = await Onyx.multiGet([
+        const [allPolicyCategories, allPolicyTags, rules, cardList, introSelected, allReportsTransactionsAndViolations] = await Onyx.multiGet([
             ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
             ONYXKEYS.COLLECTION.POLICY_TAGS,
             ONYXKEYS.COLLECTION.RULE,
             ONYXKEYS.CARD_LIST,
             ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS,
         ]);
         const newReport = report ?? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${item.value}`];
         const policyTagList = item?.policyID ? allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${item.policyID}`] : {};
@@ -129,6 +130,7 @@ function DynamicIOURequestEditReport({route}: DynamicIOURequestEditReportProps) 
                 policyCategories: allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${item.policyID}`],
                 policyTagList,
                 transactions,
+                allReportsTransactionsAndViolations,
                 allTransactionViolation: transactionViolations,
                 reports: reportsForCall,
                 rules,
@@ -152,12 +154,13 @@ function DynamicIOURequestEditReport({route}: DynamicIOURequestEditReportProps) 
         if (!selectedReport || transactionIDs.length === 0) {
             return;
         }
-        const [personalPolicyID, allPolicyTags, rules, cardList, introSelected] = await Onyx.multiGet([
+        const [personalPolicyID, allPolicyTags, rules, cardList, introSelected, allReportsTransactionsAndViolations] = await Onyx.multiGet([
             ONYXKEYS.PERSONAL_POLICY_ID,
             ONYXKEYS.COLLECTION.POLICY_TAGS,
             ONYXKEYS.COLLECTION.RULE,
             ONYXKEYS.CARD_LIST,
             ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS,
         ]);
         const policyTagList = personalPolicyID ? allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${personalPolicyID}`] : {};
         changeTransactionsReport({
@@ -171,6 +174,7 @@ function DynamicIOURequestEditReport({route}: DynamicIOURequestEditReportProps) 
             policies: allPolicies,
             policyTagList,
             transactions,
+            allReportsTransactionsAndViolations,
             allTransactionViolation: transactionViolations,
             reports,
             rules,
