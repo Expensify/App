@@ -23,38 +23,34 @@ const VIEWPORT_SETTLE_DELAY = 100;
 
 /** The scroll view's own height, and how far its bottom edge sits above the bottom edge of the container. */
 type PinnedScrollView = {
-    listID: string;
     height: number;
     raisedBy: number;
 };
 
-type UseBottomPinnedScrollViewParams = Pick<UseViewportBottomAnchorParams, 'legendListRef' | 'listID'>;
+type UseBottomPinnedScrollViewParams = Pick<UseViewportBottomAnchorParams, 'legendListRef'>;
 
 function useBottomPinnedScrollView({
     legendListRef,
-    listID,
 }: UseBottomPinnedScrollViewParams): Pick<ViewportBottomAnchor, 'startViewportAnchor' | 'preserveViewportBottom' | 'renderScrollComponent'> & {flushPendingViewportLayout: () => void} {
-    const [renderedScrollView, setRenderedScrollView] = useState<PinnedScrollView>();
-    const scrollView = renderedScrollView?.listID === listID ? renderedScrollView : undefined;
+    const [scrollView, setScrollView] = useState<PinnedScrollView>();
     // Layout and scroll events can arrive before the next render, so their handlers read what was set last.
     const scrollViewRef = useRef<PinnedScrollView | undefined>(undefined);
     const viewportSettleTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const pendingViewportLayoutRef = useRef<(() => void) | undefined>(undefined);
     const offsetBeforeResizeRef = useRef<number | undefined>(undefined);
 
-    const getPinnedScrollView = () => (scrollViewRef.current?.listID === listID ? scrollViewRef.current : undefined);
     const pinScrollView = (height: number, raisedBy: number) => {
-        scrollViewRef.current = {listID, height, raisedBy};
-        setRenderedScrollView(scrollViewRef.current);
+        scrollViewRef.current = {height, raisedBy};
+        setScrollView(scrollViewRef.current);
     };
 
     useEffect(
         () => () => {
-            // A remounted list must not be laid out for the container of the list it replaces.
+            // An unmounted list must not be laid out for a container that settles after it is gone.
             clearTimeout(viewportSettleTimeoutRef.current);
             pendingViewportLayoutRef.current = undefined;
         },
-        [listID],
+        [],
     );
 
     /** Gives the scroll view its own height once LegendList has positioned the list. */
@@ -70,7 +66,7 @@ function useBottomPinnedScrollView({
      * the bottom edge. Returns the new distance from the end of the list, or undefined when nothing changed.
      */
     const preserveViewportBottom = (height: number) => {
-        const pinnedScrollView = getPinnedScrollView();
+        const pinnedScrollView = scrollViewRef.current;
         const offsetBeforeResize = offsetBeforeResizeRef.current;
         if (!pinnedScrollView || offsetBeforeResize === undefined || height <= 0) {
             return undefined;
@@ -107,7 +103,7 @@ function useBottomPinnedScrollView({
     /** Reports the container size to LegendList once it has settled. LegendList then lays out for it and calls `preserveViewportBottom`. */
     const layOutSettledViewport = (event: LayoutChangeEvent, layOutList: ActionSheetAwareScrollViewProps['onLayout']) => {
         clearTimeout(viewportSettleTimeoutRef.current);
-        if (!getPinnedScrollView()) {
+        if (!scrollViewRef.current) {
             layOutList?.(event);
             return;
         }
@@ -124,7 +120,7 @@ function useBottomPinnedScrollView({
 
     /** Reports the scroll events of a raised scroll view with the height it is about to take, and lets it take that height once its offset fits. */
     const trackRaisedScrollViewScroll = (event: ScrollEvent, trackListScroll: ActionSheetAwareScrollViewProps['onScroll']) => {
-        const pinnedScrollView = getPinnedScrollView();
+        const pinnedScrollView = scrollViewRef.current;
         if (!pinnedScrollView || pinnedScrollView.raisedBy === 0) {
             trackListScroll?.(event);
             return;

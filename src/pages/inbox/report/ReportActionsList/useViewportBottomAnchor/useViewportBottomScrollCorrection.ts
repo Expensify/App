@@ -13,7 +13,7 @@ import {useEffect, useRef} from 'react';
 
 import type {ScrollEvent, UseViewportBottomAnchorParams, ViewportBottomAnchor} from './types';
 
-type UseViewportBottomScrollCorrectionParams = Pick<UseViewportBottomAnchorParams, 'legendListRef' | 'listData' | 'listID'>;
+type UseViewportBottomScrollCorrectionParams = Pick<UseViewportBottomAnchorParams, 'legendListRef' | 'listData'>;
 
 // Native reports a viewport correction within a few frames. Scroll events deferred while waiting for it are
 // replayed after this delay, so a correction that native never reports cannot hold them back for longer.
@@ -47,7 +47,7 @@ type ClampedCorrection = {
     offset: number;
 };
 
-function useViewportBottomScrollCorrection({legendListRef, listData, listID}: UseViewportBottomScrollCorrectionParams): Omit<ViewportBottomAnchor, 'renderScrollComponent'> {
+function useViewportBottomScrollCorrection({legendListRef, listData}: UseViewportBottomScrollCorrectionParams): Omit<ViewportBottomAnchor, 'renderScrollComponent'> {
     const viewportAnchorRef = useRef<ViewportAnchor | undefined>(undefined);
     const viewportCorrectionTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const deferredScrollEventRef = useRef<ScrollEvent | undefined>(undefined);
@@ -55,14 +55,14 @@ function useViewportBottomScrollCorrection({legendListRef, listData, listID}: Us
 
     useEffect(
         () => () => {
-            // A remounted list must not wait for, or replay, scroll events of the list it replaces.
+            // An unmounted list must not wait for, or replay, scroll events after it is gone.
             clearTimeout(viewportCorrectionTimeoutRef.current);
             viewportCorrectionTimeoutRef.current = undefined;
             deferredScrollEventRef.current = undefined;
             viewportAnchorRef.current = undefined;
             clampedCorrectionRef.current = undefined;
         },
-        [listID],
+        [],
     );
 
     const recordViewportBottom = (height: number, bottom: number, awaitingScroll = false) => {

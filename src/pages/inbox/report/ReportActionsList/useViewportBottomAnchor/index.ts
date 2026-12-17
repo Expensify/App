@@ -8,8 +8,8 @@ import type {UseViewportBottomAnchorParams, ViewportBottomAnchor} from './types'
 
 import useViewportBottomScrollCorrection from './useViewportBottomScrollCorrection';
 
-function useViewportBottomAnchor({legendListRef, listData, listID}: UseViewportBottomAnchorParams): ViewportBottomAnchor {
-    const scrollCorrection = useViewportBottomScrollCorrection({legendListRef, listData, listID});
+function useViewportBottomAnchor({legendListRef, listData}: UseViewportBottomAnchorParams): ViewportBottomAnchor {
+    const scrollCorrection = useViewportBottomScrollCorrection({legendListRef, listData});
     const {startViewportAnchor} = scrollCorrection;
     const isFocused = useIsFocused();
     const wasFocused = usePrevious(isFocused);
