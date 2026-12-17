@@ -44,6 +44,7 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'Nie udało się opłacić tego rachunku. Spróbuj ponownie.',
     },
     common: {
+        dateSegments: {year: 'Rok', month: 'Miesiąc', day: 'Dzień'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 dzień`,
             other: `${count} dni`,
@@ -612,6 +613,7 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Następny wydatek',
         previousReport: 'Poprzedni raport',
         nextReport: 'Następny raport',
+        showCalendar: (fieldName: string) => `Pokaż kalendarz dla pola ${fieldName}`,
     },
     socials: {
         podcast: 'Śledź nas na Podcast',
@@ -10306,7 +10308,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                 describeRulePlaceholder: 'Blokuj wszystkie wydatki powyżej 2000 $',
                 selectTemplateOrDescribe: 'Wybierz szablon lub opisz regułę, aby kontynuować',
                 describe: 'Opisz',
-                describeRule: 'Opisz swoją regułę własnymi słowami, a Concierge utworzy ją za Ciebie',
+                describeRule: 'Opisz swoją regułę, a Concierge utworzy ją za ciebie',
                 describeRuleInputLabel: 'Opisz regułę',
                 promptErrors: {
                     unsupported: 'Ta reguła nie jest jeszcze obsługiwana — pracujemy nad tym. Na razie spróbuj innej reguły.',
@@ -12064,7 +12066,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             },
             describeSearch: {
                 title: 'Opisz swoje wyszukiwanie',
-                description: 'Opisz po prostu po angielsku, jakie wydatki chcesz zobaczyć, a my automatycznie zastosujemy odpowiednie filtry.',
+                description: 'Opisz, jakie wydatki chcesz zobaczyć, a my automatycznie zastosujemy odpowiednie filtry.',
                 inputLabel: 'Opisz swoje wyszukiwanie',
                 buttonText: 'Zastosuj',
             },
