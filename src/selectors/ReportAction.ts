@@ -8,6 +8,7 @@ import {
     getSortedReportActions,
     isActionOfType,
     isForwardedAction,
+    isReportPreviewAction,
     isSubmittedAction,
 } from '@libs/ReportActionsUtils';
 import {hasReportBeenForwardedSinceLastSubmit} from '@libs/ReportUtils';
@@ -271,6 +272,23 @@ function submittedAndForwardedActionsSelector(reportActions: OnyxEntry<ReportAct
     return Object.values(reportActions ?? {}).filter((action) => isSubmittedAction(action) || isForwardedAction(action));
 }
 
+/**
+ * Keeps only the report preview actions, the only ones getReportPreviewReportAction reads, so a new message in the chat doesn't re-render
+ * the subscriber. Actions that haven't loaded stay undefined, so getReportPreviewReportAction still falls back to its Onyx connection for them.
+ */
+function reportPreviewActionsSelector(reportActions: OnyxEntry<ReportActions>): OnyxEntry<ReportActions> {
+    if (!reportActions) {
+        return undefined;
+    }
+    const reportPreviewActions: ReportActions = {};
+    for (const [reportActionID, reportAction] of Object.entries(reportActions)) {
+        if (isReportPreviewAction(reportAction)) {
+            reportPreviewActions[reportActionID] = reportAction;
+        }
+    }
+    return reportPreviewActions;
+}
+
 type ThreadReplyCounterFields = 'childVisibleActionCount' | 'childCommenterCount' | 'childLastVisibleActionCreated' | 'childOldestFourAccountIDs';
 
 type ReportActionWithoutThreadReplyCounters = Omit<ReportAction, ThreadReplyCounterFields>;
@@ -320,6 +338,7 @@ export {
     reportVisibleActionsSelector,
     relatedReportActionsSelector,
     forwardedSinceLastSubmitReportIDsSelector,
+    reportPreviewActionsSelector,
     submittedAndForwardedActionsSelector,
     transactionThreadReportIDSelector,
     getParentReportActionWithoutThreadRepliesSelector,
