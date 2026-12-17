@@ -7,7 +7,7 @@ import isTablet from '@libs/isTablet';
 import getNativeTabIconGlyphs from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/getNativeTabIconGlyphs';
 import {isNativeTabItemName} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/nativeTabItemUtils';
 import type {NativeTabRouteName} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/nativeTabItemUtils';
-import getTabBarIcon, {getAccessoryWidth, getTabIconFrame, getTabLabelWidth} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
+import getTabBarIcon, {measureTabIcon} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
 import type {TabIconLayout} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
 import type {MoreMenuItemID} from '@libs/Navigation/MoreMenu/MORE_MENU';
 
@@ -26,6 +26,9 @@ const isTabletDevice = isTablet();
 
 /** First iOS version with the liquid glass tab bar. */
 const LIQUID_GLASS_IOS_VERSION = 26;
+
+/** How every label is drawn into its icon, so the icons are measured as they are drawn. */
+const TAB_LABEL_STYLE = {fontSize: fontScale.micro, gap: variables.nativeTabIconLabelGap};
 
 /** UITabBar sits above the home indicator inset, so the floating buttons clear both. */
 const getFloatingButtonsBottom = (bottomInset: number) => variables.iosNativeTabBarFloatingButtonsBottom + bottomInset;
@@ -51,9 +54,9 @@ const getTabBarHorizontalInset: GetTabBarHorizontalInset = ({windowWidth, isInLa
 /**
  * The widest icon every item can have when the items share out the given width, each counted at least as the given
  * minimum. Icons narrower than their share keep their width and leave the rest to the others, so only the widest icons
- * are narrowed, to one width.
+ * are narrowed, to one width. Icons that all fit their share need no limit.
  */
-function getSharedIconMaxWidth(iconWidths: number[], minIconWidth: number, iconsWidth: number): number {
+function getSharedIconMaxWidth(iconWidths: number[], minIconWidth: number, iconsWidth: number): number | undefined {
     let remainingWidth = iconsWidth;
     const sortedIconWidths = [...iconWidths].sort((a, b) => a - b);
     for (const [index, iconWidth] of sortedIconWidths.entries()) {
@@ -63,7 +66,7 @@ function getSharedIconMaxWidth(iconWidths: number[], minIconWidth: number, icons
         }
         remainingWidth -= Math.max(iconWidth, minIconWidth);
     }
-    return Number.MAX_SAFE_INTEGER;
+    return undefined;
 }
 
 /**
@@ -79,7 +82,7 @@ function getSharedIconMaxWidth(iconWidths: number[], minIconWidth: number, icons
  * the items overlap by the max overlap. The icons stay clear of the pills on both sides while that space is at least
  * the overlap on each side.
  */
-function getIconMaxWidth(iconWidths: number[], windowWidth: number, isInline: boolean): number {
+function getIconMaxWidth(iconWidths: number[], windowWidth: number, isInline: boolean): number | undefined {
     const itemCount = iconWidths.length;
     const availableWidth = windowWidth - 2 * variables.iosNativeTabBarEdgeInset;
     if (isInline) {
@@ -95,20 +98,32 @@ function getIconMaxWidth(iconWidths: number[], windowWidth: number, isInline: bo
     return getSharedIconMaxWidth(iconWidths, variables.iosNativeTabBarMinIconWidth, contentWidth + (itemCount - 1) * overlap - 2 * itemCount * overlap);
 }
 
-/** The widest label each item can show without the selected pill reaching over the label next to it. */
-function getTabLabelMaxWidths(tabLabels: Record<string, string>, layout: TabIconLayout, windowWidth: number, isInline: boolean): Record<string, number> {
-    const scale = PixelRatio.get();
-    const contentSize = layout.glyphSize * scale;
+/** The widest label each item can show without the selected pill reaching over the label next to it. Labels that fit get no limit. */
+function getTabLabelMaxWidths(tabLabels: Record<string, string>, layout: TabIconLayout, windowWidth: number, isInline: boolean): Record<string, number | undefined> {
     const routeNames = Object.keys(tabLabels);
-    const labelWidths = routeNames.map((name) => getTabLabelWidth(tabLabels[name], fontScale.micro));
-    const iconWidths = routeNames.map((name, index) => {
-        const accessoryWidth = isNativeTabItemName(name) && getNativeTabIconGlyphs(name, undefined, false).reservesAccessory ? getAccessoryWidth(layout, contentSize, scale) : 0;
-        return getTabIconFrame(layout, contentSize, accessoryWidth, variables.nativeTabIconLabelGap * scale, labelWidths[index] * scale, 0, true, scale).canvasWidth / scale;
-    });
+    const iconSizes = routeNames.map((name) =>
+        measureTabIcon(layout, {
+            label: {text: tabLabels[name], ...TAB_LABEL_STYLE},
+            reservesAccessory: isNativeTabItemName(name) && getNativeTabIconGlyphs(name, undefined, false).reservesAccessory,
+        }),
+    );
+    const sharedIconMaxWidth = getIconMaxWidth(
+        iconSizes.map(({iconWidth}) => iconWidth),
+        windowWidth,
+        isInline,
+    );
+    if (sharedIconMaxWidth === undefined) {
+        return {};
+    }
     // An icon is rounded up to whole pixels, so a narrowed one can come out up to a pixel wider.
-    const iconMaxWidth = getIconMaxWidth(iconWidths, windowWidth, isInline) - 1 / scale;
+    const iconMaxWidth = sharedIconMaxWidth - 1 / PixelRatio.get();
     // The glyph, its padding and the More chevron take the same width whatever the label, so a label gives up what its icon has to.
-    return Object.fromEntries(routeNames.map((name, index) => [name, iconWidths[index] > iconMaxWidth ? labelWidths[index] - (iconWidths[index] - iconMaxWidth) : Number.MAX_SAFE_INTEGER]));
+    return Object.fromEntries(
+        routeNames.map((name, index) => {
+            const {iconWidth, labelWidth} = iconSizes[index];
+            return [name, iconWidth > iconMaxWidth ? labelWidth - (iconWidth - iconMaxWidth) : undefined];
+        }),
+    );
 }
 
 const TAB_ICON_LAYOUT: TabIconLayout = {
@@ -159,7 +174,7 @@ function useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotCo
     const tabIconLayout = isTabletDevice ? IPAD_TAB_ICON_LAYOUT : phoneTabIconLayout;
     // A column is too narrow for the labels and the iPad bar clips them, so both show the icons alone.
     const shouldShowLabels = shouldDrawLabels && !isTabBarVertical && !isTabletDevice;
-    const labelMaxWidths = shouldShowLabels ? getTabLabelMaxWidths(tabLabels, tabIconLayout, windowWidth, isInline) : {};
+    const labelMaxWidths: Record<string, number | undefined> = shouldShowLabels ? getTabLabelMaxWidths(tabLabels, tabIconLayout, windowWidth, isInline) : {};
 
     const screenOptions: NativeBottomTabNavigationOptions = {
         ...(shouldDrawLabels
@@ -199,8 +214,7 @@ function useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotCo
                           text: tabLabels[name],
                           color: isSelected ? theme.text : theme.textSupporting,
                           isBold: isSelected,
-                          fontSize: fontScale.micro,
-                          gap: variables.nativeTabIconLabelGap,
+                          ...TAB_LABEL_STYLE,
                           maxWidth: labelMaxWidths[name],
                       }
                     : undefined,
