@@ -76,6 +76,7 @@ const APP_ONLY_FIRST_SEGMENTS = [
     'contact-methods',
     'enter-signer-info',
     'exit-survey',
+    'invite-members-workspace-selection',
     'keyboard-shortcuts',
     'money-request-upgrade',
     'new-report-workspace-selection',

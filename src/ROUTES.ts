@@ -797,6 +797,10 @@ const DYNAMIC_ROUTES = {
         getRoute: (isMovingExpenses?: boolean) => `new-report-workspace-selection${isMovingExpenses ? '?isMovingExpenses=true' : ''}` as const,
         queryParams: ['isMovingExpenses'],
     },
+    INVITE_MEMBERS_WORKSPACE_SELECTION: {
+        path: 'invite-members-workspace-selection',
+        entryScreens: ['*'],
+    },
     NETSUITE_AUTO_SYNC: {
         path: 'netsuite-autosync',
         entryScreens: [SCREENS.WORKSPACE.ACCOUNTING.NETSUITE_ADVANCED, SCREENS.WORKSPACE.ACCOUNTING.CARD_RECONCILIATION],
@@ -1497,6 +1501,8 @@ const DYNAMIC_ROUTES = {
     WORKSPACE_INVITE: {
         path: 'invite',
         entryScreens: [SCREENS.WORKSPACE.PROFILE, SCREENS.WORKSPACE.MEMBERS],
+        getRoute: (isFromCreateMenu?: boolean) => getUrlWithParams('invite', {isFromCreateMenu: isFromCreateMenu ? 'true' : undefined}),
+        queryParams: ['isFromCreateMenu'],
     },
     WORKSPACE_INVITE_MESSAGE: {
         path: 'invite-message',

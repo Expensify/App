@@ -1851,6 +1851,11 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         [SCREENS.NEW_REPORT_WORKSPACE_SELECTION.DYNAMIC_ROOT]: DYNAMIC_ROUTES.NEW_REPORT_WORKSPACE_SELECTION.path,
                     },
                 },
+                [SCREENS.RIGHT_MODAL.INVITE_MEMBERS_WORKSPACE_SELECTION]: {
+                    screens: {
+                        [SCREENS.INVITE_MEMBERS_WORKSPACE_SELECTION.DYNAMIC_ROOT]: DYNAMIC_ROUTES.INVITE_MEMBERS_WORKSPACE_SELECTION.path,
+                    },
+                },
                 [SCREENS.RIGHT_MODAL.REPORT_DETAILS]: {
                     screens: {
                         [SCREENS.REPORT_DETAILS.DYNAMIC_ROOT]: DYNAMIC_ROUTES.REPORT_DETAILS.path,

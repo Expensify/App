@@ -94,6 +94,9 @@ type WorkspaceInviteMessageComponentProps = {
     shouldShowMemberNames?: boolean;
     isInviteNewMemberStep?: boolean;
     goToNextStep?: () => void;
+
+    /** Replaces the default navigation after the invitation is sent */
+    onInviteSent?: (invitedCount: number) => void;
 };
 
 function WorkspaceInviteMessageComponent({
@@ -106,6 +109,7 @@ function WorkspaceInviteMessageComponent({
     shouldShowMemberNames = true,
     isInviteNewMemberStep = false,
     goToNextStep,
+    onInviteSent,
 }: WorkspaceInviteMessageComponentProps) {
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber, localeCompare} = useLocalize();
@@ -362,6 +366,11 @@ function WorkspaceInviteMessageComponent({
                 // underneath the Approver page and an iOS swipe-back reopens the invite confirm page.
                 Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(policyID, 0), {forceReplace: true});
             }
+            return;
+        }
+
+        if (onInviteSent) {
+            onInviteSent(Object.keys(invitedEmailsToAccountIDsDraft ?? {}).length);
             return;
         }
 

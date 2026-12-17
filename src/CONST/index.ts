@@ -2989,6 +2989,7 @@ const CONST = {
         INVOICE: 'invoice',
         TRAVEL: 'travel',
         NEW_WORKSPACE: 'new-workspace',
+        INVITE_MEMBERS: 'invite-members',
     },
     TIMING: {
         SHOW_LOADING_SPINNER_DEBOUNCE_TIME: 250,

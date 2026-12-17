@@ -22,6 +22,7 @@ import type {
     MoneyRequestNavigatorParamList,
     MultifactorAuthenticationParamList,
     NewChatNavigatorParamList,
+    InviteMembersWorkspaceSelectionNavigatorParamList,
     NewReportWorkspaceSelectionNavigatorParamList,
     NewTaskNavigatorParamList,
     ParticipantsNavigatorParamList,
@@ -299,6 +300,10 @@ const ProfileModalStackNavigator = createModalStackNavigator<ProfileNavigatorPar
 
 const NewReportWorkspaceSelectionModalStackNavigator = createModalStackNavigator<NewReportWorkspaceSelectionNavigatorParamList>({
     [SCREENS.NEW_REPORT_WORKSPACE_SELECTION.DYNAMIC_ROOT]: () => require<ReactComponentModule>('../../../../pages/DynamicNewReportWorkspaceSelectionPage').default,
+});
+
+const InviteMembersWorkspaceSelectionModalStackNavigator = createModalStackNavigator<InviteMembersWorkspaceSelectionNavigatorParamList>({
+    [SCREENS.INVITE_MEMBERS_WORKSPACE_SELECTION.DYNAMIC_ROOT]: () => require<ReactComponentModule>('../../../../pages/DynamicInviteMembersWorkspaceSelectionPage').default,
 });
 
 const ReportDetailsModalStackNavigator = createModalStackNavigator<ReportDetailsNavigatorParamList>({
@@ -1727,6 +1732,7 @@ export {
     MoneyRequestModalStackNavigator,
     NewChatModalStackNavigator,
     NewReportWorkspaceSelectionModalStackNavigator,
+    InviteMembersWorkspaceSelectionModalStackNavigator,
     NewTaskModalStackNavigator,
     NewTeachersUniteNavigator,
     PrivateNotesModalStackNavigator,

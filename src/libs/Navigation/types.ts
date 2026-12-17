@@ -125,6 +125,10 @@ type NewReportWorkspaceSelectionNavigatorParamList = {
     };
 };
 
+type InviteMembersWorkspaceSelectionNavigatorParamList = {
+    [SCREENS.INVITE_MEMBERS_WORKSPACE_SELECTION.DYNAMIC_ROOT]: undefined;
+};
+
 type ReportDetailsNavigatorParamList = {
     [SCREENS.REPORT_DETAILS.DYNAMIC_ROOT]: {
         reportID: string;
@@ -898,6 +902,7 @@ type RightModalNavigatorParamList = {
     [SCREENS.RIGHT_MODAL.PROFILE]: NavigatorScreenParams<ProfileNavigatorParamList>;
     [SCREENS.SETTINGS.SHARE_CODE]: undefined;
     [SCREENS.RIGHT_MODAL.NEW_REPORT_WORKSPACE_SELECTION]: NavigatorScreenParams<NewReportWorkspaceSelectionNavigatorParamList>;
+    [SCREENS.RIGHT_MODAL.INVITE_MEMBERS_WORKSPACE_SELECTION]: NavigatorScreenParams<InviteMembersWorkspaceSelectionNavigatorParamList>;
     [SCREENS.RIGHT_MODAL.REPORT_DETAILS]: NavigatorScreenParams<ReportDetailsNavigatorParamList>;
     [SCREENS.RIGHT_MODAL.REPORT_CARD_ACTIVATE]: NavigatorScreenParams<ReportCardActivateNavigatorParamList>;
     [SCREENS.RIGHT_MODAL.REPORT_CHANGE_WORKSPACE]: NavigatorScreenParams<ReportChangeWorkspaceNavigatorParamList>;
@@ -1833,6 +1838,7 @@ export type {
     ReimbursementAccountEnterSignerInfoNavigatorParamList,
     ConnectExistingBankAccountNavigatorParamList,
     NewReportWorkspaceSelectionNavigatorParamList,
+    InviteMembersWorkspaceSelectionNavigatorParamList,
     ReportDescriptionNavigatorParamList,
     ReportHistoryNavigatorParamList,
     ChronosScheduleOOONavigatorParamList,
