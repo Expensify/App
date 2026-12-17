@@ -11,4 +11,4 @@
 
 - Upstream PR/issue: https://github.com/invertase/react-native-apple-authentication/pull/396
 - E/App issue: https://github.com/Expensify/App/issues/109610
-- PR introducing patch: Not opened yet.
+- PR introducing patch: https://github.com/Expensify/App/pull/110038
