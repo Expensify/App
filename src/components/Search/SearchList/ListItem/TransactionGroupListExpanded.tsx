@@ -379,6 +379,7 @@ function TransactionGroupListExpandedImpl({
                                     isDisabled={isTransactionPendingDelete(transaction)}
                                     dateColumnSize={dateColumnSize}
                                     submittedColumnSize={submittedColumnSize}
+                                    shouldUseFullHeightEditableCellHoverTarget={isLargeScreenWidth}
                                     approvedColumnSize={approvedColumnSize}
                                     paidColumnSize={paidColumnSize}
                                     postedColumnSize={postedColumnSize}
@@ -392,7 +393,7 @@ function TransactionGroupListExpandedImpl({
                                     onCheckboxPress={(_transactionID, shiftKey) => onSelectionButtonPress?.(transaction as ListItem, undefined, shiftKey)}
                                     columns={currentColumns}
                                     onButtonPress={(event) => handleButtonPress(transaction, event)}
-                                    style={[styles.noBorderRadius, isLargeScreenWidth ? [styles.p3, styles.pv2, styles.tableRowHeight] : styles.p4, styles.flex1]}
+                                    style={[styles.noBorderRadius, isLargeScreenWidth ? styles.ph3 : styles.p4, styles.flex1]}
                                     isReportItemChild
                                     isInSingleTransactionReport={isInSingleTransactionReport}
                                     shouldShowBottomBorder={shouldShowBottomBorder}
