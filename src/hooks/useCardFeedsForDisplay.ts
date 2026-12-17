@@ -29,6 +29,7 @@ function getDefaultCardFeed(
         return isRegularExpensifyCardFeed(feed) ? 2 : 1;
     };
 
+    // Prefer the user's active workspace so a busier feed elsewhere doesn't take over when a workspace feed is visible.
     const compareFeeds = (a: CardFeedForDisplay, b: CardFeedForDisplay) =>
         getPriority(b) - getPriority(a) ||
         (activeCardCountsByFeed?.[b.id] ?? 0) - (activeCardCountsByFeed?.[a.id] ?? 0) ||
