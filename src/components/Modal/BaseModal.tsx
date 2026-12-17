@@ -366,6 +366,7 @@ function BaseModal({
     const modalInitialFocus = shouldShowBottomDockedDismissButton
         ? () => {
               const dismissButton = bottomDockedDismissButtonRef.current;
+              // Non-Tab openings should not show an auto-focus ring, but Tab navigation must keep its focus indicator.
               if (isHTMLElement(dismissButton) && !getHadTabNavigation()) {
                   suppressFocusRing(dismissButton);
               }
