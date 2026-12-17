@@ -149,7 +149,7 @@ type IsSplitActionParams = {
     parentReport?: OnyxEntry<Report>;
     /**
      * Actions of `report`, read to tell whether it was forwarded since its last submit. Optional while Search rows (mapTransactionItemToSelectedEntry)
-     * and getFrozenSplitTransactionIDs, which check splits on several reports at once, leave it out and fall back to the module cache,
+     * and useFrozenSplitTransactionIDs, which check splits on several reports at once, leave it out and fall back to the module cache,
      * see https://github.com/Expensify/App/issues/66419.
      */
     reportActions?: OnyxEntry<ReportActions> | ReportAction[];
@@ -1187,7 +1187,6 @@ function getSecondaryReportActions({
     cardList,
     areStrictPolicyRulesEnabled = true,
     isSingleExpenseTableViewEnabled = false,
-    isDeleteRedirectedToEditSplits = true,
 }: {
     currentUserLogin: string;
     currentUserAccountID: number;
@@ -1215,8 +1214,6 @@ function getSecondaryReportActions({
     cardList: OnyxEntry<CardList>;
     areStrictPolicyRulesEnabled?: boolean;
     isSingleExpenseTableViewEnabled?: boolean;
-    /** What `useDeleteTransactions` decided for the single expense, so Split stays in the menu when Delete won't open Edit splits. Leave it out when the expense has no other splits */
-    isDeleteRedirectedToEditSplits?: boolean;
 }): Array<ValueOf<typeof CONST.REPORT.SECONDARY_ACTIONS>> {
     const options: Array<ValueOf<typeof CONST.REPORT.SECONDARY_ACTIONS>> = [];
     const reportNameValuePairs = moveExpenseReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`];
@@ -1337,20 +1334,18 @@ function getSecondaryReportActions({
             parentReport,
             reportActions,
         }) &&
-        // Split stays when every other split is frozen, because Delete can't open Edit splits then and the menu would have no way to edit the splits
-        (!isDeleteRedirectedToEditSplits ||
-            !shouldShowEditSplitInDeleteAction(
-                report,
-                reportTransactions,
-                reportActions,
-                originalTransaction,
-                currentUserAccountID,
-                policy,
-                policyApprovalRules,
-                submitterLogin,
-                managerLogin,
-                cardList,
-            ))
+        !shouldShowEditSplitInDeleteAction(
+            report,
+            reportTransactions,
+            reportActions,
+            originalTransaction,
+            currentUserAccountID,
+            policy,
+            policyApprovalRules,
+            submitterLogin,
+            managerLogin,
+            cardList,
+        )
     ) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.SPLIT);
     }
@@ -1495,7 +1490,6 @@ function getSecondaryTransactionThreadActions({
     isRestrictedToPreferredPolicy = false,
     rules,
     cardList,
-    isDeleteRedirectedToEditSplits = true,
 }: {
     currentUserLogin: string;
     currentUserAccountID: number;
@@ -1526,8 +1520,6 @@ function getSecondaryTransactionThreadActions({
     isRestrictedToPreferredPolicy?: boolean;
     rules: OnyxCollection<Rule>;
     cardList: OnyxEntry<CardList>;
-    /** What `useDeleteTransactions` decided for this expense, so Split stays in the menu when Delete won't open Edit splits. Leave it out when the expense has no other splits */
-    isDeleteRedirectedToEditSplits?: boolean;
 }): Array<ValueOf<typeof CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS>> {
     const options: Array<ValueOf<typeof CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS>> = [];
 
@@ -1564,20 +1556,18 @@ function getSecondaryTransactionThreadActions({
             parentReport: grandParentReport,
             reportActions: parentReportActionsList,
         }) &&
-        // Split stays when every other split is frozen, because Delete can't open Edit splits then and the menu would have no way to edit the splits
-        (!isDeleteRedirectedToEditSplits ||
-            !shouldShowEditSplitInDeleteAction(
-                parentReport,
-                [reportTransaction],
-                parentReportActionsList,
-                originalTransaction,
-                currentUserAccountID,
-                policy,
-                rules,
-                parentReportOwnerLogin,
-                parentReportManagerLogin,
-                cardList,
-            ))
+        !shouldShowEditSplitInDeleteAction(
+            parentReport,
+            [reportTransaction],
+            parentReportActionsList,
+            originalTransaction,
+            currentUserAccountID,
+            policy,
+            rules,
+            parentReportOwnerLogin,
+            parentReportManagerLogin,
+            cardList,
+        )
     ) {
         options.push(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.SPLIT);
     }

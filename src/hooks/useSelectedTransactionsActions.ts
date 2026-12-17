@@ -29,7 +29,7 @@ import {
     isTrackExpenseReport,
 } from '@libs/ReportUtils';
 import {getCurrentSearchQueryJSON} from '@libs/SearchQueryUtils';
-import {getChildTransactions, getOriginalTransactionWithSplitInfo, hasTransactionBeenRejected, isManagedCardTransaction, isPerDiemRequest} from '@libs/TransactionUtils';
+import {getChildTransactions, getOriginalTransactionWithSplitInfo, hasTransactionBeenRejected, isManagedCardTransaction} from '@libs/TransactionUtils';
 
 import type {IOUType} from '@src/CONST';
 import CONST from '@src/CONST';
@@ -37,8 +37,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
 import type {ExportTemplate, Policy, Report, ReportAction, Session, Transaction} from '@src/types/onyx';
-
-import type {OnyxCollection} from 'react-native-onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {policyExpenseChatSelector} from '@selectors/Report';
@@ -110,12 +108,6 @@ function useSelectedTransactionsActions({
     const [selfDMReportID] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const firstSelectedTransaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${selectedTransactionIDs.at(0)}`];
-    // allTransactions also has the splits from Search results, but Delete and Edit splits only read the ones in Onyx
-    const hasOtherSplitsSelector = useCallback(
-        (transactions: OnyxCollection<Transaction>) => getChildTransactions(transactions, firstSelectedTransaction?.comment?.originalTransactionID).length > 1,
-        [firstSelectedTransaction?.comment?.originalTransactionID],
-    );
-    const [hasOtherSplitsInOnyx] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {selector: hasOtherSplitsSelector});
     const splitEffectivePolicy = useSplitEffectivePolicy(report, undefined, firstSelectedTransaction);
     const personalPolicy = usePersonalPolicy();
     const restrictedActionPolicyID = useRestrictedActionPolicyID(policy);
@@ -595,12 +587,10 @@ function useSelectedTransactionsActions({
         const {isExpenseSplit} = getOriginalTransactionWithSplitInfo(firstTransaction, originalTransaction);
         const parentReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`];
         const hasMultipleSplits = getChildTransactions(allTransactions, firstTransaction?.comment?.originalTransactionID).length > 1;
-        // When Delete won't open Edit splits for a per diem split, this item shows it instead
-        const shouldShowEditSplits = isExpenseSplit && hasOtherSplitsInOnyx && isPerDiemRequest(firstTransaction) && !shouldOpenSplitExpenseEditFlowOnDelete(selectedTransactionIDs);
         const canSplitTransaction =
             selectedTransactionsList.length === 1 &&
             report &&
-            (!(isExpenseSplit && hasMultipleSplits) || shouldShowEditSplits) &&
+            !(isExpenseSplit && hasMultipleSplits) &&
             isSplitAction({
                 report,
                 reportTransactions: [firstTransaction],
@@ -618,7 +608,7 @@ function useSelectedTransactionsActions({
 
         if (canSplitTransaction) {
             options.push({
-                text: shouldShowEditSplits ? translate('iou.editSplits') : translate('iou.split'),
+                text: translate('iou.split'),
                 icon: expensifyIcons.ArrowSplit,
                 value: SPLIT,
                 sentryLabel: CONST.SENTRY_LABEL.REPORT.SELECTED_EXPENSES_MENU_SPLIT,
@@ -632,7 +622,6 @@ function useSelectedTransactionsActions({
                         personalPolicy?.outputCurrency,
                         getCurrencyDecimals,
                         getCurrencySymbol,
-                        {navigateToEditSplitExpense: shouldShowEditSplits},
                     );
                 },
             });

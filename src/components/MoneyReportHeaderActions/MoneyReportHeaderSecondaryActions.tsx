@@ -417,7 +417,6 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
         handleOptionsMenuHide,
         isDuplicateReportActive,
         wasDuplicateReportTriggeredRef,
-        isDeleteRedirectedToEditSplits,
     } = useExpenseActions({
         reportID,
         isReportInSearch,
@@ -475,7 +474,6 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
               rules,
               policyApprovalRules,
               cardList,
-              isDeleteRedirectedToEditSplits,
           })
         : [];
 

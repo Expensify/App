@@ -14,7 +14,6 @@ import {getIOUActionsByTransactionID, isActionableTrackExpense, isMoneyRequestAc
 import {isArchivedReport, isExpenseReport, isInvoiceReport, isIOUReport, isSelfDM} from '@libs/ReportUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
 import {getActiveGroupSearchHashes} from '@libs/SearchUIUtils';
-import {getFrozenSplitTransactionIDs} from '@libs/SplitExpenseUtils';
 import {
     getChildTransactions,
     getOriginalTransactionWithSplitInfo,
@@ -133,34 +132,8 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
 
         const originalTransaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.comment?.originalTransactionID}`];
         const isSelfDMSplit = isSelfDM(report) || (!!selfDMReportID && transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID);
-        // The original expense isn't loaded until this split's report is opened, so find the splits by the ID this split has for it
-        const childTransactions = getChildTransactions(allTransactions, transaction.comment?.originalTransactionID);
-        const hasMultipleSplits = childTransactions.length > 1;
+        const hasMultipleSplits = getChildTransactions(allTransactions, originalTransaction?.transactionID).length > 1;
         if (!shouldRedirectDeleteToSplitExpenseEdit(transaction, originalTransaction, isSelfDMSplit) || (!hasMultipleSplits && isPerDiemRequestTransactionUtils(originalTransaction))) {
-            return undefined;
-        }
-
-        const otherSplits = childTransactions
-            .filter((child) => child?.transactionID !== transaction.transactionID)
-            .map((child) => ({transactionID: child?.transactionID ?? String(CONST.DEFAULT_NUMBER_ID), reportID: child?.reportID}));
-        // A split in the self DM has reportID '0', so it falls back to the self DM report, because `report` can be another chat (the report
-        // header passes its workspace chat). Search data is left out so this agrees with the delete below, which reads reports from Onyx only.
-        const frozenSplitTransactionIDs = getFrozenSplitTransactionIDs({
-            splitExpenses: otherSplits,
-            allTransactions,
-            allReports,
-            fallbackReport: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`] ?? report,
-            searchResultsData: undefined,
-            originalTransaction,
-            currentUserLogin: currentUserPersonalDetails.login ?? '',
-            currentUserAccountID: currentUserPersonalDetails.accountID,
-            rules,
-            personalDetails,
-            allPolicies,
-            parentReport: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`],
-        });
-
-        if (otherSplits.every((split) => frozenSplitTransactionIDs.has(split.transactionID))) {
             return undefined;
         }
 
@@ -320,11 +293,7 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
                 return (currentReport?.statusNum ?? 0) < CONST.REPORT.STATUS_NUM.SUBMITTED;
             });
 
-            // A per diem split deleted on its own only gets here when every other split is frozen. A frozen split can still be on a draft
-            // report, for example when it has an error, and then it would get the deleted amount
-            const isPerDiemSplitDeletedAlone = transactionIDs.length === 1 && isPerDiemRequestTransactionUtils(childTransactions.at(0));
-
-            if (!hasEditableSplitExpensesLeft || isPerDiemSplitDeletedAlone) {
+            if (!hasEditableSplitExpensesLeft) {
                 nonSplitTransactions.push(...splitTransactionsByOriginalTransactionID[transactionID]);
                 continue;
             }
