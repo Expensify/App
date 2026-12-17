@@ -11,6 +11,7 @@ on:
     types: [opened, synchronize]
     paths:
       - '.github/workflows/reassureForkCheck.yml'
+      - 'tests/perf-test/setupAfterEnv.ts'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
