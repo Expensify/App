@@ -74,7 +74,7 @@ function MoneyRequestAttendeeListItem(props: ListItemProps<OptionData>) {
             {...props}
             shouldShowTooltip={props.showTooltip}
         >
-            <ListItemComposed.Row testID={item.text}>
+            <ListItemComposed.Row testID="MoneyRequestNameOnlyAttendeeRow">
                 <View style={[styles.flexRow, styles.alignItemsCenter, styles.flex1]}>
                     <UserAvatar
                         source={item.icons?.[0]?.source}

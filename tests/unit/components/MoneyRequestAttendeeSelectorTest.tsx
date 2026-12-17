@@ -91,13 +91,15 @@ describe('MoneyRequestAttendeeSelector', () => {
         if (!Row) {
             throw new Error('Missing attendee row');
         }
-        render(
+        const guestRow = render(
             <Row
                 item={typedGuest}
                 showTooltip={false}
                 onSelectRow={jest.fn()}
             />,
         );
+        expect(guestRow.getByTestId('MoneyRequestNameOnlyAttendeeRow')).toBeTruthy();
+        expect(guestRow.queryByTestId(name)).toBeNull();
         expect(jest.mocked(UserAvatar).mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({source: getLetterAvatarURLForName(name)}));
     });
 
