@@ -17,7 +17,7 @@ By using Expensify's [Employee Updater API](https://integrations.expensify.com/I
 - **Real-Time Updates:** Changes to employee email addresses and managers sync automatically.
 - **Deprovisioning Employees:** Employees can be removed from Expensify upon termination.
 
-**Note:** The Expensify API is a self-serve tool. Your team manages the configuration. Account managers are available only to companies with **100+ paid users**. If you have an assigned account manager, you can contact them for guidance. Otherwise, select **Support > Talk to a human** to request guidance.
+**Note:** The Expensify API is a self-serve tool. Your team manages the configuration. If you have an assigned account manager, you can contact them for guidance. Otherwise, select **Support > Talk to a human** to request guidance.
 
 ---
 
