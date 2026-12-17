@@ -37,10 +37,11 @@ function SpendStatGrid({totals = [], cards}: SpendStatGridProps) {
     const columnCount = hasNarrowColumns ? NARROW_STATS_PER_ROW : Math.max(1, ...rows.map((row) => row.length));
 
     // Stats pad their hover fill, so the grid pulls out by the same amount to line the text up with the header.
+    // That padding also spaces the rows as far apart as the columns, so the rows need no gap of their own.
     return (
         <SpendStatGridContext.Provider value={{hasNarrowColumns}}>
             <View
-                style={[styles.mhn2, styles.gap2]}
+                style={styles.mhn3}
                 onLayout={updateRowWidth}
             >
                 {rows.map((row) => (

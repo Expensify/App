@@ -56,7 +56,7 @@ function SpendStatRoot({accessibilityLabel, onPress, testID, sentryLabel, onFocu
             accessibilityLabel={accessibilityLabel}
             sentryLabel={sentryLabel}
             hoverDimmingValue={1}
-            style={[styles.p2, styles.br2, styles.gap1]}
+            style={[styles.p3, styles.br2, styles.gap1]}
             hoverStyle={styles.hoveredComponentBG}
             // Focus returns to the stat after navigating back from a mouse click, so the fill is kept for keyboard focus only.
             focusStyle={() => (getHadTabNavigation() ? styles.hoveredComponentBG : undefined)}
@@ -129,7 +129,7 @@ function SpendStatSkeleton({testID}: SpendStatSkeletonProps) {
     return (
         <View
             testID={testID}
-            style={styles.p2}
+            style={styles.p3}
         >
             <ItemListSkeletonView
                 fixedNumItems={1}

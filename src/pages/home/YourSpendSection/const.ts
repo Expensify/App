@@ -23,7 +23,7 @@ const NARROW_STATS_PER_ROW = 2;
 
 // Narrowest column a stat gets before the grid falls back to the narrow layout, about as wide as a column on a phone,
 // so an amount fits without running into the stat next to it.
-const MIN_STAT_COLUMN_WIDTH = 130;
+const MIN_STAT_COLUMN_WIDTH = 138;
 
 // The most stats a wide-layout row can hold.
 const WIDE_MAX_STATS_PER_ROW = 3;
