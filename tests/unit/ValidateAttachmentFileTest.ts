@@ -91,7 +91,7 @@ describe('validateAttachmentFile', () => {
 
     describe('WRONG_FILE_TYPE', () => {
         it('returns invalid result with WRONG_FILE_TYPE for invalid receipt extension when validating receipts', async () => {
-            const file = createMockFile('receipt.exe', CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE - 1);
+            const file = createMockFile('receipt.exe', CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE - 1);
             const error = await validateAttachmentFile(file, undefined, true);
 
             if (error.isValid) {
@@ -102,7 +102,7 @@ describe('validateAttachmentFile', () => {
         });
 
         it('returns invalid result with WRONG_FILE_TYPE (not FILE_TOO_LARGE) when receipt has wrong type and is over size', async () => {
-            const file = createMockFile('receipt.exe', CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE + 10);
+            const file = createMockFile('receipt.exe', CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE + 10);
             const error = await validateAttachmentFile(file, undefined, true);
 
             if (error.isValid) {
@@ -212,7 +212,7 @@ describe('validateAttachmentFile', () => {
 
     describe('HEIC_OR_HEIF_IMAGE', () => {
         it('returns invalid result with HEIC_OR_HEIF_IMAGE for .heic file', async () => {
-            const file = createMockFile('image.heic', CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE - 1);
+            const file = createMockFile('image.heic', CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE - 1);
             const error = await validateAttachmentFile(file);
 
             if (error.isValid) {
@@ -223,7 +223,7 @@ describe('validateAttachmentFile', () => {
         });
 
         it('returns invalid result with HEIC_OR_HEIF_IMAGE for .heif file', async () => {
-            const file = createMockFile('image.heif', CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE - 1);
+            const file = createMockFile('image.heif', CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE - 1);
             const error = await validateAttachmentFile(file);
 
             if (error.isValid) {
@@ -246,7 +246,7 @@ describe('validateAttachmentFile', () => {
             expect(error.error).toEqual(CONST.FILE_VALIDATION_ERRORS.FILE_TOO_LARGE);
         });
 
-        it('returns invalid result with FILE_TOO_LARGE for non-image receipt over RECEIPT_MAX_SIZE', async () => {
+        it('returns invalid result with FILE_TOO_LARGE for non-image receipt over MAX_SIZE', async () => {
             // Given a PDF one byte above the server's 24 MiB receipt limit
             const file = createMockFile('receipt.pdf', 24 * 1024 * 1024 + 1);
 
@@ -261,7 +261,7 @@ describe('validateAttachmentFile', () => {
             expect(error.error).toEqual(CONST.FILE_VALIDATION_ERRORS.FILE_TOO_LARGE);
         });
 
-        it('returns invalid result for image over RECEIPT_MAX_SIZE', async () => {
+        it('returns invalid result for receipt image over MAX_SIZE', async () => {
             const file = createMockFile('receipt.jpg', CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE + 1);
             const error = await validateAttachmentFile(file, undefined, true);
 
@@ -370,7 +370,7 @@ describe('validateAttachmentFile', () => {
 
     describe('success', () => {
         it('returns valid result for valid image receipt at valid size', async () => {
-            const file = createMockFile('receipt.jpg', CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE - 1);
+            const file = createMockFile('receipt.jpg', CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE - 1);
             const error = await validateAttachmentFile(file, undefined, true);
 
             expect(error.isValid).toBe(true);
@@ -393,42 +393,42 @@ describe('validateAttachmentFile', () => {
         });
 
         it('returns valid result for valid PDF receipt', async () => {
-            const file = createMockFile('receipt.pdf', CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE - 1);
+            const file = createMockFile('receipt.pdf', CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE - 1);
             const error = await validateAttachmentFile(file, undefined, true);
 
             expect(error.isValid).toBe(true);
         });
 
         it('returns valid result for valid PNG receipt', async () => {
-            const file = createMockFile('receipt.png', CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE - 1);
+            const file = createMockFile('receipt.png', CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE - 1);
             const error = await validateAttachmentFile(file, undefined, true);
 
             expect(error.isValid).toBe(true);
         });
 
         it('returns valid result for valid GIF receipt', async () => {
-            const file = createMockFile('receipt.gif', CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE - 1);
+            const file = createMockFile('receipt.gif', CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE - 1);
             const error = await validateAttachmentFile(file, undefined, true);
 
             expect(error.isValid).toBe(true);
         });
 
         it('returns valid result for valid JPEG receipt', async () => {
-            const file = createMockFile('receipt.jpeg', CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE - 1);
+            const file = createMockFile('receipt.jpeg', CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE - 1);
             const error = await validateAttachmentFile(file, undefined, true);
 
             expect(error.isValid).toBe(true);
         });
 
         it('returns valid result for valid non-image receipt (doc)', async () => {
-            const file = createMockFile('receipt.doc', CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE - 1);
+            const file = createMockFile('receipt.doc', CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE - 1);
             const error = await validateAttachmentFile(file, undefined, true);
 
             expect(error.isValid).toBe(true);
         });
 
         it('returns valid result for valid non-image receipt (text)', async () => {
-            const file = createMockFile('receipt.text', CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE - 1);
+            const file = createMockFile('receipt.text', CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE - 1);
             const error = await validateAttachmentFile(file, undefined, true);
 
             expect(error.isValid).toBe(true);

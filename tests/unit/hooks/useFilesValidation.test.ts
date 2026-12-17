@@ -248,7 +248,7 @@ describe('useFilesValidation', () => {
         it.each([1, 2])('sends one server log for the size warning when selecting %i oversized receipts', async (fileCount) => {
             // Given oversized PDF receipts that cannot be resized automatically
             const files = Array.from({length: fileCount}, (_, index) =>
-                createFile({uri: `file-${index}`, name: 'receipt.pdf', type: 'application/pdf', size: CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE + 1}),
+                createFile({uri: `file-${index}`, name: 'receipt.pdf', type: 'application/pdf', size: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE + 1}),
             );
             mockInvalid(CONST.FILE_VALIDATION_ERRORS.FILE_TOO_LARGE);
             const logInfo = jest.spyOn(Log, 'info');
@@ -264,7 +264,7 @@ describe('useFilesValidation', () => {
                 error: CONST.FILE_VALIDATION_ERRORS.FILE_TOO_LARGE,
                 isValidatingReceipts: true,
                 isValidatingMultipleFiles: fileCount > 1,
-                maxFileSize: CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE,
+                maxFileSize: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE,
             });
             expect(onFilesValidated).not.toHaveBeenCalled();
         });
@@ -297,7 +297,7 @@ describe('useFilesValidation', () => {
                     error,
                     isValidatingReceipts,
                     isValidatingMultipleFiles: false,
-                    maxFileSize: isValidatingReceipts ? CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE : CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE,
+                    maxFileSize: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE,
                 });
             });
         });
@@ -323,7 +323,7 @@ describe('useFilesValidation', () => {
                 error: CONST.FILE_VALIDATION_ERRORS.WRONG_FILE_TYPE,
                 isValidatingReceipts: true,
                 isValidatingMultipleFiles: true,
-                maxFileSize: CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE,
+                maxFileSize: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE,
             });
         });
     });
@@ -388,7 +388,7 @@ describe('useFilesValidation', () => {
                 error: CONST.FILE_VALIDATION_ERRORS.MAX_FILE_LIMIT_EXCEEDED,
                 isValidatingReceipts: true,
                 isValidatingMultipleFiles: true,
-                maxFileSize: CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE,
+                maxFileSize: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE,
             });
             // The limit is enforced up front, so no file is validated until the user confirms.
             expect(mockValidateAttachmentFile).not.toHaveBeenCalled();
@@ -455,7 +455,7 @@ describe('useFilesValidation', () => {
 
         it('routes an oversized converted receipt image to resizing, then includes the resized result', async () => {
             const heicFile = createFile({uri: 'file-heic', name: 'photo.heic'});
-            const oversizedConvertedFile = createFile({uri: 'file-heic-converted', name: 'photo.jpg', size: CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE + 1});
+            const oversizedConvertedFile = createFile({uri: 'file-heic-converted', name: 'photo.jpg', size: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE + 1});
             const resizedFile = createFile({uri: 'file-heic-resized', name: 'photo.jpg', size: 1024});
             mockInvalid(CONST.FILE_VALIDATION_ERRORS.HEIC_OR_HEIF_IMAGE);
             mockConvertHeicImage.mockImplementation((file, callbacks) => callbacks?.onSuccess?.(oversizedConvertedFile));
@@ -465,7 +465,7 @@ describe('useFilesValidation', () => {
             triggerValidation(result, [heicFile], [], {isValidatingReceipts: true});
 
             await waitFor(() => expect(onFilesValidated).toHaveBeenCalledWith([resizedFile], []));
-            expect(mockResizeImageIfNeeded).toHaveBeenCalledWith(oversizedConvertedFile, CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE);
+            expect(mockResizeImageIfNeeded).toHaveBeenCalledWith(oversizedConvertedFile, CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE);
         });
     });
 
@@ -491,7 +491,7 @@ describe('useFilesValidation', () => {
         it('adopts the converted file before resizing it', async () => {
             // Given a HEIC that converts to a JPEG above the receipt limit
             const heicFile = createFile({uri: 'file:///receipts/photo.heic', name: 'photo.heic'});
-            const convertedFile = createFile({uri: 'file:///cache/ImageManipulator/photo.jpg', name: 'photo.jpg', size: CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE + 1});
+            const convertedFile = createFile({uri: 'file:///cache/ImageManipulator/photo.jpg', name: 'photo.jpg', size: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE + 1});
             const adoptedConvertedFile = {...convertedFile, uri: 'file:///receipts/photo_1.jpg'};
             const resizedFile = createFile({uri: 'file:///cache/ImageManipulator/resized.jpg', name: 'photo.jpg'});
             const adoptedResizedFile = {...resizedFile, uri: 'file:///receipts/photo_2.jpg'};
@@ -506,7 +506,7 @@ describe('useFilesValidation', () => {
 
             // Then the resize reads the adopted JPEG, so adopting the resized file can delete it
             await waitFor(() => expect(onFilesValidated).toHaveBeenCalledWith([adoptedResizedFile], []));
-            expect(mockResizeImageIfNeeded).toHaveBeenCalledWith(adoptedConvertedFile, CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE);
+            expect(mockResizeImageIfNeeded).toHaveBeenCalledWith(adoptedConvertedFile, CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE);
             expect(mockAdoptDerivedFile).toHaveBeenNthCalledWith(2, adoptedConvertedFile, resizedFile, 'resize');
         });
 
@@ -516,7 +516,7 @@ describe('useFilesValidation', () => {
             const firstFile = createFile({uri: 'file:///receipts/first.jpg', name: 'first.jpg'});
             const secondFile = createFile({uri: 'file:///receipts/second.jpg', name: 'second.jpg'});
             const heicFile = createFile({uri: 'file:///receipts/third.heic', name: 'third.heic'});
-            const convertedFile = createFile({uri: 'file:///cache/ImageManipulator/third.jpg', name: 'third.jpg', size: CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE + 1});
+            const convertedFile = createFile({uri: 'file:///cache/ImageManipulator/third.jpg', name: 'third.jpg', size: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE + 1});
             const resizedFile = createFile({uri: 'file:///cache/ImageManipulator/third-resized.jpg', name: 'third.jpg'});
             mockValidateAttachmentFile
                 .mockResolvedValueOnce({isValid: true, file: firstFile})

@@ -477,9 +477,6 @@ const CONST = {
         // 24 megabytes in bytes, this is limit set on servers, do not update without wider internal discussion
         MAX_SIZE: 25165824,
 
-        // 24 megabytes in bytes to match the server receipt upload limit, do not update without wider internal discussion
-        RECEIPT_MAX_SIZE: 25165824,
-
         // An arbitrary size, but the same minimum as in the PHP layer
         MIN_SIZE: 240,
 

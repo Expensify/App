@@ -166,7 +166,7 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
             error: error.error,
             isValidatingReceipts: currentValidationState.current.isValidatingReceipts,
             isValidatingMultipleFiles: currentValidationState.current.isValidatingMultipleFiles,
-            maxFileSize: currentValidationState.current.isValidatingReceipts ? CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE : CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE,
+            maxFileSize: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE,
         });
 
         const result = await showConfirmModal({
@@ -361,7 +361,7 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
                 const keptFile = await adoptDerivedFile(file, convertedFile, 'convert');
                 updateFileOrderMapping(file, keptFile);
 
-                if (validationState.isValidatingReceipts && keptFile.size && keptFile.size > CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE) {
+                if (validationState.isValidatingReceipts && keptFile.size && keptFile.size > CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE) {
                     convertedFilesToResize.push(keptFile);
                     continue;
                 }
@@ -376,9 +376,8 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
         if (filesToResize.length > 0) {
             showLoader();
 
-            const maxSize = validationState.isValidatingReceipts ? CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE : CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE;
             const toResizeResults = await Promise.allSettled(
-                filesToResize.map((file) => resizeImageIfNeeded(file, maxSize).then((resizedFile) => adoptDerivedFile(file, resizedFile, 'resize'))),
+                filesToResize.map((file) => resizeImageIfNeeded(file, CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE).then((resizedFile) => adoptDerivedFile(file, resizedFile, 'resize'))),
             );
 
             for (const [index, result] of toResizeResults.entries()) {

@@ -729,10 +729,10 @@ describe('FileUtils', () => {
             jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.IOS);
             jest.mocked(ImageSize.getSize).mockResolvedValue({width: 8000, height: 6000});
             jest.mocked(getImageManipulator).mockResolvedValue(Object.assign(new File(['resized'], 'receipt.jpg', {type: 'image/jpeg'}), {uri: 'file://resized.jpg'}));
-            const file = {uri: 'file://receipt.jpg', name: 'receipt.jpg', type: 'image/jpeg', size: CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE + 1};
+            const file = {uri: 'file://receipt.jpg', name: 'receipt.jpg', type: 'image/jpeg', size: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE + 1};
 
             // When it is resized against the receipt limit
-            const result = await resizeImageIfNeeded(file, CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE);
+            const result = await resizeImageIfNeeded(file, CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE);
 
             // Then it is resized instead of being uploaded over the receipt limit
             expect(getImageManipulator).toHaveBeenCalled();
@@ -744,7 +744,7 @@ describe('FileUtils', () => {
             const file = {uri: 'file://receipt.jpg', name: 'receipt.jpg', type: 'image/jpeg', size: 12 * 1024 * 1024};
 
             // When checking whether it needs resizing against the receipt limit
-            const result = await resizeImageIfNeeded(file, CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE);
+            const result = await resizeImageIfNeeded(file, CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE);
 
             // Then it retains its original quality because the server accepts its size
             expect(getImageManipulator).not.toHaveBeenCalled();
