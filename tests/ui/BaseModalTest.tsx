@@ -19,7 +19,7 @@ import {View} from 'react-native';
 
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
-jest.mock('@libs/DomUtils', () => jest.requireActual('../../src/libs/DomUtils/index.ts'));
+jest.mock('@libs/DomUtils', () => jest.requireActual<typeof import('@libs/DomUtils')>('../../src/libs/DomUtils/index.ts'));
 
 describe('BaseModal', () => {
     afterEach(() => {
