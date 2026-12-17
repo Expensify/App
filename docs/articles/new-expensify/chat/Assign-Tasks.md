@@ -17,7 +17,7 @@ You can create and assign tasks to yourself or other members directly within a c
 4. Add a **Title** (required) and an optional **Description**.
 5. Choose an **Assignee** from the chat participants, or leave it unassigned to track it yourself.
 
-📌 **Note:** Tasks are always shared in the chat they are created in.
+Tasks are always shared in the chat they are created in.
 
 ---
 
@@ -30,7 +30,18 @@ The task **creator** and the **assignee** can:
 - **Edit the title or description** by clicking the arrow next to each field.
 - **Mark the task as complete** by checking the box or opening the task and clicking **Mark as Complete**.
 
-✅ **Note:** When a task is completed, it will be visibly marked as done in the chat and can be reopened if needed.
+When a task is completed, it will be visibly marked as done in the chat and can be reopened if needed.
+
+---
+
+# Complete a Task
+
+The task creator or assignee can mark a task as complete.
+
+1. Open the chat where the task was shared.
+2. Find the task and check its box, or open the task and select **Mark as Complete**.
+
+Completed tasks are visibly marked as done in the chat and can be reopened if needed.
 
 ---
 
