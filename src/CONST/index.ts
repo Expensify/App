@@ -10217,6 +10217,7 @@ const CONST = {
             UNAPPROVED_CARD: 'unapprovedCard',
             RECONCILIATION: 'reconciliation',
             MISSING_RECEIPT: 'missingReceipt',
+            MISSING_CODING: 'missingCoding',
             OUT_OF_POLICY: 'outOfPolicy',
             TOP_SPENDERS: 'topSpenders',
             TOP_CATEGORIES: 'topCategories',

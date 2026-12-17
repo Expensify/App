@@ -184,6 +184,9 @@ describe('EmptySearchView', () => {
             ['Missing receipt', 'unchanged filters', CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, undefined, true, 'search.searchResults.emptyMissingReceiptResults'],
             ['Missing receipt', 'edited filters', CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, ['expenseType:card', 'expenseType:cash'], true, 'search.searchResults.emptyResults'],
             ['Missing receipt', 'unchanged filters without the betas', CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, undefined, false, 'search.searchResults.emptyResults'],
+            ['Missing coding', 'unchanged filters', CONST.SEARCH.SEARCH_KEYS.MISSING_CODING, undefined, true, 'search.searchResults.emptyMissingCodingResults'],
+            ['Missing coding', 'edited filters', CONST.SEARCH.SEARCH_KEYS.MISSING_CODING, ['category:none', 'category:Travel'], true, 'search.searchResults.emptyResults'],
+            ['Missing coding', 'unchanged filters without the betas', CONST.SEARCH.SEARCH_KEYS.MISSING_CODING, undefined, false, 'search.searchResults.emptyResults'],
             ['Out of policy', 'unchanged filters', CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY, undefined, true, 'search.searchResults.emptyOutOfPolicyResults'],
             ['Out of policy', 'edited filters', CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY, ['anyApproval:last-30-days', 'anyApproval:last-month'], true, 'search.searchResults.emptyResults'],
             ['Out of policy', 'unchanged filters without the betas', CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY, undefined, false, 'search.searchResults.emptyResults'],
@@ -195,8 +198,13 @@ describe('EmptySearchView', () => {
             const defaultQueryJSON = search.searchQueryJSON;
             const queryJSON = buildSearchQueryJSON(edit ? search.searchQuery.replace(edit[0], edit[1]) : search.searchQuery);
             expect(queryJSON?.similarSearchHash).toBe(defaultQueryJSON?.similarSearchHash);
-            const emptyStatePath =
-                searchKey === CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT ? 'search.searchResults.emptyMissingReceiptResults' : 'search.searchResults.emptyOutOfPolicyResults';
+            const emptyStatePath = (
+                {
+                    [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: 'search.searchResults.emptyMissingReceiptResults',
+                    [CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]: 'search.searchResults.emptyMissingCodingResults',
+                    [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: 'search.searchResults.emptyOutOfPolicyResults',
+                } as const
+            )[searchKey];
             const menuSections = jest.spyOn(SearchTypeMenuSections, 'default').mockReturnValue([
                 {
                     translationPath: 'search.tabs.accounting',
