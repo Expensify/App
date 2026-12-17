@@ -8,8 +8,8 @@ import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 
 import {setSearchContext} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
-import {isAccountingCardSearch} from '@libs/SearchNavigationUtils';
-import {buildQueryStringWithResetFilters, hasFiltersChangedFromDefault} from '@libs/SearchQueryUtils';
+import {getSearchFilterResetParams} from '@libs/SearchNavigationUtils';
+import {hasFiltersChangedFromDefault} from '@libs/SearchQueryUtils';
 import {getFiltersFormWithTripRoomStatuses, mapFiltersFormToLabelValueList, SKIPPED_SEARCH_FILTERS} from '@libs/SearchUIUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -20,11 +20,13 @@ function useSearchFiltersReset() {
     const [searchAdvancedFiltersForm = getEmptyObject<Partial<SearchAdvancedFiltersForm>>()] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM);
     const {translate, localeCompare, dateFnsLocale} = useLocalize();
     const {convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
-    const {currentSearchQueryJSON, currentDefaultSearchQueryJSON, currentDefaultSearchQueryFilterKeys, currentSearchKey, isWaitingForCardFeedData} = useSearchQueryContext();
-    const shouldReturnTripRooms = useShouldReturnTripRooms(currentSearchQueryJSON?.type);
-    const hasDefaultQuery = !!currentDefaultSearchQueryJSON && !!currentSearchQueryJSON;
+    const {currentSearchQueryJSON, currentDefaultSearchQueryJSON, currentDefaultSearchQueryFilterKeys, currentSearchKey, isWaitingForCardFeedData, pendingCardSearchQueryJSON} =
+        useSearchQueryContext();
+    const queryJSON = currentSearchQueryJSON ?? pendingCardSearchQueryJSON;
+    const shouldReturnTripRooms = useShouldReturnTripRooms(queryJSON?.type);
+    const hasDefaultQuery = !!currentDefaultSearchQueryJSON && !!queryJSON;
     const canReset = hasDefaultQuery
-        ? hasFiltersChangedFromDefault(currentSearchQueryJSON, currentDefaultSearchQueryJSON)
+        ? hasFiltersChangedFromDefault(queryJSON, currentDefaultSearchQueryJSON)
         : mapFiltersFormToLabelValueList(
               shouldReturnTripRooms ? getFiltersFormWithTripRoomStatuses(searchAdvancedFiltersForm) : searchAdvancedFiltersForm,
               currentDefaultSearchQueryFilterKeys,
@@ -36,15 +38,11 @@ function useSearchFiltersReset() {
           ).length > 0;
 
     const resetFilters = () => {
-        if (!currentSearchQueryJSON) {
+        if (!queryJSON) {
             return;
         }
 
-        Navigation.setParams({
-            q: buildQueryStringWithResetFilters(currentSearchQueryJSON, currentDefaultSearchQueryJSON),
-            rawQuery: undefined,
-            resolveCardFeed: isWaitingForCardFeedData && isAccountingCardSearch(currentSearchKey) ? 'true' : undefined,
-        });
+        Navigation.setParams(getSearchFilterResetParams(queryJSON, currentDefaultSearchQueryJSON, currentSearchKey, !!(isWaitingForCardFeedData || pendingCardSearchQueryJSON)));
         setSearchContext(false);
     };
 

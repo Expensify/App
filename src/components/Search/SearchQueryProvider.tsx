@@ -132,7 +132,7 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
         suggestedSearches,
         shouldResetSearchQuery,
         isWaitingForCardFeedData,
-        isResolvingCardFeed,
+        pendingCardSearchQueryJSON: isResolvingCardFeed ? currentSearchQueryJSON : undefined,
     };
 
     const queryActionsValue: SearchQueryActionsValue = {

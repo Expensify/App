@@ -1,3 +1,5 @@
+import type {SearchQueryJSON} from '@components/Search/types';
+
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ROUTES from '@src/ROUTES';
@@ -16,7 +18,15 @@ import {setSearchContext} from './actions/Search';
 import FLAT_NAV from './Navigation/FlatNav/FLAT_NAV';
 import Navigation from './Navigation/Navigation';
 import navigationRef from './Navigation/navigationRef';
-import {buildCannedSearchQuery, buildSearchQueryJSON, buildSearchQueryString, doesQueryMatchSearchContext, getValidLastQuery, normalizeDatePresetsInQuery} from './SearchQueryUtils';
+import {
+    buildCannedSearchQuery,
+    buildQueryStringWithResetFilters,
+    buildSearchQueryJSON,
+    buildSearchQueryString,
+    doesQueryMatchSearchContext,
+    getValidLastQuery,
+    normalizeDatePresetsInQuery,
+} from './SearchQueryUtils';
 import {getLastSearchQuery} from './SearchUIUtils';
 
 /** The Spend searches that have a tab of their own on narrow layouts. Every user has both. */
@@ -24,6 +34,14 @@ type SpendTabSearchKey = typeof CONST.SEARCH.SEARCH_KEYS.EXPENSES | typeof CONST
 
 function isAccountingCardSearch(searchKey: SearchKey | undefined) {
     return searchKey === CONST.SEARCH.SEARCH_KEYS.STATEMENTS || searchKey === CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD;
+}
+
+function getSearchFilterResetParams(queryJSON: SearchQueryJSON, defaultQueryJSON: SearchQueryJSON | undefined, searchKey: SearchKey | undefined, shouldResolveCardFeed: boolean) {
+    return {
+        q: buildQueryStringWithResetFilters(queryJSON, defaultQueryJSON),
+        rawQuery: undefined,
+        resolveCardFeed: shouldResolveCardFeed && isAccountingCardSearch(searchKey) ? ('true' as const) : undefined,
+    };
 }
 
 function getCannedSearchParams(searchKey: SearchKey, searchQuery: string, lastSearchQuery: string | undefined) {
@@ -146,6 +164,7 @@ export default navigateToCannedSpendSearch;
 export {
     getCannedSpendSearchRoute,
     getCannedSearchParams,
+    getSearchFilterResetParams,
     isAccountingCardSearch,
     getFlatNavItemRoute,
     getSpendTabSearch,

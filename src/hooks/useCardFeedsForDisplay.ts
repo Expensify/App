@@ -48,11 +48,12 @@ function getDefaultCardFeed(
 
 function useCardFeedsByPolicy() {
     const {translate} = useLocalize();
-    const [allFeeds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER);
-    const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [activeCardCountsByFeed] = useOnyx(ONYXKEYS.SEARCH_ACTIVE_CARD_COUNTS_BY_FEED);
     const feedKeysWithCards = useFeedKeysWithAssignedCards(activeCardCountsByFeed);
-    return getCardFeedsForDisplayPerPolicy(allFeeds, translate, feedKeysWithCards, allPolicies);
+    return useOnyxState(
+        (state) => getCardFeedsForDisplayPerPolicy(state[ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER], translate, feedKeysWithCards, state[ONYXKEYS.COLLECTION.POLICY]),
+        {shouldUseLiveData: true},
+    );
 }
 
 function useCardFeedsForDisplay() {
@@ -60,31 +61,35 @@ function useCardFeedsForDisplay() {
     const {isOffline} = useNetwork();
     const cardFeedsByPolicy = useCardFeedsByPolicy();
     const cardListExpensifyFeeds = useNonPersonalAndWorkspaceCardList((cards) => getExpensifyCardFeedsForDisplay(cards, translate));
-    const {defaultCardFeed, isWaitingForCardFeedData} = useOnyxState((state) => {
-        if (state[ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA] == null && !isOffline) {
-            return {defaultCardFeed: undefined, isWaitingForCardFeedData: true};
-        }
-
-        const activeCardCountsByFeed = state[ONYXKEYS.SEARCH_ACTIVE_CARD_COUNTS_BY_FEED];
-        const activePolicyID = state[ONYXKEYS.NVP_ACTIVE_POLICY_ID];
-        const activeWorkspaceAccountID = activePolicyID ? state[`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`]?.policyAccountID?.toString() : undefined;
-        const activeWorkspaceFeedIDs = new Set(activePolicyID ? cardFeedsByPolicy[activePolicyID]?.map((feed) => feed.id) : []);
-        const countedExpensifyFeeds = getExpensifyCardFeedsForDisplay(undefined, translate, undefined, undefined, undefined, Object.keys(activeCardCountsByFeed ?? {}));
-        const expensifyFeeds = Object.values({...cardListExpensifyFeeds, ...countedExpensifyFeeds});
-        for (const feed of expensifyFeeds) {
-            if (!activePolicyID || !isRegularExpensifyCardFeed(feed)) {
-                continue;
+    // The active workspace may be missing from the current Search snapshot.
+    const {defaultCardFeed, isWaitingForCardFeedData} = useOnyxState(
+        (state) => {
+            if (state[ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA] == null && !isOffline) {
+                return {defaultCardFeed: undefined, isWaitingForCardFeedData: true};
             }
 
-            const settings = state[`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${feed.fundID}`];
-            if (feed.fundID === activeWorkspaceAccountID || (settings && getPolicyLinkedExpensifyCardFeedIDs(settings, feed.fundID, activePolicyID).includes(feed.id))) {
-                activeWorkspaceFeedIDs.add(feed.id);
-            }
-        }
+            const activeCardCountsByFeed = state[ONYXKEYS.SEARCH_ACTIVE_CARD_COUNTS_BY_FEED];
+            const activePolicyID = state[ONYXKEYS.NVP_ACTIVE_POLICY_ID];
+            const activeWorkspaceAccountID = activePolicyID ? state[`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`]?.policyAccountID?.toString() : undefined;
+            const activeWorkspaceFeedIDs = new Set(activePolicyID ? cardFeedsByPolicy[activePolicyID]?.map((feed) => feed.id) : []);
+            const countedExpensifyFeeds = getExpensifyCardFeedsForDisplay(undefined, translate, undefined, undefined, undefined, Object.keys(activeCardCountsByFeed ?? {}));
+            const expensifyFeeds = Object.values({...cardListExpensifyFeeds, ...countedExpensifyFeeds});
+            for (const feed of expensifyFeeds) {
+                if (!activePolicyID || !isRegularExpensifyCardFeed(feed)) {
+                    continue;
+                }
 
-        const availableFeeds = [...expensifyFeeds, ...Object.values(cardFeedsByPolicy).flat()];
-        return {defaultCardFeed: getDefaultCardFeed(availableFeeds, activeWorkspaceFeedIDs, activeCardCountsByFeed, localeCompare), isWaitingForCardFeedData: false};
-    });
+                const settings = state[`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${feed.fundID}`];
+                if (feed.fundID === activeWorkspaceAccountID || (settings && getPolicyLinkedExpensifyCardFeedIDs(settings, feed.fundID, activePolicyID).includes(feed.id))) {
+                    activeWorkspaceFeedIDs.add(feed.id);
+                }
+            }
+
+            const availableFeeds = [...expensifyFeeds, ...Object.values(cardFeedsByPolicy).flat()];
+            return {defaultCardFeed: getDefaultCardFeed(availableFeeds, activeWorkspaceFeedIDs, activeCardCountsByFeed, localeCompare), isWaitingForCardFeedData: false};
+        },
+        {shouldUseLiveData: true},
+    );
     return {defaultCardFeed, cardFeedsByPolicy, isWaitingForCardFeedData};
 }
 
