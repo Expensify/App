@@ -313,6 +313,34 @@ describe('VacationDelegateFormPage', () => {
         expect(draft?.delegate).toBeFalsy();
     });
 
+    it('opens the missing workspaces step when the response carries a policy diff, and keeps the saved delegate', async () => {
+        // Given a saved delegate and a backend that answers the pick with the workspaces the delegate is missing from
+        const mockFetch = mockSetVacationDelegateResponse(getPolicyDiffResponse);
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE, {creator: CREATOR_EMAIL, delegate: ORIGINAL_DELEGATE_EMAIL});
+        });
+
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When a delegate row is tapped and the backend answers with the policy diff
+        await pressAndWaitForResponse('select-delegate-a', mockFetch);
+
+        // Then the page moves on to the missing workspaces step with the pick parked next to the policy diff, the saved delegate stays
+        // in place, and no error is shown, since the policy diff is a confirmation step rather than a failure
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SETTINGS_VACATION_DELEGATE_MISSING_WORKSPACES);
+        expect(Navigation.goBack).not.toHaveBeenCalled();
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
+        expect(screen.getByTestId('save-loading')).toHaveTextContent('false');
+
+        const vacationDelegate = await getOnyxValue(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE);
+        expect(vacationDelegate?.delegate).toBe(ORIGINAL_DELEGATE_EMAIL);
+        expect(vacationDelegate?.pendingDelegate).toBe(DELEGATE_A_EMAIL);
+        expect(vacationDelegate?.policyDiff).toEqual(POLICY_DIFF);
+        expect(vacationDelegate?.pendingAction).toBeFalsy();
+        expect(vacationDelegate?.errors).toBeFalsy();
+    });
+
     it('surfaces the EXP_ERROR response message in the error modal and restores the previous delegate on dismissal', async () => {
         // Given a response carrying a server-provided EXP_ERROR message, since a regression once dropped this message
         // for the generic copy and this page owns the guarantee that it reaches the user
