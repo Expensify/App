@@ -7,6 +7,7 @@ import type ReanimatedModalProps from '@components/Modal/ReanimatedModal/types';
 import type UseResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import type ComposerFocusManagerType from '@libs/ComposerFocusManager';
+import type * as DomUtils from '@libs/DomUtils';
 import type * as HadTabNavigation from '@libs/hadTabNavigation';
 import {isFocusRingSuppressed} from '@libs/suppressFocusRing';
 
@@ -19,7 +20,7 @@ import {View} from 'react-native';
 
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
-jest.mock('@libs/DomUtils', () => jest.requireActual<typeof import('@libs/DomUtils')>('../../src/libs/DomUtils/index.ts'));
+jest.mock('@libs/DomUtils', () => jest.requireActual<typeof DomUtils>('../../src/libs/DomUtils/index.ts'));
 
 describe('BaseModal', () => {
     afterEach(() => {

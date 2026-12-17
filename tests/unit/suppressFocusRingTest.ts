@@ -1,7 +1,8 @@
 /** Regression coverage for focus-ring suppression across document and window focus changes. */
+import type * as DomUtils from '@libs/DomUtils';
 import suppressFocusRing, {isFocusRingSuppressed} from '@libs/suppressFocusRing';
 
-jest.mock('@libs/DomUtils', () => jest.requireActual<typeof import('@libs/DomUtils')>('../../src/libs/DomUtils/index.ts'));
+jest.mock('@libs/DomUtils', () => jest.requireActual<typeof DomUtils>('../../src/libs/DomUtils/index.ts'));
 
 describe('suppressFocusRing', () => {
     afterEach(() => {
