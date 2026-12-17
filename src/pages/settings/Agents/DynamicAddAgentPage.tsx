@@ -5,7 +5,7 @@ import CollapsibleHeaderOnKeyboard from '@components/CollapsibleHeaderOnKeyboard
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues, FormRef} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
@@ -22,6 +22,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useVerifyAccountAndResume from '@hooks/useVerifyAccountAndResume';
 
 import {buildFileFromAvatarCropResult} from '@libs/AvatarCropUtils';
 import {AGENT_AVATARS} from '@libs/Avatars/AgentAvatarCatalog';
@@ -82,6 +83,9 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
         description: roleItem.alternateText,
     }));
     const isAddingCompanyAgent = !!policyID;
+    const {isUserValidated, verifyAccountAndResume} = useVerifyAccountAndResume((submitAgent?: () => void) => submitAgent?.());
+    // Personal agents receive copilot access to their owner's account.
+    const needsAccountVerification = !isAddingCompanyAgent && !isUserValidated;
     const canWriteAgents = isAddingCompanyAgent ? canMemberWrite(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.AGENTS) : true;
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.AGENT_ADD.path);
 
@@ -236,7 +240,7 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
         >
             <FullPageNotFoundView shouldShow={!canWriteAgents}>
                 <CollapsibleHeaderOnKeyboard>
-                    <HeaderWithBackButton
+                    <HeaderWithBackButtonAndTitle
                         title={translate('addAgentPage.title')}
                         onBackButtonPress={() => Navigation.goBack(backPath)}
                     />
@@ -245,14 +249,20 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
                     ref={formRef}
                     scrollViewRef={scrollViewRef}
                     formID={ONYXKEYS.FORMS.ADD_AGENT_FORM}
-                    onSubmit={handleSubmit}
+                    onSubmit={(values) => {
+                        if (needsAccountVerification) {
+                            verifyAccountAndResume(() => handleSubmit(values));
+                            return;
+                        }
+                        handleSubmit(values);
+                    }}
                     validate={validate}
                     submitButtonText={translate('addAgentPage.createAgent')}
                     style={[styles.flex1, styles.ph5]}
                     shouldUseScrollView={shouldAutoGrowPromptInput}
                     submitFlexEnabled={false}
                     shouldHideFixErrorsAlert
-                    enabledWhenOffline
+                    enabledWhenOffline={!needsAccountVerification}
                 >
                     <View style={[styles.flex1, styles.flexColumn, styles.gap5]}>
                         <View style={[styles.alignItemsCenter]}>
