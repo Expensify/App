@@ -1,5 +1,5 @@
 /**
- * Explains how a new distance rate is calculated, shown at the bottom of Add rate.
+ * The calculation summary at the bottom of Add rate: the unit line, the government rate note, and any extra lines passed as children.
  */
 import Icon from '@components/Icon';
 import SkeletonTextLine from '@components/Skeletons/SkeletonTextLine';
@@ -39,6 +39,9 @@ type DistanceRateCalculationSummaryProps = {
 
     /** Government rate in effect today, undefined while it loads */
     governmentRate?: GovernmentMileageRate;
+
+    /** Extra summary lines shown above the unit line */
+    children?: React.ReactNode;
 };
 
 type SummaryLineProps = {
@@ -63,7 +66,7 @@ function SummaryLine({icon, children}: SummaryLineProps) {
     );
 }
 
-function DistanceRateCalculationSummary({unit, currency, governmentRateCountry, governmentRate}: DistanceRateCalculationSummaryProps) {
+function DistanceRateCalculationSummary({unit, currency, governmentRateCountry, governmentRate, children}: DistanceRateCalculationSummaryProps) {
     const styles = useThemeStyles();
     const {translate, dateFnsLocale} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Car', 'Info']);
@@ -72,6 +75,7 @@ function DistanceRateCalculationSummary({unit, currency, governmentRateCountry, 
 
     return (
         <View style={[styles.mb4, styles.gap3]}>
+            {children}
             <SummaryLine icon={icons.Car}>
                 <Text style={styles.textLabelSupporting}>
                     {translate('workspace.distanceRates.addRatePage.unitPaidIn', Str.recapitalize(translate(getUnitTranslationKey(unit))), currency)}
@@ -94,3 +98,4 @@ function DistanceRateCalculationSummary({unit, currency, governmentRateCountry, 
 }
 
 export default DistanceRateCalculationSummary;
+export {SummaryLine};

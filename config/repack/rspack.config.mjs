@@ -105,7 +105,12 @@ export default Repack.defineRspackConfig((env) => {
                     include: [path.resolve(projectRoot, 'src')],
                     type: 'javascript/auto',
                     use: [
-                        {loader: path.resolve(__dirname, './cjs-inline-requires-loader.mjs')},
+                        {
+                            loader: path.resolve(__dirname, './cjs-inline-requires-loader.mjs'),
+                            parallel: true,
+                            // Rspack requires an options object to run a loader in a worker.
+                            options: {},
+                        },
                         {loader: path.resolve(__dirname, '../rsbuild/loaders/worklets-loader.mjs')},
                         {
                             loader: path.resolve(__dirname, '../rsbuild/loaders/oxc-react-compiler-loader.mjs'),

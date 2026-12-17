@@ -50,8 +50,6 @@ import {useState} from 'react';
 
 import type {NavigationSuggestionSourceItem} from './SearchRouterHelpers';
 
-import {isNavigationIntentOnlyQuery, matchesNavigationQuery, stripNavigationIntentPrefix} from './SearchRouterHelpers';
-
 const NO_CREATE_NAVIGATION_SUGGESTIONS: NavigationSuggestionSourceItem[] = [];
 
 /** Input used to build a Create action navigation suggestion. */
@@ -111,7 +109,7 @@ function useCreateNavigationMatchTerms() {
     };
 }
 
-function useCreateNavigationSuggestions(query = '', shouldBuildItems = true): NavigationSuggestionSourceItem[] {
+function useCreateNavigationSuggestions(shouldBuildItems = true): NavigationSuggestionSourceItem[] {
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Coins', 'Receipt', 'Cash', 'Transfer', 'MoneyCircle', 'Location', 'Document', 'ChatBubble', 'InvoiceGeneric', 'Suitcase', 'NewWorkspace']);
@@ -130,7 +128,7 @@ function useCreateNavigationSuggestions(query = '', shouldBuildItems = true): Na
     const [sessionEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const hasTravelEnabledPolicySelector = createHasTravelEnabledPolicySelector(sessionEmail);
     const [hasTravelEnabledPolicy] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: hasTravelEnabledPolicySelector});
-    const blockIfDefaultWorkspaceLacksTravel = useDefaultWorkspaceTravelGuard({shouldRequireCompletedSetup: false});
+    const blockIfTravelUnavailable = useDefaultWorkspaceTravelGuard({shouldRequireCompletedSetup: false});
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
     const [activePolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`);
     const [travelSettings] = useOnyx(ONYXKEYS.NVP_TRAVEL_SETTINGS);
@@ -140,14 +138,8 @@ function useCreateNavigationSuggestions(query = '', shouldBuildItems = true): Na
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const matchTerms = useCreateNavigationMatchTerms();
-    const matchQuery = stripNavigationIntentPrefix(query);
-    const shouldPrepareCreateReport =
-        isNavigationIntentOnlyQuery(query) ||
-        [matchTerms.createExpense, matchTerms.createReport, matchTerms.trackDistance, matchTerms.chat, matchTerms.invoice, matchTerms.workspace].some((terms) =>
-            matchesNavigationQuery(matchQuery, ...terms),
-        );
 
-    const {createReport, isVisible: isCreateReportVisible} = useCreateReport({
+    const createReport = useCreateReport({
         onCreateReport: (policy: OnyxEntry<Policy>, shouldDismissEmptyReportsConfirmation?: boolean) => {
             if (!policy?.id) {
                 return;
@@ -179,7 +171,6 @@ function useCreateNavigationSuggestions(query = '', shouldBuildItems = true): Na
         },
         onNavigateToWorkspaceSelection: () => navigateToCreateReportWorkspaceSelection({forceReplace: isOnSearchMoneyRequestReportPage()}),
         shouldHandleNavigationBack: false,
-        shouldSkipEmptyReportConfirmation: !shouldPrepareCreateReport,
     });
 
     if (!shouldBuildItems) {
@@ -215,7 +206,7 @@ function useCreateNavigationSuggestions(query = '', shouldBuildItems = true): Na
             keyForList: 'create_expense',
         },
         {
-            visible: isCreateReportVisible,
+            visible: true,
             text: translate('report.newReport.createReport'),
             icon: icons.Document,
             matchTerms: matchTerms.createReport,
@@ -272,7 +263,7 @@ function useCreateNavigationSuggestions(query = '', shouldBuildItems = true): Na
             action: () =>
                 replaceTopmostModalWithAction(() => {
                     interceptAnonymousUser(() => {
-                        if (blockIfDefaultWorkspaceLacksTravel()) {
+                        if (blockIfTravelUnavailable()) {
                             return;
                         }
                         openBookTravel(activePolicy?.id, isTravelEnabled);

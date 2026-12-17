@@ -104,6 +104,7 @@ const WRITE_COMMANDS = {
     UPDATE_CHAT_PRIORITY_MODE: 'UpdateChatPriorityMode',
     TOGGLE_PLATFORM_MUTE: 'TogglePlatformMute',
     SET_CONTACT_METHOD_AS_DEFAULT: 'SetContactMethodAsDefault',
+    SET_ALERT_CONTACT_METHOD: 'SetAlertContactMethod',
     UPDATE_THEME: 'UpdateTheme',
     UPDATE_STATUS: 'UpdateStatus',
     CLEAR_STATUS: 'ClearStatus',
@@ -131,6 +132,7 @@ const WRITE_COMMANDS = {
     ADD_PERSONAL_BANK_ACCOUNT: 'AddPersonalBankAccount',
     CREATE_COLLECT_ONLY_DEPOSIT_ACCOUNT: 'CreateCollectOnlyDepositAccount',
     CREATE_WITHDRAWAL_ABA_ACCOUNT: 'CreateWithdrawalABAAccount',
+    CREATE_DEPOSIT_ABA_ACCOUNT: 'CreateDepositABAAccount',
     UPDATE_PERSONAL_BANK_ACCOUNT_INFO: 'UpdatePersonalBankAccountInfo',
     UPDATE_BANK_ACCOUNT: 'UpdateBankAccount',
     RESTART_BANK_ACCOUNT_SETUP: 'RestartBankAccountSetup',
@@ -276,6 +278,7 @@ const WRITE_COMMANDS = {
     PAY_MONEY_REQUEST_WITH_WALLET: 'PayMoneyRequestWithWallet',
     PAY_MONEY_REQUEST: 'PayMoneyRequest',
     PAY_VIA_ABA: 'PayViaABA',
+    PAY_VIA_ABA_ON_SEARCH: 'PayViaABAOnSearch',
     MARK_REPORT_PAYMENT_RECEIVED: 'MarkReportPaymentReceived',
     CANCEL_PAYMENT: 'CancelPayment',
     ACCEPT_ACH_CONTRACT_FOR_BANK_ACCOUNT: 'AcceptACHContractForBankAccount',
@@ -291,6 +294,7 @@ const WRITE_COMMANDS = {
     ENABLE_POLICY_DISTANCE_RATES: 'EnablePolicyDistanceRates',
     ENABLE_POLICY_TRAVEL: 'EnablePolicyTravel',
     SET_POLICY_TRAVEL_SETTINGS: 'SetPolicyTravelSettings',
+    SET_POLICY_TRAVEL_MEMBER_ACCESS: 'SetPolicyTravelMemberAccess',
     ENABLE_POLICY_TAGS: 'EnablePolicyTags',
     ENABLE_POLICY_TAXES: 'EnablePolicyTaxes',
     ENABLE_POLICY_WORKFLOWS: 'EnablePolicyWorkflows',
@@ -331,6 +335,7 @@ const WRITE_COMMANDS = {
     SET_WORKSPACE_ERECEIPTS_ENABLED: 'SetWorkspaceEReceiptsEnabled',
     SET_POLICY_ATTENDEE_TRACKING_ENABLED: 'SetPolicyAttendeeTrackingEnabled',
     SET_POLICY_PUBLIC_RECEIPT_VISIBILITY_ENABLED: 'SetPolicyPublicReceiptVisibilityEnabled',
+    POLICY_SET_AUTO_JOINING: 'Policy_SetAutoJoining',
     SET_POLICY_REQUIRE_COMPANY_CARDS_ENABLED: 'SetPolicyRequireCompanyCardsEnabled',
     SET_POLICY_CATEGORY_DESCRIPTION_REQUIRED: 'SetPolicyCategoryDescriptionRequired',
     SET_POLICY_CATEGORY_ATTENDEES_REQUIRED: 'SetPolicyCategoryAttendeesRequired',
@@ -481,6 +486,8 @@ const WRITE_COMMANDS = {
     UPDATE_NETSUITE_REIMBURSABLE_EXPENSES_EXPORT_DESTINATION: 'UpdateNetSuiteReimbursableExpensesExportDestination',
     UPDATE_NETSUITE_NONREIMBURSABLE_EXPENSES_EXPORT_DESTINATION: 'UpdateNetSuiteNonreimbursableExpensesExportDestination',
     UPDATE_NETSUITE_DEFAULT_VENDOR: 'UpdateNetSuiteDefaultVendor',
+    UPDATE_NETSUITE_GUEST_EXPORT_POOL_EMPLOYEE: 'UpdateNetSuiteGuestExportPoolEmployee',
+    UPDATE_NETSUITE_GUEST_EXPORT_POOL_VENDOR: 'UpdateNetSuiteGuestExportPoolVendor',
     UPDATE_NETSUITE_CREDIT_CARD_ACCOUNT: 'UpdateNetSuiteCreditCardAccount',
     UPDATE_NETSUITE_REIMBURSABLE_PAYABLE_ACCOUNT: 'UpdateNetSuiteReimbursablePayableAccount',
     UPDATE_NETSUITE_PAYABLE_ACCT: 'UpdateNetSuitePayableAcct',
@@ -586,6 +593,8 @@ const WRITE_COMMANDS = {
     UPDATE_RILLET_FX_EXPENSE_ACCOUNT: 'UpdateRilletFxExpenseAccount',
     UPDATE_RILLET_SYNC_EXPENSIFY_CARD_SETTLEMENTS: 'UpdateRilletSyncExpensifyCardSettlements',
     UPDATE_RILLET_SETTLEMENTS_ACCOUNT: 'UpdateRilletSettlementsAccount',
+    UPDATE_RILLET_SETTLEMENT_STREAM_ENABLED: 'UpdateRilletSettlementStreamEnabled',
+    UPDATE_RILLET_SETTLEMENT_STREAM_BANK_ACCOUNT: 'UpdateRilletSettlementStreamBankAccount',
     UPDATE_RILLET_SYNC_TRAVEL_BILLING_SETTLEMENTS: 'UpdateRilletSyncTravelBillingSettlements',
     UPDATE_RILLET_TRAVEL_BILLING_SETTLEMENTS_ACCOUNT: 'UpdateRilletTravelBillingSettlementsAccount',
     CONNECT_POLICY_TO_DUALENTRY: 'ConnectPolicyToDualEntry',
@@ -607,6 +616,9 @@ const WRITE_COMMANDS = {
     UPDATE_DUALENTRY_FX_EXPENSE_ACCOUNT: 'UpdateDualEntryFxExpenseAccount',
     UPDATE_DUALENTRY_SYNC_EXPENSIFY_CARD_SETTLEMENTS: 'UpdateDualEntrySyncExpensifyCardSettlements',
     UPDATE_DUALENTRY_SETTLEMENTS_ACCOUNT: 'UpdateDualEntrySettlementsAccount',
+    UPDATE_DUALENTRY_SETTLEMENT_STREAM_ENABLED: 'UpdateDualEntrySettlementStreamEnabled',
+    UPDATE_DUALENTRY_SETTLEMENT_STREAM_BANK_ACCOUNT: 'UpdateDualEntrySettlementStreamBankAccount',
+    UPDATE_DUALENTRY_SETTLEMENT_STREAM_CARD_ACCOUNT: 'UpdateDualEntrySettlementStreamCardAccount',
     UPDATE_DUALENTRY_SYNC_TRAVEL_BILLING_SETTLEMENTS: 'UpdateDualEntrySyncTravelBillingSettlements',
     UPDATE_DUALENTRY_TRAVEL_BILLING_SETTLEMENTS_ACCOUNT: 'UpdateDualEntryTravelBillingSettlementsAccount',
     UPDATE_DUALENTRY_TRAVEL_BILLING_PAYABLE_ACCOUNT: 'UpdateDualEntryTravelBillingPayableAccount',
@@ -615,6 +627,10 @@ const WRITE_COMMANDS = {
     UPDATE_ODOO_ENABLE_NEW_CATEGORIES: 'UpdateOdooEnableNewCategories',
     UPDATE_ODOO_FIELD_MAPPING: 'UpdateOdooFieldMapping',
     UPDATE_ODOO_SYNC_TAX_RATES: 'UpdateOdooSyncTaxRates',
+    UPDATE_ODOO_EXPORTER: 'UpdateOdooExporter',
+    UPDATE_ODOO_EXPORT_DATE: 'UpdateOdooExportDate',
+    UPDATE_ODOO_DEFAULT_VENDOR: 'UpdateOdooDefaultVendor',
+    UPDATE_ODOO_CREDIT_CARD_ACCOUNT: 'UpdateOdooCreditCardAccount',
     UPDATE_COUNT_ENABLE_NEW_CATEGORIES: 'UpdateCountEnableNewCategories',
     UPDATE_COUNT_FIELD_MAPPING: 'UpdateCountFieldMapping',
     CONNECT_POLICY_TO_BUSINESS_CENTRAL: 'ConnectPolicyToBusinessCentral',
@@ -657,6 +673,7 @@ const WRITE_COMMANDS = {
     UPDATE_CAMPFIRE_CARD_PROGRAM_ACCOUNT: 'UpdateCampfireCardProgramAccount',
     UPDATE_CAMPFIRE_AUTO_SYNC: 'UpdateCampfireAutoSync',
     UPDATE_CAMPFIRE_ACCOUNTING_METHOD: 'UpdateCampfireAccountingMethod',
+    UPDATE_CAMPFIRE_AUTO_CREATE_VENDOR: 'UpdateCampfireAutoCreateVendor',
     UPDATE_CAMPFIRE_SYNC_REIMBURSED_REPORTS: 'UpdateCampfireSyncReimbursedReports',
     UPDATE_CAMPFIRE_BILL_PAYMENT_ACCOUNT: 'UpdateCampfireBillPaymentAccount',
     UPDATE_CAMPFIRE_SYNC_EXPENSIFY_CARD_SETTLEMENTS: 'UpdateCampfireSyncExpensifyCardSettlements',
@@ -708,6 +725,7 @@ const WRITE_COMMANDS = {
     QUEUE_EXPORT_SEARCH_WITH_TEMPLATE: 'QueueExportSearchWithTemplate',
     QUEUE_BULK_PAY_REPORTS: 'QueueBulkPayReports',
     QUEUE_BULK_APPROVE_REPORTS: 'QueueBulkApproveReports',
+    QUEUE_BULK_UNAPPROVE_REPORT: 'QueueBulkUnapproveReport',
     QUEUE_BULK_SUBMIT_REPORTS: 'QueueBulkSubmitReports',
     QUEUE_BULK_HOLD_EXPENSES: 'QueueBulkHoldExpenses',
     QUEUE_BULK_UNHOLD_EXPENSES: 'QueueBulkUnholdExpenses',
@@ -801,6 +819,7 @@ const WRITE_COMMANDS = {
     SAVE_CORPAY_ONBOARDING_BENEFICIAL_OWNER: 'SaveCorpayOnboardingBeneficialOwner',
     UPDATE_WISE_ONBOARDING_ADDITIONAL_DATA: 'UpdateWiseOnboardingAdditionalData',
     SUBMIT_WISE_BUSINESS_ONBOARDING: 'SubmitWiseBusinessOnboarding',
+    SET_WISE_PAYMENT_INSTRUMENT: 'SetWisePaymentInstrument',
     DELETE_APP_REPORT: 'DeleteAppReport',
     MERGE_REPORTS: 'MergeReports',
     SAVE_CORPAY_ONBOARDING_DIRECTOR_INFORMATION: 'SaveCorpayOnboardingDirectorInformation',
@@ -937,6 +956,7 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.UPDATE_PREFERRED_EMOJI_SKIN_TONE]: Parameters.UpdatePreferredEmojiSkinToneParams;
     [WRITE_COMMANDS.UPDATE_CHAT_PRIORITY_MODE]: Parameters.UpdateChatPriorityModeParams;
     [WRITE_COMMANDS.SET_CONTACT_METHOD_AS_DEFAULT]: Parameters.SetContactMethodAsDefaultParams;
+    [WRITE_COMMANDS.SET_ALERT_CONTACT_METHOD]: Parameters.SetAlertContactMethodParams;
     [WRITE_COMMANDS.TOGGLE_PLATFORM_MUTE]: Parameters.TogglePlatformMuteParams;
     [WRITE_COMMANDS.UPDATE_THEME]: Parameters.UpdateThemeParams;
     [WRITE_COMMANDS.UPDATE_STATUS]: Parameters.UpdateStatusParams;
@@ -979,6 +999,7 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.ADD_PERSONAL_BANK_ACCOUNT]: Parameters.AddPersonalBankAccountParams;
     [WRITE_COMMANDS.CREATE_COLLECT_ONLY_DEPOSIT_ACCOUNT]: Parameters.CreateCollectOnlyDepositAccountParams;
     [WRITE_COMMANDS.CREATE_WITHDRAWAL_ABA_ACCOUNT]: Parameters.CreateWithdrawalABAAccountParams;
+    [WRITE_COMMANDS.CREATE_DEPOSIT_ABA_ACCOUNT]: Parameters.CreateDepositABAAccountParams;
     [WRITE_COMMANDS.UPDATE_PERSONAL_BANK_ACCOUNT_INFO]: Parameters.UpdatePersonalBankAccountInfoParams;
     [WRITE_COMMANDS.RESTART_BANK_ACCOUNT_SETUP]: Parameters.RestartBankAccountSetupParams;
     [WRITE_COMMANDS.INITIATE_BANK_ACCOUNT_UNLOCK]: Parameters.InitiateBankAccountUnlockParams;
@@ -1124,6 +1145,7 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.PAY_MONEY_REQUEST_WITH_WALLET]: Parameters.PayMoneyRequestParams;
     [WRITE_COMMANDS.PAY_MONEY_REQUEST]: Parameters.PayMoneyRequestParams;
     [WRITE_COMMANDS.PAY_VIA_ABA]: Parameters.PayViaABAParams;
+    [WRITE_COMMANDS.PAY_VIA_ABA_ON_SEARCH]: Parameters.PayViaABAOnSearchParams;
     [WRITE_COMMANDS.MARK_REPORT_PAYMENT_RECEIVED]: Parameters.MarkReportPaymentReceivedParams;
     [WRITE_COMMANDS.CANCEL_PAYMENT]: Parameters.CancelPaymentParams;
     [WRITE_COMMANDS.ACCEPT_ACH_CONTRACT_FOR_BANK_ACCOUNT]: Parameters.AcceptACHContractForBankAccount;
@@ -1160,6 +1182,7 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.ENABLE_POLICY_DISTANCE_RATES]: Parameters.EnablePolicyDistanceRatesParams;
     [WRITE_COMMANDS.ENABLE_POLICY_TRAVEL]: Parameters.EnablePolicyTravelParams;
     [WRITE_COMMANDS.SET_POLICY_TRAVEL_SETTINGS]: Parameters.SetPolicyTravelSettingsParams;
+    [WRITE_COMMANDS.SET_POLICY_TRAVEL_MEMBER_ACCESS]: Parameters.SetPolicyTravelMemberAccessParams;
     [WRITE_COMMANDS.ENABLE_POLICY_TAGS]: Parameters.EnablePolicyTagsParams;
     [WRITE_COMMANDS.ENABLE_POLICY_TAXES]: Parameters.EnablePolicyTaxesParams;
     [WRITE_COMMANDS.ENABLE_POLICY_WORKFLOWS]: Parameters.EnablePolicyWorkflowsParams;
@@ -1215,7 +1238,7 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.REPORT_EXPORT]: Parameters.ReportExportParams;
     [WRITE_COMMANDS.MARK_AS_EXPORTED]: Parameters.MarkAsExportedParams;
     [WRITE_COMMANDS.REQUEST_EXPENSIFY_CARD_LIMIT_INCREASE]: Parameters.RequestExpensifyCardLimitIncreaseParams;
-    [WRITE_COMMANDS.CLEAR_OUTSTANDING_BALANCE]: null;
+    [WRITE_COMMANDS.CLEAR_OUTSTANDING_BALANCE]: Parameters.ClearOutstandingBalanceParams;
     [WRITE_COMMANDS.CANCEL_BILLING_SUBSCRIPTION]: Parameters.CancelBillingSubscriptionParams;
     [WRITE_COMMANDS.SET_POLICY_EXPENSE_MAX_AMOUNT_NO_RECEIPT]: Parameters.SetPolicyExpenseMaxAmountNoReceipt;
     [WRITE_COMMANDS.SET_POLICY_EXPENSE_MAX_AMOUNT_NO_ITEMIZED_RECEIPT]: Parameters.SetPolicyExpenseMaxAmountNoItemizedReceipt;
@@ -1232,6 +1255,7 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.SET_WORKSPACE_ERECEIPTS_ENABLED]: Parameters.SetWorkspaceEReceiptsEnabled;
     [WRITE_COMMANDS.SET_POLICY_ATTENDEE_TRACKING_ENABLED]: Parameters.SetPolicyAttendeeTrackingEnabledParams;
     [WRITE_COMMANDS.SET_POLICY_PUBLIC_RECEIPT_VISIBILITY_ENABLED]: Parameters.SetPolicyPublicReceiptVisibilityEnabledParams;
+    [WRITE_COMMANDS.POLICY_SET_AUTO_JOINING]: Parameters.PolicySetAutoJoiningParams;
     [WRITE_COMMANDS.UPDATE_QUICKBOOKS_ONLINE_ENABLE_NEW_CATEGORIES]: Parameters.UpdateQuickbooksOnlineGenericTypeParams;
     [WRITE_COMMANDS.UPDATE_QUICKBOOKS_ONLINE_AUTO_CREATE_VENDOR]: Parameters.UpdateQuickbooksOnlineAutoCreateVendorParams;
     [WRITE_COMMANDS.UPDATE_QUICKBOOKS_ONLINE_SYNC_TAX]: Parameters.UpdateQuickbooksOnlineGenericTypeParams;
@@ -1326,6 +1350,7 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.SAVE_CORPAY_ONBOARDING_BENEFICIAL_OWNER]: Parameters.SaveCorpayOnboardingBeneficialOwnerParams;
     [WRITE_COMMANDS.UPDATE_WISE_ONBOARDING_ADDITIONAL_DATA]: Parameters.UpdateWiseOnboardingAdditionalDataParams;
     [WRITE_COMMANDS.SUBMIT_WISE_BUSINESS_ONBOARDING]: Parameters.SubmitWiseBusinessOnboardingParams;
+    [WRITE_COMMANDS.SET_WISE_PAYMENT_INSTRUMENT]: Parameters.SetWisePaymentInstrumentParams;
     [WRITE_COMMANDS.SAVE_CORPAY_ONBOARDING_DIRECTOR_INFORMATION]: Parameters.SaveCorpayOnboardingDirectorInformationParams;
     [WRITE_COMMANDS.ASK_FOR_CORPAY_SIGNER_INFORMATION]: Parameters.AskForCorpaySignerInformationParams;
     [WRITE_COMMANDS.SEND_REMINDER_FOR_CORPAY_SINGER_INFORMATION]: Parameters.SendReminderForCorpaySignerInformationParams;
@@ -1422,6 +1447,8 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.UPDATE_RILLET_FX_EXPENSE_ACCOUNT]: Parameters.UpdateRilletFxExpenseAccountParams;
     [WRITE_COMMANDS.UPDATE_RILLET_SYNC_EXPENSIFY_CARD_SETTLEMENTS]: Parameters.UpdateRilletSyncExpensifyCardSettlementsParams;
     [WRITE_COMMANDS.UPDATE_RILLET_SETTLEMENTS_ACCOUNT]: Parameters.UpdateRilletSettlementsAccountParams;
+    [WRITE_COMMANDS.UPDATE_RILLET_SETTLEMENT_STREAM_ENABLED]: Parameters.UpdateRilletSettlementStreamEnabledParams;
+    [WRITE_COMMANDS.UPDATE_RILLET_SETTLEMENT_STREAM_BANK_ACCOUNT]: Parameters.UpdateRilletSettlementStreamBankAccountParams;
     [WRITE_COMMANDS.UPDATE_RILLET_SYNC_TRAVEL_BILLING_SETTLEMENTS]: Parameters.UpdateRilletSyncTravelBillingSettlementsParams;
     [WRITE_COMMANDS.UPDATE_RILLET_TRAVEL_BILLING_SETTLEMENTS_ACCOUNT]: Parameters.UpdateRilletTravelBillingSettlementsAccountParams;
 
@@ -1444,6 +1471,9 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.UPDATE_DUALENTRY_FX_EXPENSE_ACCOUNT]: Parameters.UpdateDualEntryFxExpenseAccountParams;
     [WRITE_COMMANDS.UPDATE_DUALENTRY_SYNC_EXPENSIFY_CARD_SETTLEMENTS]: Parameters.UpdateDualEntrySyncExpensifyCardSettlementsParams;
     [WRITE_COMMANDS.UPDATE_DUALENTRY_SETTLEMENTS_ACCOUNT]: Parameters.UpdateDualEntrySettlementsAccountParams;
+    [WRITE_COMMANDS.UPDATE_DUALENTRY_SETTLEMENT_STREAM_ENABLED]: Parameters.UpdateDualEntrySettlementStreamEnabledParams;
+    [WRITE_COMMANDS.UPDATE_DUALENTRY_SETTLEMENT_STREAM_BANK_ACCOUNT]: Parameters.UpdateDualEntrySettlementStreamBankAccountParams;
+    [WRITE_COMMANDS.UPDATE_DUALENTRY_SETTLEMENT_STREAM_CARD_ACCOUNT]: Parameters.UpdateDualEntrySettlementStreamCardAccountParams;
     [WRITE_COMMANDS.UPDATE_DUALENTRY_SYNC_TRAVEL_BILLING_SETTLEMENTS]: Parameters.UpdateDualEntrySyncTravelBillingSettlementsParams;
     [WRITE_COMMANDS.UPDATE_DUALENTRY_TRAVEL_BILLING_SETTLEMENTS_ACCOUNT]: Parameters.UpdateDualEntryTravelBillingSettlementsAccountParams;
     [WRITE_COMMANDS.UPDATE_DUALENTRY_TRAVEL_BILLING_PAYABLE_ACCOUNT]: Parameters.UpdateDualEntryTravelBillingPayableAccountParams;
@@ -1452,6 +1482,10 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.UPDATE_ODOO_ENABLE_NEW_CATEGORIES]: Parameters.UpdateOdooEnableNewCategoriesParams;
     [WRITE_COMMANDS.UPDATE_ODOO_FIELD_MAPPING]: Parameters.UpdateOdooFieldMappingParams;
     [WRITE_COMMANDS.UPDATE_ODOO_SYNC_TAX_RATES]: Parameters.UpdateOdooSyncTaxRatesParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_EXPORTER]: Parameters.UpdateOdooExporterParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_EXPORT_DATE]: Parameters.UpdateOdooExportDateParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_DEFAULT_VENDOR]: Parameters.UpdateOdooDefaultVendorParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_CREDIT_CARD_ACCOUNT]: Parameters.UpdateOdooCreditCardAccountParams;
     [WRITE_COMMANDS.UPDATE_COUNT_ENABLE_NEW_CATEGORIES]: Parameters.UpdateCountEnableNewCategoriesParams;
     [WRITE_COMMANDS.UPDATE_COUNT_FIELD_MAPPING]: Parameters.UpdateCountFieldMappingParams;
     [WRITE_COMMANDS.CONNECT_POLICY_TO_BUSINESS_CENTRAL]: Parameters.ConnectPolicyToBusinessCentralParams;
@@ -1495,6 +1529,7 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.UPDATE_CAMPFIRE_CARD_PROGRAM_ACCOUNT]: Parameters.UpdateCampfireCardProgramAccountParams;
     [WRITE_COMMANDS.UPDATE_CAMPFIRE_AUTO_SYNC]: Parameters.UpdateCampfireAutoSyncParams;
     [WRITE_COMMANDS.UPDATE_CAMPFIRE_ACCOUNTING_METHOD]: Parameters.UpdateCampfireAccountingMethodParams;
+    [WRITE_COMMANDS.UPDATE_CAMPFIRE_AUTO_CREATE_VENDOR]: Parameters.UpdateCampfireAutoCreateVendorParams;
     [WRITE_COMMANDS.UPDATE_CAMPFIRE_SYNC_REIMBURSED_REPORTS]: Parameters.UpdateCampfireSyncReimbursedReportsParams;
     [WRITE_COMMANDS.UPDATE_CAMPFIRE_BILL_PAYMENT_ACCOUNT]: Parameters.UpdateCampfireBillPaymentAccountParams;
     [WRITE_COMMANDS.UPDATE_CAMPFIRE_SYNC_EXPENSIFY_CARD_SETTLEMENTS]: Parameters.UpdateCampfireSyncExpensifyCardSettlementsParams;
@@ -1572,6 +1607,8 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.UPDATE_NETSUITE_REIMBURSABLE_EXPENSES_EXPORT_DESTINATION]: Parameters.UpdateNetSuiteGenericTypeParams<'value', ValueOf<typeof CONST.NETSUITE_EXPORT_DESTINATION>>;
     [WRITE_COMMANDS.UPDATE_NETSUITE_NONREIMBURSABLE_EXPENSES_EXPORT_DESTINATION]: Parameters.UpdateNetSuiteGenericTypeParams<'value', ValueOf<typeof CONST.NETSUITE_EXPORT_DESTINATION>>;
     [WRITE_COMMANDS.UPDATE_NETSUITE_DEFAULT_VENDOR]: Parameters.UpdateNetSuiteGenericTypeParams<'vendorID', string>;
+    [WRITE_COMMANDS.UPDATE_NETSUITE_GUEST_EXPORT_POOL_EMPLOYEE]: Parameters.UpdateNetSuiteGenericTypeParams<'employeeID', string>;
+    [WRITE_COMMANDS.UPDATE_NETSUITE_GUEST_EXPORT_POOL_VENDOR]: Parameters.UpdateNetSuiteGenericTypeParams<'vendorID', string>;
     [WRITE_COMMANDS.UPDATE_NETSUITE_CREDIT_CARD_ACCOUNT]: Parameters.UpdateNetSuiteGenericTypeParams<'bankAccountID', string>;
     [WRITE_COMMANDS.UPDATE_NETSUITE_REIMBURSABLE_PAYABLE_ACCOUNT]: Parameters.UpdateNetSuiteGenericTypeParams<'bankAccountID', string>;
     [WRITE_COMMANDS.UPDATE_NETSUITE_PAYABLE_ACCT]: Parameters.UpdateNetSuiteGenericTypeParams<'bankAccountID', string>;
@@ -1588,7 +1625,7 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.UPDATE_NETSUITE_CUSTOM_LISTS]: Parameters.UpdateNetSuiteGenericTypeParams<'customLists', string>; // JSON string NetSuiteCustomList[]
     [WRITE_COMMANDS.UPDATE_NETSUITE_AUTO_SYNC]: Parameters.UpdateNetSuiteGenericTypeParams<'enabled', boolean>;
     [WRITE_COMMANDS.UPDATE_NETSUITE_SYNC_REIMBURSED_REPORTS]: Parameters.UpdateNetSuiteGenericTypeParams<'enabled', boolean>;
-    [WRITE_COMMANDS.UPDATE_NETSUITE_SYNC_PEOPLE]: Parameters.UpdateNetSuiteGenericTypeParams<'enabled', boolean>;
+    [WRITE_COMMANDS.UPDATE_NETSUITE_SYNC_PEOPLE]: Parameters.UpdateNetSuiteGenericTypeParams<'enabled', boolean> & {hasConfirmedApprovalWorkflowRulesDeletion: boolean};
     [WRITE_COMMANDS.UPDATE_NETSUITE_AUTO_CREATE_ENTITIES]: Parameters.UpdateNetSuiteGenericTypeParams<'enabled', boolean>;
     [WRITE_COMMANDS.UPDATE_NETSUITE_ENABLE_NEW_CATEGORIES]: Parameters.UpdateNetSuiteGenericTypeParams<'enabled', boolean>;
     [WRITE_COMMANDS.UPDATE_NETSUITE_CUSTOM_FORM_ID_OPTIONS_ENABLED]: Parameters.UpdateNetSuiteGenericTypeParams<'enabled', boolean>;
@@ -1623,6 +1660,7 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.QUEUE_EXPORT_SEARCH_WITH_TEMPLATE]: Parameters.QueueExportSearchWithTemplateParams;
     [WRITE_COMMANDS.QUEUE_BULK_PAY_REPORTS]: Parameters.QueueBulkPayReportsParams;
     [WRITE_COMMANDS.QUEUE_BULK_APPROVE_REPORTS]: Parameters.QueueBulkApproveReportsParams;
+    [WRITE_COMMANDS.QUEUE_BULK_UNAPPROVE_REPORT]: Parameters.QueueBulkUnapproveReportParams;
     [WRITE_COMMANDS.QUEUE_BULK_SUBMIT_REPORTS]: Parameters.QueueBulkSubmitReportsParams;
     [WRITE_COMMANDS.QUEUE_BULK_HOLD_EXPENSES]: Parameters.QueueBulkHoldExpensesParams;
     [WRITE_COMMANDS.QUEUE_BULK_UNHOLD_EXPENSES]: Parameters.QueueBulkUnholdExpensesParams;
@@ -1800,7 +1838,6 @@ const READ_COMMANDS = {
     SEARCH: 'Search',
     GET_INSIGHTS: 'GetInsights',
     GET_INSIGHTS_DETAILS: 'GetInsightsDetails',
-    GET_INSIGHTS_EXPLANATION: 'GetInsightsExplanation',
     GET_TRANSACTIONS_CONVERTED_AMOUNT: 'GetTransactionsConvertedAmount',
     GET_OLDER_ACTIONS: 'GetOlderActions',
     GET_NEWER_ACTIONS: 'GetNewerActions',
@@ -1866,6 +1903,7 @@ const READ_COMMANDS = {
     OPEN_CARD_DETAILS_PAGE: 'OpenCardDetailsPage',
     GET_CORPAY_ONBOARDING_FIELDS: 'GetCorpayOnboardingFields',
     GET_WISE_KYC_REVIEW_EMBEDDED_LINK: 'GetWiseKYCReviewEmbeddedLink',
+    GET_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK: 'GetWisePaymentInstrumentEmbeddedLink',
     GET_WISE_QUOTE: 'GetWiseQuote',
     GET_WISE_TRANSFER_RECEIPT: 'GetWiseTransferReceipt',
     OPEN_WORKSPACE_PLAN_PAGE: 'OpenWorkspacePlanPage',
@@ -1955,7 +1993,6 @@ type ReadCommandParameters = {
     [READ_COMMANDS.SEARCH]: Parameters.SearchParams;
     [READ_COMMANDS.GET_INSIGHTS]: Parameters.GetInsightsParams;
     [READ_COMMANDS.GET_INSIGHTS_DETAILS]: Parameters.GetInsightsDetailsParams;
-    [READ_COMMANDS.GET_INSIGHTS_EXPLANATION]: Parameters.GetInsightsExplanationParams;
     [READ_COMMANDS.GET_TRANSACTIONS_CONVERTED_AMOUNT]: Parameters.GetTransactionsConvertedAmountParams;
     [READ_COMMANDS.BEGIN_SIGNIN]: Parameters.BeginSignInParams;
     [READ_COMMANDS.SIGN_IN_WITH_SUPPORT_AUTH_TOKEN]: Parameters.SignInWithSupportAuthTokenParams;
@@ -2005,7 +2042,8 @@ type ReadCommandParameters = {
     [READ_COMMANDS.OPEN_ISSUE_NEW_CARD_SHIPPING_ADDRESS_STEP]: Parameters.OpenIssueNewCardShippingAddressStepParams;
     [READ_COMMANDS.OPEN_CARD_DETAILS_PAGE]: Parameters.OpenCardDetailsPageParams;
     [READ_COMMANDS.GET_CORPAY_ONBOARDING_FIELDS]: Parameters.GetCorpayOnboardingFieldsParams;
-    [READ_COMMANDS.GET_WISE_KYC_REVIEW_EMBEDDED_LINK]: Parameters.GetWiseKYCReviewEmbeddedLinkParams;
+    [READ_COMMANDS.GET_WISE_KYC_REVIEW_EMBEDDED_LINK]: Parameters.GetWiseEmbeddedLinkParams;
+    [READ_COMMANDS.GET_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK]: Parameters.GetWiseEmbeddedLinkParams;
     [READ_COMMANDS.GET_WISE_QUOTE]: Parameters.GetWiseQuoteParams;
     [READ_COMMANDS.GET_WISE_TRANSFER_RECEIPT]: Parameters.GetWiseTransferReceiptParams;
     [READ_COMMANDS.OPEN_WORKSPACE_PLAN_PAGE]: Parameters.OpenWorkspacePlanPageParams;
@@ -2032,6 +2070,7 @@ type ReadCommandParameters = {
 
 const SIDE_EFFECT_REQUEST_COMMANDS = {
     REVOKE_ALL_SESSIONS: 'RevokeAllSessions',
+    REVOKE_DOMAIN_MEMBER_SESSIONS: 'RevokeDomainMemberSessions',
     AUTHENTICATE_PUSHER: 'AuthenticatePusher',
     GENERATE_SPOTNANA_TOKEN: 'GenerateSpotnanaToken',
     GET_MISSING_ONYX_MESSAGES: 'GetMissingOnyxMessages',
@@ -2057,7 +2096,6 @@ const SIDE_EFFECT_REQUEST_COMMANDS = {
     SEARCH_COMPANY_CARD_BY_NUMBER: 'SearchCompanyCardByNumber',
     GET_INSIGHTS: 'GetInsights',
     GET_INSIGHTS_DETAILS: 'GetInsightsDetails',
-    GET_INSIGHTS_EXPLANATION: 'GetInsightsExplanation',
     GET_RULES: 'GetRules',
     GET_SCIM_TOKEN: 'GetSCIMToken',
     PARSE_EXPENSE_FILTERS: 'ParseExpenseFilters',
@@ -2099,9 +2137,9 @@ const SIDE_EFFECT_REQUEST_COMMANDS = {
 type SideEffectRequestCommand = ValueOf<typeof SIDE_EFFECT_REQUEST_COMMANDS>;
 
 type SideEffectRequestCommandParameters = {
-    [SIDE_EFFECT_REQUEST_COMMANDS.GET_INSIGHTS_EXPLANATION]: Parameters.GetInsightsExplanationParams;
     [SIDE_EFFECT_REQUEST_COMMANDS.GET_RULES]: Pick<Parameters.SetRuleParams, 'scope' | 'scopeID'>;
     [SIDE_EFFECT_REQUEST_COMMANDS.REVOKE_ALL_SESSIONS]: null;
+    [SIDE_EFFECT_REQUEST_COMMANDS.REVOKE_DOMAIN_MEMBER_SESSIONS]: Parameters.RevokeDomainMemberSessionsParams;
     [SIDE_EFFECT_REQUEST_COMMANDS.AUTHENTICATE_PUSHER]: Parameters.AuthenticatePusherParams;
     [SIDE_EFFECT_REQUEST_COMMANDS.GET_SUPPORTAL_REASON]: Parameters.GetSupportalReasonParams;
     [SIDE_EFFECT_REQUEST_COMMANDS.CREATE_SUPPORT_TICKET]: Parameters.CreateSupportTicketParams;

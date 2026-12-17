@@ -44,6 +44,7 @@
     violation: "groupViolation",
     "paid-by": null,
     "workflow-stage": null,
+    "handled-by": null,
   };
 
   const GROUP_BY_DEFAULT_SORT_ORDER = {
@@ -339,6 +340,8 @@ key "key"
       / exporter
       / expenseType
       / receiptType
+      / travelType
+      / travelPlatform
       / violationName
       / transactionStatus
       / withdrawalType
@@ -353,6 +356,7 @@ key "key"
       / exportedToTemplate
       / exportedTo
       / exported
+      / exportFailed
       / posted
       / withdrawn
       / workflowStage
@@ -366,6 +370,7 @@ key "key"
       / createdBy
       / reimbursable
       / billable
+      / declinedUnresolved
       / declined
       / held
       / action

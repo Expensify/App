@@ -5,6 +5,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import useReportTransactions from '@hooks/useReportTransactions';
+import {useResolvedSelfDMReport} from '@hooks/useSelfDMReport';
 
 import {getReusableP2PReportID, resolveOptimisticChatReportID} from '@libs/IOUUtils';
 import Log from '@libs/Log';
@@ -13,7 +14,6 @@ import dismissModalAndOpenReportInInboxTab from '@libs/Navigation/helpers/dismis
 import navigateAfterExpenseCreate from '@libs/Navigation/helpers/navigateAfterExpenseCreate';
 import Navigation from '@libs/Navigation/Navigation';
 import {
-    findSelfDMReportID,
     generateReportID,
     getChatReportFromMoneyRequestReport,
     getReportOrDraftReport,
@@ -90,7 +90,7 @@ function usePerDiemSubmission({
     const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
-    const [selfDMReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${findSelfDMReportID()}`);
+    const {selfDMReport} = useResolvedSelfDMReport();
 
     const hasViolations = hasViolationsReportUtils(report?.reportID, transactionViolations, currentUserPersonalDetails.accountID, currentUserPersonalDetails.login ?? '');
 

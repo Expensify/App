@@ -3,12 +3,15 @@ import {
     enablePolicyDistanceRates,
     setEmployeeWorkArrangement,
     setPolicyDistanceRatesUnit,
+    setUKFuelVATReclaim,
     setWorkspaceDistanceAutoUpdate,
     updateEmployeeOfficeLocation,
 } from '@libs/actions/Policy/DistanceRate';
 import * as API from '@libs/API';
+import {WRITE_COMMANDS} from '@libs/API/types';
 import {pause, resetQueue} from '@libs/Network/SequentialQueue';
 import {isGovernmentRateUnmodified} from '@libs/PolicyDistanceRatesUtils';
+import {generateAccountID} from '@libs/UserUtils';
 import {getEffectiveWorkArrangement} from '@libs/WorkArrangementUtils';
 
 import CONST from '@src/CONST';
@@ -21,8 +24,11 @@ import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
 import createRandomTransaction from '../utils/collections/transaction';
+import getOnyxValue from '../utils/getOnyxValue';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
+
+const mockAPIWrite = () => jest.spyOn(API, 'write').mockResolvedValue(undefined);
 
 describe('DistanceRate', () => {
     beforeAll(() => {
@@ -85,34 +91,32 @@ describe('DistanceRate', () => {
             };
             const policy: Policy = {
                 ...createRandomPolicy(3),
-                ...{
-                    areDistanceRatesEnabled: true,
-                    customUnits: {
-                        [customUnitID]: {
-                            attributes: {
-                                unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                areDistanceRatesEnabled: true,
+                customUnits: {
+                    [customUnitID]: {
+                        attributes: {
+                            unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                        },
+                        customUnitID,
+                        defaultCategory: 'Car',
+                        enabled: true,
+                        name: 'Distance',
+                        rates: {
+                            [customUnitRateID1]: {
+                                currency: 'ETB',
+                                customUnitRateID: customUnitRateID1,
+                                enabled: true,
+                                name: 'Default Rate',
+                                rate: 70,
+                                subRates: [],
                             },
-                            customUnitID,
-                            defaultCategory: 'Car',
-                            enabled: true,
-                            name: 'Distance',
-                            rates: {
-                                [customUnitRateID1]: {
-                                    currency: 'ETB',
-                                    customUnitRateID: customUnitRateID1,
-                                    enabled: true,
-                                    name: 'Default Rate',
-                                    rate: 70,
-                                    subRates: [],
-                                },
-                                [customUnitRateID2]: {
-                                    currency: 'ETB',
-                                    customUnitRateID: customUnitRateID2,
-                                    enabled: true,
-                                    name: 'Default Rate',
-                                    rate: 71,
-                                    subRates: [],
-                                },
+                            [customUnitRateID2]: {
+                                currency: 'ETB',
+                                customUnitRateID: customUnitRateID2,
+                                enabled: true,
+                                name: 'Default Rate',
+                                rate: 71,
+                                subRates: [],
                             },
                         },
                     },
@@ -148,34 +152,32 @@ describe('DistanceRate', () => {
             const customUnitRateID2 = '7255CA72C7E72';
             const policy: Policy = {
                 ...createRandomPolicy(3),
-                ...{
-                    areDistanceRatesEnabled: true,
-                    customUnits: {
-                        [customUnitID]: {
-                            attributes: {
-                                unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                areDistanceRatesEnabled: true,
+                customUnits: {
+                    [customUnitID]: {
+                        attributes: {
+                            unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                        },
+                        customUnitID,
+                        defaultCategory: 'Car',
+                        enabled: true,
+                        name: 'Distance',
+                        rates: {
+                            [customUnitRateID1]: {
+                                currency: 'ETB',
+                                customUnitRateID: customUnitRateID1,
+                                enabled: true,
+                                name: 'Default Rate',
+                                rate: 70,
+                                subRates: [],
                             },
-                            customUnitID,
-                            defaultCategory: 'Car',
-                            enabled: true,
-                            name: 'Distance',
-                            rates: {
-                                [customUnitRateID1]: {
-                                    currency: 'ETB',
-                                    customUnitRateID: customUnitRateID1,
-                                    enabled: true,
-                                    name: 'Default Rate',
-                                    rate: 70,
-                                    subRates: [],
-                                },
-                                [customUnitRateID2]: {
-                                    currency: 'ETB',
-                                    customUnitRateID: customUnitRateID2,
-                                    enabled: true,
-                                    name: 'Default Rate',
-                                    rate: 71,
-                                    subRates: [],
-                                },
+                            [customUnitRateID2]: {
+                                currency: 'ETB',
+                                customUnitRateID: customUnitRateID2,
+                                enabled: true,
+                                name: 'Default Rate',
+                                rate: 71,
+                                subRates: [],
                             },
                         },
                     },
@@ -687,6 +689,70 @@ describe('DistanceRate', () => {
                 expect(getRateBySourceID(rates, dieselBand.sourceRateID)?.enabled).toBe(true);
             });
 
+            describe('setUKFuelVATReclaim', () => {
+                const reclaimOptions = {isVendorMatchingBetaEnabled: false, governmentMileageRates: ukGovernmentRates, policyData: undefined};
+                let writeSpy: jest.SpyInstance;
+                const getWrittenCommands = () => writeSpy.mock.calls.map((call: unknown[]) => call.at(0));
+
+                beforeEach(() => {
+                    writeSpy = mockAPIWrite();
+                });
+
+                afterEach(() => {
+                    jest.restoreAllMocks();
+                });
+
+                it('should turn on taxes, add Standard VAT (20%) and turn on Track tax, in that order, when taxes are off', () => {
+                    // Given a GBP workspace with taxes and distance Track tax off
+                    const policy = buildUKPolicy(false, false);
+
+                    // When VAT on fuel is reclaimed on a government rate
+                    const updatedPolicy = setUKFuelVATReclaim(policy, true, true, reclaimOptions);
+
+                    // Then each setting the fuel bands need is turned on before the rate is copied
+                    expect(getWrittenCommands()).toEqual([WRITE_COMMANDS.ENABLE_POLICY_TAXES, WRITE_COMMANDS.CREATE_POLICY_TAX, WRITE_COMMANDS.ENABLE_DISTANCE_REQUEST_TAX]);
+
+                    // And the returned policy has Track tax on, so copying the government rate picks the fuel bands
+                    expect(updatedPolicy.tax?.trackingEnabled).toBe(true);
+                    expect(updatedPolicy.customUnits?.[customUnitID].attributes?.taxEnabled).toBe(true);
+                });
+
+                it('should only add Standard VAT (20%) for a government rate when taxes and Track tax are on without a 20% rate', () => {
+                    // Given a GBP workspace with taxes and Track tax on but no 20% rate
+                    const policy = buildUKPolicy(true, true);
+
+                    // When VAT on fuel is reclaimed on a government rate
+                    setUKFuelVATReclaim(policy, true, true, reclaimOptions);
+
+                    // Then only the 20% rate is added, because the fuel bands need one and the backend links them to it
+                    expect(getWrittenCommands()).toEqual([WRITE_COMMANDS.CREATE_POLICY_TAX]);
+                });
+
+                it('should not add a tax rate for a custom rate when taxes are already on', () => {
+                    // Given a GBP workspace with taxes and Track tax on but no 20% rate
+                    const policy = buildUKPolicy(true, true);
+
+                    // When VAT on fuel is reclaimed on a custom rate
+                    setUKFuelVATReclaim(policy, true, false, reclaimOptions);
+
+                    // Then nothing is written, because a custom rate links to whichever existing rate the admin picked
+                    expect(writeSpy).not.toHaveBeenCalled();
+                });
+
+                it('should only turn off Track tax when VAT on fuel is not reclaimed', () => {
+                    // Given a GBP workspace with taxes and Track tax on
+                    const policy = buildUKPolicy(true, true);
+
+                    // When a government rate is saved without reclaiming VAT on fuel
+                    const updatedPolicy = setUKFuelVATReclaim(policy, false, true, reclaimOptions);
+
+                    // Then Track tax is turned off and taxes stay on, so copying the government rate picks the single rate
+                    expect(getWrittenCommands()).toEqual([WRITE_COMMANDS.ENABLE_DISTANCE_REQUEST_TAX]);
+                    expect(updatedPolicy.tax?.trackingEnabled).toBe(true);
+                    expect(updatedPolicy.customUnits?.[customUnitID].attributes?.taxEnabled).toBe(false);
+                });
+            });
+
             it('should copy a reference rate listed twice only once', async () => {
                 // Given an eligible GBP workspace and a reference list that contains the same fuel band twice
                 const policy = buildUKPolicy(true, true);
@@ -902,7 +968,13 @@ describe('DistanceRate', () => {
 
             // Then only the changed member is updated
             const onyxPolicy = await getPolicyFromOnyx(policy.id);
-            expect(onyxPolicy.employeeList?.[member1Email]).toEqual({email: member1Email, hasOfficeWorkArrangement: true, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE});
+            expect(onyxPolicy.employeeList?.[member1Email]).toEqual({
+                email: member1Email,
+                hasOfficeWorkArrangement: true,
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                pendingFields: {hasOfficeWorkArrangement: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                errorFields: {},
+            });
             // Member2 already matches, so it is skipped without any optimistic footprint
             expect(onyxPolicy.employeeList?.[member2Email]).toEqual({email: member2Email, hasOfficeWorkArrangement: true});
 
@@ -984,13 +1056,13 @@ describe('DistanceRate', () => {
             // Then the request carries the stable login with the temporary accountID so it still applies after an offline invite syncs
             expect(writeSpy.mock.calls.at(0)?.[1]).toMatchObject({employeeAccountIDList: String(temporaryAccountID), employeeLoginList: member1Email});
 
-            // And success updates clear the member's pending state
+            // And success confirms the saved arrangement and clears the member's pending state
             const onyxData = writeSpy.mock.calls.at(0)?.[2];
             expect(onyxData?.successData).toEqual([
                 {
                     onyxMethod: Onyx.METHOD.MERGE,
                     key: `${ONYXKEYS.COLLECTION.POLICY}${policy.id}`,
-                    value: {employeeList: {[member1Email]: {pendingAction: null}}},
+                    value: {employeeList: {[member1Email]: {hasOfficeWorkArrangement: true, pendingAction: null, pendingFields: {hasOfficeWorkArrangement: null}}}},
                 },
             ]);
         });
@@ -1018,6 +1090,8 @@ describe('DistanceRate', () => {
                         [member1Email]: {
                             hasOfficeWorkArrangement: null,
                             pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                            pendingFields: {hasOfficeWorkArrangement: null},
+                            errorFields: {hasOfficeWorkArrangement: TestHelper.anyObject},
                         },
                     },
                 },
@@ -1049,6 +1123,25 @@ describe('DistanceRate', () => {
             expect((await getPolicyFromOnyx(policy.id)).employeeList?.[member1Email]?.hasOfficeWorkArrangement).toBeUndefined();
             expect(getEffectiveWorkArrangement((await getPolicyFromOnyx(policy.id)).employeeList?.[member1Email]?.hasOfficeWorkArrangement, false)).toBe(false);
             expect(onyxData?.failureData).toHaveLength(1);
+        });
+
+        it('restores the arrangement the server last accepted when two changes of it both fail', async () => {
+            // Given a member with no regular workspace
+            const policy: Policy = {...createRandomPolicy(24), employeeList: {[member1Email]: {email: member1Email, hasOfficeWorkArrangement: false}}};
+            await seedWorkArrangementPolicy(policy);
+            const writeSpy = mockAPIWrite();
+
+            // When the arrangement is changed to office based and back before the first change is saved, and the server rejects both
+            setEmployeeWorkArrangement(policy, [member1AccountID], true, personalDetails);
+            await Onyx.update(writeSpy.mock.calls.at(0)?.[2]?.optimisticData ?? []);
+            setEmployeeWorkArrangement(await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`), [member1AccountID], false, personalDetails);
+            await Onyx.update(writeSpy.mock.calls.at(1)?.[2]?.optimisticData ?? []);
+            await Onyx.update(writeSpy.mock.calls.at(0)?.[2]?.failureData ?? []);
+            await Onyx.update(writeSpy.mock.calls.at(1)?.[2]?.failureData ?? []);
+
+            // Then the member keeps no regular workspace, not the office arrangement the server never accepted
+            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`);
+            expect(updatedPolicy?.employeeList?.[member1Email]?.hasOfficeWorkArrangement).toBe(false);
         });
 
         it('should update members without changelog actions when there is no admins room', async () => {
@@ -1181,13 +1274,39 @@ describe('DistanceRate', () => {
 
             // Then only the member who changed is updated
             const onyxPolicy = await getPolicyFromOnyx(policy.id);
-            expect(onyxPolicy.employeeList?.[member1Email]).toEqual({email: member1Email, officeID: 'OFFICE2', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE});
+            expect(onyxPolicy.employeeList?.[member1Email]).toEqual({
+                email: member1Email,
+                officeID: 'OFFICE2',
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                pendingFields: {officeID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                errorFields: {},
+            });
             expect(onyxPolicy.employeeList?.[member2Email]).toEqual({email: member2Email, officeID: 'OFFICE2'});
 
             // And the admins room gets no optimistic change log, since the server can thread the real one
             expect(await getReportActionsFromOnyx('2')).toEqual({});
 
             resetQueue();
+        });
+
+        it('assigns a member whose personal details are not loaded, using the login the workspace has for them', async () => {
+            // Given a member the workspace lists by login, with no personal details loaded for their account
+            const unloadedEmail = 'unloaded@test.com';
+            const unloadedAccountID = generateAccountID(unloadedEmail);
+            const policy: Policy = {...createRandomPolicy(30), officeLocations, employeeList: {[unloadedEmail]: {email: unloadedEmail}}};
+            await seedOfficeLocationPolicy(policy);
+            const apiWriteSpy = mockAPIWrite();
+
+            // When the member is assigned to the New Jersey office
+            updateEmployeeOfficeLocation(policy, [unloadedAccountID], 'OFFICE2', personalDetails);
+            await waitForBatchedUpdates();
+
+            // Then the change is still sent for that member
+            expect(apiWriteSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.UPDATE_EMPLOYEE_OFFICE_LOCATION,
+                expect.objectContaining({employeeLoginList: unloadedEmail, officeID: 'OFFICE2'}),
+                expect.anything(),
+            );
         });
 
         it('should preserve a pending invite when changing its office offline', async () => {
@@ -1252,13 +1371,13 @@ describe('DistanceRate', () => {
             // When the member is assigned to an office
             updateEmployeeOfficeLocation(policy, [member1AccountID], 'OFFICE2', personalDetails);
 
-            // Then success clears the member's pending state
+            // Then success confirms the saved office and clears the member's pending state
             const onyxData = writeSpy.mock.calls.at(0)?.[2];
             expect(onyxData?.successData).toEqual([
                 {
                     onyxMethod: Onyx.METHOD.MERGE,
                     key: `${ONYXKEYS.COLLECTION.POLICY}${policy.id}`,
-                    value: {employeeList: {[member1Email]: {pendingAction: null}}},
+                    value: {employeeList: {[member1Email]: {officeID: 'OFFICE2', pendingAction: null, pendingFields: {officeID: null}}}},
                 },
             ]);
         });
@@ -1285,12 +1404,41 @@ describe('DistanceRate', () => {
                 key: `${ONYXKEYS.COLLECTION.POLICY}${policy.id}`,
                 value: {
                     employeeList: {
-                        [member1Email]: {officeID: 'OFFICE2', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-                        [member2Email]: {officeID: null, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                        [member1Email]: {
+                            officeID: 'OFFICE2',
+                            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                            pendingFields: {officeID: null},
+                            errorFields: {officeID: TestHelper.anyObject},
+                        },
+                        [member2Email]: {
+                            officeID: null,
+                            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                            pendingFields: {officeID: null},
+                            errorFields: {officeID: TestHelper.anyObject},
+                        },
                     },
                 },
             });
             expect(onyxData?.failureData).toHaveLength(1);
+        });
+
+        it('restores the office the server last accepted when two changes of it both fail', async () => {
+            // Given a member assigned to the New Jersey office
+            const policy: Policy = {...createRandomPolicy(34), officeLocations, employeeList: {[member1Email]: {email: member1Email, officeID: 'OFFICE2'}}};
+            await seedOfficeLocationPolicy(policy);
+            const writeSpy = mockAPIWrite();
+
+            // When the office is changed twice before the first change is saved, and the server rejects both
+            updateEmployeeOfficeLocation(policy, [member1AccountID], CONST.POLICY.COMPANY_ADDRESS_OFFICE_ID, personalDetails);
+            await Onyx.update(writeSpy.mock.calls.at(0)?.[2]?.optimisticData ?? []);
+            updateEmployeeOfficeLocation(await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`), [member1AccountID], 'OFFICE1', personalDetails);
+            await Onyx.update(writeSpy.mock.calls.at(1)?.[2]?.optimisticData ?? []);
+            await Onyx.update(writeSpy.mock.calls.at(0)?.[2]?.failureData ?? []);
+            await Onyx.update(writeSpy.mock.calls.at(1)?.[2]?.failureData ?? []);
+
+            // Then the member is back on the New Jersey office, not on the company address the server never accepted
+            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`);
+            expect(updatedPolicy?.employeeList?.[member1Email]?.officeID).toBe('OFFICE2');
         });
     });
 });

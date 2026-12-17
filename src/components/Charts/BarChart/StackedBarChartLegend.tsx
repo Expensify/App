@@ -42,7 +42,7 @@ function StackedBarChartLegend({stacks}: StackedBarChartLegendProps) {
                             {renderSwatch(series)}
                             <Text
                                 variant="micro"
-                                color={theme.icon}
+                                color={theme.textSupporting}
                                 style={styles.flexShrink1}
                             >
                                 {series.label}
@@ -64,7 +64,7 @@ function StackedBarChartLegend({stacks}: StackedBarChartLegendProps) {
                         <View style={[styles.flexRow, styles.gap1]}>{stack.map(renderSwatch)}</View>
                         <Text
                             variant="micro"
-                            color={theme.icon}
+                            color={theme.textSupporting}
                             style={styles.flexShrink1}
                             aria-hidden
                         >

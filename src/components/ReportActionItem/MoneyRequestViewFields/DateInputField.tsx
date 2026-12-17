@@ -6,6 +6,7 @@ import DatePicker from '@components/DatePicker';
 
 import type {DuplicateTransactionsAndViolations} from '@hooks/useDuplicateTransactionsAndViolations';
 import type {MoneyRequestUpdateParams} from '@hooks/useMoneyRequestUpdateParams';
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useUpdateTransactionDate from '@hooks/useUpdateTransactionDate';
 
@@ -42,6 +43,7 @@ type DateInputFieldProps = {
 
 function DateInputField({transaction, updateParams, duplicates, isTrackExpense, label, errorText = ''}: DateInputFieldProps) {
     const styles = useThemeStyles();
+    const {isInNarrowPaneModal} = useResponsiveLayout();
     const {updateDate} = useUpdateTransactionDate({transaction, updateParams, duplicates, isTrackExpense});
     const savedDate = getFormattedCreated(transaction);
 
@@ -68,6 +70,7 @@ function DateInputField({transaction, updateParams, duplicates, isTrackExpense, 
                 sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.DATE_FIELD}
                 // An expense always has a date, so there is nothing to clear.
                 shouldHideClearButton
+                shouldEnableMonthYearBackdropInNarrowPane={isInNarrowPaneModal}
             />
         </View>
     );

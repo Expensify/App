@@ -11,7 +11,7 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 
 import type {PropsWithChildren} from 'react';
-import type {ScaledSize} from 'react-native';
+import type {DisplayMetrics} from 'react-native';
 import type ReactNative from 'react-native';
 
 import React from 'react';
@@ -21,7 +21,7 @@ import createMock from '../utils/createMock';
 
 const originalMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
 const initialHeight = window.visualViewport?.height ?? window.innerHeight;
-let mockViewport: ScaledSize = {width: 390, height: initialHeight, scale: 1, fontScale: 1};
+let mockViewport: DisplayMetrics = {width: 390, height: initialHeight, scale: 1, fontScale: 1};
 let mockIsWebKit = true;
 jest.mock('@libs/Browser', () => ({isMobile: () => true, isMobileWebKit: () => mockIsWebKit}));
 

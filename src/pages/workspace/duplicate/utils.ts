@@ -32,7 +32,7 @@ function getWorkspaceRules(policy: Policy | undefined, translate: LocaleContextP
     if (policy?.defaultBillable) {
         total.push(translate('workspace.rules.individualExpenseRules.billable'));
     }
-    if (policy?.prohibitedExpenses && Object.values(policy?.prohibitedExpenses).find((value) => value)) {
+    if (policy?.prohibitedExpenses && Object.values(policy.prohibitedExpenses).some((value) => value)) {
         total.push(translate('workspace.rules.individualExpenseRules.prohibitedExpenses'));
     }
     if (policy?.eReceipts) {
