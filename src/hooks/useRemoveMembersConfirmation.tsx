@@ -45,7 +45,7 @@ function useRemoveMembersConfirmation(policy: OnyxEntry<Policy>, policyMemberEma
 
     const canRemovalBeBlocked = !!policy?.areExpensifyCardsEnabled;
 
-    const showSubmitAndRemoveConfirmation = (blockedEmails: string[]) => {
+    const showSubmitAndRemoveConfirmation = async (blockedEmails: string[]) => {
         const blockedAccountIDs = blockedEmails.map((email) => policyMemberEmailsToAccountIDs[email]).filter((accountID) => accountID !== undefined);
         const expensesRoute = ROUTES.SEARCH_ROOT.getRoute({
             query: buildQueryStringFromFilterFormValues({
@@ -64,7 +64,7 @@ function useRemoveMembersConfirmation(policy: OnyxEntry<Policy>, policyMemberEma
             Navigation.navigate(expensesRoute);
         };
 
-        showConfirmModal({
+        const {action} = await showConfirmModal({
             title: translate('workspace.people.removeMembersTitle', {count: blockedEmails.length}),
             prompt: (
                 <View style={[styles.renderHTML, styles.flexRow]}>
@@ -78,14 +78,13 @@ function useRemoveMembersConfirmation(policy: OnyxEntry<Policy>, policyMemberEma
             cancelText: translate('common.cancel'),
             buttonVariant: CONST.BUTTON_VARIANT.DANGER,
             shouldDisableConfirmButtonWhenOffline: true,
-        }).then(({action}) => {
-            clearBlockedMemberRemoval();
-            if (action !== ModalActions.CONFIRM) {
-                return;
-            }
-            removeMembers(policy, blockedEmails, policyMemberEmailsToAccountIDs, true);
-            onSubmitAndRemove?.();
         });
+        clearBlockedMemberRemoval();
+        if (action !== ModalActions.CONFIRM) {
+            return;
+        }
+        removeMembers(policy, blockedEmails, policyMemberEmailsToAccountIDs, true);
+        onSubmitAndRemove?.();
     };
 
     useEffect(() => {
@@ -107,20 +106,19 @@ function useRemoveMembersConfirmation(policy: OnyxEntry<Policy>, policyMemberEma
     /**
      * Shows the confirmation to remove members
      */
-    const confirmRemoveMembers = (options: RemoveMembersConfirmationOptions, removeSelectedMembers: () => void) => {
-        showConfirmModal({
+    const confirmRemoveMembers = async (options: RemoveMembersConfirmationOptions, removeSelectedMembers: () => void) => {
+        const {action} = await showConfirmModal({
             ...options,
             id: REMOVE_MEMBERS_MODAL_ID,
             shouldDisableConfirmButtonWhenOffline: true,
             // Keeps the Remove modal open with a spinner after it's confirmed
             isConfirmLoading: canRemovalBeBlocked ? false : undefined,
-        }).then(({action}) => {
-            if (action !== ModalActions.CONFIRM) {
-                return;
-            }
-            isWaitingForRemovalRef.current = canRemovalBeBlocked;
-            removeSelectedMembers();
         });
+        if (action !== ModalActions.CONFIRM) {
+            return;
+        }
+        isWaitingForRemovalRef.current = canRemovalBeBlocked;
+        removeSelectedMembers();
     };
 
     return confirmRemoveMembers;
