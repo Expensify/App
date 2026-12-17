@@ -2139,6 +2139,55 @@ describe('actions/Report', () => {
         TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.OPEN_REPORT, 1);
     });
 
+    it('should record the result of an OpenReport opened on a linked message for other tabs', async () => {
+        const REPORT_ID = 'openReport_linkedResult';
+        const isResultKey = (key: unknown) => typeof key === 'string' && key.startsWith(ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT);
+
+        // Given the app is offline, so the OpenReport requests stay in the queue where we can read them
+        setHasRadio(false);
+        await waitForBatchedUpdates();
+
+        // When the report is opened on a linked message, and again without one
+        Report.openReport({
+            conciergeChat: undefined,
+            hasReportActions: true,
+            reportID: REPORT_ID,
+            reportActionID: '100',
+            introSelected: undefined,
+            personalDetails: undefined,
+            currentUserAccountID: 1,
+            hasCompletedGuidedSetupFlow: undefined,
+        });
+        const linkedRequest = PersistedRequests.getAll().find((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === REPORT_ID);
+        PersistedRequests.clear();
+        Report.openReport({
+            conciergeChat: undefined,
+            hasReportActions: true,
+            reportID: REPORT_ID,
+            introSelected: undefined,
+            personalDetails: undefined,
+            currentUserAccountID: 1,
+            hasCompletedGuidedSetupFlow: undefined,
+        });
+        const plainRequest = PersistedRequests.getAll().find((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === REPORT_ID);
+
+        // Then the linked one records one result for success and failure under a key of its own, flagged on failure, and the plain one sends no flush data
+        expect(linkedRequest).toBeDefined();
+        expect(plainRequest).toBeDefined();
+        const successResult = linkedRequest?.queueFlushedData?.find((update) => isResultKey(update.key));
+        const failureResult = linkedRequest?.failureData?.find((update) => isResultKey(update.key));
+        expect(successResult?.value).toEqual({id: expect.any(String), created: expect.any(Number)});
+        expect(successResult?.key).toBe(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${linkedRequest ? Report.getExpectedOpenReportResultID(linkedRequest) : undefined}`);
+        expect(failureResult?.key).toBe(successResult?.key);
+        expect(failureResult?.value).toEqual({...successResult?.value, hasFailed: true});
+        expect(plainRequest?.queueFlushedData).toBeUndefined();
+        expect(plainRequest?.failureData?.some((update) => isResultKey(update.key)) ?? false).toBe(false);
+
+        PersistedRequests.clear();
+        setHasRadio(true);
+        await waitForBatchedUpdates();
+    });
+
     it('should not optimistically inject default report name when report has no known name', async () => {
         const REPORT_ID = 'openReport_noKnownName';
 
