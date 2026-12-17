@@ -227,6 +227,38 @@ describe('Issue card shipping steps', () => {
             expect((await getIssueNewCard())?.currentStep).toBe(CONST.EXPENSIFY_CARD.STEP.CONFIRMATION);
         });
 
+        it('says a random PIN will be set when the admin enters an address for a UK/EU replacement without a PIN to copy', async () => {
+            // Given a UK/EU card replacing a deactivated card that has no PIN to copy
+            const randomPINNotice = TestHelper.translateLocal('workspace.card.issueNewCard.randomPINNotice');
+            await setFlow({...physicalCardFlow, canCopyReplacedCardPIN: false, data: {...physicalCardFlow.data, currency: CONST.CURRENCY.GBP, replacedCardID: 1234}});
+            renderStep(ShippingAddressStep);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the notice stays hidden while the cardholder is prompted, since they set their own PIN
+            expect(screen.queryByText(randomPINNotice)).toBeNull();
+
+            // When the admin picks Enter address
+            fireEvent.press(screen.getByText(TestHelper.translateLocal('workspace.card.issueNewCard.enterAddress')));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the admin learns the new card gets a random PIN
+            expect(screen.getByText(randomPINNotice)).toBeOnTheScreen();
+        });
+
+        it('does not mention a random PIN when the replaced card has a PIN to copy', async () => {
+            // Given a UK/EU card replacing a deactivated card whose PIN will be copied
+            await setFlow({...physicalCardFlow, canCopyReplacedCardPIN: true, data: {...physicalCardFlow.data, currency: CONST.CURRENCY.GBP, replacedCardID: 1234}});
+            renderStep(ShippingAddressStep);
+            await waitForBatchedUpdatesWithAct();
+
+            // When the admin picks Enter address
+            fireEvent.press(screen.getByText(TestHelper.translateLocal('workspace.card.issueNewCard.enterAddress')));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then no random PIN notice is shown, since the new card keeps the cardholder's PIN
+            expect(screen.queryByText(TestHelper.translateLocal('workspace.card.issueNewCard.randomPINNotice'))).toBeNull();
+        });
+
         it('rejects a legal name with a comma or over the length limit', async () => {
             // Given an admin entering a first name with a comma and a last name over the limit
             await setFlow(physicalCardFlow);

@@ -5,7 +5,7 @@ import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues, FormRef} from '@components/Form/types';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
-import Icon from '@components/Icon';
+import InfoNote from '@components/InfoNote';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -25,7 +25,6 @@ import usePermissions from '@hooks/usePermissions';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyData from '@hooks/usePolicyData';
 import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
-import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setDraftHasUserEdits, setMoneyRequestDistanceRate} from '@libs/actions/IOU/MoneyRequest';
@@ -60,7 +59,6 @@ import type {SettingsNavigatorParamList} from '@navigation/types';
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 
 import {lineHeightScale} from '@styles/typography';
-import variables from '@styles/variables';
 
 import {createPolicyDistanceRate, openPolicyDistanceRatesPage, setUKFuelVATReclaim, setWorkspaceDistanceAutoUpdate} from '@userActions/Policy/DistanceRate';
 import {generateCustomUnitID} from '@userActions/Policy/Policy';
@@ -81,7 +79,7 @@ import Onyx from 'react-native-onyx';
 
 import DistanceRateCalculationSummary, {SummaryLine} from './DistanceRateCalculationSummary';
 import DistanceRateTaxRateDropdown from './DistanceRateTaxRateDropdown';
-import DistanceRateTaxSection, {DistanceRateTaxNote, FuelBandTaxTable} from './DistanceRateTaxSection';
+import DistanceRateTaxSection, {FuelBandTaxTable} from './DistanceRateTaxSection';
 import EuroCountryDropdown from './EuroCountryDropdown';
 
 type CreateDistanceRatePageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.CREATE_DISTANCE_RATE>;
@@ -96,7 +94,6 @@ function CreateDistanceRatePage({
     },
 }: CreateDistanceRatePageProps) {
     const styles = useThemeStyles();
-    const theme = useTheme();
     const icons = useMemoizedLazyExpensifyIcons(['Bank', 'Pencil', 'Info']);
     const {translate, toLocaleDigit, localeCompare} = useLocalize();
     const policy = usePolicy(policyID);
@@ -464,15 +461,7 @@ function CreateDistanceRatePage({
                                         {isGovernmentKind && <Text style={[styles.textLabelSupporting, styles.mt4]}>{kindHint}</Text>}
                                     </>
                                 ) : (
-                                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3]}>
-                                        <Icon
-                                            src={icons.Info}
-                                            fill={theme.icon}
-                                            width={variables.iconSizeNormal}
-                                            height={variables.iconSizeNormal}
-                                        />
-                                        <Text style={[styles.textLabelSupporting, styles.flex1]}>{getNoGovernmentRateNote(translate, country)}</Text>
-                                    </View>
+                                    <InfoNote text={getNoGovernmentRateNote(translate, country)} />
                                 )}
                                 {!isGovernmentKind && (
                                     <>
@@ -562,7 +551,12 @@ function CreateDistanceRatePage({
                                         isReclaimVATOn={isReclaimVATOn}
                                         onToggleReclaimVAT={toggleReclaimVAT}
                                     >
-                                        {!!taxNote && <DistanceRateTaxNote>{taxNote}</DistanceRateTaxNote>}
+                                        {!!taxNote && (
+                                            <InfoNote
+                                                text={taxNote}
+                                                style={styles.mt4}
+                                            />
+                                        )}
                                         {isReclaimVATOn && (!isGovernmentKind || taxRateOptions.length > 0) && (
                                             <View style={styles.mt4}>
                                                 <DistanceRateTaxRateDropdown

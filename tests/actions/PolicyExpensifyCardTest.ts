@@ -170,6 +170,29 @@ describe('actions/PolicyExpensifyCard', () => {
             expect(body instanceof FormData && body.has('shippingAddress')).toBe(false);
         });
 
+        it('sends the address and the replaced card for a UK/EU card that replaces a deactivated one', async () => {
+            // Given a physical GBP card replacing a deactivated card, with an address the admin entered
+            // When the admin issues it
+            issueExpensifyCard(workspaceFundID, policyID, '', undefined, {...physicalCardData, currency: CONST.CURRENCY.GBP, replacedCardID: 1234});
+            await waitForBatchedUpdates();
+
+            // Then the backend gets the address and the replaced card, so the new card takes its PIN and ships right away
+            const body = TestHelper.getFetchMockCalls(WRITE_COMMANDS.CREATE_EXPENSIFY_CARD).at(-1)?.[1]?.body;
+            expect(body instanceof FormData ? body.get('shippingAddress') : undefined).toBe(JSON.stringify(shippingAddress));
+            expect(body instanceof FormData ? body.get('replacedCardID') : undefined).toBe('1234');
+        });
+
+        it('does not send a replaced card for a card issued from scratch', async () => {
+            // Given a physical card that doesn't replace another card
+            // When the admin issues it
+            issueExpensifyCard(workspaceFundID, policyID, '', undefined, physicalCardData);
+            await waitForBatchedUpdates();
+
+            // Then no replaced card is sent, so the backend doesn't copy a PIN
+            const body = TestHelper.getFetchMockCalls(WRITE_COMMANDS.CREATE_EXPENSIFY_CARD).at(-1)?.[1]?.body;
+            expect(body instanceof FormData && body.has('replacedCardID')).toBe(false);
+        });
+
         it('leaves out the address when the admin prompts the cardholder', async () => {
             // Given a physical US card where the admin picked Prompt cardholder, so no address was entered
             // When the admin issues it
@@ -187,7 +210,7 @@ describe('actions/PolicyExpensifyCard', () => {
         it('does not check for a phone number before a cardholder is picked', async () => {
             // Given the shipping address step opening before the admin picked a cardholder
             // When the step opens
-            openIssueNewCardShippingAddressStep(policyID, undefined);
+            openIssueNewCardShippingAddressStep(policyID, undefined, undefined);
             await waitForBatchedUpdates();
 
             // Then there is nobody to check, so no request is made
@@ -197,12 +220,24 @@ describe('actions/PolicyExpensifyCard', () => {
         it('asks whether the cardholder has a phone number', async () => {
             // Given an admin who reaches the shipping address step for a cardholder
             // When the step opens
-            openIssueNewCardShippingAddressStep(policyID, 'zany@example.com');
+            openIssueNewCardShippingAddressStep(policyID, 'zany@example.com', undefined);
             await waitForBatchedUpdates();
 
             // Then we check the cardholder's phone number so the admin is only asked for one when it's missing
             const body = TestHelper.getFetchMockCalls(READ_COMMANDS.OPEN_ISSUE_NEW_CARD_SHIPPING_ADDRESS_STEP).at(-1)?.[1]?.body;
             expect(body instanceof FormData ? Object.fromEntries(body) : {}).toEqual(expect.objectContaining({policyID, assigneeEmail: 'zany@example.com'}));
+            expect(body instanceof FormData && body.has('replacedCardID')).toBe(false);
+        });
+
+        it('asks about the replaced card when the new card replaces a deactivated one', async () => {
+            // Given an admin who reaches the shipping address step for a card that replaces a deactivated one
+            // When the step opens
+            openIssueNewCardShippingAddressStep(policyID, 'zany@example.com', 1234);
+            await waitForBatchedUpdates();
+
+            // Then the replaced card is sent, so the backend can say whether the new card takes its PIN
+            const body = TestHelper.getFetchMockCalls(READ_COMMANDS.OPEN_ISSUE_NEW_CARD_SHIPPING_ADDRESS_STEP).at(-1)?.[1]?.body;
+            expect(body instanceof FormData ? body.get('replacedCardID') : undefined).toBe('1234');
         });
 
         it('keeps knowing the cardholder has a phone number while the step loads again', async () => {
@@ -211,7 +246,7 @@ describe('actions/PolicyExpensifyCard', () => {
             mockFetch.pause();
 
             // When the admin goes back to the shipping address step from the confirmation
-            openIssueNewCardShippingAddressStep(policyID, 'zany@example.com');
+            openIssueNewCardShippingAddressStep(policyID, 'zany@example.com', undefined);
             await waitForBatchedUpdates();
 
             // Then the phone number step isn't added to the steps while the check is still loading

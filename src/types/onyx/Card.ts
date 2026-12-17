@@ -366,6 +366,9 @@ type IssueNewCardData = {
     /** Optional card rule ID for card rule creation/duplicating */
     spendRuleID?: string;
 
+    /** The deactivated card this one replaces, so a UK/EU card can take its PIN. Null once the admin picks another cardholder. */
+    replacedCardID?: number | null;
+
     /** Optional card rule value for creating a new card rule */
     spendRuleValue?: {
         /** The type of restriction on the card */
@@ -413,6 +416,9 @@ type IssueNewCard = {
 
     /** Whether the cardholder has a phone number for the shipping label, null while we're checking */
     hasAssigneePhoneNumber?: boolean | null;
+
+    /** Whether the replaced UK/EU card has a PIN to copy to the new card, false when the new card gets a random PIN instead. Unset for other cards. */
+    canCopyReplacedCardPIN?: boolean;
 };
 
 /** List of Expensify cards */

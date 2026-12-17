@@ -132,9 +132,10 @@ function AssigneeStep({policy, stepNames, startStepIndex, route}: AssigneeStepPr
             return;
         }
 
-        // The shipping name, address and phone number were entered for the previous cardholder
+        // The shipping name, address, phone number and replaced card belong to the previous cardholder
         if (data.assigneeEmail !== issueNewCard?.data?.assigneeEmail) {
             data.shippingAddress = null;
+            data.replacedCardID = null;
             clearIssueNewCardAssigneePhoneNumber(policyID);
         }
 

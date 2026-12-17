@@ -9455,6 +9455,7 @@ const translations = {
                 promptCardholderDescription: 'The cardholder will be prompted to enter or confirm their shipping address.',
                 enterAddress: 'Enter address',
                 enterAddressDescription: 'Enter a shipping address for the card (e.g., the cardholder’s home address or an office address).',
+                randomPINNotice: 'A random 4-digit PIN will be set on the new card',
                 shippingAddress: 'Shipping address',
                 enterPhoneNumber: 'Enter phone number',
                 phoneNumberDescription: "The cardholder doesn't have a phone number yet, and we need one to ship the card.",
