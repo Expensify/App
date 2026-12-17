@@ -1,6 +1,6 @@
 ---
 title: Find a Missing Report
-description: Check which reports you can view, and use filters to search for reports. 
+description: Find a missing expense report by checking your account, report permissions, unexpected filters, and whether the report was deleted.
 keywords: [missing report, report disappeared, cannot find expense report, search by report name, report filters, wrong workspace, report status, deleted report, unreported expenses]
 internalScope: Audience is members looking for their own reports and approvers or workspace admins looking for reports they can access. Covers finding expense reports in Spend, checking report access and filters, and locating expenses from a deleted report. Does not cover changing report workspaces, configuring approval workflows, exporting reports, or restoring individual expenses.
 ---
@@ -8,6 +8,8 @@ internalScope: Audience is members looking for their own reports and approvers o
 # Find a Missing Report
 
 All reports you have permission to view appear under **Spend > Reports**. If a report is missing, your permission to view it may have changed, or it may have been deleted. 
+
+First, confirm you’re signed in to the account where you created the report or were assigned to approve it. Check **Account > Profile > Contact methods** if you’re unsure which account you’re using.
 
 ## How to tell which reports you can view
 
@@ -44,7 +46,7 @@ To refresh the list:
 
 To narrow your results, select **Filters** and add more criteria. To start over, select **Reset**.
 
-[Learn how to use search operators to filter expenses](/articles/new-expensify/reports-and-expenses/Use-Search-Operators-to-Filter-and-Analyze).
+For general keyword search and filtering instructions, see [Getting Started with the Spend Page](/articles/new-expensify/reports-and-expenses/Getting-Started-with-the-Spend-Page#how-to-search-expenses-and-reports).
 
 ![Reports page showing Filters expanded and Describe your search populated]({{site.url}}/assets/images/spend_reports_describe-your-search.png){:width="100%"}
 
@@ -67,4 +69,3 @@ In a saved search, **Reset** restores the filters that were originally saved. To
 ## What should I do if I still can’t find a report?
 
 Go to **Spend > Expenses** and search for an expense you remember on the report. Open the expense and check its **Report** field for the report name. Then search for that name in **Spend > Reports**.
-
