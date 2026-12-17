@@ -140,7 +140,8 @@ type ReportNameValuePairs = OnyxCommon.OnyxValueWithOfflineFeedback<{
         errors?: OnyxCommon.Errors;
     };
 
-    exportFailedTime?: string;
+    /** The time in microseconds of the last failed export to the accounting integration. OpenApp and Search send it as a string, and other responses send it as a number. */
+    exportFailedTime?: string | number;
 
     /**
      * Agent Zero processing-indicator labels, keyed by the persona accountID (Concierge or a

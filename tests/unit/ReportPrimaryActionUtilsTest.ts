@@ -21,6 +21,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report, ReportAction, Transaction, TransactionViolation} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 import Onyx from 'react-native-onyx';
 
@@ -2863,6 +2864,82 @@ describe('isReviewDuplicatesAction', () => {
             }),
         ).toBe(false);
     });
+
+    const buildNonSubmitterNonApproverScenario = async (
+        stateNum: ValueOf<typeof CONST.REPORT.STATE_NUM>,
+        statusNum: ValueOf<typeof CONST.REPORT.STATUS_NUM>,
+        role: ValueOf<typeof CONST.POLICY.ROLE>,
+    ) => {
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: 999,
+            managerID: 888,
+            stateNum,
+            statusNum,
+        });
+        const TRANSACTION_ID = 'TRANSACTION_ID';
+        const transaction = createMock<Transaction>({transactionID: TRANSACTION_ID});
+        const violations = {
+            [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${TRANSACTION_ID}`]: [createMock<TransactionViolation>({name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION})],
+        };
+        const policy = createMock<Policy>({id: 'POLICY_ID', role});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, transaction);
+        return {report, transaction, violations, policy};
+    };
+
+    it('should return true when a workspace admin who is not the submitter or approver reviews a Draft report', async () => {
+        // Given a workspace admin who is neither the submitter nor the approver of a Draft report with a duplicated expense
+        const {report, transaction, violations, policy} = await buildNonSubmitterNonApproverScenario(CONST.REPORT.STATE_NUM.OPEN, CONST.REPORT.STATUS_NUM.OPEN, CONST.POLICY.ROLE.ADMIN);
+
+        // When the review duplicates action is evaluated
+        const result = isReviewDuplicatesAction(report, undefined, [transaction], CURRENT_USER_EMAIL, CURRENT_USER_ACCOUNT_ID, policy, violations);
+
+        // Then the admin can resolve the duplicate
+        expect(result).toBe(true);
+    });
+
+    it('should return true when a workspace admin who is not the submitter or approver reviews an Outstanding report', async () => {
+        // Given a workspace admin who is neither the submitter nor the approver of an Outstanding report with a duplicated expense
+        const {report, transaction, violations, policy} = await buildNonSubmitterNonApproverScenario(
+            CONST.REPORT.STATE_NUM.SUBMITTED,
+            CONST.REPORT.STATUS_NUM.SUBMITTED,
+            CONST.POLICY.ROLE.ADMIN,
+        );
+
+        // When the review duplicates action is evaluated
+        const result = isReviewDuplicatesAction(report, undefined, [transaction], CURRENT_USER_EMAIL, CURRENT_USER_ACCOUNT_ID, policy, violations);
+
+        // Then the admin can resolve the duplicate
+        expect(result).toBe(true);
+    });
+
+    it('should return false when a non-admin workspace member who is not the submitter or approver reviews a Draft report', async () => {
+        // Given a non-admin workspace member who is neither the submitter nor the approver of a Draft report with a duplicated expense
+        const {report, transaction, violations, policy} = await buildNonSubmitterNonApproverScenario(CONST.REPORT.STATE_NUM.OPEN, CONST.REPORT.STATUS_NUM.OPEN, CONST.POLICY.ROLE.USER);
+
+        // When the review duplicates action is evaluated
+        const result = isReviewDuplicatesAction(report, undefined, [transaction], CURRENT_USER_EMAIL, CURRENT_USER_ACCOUNT_ID, policy, violations);
+
+        // Then the member cannot resolve the duplicate
+        expect(result).toBe(false);
+    });
+
+    it('should return false when a workspace admin who is not the submitter or approver reviews an Approved report', async () => {
+        // Given a workspace admin who is neither the submitter nor the approver of an Approved report with a duplicated expense
+        const {report, transaction, violations, policy} = await buildNonSubmitterNonApproverScenario(
+            CONST.REPORT.STATE_NUM.APPROVED,
+            CONST.REPORT.STATUS_NUM.APPROVED,
+            CONST.POLICY.ROLE.ADMIN,
+        );
+
+        // When the review duplicates action is evaluated
+        const result = isReviewDuplicatesAction(report, undefined, [transaction], CURRENT_USER_EMAIL, CURRENT_USER_ACCOUNT_ID, policy, violations);
+
+        // Then the admin cannot resolve the duplicate, because the report is no longer active
+        expect(result).toBe(false);
+    });
 });
 
 describe('getTransactionThreadPrimaryAction', () => {
@@ -2987,6 +3064,46 @@ describe('getTransactionThreadPrimaryAction', () => {
             CONST.REPORT.TRANSACTION_PRIMARY_ACTIONS.REVIEW_DUPLICATES,
         );
     });
+
+    it.each([
+        {isFromReviewDuplicates: false, expectedAction: CONST.REPORT.TRANSACTION_PRIMARY_ACTIONS.REVIEW_DUPLICATES, source: 'the expense'},
+        {isFromReviewDuplicates: true, expectedAction: CONST.REPORT.TRANSACTION_PRIMARY_ACTIONS.KEEP_THIS_ONE, source: 'the duplicates review'},
+    ])(
+        'should return $expectedAction when a workspace admin who is not the submitter or approver views the duplicated expense from $source',
+        async ({isFromReviewDuplicates, expectedAction}) => {
+            // Given a workspace admin who is neither the submitter nor the approver of an expense report with a duplicated expense
+            const report = createMock<Report>({
+                reportID: REPORT_ID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: 999,
+                managerID: 888,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+            const policy = createMock<Policy>({id: 'POLICY_ID', role: CONST.POLICY.ROLE.ADMIN});
+            const TRANSACTION_ID = 'TRANSACTION_ID';
+            const transaction = createMock<Transaction>({transactionID: TRANSACTION_ID});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, transaction);
+            const violation = createMock<TransactionViolation>({name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION});
+
+            // When the transaction thread primary action is evaluated, either from the expense or from the duplicates review
+            const result = getTransactionThreadPrimaryAction(
+                CURRENT_USER_EMAIL,
+                CURRENT_USER_ACCOUNT_ID,
+                createMock<Report>({}),
+                report,
+                undefined,
+                transaction,
+                [violation],
+                policy,
+                isFromReviewDuplicates,
+            );
+
+            // Then the admin gets REVIEW DUPLICATES from the expense and KEEP THIS ONE from the review
+            expect(result).toBe(expectedAction);
+        },
+    );
 
     it('should return MARK AS CASH if has all RTER violations', async () => {
         const report = createMock<Report>({
@@ -3439,6 +3556,37 @@ describe('isExportAction and isPreferredExporter for todos filtering', () => {
         jest.mocked(getValidConnectedIntegration).mockReturnValue(CONST.POLICY.CONNECTIONS.NAME.QBO);
 
         expect(isExportAction(report, CURRENT_USER_EMAIL, policy)).toBe(true);
+    });
+
+    it('isExportAction follows the exportFailedTime name-value pair when auto-sync is on', () => {
+        // Given an admin who is not the preferred exporter, and an approved report on a connection with auto-sync on
+        const policy = createMock<Policy>({
+            role: CONST.POLICY.ROLE.ADMIN,
+            connections: {
+                [CONST.POLICY.CONNECTIONS.NAME.QBO]: {
+                    config: {
+                        autoSync: {enabled: true},
+                        export: {exporter: 'other.exporter@mail.com'},
+                    },
+                },
+            },
+        });
+        const report = createMock<Report>({
+            reportID: '1',
+            type: CONST.REPORT.TYPE.EXPENSE,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+            isWaitingOnBankAccount: false,
+        });
+        jest.mocked(getValidConnectedIntegration).mockReturnValue(CONST.POLICY.CONNECTIONS.NAME.QBO);
+
+        // When the report has an exportFailedTime name-value pair
+        // Then the admin can export it, because auto-sync failed and the server sends this admin no export error fields
+        expect(isExportAction(report, CURRENT_USER_EMAIL, policy, [], {reportNameValuePairs: {exportFailedTime: '1708946640843000'}})).toBe(true);
+
+        // When the server cleared the name-value pair, as after an admin ignores the failure
+        // Then the admin cannot export it, because auto-sync owns the report again
+        expect(isExportAction(report, CURRENT_USER_EMAIL, policy, [], {reportNameValuePairs: {}})).toBe(false);
     });
 
     it('isPreferredExporter returns false when user is not the configured exporter', () => {

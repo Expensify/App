@@ -95,6 +95,8 @@ type IsPrimaryPayActionParams = {
     currentUserLogin: string;
     bankAccountList: OnyxEntry<BankAccountList>;
     policy?: Policy;
+
+    /** The report's own name-value pair. Its `exportFailedTime` marks a failed export. */
     reportNameValuePairs?: ReportNameValuePairs;
     isChatReportArchived?: boolean;
     invoiceReceiverPolicy?: Policy;
@@ -107,7 +109,7 @@ type IsExportActionOptions = {
     /** Whether an admin who is not the exporter can export. Defaults to true. */
     shouldAllowAdmin?: boolean;
 
-    /** Needed to skip archived reports, which the backend never returns as exportable */
+    /** The report's own name-value pair. Its archive flag skips archived reports, which the backend never returns as exportable, and its `exportFailedTime` marks a failed export. */
     reportNameValuePairs?: ReportNameValuePairs;
 
     /** Needed for the cash-basis carve-out on card-only reports. Search snapshot rows aren't reliably in Onyx. */
@@ -202,7 +204,7 @@ function isPrimaryPayAction({
     const isReportClosed = isClosedReportUtils(report);
     const isProcessingReport = isProcessingReportUtils(report);
     const isExported = isExportedUtil(reportActions, report);
-    const hasExportError = hasExportErrorUtil(reportActions, report);
+    const hasExportError = hasExportErrorUtil(report, reportNameValuePairs?.exportFailedTime);
     const didExportFail = !isExported && hasExportError;
 
     const isApprovalEnabled = policy ? policy.approvalMode && policy.approvalMode !== CONST.POLICY.APPROVAL_MODE.OPTIONAL : false;
@@ -281,7 +283,7 @@ function isExportAction(report: Report, currentUserLogin: string, policy?: Polic
         return false;
     }
 
-    const hasExportError = hasExportErrorUtil(reportActions, report);
+    const hasExportError = hasExportErrorUtil(report, options?.reportNameValuePairs?.exportFailedTime);
     if (syncEnabled && !hasExportError) {
         return false;
     }
@@ -364,10 +366,12 @@ function isReviewDuplicatesAction(
     const isProcessingReport = isProcessingReportUtils(report);
     const isReportOpen = isOpenReportUtils(report);
 
-    const isSubmitterOrApprover = isReportSubmitter || isReportApprover;
+    const isAdmin = isPolicyAdminPolicyUtils(policy);
+
+    const canResolveDuplicates = isReportSubmitter || isReportApprover || isAdmin;
     const isReportActive = isReportOpen || isProcessingReport;
 
-    if (isSubmitterOrApprover && isReportActive) {
+    if (canResolveDuplicates && isReportActive) {
         return true;
     }
 

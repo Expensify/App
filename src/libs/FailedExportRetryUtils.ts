@@ -90,7 +90,7 @@ function getFailedExportReports(data: SearchResults['data'] | undefined): Failed
         const lastIntegrationsMessage = findActionByCreated(reportActions, [CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE], 'latest');
         failedExportReports.push({
             reportID,
-            exportFailedTime,
+            exportFailedTime: String(exportFailedTime),
             exportFailedDate: getExportFailedDate(data, reportID),
             exportFailedReason: getExportFailedReason(data, reportID, lastIntegrationsMessage),
             snapshotReport,
@@ -140,12 +140,20 @@ function hasFailedExportsToRetry(policy: OnyxEntry<Policy>, state: OnyxStateView
 
 /**
  * Returns true when the expense report has a failed export that the current user can export again now.
+ *
+ * @param exportFailedTime - The `exportFailedTime` name-value pair of the live report
  */
-function shouldShowFailedExportToRetry(report: OnyxEntry<Report>, reportActions: OnyxEntry<ReportActions> | ReportAction[], policy: OnyxEntry<Policy>, currentUserLogin: string): boolean {
+function shouldShowFailedExportToRetry(
+    report: OnyxEntry<Report>,
+    reportActions: OnyxEntry<ReportActions> | ReportAction[],
+    exportFailedTime: string | number | undefined,
+    policy: OnyxEntry<Policy>,
+    currentUserLogin: string,
+): boolean {
     if (!policy || !getWorkingConnectionName(policy)) {
         return false;
     }
-    return canExportToIntegration(policy, currentUserLogin) && hasExportError(reportActions, report) && canRetryFailedExport(report, reportActions, report);
+    return canExportToIntegration(policy, currentUserLogin) && hasExportError(report, exportFailedTime) && canRetryFailedExport(report, reportActions, report);
 }
 
 export {

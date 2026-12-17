@@ -84,7 +84,7 @@ type TodoBucketContext = {
     /** The report's name-value pair (looked up by `chatReportID`) - feeds the submit/pay workflow checks */
     reportNameValuePair: OnyxEntry<ReportNameValuePairs>;
 
-    /** The expense report's own name-value pair - the export predicate reads its archive flag, as the server does */
+    /** The expense report's own name-value pair - the export predicate reads its archive flag and its `exportFailedTime`, as the server does */
     expenseReportNameValuePair: OnyxEntry<ReportNameValuePairs>;
 
     /** The report's transactions - inspected for amount, reimbursability, and hold status */

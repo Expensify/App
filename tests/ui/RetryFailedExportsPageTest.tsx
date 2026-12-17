@@ -270,9 +270,14 @@ describe('RetryFailedExportsPage', () => {
         expect(screen.queryByText(translateLocal('common.ignore'))).toBeNull();
     });
 
-    it('ignores the selected reports and restores them with an error when the request fails', async () => {
-        // Given two failed exports
+    it('ignores the selected reports and restores their export failure when the request fails', async () => {
+        // Given two failed exports, and a live report 1 whose export failure this device knows
+        const exportFailedTime = '1765447200000000';
         await setSearchResponse(['1', '2']);
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}1`, {hasExportError: true, errorFields: {export: {[exportFailedTime]: 'export failed'}}});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}1`, {exportFailedTime});
+        });
         await renderPage();
 
         // When the admin selects report 1 and presses Ignore
@@ -283,12 +288,15 @@ describe('RetryFailedExportsPage', () => {
         expect(markInFlightSearchRequestsStale).toHaveBeenCalledWith(HASH);
         expect(jest.mocked(markInFlightSearchRequestsStale).mock.invocationCallOrder.at(0)).toBeLessThan(writeSpy.mock.invocationCallOrder.at(0) ?? 0);
 
-        // And the API receives the report with the ID of the optimistic action
+        // And the API receives the report
         const [command, params, onyxData] = writeSpy.mock.calls.at(0) ?? [];
-        const optimisticReportActionID = Object.keys((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}1`)) ?? {}).at(0);
         expect(command).toBe(WRITE_COMMANDS.DISMISS_EXPORT_FAILURES);
-        expect(params).toEqual({policyID: POLICY_ID, data: JSON.stringify([{reportID: '1', optimisticReportActionID}])});
-        expect(optimisticReportActionID).toBeDefined();
+        expect(params).toEqual({policyID: POLICY_ID, reportIDList: '1'});
+
+        // And the live report has no export failure, without a report action, because the server clears the failure without one
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}1`)).not.toHaveProperty('exportFailedTime');
+        expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}1`))?.hasExportError).toBe(false);
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}1`)).toBeUndefined();
 
         // And the report leaves the list while the other report stays, therefore the page stays open
         expect(screen.queryByText('Report 1')).toBeNull();
@@ -301,11 +309,12 @@ describe('RetryFailedExportsPage', () => {
         });
         await waitForBatchedUpdatesWithAct();
 
-        // Then the report is back in the list, and the report keeps the action with an error that tells the admin that the request failed
+        // Then the report is back in the list, and the live report has its export failure again
         expect(screen.getByText('Report 1')).toBeOnTheScreen();
-        const ignoredAction = Object.values((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}1`)) ?? {}).at(0);
-        expect(ignoredAction?.reportActionID).toBe(optimisticReportActionID);
-        expect(ignoredAction?.errors).toBeTruthy();
+        expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}1`))?.exportFailedTime).toBe(exportFailedTime);
+        const liveReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}1`);
+        expect(liveReport?.hasExportError).toBe(true);
+        expect(liveReport?.errorFields?.export).toEqual({[exportFailedTime]: 'export failed'});
     });
 
     it('removes a report from the list when this device starts its export from another screen', async () => {
@@ -411,8 +420,14 @@ describe('RetryFailedExportsPage', () => {
         // When the admin opens the page
         await renderPage();
 
-        // Then the page tells the admin that there is nothing to review, and shows no buttons
+        // Then the page tells the admin that there is nothing to review, and shows no Ignore button
         expect(screen.getByText(translateLocal('workspace.accounting.failedExportsToRetry.emptyState'))).toBeOnTheScreen();
         expect(screen.queryByText(translateLocal('common.ignore'))).toBeNull();
+
+        // When the admin presses Got it
+        fireEvent.press(screen.getByText(translateLocal('common.buttonConfirm')));
+
+        // Then the page closes, because nothing is left to do on it
+        expect(Navigation.goBack).toHaveBeenCalled();
     });
 });

@@ -6,6 +6,7 @@ import FullPageErrorView from '@components/BlockingViews/FullPageErrorView';
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import Button from '@components/Button';
 import LinkButton from '@components/Button/composed/LinkButton';
+import FixedFooter from '@components/FixedFooter';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
@@ -14,7 +15,6 @@ import type {ConfirmButtonOptions, ListItem} from '@components/SelectionList/typ
 import Text from '@components/Text';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
-import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useFailedExportsToRetry from '@hooks/useFailedExportsToRetry';
 import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -52,7 +52,6 @@ function RetryFailedExportsPage({policy, route}: RetryFailedExportsPageProps) {
     const {translate, dateFnsLocale, getLocalDateFromDatetime} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
     const {isOffline} = useNetwork();
-    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const icons = useMemoizedLazyExpensifyIcons(['DownArrow']);
     const illustrations = useMemoizedLazyIllustrations(['ThumbsUpStars']);
     const [selectedReportIDs, setSelectedReportIDs] = useState<string[]>([]);
@@ -115,13 +114,13 @@ function RetryFailedExportsPage({policy, route}: RetryFailedExportsPageProps) {
     };
 
     const ignoreSelectedReports = () => {
-        if (!integrationName || hash === undefined || selectedCount === 0) {
+        if (hash === undefined || selectedCount === 0) {
             return;
         }
         const reportsToDismiss = reports.filter(({reportID}) => selectedReportIDSet.has(reportID));
         // The action removes the reports from the snapshot. A Search response that the server built before the action must not bring them back.
         markInFlightSearchRequestsStale(hash);
-        dismissExportFailures(policyID, reportsToDismiss, hash, integrationName, translate('report.actions.type.ignoredFailedExport', integrationName), currentUserAccountID);
+        dismissExportFailures(policyID, reportsToDismiss, hash);
         finishAction();
     };
 
@@ -147,19 +146,34 @@ function RetryFailedExportsPage({policy, route}: RetryFailedExportsPageProps) {
         );
     } else if (shouldShowEmptyState) {
         content = (
-            <BlockingView
-                icon={illustrations.ThumbsUpStars}
-                iconWidth={variables.emptyListIconWidth}
-                iconHeight={variables.emptyListIconHeight}
-                title={translate('workspace.accounting.failedExportsToRetry.emptyState')}
-                containerStyle={styles.pb10}
-            />
+            <>
+                <BlockingView
+                    icon={illustrations.ThumbsUpStars}
+                    iconWidth={variables.emptyListIconWidth}
+                    iconHeight={variables.emptyListIconHeight}
+                    title={translate('workspace.accounting.failedExportsToRetry.emptyState')}
+                    containerStyle={styles.pb10}
+                />
+                <FixedFooter
+                    style={styles.flexGrow0}
+                    addBottomSafeAreaPadding
+                >
+                    <Button
+                        variant={CONST.BUTTON_VARIANT.SUCCESS}
+                        size={CONST.BUTTON_SIZE.LARGE}
+                        onPress={() => Navigation.goBack()}
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.FAILED_EXPORTS_GOT_IT}
+                    >
+                        <Button.Text>{translate('common.buttonConfirm')}</Button.Text>
+                    </Button>
+                </FixedFooter>
+            </>
         );
     } else {
         content = (
             <>
                 {!!integrationName && (
-                    <Text style={[styles.textSupporting, styles.ph5, styles.pb3]}>{translate('workspace.accounting.failedExportsToRetry.description', {count, integrationName})}</Text>
+                    <Text style={[styles.textSupporting, styles.ph5, styles.pb6]}>{translate('workspace.accounting.failedExportsToRetry.description', {count, integrationName})}</Text>
                 )}
                 <SelectionList
                     data={listItems}

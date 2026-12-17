@@ -27,11 +27,9 @@ Your documentation should include your VAT number (or RUT if your organization i
 ## How to request tax exemption
 
 1. Go to **Account** > **Subscription**.
-2. Select **Subscription settings**.
-3. Click **Tax exempt status**.
+2. In **Your plan**, select **More (⋮)**.
+3. Select **Request tax exempt status**.
 4. A chat with Concierge will open automatically. Tell Concierge that your organization is tax-exempt and attach a PDF of your tax-exempt documentation.
-
-![The Subscription settings page with the "Tax exempt status" option highlighted]({{site.url}}/assets/images/ExpensiHelp-Request-Tax-Exemption.png){:width="100%"}
 
 ## What happens after you request tax exemption
 

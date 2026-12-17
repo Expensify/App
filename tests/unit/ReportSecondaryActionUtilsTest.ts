@@ -431,6 +431,63 @@ describe('getSecondaryAction', () => {
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.PAY)).toBe(true);
     });
 
+    it('includes PAY in secondary actions for non-payer admin when the exportFailedTime name-value pair is set', () => {
+        // Given a report whose export failed for another admin. Therefore the server sends this admin no export error fields.
+        const designatedPayerEmail = 'owner@manual-test.com';
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            policyID: POLICY_ID,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            total: -10000,
+            isWaitingOnBankAccount: false,
+        });
+        const policy = createMock<Policy>({
+            id: POLICY_ID,
+            type: CONST.POLICY.TYPE.CORPORATE,
+            role: CONST.POLICY.ROLE.ADMIN,
+            owner: designatedPayerEmail,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL,
+            reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL,
+            reimburser: designatedPayerEmail,
+            outputCurrency: CONST.CURRENCY.USD,
+            employeeList: {
+                [ADMIN_EMAIL]: {role: CONST.POLICY.ROLE.ADMIN},
+                [designatedPayerEmail]: {role: CONST.POLICY.ROLE.ADMIN},
+            },
+            connections: createQBOConnections(false, ADMIN_EMAIL),
+        });
+        const transaction = createMock<Transaction>({
+            reportID: REPORT_ID,
+            amount: 10000,
+        });
+
+        // When we build the secondary actions of the admin with the exportFailedTime name-value pair of the report
+        const result = getSecondaryReportActions({
+            currentUserLogin: ADMIN_EMAIL,
+            currentUserAccountID: ADMIN_ACCOUNT_ID,
+            submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
+            report,
+            chatReport,
+            reportTransactions: [transaction],
+            originalTransaction: createMock<Transaction>({}),
+            violations: {},
+            bankAccountList: {},
+            policy,
+            reportActions: [],
+            moveExpenseReportNameValuePairs: {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${REPORT_ID}`]: {exportFailedTime: '1708946640843000'}},
+            rules: undefined,
+            policyApprovalRules: undefined,
+            cardList: undefined,
+        });
+
+        // Then Pay moves to the secondary actions, because the export failed
+        expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.PAY)).toBe(true);
+    });
+
     it('does not run the pay check when no expense is held and the export did not fail', () => {
         // Given a payable report for an admin with no held expense and no failed export, where Pay can only be a primary action
         const report = createMock<Report>({
@@ -6361,7 +6418,8 @@ describe('getReportAccountingExportActions', () => {
         expect(result.includes(CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION)).toBe(true);
     });
 
-    it('includes EXPORT option for payments admin when auto-sync is disabled', () => {
+    it('does not include EXPORT option for payments admin when auto-sync is disabled', () => {
+        // Given an approved expense report on a corporate workspace with QBO connected and a payments admin who is not the preferred exporter
         jest.mocked(isPreferredExporter).mockReturnValue(false);
 
         const report: Report = {
@@ -6376,11 +6434,15 @@ describe('getReportAccountingExportActions', () => {
             type: CONST.POLICY.TYPE.CORPORATE,
         };
 
+        // When computing accounting export actions for the payments admin
         const result = getReportAccountingExportActions(ADMIN_ACCOUNT_ID, ADMIN_EMAIL, report, {}, policy);
-        expect(result.includes(CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION)).toBe(true);
+
+        // Then the export option is hidden because payments admins cannot export to an accounting system
+        expect(result.includes(CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION)).toBe(false);
     });
 
-    it('includes MARK_AS_EXPORTED option for payments admin when auto-sync is disabled', () => {
+    it('does not include MARK_AS_EXPORTED option for payments admin when auto-sync is disabled', () => {
+        // Given an approved expense report on a corporate workspace with QBO connected and a payments admin who is not the preferred exporter or payer
         jest.mocked(isPreferredExporter).mockReturnValue(false);
 
         const report: Report = {
@@ -6395,8 +6457,11 @@ describe('getReportAccountingExportActions', () => {
             type: CONST.POLICY.TYPE.CORPORATE,
         };
 
+        // When computing accounting export actions for the payments admin
         const result = getReportAccountingExportActions(ADMIN_ACCOUNT_ID, ADMIN_EMAIL, report, {}, policy);
-        expect(result.includes(CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED)).toBe(true);
+
+        // Then mark as exported is hidden because payments admins do not have accounting export permission
+        expect(result.includes(CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED)).toBe(false);
     });
 
     it('does not include EXPORT option when policy is undefined', () => {
