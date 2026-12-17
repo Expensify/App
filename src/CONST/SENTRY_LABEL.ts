@@ -201,6 +201,9 @@ const SENTRY_LABEL = {
     WISE_MORE_INFO_NEEDED: {
         CONTINUE: 'WiseMoreInfoNeeded-Continue',
     },
+    WISE_KYC_REVIEW_ERROR: {
+        TRY_AGAIN: 'WiseKYCReviewError-TryAgain',
+    },
     WISE_DIRECT_DEBIT_REQUIRED: {
         CONTINUE: 'WiseDirectDebitRequired-Continue',
     },
