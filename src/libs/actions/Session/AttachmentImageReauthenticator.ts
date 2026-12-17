@@ -63,16 +63,16 @@ function deactivate() {
     clearInterval(timer);
 }
 
+function hasQueueDroppedReconnect(): boolean {
+    return isWaitingForReconnect && !getAllIncludingOngoing().some((request) => request.command === WRITE_COMMANDS.RECONNECT_APP || request.command === WRITE_COMMANDS.OPEN_APP);
+}
+
 /**
  * The reauthenticator is currently only used by attachment images and only when the current session is expired.
  * It will only reconnect, and then reauthenticate if needed, once between two receptions of different sessions from Onyx
  * @param session the current session
  * @returns
  */
-function hasQueueDroppedReconnect(): boolean {
-    return isWaitingForReconnect && !getAllIncludingOngoing().some((request) => request.command === WRITE_COMMANDS.RECONNECT_APP || request.command === WRITE_COMMANDS.OPEN_APP);
-}
-
 function activate(session: Session) {
     // A ReconnectApp the queue dropped never refreshes the app data, so reopening the receipt tries again
     if (!session || (isSameSession(session) && !hasQueueDroppedReconnect()) || getIsOffline()) {
