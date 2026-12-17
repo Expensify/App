@@ -113,6 +113,7 @@ function BaseOnboardingPurpose({shouldUseNativeStyles, shouldEnableMaxHeight, ro
     const autoCreateTrackWorkspace = useAutoCreateTrackWorkspace();
     const isJoinWorkspaceNavigationPending = useRef(false);
     const paddingHorizontal = onboardingIsMediumOrLargerScreenWidth ? styles.ph8 : styles.ph5;
+    const illustrationWidthStyle = StyleUtils.getAvatarWidthStyle(CONST.AVATAR_SIZE.DEFAULT);
 
     const [customChoices = getEmptyArray<OnboardingPurpose>()] = useOnyx(ONYXKEYS.ONBOARDING_CUSTOM_CHOICES);
 
@@ -266,7 +267,7 @@ function BaseOnboardingPurpose({shouldUseNativeStyles, shouldEnableMaxHeight, ro
                         >
                             <MenuItem.Row>
                                 <MenuItem.Leading>
-                                    <View style={[styles.popoverMenuIcon, styles.mh3, StyleUtils.getAvatarWidthStyle(CONST.AVATAR_SIZE.DEFAULT)]}>
+                                    <View style={[styles.popoverMenuIcon, styles.mh3, illustrationWidthStyle]}>
                                         <Icon
                                             src={menuIcons[choice]}
                                             width={variables.menuIconSize}
