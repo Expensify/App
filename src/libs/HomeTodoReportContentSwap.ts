@@ -22,6 +22,8 @@ const homeTodoContentTranslateX = makeMutable(0);
 /** The report screen whose swap is moving the content right now */
 let activeRouteKey: string | undefined;
 let isEnterPending = false;
+/** The report the swap opened, so only that report moves in, not the one that was shown before it */
+let pendingEnterReportID: string | undefined;
 /** Counts the swaps, so callbacks queued by an older swap leave a newer one alone */
 let swapID = 0;
 let enterFallbackTimeout: ReturnType<typeof setTimeout> | undefined;
@@ -58,11 +60,11 @@ function finishContentSwap(finishedSwapID: number) {
 }
 
 /**
- * Moves the next report in, once the report screen with `routeKey` renders it. Without `routeKey` it moves in whatever
- * screen is swapping, so the content cannot stay hidden.
+ * Moves the next report in, once the report screen with `routeKey` renders the report the swap opened. Without
+ * `routeKey` it moves in whatever screen is swapping, so the content cannot stay hidden.
  */
-function playHomeTodoContentEnter(routeKey?: string) {
-    if (!isEnterPending || (routeKey !== undefined && routeKey !== activeRouteKey)) {
+function playHomeTodoContentEnter(routeKey?: string, reportID?: string) {
+    if (!isEnterPending || (routeKey !== undefined && (routeKey !== activeRouteKey || reportID !== pendingEnterReportID))) {
         return;
     }
     isEnterPending = false;
@@ -80,13 +82,14 @@ function playHomeTodoContentEnter(routeKey?: string) {
     );
 }
 
-function showNextReportAfterExit(exitingSwapID: number, routeKey: string, enterOffset: number, showNextReport: () => void) {
+function showNextReportAfterExit(exitingSwapID: number, routeKey: string, nextReportID: string, enterOffset: number, showNextReport: () => void) {
     // A newer swap started, or the screen went away during the exit, so this one must not open another report.
     if (exitingSwapID !== swapID || activeRouteKey !== routeKey) {
         return;
     }
     homeTodoContentTranslateX.set(enterOffset);
     isEnterPending = true;
+    pendingEnterReportID = nextReportID;
     clearTimeout(enterFallbackTimeout);
     // Shows the content again even if the report view never renders a new report, so it cannot stay hidden.
     enterFallbackTimeout = setTimeout(() => playHomeTodoContentEnter(), ENTER_FALLBACK_DELAY);
@@ -94,10 +97,15 @@ function showNextReportAfterExit(exitingSwapID: number, routeKey: string, enterO
 }
 
 /**
- * Fades the content of the report screen with `routeKey` out toward `direction`, shows the next report, then lets it
- * move in
+ * Fades the content of the report screen with `routeKey` out toward `direction`, shows the report with `nextReportID`,
+ * then lets it move in
  */
-function playHomeTodoContentSwap(routeKey: string, direction: 1 | -1, showNextReport: () => void, isReduceMotionEnabled: boolean) {
+function playHomeTodoContentSwap(routeKey: string, direction: 1 | -1, nextReportID: string, showNextReport: () => void, isReduceMotionEnabled: boolean) {
+    // The screen has not rendered the report it is opening yet, so the arrows still point at the same report. Swapping
+    // to it again would not change the report, and the content would stay hidden until the fallback.
+    if (isEnterPending && routeKey === activeRouteKey && nextReportID === pendingEnterReportID) {
+        return;
+    }
     const offset = isReduceMotionEnabled ? 0 : CONTENT_OFFSET;
     swapID += 1;
     const exitingSwapID = swapID;
@@ -111,7 +119,7 @@ function playHomeTodoContentSwap(routeKey: string, direction: 1 | -1, showNextRe
             if (!finished) {
                 return;
             }
-            scheduleOnRN(showNextReportAfterExit, exitingSwapID, routeKey, direction * offset, showNextReport);
+            scheduleOnRN(showNextReportAfterExit, exitingSwapID, routeKey, nextReportID, direction * offset, showNextReport);
         }),
     );
 }

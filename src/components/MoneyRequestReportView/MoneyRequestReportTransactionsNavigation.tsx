@@ -440,7 +440,7 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
 
         // The Home "Review expenses" arrows swap the expense like the Home to-do report arrows, so both Home reviews page the same way
         if (getActiveTransactionIDs().source === CAROUSEL_SOURCE.homeReviewFlagged) {
-            playContentSwap(direction, (routeKey, navigatorKey) =>
+            playContentSwap(direction, targetReportID, (routeKey, navigatorKey) =>
                 startTransition(() => Navigation.setParams({reportID: targetReportID, reportActionID: undefined, anchorTransactionID: siblingTransactionID, backTo}, routeKey, navigatorKey)),
             );
             return;

@@ -12,9 +12,9 @@ function usePlayHomeTodoContentSwap() {
     const navigation = useNavigation();
     const isReduceMotionEnabled = Accessibility.useReducedMotion();
 
-    return (direction: 1 | -1, showNextReport: (routeKey: string, navigatorKey: string | undefined) => void) => {
+    return (direction: 1 | -1, nextReportID: string, showNextReport: (routeKey: string, navigatorKey: string | undefined) => void) => {
         const navigatorKey = navigation.getState()?.key;
-        playHomeTodoContentSwap(route.key, direction, () => showNextReport(route.key, navigatorKey), isReduceMotionEnabled);
+        playHomeTodoContentSwap(route.key, direction, nextReportID, () => showNextReport(route.key, navigatorKey), isReduceMotionEnabled);
     };
 }
 

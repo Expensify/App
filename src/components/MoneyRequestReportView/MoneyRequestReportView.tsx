@@ -228,25 +228,28 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
     // These skeletons render before the report lands in Onyx, so the mark uses the route id.
     useMarkOpenReportEndOnSkeleton(reportIDFromRoute, shouldShowOpenReportLoadingSkeleton || shouldShowEmptyActionsSkeleton || shouldShowAppLoadSkeleton);
 
+    let loadingSkeleton;
     if (shouldShowOpenReportLoadingSkeleton) {
-        return <InitialLoadingSkeleton styles={styles} />;
+        loadingSkeleton = <InitialLoadingSkeleton styles={styles} />;
+    } else if (shouldShowEmptyActionsSkeleton) {
+        loadingSkeleton = <ReportActionsSkeletonCover />;
+    } else if (shouldShowAppLoadSkeleton) {
+        loadingSkeleton = (
+            <>
+                <InitialLoadingSkeleton styles={styles} />
+                {shouldDisplayReportFooter ? <ReportFooter /> : null}
+            </>
+        );
     }
 
-    if (shouldShowEmptyActionsSkeleton) {
-        return <ReportActionsSkeletonCover />;
+    // The skeleton moves with the content during a Home review swap. Otherwise it would show at full opacity while the
+    // swap still hides the report.
+    if (loadingSkeleton) {
+        return <Reanimated.View style={[styles.flex1, homeTodoContentSwapStyle]}>{loadingSkeleton}</Reanimated.View>;
     }
 
     if (!report) {
         return;
-    }
-
-    if (shouldShowAppLoadSkeleton) {
-        return (
-            <View style={styles.flex1}>
-                <InitialLoadingSkeleton styles={styles} />
-                {shouldDisplayReportFooter ? <ReportFooter /> : null}
-            </View>
-        );
     }
 
     return (

@@ -43,7 +43,7 @@ function HomeTodoReportNavigation({reportID, reportIDs, shouldShowCounter}: Home
         if (!nextReportID || isHomeTodoPanelMoving()) {
             return;
         }
-        playContentSwap(direction, (routeKey, navigatorKey) => openReportInPlace(nextReportID, routeKey, navigatorKey));
+        playContentSwap(direction, nextReportID, (routeKey, navigatorKey) => openReportInPlace(nextReportID, routeKey, navigatorKey));
     };
 
     if (currentIndex === -1 || availableReportIDs.length < 2) {

@@ -19,7 +19,8 @@ import {useAnimatedStyle} from 'react-native-reanimated';
  * the move ends on a half-built report and the rest of it pops in without the animation.
  */
 function useHomeTodoReportContentSwap(routeKey: string, reportID: string | undefined, isContentReady = true) {
-    const movingRouteKey = useSyncExternalStore(subscribeToHomeTodoContentMoving, getHomeTodoContentRouteKey);
+    // Every mounted report screen calls this, so the snapshot is a boolean to re-render only the screen being swapped.
+    const isContentMoving = useSyncExternalStore(subscribeToHomeTodoContentMoving, () => getHomeTodoContentRouteKey() === routeKey);
     const contentStyle = useAnimatedStyle(() => ({
         opacity: homeTodoContentOpacity.get(),
         transform: [{translateX: homeTodoContentTranslateX.get()}],
@@ -31,10 +32,10 @@ function useHomeTodoReportContentSwap(routeKey: string, reportID: string | undef
         if (!isContentReady) {
             return;
         }
-        playHomeTodoContentEnter(routeKey);
+        playHomeTodoContentEnter(routeKey, reportID);
     }, [routeKey, reportID, isContentReady]);
 
-    return movingRouteKey === routeKey ? contentStyle : undefined;
+    return isContentMoving ? contentStyle : undefined;
 }
 
 export default useHomeTodoReportContentSwap;
