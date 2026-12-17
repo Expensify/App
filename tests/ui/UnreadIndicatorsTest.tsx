@@ -23,7 +23,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {addSeconds, format, subMinutes, subSeconds} from 'date-fns';
 import {toZonedTime} from 'date-fns-tz';
 import React from 'react';
-import {DeviceEventEmitter} from 'react-native';
+import {DeviceEventEmitter, StyleSheet} from 'react-native';
 import Onyx from 'react-native-onyx';
 import OnyxUtils from 'react-native-onyx/dist/OnyxUtils';
 
@@ -89,17 +89,17 @@ function scrollUpToRevealNewMessagesBadge() {
 function isNewMessagesBadgeVisible(): boolean {
     const hintText = TestHelper.translateLocal('accessibilityHints.scrollToNewestMessages');
     const badge = screen.queryByAccessibilityHint(hintText);
-    const badgeValue: unknown = badge;
-    if (!badge || !isObject(badgeValue)) {
+    if (!badge) {
         throw new Error('Expected the new messages badge to have a transform style.');
     }
 
-    const badgeProps = badgeValue.props;
-    if (!isObject(badgeProps) || !isObject(badgeProps.style)) {
+    // The badge passes its static wrapper style and its animated transform as a style array, so read the flattened style
+    const badgeStyle: unknown = StyleSheet.flatten(badge.props.style);
+    if (!isObject(badgeStyle)) {
         throw new Error('Expected the new messages badge to have a transform style.');
     }
 
-    const transform = badgeProps.style.transform;
+    const transform = badgeStyle.transform;
     if (!Array.isArray(transform)) {
         throw new Error('Expected the new messages badge to have a transform style.');
     }
