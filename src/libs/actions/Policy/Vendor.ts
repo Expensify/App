@@ -24,6 +24,10 @@ import {buildPolicyDataLoadingStateOnyxData} from './PolicyDataLoadingState';
 
 const OPTIMISTIC_VENDOR_ID_PREFIX = 'optimistic_vendor_';
 
+function isOptimisticVendorID(vendorID: string): boolean {
+    return vendorID.startsWith(OPTIMISTIC_VENDOR_ID_PREFIX);
+}
+
 type SetPolicyVendorsEnabledArgs = {
     policyID: string;
     vendorIDs: string[];
@@ -169,14 +173,16 @@ function createPolicyVendor({
             },
         });
 
-        // Clear the failed optimistic vendor from the expense and show the error under the Vendor field.
+        // Restore the previous vendor on failure and show the error under the Vendor field.
         failureData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
             value: {
-                comment: {
-                    vendor: null,
-                },
+                ...(transaction && {
+                    comment: {
+                        vendor: transaction.comment?.vendor ?? null,
+                    },
+                }),
                 pendingFields: {
                     vendor: null,
                 },
@@ -228,7 +234,8 @@ function createPolicyVendor({
 }
 
 function setPolicyVendorsEnabled({policyID, vendorIDs, enabled, policyVendors, policyData, isVendorMatchingBetaEnabled}: SetPolicyVendorsEnabledArgs) {
-    if (!vendorIDs.length) {
+    const actionableVendorIDs = vendorIDs.filter((vendorID) => !isOptimisticVendorID(vendorID));
+    if (!actionableVendorIDs.length) {
         return;
     }
 
@@ -236,7 +243,7 @@ function setPolicyVendorsEnabled({policyID, vendorIDs, enabled, policyVendors, p
     const successVendors: Record<string, Partial<PolicyVendor>> = {};
     const failureVendors: Record<string, Partial<PolicyVendor>> = {};
 
-    for (const vendorID of vendorIDs) {
+    for (const vendorID of actionableVendorIDs) {
         const existing = policyVendors?.[vendorID];
         optimisticVendors[vendorID] = {
             ...existing,
@@ -301,7 +308,7 @@ function setPolicyVendorsEnabled({policyID, vendorIDs, enabled, policyVendors, p
 
     const parameters: SetPolicyVendorsEnabledParams = {
         policyID,
-        vendorIDs: JSON.stringify(vendorIDs),
+        vendorIDs: JSON.stringify(actionableVendorIDs),
         enabled,
     };
 
@@ -336,4 +343,4 @@ function openPolicyVendorsPage(policyID: string) {
     read(READ_COMMANDS.OPEN_POLICY_VENDORS_PAGE, {policyID}, buildPolicyDataLoadingStateOnyxData(ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_VENDORS_LOADING_STATE, policyID));
 }
 
-export {createPolicyVendor, setPolicyVendorsEnabled, clearVendorErrors, openPolicyVendorsPage};
+export {createPolicyVendor, isOptimisticVendorID, setPolicyVendorsEnabled, clearVendorErrors, openPolicyVendorsPage};

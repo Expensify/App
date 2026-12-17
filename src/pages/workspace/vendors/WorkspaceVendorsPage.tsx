@@ -27,7 +27,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspaceDocumentTitle from '@hooks/useWorkspaceDocumentTitle';
 
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
-import {clearVendorErrors, openPolicyVendorsPage, setPolicyVendorsEnabled} from '@libs/actions/Policy/Vendor';
+import {clearVendorErrors, isOptimisticVendorID, openPolicyVendorsPage, setPolicyVendorsEnabled} from '@libs/actions/Policy/Vendor';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
@@ -159,7 +159,7 @@ function WorkspaceVendorsPage({policy, route}: WorkspaceVendorsPageProps) {
 
     const [policyVendors] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_VENDORS}${policyID}`);
     const policyData = usePolicyData(policyID);
-    const [selectedVendorKeys, setSelectedVendorKeys] = useFilteredSelection(policyVendors, (vendor) => !!vendor);
+    const [selectedVendorKeys, setSelectedVendorKeys] = useFilteredSelection(policyVendors, (vendor) => !!vendor && !isOptimisticVendorID(vendor.externalID));
     const parentFocusTrapContainers = useContext(FocusTrapExtraContainersContext);
     const [tooltipElement, setTooltipElement] = useState<HTMLElement | null>(null);
 
@@ -200,6 +200,9 @@ function WorkspaceVendorsPage({policy, route}: WorkspaceVendorsPageProps) {
     });
 
     const handleVendorToggle = (enabled: boolean, vendorID: string) => {
+        if (isOptimisticVendorID(vendorID)) {
+            return;
+        }
         if (!canWriteVendors) {
             showReadOnlyModal();
             return;
@@ -227,7 +230,7 @@ function WorkspaceVendorsPage({policy, route}: WorkspaceVendorsPageProps) {
     const vendorRows: WorkspaceVendorTableRowData[] = sortedVendors.map((vendor) => {
         const isDefaultVendor = isDefaultVendorUtil(vendor.vendorKey, vendor.externalID, defaultVendorID ? `${defaultVendorID}` : undefined);
         const isDefaultVendorLocked = vendor.enabled && isDefaultVendor;
-        const isLocked = isDefaultVendorLocked || !canWriteVendors;
+        const isLocked = isDefaultVendorLocked || !canWriteVendors || isOptimisticVendorID(vendor.vendorKey);
 
         return {
             keyForList: vendor.vendorKey,

@@ -89,7 +89,8 @@ function IOURequestStepVendor({
 
     const isVendorMatchingBetaEnabled = isBetaEnabled(CONST.BETAS.VENDOR_MATCHING);
     const isFeatureAvailable = hasVendorFeature(policy, isVendorMatchingBetaEnabled);
-    const canCreateVendor = canCreatePolicyVendor(policy, currentUserPersonalDetails.email);
+    // Draft expenses created via the manual CREATE flow do not exist on the server yet, so restrict in-situ QBO vendor creation to saved expenses.
+    const canCreateVendor = action !== CONST.IOU.ACTION.CREATE && canCreatePolicyVendor(policy, currentUserPersonalDetails.email);
     const integrationName = getQuickbooksOnlineIntegrationName(policy, translate);
 
     const fetchVendors = () => {
