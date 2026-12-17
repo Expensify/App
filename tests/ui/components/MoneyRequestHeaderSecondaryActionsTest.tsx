@@ -6,10 +6,12 @@ import type * as SearchContext from '@components/Search/SearchContext';
 
 import type useDeleteTransactions from '@hooks/useDeleteTransactions';
 import useOnyx from '@hooks/useOnyx';
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import {navigateAwayFromDeletedLastExpenseReport} from '@libs/actions/IOU/DeleteMoneyRequest';
 import {deleteTrackExpense} from '@libs/actions/IOU/TrackExpense';
 import getTopmostFullScreenRoute from '@libs/Navigation/helpers/getTopmostFullScreenRoute';
+import Navigation from '@libs/Navigation/Navigation';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {getOriginalMessage} from '@libs/ReportActionsUtils';
 import {getSecondaryTransactionThreadActions} from '@libs/ReportSecondaryActionUtils';
@@ -119,6 +121,11 @@ jest.mock('@react-navigation/native', () => ({
 
 jest.mock('@hooks/useOnyx', () => jest.fn());
 
+jest.mock('@hooks/useResponsiveLayout', () => {
+    const actual = jest.requireActual<{default: typeof useResponsiveLayout}>('@hooks/useResponsiveLayout');
+    return {__esModule: true, default: jest.fn(actual.default)};
+});
+
 jest.mock('@libs/Navigation/helpers/getTopmostFullScreenRoute', () => ({
     __esModule: true,
     default: jest.fn(),
@@ -143,6 +150,8 @@ jest.mock('@components/OnyxListItemProvider', () => ({
 const mockedUseOnyx = jest.mocked(useOnyx);
 const mockedDeleteTrackExpense = jest.mocked(deleteTrackExpense);
 const mockedGetSecondaryTransactionThreadActions = jest.mocked(getSecondaryTransactionThreadActions);
+const mockedUseResponsiveLayout = jest.mocked(useResponsiveLayout);
+const actualUseResponsiveLayout = jest.requireActual<{default: typeof useResponsiveLayout}>('@hooks/useResponsiveLayout').default;
 
 describe('MoneyRequestHeaderSecondaryActions', () => {
     beforeEach(() => {
@@ -150,6 +159,7 @@ describe('MoneyRequestHeaderSecondaryActions', () => {
         mockCapturedDropdownOptions = [];
         jest.mocked(navigateAwayFromDeletedLastExpenseReport).mockReturnValue(false);
         jest.mocked(getTopmostFullScreenRoute).mockReturnValue(undefined);
+        mockedUseResponsiveLayout.mockImplementation(actualUseResponsiveLayout);
         mockedGetSecondaryTransactionThreadActions.mockReturnValue([CONST.REPORT.SECONDARY_ACTIONS.DELETE]);
         mockedUseOnyx.mockImplementation((key: string) => {
             if (key === `${ONYXKEYS.COLLECTION.REPORT}${TEST_REPORT_ID}`) {
@@ -181,6 +191,17 @@ describe('MoneyRequestHeaderSecondaryActions', () => {
             }
             return defaultUseOnyx?.(key, ...args) ?? [undefined, {status: 'loaded'}];
         });
+    }
+
+    // Waits on the write barrier passed to the first delete and reports whether it has been released
+    function trackDeleteRelease() {
+        const writeBarrier = mockDeleteTransactions.mock.calls.at(0)?.[6];
+        expect(writeBarrier).toBeDefined();
+        let isReleased = false;
+        Promise.resolve(writeBarrier?.(new AbortController().signal)).then(() => {
+            isReleased = true;
+        });
+        return () => isReleased;
     }
 
     it('deletes the expense only after leaving a report that is deleted with its last expense', async () => {
@@ -241,24 +262,108 @@ describe('MoneyRequestHeaderSecondaryActions', () => {
         expect(mockDeleteTransactions).toHaveBeenCalledTimes(1);
 
         // And its write barrier stays closed until the transition ends, so the expense is not removed while the panel is closing
-        const writeBarrier = mockDeleteTransactions.mock.calls.at(0)?.[6];
-        expect(writeBarrier).toBeDefined();
-        let isDeleteReleased = false;
-        Promise.resolve(writeBarrier?.(new AbortController().signal)).then(() => {
-            isDeleteReleased = true;
-        });
+        const isDeleteReleased = trackDeleteRelease();
         await waitForBatchedUpdates();
-        expect(isDeleteReleased).toBe(false);
+        expect(isDeleteReleased()).toBe(false);
         expect(mockRemoveTransaction).not.toHaveBeenCalled();
         await act(async () => {
             onBackButtonPress.mock.calls.at(0)?.[1]?.afterTransition?.();
         });
-        expect(isDeleteReleased).toBe(true);
+        expect(isDeleteReleased()).toBe(true);
         expect(mockRemoveTransaction).toHaveBeenCalledTimes(1);
         expect(mockRemoveTransaction).toHaveBeenCalledWith(TEST_TRANSACTION_ID, {isDeleted: true});
 
         // And the delete is not built a second time
         expect(mockDeleteTransactions).toHaveBeenCalledTimes(1);
+    });
+
+    it('releases the delete of an expense opened over Insights in the narrow pane modal only after the extra delay', async () => {
+        // Given an expense opened over Insights in the narrow pane modal, which waits a bit longer after closing before removing the expense
+        mockSubmittedExpense();
+        jest.mocked(getTopmostFullScreenRoute).mockReturnValue({name: SCREENS.INSIGHTS});
+        mockedUseResponsiveLayout.mockImplementation(() => ({
+            ...jest.requireActual<{default: typeof useResponsiveLayout}>('@hooks/useResponsiveLayout').default(),
+            isInNarrowPaneModal: true,
+        }));
+        let closePane: (() => void) | undefined;
+        const navigateBackSpy = jest.spyOn(Navigation, 'navigateBackToLastSuperWideRHPScreen').mockImplementation((options) => {
+            closePane = options?.afterTransition;
+        });
+        const onBackButtonPress = jest.fn();
+        render(
+            <MoneyRequestHeaderSecondaryActions
+                reportID={TEST_REPORT_ID}
+                onBackButtonPress={onBackButtonPress}
+            />,
+        );
+
+        // When deleting from the expense More menu
+        await act(async () => {
+            mockCapturedDropdownOptions.find((option) => option.value === CONST.REPORT.SECONDARY_ACTIONS.DELETE)?.onSelected();
+        });
+
+        // Then it goes back to the last super wide RHP screen and builds the delete before the transition ends, so the totals request waits for it
+        expect(navigateBackSpy).toHaveBeenCalledTimes(1);
+        expect(onBackButtonPress).not.toHaveBeenCalled();
+        expect(mockDeleteTransactions).toHaveBeenCalledTimes(1);
+        const isDeleteReleased = trackDeleteRelease();
+
+        // And the barrier stays closed after the transition until the extra delay passes
+        await act(async () => {
+            closePane?.();
+        });
+        expect(isDeleteReleased()).toBe(false);
+        expect(mockRemoveTransaction).not.toHaveBeenCalled();
+        await act(async () => {
+            await new Promise((resolve) => {
+                setTimeout(resolve, CONST.EXPENSE_REPORT_DELETE_DELAY_MS);
+            });
+        });
+        expect(isDeleteReleased()).toBe(true);
+        expect(mockRemoveTransaction).toHaveBeenCalledWith(TEST_TRANSACTION_ID, {isDeleted: true});
+        expect(mockDeleteTransactions).toHaveBeenCalledTimes(1);
+        navigateBackSpy.mockRestore();
+    });
+
+    it('releases the delete of the last expense opened over Insights only after leaving its report', async () => {
+        // Given the last expense of a report, opened over Insights, so its report is deleted with it
+        mockSubmittedExpense();
+        jest.mocked(getTopmostFullScreenRoute).mockReturnValue({name: SCREENS.INSIGHTS});
+        jest.mocked(navigateAwayFromDeletedLastExpenseReport).mockReturnValue(true);
+        let deleteAfterTransition: (() => void | Promise<void>) | undefined;
+        const transitionSpy = jest.spyOn(TransitionTracker, 'runAfterTransitions').mockImplementation(({callback}) => {
+            deleteAfterTransition = callback;
+            return {cancel: () => {}};
+        });
+        const onBackButtonPress = jest.fn();
+        render(
+            <MoneyRequestHeaderSecondaryActions
+                reportID={TEST_REPORT_ID}
+                onBackButtonPress={onBackButtonPress}
+            />,
+        );
+
+        // When deleting from the expense More menu
+        await act(async () => {
+            mockCapturedDropdownOptions.find((option) => option.value === CONST.REPORT.SECONDARY_ACTIONS.DELETE)?.onSelected();
+        });
+
+        // Then it leaves the report and builds the delete before the transition ends, so the totals request waits for it
+        expect(onBackButtonPress).not.toHaveBeenCalled();
+        expect(mockDeleteTransactions).toHaveBeenCalledTimes(1);
+        const isDeleteReleased = trackDeleteRelease();
+
+        // And the barrier stays closed until the transition ends, so the deleted report is never shown
+        await waitForBatchedUpdates();
+        expect(isDeleteReleased()).toBe(false);
+        expect(mockRemoveTransaction).not.toHaveBeenCalled();
+        await act(async () => {
+            await deleteAfterTransition?.();
+        });
+        expect(isDeleteReleased()).toBe(true);
+        expect(mockRemoveTransaction).toHaveBeenCalledWith(TEST_TRANSACTION_ID, {isDeleted: true});
+        expect(mockDeleteTransactions).toHaveBeenCalledTimes(1);
+        transitionSpy.mockRestore();
     });
 
     it('passes the iouReport transactions from useReportTransactionsCollection to deleteTrackExpense on delete', () => {
