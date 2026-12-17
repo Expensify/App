@@ -1436,7 +1436,7 @@ describe('MoneyRequestView edit fields', () => {
     it.each([
         {isBetaEnabled: false, reimbursable: false, reportType: CONST.REPORT.TYPE.EXPENSE, readonly: false, shouldShowVendor: true},
         {isBetaEnabled: true, reimbursable: false, reportType: CONST.REPORT.TYPE.EXPENSE, readonly: false, shouldShowVendor: true},
-        {isBetaEnabled: false, reimbursable: true, reportType: CONST.REPORT.TYPE.EXPENSE, readonly: false, shouldShowVendor: true},
+        {isBetaEnabled: false, reimbursable: true, reportType: CONST.REPORT.TYPE.EXPENSE, readonly: false, shouldShowVendor: false},
         {isBetaEnabled: false, reimbursable: false, reportType: CONST.REPORT.TYPE.INVOICE, readonly: false, shouldShowVendor: false},
         {isBetaEnabled: false, reimbursable: false, reportType: CONST.REPORT.TYPE.EXPENSE, readonly: true, shouldShowVendor: true},
     ])('preserves Campfire vendor field eligibility for %j', async ({isBetaEnabled, reimbursable, reportType, readonly, shouldShowVendor}) => {
@@ -1484,7 +1484,7 @@ describe('MoneyRequestView edit fields', () => {
         }
     });
 
-    it('shows the vendor row on Business Central without the vendorMatching beta', async () => {
+    it('hides the vendor row on Business Central without the vendorMatching beta because Business Central is still beta-gated', async () => {
         // Given a non-reimbursable expense whose vendor is one of the synced Business Central vendors
         const threadReport = {
             ...LHNTestUtils.getFakeReport(),
@@ -1524,9 +1524,9 @@ describe('MoneyRequestView edit fields', () => {
         });
         await waitForBatchedUpdatesWithAct();
 
-        // Then the vendor row is shown because workspace Vendors is available across accounting connections
+        // Then no vendor row is shown because Business Central still depends on the beta
         await waitFor(() => {
-            expect(screen.getByLabelText(fieldLabel('common.vendor'))).toHaveTextContent(/Contoso Supplies/);
+            expect(screen.queryByLabelText(fieldLabel('common.vendor'))).not.toBeOnTheScreen();
         });
     });
 
