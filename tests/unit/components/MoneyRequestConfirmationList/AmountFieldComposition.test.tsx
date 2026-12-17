@@ -56,7 +56,7 @@ jest.mock('@libs/actions/IOU/MoneyRequest', () => ({
     setDraftHasUserEdits: jest.fn(),
     clearMoneyRequestAmount: jest.fn(),
 }));
-jest.mock('@userActions/IOU/Split', () => ({setDraftSplitTransaction: jest.fn(), setSplitShares: jest.fn(), resetSplitShares: jest.fn()}));
+jest.mock('@userActions/IOU/Split', () => ({setDraftSplitTransaction: jest.fn(), updateSplitSharesForNewTotal: jest.fn()}));
 
 const amountFieldProps: React.ComponentProps<typeof AmountField> = {
     amount: 1000,

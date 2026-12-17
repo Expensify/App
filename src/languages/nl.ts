@@ -1663,6 +1663,7 @@ const translations: TranslationDeepObject<typeof en> = {
         receiptEnhancementsEnabled: 'Bonverbeteringen ingeschakeld',
         processingReceipt: 'Bon verwerken...',
         receiptCaptured: 'Bon vastgelegd',
+        autoCaptureHoldStill: 'Stilhouden, bon wordt vastgelegd',
         shutter: 'Foto maken',
         gallery: 'Galerij',
         deleteReceipt: 'Bon verwijderen',
@@ -5925,6 +5926,8 @@ ${amount} voor ${merchant} - ${date}`,
                         return 'Editor';
                     case CONST.POLICY.ROLE.CARD_ADMIN:
                         return 'Kaartbeheer';
+                    case CONST.POLICY.ROLE.INTEGRATION_ADMIN:
+                        return 'Integratiebeheerder';
                     case CONST.POLICY.ROLE.PEOPLE_ADMIN:
                         return 'Beheer personen';
                     case CONST.POLICY.ROLE.PAYMENTS_ADMIN:
@@ -8428,6 +8431,7 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
             cardAdmins: 'Kaartbeheerders',
             peopleAdmins: 'People-beheerders',
             paymentsAdmins: 'Betalingsbeheerders',
+            integrationAdmins: 'Integratiebeheerders',
             members: 'Leden',
             workArrangement: 'Werkregeling',
             officeBased: 'Op kantoor',
@@ -8593,6 +8597,9 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
             errorODIntegration: (oldDotPolicyConnectionsURL: string) =>
                 `Er is een fout opgetreden met een verbinding die is ingesteld in Expensify Classic. [Ga naar Expensify Classic om dit probleem op te lossen.](${oldDotPolicyConnectionsURL})`,
             goToODToSettings: 'Ga naar Expensify Classic om je instellingen te beheren.',
+            errorODIntegrationNonAdmin:
+                'Er is een fout opgetreden bij een verbinding die is ingesteld in Expensify Classic. Neem contact op met een werkruimtebeheerder om dit probleem op te lossen.',
+            goToODToSettingsNonAdmin: 'Deze verbinding wordt beheerd in Expensify Classic. Neem contact op met een werkruimtebeheerder om de instellingen te beheren.',
             integrationWaitlist: {
                 comingSoon: 'Binnenkort beschikbaar',
                 joinWaitlist: 'Aanmelden voor wachtlijst',
@@ -12308,6 +12315,18 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             updateExisting: 'Bestaande bijwerken',
         },
         chartValueUnavailable: 'Niet beschikbaar',
+        mergeReportsSuggestion: {
+            title: 'Deze rapporten in plaats daarvan samenvoegen?',
+            description: 'Je verplaatst nu alle onkosten uit dit rapport naar een ander rapport. Samenvoegen doet dat in één stap.',
+            findMergeReports: 'Ga de volgende keer naar Uitgeven > Rapporten, selecteer beide rapporten en kies Rapporten samenvoegen.',
+            deletesEmptyReport: 'Samenvoegen verwijdert ook het lege rapport.',
+            justMove: 'Gewoon verplaatsen',
+            mergeReports: 'Rapporten samenvoegen',
+            destinationUnavailableTitle: 'Rapport niet beschikbaar',
+            destinationUnavailableDescription: 'Het geselecteerde rapport is niet meer beschikbaar. Kies een ander rapport om je uitgaven te verplaatsen.',
+            mergeBlockedTitle: 'Rapporten konden niet worden samengevoegd',
+            mergeBlockedDescription: 'De rapporten of de geselecteerde uitgaven zijn gewijzigd. De rapporten kunnen daarom niet meer worden samengevoegd.',
+        },
     },
     genericErrorPage: {
         title: 'Oeps, er is iets misgegaan!',
