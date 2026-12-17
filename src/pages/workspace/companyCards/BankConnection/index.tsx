@@ -20,7 +20,7 @@ import usePrevious from '@hooks/usePrevious';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useUpdateFeedBrokenConnection from '@hooks/useUpdateFeedBrokenConnection';
 
-import {checkIfNewFeedConnected, getBankName, getCompanyCardFeed, isSelectedFeedExpired} from '@libs/CardUtils';
+import {checkIfNewFeedConnected, getBankName, getCompanyCardFeed} from '@libs/CardUtils';
 import Navigation from '@libs/Navigation/Navigation';
 
 import WorkspaceCompanyCardsErrorConfirmation from '@pages/workspace/companyCards/WorkspaceCompanyCardsErrorConfirmation';
@@ -69,7 +69,6 @@ function BankConnection({policyID, feed, title}: BankConnectionProps) {
     const isPlaid = !!plaidToken;
 
     const url = getCompanyCardBankConnection(policyID, bankName, feed);
-    const isFeedExpired = feed ? isSelectedFeedExpired(cardFeeds?.[feed]) : false;
     const feedExpiration = feed ? cardFeeds?.[feed]?.expiration : undefined;
     const isFeedLoading = !!feed && !!cardFeeds?.[feed]?.status?.isLoading;
     // null until the popup auto-opens, since the expiration itself can be undefined
@@ -138,21 +137,19 @@ function BankConnection({policyID, feed, title}: BankConnectionProps) {
 
         // Handle assign card flow
         if (feed) {
-            if (!isFeedExpired) {
-                if (isFeedConnectionBroken) {
-                    customWindow?.close();
-                    updateBrokenConnection();
-                    Navigation.closeRHPFlow();
-                    return;
-                }
-                // The host pages only render the connection steps, so an assign flow that detoured here is not resumed.
-                // The panel closes and the admin assigns the card again on the reconnected feed. During a refresh the
-                // panel stays open because RefreshCardFeedConnectionPage closes it once the reconnect completes.
-                if (!assignCard?.isRefreshing) {
-                    customWindow?.close();
-                    Navigation.closeRHPFlow();
-                    return;
-                }
+            if (isFeedConnectionBroken) {
+                customWindow?.close();
+                updateBrokenConnection();
+                Navigation.closeRHPFlow();
+                return;
+            }
+            // The host pages only render the connection steps, so an assign flow that detoured here is not resumed.
+            // The panel closes and the admin assigns the card again on the reconnected feed. During a refresh the
+            // panel stays open because RefreshCardFeedConnectionPage closes it once the reconnect completes.
+            if (!assignCard?.isRefreshing) {
+                customWindow?.close();
+                Navigation.closeRHPFlow();
+                return;
             }
             // A feed load can change the expiration too, so the popup waits for fresh data before recording it.
             if (isPlaid || isFeedLoading) {
@@ -207,7 +204,6 @@ function BankConnection({policyID, feed, title}: BankConnectionProps) {
         policyID,
         url,
         feed,
-        isFeedExpired,
         feedExpiration,
         isFeedLoading,
         isOffline,
