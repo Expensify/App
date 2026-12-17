@@ -4061,6 +4061,44 @@ describe('WorkflowUtils', () => {
             expect(getEnforcedApprovalWorkflows(fallbackWorkflows, policy, true)).toEqual([ruleBasedDefaultWorkflow, fallbackWorkflow]);
         });
 
+        it.each([true, false])('ends a workflow no rule routes at its first approver in basic mode (beta on: %s)', (shouldUseRules) => {
+            // Given a basic workspace whose default approver still forwards to their previous approver on `employeeList`, as an
+            // HR provider leaves it when a manager who used to forward reports becomes the final approver
+            const policy = createMock<Policy>({approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC, approver: '2@example.com'});
+            const forwardingDefaultWorkflow: ApprovalWorkflow = {
+                members: [buildMember(1)],
+                approvers: [buildApprover(2, {forwardsTo: '4@example.com'}), buildApprover(4)],
+                isDefault: true,
+            };
+
+            // When the workflows are narrowed to the enforced ones
+            const result = getEnforcedApprovalWorkflows([forwardingDefaultWorkflow], policy, shouldUseRules);
+
+            // Then the previous approver is gone, because a basic workspace approves a report at the default approver
+            // without following `forwardsTo`
+            expect(result).toEqual([buildWorkflow([1], [2], {isDefault: true})]);
+        });
+
+        it('keeps every approver of a rule-based workflow in basic mode', () => {
+            // Given a basic workspace whose default workflow is routed by rules through two approvers
+            const policy = createMock<Policy>({approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC, approver: '2@example.com'});
+            const ruleBasedDefaultWorkflow = buildWorkflow([1], [2, 4], {isDefault: true, isRuleBased: true});
+
+            // When the workflows are narrowed to the enforced ones with the beta enabled
+            // Then the chain is untouched, because rules forward a report whatever the approval mode
+            expect(getEnforcedApprovalWorkflows([ruleBasedDefaultWorkflow], policy, true)).toEqual([ruleBasedDefaultWorkflow]);
+        });
+
+        it('keeps every approver of a workflow no rule routes in advanced mode', () => {
+            // Given an advanced workspace whose default approver forwards to a second approver on `employeeList`
+            const policy = createMock<Policy>({approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED, approver: '2@example.com'});
+            const multiLevelWorkflows = [buildWorkflow([1], [2, 4], {isDefault: true})];
+
+            // When the workflows are narrowed to the enforced ones
+            // Then the second approver stays, because an advanced workspace follows `forwardsTo`
+            expect(getEnforcedApprovalWorkflows(multiLevelWorkflows, policy, false)).toEqual(multiLevelWorkflows);
+        });
+
         it('enforces every workflow in advanced mode while the beta is on, even when no rule routes them', () => {
             // Given a workspace on an approval mode that routes by `employeeList`, with a workflow no rule covers
             const policy = createMock<Policy>({approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED});
@@ -4143,6 +4181,38 @@ describe('WorkflowUtils', () => {
 
             // Then that member isn't moved onto the rule-based default workflow, whose second approver never sees their reports
             expect(result).toEqual([ruleBasedDefaultWorkflow, fallbackWorkflow]);
+        });
+
+        it('moves the members of a dropped workflow onto the workflow no rule routes that starts at the default approver', () => {
+            // Given a basic workspace whose default workflow is routed by rules through two approvers, a member no rule covers
+            // who submits to the default approver, and another one left on a workflow that starts elsewhere
+            const policy = createMock<Policy>({approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC, approver: '2@example.com'});
+            const ruleBasedDefaultWorkflow = buildWorkflow([1], [2, 4], {isDefault: true, isRuleBased: true});
+            const fallbackWorkflow = buildWorkflow([5], [2], {isRuleBased: false});
+
+            // When the workflows are read from a member's side with the beta enabled
+            const result = getEnforcedApprovalWorkflowsForMembers([ruleBasedDefaultWorkflow, fallbackWorkflow, inertWorkflow], policy, true);
+
+            // Then the member of the dropped workflow joins the other member no rule covers, rather than the rule-based
+            // default workflow, whose second approver never sees their reports
+            expect(result).toEqual([ruleBasedDefaultWorkflow, {...fallbackWorkflow, members: [...fallbackWorkflow.members, ...inertWorkflow.members]}]);
+        });
+
+        it('shows the default approver for the members of a dropped workflow when the default workflow rules send others elsewhere', () => {
+            // Given a basic workspace whose default approver is 2@example.com, while the rules of its default workflow send
+            // the reports of the one member they list to 6@example.com, and a member no rule covers left on a dropped workflow
+            const policy = createMock<Policy>({approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC, approver: '2@example.com'});
+            const ruleBasedDefaultWorkflow = buildWorkflow([1], [6], {isDefault: true, isRuleBased: true});
+
+            // When the workflows are read from a member's side with the beta enabled
+            const result = getEnforcedApprovalWorkflowsForMembers([ruleBasedDefaultWorkflow, inertWorkflow], policy, true);
+
+            // Then that member is shown under the default approver, where a basic workspace sends the reports no rule covers,
+            // rather than under the approver the rules give someone else
+            expect(result).toEqual([
+                ruleBasedDefaultWorkflow,
+                {members: inertWorkflow.members, approvers: [{email: '2@example.com', displayName: '2@example.com', isCircularReference: false}], isDefault: false},
+            ]);
         });
 
         it('leaves the workflows alone when every one of them is enforced', () => {

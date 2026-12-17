@@ -163,6 +163,37 @@ describe('useApprovalWorkflows', () => {
         expect(result.current.enforcedApprovalWorkflows.at(0)?.members.map((member) => member.email)).toContain(CURRENT_USER_LOGIN);
     });
 
+    it.each([false, true])('ends the default workflow at the final approver of an HR provider in basic approval (beta on: %s)', async (isBetaEnabled) => {
+        // Given a workspace with TriNet in basic approval whose final approver still forwards to the owner on `employeeList`,
+        // from when they were a manager who sent the reports they approved on
+        mockIsBetaEnabled(isBetaEnabled ? [CONST.BETAS.MULTIPLE_APPROVERS] : []);
+        const policy = createMock<Policy>({
+            ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+            id: POLICY_ID,
+            owner: CURRENT_USER_LOGIN,
+            approver: CURRENT_USER_LOGIN,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+            connections: {[CONST.POLICY.CONNECTIONS.NAME.ZENEFITS]: {config: {approvalMode: CONST.ZENEFITS.APPROVAL_MODE.BASIC, finalApprover: APPROVER_EMAIL}}},
+            employeeList: {
+                [CURRENT_USER_LOGIN]: {email: CURRENT_USER_LOGIN, submitsTo: APPROVER_EMAIL},
+                [SUBMITTER_EMAIL]: {email: SUBMITTER_EMAIL, submitsTo: APPROVER_EMAIL},
+                [APPROVER_EMAIL]: {email: APPROVER_EMAIL, submitsTo: APPROVER_EMAIL, forwardsTo: CURRENT_USER_LOGIN},
+            },
+        });
+
+        // When the hook builds the workflows
+        const {result} = renderHook(() => useApprovalWorkflows(policy), {wrapper: PersonalDetailsByLoginProvider});
+
+        // Then the chain `employeeList` describes still has both approvers, but the workflow in force ends at the final
+        // approver, because a basic workspace doesn't follow `forwardsTo`
+        await waitFor(() => {
+            expect(result.current.approvalWorkflows.at(0)?.approvers.map((approver) => approver.email)).toEqual([APPROVER_EMAIL, CURRENT_USER_LOGIN]);
+            expect(result.current.filteredApprovalWorkflows).toHaveLength(1);
+            expect(result.current.filteredApprovalWorkflows.at(0)?.approvers.map((approver) => approver.email)).toEqual([APPROVER_EMAIL]);
+        });
+        expect(result.current.enforcedApprovalWorkflows.at(0)?.approvers.map((approver) => approver.email)).toEqual([APPROVER_EMAIL]);
+    });
+
     it('derives workflows from rules under MULTIPLE_APPROVERS while a policy without rules has an over-limit approver', async () => {
         // Given the beta is on, and an advanced policy without rules whose approver sends reports over their limit to the admin,
         // who approves them, just as the approver does for every other report
