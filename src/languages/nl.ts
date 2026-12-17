@@ -3589,6 +3589,7 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'Account goedgekeurd', heading: 'Goedgekeurd om wereldwijd te betalen', description: 'Betaal leden, waar ze ook zijn.'},
             rejected: {title: 'Bankrekening afgewezen', heading: 'Onze partner heeft je bankrekening afgewezen', description: 'Chat met Concierge voor meer informatie.'},
+            kycReviewError: {title: 'Verificatieprobleem', description: 'Er is iets misgegaan bij onze betalingspartner. Probeer het alsjeblieft opnieuw.'},
             directDebitRequired: {
                 headerTitle: 'Automatische incasso autoriseren',
                 title: 'Automatische incasso autoriseren',

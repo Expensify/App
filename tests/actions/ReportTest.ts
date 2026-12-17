@@ -4423,7 +4423,7 @@ describe('actions/Report', () => {
             isOriginalReportArchived: undefined,
             currentEmail: '',
             isOffline: false,
-            currentUserAccountID: 1,
+            currentUserAccountID,
         });
         Report.deleteReportComment({
             report,
@@ -4435,7 +4435,7 @@ describe('actions/Report', () => {
             isOriginalReportArchived: undefined,
             currentEmail: '',
             isOffline: false,
-            currentUserAccountID: 1,
+            currentUserAccountID,
         });
 
         await waitForBatchedUpdates();
@@ -4443,6 +4443,57 @@ describe('actions/Report', () => {
         report = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
 
         expect(report?.lastMentionedTime).toBeUndefined();
+    });
+
+    it('keeps lastMentionedTime on the newest remaining mention that is visible to the current user', async () => {
+        const reportID = '3880';
+        const currentUserAccountID = 3881;
+        const mentionHtml = 'hey <mention-user accountID="3881"></mention-user>';
+
+        const whisperedMention = createMock<OnyxTypes.ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT>>({
+            reportActionID: '1',
+            reportID,
+            created: '2024-01-01 00:00:00.000',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            message: [{type: 'COMMENT', html: mentionHtml, text: mentionHtml, whisperedTo: [currentUserAccountID]}],
+            originalMessage: {html: mentionHtml, whisperedTo: [currentUserAccountID], mentionedAccountIDs: [currentUserAccountID]},
+        });
+        const deletedMention = createMock<OnyxTypes.ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT>>({
+            reportActionID: '2',
+            reportID,
+            created: '2024-01-02 00:00:00.000',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            message: [{type: 'COMMENT', html: mentionHtml, text: mentionHtml}],
+            originalMessage: {html: mentionHtml, mentionedAccountIDs: [currentUserAccountID]},
+        });
+        const originalReportActions = {[whisperedMention.reportActionID]: whisperedMention, [deletedMention.reportActionID]: deletedMention};
+
+        // Given a report whose last mention of the current user by account ID is about to be deleted, with an older whisper to them that also mentions them by account ID, while the session belongs to another account
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID + 1});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, originalReportActions);
+        const report = {...createRandomReport(Number(reportID), undefined), lastMentionedTime: deletedMention.created};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, report);
+        await waitForBatchedUpdates();
+        const {result: ancestors} = renderHook(() => useAncestors(report));
+
+        // When the newest mention is deleted by the mentioned account
+        Report.deleteReportComment({
+            report,
+            reportAction: deletedMention,
+            originalReportActions,
+            reportActions: undefined,
+            ancestors: ancestors.current,
+            isReportArchived: undefined,
+            isOriginalReportArchived: undefined,
+            currentEmail: '',
+            isOffline: false,
+            currentUserAccountID,
+        });
+        await waitForBatchedUpdates();
+
+        // Then lastMentionedTime moves to the whisper, because the passed account is both mentioned in it and its target
+        const updatedReport = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+        expect(updatedReport?.lastMentionedTime).toBe(whisperedMention.created);
     });
 
     describe('deleteReportComment SEARCH_REPORT navigation', () => {
