@@ -1,6 +1,7 @@
 /**
  * Places the receipt page navigator on the photo's bottom-left corner. It measures the photo and fits it to the viewer like `contain`.
  */
+import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getDeviceOrientationAwareImageSize from '@libs/cropOrRotateImage/getDeviceOrientationAwareImageSize';
@@ -32,6 +33,7 @@ type ReceiptPageNavigatorOverlayProps = {
 
 function ReceiptPageNavigatorOverlay({imageUri, page, pageCount, isLoading, onChangePage}: ReceiptPageNavigatorOverlayProps) {
     const styles = useThemeStyles();
+    const {translate} = useLocalize();
     const [areaSize, setAreaSize] = useState<Dimensions>();
     const [imageSize, setImageSize] = useState<Dimensions>();
     const [hasMeasureFailed, setHasMeasureFailed] = useState(false);
@@ -89,6 +91,8 @@ function ReceiptPageNavigatorOverlay({imageUri, page, pageCount, isLoading, onCh
                         pageCount={pageCount}
                         isLoading={isLoading}
                         onChangePage={onChangePage}
+                        // Photos aren't pages of a document, so they are counted without "Page"
+                        getLabel={(current) => translate('common.currentOfTotal', {current, total: pageCount})}
                     />
                 )}
             </View>
