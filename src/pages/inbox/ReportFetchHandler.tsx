@@ -96,6 +96,8 @@ function ReportFetchHandler() {
     const route = useRoute<ReportScreenRoute>();
     const reportIDFromRoute = getNonEmptyStringOnyxID(route.params?.reportID);
     const reportActionIDFromRoute = route?.params?.reportActionID;
+    // Set when the linked comment belongs to one of this report's expense threads (see navigateToLinkedReportAction)
+    const transactionThreadReportIDFromRoute = route?.params && 'transactionThreadReportID' in route.params ? route.params.transactionThreadReportID : undefined;
 
     // Only the main report route carries a Submit-via-PDF secure access key.
     const secureKeyFromRoute = route.name === SCREENS.REPORT ? route.params?.secureKey : undefined;
@@ -250,7 +252,8 @@ function ReportFetchHandler() {
             reportID: reportIDFromRoute,
             introSelected,
             conciergeChat,
-            reportActionID: reportActionIDFromRoute,
+            // A comment of another report can't be the cursor of this report's pages
+            reportActionID: transactionThreadReportIDFromRoute ? undefined : reportActionIDFromRoute,
             participants: dmParticipants,
             personalDetails,
             hasReportActions,

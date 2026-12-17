@@ -129,6 +129,9 @@ function adaptStateIfNecessary({state, options: {sidebarScreen, defaultCentralSc
         return state;
     }
 
+    // Permanent React Navigation type gap: this state must be stale so it is rehydrated, and its routes keep their realized nested states.
+    // PartialState only allows partial nested states, while getRehydratedState accepts both at runtime. No app type can describe it without this assertion.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     return {
         ...state,
         routes,
@@ -179,7 +182,11 @@ function SplitRouter(options: SplitNavigatorRouterOptions) {
             }
 
             if (shouldPopEntireNavigator(state, action)) {
-                const stateAfterPop = stackRouter.getStateForAction(state, StackActions.pop(), configOptions) as StackNavigationState<ParamListBase>;
+                const stateAfterPop = stackRouter.getStateForAction(state, StackActions.pop(), configOptions);
+                // Popping a realized state gives a realized state, or null when there is nothing to pop.
+                if (stateAfterPop?.stale !== false) {
+                    return stateAfterPop;
+                }
                 return stackRouter.getStateForAction(stateAfterPop, StackActions.pop(), configOptions);
             }
             const result = stackRouter.getStateForAction(state, action, configOptions);
@@ -191,11 +198,11 @@ function SplitRouter(options: SplitNavigatorRouterOptions) {
             const maybeAdaptedState = adaptStateIfNecessary({state: initialState, options});
 
             // If we needed to modify the state we need to rehydrate it to get keys for new routes.
-            if (maybeAdaptedState.stale) {
+            if (maybeAdaptedState.stale !== false) {
                 return stackRouter.getRehydratedState(maybeAdaptedState, {routeNames, routeParamList, routeGetIdList});
             }
 
-            return maybeAdaptedState as StackNavigationState<ParamListBase>;
+            return maybeAdaptedState;
         },
 
         getRehydratedState,

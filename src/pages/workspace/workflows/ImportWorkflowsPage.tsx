@@ -1,5 +1,6 @@
 import ImportSpreadsheet from '@components/ImportSpreadsheet';
 
+import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
 import usePolicy from '@hooks/usePolicy';
 
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -24,6 +25,7 @@ type ImportWorkflowsPageProps = PlatformStackScreenProps<SettingsNavigatorParamL
 function ImportWorkflowsPage({route}: ImportWorkflowsPageProps) {
     const policyID = route.params.policyID;
     const policy = usePolicy(policyID);
+    const hasApprovalWorkflowRules = useHasApprovalWorkflowRules(policyID);
 
     return (
         <AccessOrNotFoundWrapper
@@ -31,7 +33,7 @@ function ImportWorkflowsPage({route}: ImportWorkflowsPageProps) {
             policyFeature={CONST.POLICY.POLICY_FEATURE.WORKFLOWS_APPROVALS}
             policyFeatureAccess={CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_WORKFLOWS_ENABLED}
-            shouldBeBlocked={isApprovalWorkflowLockedByIntegration(policy) || shouldHideDynamicExternalWorkflowPeople(policy)}
+            shouldBeBlocked={isApprovalWorkflowLockedByIntegration(policy, hasApprovalWorkflowRules) || shouldHideDynamicExternalWorkflowPeople(policy)}
             fullPageNotFoundViewProps={{subtitleKey: isEmptyObject(policy) ? undefined : 'workspace.common.notAuthorized', onLinkPress: goBackFromInvalidPolicy}}
         >
             <ImportSpreadsheet
