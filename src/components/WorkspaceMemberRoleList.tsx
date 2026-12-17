@@ -61,7 +61,13 @@ type WorkspaceMemberRoleListProps = {
     errorAnnouncementKey?: number;
 };
 
-const ADMIN_ROLES = new Set<ValueOf<typeof CONST.POLICY.ROLE>>([CONST.POLICY.ROLE.CARD_ADMIN, CONST.POLICY.ROLE.PAYMENTS_ADMIN, CONST.POLICY.ROLE.PEOPLE_ADMIN, CONST.POLICY.ROLE.ADMIN]);
+const ADMIN_ROLES = new Set<ValueOf<typeof CONST.POLICY.ROLE>>([
+    CONST.POLICY.ROLE.CARD_ADMIN,
+    CONST.POLICY.ROLE.INTEGRATION_ADMIN,
+    CONST.POLICY.ROLE.PAYMENTS_ADMIN,
+    CONST.POLICY.ROLE.PEOPLE_ADMIN,
+    CONST.POLICY.ROLE.ADMIN,
+]);
 
 /** Roles we announce to admins as new. They carry a "New" badge until the announcement ends. */
 const NEW_ROLES = new Set<ValueOf<typeof CONST.POLICY.ROLE>>([CONST.POLICY.ROLE.APPROVE_ONLY, CONST.POLICY.ROLE.GUEST]);
@@ -91,6 +97,13 @@ function getAssignableWorkspaceMemberRoleItems(
             alternateText: translate('workspace.common.cardAdminAlternateText'),
             isSelected: currentRole === CONST.POLICY.ROLE.CARD_ADMIN,
             keyForList: CONST.POLICY.ROLE.CARD_ADMIN,
+        },
+        {
+            value: CONST.POLICY.ROLE.INTEGRATION_ADMIN,
+            text: translate('workspace.common.roleName', CONST.POLICY.ROLE.INTEGRATION_ADMIN),
+            alternateText: translate('workspace.common.integrationAdminAlternateText'),
+            isSelected: currentRole === CONST.POLICY.ROLE.INTEGRATION_ADMIN,
+            keyForList: CONST.POLICY.ROLE.INTEGRATION_ADMIN,
         },
         {
             value: CONST.POLICY.ROLE.PAYMENTS_ADMIN,

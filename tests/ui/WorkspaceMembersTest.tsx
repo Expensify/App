@@ -553,6 +553,7 @@ describe('WorkspaceMembers', () => {
             });
             expect(screen.getByText(roleName(CONST.POLICY.ROLE.AUDITOR))).toBeOnTheScreen();
             expect(screen.getByText(roleName(CONST.POLICY.ROLE.CARD_ADMIN))).toBeOnTheScreen();
+            expect(screen.getByText(roleName(CONST.POLICY.ROLE.INTEGRATION_ADMIN))).toBeOnTheScreen();
             expect(screen.getByText(roleName(CONST.POLICY.ROLE.PEOPLE_ADMIN))).toBeOnTheScreen();
             expect(screen.getByText(roleName(CONST.POLICY.ROLE.PAYMENTS_ADMIN))).toBeOnTheScreen();
             expect(screen.getByText(memberRoleName())).toBeOnTheScreen();
@@ -756,6 +757,7 @@ describe('WorkspaceMembers', () => {
             expect(screen.queryByText(memberRoleName())).not.toBeOnTheScreen();
             expect(screen.queryByText(roleName(CONST.POLICY.ROLE.AUDITOR))).not.toBeOnTheScreen();
             expect(screen.queryByText(roleName(CONST.POLICY.ROLE.CARD_ADMIN))).not.toBeOnTheScreen();
+            expect(screen.queryByText(roleName(CONST.POLICY.ROLE.INTEGRATION_ADMIN))).not.toBeOnTheScreen();
 
             unmount();
             await waitForBatchedUpdatesWithAct();
