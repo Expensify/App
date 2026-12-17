@@ -172,6 +172,11 @@ export type {default as UpdateOdooCreditCardAccountParams} from './UpdateOdooCre
 export type {default as SyncPolicyToCountParams} from './SyncPolicyToCountParams';
 export type {default as UpdateCountEnableNewCategoriesParams} from './UpdateCountEnableNewCategoriesParams';
 export type {default as UpdateCountFieldMappingParams} from './UpdateCountFieldMappingParams';
+export type {default as UpdateCountExporterParams} from './UpdateCountExporterParams';
+export type {default as UpdateCountExportDateParams} from './UpdateCountExportDateParams';
+export type {default as UpdateCountDefaultVendorParams} from './UpdateCountDefaultVendorParams';
+export type {default as UpdateCountCreditCardAccountParams} from './UpdateCountCreditCardAccountParams';
+export type {default as UpdateCountCardHasFeedParams} from './UpdateCountCardHasFeedParams';
 export type {default as UpdateBusinessCentralCompanyParams} from './UpdateBusinessCentralCompanyParams';
 export type {default as UpdateBusinessCentralCustomerMappingParams} from './UpdateBusinessCentralCustomerMappingParams';
 export type {default as UpdateBusinessCentralEnableNewCategoriesParams} from './UpdateBusinessCentralEnableNewCategoriesParams';

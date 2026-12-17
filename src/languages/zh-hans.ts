@@ -10519,6 +10519,42 @@ ${reportName}`,
             enableNewAccountsTitle: '启用新导入的账户',
             enableNewAccountsDescription: '新的 COUNT 账户将可用作类别。',
             tagGroupsImport: '启用的 COUNT 标签组将作为标签导入',
+            exportDescription: '配置 Expensify 数据导出到 COUNT 的方式。',
+            exportReimbursable: {
+                label: '导出可报销费用为',
+                value: '供应商账单',
+            },
+            exportDate: {
+                label: '供应商账单日期',
+                description: '将报表导出到 COUNT 时使用此日期。',
+                values: {
+                    LAST_EXPENSE: {
+                        label: '最近报销日期',
+                        description: '报销单中最新报销的日期。',
+                    },
+                    REPORT_EXPORTED: {
+                        label: '导出日期',
+                        description: '报表导出到 COUNT 的日期。',
+                    },
+                    REPORT_SUBMITTED: {
+                        label: '提交日期',
+                        description: '报表提交审批的日期。',
+                    },
+                },
+            },
+            defaultCompanyCardVendor: {
+                label: '所有公司卡的默认供应商',
+                description: '为未自动匹配的报销选择一个默认的 COUNT 供应商。',
+            },
+            companyCardAccount: {
+                label: '公司卡账户',
+                description: '选择公司卡交易的导出位置。',
+            },
+            noVendorsFound: '未找到供应商',
+            noVendorsFoundDescription: '请在 COUNT 中添加供应商，然后再次同步连接',
+            noAccountsFound: '未找到账户',
+            noAccountsFoundDescription: '请在 COUNT 中添加银行账户或信用卡账户，然后再次同步连接',
+            cardFeedsWithBankFeed: '开启已在 COUNT 中有银行数据导入的公司卡数据导入。这些卡的费用将作为费用收据导出，其余的将作为交易导出。',
         },
     },
     getAssistancePage: {

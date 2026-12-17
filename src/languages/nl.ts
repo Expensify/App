@@ -10952,6 +10952,43 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             enableNewAccountsTitle: 'Nieuw geïmporteerde rekeningen inschakelen',
             enableNewAccountsDescription: 'Nieuwe COUNT-rekeningen zijn beschikbaar als categorieën.',
             tagGroupsImport: 'COUNT-taggroepen die je inschakelt, worden als tags geïmporteerd',
+            exportDescription: 'Configureer hoe Expensify-gegevens worden geëxporteerd naar COUNT.',
+            exportReimbursable: {
+                label: 'Exporteer declareerbare uitgaven als',
+                value: 'Facturen van leveranciers',
+            },
+            exportDate: {
+                label: 'Datum leveranciersfactuur',
+                description: 'Gebruik deze datum bij het exporteren van rapporten naar COUNT.',
+                values: {
+                    LAST_EXPENSE: {
+                        label: 'Datum van laatste uitgave',
+                        description: 'Datum van de meest recente uitgave in het rapport.',
+                    },
+                    REPORT_EXPORTED: {
+                        label: 'Exportdatum',
+                        description: 'Datum waarop het rapport naar COUNT is geëxporteerd.',
+                    },
+                    REPORT_SUBMITTED: {
+                        label: 'Inzenddatum',
+                        description: 'Datum waarop het rapport is ingediend voor goedkeuring.',
+                    },
+                },
+            },
+            defaultCompanyCardVendor: {
+                label: 'Standaardleverancier voor alle bedrijfskaarten',
+                description: 'Kies een standaard COUNT-leverancier voor uitgaven die niet automatisch worden gematcht.',
+            },
+            companyCardAccount: {
+                label: 'Zakelijke kaartrekening',
+                description: 'Kies waar je transacties van de bedrijfskaart naartoe wilt exporteren.',
+            },
+            noVendorsFound: 'Geen leveranciers gevonden',
+            noVendorsFoundDescription: 'Voeg leveranciers toe in COUNT en synchroniseer de verbinding opnieuw',
+            noAccountsFound: 'Geen accounts gevonden',
+            noAccountsFoundDescription: 'Voeg bank- of creditcardrekeningen toe in COUNT en synchroniseer de verbinding opnieuw',
+            cardFeedsWithBankFeed:
+                'Schakel de kaartfeeds van bedrijfskaarten in die al een bankfeed in COUNT hebben. Hun uitgaven worden geëxporteerd als onkostenbonnen en de rest als transacties.',
         },
     },
     getAssistancePage: {
