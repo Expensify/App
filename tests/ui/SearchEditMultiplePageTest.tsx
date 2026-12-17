@@ -464,11 +464,20 @@ describe('SearchEditMultiplePage', () => {
         expect(dismissSpy).toHaveBeenCalledTimes(1);
     });
 
-    it('passes the stored tag loading states to the bulk update on save', async () => {
-        // Given a stored tag loading state, which the bulk update checks before it clears a tag the workspace does not list
+    it('passes the stored categories, tags, tag loading states and rules to the bulk update on save', async () => {
+        // Given stored categories, tags, a tag loading state and rules, which the bulk update uses to validate and recompute the edited expenses
+        const policyCategoriesKey = `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}` as const;
+        const policyTagsKey = `${ONYXKEYS.COLLECTION.POLICY_TAGS}${POLICY_ID}` as const;
         const policyTagsLoadingStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE}otherPolicy` as const;
+        const ruleKey = `${ONYXKEYS.COLLECTION.RULE}1` as const;
+        const policyCategories = {Food: {name: 'Food', enabled: true}};
+        const policyTags = {Department: {name: 'Department', orderWeight: 0, required: false, tags: {}}};
         const policyTagsLoadingState = {isLoading: false, hasOnceLoaded: true};
+        const rule = {scope: CONST.RULES.SCOPE.POLICY, scopeID: POLICY_ID};
+        await Onyx.set(policyCategoriesKey, policyCategories);
+        await Onyx.set(policyTagsKey, policyTags);
         await Onyx.set(policyTagsLoadingStateKey, policyTagsLoadingState);
+        await Onyx.set(ruleKey, rule);
         await selectTransactions([OPEN_TRANSACTION_ID], {merchant: 'New merchant'});
         renderPage();
         await waitForBatchedUpdatesWithAct();
@@ -477,9 +486,14 @@ describe('SearchEditMultiplePage', () => {
         fireEvent.press(screen.getByText('Save'));
         await waitForBatchedUpdatesWithAct();
 
-        // Then the stored loading state reaches the bulk update
+        // Then the stored values reach the bulk update
         expect(updateMultipleMoneyRequests).toHaveBeenCalledWith(
-            expect.objectContaining({policyTagsLoadingStates: expect.objectContaining({[policyTagsLoadingStateKey]: policyTagsLoadingState})}),
+            expect.objectContaining({
+                policyCategories: expect.objectContaining({[policyCategoriesKey]: expect.objectContaining(policyCategories)}),
+                policyTags: expect.objectContaining({[policyTagsKey]: expect.objectContaining(policyTags)}),
+                policyTagsLoadingStates: expect.objectContaining({[policyTagsLoadingStateKey]: policyTagsLoadingState}),
+                rules: expect.objectContaining({[ruleKey]: expect.objectContaining(rule)}),
+            }),
         );
     });
 

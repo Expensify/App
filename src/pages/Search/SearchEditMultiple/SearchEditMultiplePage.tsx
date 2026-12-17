@@ -56,8 +56,6 @@ function SearchEditMultiplePage() {
     const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
-    const [allPolicyTags] = useOnyx(ONYXKEYS.COLLECTION.POLICY_TAGS);
-    const [allPolicyCategories] = useOnyx(ONYXKEYS.COLLECTION.POLICY_CATEGORIES);
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const [personalDetailsList] = usePersonalDetailsByIDs(
         selectedTransactionIDs.map((transactionID) => {
@@ -67,7 +65,6 @@ function SearchEditMultiplePage() {
     );
 
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const snapshotData = currentSearchResults?.data;
     const mergedTransactions = withSnapshotTransactions(allTransactions, snapshotData);
@@ -93,7 +90,12 @@ function SearchEditMultiplePage() {
         setIsSaving(true);
 
         const applyChanges = async () => {
-            const allPolicyTagsLoadingStates = await Onyx.get(ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE);
+            const [allPolicyCategories, allPolicyTags, allPolicyTagsLoadingStates, rules] = await Onyx.multiGet([
+                ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
+                ONYXKEYS.COLLECTION.POLICY_TAGS,
+                ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE,
+                ONYXKEYS.COLLECTION.RULE,
+            ]);
             updateMultipleMoneyRequests({
                 translate,
                 isVendorMatchingBetaEnabled,
