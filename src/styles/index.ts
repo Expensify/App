@@ -5873,7 +5873,6 @@ const staticStyles = (theme: ThemeColors) =>
 
         menuItemRow: {
             ...flex.flexRow,
-            ...pointerEventsAuto,
             ...spacing.gap3,
         },
 

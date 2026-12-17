@@ -1,7 +1,8 @@
 import Button from '@components/Button';
 import Icon from '@components/Icon';
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
+import MenuItem from '@components/MenuItem';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import {useSession} from '@components/OnyxListItemProvider';
 import Section from '@components/Section';
 import SpacerView from '@components/SpacerView';
 import StatusBadge from '@components/StatusBadge';
@@ -31,6 +32,7 @@ import {canDecideBooking, getBookingDeadlineText, getBookingStatusBadge, isBooki
 
 import variables from '@styles/variables';
 
+import {callIfAuthenticated} from '@userActions/Session';
 import {clearTravelBookingErrors} from '@userActions/Travel';
 
 import CONST from '@src/CONST';
@@ -58,6 +60,8 @@ import {Str} from 'expensify-common';
 import React from 'react';
 import {View} from 'react-native';
 
+import TripReservationIcon from './TripReservationIcon';
+
 type ReservationViewProps = {
     reservation: Reservation;
     transactionID: string;
@@ -84,7 +88,7 @@ function ReservationView({
 }: ReservationViewProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
-    const StyleUtils = useStyleUtils();
+    const session = useSession();
     const {translate, dateFnsLocale} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const expensifyIcons = useMemoizedLazyExpensifyIcons([
@@ -138,7 +142,7 @@ function ReservationView({
     const titleComponent = () => {
         if (reservation.type === CONST.RESERVATION_TYPE.FLIGHT || reservation.type === CONST.RESERVATION_TYPE.TRAIN) {
             return (
-                <View style={[styles.gap1, styles.mt1]}>
+                <View style={styles.gap1}>
                     <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2]}>
                         {shouldShowArrowIcon ? (
                             <>
@@ -163,7 +167,7 @@ function ReservationView({
         }
 
         return (
-            <View style={[styles.gap1, styles.mt1]}>
+            <View style={styles.gap1}>
                 <Text
                     numberOfLines={1}
                     style={[titleTextStyle, styles.lh20]}
@@ -199,27 +203,33 @@ function ReservationView({
     );
 
     return (
-        <MenuItemWithTopDescription
+        <MenuItem.Root
             sentryLabel={CONST.SENTRY_LABEL.TRIP_DETAILS.RESERVATION}
-            description={shouldUseSimpleRow ? undefined : descriptionWithStatus}
-            descriptionTextStyle={[styles.textLabelSupporting, styles.lh16]}
-            titleComponent={shouldUseSimpleRow ? simpleTitleComponent : titleComponent()}
-            accessibilityLabel={isCancelled ? descriptionWithStatus : undefined}
-            secondaryIcon={shouldUseSimpleRow ? undefined : reservationIcon}
-            isSecondaryIconHoverable
-            shouldShowRightIcon
-            wrapperStyle={[styles.taskDescriptionMenuItem, shouldUseSimpleRow && [styles.ph4, styles.pv4]]}
-            shouldGreyOutWhenDisabled={false}
-            numberOfLinesTitle={0}
-            interactive
-            iconHeight={20}
-            iconWidth={20}
-            iconStyles={[StyleUtils.getTripReservationIconContainer(false), styles.mr3, shouldCenterIcon && styles.alignSelfCenter]}
-            secondaryIconFill={theme.icon}
-            onPress={() =>
-                Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.TRAVEL_TRIP_DETAILS.getRoute(tripRoomReportID, transactionID, String(reservation.reservationID), sequenceIndex)))
-            }
-        />
+            accessibilityLabel={descriptionWithStatus}
+            style={[styles.taskDescriptionMenuItem, shouldUseSimpleRow && [styles.ph4, styles.pv4]]}
+            onPress={callIfAuthenticated(
+                () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.TRAVEL_TRIP_DETAILS.getRoute(tripRoomReportID, transactionID, String(reservation.reservationID), sequenceIndex))),
+                session,
+            )}
+        >
+            <MenuItem.Row>
+                {!shouldUseSimpleRow && (
+                    <MenuItem.Leading>
+                        <TripReservationIcon
+                            src={reservationIcon}
+                            style={shouldCenterIcon && styles.alignSelfCenter}
+                        />
+                    </MenuItem.Leading>
+                )}
+                <MenuItem.Content>
+                    {!shouldUseSimpleRow && <MenuItem.FieldName style={styles.lh16}>{descriptionWithStatus}</MenuItem.FieldName>}
+                    {shouldUseSimpleRow ? simpleTitleComponent : titleComponent()}
+                </MenuItem.Content>
+                <MenuItem.Trailing>
+                    <MenuItem.Chevron />
+                </MenuItem.Trailing>
+            </MenuItem.Row>
+        </MenuItem.Root>
     );
 }
 
