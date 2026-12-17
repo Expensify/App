@@ -11,7 +11,7 @@ import SearchTransactionsChangeReport from '@pages/Search/SearchTransactionsChan
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Card, CardList, Policy, PolicyCategories, PolicyTagLists, Report, Rule, Transaction} from '@src/types/onyx';
 
 import React from 'react';
@@ -325,8 +325,9 @@ describe('SearchTransactionsChangeReport', () => {
             await props?.createReport?.();
         });
 
-        // Then the workspace picker opens and no report is created yet
+        // Then the workspace picker opens for moving the expenses and no report is created yet
         expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+        expect(Navigation.navigate).toHaveBeenCalledWith(expect.stringContaining(DYNAMIC_ROUTES.NEW_REPORT_WORKSPACE_SELECTION.getRoute(true)));
         expect(mockHandleCreateReport).not.toHaveBeenCalled();
     });
 
