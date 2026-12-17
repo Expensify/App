@@ -23,6 +23,8 @@ import {getAccountID} from '@libs/Network/NetworkStore';
 import {getIsOffline, subscribe as subscribeToNetworkState} from '@libs/NetworkState';
 import {rand64} from '@libs/NumberUtils';
 import readOnceOnyxValue from '@libs/readOnceOnyxValue';
+import {getLastVisibleAction, getLastVisibleMessageFailureData, getReportActionText} from '@libs/ReportActionsUtils';
+import {buildOptimisticAddCommentReportAction} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
@@ -38,10 +40,25 @@ import type {RuleBody} from '@src/types/onyx/Rule';
 
 import type {OnyxCollection, OnyxMultiSetInput, OnyxUpdate} from 'react-native-onyx';
 
+import {Str} from 'expensify-common';
 import Onyx from 'react-native-onyx';
 
 /** A merchant rule built from an imported file, keyed by a client-generated ruleID */
 type ImportedMerchantRule = Omit<CodingRule, 'ruleID' | 'pendingAction' | 'errors'>;
+
+/** Asks RuleBot to apply an agent rule to the workspace's existing expenses, with a comment from the admin in #admins */
+type ApplyToExistingDataRequest = {
+    /** The workspace's #admins room, where the comment goes */
+    adminsRoomID: string | undefined;
+
+    /** RuleBot's account, which the comment mentions */
+    ruleBotAccountID: number | undefined;
+
+    /** The admin who posts the comment */
+    currentUserAccountID: number;
+};
+
+type ApplyToExistingDataOnyxKey = typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS;
 
 const RULES_FETCH_TIMEOUT_MS = 30 * 1000;
 
@@ -629,34 +646,116 @@ function clearNewRulePrompt() {
 }
 
 /**
+ * Builds the comment that the server posts for the admin in the #admins room to ask RuleBot to apply an agent rule, so
+ * the admin sees it while the request is queued. The server writes the comment in English and replaces this one with
+ * its own under the same ID, so the text matches the server's instead of being translated.
+ */
+function buildOptimisticApplyToExistingDataComment(applyToExistingData: ApplyToExistingDataRequest, reportActionID: string, prompt: string, title: string | undefined) {
+    const {adminsRoomID, ruleBotAccountID, currentUserAccountID} = applyToExistingData;
+
+    // The server creates RuleBot with the workspace's first agent rule, so the client may not know its account yet.
+    const ruleBotMention = ruleBotAccountID ? `<mention-user accountID="${ruleBotAccountID}"/>` : '@RuleBot';
+    const html = title
+        ? `${ruleBotMention} please apply the agent rule "${Str.htmlEncode(title)}" to existing expenses.`
+        : `${ruleBotMention} please apply this agent rule to existing expenses:<blockquote>${Str.htmlEncode(prompt).replaceAll('\n', '<br />')}</blockquote>`;
+
+    return buildOptimisticAddCommentReportAction({
+        text: html,
+        isHTML: true,
+        reportID: adminsRoomID,
+        reportActionID,
+        currentUserAccountID,
+        delegateAccountIDParam: undefined,
+    }).reportAction;
+}
+
+/**
  * The server posts the admin's request to RuleBot in the #admins room with the comment ID that the client sends. The ID
  * stays in the queued request, so a retried request posts the comment only once.
+ *
+ * @param title - The rule's title when the server will use it in the comment. Without it, the comment quotes the prompt.
  */
-function getApplyToExistingDataParams(shouldApplyToExistingData: boolean): ApplyToExistingDataParams {
-    if (!shouldApplyToExistingData) {
-        return {};
+function getApplyToExistingData(applyToExistingData: ApplyToExistingDataRequest | undefined, prompt: string, title: string | undefined) {
+    const noOnyxData: OnyxData<ApplyToExistingDataOnyxKey> = {};
+    if (!applyToExistingData) {
+        return {parameters: {} satisfies ApplyToExistingDataParams, onyxData: noOnyxData};
     }
-    return {
+
+    const reportActionID = rand64();
+    const parameters: ApplyToExistingDataParams = {
         applyToExistingData: true,
-        applyToExistingDataReportActionID: rand64(),
+        applyToExistingDataReportActionID: reportActionID,
     };
+    const {adminsRoomID} = applyToExistingData;
+    if (!adminsRoomID) {
+        return {parameters, onyxData: noOnyxData};
+    }
+
+    const comment = buildOptimisticApplyToExistingDataComment(applyToExistingData, reportActionID, prompt, title);
+    const reportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${adminsRoomID}` as const;
+    const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${adminsRoomID}` as const;
+
+    // A failed request posts no comment, so the room's preview goes back to its last message, the same as addComment.
+    const lastVisibleAction = getLastVisibleAction(adminsRoomID, undefined, {}, undefined, undefined, applyToExistingData.currentUserAccountID);
+    const failureReport = getLastVisibleMessageFailureData(adminsRoomID, lastVisibleAction, applyToExistingData.currentUserAccountID);
+    const onyxData: OnyxData<ApplyToExistingDataOnyxKey> = {
+        optimisticData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: reportActionsKey,
+                value: {[reportActionID]: comment},
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: reportKey,
+                value: {
+                    lastVisibleActionCreated: comment.created,
+                    lastMessageText: getReportActionText(comment),
+                    lastActorAccountID: applyToExistingData.currentUserAccountID,
+                    lastReadTime: comment.created,
+                    lastActionType: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                },
+            },
+        ],
+        successData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: reportActionsKey,
+                value: {[reportActionID]: {pendingAction: null, isOptimisticAction: null}},
+            },
+        ],
+        failureData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: reportActionsKey,
+                value: {[reportActionID]: {errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')}},
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: reportKey,
+                value: failureReport,
+            },
+        ],
+    };
+    return {parameters, onyxData};
 }
 
 /**
  * @param title - Known title of the rule, for example from a selected suggestion. The list shows it right away instead
  * of the prompt, until the server returns its generated title.
- * @param shouldApplyToExistingData - Whether to also ask RuleBot, in the #admins room, to apply the rule to the
- * workspace's existing expenses
+ * @param applyToExistingData - Set to also ask RuleBot, in the #admins room, to apply the rule to the workspace's
+ * existing expenses
  */
-function addPolicyAgentRule(policyID: string, agentRuleID: string, prompt: string, title?: string, shouldApplyToExistingData = false) {
+function addPolicyAgentRule(policyID: string, agentRuleID: string, prompt: string, title?: string, applyToExistingData?: ApplyToExistingDataRequest) {
     if (!policyID || !agentRuleID || !prompt) {
         Log.warn('Invalid params for addPolicyAgentRule', {policyID, agentRuleID, prompt});
         return;
     }
 
     const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+    const applyToExistingDataRequest = getApplyToExistingData(applyToExistingData, prompt, title);
 
-    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> = {
+    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY | ApplyToExistingDataOnyxKey> = {
         optimisticData: [
             {
                 onyxMethod: Onyx.METHOD.MERGE,
@@ -675,6 +774,7 @@ function addPolicyAgentRule(policyID: string, agentRuleID: string, prompt: strin
                     },
                 },
             },
+            ...(applyToExistingDataRequest.onyxData.optimisticData ?? []),
         ],
         successData: [
             {
@@ -691,6 +791,7 @@ function addPolicyAgentRule(policyID: string, agentRuleID: string, prompt: strin
                     },
                 },
             },
+            ...(applyToExistingDataRequest.onyxData.successData ?? []),
         ],
         failureData: [
             {
@@ -707,6 +808,7 @@ function addPolicyAgentRule(policyID: string, agentRuleID: string, prompt: strin
                     },
                 },
             },
+            ...(applyToExistingDataRequest.onyxData.failureData ?? []),
         ],
     };
 
@@ -714,17 +816,17 @@ function addPolicyAgentRule(policyID: string, agentRuleID: string, prompt: strin
         policyID,
         agentRuleID,
         prompt,
-        ...getApplyToExistingDataParams(shouldApplyToExistingData),
+        ...applyToExistingDataRequest.parameters,
     };
 
     API.write(WRITE_COMMANDS.ADD_POLICY_AGENT_RULE, parameters, onyxData);
 }
 
 /**
- * @param shouldApplyToExistingData - Whether to also ask RuleBot, in the #admins room, to apply the rule to the
- * workspace's existing expenses. The request goes out even when the prompt is unchanged.
+ * @param applyToExistingData - Set to also ask RuleBot, in the #admins room, to apply the rule to the workspace's
+ * existing expenses. The request goes out even when the prompt is unchanged.
  */
-function updatePolicyAgentRule(policyID: string, agentRuleID: string, prompt: string, previousPrompt: string, previousTitle?: string, shouldApplyToExistingData = false) {
+function updatePolicyAgentRule(policyID: string, agentRuleID: string, prompt: string, previousPrompt: string, previousTitle?: string, applyToExistingData?: ApplyToExistingDataRequest) {
     if (!policyID || !agentRuleID || !prompt) {
         Log.warn('Invalid params for updatePolicyAgentRule', {policyID, agentRuleID, prompt});
         return;
@@ -734,8 +836,9 @@ function updatePolicyAgentRule(policyID: string, agentRuleID: string, prompt: st
 
     // The server keeps the title of an unchanged prompt, so only a new prompt clears it.
     const hasPromptChanged = prompt !== previousPrompt;
+    const applyToExistingDataRequest = getApplyToExistingData(applyToExistingData, prompt, hasPromptChanged ? undefined : previousTitle);
 
-    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> = {
+    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY | ApplyToExistingDataOnyxKey> = {
         optimisticData: [
             {
                 onyxMethod: Onyx.METHOD.MERGE,
@@ -753,6 +856,7 @@ function updatePolicyAgentRule(policyID: string, agentRuleID: string, prompt: st
                     },
                 },
             },
+            ...(applyToExistingDataRequest.onyxData.optimisticData ?? []),
         ],
         successData: [
             {
@@ -769,6 +873,7 @@ function updatePolicyAgentRule(policyID: string, agentRuleID: string, prompt: st
                     },
                 },
             },
+            ...(applyToExistingDataRequest.onyxData.successData ?? []),
         ],
         failureData: [
             {
@@ -786,6 +891,7 @@ function updatePolicyAgentRule(policyID: string, agentRuleID: string, prompt: st
                     },
                 },
             },
+            ...(applyToExistingDataRequest.onyxData.failureData ?? []),
         ],
     };
 
@@ -793,7 +899,7 @@ function updatePolicyAgentRule(policyID: string, agentRuleID: string, prompt: st
         policyID,
         agentRuleID,
         prompt,
-        ...getApplyToExistingDataParams(shouldApplyToExistingData),
+        ...applyToExistingDataRequest.parameters,
     };
 
     API.write(WRITE_COMMANDS.UPDATE_POLICY_AGENT_RULE, parameters, onyxData);
@@ -933,4 +1039,4 @@ export {
     clearMerchantRuleErrors,
     clearPolicyAgentRuleErrors,
 };
-export type {AgentRuleFormID, ImportedMerchantRule};
+export type {AgentRuleFormID, ApplyToExistingDataRequest, ImportedMerchantRule};

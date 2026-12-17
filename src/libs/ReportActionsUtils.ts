@@ -2107,6 +2107,22 @@ function getLastVisibleMessage(
 }
 
 /**
+ * The report's last message fields as they were before an optimistic comment, to put back when the comment fails to post.
+ * A report without a visible message gets empty ones.
+ */
+function getLastVisibleMessageFailureData(reportID: string | undefined, lastVisibleAction: OnyxEntry<ReportAction>, currentUserAccountID: number | undefined): Partial<Report> {
+    const {lastMessageText = ''} = getLastVisibleMessage(reportID, undefined, {}, lastVisibleAction, undefined, currentUserAccountID);
+    if (!lastMessageText) {
+        return {lastMessageText: '', lastVisibleActionCreated: ''};
+    }
+    return {
+        lastMessageText,
+        lastVisibleActionCreated: lastVisibleAction?.created,
+        lastActorAccountID: lastVisibleAction?.actorAccountID,
+    };
+}
+
+/**
  * A helper method to filter out report actions keyed by sequenceNumbers.
  */
 function filterOutDeprecatedReportActions(reportActions: OnyxEntry<ReportActions>): ReportAction[] {
@@ -6678,6 +6694,7 @@ export {
     getLastVisibleAction,
     getLastVisibleActionIncludingTransactionThread,
     getLastVisibleMessage,
+    getLastVisibleMessageFailureData,
     getLatestReportActionFromOnyxData,
     getLinkedTransactionID,
     resolveTransactionThreadReport,

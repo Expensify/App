@@ -60,7 +60,7 @@ function EditAgentRulePage({
     }, [agentRule]);
     const formRef = useRef<FormRef>(null);
     const describeRuleLabel = translate('workspace.rules.agentRules.describeRuleForConcierge');
-    const {canApplyToExistingExpenses, isSwitchOn, setIsSwitchOn, shouldApplyToExistingExpenses, openAdminsRoomIfApplying} = useApplyToExistingExpenses(policyID);
+    const {canApplyToExistingExpenses, isSwitchOn, setIsSwitchOn, shouldApplyToExistingExpenses, applyToExistingDataRequest, openAdminsRoomIfApplying} = useApplyToExistingExpenses(policyID);
 
     const submitFormOnModEnter = (event: TextInputKeyPressEvent | KeyboardEvent) => {
         if (!('key' in event)) {
@@ -89,7 +89,7 @@ function EditAgentRulePage({
         const previousPrompt = currentRule.prompt;
         // The admin can ask RuleBot again to apply a rule whose prompt is unchanged
         if (newPrompt !== previousPrompt || shouldApplyToExistingExpenses) {
-            updatePolicyAgentRule(policyID, ruleID, newPrompt, previousPrompt, currentRule.title, shouldApplyToExistingExpenses);
+            updatePolicyAgentRule(policyID, ruleID, newPrompt, previousPrompt, currentRule.title, applyToExistingDataRequest);
         }
         Navigation.goBack();
         openAdminsRoomIfApplying();

@@ -1,10 +1,13 @@
 import isSidePanelReportSupported from '@components/SidePanel/isSidePanelReportSupported';
 
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import useSidePanelActions from '@hooks/useSidePanelActions';
 
 import Navigation from '@libs/Navigation/Navigation';
+
+import type {ApplyToExistingDataRequest} from '@userActions/Policy/Rules';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -16,11 +19,14 @@ import {useState} from 'react';
 function useApplyToExistingExpenses(policyID: string) {
     const {isBetaEnabled} = usePermissions();
     const {openSidePanel} = useSidePanelActions();
+    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const [adminsRoomID] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: (policy) => policy?.chatReportIDAdmins?.toString()});
+    const [ruleBotAccountID] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: (policy) => policy?.ruleBotAccountID});
     const [isSwitchOn, setIsSwitchOn] = useState(false);
     const canApplyToExistingExpenses = isBetaEnabled(CONST.BETAS.AGENT_SCRIPTS);
 
     const shouldApplyToExistingExpenses = canApplyToExistingExpenses && isSwitchOn;
+    const applyToExistingDataRequest: ApplyToExistingDataRequest | undefined = shouldApplyToExistingExpenses ? {adminsRoomID, ruleBotAccountID, currentUserAccountID} : undefined;
 
     // RuleBot applies the rule in the #admins room and says there what it changed.
     const openAdminsRoomIfApplying = () => {
@@ -39,6 +45,7 @@ function useApplyToExistingExpenses(policyID: string) {
         isSwitchOn,
         setIsSwitchOn,
         shouldApplyToExistingExpenses,
+        applyToExistingDataRequest,
         openAdminsRoomIfApplying,
     };
 }

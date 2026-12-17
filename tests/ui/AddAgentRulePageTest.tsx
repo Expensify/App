@@ -501,7 +501,7 @@ describe('AddAgentRulePage', () => {
 
         // Then the log joins the saved rule to the offer on the generationID
         const agentRuleID = jest.mocked(addPolicyAgentRule).mock.calls.at(0)?.at(1);
-        expect(addPolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, expect.any(String), PROMPT, undefined, false);
+        expect(addPolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, expect.any(String), PROMPT, undefined, undefined);
         expect(logSpy).toHaveBeenCalledWith('[GenerateRule] Saved agent rule from fallback', false, {policyID: POLICY_ID, generationID: GENERATION_ID, agentRuleID});
         logSpy.mockRestore();
     });
@@ -518,7 +518,7 @@ describe('AddAgentRulePage', () => {
         fireEvent.press(screen.getByLabelText('WriteTab'));
 
         // Then the rule gets the suggestion's title, so the Agents list shows the title right away instead of the prompt
-        expect(addPolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, expect.any(String), mockSuggestionPrompt, mockSuggestionTitle, false);
+        expect(addPolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, expect.any(String), mockSuggestionPrompt, mockSuggestionTitle, undefined);
     });
 
     it('saves the title of a suggestion whose prompt the admin edited', async () => {
@@ -532,6 +532,6 @@ describe('AddAgentRulePage', () => {
         fireEvent.press(screen.getByLabelText('WriteTab'));
 
         // Then the rule keeps the suggestion's title as a temporary default until the server generates a new title
-        expect(addPolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, expect.any(String), PROMPT, mockSuggestionTitle, false);
+        expect(addPolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, expect.any(String), PROMPT, mockSuggestionTitle, undefined);
     });
 });

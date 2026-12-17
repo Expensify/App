@@ -612,7 +612,7 @@ describe('Agent rule prompt check', () => {
             // Then the rule does not update until the admin taps Save anyway
             expect(updatePolicyAgentRule).not.toHaveBeenCalled();
             await submit(TYPED_PROMPT, 'workspace.rules.agentRules.saveAnyway');
-            expect(updatePolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, RULE_ID, TYPED_PROMPT, SAVED_PROMPT, 'Receipts', false);
+            expect(updatePolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, RULE_ID, TYPED_PROMPT, SAVED_PROMPT, 'Receipts', undefined);
         });
 
         it('saves an edit that a standard rule can do, because the page does not replace a saved agent rule', async () => {
@@ -631,7 +631,7 @@ describe('Agent rule prompt check', () => {
             await answerCheck(buildStandardRuleAnswer(getLastGenerationID(writeSpy)));
 
             // Then the update uses the submitted text and keeps the synced title available for rollback
-            expect(updatePolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, RULE_ID, STANDARD_PROMPT, SAVED_PROMPT, syncedTitle, false);
+            expect(updatePolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, RULE_ID, STANDARD_PROMPT, SAVED_PROMPT, syncedTitle, undefined);
         });
 
         it('hides the delete button during the check', async () => {
