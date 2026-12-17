@@ -44,6 +44,7 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'この請求書を支払えませんでした。もう一度お試しください。',
     },
     common: {
+        dateSegments: {year: '年', month: '月', day: '日'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 日`,
             other: `${count} 日`,
@@ -471,8 +472,7 @@ const translations: TranslationDeepObject<typeof en> = {
             `このワークスペースを退出すると、優先エクスポーターとしてあなたの代わりにワークスペースのオーナーである${workspaceOwner}が設定されます。`,
         leaveWorkspaceConfirmationTechContact: (workspaceOwner: string) =>
             `このワークスペースを退出すると、あなたに代わってワークスペースのオーナーである${workspaceOwner}が技術連絡先になります。`,
-        leaveWorkspaceReimburser:
-            '支払担当者であるため、このワークスペースを退出することはできません。［ワークスペース］＞［支払いの作成または追跡］で新しい支払担当者を設定してから、もう一度お試しください。',
+        leaveWorkspaceReimburser: '支払者であるため、このワークスペースから退出することはできません。Workflows ＞ Payments で新しい支払者を設定してから、もう一度お試しください。',
         reimbursable: '払い戻し対象',
         nonReimbursable: '本人精算不可',
         editYourProfile: 'プロフィールを編集',
@@ -579,6 +579,15 @@ const translations: TranslationDeepObject<typeof en> = {
         exportsTo: 'エクスポート先',
         shareReport: 'レポートを共有',
         reportShared: 'レポートを共有しました',
+        archive: 'アーカイブ',
+        leaveWorkspacesConfirmation: 'これらのワークスペースを退出すると、',
+        leaveWorkspacesConsequenceMember: 'その相手に経費を提出することはできません',
+        leaveWorkspacesConsequenceAuditor: '相手のレポートや設定を表示することはできません',
+        leaveWorkspacesConsequenceAdmin: '相手の設定を管理することはできません',
+        leaveWorkspacesConsequenceApprover: '承認ワークフローでは、ワークスペースのオーナーがあなたの代わりを務めます',
+        leaveWorkspacesConsequenceExporter: 'ワークスペースのオーナーが、優先エクスポーターとしてあなたに代わります',
+        leaveWorkspacesConsequenceTechContact: 'ワークスペースのオーナーが、技術窓口としてのあなたに代わります',
+        leaveWorkspacesFailed: '自分が所有者である、または支払者として設定されているワークスペースは退出できません。これらを確認して、もう一度お試しください。',
         dayCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
             one: (count: number) => `${formattedCount ?? count} 日`,
             other: (count: number) => `${formattedCount ?? count} 日`,
@@ -600,6 +609,7 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: '次の経費',
         previousReport: '前のレポート',
         nextReport: '次のレポート',
+        showCalendar: (fieldName: string) => `${fieldName} のカレンダーを表示します`,
     },
     socials: {
         podcast: 'ポッドキャストでフォロー',
@@ -5788,7 +5798,7 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             archive: 'ワークスペースをアーカイブ',
             archiveConfirmation: 'このワークスペースをアーカイブしてもよろしいですか？',
             archiveWithThirdPartyCardsConfirmation:
-                'このワークスペースをアーカイブしてもよろしいですか？ すべてのクレジットカードのユーザーへの割り当てが解除され、未申請のカード経費は完全に削除されます。',
+                'このワークスペースをアーカイブしてもよろしいですか？メンバーに割り当てられているすべてのクレジットカードが解除され、未提出のカード経費は完全に削除されます。',
             archiveWithExpensifyCardsConfirmation:
                 'このワークスペースをアーカイブしてもよろしいですか？ すべての Expensify カードの利用限度額が $0 に設定され、新しい購入はすべて自動的に拒否されます。',
             unarchive: 'アーカイブ解除',
@@ -5922,6 +5932,27 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             roleSelectorDescription: `メンバーのワークスペース権限を管理するロールを割り当ててください。<a href="${CONST.HELP_DOC_LINKS.WORKSPACE_ROLES_AND_PERMISSIONS}">ワークスペースロールを比較</a>。`,
             roleSelectorFeedback: '必要なロールが見つかりませんか？',
             roleSelectorFeedbackLink: 'お知らせください',
+            archiveWorkspacesConfirmation: 'これらのワークスペースをアーカイブしてもよろしいですか？',
+            archiveWorkspacesConfirmationWithConsequences: 'これらのワークスペースをアーカイブしてもよろしいですか？この操作により、次のことが行われます。',
+            archiveConsequenceExpensifyCardLimits: 'すべての Expensify カードの上限額を $0 に設定します',
+            archiveConsequenceDeclinePurchases: '新しい購入の試行を自動的に拒否します',
+            archiveConsequenceUnassignCards: 'メンバーからすべてのクレジットカードの割り当てを解除',
+            archiveConsequenceDeleteCardExpenses: '未提出のカード経費をすべて完全に削除する',
+            setAsDefaultShort: 'デフォルトに設定',
+            exportMembers: 'メンバーをエクスポート',
+            archiveWorkspacesTitle: () => ({
+                one: 'ワークスペース 1件をアーカイブしますか？',
+                other: (count: number) => `${count} 件のワークスペースをアーカイブしますか？`,
+            }),
+            leaveWorkspacesTitle: () => ({
+                one: '1つのワークスペースから退出しますか？',
+                other: (count: number) => `${count} 個のワークスペースから離れますか？`,
+            }),
+            leftWorkspacesTitle: (count: number, total: number) => `${total} 個のワークスペースのうち ${count} 個を退出しました`,
+            archivedWorkspacesTitle: (count: number, total: number) => `${total} 個のワークスペースのうち ${count} 個をアーカイブしました`,
+            archiveWorkspacesFailed: '自分が所有していないワークスペースや、すでにアーカイブされているワークスペースはアーカイブできません。内容を確認して、もう一度お試しください。',
+            exportedMembersWorkspacesTitle: (count: number, total: number) => `${total} 件のワークスペースのうち ${count} 件のメンバーをエクスポートしました`,
+            exportMembersFailed: 'メンバーを管理できないワークスペースのメンバーはエクスポートできません。対象のワークスペースを確認してから、もう一度お試しください。',
         },
         createdForClient: {
             title: 'クライアントのワークスペースを作成しました！',
@@ -10090,7 +10121,7 @@ ${reportName}`,
                 describeRulePlaceholder: '2,000ドルを超えるすべての支出をブロック',
                 selectTemplateOrDescribe: '続行するには、テンプレートを選択するかルールを説明してください',
                 describe: '説明する',
-                describeRule: 'ルールを自然な言葉で説明すると、Concierge がルールを作成します',
+                describeRule: 'ルールの内容を入力すると、Concierge が自動でルールを作成します',
                 describeRuleInputLabel: 'ルールを説明',
                 promptErrors: {
                     unsupported: 'そのルールはまだ対応していません。現在対応を進めています。ほかのルールをお試しください。',
@@ -10807,6 +10838,43 @@ ${reportName}`,
             enableNewAccountsTitle: '新しくインポートされた口座を有効にする',
             enableNewAccountsDescription: '新しい COUNT アカウントがカテゴリとして利用できるようになります。',
             tagGroupsImport: 'オンにした COUNT のタググループはタグとしてインポートされます',
+            exportDescription: 'Expensify のデータを COUNT へエクスポートする方法を設定します。',
+            exportReimbursable: {
+                label: '立替経費のエクスポート形式',
+                value: '仕入先請求書',
+            },
+            exportDate: {
+                label: '仕入先請求書の日付',
+                description: 'COUNT にレポートをエクスポートするときは、この日付を使用します。',
+                values: {
+                    LAST_EXPENSE: {
+                        label: '最終経費日',
+                        description: 'レポート内で最新の経費の日付です。',
+                    },
+                    REPORT_EXPORTED: {
+                        label: 'エクスポート日',
+                        description: 'レポートが COUNT にエクスポートされた日付です。',
+                    },
+                    REPORT_SUBMITTED: {
+                        label: '送信日',
+                        description: 'レポートが承認のために提出された日付です。',
+                    },
+                },
+            },
+            defaultCompanyCardVendor: {
+                label: 'すべての会社カードのデフォルト仕入先',
+                description: '自動で一致しない経費に使用するデフォルトの COUNT ベンダーを選択してください。',
+            },
+            companyCardAccount: {
+                label: '会社カード口座',
+                description: '会社カードの取引をどこにエクスポートするか選択してください。',
+            },
+            noVendorsFound: 'ベンダーが見つかりませんでした',
+            noVendorsFoundDescription: 'COUNT に仕入先を追加して、もう一度同期してください',
+            noAccountsFound: 'アカウントが見つかりません',
+            noAccountsFoundDescription: 'COUNT で銀行口座またはクレジットカード口座を追加して、もう一度同期してください',
+            cardFeedsWithBankFeed:
+                'COUNT にすでに銀行フィードがある法人カードのカードフィードをオンにしてください。その経費は経費の領収書としてエクスポートされ、それ以外は取引としてエクスポートされます。',
         },
     },
     getAssistancePage: {
@@ -11801,7 +11869,7 @@ ${reportName}`,
             },
             describeSearch: {
                 title: '検索内容を入力してください',
-                description: '表示したい経費をわかりやすい英語で入力してください。適切なフィルターを自動的に適用します。',
+                description: '表示したい経費の条件を教えてください。こちらで自動的に適切なフィルターを適用します。',
                 inputLabel: '検索内容を入力してください',
                 buttonText: '適用',
             },
