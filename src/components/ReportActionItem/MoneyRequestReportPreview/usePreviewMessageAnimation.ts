@@ -12,6 +12,8 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {useEffect} from 'react';
 import {useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 
+const HALF_PAID_ANIMATION_DURATION = CONST.ANIMATION_PAID_DURATION / 2;
+
 type UsePreviewMessageAnimationParams = {
     /** Whether all the requests are being smart scanned */
     isScanning: boolean;
@@ -147,8 +149,8 @@ function usePreviewMessageAnimation({
         }
 
         previewMessageOpacity.set(
-            withTiming(0.75, {duration: CONST.ANIMATION_PAID_DURATION / 2}, () => {
-                previewMessageOpacity.set(withTiming(1, {duration: CONST.ANIMATION_PAID_DURATION / 2}));
+            withTiming(0.75, {duration: HALF_PAID_ANIMATION_DURATION}, () => {
+                previewMessageOpacity.set(withTiming(1, {duration: HALF_PAID_ANIMATION_DURATION}));
             }),
         );
         // We only want to animate the text when the text changes

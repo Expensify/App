@@ -12,6 +12,8 @@ import {useSharedValue} from 'react-native-reanimated';
 
 import type {HitTestArgs} from './useChartInteractions';
 
+const ICON_SIZE_EXTRA_SMALL = variables.iconSizeExtraSmall;
+
 type LabelHitGeometry = {
     /** Constant vertical offset from chartBottom to the label Y baseline */
     labelYOffset: number;
@@ -126,7 +128,7 @@ function useLabelHitTesting({fontManager, fontSize, truncatedLabelWidths, labelR
         }
 
         const {labelYOffset, iconSin, labelSins, halfWidths, cornerAnchorDX, cornerAnchorDY, yMin90Offset, yMax90Offsets} = labelHitGeometry;
-        const padding = variables.iconSizeExtraSmall / 2;
+        const padding = ICON_SIZE_EXTRA_SMALL / 2;
         const halfWidth = halfWidths.at(activeIndex) ?? 0;
         const labelY = args.chartBottom + labelYOffset;
 

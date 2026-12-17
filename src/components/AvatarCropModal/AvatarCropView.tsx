@@ -56,6 +56,7 @@ type AvatarCropViewProps = {
 };
 
 const LANDSCAPE_MODE_SLIDER_CONTAINER_MIN_WIDTH = 300;
+const {MAX_SCALE, MIN_SCALE} = CONST.AVATAR_CROP_MODAL;
 
 function AvatarCropView({imageUri = '', imageName = '', imageType = '', onClose, onSave, maskImage, buttonLabel}: AvatarCropViewProps) {
     const theme = useTheme();
@@ -178,7 +179,6 @@ function AvatarCropView({imageUri = '', imageName = '', imageType = '', onClose,
     const newScaleValue = (newSliderValue: number, containerSize: number) => {
         'worklet';
 
-        const {MAX_SCALE, MIN_SCALE} = CONST.AVATAR_CROP_MODAL;
         return (newSliderValue / containerSize) * (MAX_SCALE - MIN_SCALE) + MIN_SCALE;
     };
 

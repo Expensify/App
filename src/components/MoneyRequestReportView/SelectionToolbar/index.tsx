@@ -64,7 +64,9 @@ function SelectionToolbar({reportID, transactions, reportActions}: SelectionTool
     const {shouldUseNarrowLayout, isInLandscapeMode} = useResponsiveLayoutOnWideRHP();
     const {collapsedHeaderHeightSV} = useActionListContext();
     // With the report header collapsed the toolbar becomes the top of the page, so it needs its own space above the buttons.
-    const collapsedHeaderSpacingStyle = useAnimatedStyle(() => (collapsedHeaderHeightSV.get() > 0 ? styles.pt3 : styles.pt0));
+    const collapsedPaddingTop = styles.pt3.paddingTop;
+    const expandedPaddingTop = styles.pt0.paddingTop;
+    const collapsedHeaderSpacingStyle = useAnimatedStyle(() => ({paddingTop: collapsedHeaderHeightSV.get() > 0 ? collapsedPaddingTop : expandedPaddingTop}));
     const shouldShowBulkActionBar = useShouldShowReportBulkActionBar();
     const route = useRoute<
         | PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>

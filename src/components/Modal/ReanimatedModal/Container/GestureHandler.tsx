@@ -10,6 +10,8 @@ import {GestureDetector, usePanGesture} from 'react-native-gesture-handler';
 import {useSharedValue} from 'react-native-reanimated';
 import {scheduleOnRN} from 'react-native-worklets';
 
+const {RIGHT: SWIPE_DIRECTION_RIGHT, LEFT: SWIPE_DIRECTION_LEFT, UP: SWIPE_DIRECTION_UP, DOWN: SWIPE_DIRECTION_DOWN} = CONST.SWIPE_DIRECTION;
+
 function hasSwipeEnded(
     e: PanGestureActiveEvent,
     initialPosition: {x: number; y: number},
@@ -26,22 +28,22 @@ function hasSwipeEnded(
 
     for (const direction of directions) {
         switch (direction) {
-            case CONST.SWIPE_DIRECTION.RIGHT:
+            case SWIPE_DIRECTION_RIGHT:
                 if (e.translationX - initialPosition.x > swipeThreshold) {
                     scheduleOnRN(onSwipeComplete);
                 }
                 break;
-            case CONST.SWIPE_DIRECTION.LEFT:
+            case SWIPE_DIRECTION_LEFT:
                 if (initialPosition.x - e.translationX > swipeThreshold) {
                     scheduleOnRN(onSwipeComplete);
                 }
                 break;
-            case CONST.SWIPE_DIRECTION.UP:
+            case SWIPE_DIRECTION_UP:
                 if (initialPosition.y - e.translationY > swipeThreshold) {
                     scheduleOnRN(onSwipeComplete);
                 }
                 break;
-            case CONST.SWIPE_DIRECTION.DOWN:
+            case SWIPE_DIRECTION_DOWN:
                 if (e.translationY - initialPosition.y > swipeThreshold) {
                     scheduleOnRN(onSwipeComplete);
                 }

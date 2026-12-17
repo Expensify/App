@@ -33,6 +33,8 @@ type AnimatedBadgeProps = {
     isExpanded: SharedValue<boolean>;
 };
 
+const ANIMATED_TRANSITION_DURATION = CONST.ANIMATED_TRANSITION;
+
 function getBadgeOpacity(isExpanded: boolean) {
     return Number(!isExpanded);
 }
@@ -54,8 +56,8 @@ function AnimatedBadge({text, isExpanded}: AnimatedBadgeProps) {
     useAnimatedReaction(
         () => isExpanded.get(),
         (isExpandedValue) => {
-            badgeOpacity.set(withTiming(getBadgeOpacity(isExpandedValue), {duration: CONST.ANIMATED_TRANSITION}));
-            badgeOffsetY.set(withTiming(getBadgeOffsetY(isExpandedValue), {duration: CONST.ANIMATED_TRANSITION}));
+            badgeOpacity.set(withTiming(getBadgeOpacity(isExpandedValue), {duration: ANIMATED_TRANSITION_DURATION}));
+            badgeOffsetY.set(withTiming(getBadgeOffsetY(isExpandedValue), {duration: ANIMATED_TRANSITION_DURATION}));
         },
     );
 
@@ -94,7 +96,7 @@ function SearchTypeMenuAccordion({title, isExpanded, badgeText, children, onSect
         () => isAccordionExpanded.get(),
         (isExpandedValue) => {
             const rotateDegree = getArrowRotation(isExpandedValue);
-            arrowRotation.set(withTiming(rotateDegree, {duration: CONST.ANIMATED_TRANSITION}));
+            arrowRotation.set(withTiming(rotateDegree, {duration: ANIMATED_TRANSITION_DURATION}));
         },
     );
 

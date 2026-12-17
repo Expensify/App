@@ -7,12 +7,14 @@ import Animated, {useAnimatedStyle} from 'react-native-reanimated';
 
 import type TextInputLabelProps from './types';
 
+import textInputLabelTransformation from './textInputLabelTransformation';
+
 function TextInputLabel({label, labelScale, labelTranslateY, isMultiline, shouldLabelStayOnSingleLine}: TextInputLabelProps) {
     const styles = useThemeStyles();
     const shouldClipToSingleLine = !isMultiline || shouldLabelStayOnSingleLine;
 
-    const animatedStyle = useAnimatedStyle(() => styles.textInputLabelTransformation(labelTranslateY, labelScale));
-    const animatedStyleForText = useAnimatedStyle(() => styles.textInputLabelTransformation(labelTranslateY, labelScale, true));
+    const animatedStyle = useAnimatedStyle(() => textInputLabelTransformation(labelTranslateY, labelScale));
+    const animatedStyleForText = useAnimatedStyle(() => textInputLabelTransformation(labelTranslateY, labelScale, true));
 
     return (
         <Animated.View style={[styles.textInputLabelContainer, animatedStyle]}>
