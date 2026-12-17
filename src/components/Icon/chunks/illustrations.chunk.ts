@@ -125,6 +125,7 @@ import BankX from '@assets/images/simple-illustrations/simple-illustration__bank
 import BankCoin from '@assets/images/simple-illustrations/simple-illustration__bankcoin.svg';
 import Binoculars from '@assets/images/simple-illustrations/simple-illustration__binoculars.svg';
 import BlueShield from '@assets/images/simple-illustrations/simple-illustration__blueshield.svg';
+import Bookmark from '@assets/images/simple-illustrations/simple-illustration__bookmark.svg';
 import BriefcaseHandshake from '@assets/images/simple-illustrations/simple-illustration__briefcase-handshake.svg';
 import Briefcase from '@assets/images/simple-illustrations/simple-illustration__briefcase.svg';
 import Broom from '@assets/images/simple-illustrations/simple-illustration__broom.svg';
@@ -159,6 +160,7 @@ import EmailAddress from '@assets/images/simple-illustrations/simple-illustratio
 import EmptyShelves from '@assets/images/simple-illustrations/simple-illustration__empty-shelves.svg';
 import Encryption from '@assets/images/simple-illustrations/simple-illustration__encryption.svg';
 import EnvelopeReceipt from '@assets/images/simple-illustrations/simple-illustration__envelopereceipt.svg';
+import ExpensifyCardX from '@assets/images/simple-illustrations/simple-illustration__expensifycard-x.svg';
 import F1Flags from '@assets/images/simple-illustrations/simple-illustration__f1-flags.svg';
 import FastMoney from '@assets/images/simple-illustrations/simple-illustration__fastmoney.svg';
 import Filters from '@assets/images/simple-illustrations/simple-illustration__filters.svg';
@@ -374,6 +376,7 @@ const Illustrations = {
     BankX,
     Coins,
     CardDenied,
+    ExpensifyCardX,
     CardIntoWallet,
     CardReconciliation,
     CreditCardsNew,
@@ -437,6 +440,7 @@ const Illustrations = {
     Alert,
     Approval,
     Binoculars,
+    Bookmark,
     Buildings,
     CalculatorMoney,
     CalendarMonthly,

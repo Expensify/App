@@ -329,6 +329,46 @@ describe('useVerticalBarBackButton', () => {
         expect(removeBackButton).toHaveBeenCalledTimes(1);
     });
 
+    it("shows the back button of a header in a modal screen with a bar of its own in that bar, leaving the screen's own bar alone", () => {
+        // Given a header in a screen presented as a modal that has its own vertical bar, like onboarding
+        const rootScreen = createNavigation();
+        const addBackButton = jest.fn<() => void, [string, () => void]>(() => jest.fn());
+        const onRender = jest.fn<void, [boolean]>();
+
+        // When the header is rendered
+        render(
+            <Header
+                screenNavigation={rootScreen.navigation}
+                modalVerticalBar={{addBackButton}}
+                onRender={onRender}
+            />,
+        );
+
+        // Then the button is in that bar, and the screen's native bar is unchanged, as a change would remount the screen
+        expect(addBackButton).toHaveBeenCalledTimes(1);
+        expect(rootScreen.setOptions).not.toHaveBeenCalled();
+        expect(onRender).toHaveBeenLastCalledWith(true);
+    });
+
+    it("keeps the header's own back button in a modal screen whose bar has no room, leaving the screen's own bar alone", () => {
+        // Given a header in a screen presented as a modal whose vertical bar has no room, like onboarding's centered card
+        const rootScreen = createNavigation();
+        const onRender = jest.fn<void, [boolean]>();
+
+        // When the header is rendered
+        render(
+            <Header
+                screenNavigation={rootScreen.navigation}
+                modalVerticalBar={{addBackButton: undefined}}
+                onRender={onRender}
+            />,
+        );
+
+        // Then the header keeps its own button and the screen's native bar is unchanged
+        expect(rootScreen.setOptions).not.toHaveBeenCalled();
+        expect(onRender).toHaveBeenLastCalledWith(false);
+    });
+
     it('gives the modal the same header ID each time the header adds its button again, so the header keeps its place', () => {
         // Given a header in a modal that has a bar of its own
         const screen = createNavigation();

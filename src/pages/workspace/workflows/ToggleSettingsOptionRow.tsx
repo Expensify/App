@@ -20,7 +20,7 @@ import type {Errors, PendingAction} from '@src/types/onyx/OnyxCommon';
 import type IconAsset from '@src/types/utils/IconAsset';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
-import type {ReactNode} from 'react';
+import type {ComponentProps, ReactNode} from 'react';
 import type {StyleProp, TextStyle, ViewStyle} from 'react-native';
 
 import React, {useEffect} from 'react';
@@ -34,7 +34,9 @@ type ToggleSettingOptionRowProps = {
     rowIcon?: IconAsset;
 
     title?: string;
-    customTitle?: React.ReactNode;
+
+    /** Replaces the default title and inline subtitle. A subtitle placed below the switch still renders. */
+    children?: ReactNode;
     subtitle?: string | ReactNode;
     switchAccessibilityLabel: string;
 
@@ -57,6 +59,9 @@ type ToggleSettingOptionRowProps = {
 
     /** Whether should render subtitle as HTML or as Text */
     shouldParseSubtitle?: boolean;
+
+    /** Handles presses on links in a parsed subtitle instead of the default link navigation */
+    onSubtitleLinkPress?: ComponentProps<typeof RenderHTML>['onLinkPress'];
 
     /** Used to apply styles to the outermost container */
     wrapperStyle?: StyleProp<ViewStyle>;
@@ -114,7 +119,7 @@ function ToggleSettingOptionRow({
     icon,
     rowIcon,
     title,
-    customTitle,
+    children,
     subtitle,
     subtitleStyle,
     parsedSubtitleContainerStyle,
@@ -126,6 +131,7 @@ function ToggleSettingOptionRow({
     shouldAnchorSwitchToTop = false,
     shouldEscapeText = undefined,
     shouldParseSubtitle = false,
+    onSubtitleLinkPress,
     wrapperStyle,
     toggleContainerStyles,
     titleStyle,
@@ -180,7 +186,10 @@ function ToggleSettingOptionRow({
         if (!!subtitle && shouldParseSubtitle) {
             subTitleView = (
                 <View style={[styles.flexRow, styles.renderHTML, styles.textAlignLeft, subtitleSpacingStyle, parsedSubtitleContainerStyle]}>
-                    <RenderHTML html={processedSubtitle} />
+                    <RenderHTML
+                        html={processedSubtitle}
+                        onLinkPress={onSubtitleLinkPress}
+                    />
                 </View>
             );
         } else {
@@ -212,7 +221,7 @@ function ToggleSettingOptionRow({
                     additionalStyles={[styles.mr3]}
                 />
             )}
-            {customTitle ?? (
+            {children ?? (
                 <View style={[styles.flexColumn, styles.flex1, styles.mr6]}>
                     <Text
                         style={[styles.textNormal, styles.lh20, styles.textAlignVerticalCenter, titleStyle]}

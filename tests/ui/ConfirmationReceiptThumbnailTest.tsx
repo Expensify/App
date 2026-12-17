@@ -9,7 +9,7 @@ import React from 'react';
 
 jest.mock('@hooks/useLocalize', () =>
     jest.fn(() => ({
-        translate: jest.fn((key: string, params?: {pageCount?: number}) => `${key}:${params?.pageCount}`),
+        translate: jest.fn((key: string, params?: {pageCount?: number; total?: number}) => `${key}:${params?.pageCount ?? params?.total}`),
     })),
 );
 
@@ -22,6 +22,16 @@ jest.mock('@components/PDFThumbnail', () => {
     return (props: PDFThumbnailProps) => {
         latestPDFThumbnailProps = props;
         return <RN.View testID="pdf-thumbnail" />;
+    };
+});
+
+// Capture the image's load callback so the test can simulate a photo receipt finishing its load.
+let latestReceiptImageOnLoad: (() => void) | undefined;
+jest.mock('@components/ReceiptImage', () => {
+    const RN = jest.requireActual<Record<string, React.ComponentType<{testID?: string}>>>('react-native');
+    return ({onLoad}: {onLoad?: () => void}) => {
+        latestReceiptImageOnLoad = onLoad;
+        return <RN.View testID="receipt-image" />;
     };
 });
 
@@ -86,6 +96,41 @@ function loadPDF(pageCount?: number) {
 describe('ConfirmationReceiptThumbnail', () => {
     beforeEach(() => {
         latestPDFThumbnailProps = undefined;
+        latestReceiptImageOnLoad = undefined;
+    });
+
+    it('shows the page count badge for a receipt taken over several photos', () => {
+        // Given a photo receipt that has 3 pages, which has no PDF to read a count from
+        renderThumbnail({
+            fileExtension: 'jpg',
+            receiptFilename: 'receipt.jpg',
+            resolvedReceiptImage: 'file:///receipt.jpg',
+            effectiveReceiptSource: 'file:///receipt.jpg',
+            receiptPhotoPageCount: 3,
+        });
+
+        // When page 1 finishes loading
+        act(() => latestReceiptImageOnLoad?.());
+
+        // Then the badge counts the photos as "1 of 3", without "Page", since they aren't pages of a document
+        expect(screen.getByTestId('receipt-page-count-badge')).toHaveTextContent('common.currentOfTotal:3');
+    });
+
+    it('shows no page count badge for a one-photo receipt', () => {
+        // Given a photo receipt with a single page
+        renderThumbnail({
+            fileExtension: 'jpg',
+            receiptFilename: 'receipt.jpg',
+            resolvedReceiptImage: 'file:///receipt.jpg',
+            effectiveReceiptSource: 'file:///receipt.jpg',
+            receiptPhotoPageCount: 0,
+        });
+
+        // When it finishes loading
+        act(() => latestReceiptImageOnLoad?.());
+
+        // Then there are no other pages to point at
+        expect(screen.queryByTestId('receipt-page-count-badge')).toBeNull();
     });
 
     it('shows the page count badge for a local multi-page PDF that has no server page count yet', () => {
