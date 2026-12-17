@@ -9,6 +9,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useLocalize from '@hooks/useLocalize';
 import useMultipleSnapshots from '@hooks/useMultipleSnapshots';
 import useNetwork from '@hooks/useNetwork';
+import useNonPersonalAndWorkspaceCardList from '@hooks/useNonPersonalAndWorkspaceCardList';
 import useOnyx from '@hooks/useOnyx';
 import usePersonalAndWorkspaceCardList from '@hooks/usePersonalAndWorkspaceCardList';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
@@ -209,7 +210,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
     const [onyxPersonalDetailsList] = useAllPersonalDetails();
     const [cardFeeds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER);
     const personalAndWorkspaceCards = usePersonalAndWorkspaceCardList();
-    const [nonPersonalAndWorkspaceCards] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST);
+    const nonPersonalAndWorkspaceCards = useNonPersonalAndWorkspaceCardList();
     const [customCardNames] = useOnyx(ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [policyCategories] = useOnyx(ONYXKEYS.COLLECTION.POLICY_CATEGORIES);
@@ -304,7 +305,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
                   onyxPersonalDetailsList,
                   isAttendeesEnabledForMovingPolicy,
                   convertToDisplayString,
-                  reportAttributesDerivedValue: reportAttributesForSections,
+                  reportAttributes: reportAttributesForSections,
                   optimisticTransactionID,
                   shouldReturnTripRooms,
                   accountIDToName: isTask || isExpenseReportType ? accountIDToName : undefined,
@@ -355,7 +356,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
                       onyxPersonalDetailsList,
                       convertToDisplayString,
                       reportActions: groupReportActions,
-                      reportAttributesDerivedValue: undefined,
+                      reportAttributes: undefined,
                   });
                   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- group children are flat transactions
                   const typedGroupTransactions = groupTransactions as TransactionListItemType[];

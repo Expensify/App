@@ -14,7 +14,7 @@ import {filterObject} from '@libs/ObjectUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {CardFeeds, CardList, NonPersonalAndWorkspaceCardListDerivedValue, WorkspaceCardsList} from '@src/types/onyx';
+import type {CardFeeds, CardList, WorkspaceCardsList} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -89,13 +89,13 @@ const getBankLinkedPersonalCards = (cards: OnyxEntry<CardList>): CardList => {
  * matching a feed's `fundID` against that workspace's candidate fund IDs — its primary feed (`linkedPolicyIDs`), a
  * `preferredPolicy`-linked feed, or the policy's `policyAccountID` — via `getActiveExpensifyCardFeedID`.
  */
-const expensifyCardFeedsForDisplaySelector = (allCards: OnyxEntry<NonPersonalAndWorkspaceCardListDerivedValue>) =>
+const expensifyCardFeedsForDisplaySelector = (allCards: OnyxEntry<CardList>) =>
     Object.values(getExpensifyCardFeedsForDisplay(allCards ?? undefined, undefined)).filter((feed) => feed.country !== CONST.TRAVEL.PROGRAM_TRAVEL_US);
 
 /**
  * Selects the Expensify Card feed from the card list and returns the first regular (non-travel) one.
  */
-const defaultExpensifyCardSelector = (allCards: OnyxEntry<NonPersonalAndWorkspaceCardListDerivedValue>) => {
+const defaultExpensifyCardSelector = (allCards: OnyxEntry<CardList>) => {
     return expensifyCardFeedsForDisplaySelector(allCards).at(0);
 };
 
@@ -103,41 +103,53 @@ const defaultExpensifyCardSelector = (allCards: OnyxEntry<NonPersonalAndWorkspac
 const NO_CARD_LIST: CardList = {};
 const NO_WORKSPACE_CARD_FEEDS: NonNullable<OnyxCollection<WorkspaceCardsList>> = {};
 
-// Keyed by the inputs, not a "last input" slot, so callers that pass different inputs at the same time don't
-// evict each other's result
-const personalAndWorkspaceCardListByInputs = new WeakMap<NonNullable<OnyxCollection<WorkspaceCardsList>>, WeakMap<CardList, CardList>>();
-let lastPersonalAndWorkspaceCardList: CardList | undefined;
-
 /**
- * The user's cards, personal ones included, plus every workspace feed card. Every mounted consumer shares one merge
+ * Builds a selector that merges the card list with every workspace feed card. Every mounted consumer shares one merge
  * per write. A merge equal to the last one returns the last object, so a write that leaves the merged list unchanged
  * doesn't make consumers re-run their own selectors.
  */
-const personalAndWorkspaceCardListSelector = (cardList: OnyxEntry<CardList>, workspaceCardFeeds: OnyxCollection<WorkspaceCardsList>): CardList => {
-    // Both inputs are gone after sign-out, so drop the last list instead of keeping the previous account's cards in memory
-    if (!cardList && !workspaceCardFeeds) {
-        lastPersonalAndWorkspaceCardList = undefined;
-    }
+function createMergedCardListSelector(shouldFilterOutPersonalCards: boolean) {
+    // Keyed by the inputs, not a "last input" slot, so callers that pass different inputs at the same time don't
+    // evict each other's result
+    const resultsByInputs = new WeakMap<NonNullable<OnyxCollection<WorkspaceCardsList>>, WeakMap<CardList, CardList>>();
+    let lastResult: CardList | undefined;
 
-    const workspaceCardFeedsKey = workspaceCardFeeds ?? NO_WORKSPACE_CARD_FEEDS;
-    const cardListKey = cardList ?? NO_CARD_LIST;
+    return (cardList: OnyxEntry<CardList>, workspaceCardFeeds: OnyxCollection<WorkspaceCardsList>): CardList => {
+        // Both inputs are gone after sign-out, so drop the last list instead of keeping the previous account's cards in memory
+        if (!cardList && !workspaceCardFeeds) {
+            lastResult = undefined;
+        }
 
-    let resultsByCardList = personalAndWorkspaceCardListByInputs.get(workspaceCardFeedsKey);
-    if (!resultsByCardList) {
-        resultsByCardList = new WeakMap();
-        personalAndWorkspaceCardListByInputs.set(workspaceCardFeedsKey, resultsByCardList);
-    }
-    const cachedResult = resultsByCardList.get(cardListKey);
-    if (cachedResult) {
-        return cachedResult;
-    }
+        const workspaceCardFeedsKey = workspaceCardFeeds ?? NO_WORKSPACE_CARD_FEEDS;
+        const cardListKey = cardList ?? NO_CARD_LIST;
 
-    const mergedCardList = mergeCardListWithWorkspaceFeeds(workspaceCardFeeds ?? CONST.EMPTY_OBJECT, cardList);
-    const result = lastPersonalAndWorkspaceCardList && deepEqual(mergedCardList, lastPersonalAndWorkspaceCardList) ? lastPersonalAndWorkspaceCardList : mergedCardList;
-    lastPersonalAndWorkspaceCardList = result;
-    resultsByCardList.set(cardListKey, result);
-    return result;
-};
+        let resultsByCardList = resultsByInputs.get(workspaceCardFeedsKey);
+        if (!resultsByCardList) {
+            resultsByCardList = new WeakMap();
+            resultsByInputs.set(workspaceCardFeedsKey, resultsByCardList);
+        }
+        const cachedResult = resultsByCardList.get(cardListKey);
+        if (cachedResult) {
+            return cachedResult;
+        }
+
+        const mergedCardList = mergeCardListWithWorkspaceFeeds(workspaceCardFeeds ?? CONST.EMPTY_OBJECT, cardList, shouldFilterOutPersonalCards);
+        const result = lastResult && deepEqual(mergedCardList, lastResult) ? lastResult : mergedCardList;
+        lastResult = result;
+        resultsByCardList.set(cardListKey, result);
+        return result;
+    };
+}
+
+/**
+ * The user's cards, personal ones included, plus every workspace feed card.
+ */
+const personalAndWorkspaceCardListSelector = createMergedCardListSelector(false);
+
+/**
+ * The user's non-personal cards plus every workspace feed card.
+ */
+const nonPersonalAndWorkspaceCardListSelector = createMergedCardListSelector(true);
 
 /**
  * Returns a selector that picks a single card from the card list by card ID.
@@ -183,6 +195,7 @@ export {
     companyCardCustomNamesSelector,
     hasIssuedExpensifyCardSelector,
     hasActiveExpensifyCardSelector,
+    nonPersonalAndWorkspaceCardListSelector,
     hasDisplayableAssignedCardsSelector,
     personalAndWorkspaceCardListSelector,
     selectNoCardList,
