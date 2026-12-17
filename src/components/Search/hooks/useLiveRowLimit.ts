@@ -8,34 +8,41 @@ type LiveRowLimit = {
     /** Offset of the last page the server answered. Unlike the snapshot offset, which every search() caller rewrites, it only moves forward. */
     answeredOffset: number;
 
-    /** Offset of the last page the current snapshot confirms. Unlike `answeredOffset`, it moves back when a refresh rewinds the snapshot. */
-    confirmedOffset: number;
-
     /** Shows one more page of live rows without the server, for when it has no pages left. */
     revealNextPage: () => void;
 };
 
-/** Row cap for a live (to-do) search. Reset rides on `<Search key={queryJSON.hash}>` remounting, so there is no reset here. */
-function useLiveRowLimit(offset = 0, hasUnconfirmedPage = false, initialAnsweredOffset = 0): LiveRowLimit {
+type LiveRows = {
+    resetKey: number | undefined;
+    answeredOffset: number;
+    revealedRows: number;
+};
+
+/** Row cap for a live (to-do) search. It starts over whenever `resetKey` changes. */
+function useLiveRowLimit(offset = 0, hasUnconfirmedPage = false, resetKey?: number): LiveRowLimit {
     // offset is written when the request fires, so a page still running or failed there only confirms the one before it
     const confirmedOffset = Math.max(0, hasUnconfirmedPage ? offset - CONST.SEARCH.RESULTS_PAGE_SIZE : offset);
 
+    const [storedRows, setStoredRows] = useState<LiveRows>({resetKey, answeredOffset: confirmedOffset, revealedRows: confirmedOffset + CONST.SEARCH.RESULTS_PAGE_SIZE});
+    let rows = storedRows;
+    if (rows.resetKey !== resetKey) {
+        rows = {resetKey, answeredOffset: confirmedOffset, revealedRows: confirmedOffset + CONST.SEARCH.RESULTS_PAGE_SIZE};
+    }
     // a refresh rewinds offset to 0, but the pages past it already answered and their rows are still in Onyx
-    const [answeredOffset, setAnsweredOffset] = useState(() => Math.max(initialAnsweredOffset, confirmedOffset));
-    if (answeredOffset < confirmedOffset) {
-        setAnsweredOffset(confirmedOffset);
+    if (rows.answeredOffset < confirmedOffset) {
+        rows = {...rows, answeredOffset: confirmedOffset};
     }
-    const currentAnsweredOffset = Math.max(answeredOffset, confirmedOffset);
-    const answeredRows = currentAnsweredOffset + CONST.SEARCH.RESULTS_PAGE_SIZE;
-
-    const [revealedRows, setRevealedRows] = useState(answeredRows);
-    if (revealedRows < answeredRows) {
-        setRevealedRows(answeredRows);
+    const answeredRows = rows.answeredOffset + CONST.SEARCH.RESULTS_PAGE_SIZE;
+    if (rows.revealedRows < answeredRows) {
+        rows = {...rows, revealedRows: answeredRows};
+    }
+    if (rows !== storedRows) {
+        setStoredRows(rows);
     }
 
-    const revealNextPage = () => setRevealedRows((rows) => rows + CONST.SEARCH.RESULTS_PAGE_SIZE);
+    const revealNextPage = () => setStoredRows((previousRows) => ({...previousRows, revealedRows: previousRows.revealedRows + CONST.SEARCH.RESULTS_PAGE_SIZE}));
 
-    return {liveRowLimit: Math.max(revealedRows, answeredRows), answeredOffset: currentAnsweredOffset, confirmedOffset, revealNextPage};
+    return {liveRowLimit: rows.revealedRows, answeredOffset: rows.answeredOffset, revealNextPage};
 }
 
 export default useLiveRowLimit;

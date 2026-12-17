@@ -27,6 +27,7 @@ function createMockSearchContext(): {state: SearchStateContextValue; actions: Se
         currentSimilarSearchHash: -1,
         suggestedSearches: getSuggestedSearches(),
         sortedReportIDs: [],
+        nextPageState: {canLoadNextPage: false, isLoadingNextPage: false, didLastPageFail: false, loadedOffset: 0, liveRowLimit: 50},
         hasSelectedTransactions: false,
     };
 
@@ -45,6 +46,7 @@ function createMockSearchContext(): {state: SearchStateContextValue; actions: Se
         selectAllMatchingItems: jest.fn(),
         setShouldResetSearchQuery: jest.fn(),
         setSortedReportIDs: jest.fn(),
+        loadNextPage: jest.fn(),
         getSearchKeyForQuery: jest.fn(),
     };
 

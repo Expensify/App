@@ -126,7 +126,6 @@ import ChatSearchView from './ChatSearchView';
 import ExpenseFlatSearchView from './ExpenseFlatSearchView';
 import ExpenseGroupedSearchView from './ExpenseGroupedSearchView';
 import ExpenseReportSearchView from './ExpenseReportSearchView';
-import useLiveRowLimit from './hooks/useLiveRowLimit';
 import usePinSearchColumn from './hooks/usePinSearchColumn';
 import useSearchColumnEditing from './hooks/useSearchColumnEditing';
 import useSearchSnapshot from './hooks/useSearchSnapshot';
@@ -197,20 +196,22 @@ function Search({
 
     const {markReportRHPWidth} = useWideRHPActions();
     const {currentSearchHash, currentSearchKey, shouldResetSearchQuery, suggestedSearches} = useSearchQueryContext();
-    const {lastSearchType, shouldUseLiveData} = useSearchResultsContext();
+    const {lastSearchType, shouldUseLiveData, nextPageState} = useSearchResultsContext();
+    const {isLoadingNextPage: isLoadingMorePage, didLastPageFail: didLastLivePageFail, loadedOffset, liveRowLimit} = nextPageState;
 
     const {setShouldResetSearchQuery} = useSearchQueryActions();
-    const {setShouldShowFiltersBarLoading} = useSearchResultsActions();
+    const {setShouldShowFiltersBarLoading, loadNextPage} = useSearchResultsActions();
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const {areAllMatchingItemsSelected, selectedTransactions} = useSearchSelectionContext();
     // Wide layout floats the bulk action bar over the end of the list, so the list has to leave room for it.
     const shouldReserveBulkActionBarSpace = useShouldShowBulkActionBar(shownQueryJSON);
     const [offset, setOffset] = useState(0);
-    // a page left running by a previous mount is still in flight, so wait for it rather than revealing or skipping its rows
-    const isLivePageRunningAtMount = () => shouldUseLiveData && isSearchPending(searchResults) && (searchResults?.search?.offset ?? 0) > 0;
-    // live paging owns its in-flight flag, keyed to the offset it asked for so other searches on this hash don't read as ours
-    const [livePageOffset, setLivePageOffset] = useState(() => (isLivePageRunningAtMount() ? searchResults?.search?.offset : undefined));
-    const [isLivePageAdopted, setIsLivePageAdopted] = useState(isLivePageRunningAtMount);
+    // The report arrows load pages through the same cursor while this list is covered. Following them keeps a
+    // refetch on the page they reached, so it does not drop the pages they loaded.
+    const previousLoadedOffset = usePrevious(loadedOffset);
+    if (!shouldUseLiveData && loadedOffset > previousLoadedOffset && loadedOffset > offset) {
+        setOffset(loadedOffset);
+    }
 
     const {transactions, previousTransactions} = useSearchTransactions();
     const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
@@ -241,20 +242,6 @@ function Search({
     // getSections memo on every unrelated policy update (Pusher pushes); the boolean only flips when
     // attendee tracking on the moving policy toggles. Rows derive their own display gate independently.
     const isAttendeesEnabledForMovingPolicy = shouldShowAttendees(CONST.IOU.TYPE.SUBMIT, policyForMovingExpenses);
-
-    const isSnapshotPending = isSearchPending(searchResults);
-
-    // gate on state: loading so it self-clears — Onyx resolves loading on every response
-    const isLivePageInFlight = shouldUseLiveData && livePageOffset !== undefined && livePageOffset === searchResults?.search?.offset && isSnapshotPending;
-    // once the adopted page settles, a later page in flight is ours and must not be re-asked
-    if (isLivePageAdopted && !isLivePageInFlight) {
-        setIsLivePageAdopted(false);
-    }
-
-    // live results drop `errors`, so the response code is the only failure signal left
-    const didLastLivePageFail = shouldUseLiveData && typeof searchResults?.search?.responseJsonCode === 'number';
-
-    const {liveRowLimit, answeredOffset: answeredLiveOffset, revealNextPage: revealNextLivePage} = useLiveRowLimit(searchResults?.search?.offset, isSnapshotPending || didLastLivePageFail);
 
     const searchDataType = useMemo(() => (shouldUseLiveData ? CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT : searchResults?.search?.type), [shouldUseLiveData, searchResults?.search?.type]);
     const isExpenseAllMatchingSelection = type === CONST.SEARCH.DATA_TYPES.EXPENSE && areAllMatchingItemsSelected;
@@ -338,6 +325,7 @@ function Search({
         data: stableSortedData,
         chartData: sortedData,
         filteredData,
+        filteredDataLength,
         allDataLength,
         hasDeletedTransaction,
         columns: computedColumns,
@@ -456,8 +444,7 @@ function Search({
     const shouldShowLoadingState = isDeferringHeavyWork || isWaitingForInitialData;
     const shouldShowRowSkeleton = (!skeletonWasDisplayed || shouldShowLoadingState) && showPendingExpensePlaceholder && !hasErrors;
 
-    const isLoadingMorePage = shouldUseLiveData ? isLivePageInFlight : !!searchResults?.search?.isLoading;
-    const shouldShowLoadingMoreItems = !shouldShowLoadingState && isLoadingMorePage && (searchResults?.search?.offset ?? 0) > 0;
+    const shouldShowLoadingMoreItems = !shouldShowLoadingState && isLoadingMorePage && hash === currentSearchHash && (searchResults?.search?.offset ?? 0) > 0;
 
     const prevIsSearchResultEmpty = usePrevious(isSearchResultsEmpty);
 
@@ -558,6 +545,7 @@ function Search({
             searchKey: currentSearchKey,
             offset: searchRequestOffset,
             shouldCalculateTotals,
+            prevReportsLength: filteredDataLength,
             isLoading: !!searchResults?.search?.isLoading,
             shouldSaveRecentSearch: searchRequestOffset === 0 && !shouldUseLiveData,
         });
@@ -585,9 +573,11 @@ function Search({
             searchKey: currentSearchKey,
             offset: searchRequestOffset,
             shouldCalculateTotals: true,
+            prevReportsLength: filteredDataLength,
             isLoading: false,
         });
     }, [
+        filteredDataLength,
         handleSearch,
         shownQueryJSON,
         currentSearchKey,
@@ -866,7 +856,10 @@ function Search({
                 // in the report RHP can reference the correct result set.
                 saveLastSearchParams({
                     queryJSON: shownQueryJSON,
+                    offset,
                     searchKey: currentSearchKey,
+                    hasMoreResults: !!searchResults?.search?.hasMoreResults,
+                    allowPostSearchRecount: true,
                 });
 
                 const route = ROUTES.SEARCH_MONEY_REQUEST_REPORT.getRoute({
@@ -938,6 +931,8 @@ function Search({
             email,
             accountID,
             shownQueryJSON,
+            offset,
+            searchResults?.search?.hasMoreResults,
             currentSearchKey,
             seedCarouselForOpenedExpense,
             getCurrencyDecimals,
@@ -1099,111 +1094,35 @@ function Search({
     };
 
     const fetchMoreResults = useCallback(() => {
-        // A first-page response replaces the snapshot rather than appending to it, so deriving the next page
-        // from `offset` instead of the snapshot's own cursor drifts the moment one lands mid-pagination.
-        // Live rows don't come from the snapshot, so live paging follows the pages that answered instead.
-        const serverOffset = shouldUseLiveData ? answeredLiveOffset : (searchResults?.search?.offset ?? 0);
-        const nextOffset = serverOffset + CONST.SEARCH.RESULTS_PAGE_SIZE;
-
-        // a failed page never writes `hasMoreResults`, and a failure doesn't mean the server is out of rows
-        if (!searchResults?.search?.hasMoreResults && !didLastLivePageFail) {
-            // before the first answer `hasMoreResults` is only the default, so wait for the server to say it is out of pages;
-            // no `state` means no request for this tab has even gone out yet
-            const hasLiveSearchStarted = searchResults?.search?.state !== undefined;
-            if (shouldUseLiveData && (!hasLiveSearchStarted || (isSnapshotPending && !isOffline))) {
-                wantedOffsetRef.current = nextOffset;
-                return;
-            }
-            // the server has nothing left, but the live scan can still hold rows past the cap: page those in locally
-            if (shouldUseLiveData && allDataLength > liveRowLimit) {
-                revealNextLivePage();
-            }
-            wantedOffsetRef.current = undefined;
+        // The shared cursor follows the search the user is on, so results held from the previous search do not page.
+        if (!isFocused || shouldShowLoadingState || hash !== currentSearchHash) {
             return;
         }
 
-        if (!isFocused || shouldShowLoadingState) {
-            return;
-        }
-
+        // a failed page retries once per end the user scrolls to, not on every rebuild while they sit at the bottom
         const hasScrolledToEnd = hasScrolledSinceLastEndRef.current;
         hasScrolledSinceLastEndRef.current = false;
-        // a failed page retries once per end the user scrolls to, not on every rebuild while they sit at the bottom
-        if (didLastLivePageFail && !hasScrolledToEnd) {
+
+        const nextPage = loadNextPage({rowCount: allDataLength, shouldCalculateTotals: shouldCalculateNextPageTotals, shouldRetryFailedPage: hasScrolledToEnd});
+        if (!nextPage) {
             return;
         }
-
-        // onEndReached refires mid-flight under the skeleton; recording the next offset would chase past the loading page
-        if (shouldUseLiveData && isLoadingMorePage) {
-            // a reload strands an adopted page in loading, so re-ask it once; search() drops it if it is still running
-            if (isLivePageAdopted && !isOffline) {
-                setIsLivePageAdopted(false);
-                handleSearch({
-                    queryJSON: shownQueryJSON,
-                    searchKey: currentSearchKey,
-                    offset: nextOffset,
-                    shouldCalculateTotals: shouldCalculateNextPageTotals,
-                    isLoading: false,
-                });
-            }
-            return;
-        }
-
-        if (serverOffset > allDataLength - CONST.SEARCH.RESULTS_PAGE_SIZE) {
-            return;
-        }
-
         // the cap can outrun the cursor, and pulling the cursor up to it would skip server pages for good
-        wantedOffsetRef.current = nextOffset;
-        // Offline, the request would only fail and leave an error on the snapshot. Hold the page until reconnect.
-        if (isLoadingMorePage || isOffline) {
-            return;
-        }
-
-        // Dispatched here rather than left to the offset effect: after a first-page response `nextOffset` can
+        wantedOffsetRef.current = nextPage.wantedOffset;
+        // Set here rather than left to the offset effect: after a first-page response the next offset can
         // equal the offset we already hold, and that effect only runs on a change. search() dedupes the pair.
-        setOffset(nextOffset);
-        handleSearch({
-            queryJSON: shownQueryJSON,
-            searchKey: currentSearchKey,
-            offset: nextOffset,
-            shouldCalculateTotals: shouldCalculateNextPageTotals,
-            isLoading: false,
-        });
-        // offline path returned above, so we never arm with no request running
-        if (shouldUseLiveData) {
-            setLivePageOffset(nextOffset);
+        if (nextPage.isRequested && nextPage.wantedOffset !== undefined) {
+            setOffset(nextPage.wantedOffset);
         }
-    }, [
-        isFocused,
-        isOffline,
-        shouldUseLiveData,
-        answeredLiveOffset,
-        isSnapshotPending,
-        liveRowLimit,
-        revealNextLivePage,
-        didLastLivePageFail,
-        isLivePageAdopted,
-        searchResults?.search?.hasMoreResults,
-        searchResults?.search?.state,
-        isLoadingMorePage,
-        searchResults?.search?.offset,
-        shouldShowLoadingState,
-        allDataLength,
-        handleSearch,
-        shownQueryJSON,
-        currentSearchKey,
-        shouldCalculateNextPageTotals,
-    ]);
+    }, [isFocused, shouldShowLoadingState, hash, currentSearchHash, loadNextPage, allDataLength, shouldCalculateNextPageTotals]);
 
     // Ask again for a page that never arrived, either because a search was still running when the list hit
     // its end or because a first-page response replaced it. Both leave the request with nothing to retry it.
     useEffect(() => {
-        const serverOffset = shouldUseLiveData ? answeredLiveOffset : (searchResults?.search?.offset ?? 0);
         // A first-page response that lands after the page it displaces drags the cursor back below the page we
         // hold, after that page's arrival already cleared the intent. The list has not moved, so arm it again.
         // Live rows stay in Onyx through that, so there is nothing to fetch again.
-        if (!shouldUseLiveData && wantedOffsetRef.current === undefined && searchResults?.search?.hasMoreResults && serverOffset < offset) {
+        if (!shouldUseLiveData && wantedOffsetRef.current === undefined && searchResults?.search?.hasMoreResults && loadedOffset < offset) {
             wantedOffsetRef.current = offset;
         }
 
@@ -1213,13 +1132,13 @@ function Search({
         }
 
         // a failed live page waits for the next end rather than retrying on its own
-        if (serverOffset >= wantedOffset || didLastLivePageFail) {
+        if (loadedOffset >= wantedOffset || didLastLivePageFail) {
             wantedOffsetRef.current = undefined;
             return;
         }
 
         fetchMoreResults();
-    }, [answeredLiveOffset, didLastLivePageFail, fetchMoreResults, isLoadingMorePage, offset, searchResults?.search?.hasMoreResults, searchResults?.search?.offset, shouldUseLiveData]);
+    }, [didLastLivePageFail, fetchMoreResults, isLoadingMorePage, loadedOffset, offset, searchResults?.search?.hasMoreResults, shouldUseLiveData]);
 
     const onLayoutBase = useCallback(() => {
         hasHadFirstLayout.current = true;
@@ -1515,6 +1434,7 @@ function Search({
                 searchKey: currentSearchKey,
                 offset: 0,
                 shouldCalculateTotals: shouldCalculateTotalsOnRetry,
+                prevReportsLength: filteredDataLength,
                 isLoading: !!searchResults?.search?.isLoading,
                 // Must match the page-level request this retry triggers, or search() re-sends the query as an upgrade.
                 shouldSaveRecentSearch: true,
