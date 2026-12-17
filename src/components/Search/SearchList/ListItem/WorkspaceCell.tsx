@@ -11,21 +11,14 @@ import React from 'react';
 import {View} from 'react-native';
 
 type WorkspaceCellProps = {
-    policyID?: string;
     report?: Report;
 };
 
-function WorkspaceCell({policyID, report}: WorkspaceCellProps) {
+function WorkspaceCell({report}: WorkspaceCellProps) {
     const styles = useThemeStyles();
     const icon = useReportWorkspaceIcon(report);
 
     if (report?.type !== CONST.REPORT.TYPE.EXPENSE && report?.type !== CONST.REPORT.TYPE.INVOICE) {
-        return null;
-    }
-
-    const name = icon.name ?? '';
-
-    if (!name) {
         return null;
     }
 
@@ -35,11 +28,11 @@ function WorkspaceCell({policyID, report}: WorkspaceCellProps) {
                 imageStyles={styles.alignSelfCenter}
                 size={CONST.AVATAR_SIZE.XXX_SMALL}
                 source={icon.source}
-                avatarID={policyID ?? CONST.DEFAULT_NUMBER_ID}
-                name={name}
+                avatarID={icon.id ?? CONST.DEFAULT_NUMBER_ID}
+                name={icon.name}
             />
             <TextWithTooltip
-                text={name}
+                text={icon.name}
                 shouldShowTooltip
                 style={[styles.flex1, styles.flexGrow1]}
                 isSelectable

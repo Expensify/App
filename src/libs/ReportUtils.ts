@@ -4996,7 +4996,10 @@ type GetIconsParams = {
     defaultIcon?: AvatarSource | null;
     defaultName?: string;
     defaultAccountID?: number;
-    policy?: OnyxInputOrEntry<Policy>;
+
+    /** Required so a caller cannot silently drop it: `getWorkspaceIcon` has no cache to fall back to, so a missing policy costs the workspace avatar. */
+    policy: OnyxInputOrEntry<Policy>;
+
     invoiceReceiverPolicy?: OnyxInputOrEntry<Policy>;
     isReportArchived?: boolean;
     // TODO: Make `pendingDeleteMemberAccountIDs` a required param once https://github.com/Expensify/App/issues/66421 is done

@@ -52,6 +52,22 @@ jest.mock('@hooks/useOnyx', () => (key: string, options?: {selector?: (value: un
     return [options?.selector ? options.selector(value) : value, {status: 'loaded'}];
 });
 
+// `useReportWorkspaceIcon` reads the policy row through the unwrapped `useOnyx`, so that it stays live under
+// SearchScopeProvider. Serve it from the same map as the wrapper, otherwise the workspace icon falls back.
+jest.mock('react-native-onyx', () => {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+    const actual = jest.requireActual('react-native-onyx');
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
+    return {
+        ...actual,
+        __esModule: true,
+        useOnyx: (key: string, options?: {selector?: (value: unknown) => unknown}) => {
+            const value = mockOnyxData[key];
+            return [options?.selector ? options.selector(value) : value, {status: 'loaded'}];
+        },
+    };
+});
+
 jest.mock('@hooks/useStyleUtils', () => jest.fn(() => ({getContainerStyles: mockGetContainerStyles})));
 
 jest.mock('@hooks/useLazyAsset', () => ({

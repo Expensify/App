@@ -2044,16 +2044,27 @@ describe('ReportUtils', () => {
                 expect(icon.source).toBe(passedAvatarURL);
             });
 
-            it('should not reach for the cached avatar when the caller has no policy', () => {
-                // Given the same cached policy, and a report carrying no `policyAvatar` of its own
-                const report = {...LHNTestUtils.getFakeReport(), policyID: CACHED_POLICY_ID, policyAvatar: undefined};
+            it('should not reach for the cached avatar when the caller has no policy', async () => {
+                // Given a policy that only exists in Onyx, under an ID no other test has resolved an icon for.
+                // `workSpaceIconsCache` is module-level and keyed by policy ID, and `getWorkspaceIcon` returns the
+                // cached icon whenever the computed avatar is undefined, so sharing an ID would decide this by test order.
+                const unseenPolicyID = 'wsIconUncachedPolicyID';
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${unseenPolicyID}`, {
+                    ...LHNTestUtils.getFakePolicy(unseenPolicyID, 'Unseen WS'),
+                    avatarURL: CACHED_AVATAR_URL,
+                });
+                await waitForBatchedUpdates();
+                const report = {...LHNTestUtils.getFakeReport(), policyID: unseenPolicyID, policyAvatar: undefined};
 
                 // When the icon is built without a policy
                 const icon = getWorkspaceIcon(report, translateLocal, undefined);
 
-                // Then the cached avatar never reaches the icon. The name still resolves from the cache because
+                // Then the cached avatar never reaches the icon. The name still resolves from Onyx because
                 // `getPolicyName` keeps its own fallback, which the next part of #66415 removes.
                 expect(icon.source).not.toBe(CACHED_AVATAR_URL);
+
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${unseenPolicyID}`, null);
+                await waitForBatchedUpdates();
             });
         });
     });
@@ -11474,7 +11485,14 @@ describe('ReportUtils', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${groupChatReport.reportID}`, groupChatReport);
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, fakePersonalDetails);
 
-            const icons = getIcons({report: groupChatReport, formatPhoneNumber, translate: translateLocal, personalDetails: fakePersonalDetails, pendingDeleteMemberAccountIDs: ['4']});
+            const icons = getIcons({
+                policy: undefined,
+                report: groupChatReport,
+                formatPhoneNumber,
+                translate: translateLocal,
+                personalDetails: fakePersonalDetails,
+                pendingDeleteMemberAccountIDs: ['4'],
+            });
 
             expect(icons.at(0)?.name).toEqual('One, Three, Two');
         });
@@ -11488,7 +11506,7 @@ describe('ReportUtils', () => {
             });
 
             // When the caller builds the icons without passing the pending delete members
-            const icons = getIcons({report: groupChatReport, formatPhoneNumber, translate: translateLocal, personalDetails: fakePersonalDetails});
+            const icons = getIcons({policy: undefined, report: groupChatReport, formatPhoneNumber, translate: translateLocal, personalDetails: fakePersonalDetails});
 
             // Then the pending member is still listed: getGroupChatName no longer falls back to reading Onyx itself
             expect(icons.at(0)?.name).toEqual('Four, One, Three, Two');
@@ -11498,7 +11516,14 @@ describe('ReportUtils', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${groupChatReport.reportID}`, groupChatReport);
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, fakePersonalDetails);
 
-            const icons = getIcons({report: groupChatReport, formatPhoneNumber, translate: translateLocal, personalDetails: fakePersonalDetails, pendingDeleteMemberAccountIDs: []});
+            const icons = getIcons({
+                policy: undefined,
+                report: groupChatReport,
+                formatPhoneNumber,
+                translate: translateLocal,
+                personalDetails: fakePersonalDetails,
+                pendingDeleteMemberAccountIDs: [],
+            });
 
             expect(icons.at(0)?.source).toEqual(getDefaultGroupAvatar(groupChatReport.reportID));
             expect(icons.at(0)?.name).toEqual('Four, One, Three, Two');
@@ -11559,6 +11584,7 @@ describe('ReportUtils', () => {
 
             // When the icons are built with the caller's parent report action
             const icons = getIcons({
+                policy: undefined,
                 report: expenseRequest,
                 formatPhoneNumber,
                 translate: translateLocal,
@@ -11578,6 +11604,7 @@ describe('ReportUtils', () => {
 
             // When the icons are built with the caller's parent report action
             const icons = getIcons({
+                policy: undefined,
                 report: chatThread,
                 formatPhoneNumber,
                 translate: translateLocal,
@@ -11598,7 +11625,7 @@ describe('ReportUtils', () => {
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, fakePersonalDetails);
 
             // When the icons are built without a parent report action
-            const icons = getIcons({report: chatThread, formatPhoneNumber, translate: translateLocal, personalDetails: fakePersonalDetails});
+            const icons = getIcons({policy: undefined, report: chatThread, formatPhoneNumber, translate: translateLocal, personalDetails: fakePersonalDetails});
 
             // Then the avatar still resolves from Onyx until every caller passes the action
             expect(icons.at(0)?.id).toBe(onyxActorAccountID);

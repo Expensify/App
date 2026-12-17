@@ -90,7 +90,14 @@ let mockPersonalDetails: PersonalDetailsList = {};
 
 // The live list, which the component reads while there is no Search snapshot
 jest.mock('react-native-onyx', () =>
-    jest.requireActual<{default: typeof mockOnyxWithLivePersonalDetails}>('../../../../utils/mockOnyxWithLivePersonalDetails').default(() => mockPersonalDetails),
+    jest
+        .requireActual<{default: typeof mockOnyxWithLivePersonalDetails}>('../../../../utils/mockOnyxWithLivePersonalDetails')
+        // `useReportWorkspaceIcon` reads the policy row through the unwrapped `useOnyx` so it stays live under
+        // SearchScopeProvider, so serve it from the same map as the wrapper's mock.
+        .default(
+            () => mockPersonalDetails,
+            () => mockOnyxData,
+        ),
 );
 
 const renderWithPersonalDetails = (ui: React.ReactElement) => render(ui);
