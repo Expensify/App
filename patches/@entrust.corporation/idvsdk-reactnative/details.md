@@ -31,5 +31,5 @@
     ```
   
 - Upstream PR/issue: None. The library's source is not public: its repository, https://github.com/EntrustCorporation/IdvSDK-ReactNative, holds only a sample app, so there is nowhere to open a PR.
-- E/App issue: TODO
+- E/App issue: https://github.com/Expensify/App/issues/96908
 - PR introducing patch: https://github.com/Expensify/App/pull/110051
