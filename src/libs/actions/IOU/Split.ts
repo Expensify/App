@@ -1415,6 +1415,12 @@ function updateSplitSharesForNewTotal(
 
     if (iouType === CONST.IOU.TYPE.SPLIT) {
         const shareAccountIDs = Object.keys(transaction.splitShares ?? {}).map(Number);
+
+        // Zero shares fail the split check, so a scan whose amount is still empty gets no shares until it has one
+        if (!amount && shareAccountIDs.length === 0) {
+            return;
+        }
+
         const participantAccountIDs =
             shareAccountIDs.length > 0 ? shareAccountIDs : (transaction.participants ?? []).map((participant) => participant.accountID).filter((id): id is number => id !== undefined);
         if (participantAccountIDs.length > 0) {

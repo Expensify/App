@@ -4158,5 +4158,33 @@ describe('actions/IOU/BulkEdit', () => {
                 [OTHER_ACCOUNT_ID]: {amount: 2500, isModified: false},
             });
         });
+
+        it('gives no split shares to a scanned split without an amount when only the currency changes', async () => {
+            // Given a scanned split whose amount is still empty, so it has no shares yet
+            const transaction: Transaction = {
+                ...createScanDraft('7', 'Cafe'),
+                amount: 0,
+                currency: CONST.CURRENCY.USD,
+                participants: [{accountID: CURRENT_USER_ACCOUNT_ID}, {accountID: OTHER_ACCOUNT_ID}],
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}7`, transaction);
+
+            // When the user bulk changes only the currency
+            updateMultipleDraftMoneyRequests({
+                transactions: [transaction],
+                changes: {currency: 'EUR'},
+                policy: undefined,
+                policyTags: undefined,
+                iouType: CONST.IOU.TYPE.SPLIT,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the currency changes but no zero shares are added, because zero shares would block creating the split
+            const draft = await getDraft('7');
+            expect(draft?.currency).toBe('EUR');
+            expect(draft?.splitShares).toBeUndefined();
+        });
     });
 });
