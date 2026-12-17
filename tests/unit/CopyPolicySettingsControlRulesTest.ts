@@ -12,8 +12,14 @@ import createRandomPolicy from '../utils/collections/policies';
 const ALL_PARTS: Part[] = ['members', 'workflows', 'rules', 'categories', 'tags', 'taxes', 'accounting'];
 
 function makeSource(policy: Record<string, unknown> = {}, categories?: PolicyCategories, tagLists?: PolicyTagLists): ControlRuleSource {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- partial test fixture
-    return {policy: {id: '1', name: 'Source', type: CONST.POLICY.TYPE.CORPORATE, ...policy} as unknown as Policy, categories, tagLists, collectTargetCurrencies: [CONST.CURRENCY.USD]};
+    return {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- partial test fixture
+        policy: {id: '1', name: 'Source', type: CONST.POLICY.TYPE.CORPORATE, ...policy} as unknown as Policy,
+        categories,
+        tagLists,
+        collectTargetCurrencies: [CONST.CURRENCY.USD],
+        isCurrencyCopied: false,
+    };
 }
 
 function getReasons(source: ControlRuleSource, parts: Part[] = ALL_PARTS): string[] {
@@ -70,6 +76,7 @@ describe('getControlOnlyCopyReasons', () => {
         ['categories.limitsAndRequirements', makeSource({}, category({commentHint: 'Add a note'}))],
         ['tags.glCodes', makeSource({}, undefined, {Tag: tagList([{'GL Code': '7000'}])})],
         ['tags.multiLevel', makeSource({}, undefined, {Dept: tagList([{}], 'Dept'), Project: tagList([{}], 'Project')})],
+        ['tags.multiLevel', makeSource({connections: {exactOnline: {config: {credentialOwnerID: ''}}}}, undefined, {Dept: tagList([{}], 'Dept'), Project: tagList([{}], 'Project')})],
         ['taxes.customCodes', makeSource({taxRates: {taxes: {NEW: {name: 'Rate', value: '5%', code: 'NEW', previousTaxCodes: ['OLD']}}}})],
         ['accounting.controlConnection', makeSource({connections: {netsuite: {accountID: '123'}}})],
     ])('returns %s when the source uses it', (reason, source) => {
@@ -82,6 +89,10 @@ describe('getControlOnlyCopyReasons', () => {
         ['auto-pay with a limit but no bank account', makeSource({autoReimbursement: {limit: 10000}})],
         ['advanced approval on a Submit workspace', makeSource({type: CONST.POLICY.TYPE.SUBMIT, approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED})],
         ['a connection with no company ID', makeSource({connections: {netsuite: {}}})],
+        [
+            'several tag levels synced by Exact Online once a grant is linked',
+            makeSource({connections: {exactOnline: {config: {credentialOwnerID: '1'}}}}, undefined, {A: tagList([{}], 'A'), B: tagList([{}], 'B')}),
+        ],
         ['a Collect-friendly connection', makeSource({connections: {quickbooksOnline: {config: {realmId: '1'}}}})],
         [
             'several tag levels synced by an accounting connection',
@@ -118,6 +129,10 @@ describe('auto-pay', () => {
 
     it('is not reported when every Collect target is in another currency, because the copy skips it', () => {
         expect(getReasons({...makeSource(autoPaySource), collectTargetCurrencies: ['GBP']})).toEqual([]);
+    });
+
+    it('is reported for a target in another currency when the currency is copied first', () => {
+        expect(getReasons({...makeSource(autoPaySource), collectTargetCurrencies: ['GBP'], isCurrencyCopied: true})).toContain('workflows.autoPay');
     });
 
     it('is reported when a Collect target shares the source currency', () => {

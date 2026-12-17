@@ -25,6 +25,9 @@ type ControlRuleSource = {
 
     /** Currencies of the Collect targets. Auto-pay is skipped for a target in another currency, so it only needs Control for these. */
     collectTargetCurrencies: readonly string[];
+
+    /** The currency part is copied before the workflows, so every Collect target then has the source currency. */
+    isCurrencyCopied: boolean;
 };
 
 type ControlCopyRule = {
@@ -75,6 +78,25 @@ const CONTROL_ONLY_CONNECTION_NAMES = new Set<string>([
     CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT,
     CONST.POLICY.CONNECTIONS.NAME.DUALENTRY,
     CONST.POLICY.CONNECTIONS.NAME.RILLET,
+]);
+
+/** Integrations that sync tag levels into a workspace. */
+const TAG_MANAGING_CONNECTION_NAMES = new Set<string>([
+    CONST.POLICY.CONNECTIONS.NAME.EXACT_ONLINE,
+    CONST.POLICY.CONNECTIONS.NAME.QBO,
+    CONST.POLICY.CONNECTIONS.NAME.QBD,
+    CONST.POLICY.CONNECTIONS.NAME.NETSUITE,
+    CONST.POLICY.CONNECTIONS.NAME.XERO,
+    CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT,
+    CONST.POLICY.CONNECTIONS.NAME.DUALENTRY,
+    CONST.POLICY.CONNECTIONS.NAME.RILLET,
+    CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL,
+    CONST.POLICY.CONNECTIONS.NAME.CERTINIA,
+    CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE,
+    CONST.POLICY.CONNECTIONS.NAME.ODOO,
+    CONST.POLICY.CONNECTIONS.NAME.DIGITS,
+    CONST.POLICY.CONNECTIONS.NAME.COUNT,
+    CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS,
 ]);
 
 const isPositiveNumber = (value: unknown): boolean => typeof value === 'number' && value > 0;
@@ -128,6 +150,18 @@ function hasConfiguredConnection(policy: Policy, connectionName: string): boolea
     return !!connection && typeof connection === 'object' && !!path && isNonEmptyString(getValueAtPath(connection, path));
 }
 
+function hasTagManagingConnection(policy: Policy): boolean {
+    const connections: Record<string, unknown> = policy.connections ?? {};
+    return [...TAG_MANAGING_CONNECTION_NAMES].some((connectionName) => {
+        const connection = connections[connectionName];
+        if (!connection || typeof connection !== 'object') {
+            return false;
+        }
+        // An Exact OAuth attempt does not manage tags until a verified grant is linked.
+        return connectionName !== CONST.POLICY.CONNECTIONS.NAME.EXACT_ONLINE || isNonEmptyString(getValueAtPath(connection, ['config', 'credentialOwnerID']));
+    });
+}
+
 function hasCustomRoles({policy}: ControlRuleSource): boolean {
     return Object.values(policy.employeeList ?? {}).some((employee) => isActiveItem(employee) && CORPORATE_ONLY_ROLES.has(employee?.role ?? ''));
 }
@@ -152,10 +186,13 @@ function hasAutoApproval({policy}: ControlRuleSource): boolean {
     return isPositiveNumber(policy.autoApproval.limit);
 }
 
-function hasAutoPay({policy, collectTargetCurrencies}: ControlRuleSource): boolean {
+function hasAutoPay({policy, collectTargetCurrencies, isCurrencyCopied}: ControlRuleSource): boolean {
     // Auto-pay is copied only together with its bank account.
     if (!policy.autoReimbursement || !policy.achAccount || !isPositiveNumber(policy.autoReimbursement.limit)) {
         return false;
+    }
+    if (isCurrencyCopied) {
+        return collectTargetCurrencies.length > 0;
     }
     const sourceCurrency = policy.outputCurrency || CONST.CURRENCY.USD;
     return collectTargetCurrencies.some((currency) => currency === sourceCurrency);
@@ -186,8 +223,8 @@ function hasMultiLevelTags({policy, tagLists}: ControlRuleSource): boolean {
     if (Object.values(tagLists ?? {}).filter(isActiveItem).length < 2) {
         return false;
     }
-    // Accounting connections sync several tag levels (such as classes and locations) into any plan, so only levels built by hand need Control.
-    return !Object.keys(CONNECTION_COMPANY_ID_PATHS).some((connectionName) => hasConfiguredConnection(policy, connectionName));
+    // Integrations sync several tag levels (such as classes and locations) into any plan, so only levels built by hand need Control.
+    return !hasTagManagingConnection(policy);
 }
 
 function hasCustomTaxCodes({policy}: ControlRuleSource): boolean {
