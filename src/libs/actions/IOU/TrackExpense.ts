@@ -202,6 +202,8 @@ type GetTrackExpenseInformationParams = {
     shouldDeferAutoSubmit?: boolean;
     existingTransaction?: OnyxEntry<OnyxTypes.Transaction>;
     existingTransactionID?: string;
+    /** The draft at existingTransactionID, or at CONST.IOU.OPTIMISTIC_TRANSACTION_ID without one, used to build the expense when no existing transaction is given. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108339 */
+    existingTransactionDraft?: OnyxEntry<OnyxTypes.Transaction>;
     optimisticTransactionID?: string;
     currentReportActionID?: string;
     existingTransactionThreadReportID?: string;
@@ -916,6 +918,8 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
         shouldDeferAutoSubmit,
         existingTransaction,
         existingTransactionID,
+        // Callers that don't pass the draft yet still read it from the deprecated Onyx.connect subscription, tracked in https://github.com/Expensify/App/issues/108339
+        existingTransactionDraft = getAllTransactionDrafts()[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${existingTransactionID ?? CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`],
         optimisticTransactionID: providedOptimisticTransactionID,
         currentReportActionID,
         existingTransactionThreadReportID,
@@ -1178,8 +1182,7 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
     // But we'll use the `shouldUseMoneyReport && iouReport` check further instead of `shouldUseMoneyReport` to avoid TS errors.
 
     // STEP 3: Build optimistic receipt and transaction
-    const existingTransactionData =
-        existingTransaction ?? getAllTransactionDrafts()[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${existingTransactionID ?? CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`];
+    const existingTransactionData = existingTransaction ?? existingTransactionDraft;
     const isDistanceRequest = existingTransactionData && isDistanceRequestTransactionUtils(existingTransactionData);
     const isManualDistanceRequest = existingTransactionData && isManualDistanceRequestTransactionUtils(existingTransactionData);
     const isOdometerDistanceRequest = existingTransactionData && isOdometerDistanceRequestTransactionUtils(existingTransactionData);
@@ -2593,6 +2596,7 @@ function planTrackExpense(params: CreateTrackExpenseParams): TrackExpensePlan | 
         participantParams,
         policyParams: policyData = {},
         existingTransaction,
+        existingTransactionDraft,
         transactionParams: transactionData,
         accountantParams,
         shouldPlaySound = true,
@@ -2748,6 +2752,7 @@ function planTrackExpense(params: CreateTrackExpenseParams): TrackExpensePlan | 
         action,
         shouldDeferAutoSubmit,
         existingTransaction,
+        existingTransactionDraft,
         optimisticTransactionID,
         currentReportActionID,
         existingTransactionThreadReportID,

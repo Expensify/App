@@ -113,6 +113,9 @@ anySubmission
   / "any-submission"i { return "anySubmission"; }
 paid = "paid"i { return "paid"; }
 exported = "exported"i { return "exported"; }
+exportFailed
+  = "exportFailed"i { return "exportFailed"; }
+  / "export-failed"i { return "exportFailed"; }
 posted = "posted"i { return "posted"; }
 withdrawn = "withdrawn"i { return "withdrawn"; }
 workflowStage = "workflowStage"i / "workflow-stage"i { return "workflowStage"; }
