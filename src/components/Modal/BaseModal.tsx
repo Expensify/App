@@ -26,9 +26,12 @@ import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import ComposerFocusManager from '@libs/ComposerFocusManager';
 import {canUseTouchScreen as canUseTouchScreenCheck} from '@libs/DeviceCapabilities';
+import getHadTabNavigation from '@libs/hadTabNavigation';
+import isHTMLElement from '@libs/isHTMLElement';
 import NarrowPaneContext from '@libs/Navigation/AppNavigator/Navigators/NarrowPaneContext';
 import Overlay from '@libs/Navigation/AppNavigator/Navigators/Overlay';
 import Navigation from '@libs/Navigation/Navigation';
+import suppressFocusRing from '@libs/suppressFocusRing';
 
 import variables from '@styles/variables';
 
@@ -129,6 +132,7 @@ function BaseModal({
     const shouldCallHideModalOnUnmount = useRef(false);
     const hideModalCallbackRef = useRef<(callHideCallback: boolean) => void>(undefined);
     const bottomDockedDismissButtonRef = useRef<ComponentRef<typeof View>>(null);
+    const dismissFocusRingCleanupRef = useRef<(() => void) | undefined>(undefined);
     const [fallbackModalID] = useState(() => ComposerFocusManager.getId());
     const coveringModalID = fallbackModalID;
     // On Android the hide callback fires from the reanimated exit-animation snapshot taken when the close began,
@@ -356,10 +360,29 @@ function BaseModal({
     };
 
     const shouldShowBottomDockedDismissButton = isSmallScreenWidth && type === CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED && !!(onBackdropPress ?? onClose);
+
+    useEffect(
+        () => () => {
+            dismissFocusRingCleanupRef.current?.();
+            dismissFocusRingCleanupRef.current = undefined;
+        },
+        [isVisible, shouldShowBottomDockedDismissButton],
+    );
+
     // `bottomDockedDismissButtonRef.current` can be `null` by the time focus-trap reads `initialFocus` (the read is
     // deferred via setTimeout) — e.g. the sheet was dismissed quickly, or a layout change flipped `shouldShowBottomDockedDismissButton`
     // and unmounted the button. focus-trap throws on a `null` (vs `false`) initial focus, so coerce it to `false` ("no initial focus").
-    const modalInitialFocus = shouldShowBottomDockedDismissButton ? () => bottomDockedDismissButtonRef.current ?? false : initialFocus;
+    const modalInitialFocus = shouldShowBottomDockedDismissButton
+        ? () => {
+              dismissFocusRingCleanupRef.current?.();
+              dismissFocusRingCleanupRef.current = undefined;
+              const dismissButton = bottomDockedDismissButtonRef.current;
+              if (isHTMLElement(dismissButton) && !getHadTabNavigation()) {
+                  dismissFocusRingCleanupRef.current = suppressFocusRing(dismissButton);
+              }
+              return dismissButton ?? false;
+          }
+        : initialFocus;
 
     return (
         <ModalContext.Provider value={modalContextValue}>

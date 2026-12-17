@@ -7,6 +7,8 @@ import type ReanimatedModalProps from '@components/Modal/ReanimatedModal/types';
 import type UseResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import type ComposerFocusManagerType from '@libs/ComposerFocusManager';
+import type * as HadTabNavigation from '@libs/hadTabNavigation';
+import {isFocusRingSuppressed} from '@libs/suppressFocusRing';
 
 import type * as ModalActions from '@userActions/Modal';
 
@@ -19,6 +21,8 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 describe('BaseModal', () => {
     afterEach(() => {
+        jest.dontMock('@libs/hadTabNavigation');
+        jest.dontMock('@hooks/useResponsiveLayout');
         jest.resetModules();
     });
 
@@ -54,6 +58,88 @@ describe('BaseModal', () => {
         }
         // dismiss button never mounted -> ref.current is null -> the getter resolves to false (no crash)
         expect(initialFocus()).toBe(false);
+    });
+
+    it.each([false, true])('suppresses only non-Tab initial focus and owns cleanup when Tab navigation=%s', (hadTabNavigation) => {
+        // Given a narrow bottom-docked sheet whose Dismiss ref points at a real web control
+        let captured: ReanimatedModalProps | undefined;
+        let hasTabbed = hadTabNavigation;
+        const dismissButton = document.createElement('button');
+        document.body.appendChild(dismissButton);
+        jest.doMock('react', () => React);
+        jest.doMock('@libs/hadTabNavigation', () => ({
+            ...jest.requireActual<typeof HadTabNavigation>('@libs/hadTabNavigation'),
+            __esModule: true,
+            default: () => hasTabbed,
+        }));
+        jest.doMock('@hooks/useResponsiveLayout', () => {
+            const {default: useResponsiveLayout} = jest.requireActual<{default: typeof UseResponsiveLayout}>('@hooks/useResponsiveLayout');
+            return {
+                __esModule: true,
+                default: function useNarrowResponsiveLayout() {
+                    return {...useResponsiveLayout(), isSmallScreenWidth: true};
+                },
+            };
+        });
+        jest.doMock('@components/Modal/ReanimatedModal', () => ({
+            __esModule: true,
+            default: (props: ReanimatedModalProps) => {
+                captured = props;
+                return props.children;
+            },
+        }));
+        const {default: BaseModal} = jest.requireActual<{default: typeof BaseModalComponent}>('@components/Modal/BaseModal');
+        const onClose = jest.fn();
+        const renderModal = (isVisible: boolean) => (
+            <BaseModal
+                isVisible={isVisible}
+                type={CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED}
+                onClose={onClose}
+            >
+                {null}
+            </BaseModal>
+        );
+        const {rerender, unmount} = render(renderModal(true), {createNodeMock: () => dismissButton});
+        const getInitialFocus = () => {
+            const initialFocus = captured?.initialFocus;
+            if (typeof initialFocus !== 'function') {
+                throw new Error('Expected a bottom-docked initial-focus getter');
+            }
+            return initialFocus();
+        };
+
+        // When focus-trap evaluates the getter repeatedly before applying initial focus
+        expect(getInitialFocus()).toBe(dismissButton);
+        expect(getInitialFocus()).toBe(dismissButton);
+        dismissButton.focus();
+
+        // Then Dismiss stays first, without hiding a keyboard user's indicator
+        expect(isFocusRingSuppressed(dismissButton)).toBe(!hadTabNavigation);
+
+        // When keyboard navigation is established before another getter evaluation
+        hasTabbed = true;
+        getInitialFocus();
+
+        // Then previously owned suppression is cleared rather than left on the keyboard target
+        expect(isFocusRingSuppressed(dismissButton)).toBe(false);
+
+        // When a non-keyboard sheet closes and later reopens
+        hasTabbed = false;
+        getInitialFocus();
+        rerender(renderModal(false));
+
+        // Then closing disposes suppression, and reopening can acquire it again
+        expect(isFocusRingSuppressed(dismissButton)).toBe(false);
+        rerender(renderModal(true));
+        getInitialFocus();
+        expect(isFocusRingSuppressed(dismissButton)).toBe(true);
+
+        // When the visible sheet is removed without first closing
+        unmount();
+
+        // Then no suppression outlives its owner
+        expect(isFocusRingSuppressed(dismissButton)).toBe(false);
+        dismissButton.remove();
     });
 
     it.each([
