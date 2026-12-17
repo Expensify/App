@@ -24,7 +24,7 @@ const syncedComposerTags = makeMutable<number[]>([]);
 let lastSyncedComposerTags: number[] = [];
 
 function getComposerTag(composer: ComposerRef | ComponentRef<typeof TextInput> | null): number | null {
-    return findNodeHandle(composer && 'measure' in composer ? composer : null);
+    return findNodeHandle(composer && 'measure' in composer ? composer : null) ?? null;
 }
 
 function getComposerTags(): number[] {
