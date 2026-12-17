@@ -7,8 +7,6 @@ internalScope: Audience is members and approvers looking for a missing expense o
 
 # Find a Missing Receipt or Expense
 
-## How receipts are added to expenses
-
 When you scan, email, or text a receipt to Expensify, it can create a new expense with that file as the primary receipt. If you use **Add additional receipt** on an existing expense, the file appears in the comments on that expense.
 
 ## How to check your account and find recently added expenses
