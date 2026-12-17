@@ -624,11 +624,13 @@ describe('FlatNavTabPressListeners', () => {
         await renderListeners(SCREENS.HOME);
         press(SCREENS.NATIVE_TAB_ITEM.MORE);
 
-        // When the user picks an entry
-        act(() => getMoreMenuProps()?.onItemPicked());
+        // When the user picks an entry that navigates within the press
+        const openItem = jest.fn();
+        act(() => getMoreMenuProps()?.onItemPicked(openItem));
 
-        // Then the menu fades out with the More item still selected, since every entry is shown under More and the
-        // selection would otherwise go back to Home and return
+        // Then the entry opens and the menu fades out with the More item still selected, since every entry is shown
+        // under More and the selection would otherwise go back to Home and return
+        expect(openItem).toHaveBeenCalledTimes(1);
         expect(getMoreMenuProps()?.isVisible).toBe(false);
         expect(isMoreItemSelected()).toBe(true);
 
@@ -637,6 +639,69 @@ describe('FlatNavTabPressListeners', () => {
 
         // Then the menu no longer holds the selection, which now follows the tab the picked entry opened
         expect(isMoreItemSelected()).toBe(false);
+    });
+
+    it('keeps the More item selected after a pick until the entry has navigated, when that outlasts the closing of the menu', async () => {
+        // Given Home focused with the More menu open
+        jest.mocked(MoreMenuPopover).mockImplementation(MountedMoreMenu);
+        const fadeEndCallbacks = holdMoreMenuFades();
+        await renderListeners(SCREENS.HOME);
+        press(SCREENS.NATIVE_TAB_ITEM.MORE);
+
+        // When the user picks an entry that navigates only after a lookup, as Workspaces does, and the menu finishes
+        // closing while the lookup is still running
+        let finishOpening: () => void = () => {};
+        const opening = new Promise<void>((resolve) => {
+            finishOpening = resolve;
+        });
+        act(() => getMoreMenuProps()?.onItemPicked(() => opening));
+        await act(async () => {
+            fadeEndCallbacks.at(-1)?.({finished: true});
+            await Promise.resolve();
+        });
+
+        // Then the More item is still selected over Home, since giving the selection back now would highlight Home
+        // until the entry opens under More
+        expect(isMoreItemSelected()).toBe(true);
+        // And the menu takes no touches meanwhile
+        expect(getMoreMenuProps()?.isVisible).toBe(false);
+
+        // When the entry has navigated
+        await act(async () => {
+            finishOpening();
+            await opening;
+        });
+
+        // Then the menu is gone and no longer holds the selection, which now follows the tab the picked entry opened
+        expect(isMoreItemSelected()).toBe(false);
+        expect(screen.queryByTestId('MoreMenu')).toBeNull();
+    });
+
+    it('leaves a menu opened again alone when the entry of an earlier pick navigates', async () => {
+        // Given the More menu closed by a pick whose entry is still looking up what to open after the menu has closed
+        const fadeEndCallbacks = holdMoreMenuFades();
+        await renderListeners(SCREENS.HOME);
+        press(SCREENS.NATIVE_TAB_ITEM.MORE);
+        let finishOpening: () => void = () => {};
+        const opening = new Promise<void>((resolve) => {
+            finishOpening = resolve;
+        });
+        act(() => getMoreMenuProps()?.onItemPicked(() => opening));
+        await act(async () => {
+            fadeEndCallbacks.at(-1)?.({finished: true});
+            await Promise.resolve();
+        });
+
+        // When the user opens the menu again and the entry of the earlier pick then navigates
+        press(SCREENS.NATIVE_TAB_ITEM.MORE);
+        await act(async () => {
+            finishOpening();
+            await opening;
+        });
+
+        // Then the new menu stays open, since the earlier pick closes only the menu it was made in
+        expect(getMoreMenuProps()?.isVisible).toBe(true);
+        expect(isMoreItemSelected()).toBe(true);
     });
 
     it('closes the More menu when the create menu opens', async () => {

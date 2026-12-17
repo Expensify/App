@@ -94,7 +94,12 @@ const ROW_KEYS = {
 } as Record<string, string>;
 
 const onClose = jest.fn();
-const onItemPicked = jest.fn();
+// Opens the picked entry as the opener of the menu does once it has started closing the menu, and keeps what each entry
+// handed back
+const pickedItemOpenings: Array<Promise<void> | void> = [];
+const onItemPicked = jest.fn((openItem: () => Promise<void> | void) => {
+    pickedItemOpenings.push(openItem());
+});
 
 const visibility = createMoreMenuCardVisibility();
 
@@ -139,6 +144,7 @@ function getMenuItem(key: string) {
 describe('MoreMenuPopover', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        pickedItemOpenings.length = 0;
         jest.mocked(useFlatNavSections).mockReturnValue(SECTIONS);
         mockShortcutHandlers.clear();
         mockFocusedIndex = -1;
@@ -244,6 +250,9 @@ describe('MoreMenuPopover', () => {
         // Given the menu open over Home
         renderMenu(true, SCREENS.HOME);
 
+        const workspacesNavigation = Promise.resolve();
+        mockNavigateToWorkspaces.mockReturnValue(workspacesNavigation);
+
         // When each row is pressed
         getMenuItem(MORE_MENU.ITEM.SAVED).onPress?.(createMock<GestureResponderEvent>({}));
         getMenuItem(MORE_MENU.ITEM.INSIGHTS).onPress?.(createMock<GestureResponderEvent>({}));
@@ -258,6 +267,8 @@ describe('MoreMenuPopover', () => {
         // And each press reports the pick, which closes the menu so it does not cover the screen the row opens
         expect(onItemPicked).toHaveBeenCalledTimes(3);
         expect(onClose).not.toHaveBeenCalled();
+        // And the Workspaces pick hands over the lookup it navigates after, so the opener can wait for it
+        expect(pickedItemOpenings).toEqual([undefined, undefined, workspacesNavigation]);
     });
 
     it('closes on a tap outside the card, and takes no touches or screen reader focus while closing', () => {

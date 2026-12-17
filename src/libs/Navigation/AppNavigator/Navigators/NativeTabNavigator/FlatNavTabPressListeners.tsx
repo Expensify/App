@@ -140,18 +140,28 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
 
     // The exit starts before the state changes: a bar press renders the tab it opens at the end of the press, together
     // with this state, and the native driver starts the exit on the UI thread without waiting for that render.
-    const exitMoreMenu = (closingState: Extract<MoreMenuState, 'closing' | 'closingAfterPick'>) => {
+    const exitMoreMenu = (closingState: Extract<MoreMenuState, 'closing' | 'closingAfterPick'>, openPickedItem?: () => Promise<void> | void) => {
         if (moreMenuState !== 'open') {
+            openPickedItem?.();
             return;
         }
+        // This can run after the menu was opened again, so it unmounts only the menu this exit closed.
+        const unmountClosedMoreMenu = () => setMoreMenuState((previousState) => (previousState === closingState ? 'closed' : previousState));
+        let pickedItemOpening: Promise<void> | void;
         startMoreMenuCardExit(moreMenuVisibility, ({finished}) => {
             if (!finished) {
                 return;
             }
-            // The end of a finished exit can arrive after the menu was opened again, so it unmounts only a closing menu.
-            setMoreMenuState((previousState) => (previousState === 'open' ? previousState : 'closed'));
+            if (!pickedItemOpening) {
+                unmountClosedMoreMenu();
+                return;
+            }
+            // An entry that opens after a lookup can navigate after the exit has ended. The menu keeps the More item
+            // selected until then, or the selection would go back to the tab under the menu and return.
+            pickedItemOpening.finally(unmountClosedMoreMenu);
         });
         setMoreMenuState(closingState);
+        pickedItemOpening = openPickedItem?.();
     };
     const closeMoreMenu = () => exitMoreMenu('closing');
 
@@ -252,7 +262,7 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
                     key={moreMenuOpeningCount}
                     isVisible={moreMenuState === 'open'}
                     onClose={closeMoreMenu}
-                    onItemPicked={() => exitMoreMenu('closingAfterPick')}
+                    onItemPicked={(openItem) => exitMoreMenu('closingAfterPick', openItem)}
                     visibility={moreMenuVisibility}
                     focusedTabRouteName={moreMenuFocusedTabRouteName}
                     tabBarItemIconWidths={getTabBarItemIconWidths()}
