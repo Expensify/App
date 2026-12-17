@@ -478,10 +478,11 @@ function BaseModal({
                                     onPress={handleBackdropPress}
                                     onKeyDown={(event) => {
                                         // A one-control focus trap can wrap Tab back to Dismiss without firing blur.
-                                        if (event.nativeEvent.key === CONST.KEYBOARD_SHORTCUTS.TAB.shortcutKey) {
-                                            dismissFocusRingCleanupRef.current?.();
-                                            dismissFocusRingCleanupRef.current = undefined;
+                                        if (event.nativeEvent.key !== CONST.KEYBOARD_SHORTCUTS.TAB.shortcutKey) {
+                                            return;
                                         }
+                                        dismissFocusRingCleanupRef.current?.();
+                                        dismissFocusRingCleanupRef.current = undefined;
                                     }}
                                     role={CONST.ROLE.BUTTON}
                                     accessibilityRole={CONST.ROLE.BUTTON}

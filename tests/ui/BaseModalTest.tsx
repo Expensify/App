@@ -4,6 +4,7 @@ import BaseModal from '@components/Modal/BaseModal';
 import ModalContext from '@components/Modal/ModalContext';
 import * as ReanimatedModalModule from '@components/Modal/ReanimatedModal';
 import type ReanimatedModalProps from '@components/Modal/ReanimatedModal/types';
+import type PressableProps from '@components/Pressable/GenericPressable/types';
 import * as PressableWithoutFeedbackModule from '@components/Pressable/PressableWithoutFeedback';
 import * as RHPResizeHandleModule from '@components/RHPResizeHandle';
 
@@ -84,17 +85,19 @@ describe('BaseModal', () => {
     ])('suppresses only non-Tab initial focus and owns cleanup when Tab navigation=%s and Shift=%s', (hadTabNavigation, shiftKey) => {
         // Given a narrow bottom-docked sheet whose Dismiss ref points at a real web control
         let hasTabbed = hadTabNavigation;
-        const dismissButton = document.createElement('button');
+        const dismissButton = document.createElement('div');
+        dismissButton.tabIndex = 0;
         document.body.appendChild(dismissButton);
-        jest.spyOn(PressableWithoutFeedbackModule, 'default').mockImplementation(function MockDismissButton({ref, onKeyDown}) {
-            React.useImperativeHandle(ref, () => dismissButton as unknown as View);
+        const MockDismissButton = ({ref, onKeyDown}: PressableProps) => {
+            React.useImperativeHandle(ref, () => dismissButton);
             return (
                 <View
                     testID="dismiss"
                     onKeyDown={onKeyDown}
                 />
             );
-        });
+        };
+        jest.spyOn(PressableWithoutFeedbackModule, 'default').mockImplementation(MockDismissButton);
         jest.spyOn(HadTabNavigation, 'default').mockImplementation(() => hasTabbed);
         const useResponsiveLayout = useResponsiveLayoutModule.default;
         jest.spyOn(useResponsiveLayoutModule, 'default').mockImplementation(() => ({...useResponsiveLayout(), isSmallScreenWidth: true}));

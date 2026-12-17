@@ -9,16 +9,16 @@ function suppressFocusRing(el: HTMLElement): () => void {
     el.setAttribute(SUPPRESSED_FOCUS_RING_DATA_ATTRIBUTE, 'true');
     const clear = () => {
         el.removeAttribute(SUPPRESSED_FOCUS_RING_DATA_ATTRIBUTE);
-        el.removeEventListener('blur', handleBlur);
+        el.removeEventListener('blur', clearSuppressionAfterFocusLeaves);
     };
-    function handleBlur() {
+    function clearSuppressionAfterFocusLeaves() {
         // Switching tabs can blur the window without moving focus within the document.
         if (DomUtils.getActiveElement() === el) {
             return;
         }
         clear();
     }
-    el.addEventListener('blur', handleBlur);
+    el.addEventListener('blur', clearSuppressionAfterFocusLeaves);
     return clear;
 }
 
