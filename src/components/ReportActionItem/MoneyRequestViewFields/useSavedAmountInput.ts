@@ -67,7 +67,7 @@ type UseSavedAmountInputResult = {
 
 function useSavedAmountInput({amount, isAmountPlaceholder = false, currency, decimals, getAmountError, onSave}: UseSavedAmountInputParams): UseSavedAmountInputResult {
     const savedValue = isAmountPlaceholder ? '' : `${amount < 0 ? '-' : ''}${convertToFrontendAmountAsString(Math.abs(amount), decimals)}`;
-    const {inputValue, setInputValue, isFocused, isEdited, startEditing, finishEditing} = useMirroredInputValue(savedValue);
+    const {inputValue, setInputValue, isFocused, isEdited, startEditing, finishEditing, discardEditing} = useMirroredInputValue(savedValue);
     const [inputError, setInputError] = useState('');
     const [shownSavedValue, setShownSavedValue] = useState(savedValue);
     const [shownCurrency, setShownCurrency] = useState(currency);
@@ -105,7 +105,7 @@ function useSavedAmountInput({amount, isAmountPlaceholder = false, currency, dec
         // A cleared input or the saved amount is not saved when the input is left, so leaving the expense loses nothing.
         hasUnsavedEdit: isEdited && inputAmount !== null && !isSavedAmount(inputAmount),
         discardEdit: () => {
-            finishEditing();
+            discardEditing();
             setInputError('');
             showSavedAmount();
         },

@@ -159,4 +159,19 @@ describe('useMirroredInputValue', () => {
         // Then the edit is over, since leaving the input already handed it back to be saved
         expect(result.current.isEdited).toBe(false);
     });
+
+    it('drops what was typed and shows the stored value again when the edit is discarded', () => {
+        // Given an input the user is typing in
+        const {result} = renderHook(({storedValue}: {storedValue: string}) => useMirroredInputValue(storedValue), {initialProps: {storedValue: 'Coffee'}});
+        act(() => result.current.startEditing());
+        act(() => result.current.setInputValue('Tea House'));
+
+        // When the edit is discarded
+        act(() => result.current.discardEditing());
+
+        // Then the edit is over and the input shows the stored value, so a caller does not have to put it back itself
+        expect(result.current.isFocused).toBe(false);
+        expect(result.current.isEdited).toBe(false);
+        expect(result.current.inputValue).toBe('Coffee');
+    });
 });

@@ -51,14 +51,13 @@ function MerchantInputField({transaction, updateParams, errorText = '', children
     const merchant = getTransactionDetails(transaction)?.merchant;
     const savedMerchant = isInvalidMerchantValue(merchant) ? '' : (merchant ?? '');
     const [inputError, setInputError] = useState('');
-    const {inputValue, setInputValue, isEdited, startEditing, finishEditing} = useMirroredInputValue(savedMerchant, () => setInputError(''));
+    const {inputValue, setInputValue, isEdited, startEditing, finishEditing, discardEditing} = useMirroredInputValue(savedMerchant, () => setInputError(''));
     const inputRef = useRef<BaseTextInputRef>(null);
 
     const {shouldKeepEditOnBlur} = useInlineEditDiscardPrompt({
         hasUnsavedEdit: isEdited && getTextToSave(inputValue) !== savedMerchant,
         discardEdit: () => {
-            finishEditing();
-            setInputValue(savedMerchant);
+            discardEditing();
             setInputError('');
         },
         focusInput: () => inputRef.current?.focus(),

@@ -5,12 +5,17 @@
  */
 import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation';
 
-import {useRef} from 'react';
+import CONST from '@src/CONST';
+
+import {useEffect, useRef} from 'react';
 
 import type UseInlineEditDiscardPrompt from './types';
 
 const useInlineEditDiscardPrompt: UseInlineEditDiscardPrompt = ({hasUnsavedEdit, discardEdit, focusInput}) => {
     const isPromptOpenRef = useRef(false);
+    const focusTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+    useEffect(() => () => clearTimeout(focusTimeoutRef.current), []);
 
     useDiscardChangesConfirmation({
         getHasUnsavedChanges: () => hasUnsavedEdit,
@@ -18,7 +23,10 @@ const useInlineEditDiscardPrompt: UseInlineEditDiscardPrompt = ({hasUnsavedEdit,
             isPromptOpenRef.current = isVisible;
         },
         onConfirm: discardEdit,
-        onCancel: focusInput,
+        onCancel: () => {
+            // The prompt resolves before its hide animation ends, and iOS drops a focus that lands during it.
+            focusTimeoutRef.current = setTimeout(focusInput, CONST.ANIMATED_TRANSITION);
+        },
     });
 
     return {shouldKeepEditOnBlur: () => isPromptOpenRef.current};

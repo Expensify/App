@@ -73,13 +73,12 @@ function DescriptionInputField({transaction, updateParams, isReportInGroupPolicy
 
     // The saved description is HTML, so it is compared and edited as markdown.
     const savedDescription = Parser.htmlToMarkdown(getDescription(transaction));
-    const {inputValue, setInputValue, isEdited, startEditing, finishEditing} = useMirroredInputValue(savedDescription, () => setInputError(''));
+    const {inputValue, setInputValue, isEdited, startEditing, finishEditing, discardEditing} = useMirroredInputValue(savedDescription, () => setInputError(''));
     const inputRef = useRef<BaseTextInputRef>(null);
     const {shouldKeepEditOnBlur} = useInlineEditDiscardPrompt({
         hasUnsavedEdit: isEdited && getTextToSave(inputValue) !== savedDescription,
         discardEdit: () => {
-            finishEditing();
-            setInputValue(savedDescription);
+            discardEditing();
             setInputError('');
             setIsEditing(false);
         },
