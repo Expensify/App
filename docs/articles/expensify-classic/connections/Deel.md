@@ -13,7 +13,7 @@ Expensify’s API helps connect your account to third-party tools like NetSuite,
 
 To start using the API, review our full [Integration Server Manual](https://integrations.expensify.com/Integration-Server/doc/#introduction).
 
-**Note:** The API is a self-serve tool. Your internal team will need to manage setup and maintenance. Concierge can assist with basic troubleshooting. Account managers are available only to companies with **100+ paid users**. If you have an assigned account manager, you can contact them for guidance. Otherwise, select **Support > Talk to a human** to request assistance.
+**Note:** The API is a self-serve tool. Your internal team will need to manage setup and maintenance. Concierge can assist with basic troubleshooting. If you have an assigned account manager, you can contact them for guidance. Otherwise, select **Support > Talk to a human** to request assistance.
 
 This guide explains how business clients can integrate Expensify with Deel to automate expense synchronization. This one-way sync ensures that Expensify serves as the definitive source for all employee expenses.
 
