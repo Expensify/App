@@ -1100,13 +1100,10 @@ function beginGoogleSignIn(token: string | null, preferredLocale: Locale | undef
     });
 }
 
-/**
- * Will create a temporary login for the user in the passed authenticate response which is used when
- * re-authenticating after an authToken expires.
- */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Standard PKCE parameter name
 type TemporaryLoginProof = {authToken: string} | {samlCode: string; code_verifier: string};
 
+/** Exchanges temporary sign-in credentials without storing them for offline replay. */
 function signInWithTemporaryLogin(proof: TemporaryLoginProof, currentAuthToken: string | undefined, isSAML: boolean, exitTo: string | undefined, login: string | undefined) {
     const {optimisticData, failureData, finallyData} = getShortLivedLoginParams(false, isSAML);
     const authMethod = isSAML ? CONST.AUTH_METHOD.SAML : CONST.AUTH_METHOD.SHORT_LIVED_AUTH_TOKEN;
@@ -1152,10 +1149,12 @@ function signInWithTemporaryLogin(proof: TemporaryLoginProof, currentAuthToken: 
     return signInPromise;
 }
 
+/** Redeems the token from a sign-in link, including when the existing session has expired. */
 function signInWithShortLivedAuthToken(authToken: string, currentAuthToken: string | undefined, isSAML: boolean, exitTo: string | undefined, login: string | undefined) {
     return signInWithTemporaryLogin({authToken}, currentAuthToken, isSAML, exitTo, login);
 }
 
+/** Redeems the native SAML callback code using the PKCE verifier kept by the app that started sign-in. */
 function signInWithSAMLCode(samlCode: string, codeVerifier: string, currentAuthToken: string | undefined, exitTo: string | undefined, login: string | undefined) {
     // eslint-disable-next-line @typescript-eslint/naming-convention -- Standard PKCE parameter name
     return signInWithTemporaryLogin({samlCode, code_verifier: codeVerifier}, currentAuthToken, true, exitTo, login);

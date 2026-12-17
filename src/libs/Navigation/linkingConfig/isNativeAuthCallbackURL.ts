@@ -1,9 +1,6 @@
 import CONST from '@src/CONST';
 
-/**
- * Exact pathname match only. The apple-app-site-association file claiming this path is served by the production
- * and staging NewDot hosts, so a substring match would also swallow unrelated deep links.
- */
+/** Matches exact native OAuth and SAML callback paths so navigation leaves them to the auth session. */
 function isNativeAuthCallbackURL(url: string): boolean {
     try {
         const {pathname} = new URL(url);
