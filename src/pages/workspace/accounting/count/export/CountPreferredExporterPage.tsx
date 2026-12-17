@@ -1,5 +1,5 @@
 /**
- * Lets workspace admins choose a member with accounting write access to export reports to COUNT.
+ * Lets workspace admins choose who exports reports to COUNT.
  */
 import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
@@ -35,7 +35,8 @@ function CountPreferredExporterPage({policy}: WithPolicyConnectionsProps) {
     const policyOwner = policy?.owner;
     const countConfig = policy?.connections?.count?.config;
     const exporter = countConfig?.export?.exporter ?? policyOwner;
-    const exporters = getAccountingWriterEmployees(policy);
+    // COUNT rejects Editors as preferred exporters even when they can edit accounting settings.
+    const exporters = getAccountingWriterEmployees(policy).filter(({role}) => role === CONST.POLICY.ROLE.ADMIN || role === CONST.POLICY.ROLE.INTEGRATION_ADMIN);
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
     const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_COUNT_EXPORT.getRoute(policyID) : undefined;
     // Guides are only listed for a guide owner, a guide or an Expensify employee
