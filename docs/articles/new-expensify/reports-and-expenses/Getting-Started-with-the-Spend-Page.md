@@ -9,11 +9,7 @@ internalScope: Audience is all members. Covers general expense and report search
 
 The **Spend** page in New Expensify gives you a full list of your reports and related expenses. From the **Spend** page you can explore, filter, and export your expense data.
 
-To find an expense or report, jump to [How to search expenses and reports](#how-to-search-expenses-and-reports).
-
 ---
-
-<a id="report-previews"></a>
 
 ## How to use report previews
 
@@ -42,13 +38,9 @@ Report previews are summaries shown directly in your workspace chat in the **Inb
 
 ---
 
-<a id="report-tables"></a>
-
 ## How to use report tables
 
 The report table is the list view inside a report. It works like a built-in spreadsheet for all expenses on that report.
-
-<a id="table-structure-and-fields"></a>
 
 ## What fields appear in the report table
 Each row represents an expense and includes:
@@ -157,8 +149,6 @@ On mobile, or in a narrow browser window, the column headers aren't shown, so so
 
 The **Amount** column is only sortable when your results are shown as a table. When you group your results, this column reads **Total** instead of **Amount**.
 
-<a id="how-to-select-a-range-of-expenses-with-shiftclick-on-the-spend-page"></a>
-
 ## How to select a range of expenses while holding Shift on the Spend page
 
 Web:
@@ -189,9 +179,6 @@ The **Amount** column sorts by the signed value each row displays, not by its si
 A -$4,000 credit therefore sorts below a $10 expense rather than next to a $4,000 expense.
 
 ---
-
-<a id="filters"></a>
-<a id="how-to-filter-expenses-and-reports"></a>
 
 ## How to search expenses and reports
 
@@ -275,8 +262,6 @@ Reports from archived workspaces export with the archived workspace name, not a 
 For more detail on every export method, see [how to export from the Spend page](/articles/new-expensify/reports-and-expenses/Search-and-Download-Expenses).
 
 ---
-
-<a id="smart-suggestions"></a>
 
 ## How to use smart suggestions
 
