@@ -5,7 +5,7 @@ import UserDetailsTooltip from '@components/UserDetailsTooltip';
 
 import useDefaultAvatars from '@hooks/useDefaultAvatars';
 import useLocalize from '@hooks/useLocalize';
-import {usePersonalDetailsForLogins} from '@hooks/usePersonalDetails';
+import {useAccountIDsForLogins} from '@hooks/usePersonalDetails';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -33,9 +33,9 @@ type AttendeesCellProps = {
 function AttendeesCell({attendees, isHovered, isPressed}: AttendeesCellProps) {
     const defaultAvatars = useDefaultAvatars();
     const attendeeLogins = getAttendeeLogins(attendees);
-    const [attendeePersonalDetails] = usePersonalDetailsForLogins(attendeeLogins);
+    const [attendeeAccountIDs] = useAccountIDsForLogins(attendeeLogins);
     const attendeeIcons: IconType[] = attendees.map((attendee, index) => {
-        const accountID = attendeePersonalDetails?.at(index)?.accountID ?? CONST.DEFAULT_NUMBER_ID;
+        const accountID = attendeeAccountIDs?.at(index) ?? CONST.DEFAULT_NUMBER_ID;
         return {
             id: accountID,
             name: attendee.displayName ?? attendee.email,

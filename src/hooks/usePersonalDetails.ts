@@ -1,6 +1,6 @@
 /** Personal details reads for components, so nothing touches PERSONAL_DETAILS_LIST directly */
 import ONYXKEYS from '@src/ONYXKEYS';
-import {personalDetailsForLoginsSelector, personalDetailsListSelector, personalDetailsSelector} from '@src/selectors/PersonalDetails';
+import {accountIDsForLoginsSelector, personalDetailsForLoginsSelector, personalDetailsListSelector, personalDetailsSelector} from '@src/selectors/PersonalDetails';
 import type {PersonalDetails, PersonalDetailsList} from '@src/types/onyx';
 
 import type {OnyxEntry, UseOnyxResult} from 'react-native-onyx';
@@ -70,4 +70,8 @@ function usePersonalDetailsForLogins(logins: Array<string | undefined>) {
     return useAllPersonalDetailsWithoutSnapshots(personalDetailsForLoginsSelector(logins));
 }
 
-export {usePersonalDetail, usePersonalDetailsByIDs, useAllPersonalDetails, useAllPersonalDetailsWithoutSnapshots, usePersonalDetailsForLogins};
+function useAccountIDsForLogins(logins: Array<string | undefined>) {
+    return useAllPersonalDetailsWithoutSnapshots(accountIDsForLoginsSelector(logins));
+}
+
+export {usePersonalDetail, usePersonalDetailsByIDs, useAllPersonalDetails, useAllPersonalDetailsWithoutSnapshots, usePersonalDetailsForLogins, useAccountIDsForLogins};

@@ -4,6 +4,7 @@ import {getParsedMessageWithShortMentions} from '@libs/ParsingUtils';
 import type {PersonalDetails, PersonalDetailsList} from '@src/types/onyx';
 
 import {
+    accountIDsForLoginsSelector,
     createDisplayDetailsByAccountIDsSelector,
     loginListSelector,
     personalDetailsForLoginsSelector,
@@ -333,6 +334,37 @@ describe('PersonalDetailsSelector', () => {
             // When the attendee is selected from both
             // Then both selections are equal, so useOnyx's deep-equal check skips the Search row re-render
             expect(personalDetailsForLoginsSelector([login])(after)).toEqual(personalDetailsForLoginsSelector([login])(before));
+        });
+    });
+
+    describe('accountIDsForLoginsSelector', () => {
+        const accountID1 = 1;
+        const accountID2 = 2;
+        const login = 'user1@example.com';
+
+        it('should select the accountID of each login in order, with nothing for unknown or missing logins', () => {
+            // Given two accounts, one with capitals in its login
+            const list: PersonalDetailsList = {
+                [accountID1]: {accountID: accountID1, login: 'User1@Example.com'},
+                [accountID2]: {accountID: accountID2, login: 'user2@example.com'},
+            };
+
+            // When known, unknown and missing logins are selected
+            const result = accountIDsForLoginsSelector(['user2@example.com', login, 'nobody@example.com', undefined])(list);
+
+            // Then it resolves through the same lowercased index as personalDetailsForLoginsSelector
+            expect(result).toEqual([accountID2, accountID1, undefined, undefined]);
+            expect(accountIDsForLoginsSelector([login])(undefined)).toEqual([undefined]);
+        });
+
+        it('should select a deep-equal array when an attendee changes their name or avatar', () => {
+            // Given an attendee before and after renaming themselves and changing their avatar
+            const before: PersonalDetailsList = {[accountID1]: {accountID: accountID1, login, displayName: 'Before', avatar: 'before.png'}};
+            const after: PersonalDetailsList = {[accountID1]: {accountID: accountID1, login, displayName: 'After', avatar: 'after.png'}};
+
+            // When the attendee's accountID is selected from both
+            // Then both selections are equal, so a Search row that only needs accountIDs skips the re-render
+            expect(accountIDsForLoginsSelector([login])(after)).toEqual(accountIDsForLoginsSelector([login])(before));
         });
     });
 

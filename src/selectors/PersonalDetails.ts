@@ -154,6 +154,14 @@ const personalDetailsForLoginsSelector =
         });
     };
 
+/** Selects only the accountID of each login, in order, so a rename or avatar change selects an equal array */
+const accountIDsForLoginsSelector =
+    (logins: Array<string | undefined>) =>
+    (personalDetailsList: OnyxEntry<PersonalDetailsList>): Array<number | undefined> => {
+        const personalDetailsByLogin = personalDetailsList ? getPersonalDetailsByLogin(personalDetailsList) : undefined;
+        return logins.map((login) => (login ? personalDetailsByLogin?.get(login)?.accountID : undefined));
+    };
+
 const newAccountIDsAndLoginsSelector = (invitedEmailsToAccountIDs: InvitedEmailsToAccountIDs | undefined) => (personalDetailsList: OnyxEntry<PersonalDetailsList>) =>
     getNewAccountIDsAndLogins(invitedEmailsToAccountIDs, personalDetailsList);
 
@@ -196,6 +204,7 @@ export {
     isPersonalDetailOptimistic,
     optimisticPersonalDetailsSelector,
     personalDetailsForLoginsSelector,
+    accountIDsForLoginsSelector,
     createDisplayDetailsByAccountIDsSelector,
     newAccountIDsAndLoginsSelector,
     displayNameSelector,
