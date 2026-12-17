@@ -51,7 +51,6 @@ function SearchRejectReasonPage({route}: SearchRejectReasonPageProps) {
     const {isBetaEnabled} = usePermissions();
     const {accountID: currentUserAccountID, login: currentUserLogin, displayName: currentUserDisplayName, avatar: currentUserAvatar} = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     // When coming from the report view, selectedTransactions is empty, build it from selectedTransactionIDs
     const selectedTransactionsForReject =
         route.name === SCREENS.SEARCH.MONEY_REQUEST_REPORT_REJECT_TRANSACTIONS && reportID
@@ -95,7 +94,7 @@ function SearchRejectReasonPage({route}: SearchRejectReasonPageProps) {
         }
 
         if (shouldRejectReports) {
-            const rules = await Onyx.get(ONYXKEYS.COLLECTION.RULE);
+            const [rules, introSelected] = await Onyx.multiGet([ONYXKEYS.COLLECTION.RULE, ONYXKEYS.NVP_INTRO_SELECTED]);
             rejectExpenseReportsOnSearch({
                 hash: currentSearchHash,
                 currentSearchKey,
@@ -106,7 +105,7 @@ function SearchRejectReasonPage({route}: SearchRejectReasonPageProps) {
                 currentUserAccountID,
                 currentUserDisplayName,
                 currentUserAvatarSource: currentUserAvatar,
-                isTrackIntentUser,
+                isTrackIntentUser: isTrackIntentUserSelector(introSelected),
                 delegateAccountID,
                 rules,
             });

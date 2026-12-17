@@ -233,6 +233,22 @@ describe('SearchRejectReasonPage', () => {
         expect(mockClearSelectedTransactions).toHaveBeenCalled();
     });
 
+    it('passes the stored rules and track intent to the report reject on the Reports view', async () => {
+        // Given stored workspace rules and a user who picked the track intent during onboarding, since rejecting reports reads both
+        await Onyx.multiSet({...RULES, [ONYXKEYS.NVP_INTRO_SELECTED]: {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL}});
+        mockCurrentQueryJSON = mockExpenseReportQueryJSON;
+        mockSelectedReports = [{reportID: 'report1'}];
+        renderPage(false);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user submits a reason
+        mockSubmitRejectReason?.({comment: 'missing receipts'});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the stored rules and the track intent reach the report reject
+        expect(rejectExpenseReportsOnSearch).toHaveBeenCalledWith(expect.objectContaining({rules: RULES, isTrackIntentUser: true}));
+    });
+
     it('titles the page for the selected reports on the Reports view', async () => {
         // Given the user selected two reports on the Reports view
         mockCurrentQueryJSON = mockExpenseReportQueryJSON;
