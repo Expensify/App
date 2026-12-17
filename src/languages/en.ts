@@ -239,6 +239,7 @@ const translations = {
         hidden: 'Hidden',
         visible: 'Visible',
         delete: 'Delete',
+        archive: 'Archive',
         // @context UI label indicating that an item is archived. Maintain capitalization consistency across similar status labels.
         archived: 'archived',
         contacts: 'Contacts',
@@ -475,6 +476,8 @@ const translations = {
         clear: 'Clear',
         // @context Screen reader label of the button that clears a text field. fieldName is the field's label, such as "Date" or "Merchant".
         clearField: (fieldName: string) => `Clear ${fieldName}`,
+        // @context Screen reader label of the button inside a date field that opens the calendar. fieldName is the field's label, such as "Date" or "Date of birth".
+        showCalendar: (fieldName: string) => `Show calendar for ${fieldName}`,
         type: 'Type',
         reportName: 'Report name',
         action: 'Action',
@@ -591,7 +594,15 @@ const translations = {
             `If you leave this workspace, you'll be replaced as the preferred exporter with ${workspaceOwner}, the workspace owner.`,
         leaveWorkspaceConfirmationTechContact: (workspaceOwner: string) =>
             `If you leave this workspace, you'll be replaced as the technical contact with ${workspaceOwner}, the workspace owner.`,
-        leaveWorkspaceReimburser: "You can't leave this workspace as the reimburser. Please set a new reimburser in Workspaces > Make or track payments, then try again.",
+        leaveWorkspaceReimburser: "You can't leave this workspace as the payer. Please set a new payer in Workflows > Payments, then try again.",
+        leaveWorkspacesConfirmation: 'If you leave these workspaces:',
+        leaveWorkspacesConsequenceMember: "You won't be able to submit expenses to them",
+        leaveWorkspacesConsequenceAuditor: "You won't be able to view their reports and settings",
+        leaveWorkspacesConsequenceAdmin: "You won't be able to manage their settings",
+        leaveWorkspacesConsequenceApprover: 'The workspace owner will replace you in the approval workflow',
+        leaveWorkspacesConsequenceExporter: 'The workspace owner will replace you as the preferred exporter',
+        leaveWorkspacesConsequenceTechContact: 'The workspace owner will replace you as the technical contact',
+        leaveWorkspacesFailed: "You can't leave workspaces you own or are set as the payer on. Please check these, and try again.",
         reimbursable: 'Reimbursable',
         nonReimbursable: 'Non-reimbursable',
         editYourProfile: 'Edit your profile',
@@ -643,6 +654,11 @@ const translations = {
         reimbursableTotal: 'Reimbursable total',
         nonReimbursableTotal: 'Non-reimbursable total',
         opensInNewTab: 'Opens in a new tab',
+        dateSegments: {
+            year: 'Year',
+            month: 'Month',
+            day: 'Day',
+        },
         locked: 'Locked',
         month: 'Month',
         week: 'Week',
@@ -1805,6 +1821,7 @@ const translations = {
         receiptEnhancementsEnabled: 'Receipt enhancements enabled',
         processingReceipt: 'Processing receipt...',
         receiptCaptured: 'Receipt captured',
+        autoCaptureHoldStill: 'Hold still, capturing receipt',
         shutter: 'Take photo',
         gallery: 'Gallery',
         deleteReceipt: 'Delete receipt',
@@ -2191,6 +2208,9 @@ const translations = {
             allTransactionsPendingMarkAsDoneDescription: "You can't mark this report as done because all transactions are pending. They may take a few days to post.",
             allExpensesOnHoldDescription: "You can't submit this report because all expenses are on hold. Remove the hold to submit.",
             allExpensesOnHoldMarkAsDoneDescription: "You can't mark this report as done because all expenses are on hold. Remove the hold to continue.",
+            heldCorporateCardExpensesDescription: "You can't submit this report because its held company card expenses can't be moved off this card statement. Remove the hold to submit.",
+            heldCorporateCardExpensesMarkAsDoneDescription:
+                "You can't mark this report as done because its held company card expenses can't be moved off this card statement. Remove the hold to continue.",
             reportsNotSubmittedTitle: 'Submit reports',
             reportsNotMarkedAsDoneTitle: 'Mark reports as done',
             reportsNotSubmittedDescription: "These reports couldn't be submitted. Check that expenses aren't held or pending, then try again.",
@@ -6140,12 +6160,33 @@ const translations = {
             archive: 'Archive workspace',
             archiveConfirmation: 'Are you sure you want to archive this workspace?',
             archiveWithThirdPartyCardsConfirmation:
-                'Are you sure you want to archive this workspace? This will unassign all credit cards from users and permanently delete any unsubmitted card expenses.',
+                'Are you sure you want to archive this workspace? This will unassign all credit cards from members and permanently delete any unsubmitted card expenses.',
             archiveWithExpensifyCardsConfirmation:
                 'Are you sure you want to archive this workspace? This will set all Expensify Card limits to $0 and automatically decline any new purchase attempts.',
+            archiveWorkspacesConfirmation: 'Are you sure you want to archive these workspaces?',
+            archiveWorkspacesConfirmationWithConsequences: 'Are you sure you want to archive these workspaces? This will:',
+            archiveConsequenceExpensifyCardLimits: 'Set all Expensify Card limits to $0',
+            archiveConsequenceDeclinePurchases: 'Automatically decline any new purchase attempts',
+            archiveConsequenceUnassignCards: 'Unassign all credit cards from members',
+            archiveConsequenceDeleteCardExpenses: 'Permanently delete any unsubmitted card expenses',
             unarchive: 'Unarchive',
             unarchiveWorkspace: 'Unarchive workspace',
             unarchiveConfirmation: 'Are you sure you want to unarchive this workspace?',
+            setAsDefaultShort: 'Set as default',
+            exportMembers: 'Export members',
+            archiveWorkspacesTitle: () => ({
+                one: 'Archive 1 workspace?',
+                other: (count: number) => `Archive ${count} workspaces?`,
+            }),
+            leaveWorkspacesTitle: () => ({
+                one: 'Leave 1 workspace?',
+                other: (count: number) => `Leave ${count} workspaces?`,
+            }),
+            leftWorkspacesTitle: (count: number, total: number) => `Left ${count} out of ${total} workspaces`,
+            archivedWorkspacesTitle: (count: number, total: number) => `Archived ${count} out of ${total} workspaces`,
+            archiveWorkspacesFailed: "You can't archive workspaces you don't own or that are already archived. Please check these, and try again.",
+            exportedMembersWorkspacesTitle: (count: number, total: number) => `Exported members of ${count} out of ${total} workspaces`,
+            exportMembersFailed: "You can't export members of workspaces where you can't manage members. Please check these, and try again.",
             deleteWorkspaceTitle: (workspaceName: string) => `Delete ${workspaceName}?`,
             deleteConfirmation: 'Are you sure you want to delete this workspace?',
             deleteWithCardsConfirmation: 'Are you sure you want to delete this workspace? This will remove all card feeds and assigned cards.',
@@ -6236,6 +6277,8 @@ const translations = {
                         return 'Editor';
                     case CONST.POLICY.ROLE.CARD_ADMIN:
                         return 'Card admin';
+                    case CONST.POLICY.ROLE.INTEGRATION_ADMIN:
+                        return 'Integration admin';
                     case CONST.POLICY.ROLE.PEOPLE_ADMIN:
                         return 'People admin';
                     case CONST.POLICY.ROLE.PAYMENTS_ADMIN:
@@ -7040,6 +7083,8 @@ const translations = {
                 inviteEmployees: 'Invite employees and set approvals',
                 inviteEmployeesDescription:
                     'Import NetSuite employee records and invite employees to this workspace. Your approval workflow will default to manager approval and can be further configured on the *Members* page.',
+                inviteEmployeesWithApproversDescription:
+                    'Import NetSuite employee records and invite employees to this workspace. NetSuite sets their approvers, so your approval workflows are managed in NetSuite.',
                 autoCreateEntities: 'Auto-create employees/vendors',
                 enableCategories: 'Enable newly imported categories',
                 customFormID: 'Custom form ID',
@@ -7447,6 +7492,16 @@ const translations = {
             settlementAccount: {
                 label: 'Expensify Card settlement account',
                 description: "Choose your settlement account and we'll create the payment in Rillet.",
+            },
+            settlementStream: {
+                sync: (currency: string) => `Sync ${currency} Expensify Card settlements`,
+                description: (currency: string) => `We'll create each ${currency} settlement as a bank transaction in the account below.`,
+                selectAccountFirst: 'Select a bank account to turn this on.',
+                selectActiveAccount: (currency: string) => `Select an active ${currency} bank account to turn this on.`,
+                bankAccount: {
+                    label: (currency: string) => `${currency} settlement account`,
+                    description: (currency: string) => `Choose the ${currency} bank account your Expensify Card settlements are paid from.`,
+                },
             },
             syncTravelBillingSettlements: 'Sync Consolidated Travel Billing settlements',
             travelBillingSettlementAccount: {
@@ -7937,6 +7992,42 @@ const translations = {
             enableNewAccountsTitle: 'Enable newly imported accounts',
             enableNewAccountsDescription: 'New COUNT accounts will be available as categories.',
             tagGroupsImport: 'COUNT tag groups you turn on import as tags',
+            exportDescription: 'Configure how Expensify data exports to COUNT.',
+            exportReimbursable: {
+                label: 'Export reimbursable expenses as',
+                value: 'Vendor bills',
+            },
+            exportDate: {
+                label: 'Vendor bill date',
+                description: 'Use this date when exporting reports to COUNT.',
+                values: {
+                    LAST_EXPENSE: {
+                        label: 'Date of last expense',
+                        description: 'Date of the most recent expense on the report.',
+                    },
+                    REPORT_EXPORTED: {
+                        label: 'Export date',
+                        description: 'Date the report was exported to COUNT.',
+                    },
+                    REPORT_SUBMITTED: {
+                        label: 'Submitted date',
+                        description: 'Date the report was submitted for approval.',
+                    },
+                },
+            },
+            defaultCompanyCardVendor: {
+                label: 'Default vendor for all company cards',
+                description: "Choose a default COUNT vendor for expenses that don't match automatically.",
+            },
+            companyCardAccount: {
+                label: 'Company card account',
+                description: 'Choose where to export company card transactions.',
+            },
+            noVendorsFound: 'No vendors found',
+            noVendorsFoundDescription: 'Please add vendors in COUNT and sync the connection again',
+            noAccountsFound: 'No accounts found',
+            noAccountsFoundDescription: 'Please add bank or credit card accounts in COUNT and sync the connection again',
+            cardFeedsWithBankFeed: 'Turn on the company card feeds that already have a bank feed in COUNT. Their expenses export as expense receipts, and the rest export as transactions.',
         },
         zohoBooks: {
             organization: 'Zoho Books organization',
@@ -9219,6 +9310,13 @@ const translations = {
             },
             officeLocation: 'Office location',
             officeLocationWithAddress: ({name, address}: {name: string; address: string}) => `${name} (${address})`,
+            memberDetailsPage: {
+                memberDetails: 'Member details',
+                workflow: 'Workflow',
+                expenseDetails: 'Expense details',
+                addAName: 'Add a name',
+                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `Ending in ${lastFour}`,
+            },
             categoryVisibility: 'Category visibility',
             allCategories: 'All categories',
             categoriesCount: ({count}: {count: number}) => ({
@@ -9295,6 +9393,7 @@ const translations = {
             allMembers: 'All members',
             admins: 'Workspace Admins',
             cardAdmins: 'Card Admins',
+            integrationAdmins: 'Integration Admins',
             peopleAdmins: 'People Admins',
             paymentsAdmins: 'Payments Admins',
             approvers: 'Approvers',
@@ -9456,7 +9555,9 @@ const translations = {
             },
             errorODIntegration: (oldDotPolicyConnectionsURL: string) =>
                 `There's an error with a connection that's been set up in Expensify Classic. [Go to Expensify Classic to fix this issue.](${oldDotPolicyConnectionsURL})`,
+            errorODIntegrationNonAdmin: "There's an error with a connection that's been set up in Expensify Classic. Contact a workspace admin to fix this issue.",
             goToODToSettings: 'Go to Expensify Classic to manage your settings.',
+            goToODToSettingsNonAdmin: 'This connection is managed in Expensify Classic. Contact a workspace admin to manage its settings.',
             integrationWaitlist: {
                 comingSoon: 'Coming soon',
                 joinWaitlist: 'Join waitlist',
@@ -11023,7 +11124,7 @@ const translations = {
                 describeRulePlaceholder: 'Block all spend above $2,000',
                 selectTemplateOrDescribe: 'Select a template or describe a rule to continue',
                 describe: 'Describe',
-                describeRule: 'Describe your rule in plain English and have Concierge build the rule for you',
+                describeRule: 'Describe your rule and have Concierge build the rule for you',
                 describeRuleInputLabel: 'Describe the rule',
                 promptErrors: {
                     unsupported: "That rule isn't supported yet — we're working on it. Please try a different rule for now.",
@@ -12496,7 +12597,7 @@ const translations = {
             },
             describeSearch: {
                 title: 'Describe your search',
-                description: "Describe what expenses you want to see in plain English, and we'll apply the right filters automatically.",
+                description: "Describe what expenses you want to see, and we'll apply the right filters automatically.",
                 inputLabel: 'Describe your search',
                 buttonText: 'Apply',
             },
@@ -12556,6 +12657,7 @@ const translations = {
             paidBy: 'Paid by',
             paid: 'Paid',
             exported: 'Exported',
+            exportFailed: 'Export failed',
             posted: 'Posted',
             created: 'Created',
             createdDate: 'Created date',
@@ -12745,6 +12847,18 @@ const translations = {
                 noEligibleReportsFound: 'No eligible reports found',
                 noEligibleReportsFoundSubtitle: "You don't have any reports that can be merged.",
             },
+        },
+        mergeReportsSuggestion: {
+            title: 'Merge these reports instead?',
+            description: "You're moving all the expenses from this report to another one. Merging does it in one step.",
+            findMergeReports: 'Next time, go to Spend > Reports, select both reports, and choose Merge reports.',
+            deletesEmptyReport: 'Merging also deletes the empty report.',
+            justMove: 'Just move',
+            mergeReports: 'Merge reports',
+            destinationUnavailableTitle: 'Report unavailable',
+            destinationUnavailableDescription: 'The selected report is no longer available. Choose another report to move your expenses.',
+            mergeBlockedTitle: "Couldn't merge reports",
+            mergeBlockedDescription: 'The reports or expense selection changed, so these reports can no longer be merged.',
         },
     },
     genericErrorPage: {
@@ -12977,7 +13091,7 @@ const translations = {
                     `the Plaid connection to your business bank account is broken. Please <a href='${walletRoute}'>reconnect your bank account ${maskedAccountNumber}</a> so you can continue to use your Expensify Cards.`,
                 addEmployee: (email: string, role: string, didJoinPolicy?: boolean) => {
                     const translatedRole = String(translations.workspace.common.roleName(role)).toLowerCase();
-                    const article = role === CONST.POLICY.ROLE.AUDITOR || role === CONST.POLICY.ROLE.APPROVE_ONLY ? 'an' : 'a';
+                    const article = role === CONST.POLICY.ROLE.AUDITOR || role === CONST.POLICY.ROLE.APPROVE_ONLY || role === CONST.POLICY.ROLE.INTEGRATION_ADMIN ? 'an' : 'a';
                     return didJoinPolicy ? `${email} joined via the workspace invite link` : `added ${email} as ${article} ${translatedRole}`;
                 },
                 updateRole: (email: string, currentRole: string, newRole: string) => `updated the role of ${email} to ${newRole} (previously ${currentRole})`,
@@ -13247,6 +13361,7 @@ const translations = {
         odometer: {
             startReading: 'Start reading',
             endReading: 'End reading',
+            startAndEndReadings: (startReading: string, endReading: string) => `Odometer start: ${startReading}, end: ${endReading}`,
             saveForLater: 'Save for later',
             totalDistance: 'Total distance',
             startTitle: 'Odometer start photo',
@@ -14317,6 +14432,7 @@ const translations = {
         basicExport: 'Basic export',
         currentView: 'Current view',
         currentViewGroupsOnly: 'Current view (groups only)',
+        expensifyCardSettlements: 'Expensify Card settlements',
         reportLevelExport: 'All Data - report level',
         expenseLevelExport: 'All Data - expense level',
         multipleTaxExport: 'Canadian Multiple Tax Export',

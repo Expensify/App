@@ -16,7 +16,7 @@ import OdooBankJournalSelector from './OdooBankJournalSelector';
 function OdooExpensifyCardSettlementJournalPage({policy}: WithPolicyConnectionsProps) {
     const allCardSettings = useExpensifyCardFeeds(policy?.id);
     const isExpensifyCardsEnabled = Object.values(allCardSettings ?? {}).some((cardSetting) => isExpensifyCardFullySetUp(policy, cardSetting));
-    const syncExpensifyCardSettlements = policy?.connections?.odoo?.config?.sync?.syncExpensifyCardSettlements ?? true;
+    const syncExpensifyCardSettlements = policy?.connections?.odoo?.config?.sync?.syncExpensifyCardSettlements ?? false;
 
     return (
         <OdooBankJournalSelector

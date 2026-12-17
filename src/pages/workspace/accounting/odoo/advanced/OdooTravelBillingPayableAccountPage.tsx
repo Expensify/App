@@ -33,7 +33,7 @@ function OdooTravelBillingPayableAccountPage({policy}: WithPolicyConnectionsProp
     const travelBillingFundID = useTravelBillingFundID(policyID);
     const [cardSettings] = useOnyx(getTravelBillingCardSettingsKey(travelBillingFundID));
     const isTravelBillingEnabled = getIsTravelBillingEnabled(getCardSettings(cardSettings, CONST.TRAVEL.PROGRAM_TRAVEL_US));
-    const syncTravelInvoicingSettlements = odooConfig?.sync?.syncTravelInvoicingSettlements ?? true;
+    const syncTravelInvoicingSettlements = odooConfig?.sync?.syncTravelInvoicingSettlements ?? false;
     const shouldBeBlocked = !isTravelBillingEnabled || !syncTravelInvoicingSettlements;
 
     const data: Array<SelectorType<string>> = (policy?.connections?.odoo?.data?.accounts ?? [])

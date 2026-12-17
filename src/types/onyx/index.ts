@@ -66,7 +66,6 @@ import type {
     CardFeedErrorsDerivedValue,
     SpendDataSignatureDerivedValue,
     LoginToAccountIDMapDerivedValue,
-    NonPersonalAndWorkspaceCardListDerivedValue,
     OneOnOneChatReportIDsDerivedValue,
     OutstandingReportsByPolicyIDDerivedValue,
     ApprovalRulesByPolicyIDDerivedValue,
@@ -149,7 +148,6 @@ import type {
 } from './InsightsDashboard';
 import type InsightsDetails from './InsightsDetails';
 import type {InsightsBiggestChangesGroupBy, InsightsDetailsBiggestChange, InsightsDetailsHistoryPeriod, InsightsDetailsSummary} from './InsightsDetails';
-import type InsightsExplanation from './InsightsExplanation';
 import type IntroSelected from './IntroSelected';
 import type InvitedEmailsToAccountIDs from './InvitedEmailsToAccountIDs';
 import type JoinablePolicies from './JoinablePolicies';
@@ -183,6 +181,7 @@ import type Onboarding from './Onboarding';
 import type OnboardingRHPVariant from './OnboardingRHPVariant';
 import type OnyxInputOrEntry from './OnyxInputOrEntry';
 import type {AnyOnyxUpdatesFromServer, OnyxUpdateEvent, OnyxUpdatesFromServer} from './OnyxUpdatesFromServer';
+import type OpenReportResult from './OpenReportResult';
 import type {DecisionName, OriginalMessageIOU} from './OriginalMessage';
 import type Pages from './Pages';
 import type PendingConciergeResponse from './PendingConciergeResponse';
@@ -375,7 +374,6 @@ export type {
     InsightsDetailsSummary,
     InsightsExclusions,
     InsightsExclusionsSearchKey,
-    InsightsExplanation,
     InsightsFutureExpenses,
     InsightsGraphKey,
     InsightsResponseTagLevels,
@@ -548,6 +546,7 @@ export type {
     Onboarding,
     OnboardingPurpose,
     OnboardingRHPVariant,
+    OpenReportResult,
     ValidateDomainTwoFactorCode,
     VerifyValidateCodeAction,
     ShareTempFile,
@@ -596,7 +595,6 @@ export type {
     ApprovalRulesByPolicyIDDerivedValue,
     VisibleReportActionsDerivedValue,
     SortedReportActionsDerivedValue,
-    NonPersonalAndWorkspaceCardListDerivedValue,
     PersonalAndWorkspaceCardListDerivedValue,
     CardFeedErrorsDerivedValue,
     LoginToAccountIDMapDerivedValue,

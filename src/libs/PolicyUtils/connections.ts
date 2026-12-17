@@ -210,6 +210,7 @@ function getConnectionExporters(policy: OnyxInputOrEntry<Policy>): Array<string 
         policy?.connections?.businessCentral?.config?.export?.exporter,
         policy?.connections?.zohoBooks?.config?.export?.exporter,
         policy?.connections?.odoo?.config?.export?.exporter,
+        policy?.connections?.count?.config?.export?.exporter,
     ];
 }
 

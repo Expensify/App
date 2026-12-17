@@ -8,6 +8,7 @@ import type {
     DeleteMembersFromWorkspaceParams,
     OpenPolicyMemberProfilePageParams,
     OpenWorkspaceMembersPageParams,
+    QueueBulkExportPolicyMembersParams,
     QueueBulkTransferPolicyBillingOwnerParams,
     RequestWorkspaceOwnerChangeParams,
     UpdatePolicyMemberDisplayNameParams,
@@ -22,16 +23,26 @@ import * as ErrorUtils from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
 import Log from '@libs/Log';
 import enhanceParameters from '@libs/Network/enhanceParameters';
+import {rand64} from '@libs/NumberUtils';
 import Parser from '@libs/Parser';
 import {buildPersonalDetailsUpdate} from '@libs/PersonalDetailsUtils';
 import type {PersonalDetailsOnyxUpdate} from '@libs/PersonalDetailsUtils';
 import * as PhoneNumber from '@libs/PhoneNumber';
-import {canRoleCreateExpenses, getDefaultApprover, getOwnerChangePayerSuccessData, hasDynamicExternalWorkflow, isControlPolicy, isPolicyAdmin, isSubmitPolicy} from '@libs/PolicyUtils';
+import {
+    canRoleCreateExpenses,
+    canRoleWriteAccounting,
+    getDefaultApprover,
+    getOwnerChangePayerSuccessData,
+    hasDynamicExternalWorkflow,
+    isControlPolicy,
+    isSubmitPolicy,
+} from '@libs/PolicyUtils';
 import * as ReportActionsUtils from '@libs/ReportActionsUtils';
 import * as ReportUtils from '@libs/ReportUtils';
 import {getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
 import {buildApproverChainFromRules, getApproverChainKey, getApproversFromImportedApprovers} from '@libs/WorkflowUtils';
 
+import {markExportInitiatedLocally} from '@userActions/Export';
 import * as FormActions from '@userActions/FormActions';
 import type {DisplayNamePersonalDetails} from '@userActions/PersonalDetails';
 import {buildOptimisticDisplayNameDetails} from '@userActions/PersonalDetails';
@@ -59,7 +70,7 @@ import type {ImportedSpreadsheetApprover} from '@src/types/onyx/ImportedSpreadsh
 import type {JoinWorkspaceResolution} from '@src/types/onyx/OriginalMessage';
 import type {ApprovalRule} from '@src/types/onyx/Policy';
 import type {NotificationPreference, Participant} from '@src/types/onyx/Report';
-import type {OnyxData} from '@src/types/onyx/Request';
+import type {AnyOnyxUpdate, OnyxData} from '@src/types/onyx/Request';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {NullishDeep, OnyxCollection, OnyxCollectionInputValue, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
@@ -105,6 +116,7 @@ function hasPolicyAdminsRoomsAccess(role: string | undefined): boolean {
         role === CONST.POLICY.ROLE.CARD_ADMIN ||
         role === CONST.POLICY.ROLE.PEOPLE_ADMIN ||
         role === CONST.POLICY.ROLE.PAYMENTS_ADMIN ||
+        role === CONST.POLICY.ROLE.INTEGRATION_ADMIN ||
         role === CONST.POLICY.ROLE.EDITOR
     );
 }
@@ -300,15 +312,30 @@ function resetAccountingPreferredExporter(policy: OnyxEntry<Policy>, loginList: 
     const owner = policy?.owner ?? ReportUtils.getPersonalDetailsForAccountID(policy?.ownerAccountID).login ?? '';
     const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
 
-    const adminLoginList = loginList.filter((login) => isPolicyAdmin(policy, login, false));
-    const connections = [CONST.POLICY.CONNECTIONS.NAME.XERO, CONST.POLICY.CONNECTIONS.NAME.QBO, CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT, CONST.POLICY.CONNECTIONS.NAME.QBD];
+    const accountingWriterLoginList = loginList.filter((login) => canRoleWriteAccounting(policy?.employeeList?.[login]?.role));
+    const connections = [
+        CONST.POLICY.CONNECTIONS.NAME.XERO,
+        CONST.POLICY.CONNECTIONS.NAME.QBO,
+        CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT,
+        CONST.POLICY.CONNECTIONS.NAME.QBD,
+        CONST.POLICY.CONNECTIONS.NAME.RILLET,
+        CONST.POLICY.CONNECTIONS.NAME.DUALENTRY,
+        CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE,
+        CONST.POLICY.CONNECTIONS.NAME.ODOO,
+        CONST.POLICY.CONNECTIONS.NAME.DIGITS,
+        CONST.POLICY.CONNECTIONS.NAME.COUNT,
+        CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL,
+        CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS,
+        CONST.POLICY.CONNECTIONS.NAME.CERTINIA,
+    ];
 
-    if (!adminLoginList.length) {
+    if (!accountingWriterLoginList.length) {
         return {optimisticData, successData, failureData};
     }
     for (const connection of connections) {
-        const exporter = policy?.connections?.[connection]?.config?.export?.exporter;
-        if (!exporter || !adminLoginList.includes(exporter)) {
+        const config = policy?.connections?.[connection]?.config;
+        const exporter = config && 'export' in config ? config.export?.exporter : undefined;
+        if (!exporter || !accountingWriterLoginList.includes(exporter)) {
             continue;
         }
 
@@ -351,7 +378,7 @@ function resetAccountingPreferredExporter(policy: OnyxEntry<Policy>, loginList: 
     }
 
     const exporter = policy?.connections?.netsuite?.options?.config?.exporter;
-    if (exporter && adminLoginList.includes(exporter)) {
+    if (exporter && accountingWriterLoginList.includes(exporter)) {
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: policyKey,
@@ -673,12 +700,20 @@ function buildUpdateWorkspaceMembersRoleOnyxData(policy: OnyxEntry<Policy>, sele
             continue;
         }
         const {email, role} = memberRole;
-        optimisticEmployeeList[email] = {role, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE};
-        successEmployeeList[email] = {role, pendingAction: null};
+        optimisticEmployeeList[email] = {
+            role,
+            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+            pendingFields: {role: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            errorFields: {role: null},
+        };
+        successEmployeeList[email] = {role, pendingAction: null, pendingFields: {role: null}};
+        const error = ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage');
+        // An earlier change that is still pending restores the role the server last accepted if it fails, so this one must not restore its unconfirmed role
         failureEmployeeList[email] = {
-            ...(previousEmployeeList[email] ?? {}),
+            ...(!previousEmployeeList[email]?.pendingFields?.role && {role: previousEmployeeList[email]?.role}),
             pendingAction: canCreateExpenses ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : null,
-            ...(canCreateExpenses && {errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage')}),
+            pendingFields: {role: null},
+            ...(canCreateExpenses && {errors: error, errorFields: {role: error}}),
         };
     }
 
@@ -714,7 +749,7 @@ function buildUpdateWorkspaceMembersRoleOnyxData(policy: OnyxEntry<Policy>, sele
         },
     ];
 
-    if (newRole !== CONST.POLICY.ROLE.ADMIN) {
+    if (!canRoleWriteAccounting(newRole)) {
         const preferredExporterOnyxData = resetAccountingPreferredExporter(
             policy,
             memberRoles.map((member) => member.email),
@@ -781,6 +816,24 @@ function updateWorkspaceMembersRole(policy: OnyxEntry<Policy>, selectedMemberEma
     };
 
     API.write(WRITE_COMMANDS.UPDATE_WORKSPACE_MEMBERS_ROLE, params, {optimisticData, successData, failureData});
+}
+
+/**
+ * Clears a field's error on the member profile. The members list shows the same error from the member's errors, so it is removed there too.
+ */
+function clearMemberFieldError(policyID: string, memberLogin: string, member: OnyxEntry<PolicyEmployee>, field: 'role' | 'hasOfficeWorkArrangement' | 'officeID') {
+    const fieldErrorKeys = Object.keys(member?.errorFields?.[field] ?? {});
+    const hasOtherErrors = Object.keys(member?.errors ?? {}).some((key) => !fieldErrorKeys.includes(key));
+    const hasPendingFieldEdit = !!member?.pendingFields?.role || !!member?.pendingFields?.hasOfficeWorkArrangement || !!member?.pendingFields?.officeID;
+    Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
+        employeeList: {
+            [memberLogin]: {
+                errorFields: {[field]: null},
+                errors: hasOtherErrors ? Object.fromEntries(fieldErrorKeys.map((key) => [key, null])) : null,
+                ...(!hasOtherErrors && !hasPendingFieldEdit && member?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE && {pendingAction: null}),
+            },
+        },
+    });
 }
 
 function requestWorkspaceOwnerChange(policy: OnyxEntry<Policy>, currentUserAccountID: number, currentUserAccountLogin: string) {
@@ -1540,6 +1593,7 @@ function clearUpdateMemberRoleError(policyID: string, login: string) {
             [login]: {
                 pendingAction: null,
                 errors: null,
+                errorFields: {role: null, hasOfficeWorkArrangement: null, officeID: null},
             },
         },
     });
@@ -1782,6 +1836,44 @@ function downloadMembersCSV(policyID: string, shouldIncludeApprovers: boolean, o
     fileDownload(translate, ApiUtils.getCommandURL({command: WRITE_COMMANDS.EXPORT_MEMBERS_CSV}), fileName, '', false, formData, CONST.NETWORK.METHOD.POST, onDownloadFailed);
 }
 
+function queueBulkExportPolicyMembers(policyIDs: string[]): string {
+    const exportID = rand64();
+    const onyxKey = `${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${exportID}` as const;
+
+    const optimisticData: AnyOnyxUpdate[] = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: onyxKey,
+            value: {
+                state: CONST.EXPORT_DOWNLOAD.STATE.PREPARING,
+                exportType: CONST.EXPORT_DOWNLOAD.TYPE.CSV,
+            },
+        },
+    ];
+
+    const failureData: AnyOnyxUpdate[] = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: onyxKey,
+            value: {
+                state: CONST.EXPORT_DOWNLOAD.STATE.FAILED,
+                exportType: CONST.EXPORT_DOWNLOAD.TYPE.CSV,
+            },
+        },
+    ];
+
+    const params: QueueBulkExportPolicyMembersParams = {
+        policyIDList: policyIDs.join(','),
+        exportID,
+    };
+
+    markExportInitiatedLocally(exportID);
+
+    API.write(WRITE_COMMANDS.QUEUE_BULK_EXPORT_POLICY_MEMBERS, params, {optimisticData, failureData});
+
+    return exportID;
+}
+
 function clearInviteDraft(policyID: string) {
     setWorkspaceInviteMembersDraft(policyID, {});
     clearWorkspaceInviteRoleDraft(policyID);
@@ -1861,6 +1953,7 @@ export {
     removeMembers,
     buildUpdateWorkspaceMembersRoleOnyxData,
     updateWorkspaceMembersRole,
+    clearMemberFieldError,
     requestWorkspaceOwnerChange,
     checkBulkTransferPolicyBillingOwner,
     queueBulkTransferPolicyBillingOwner,
@@ -1880,6 +1973,7 @@ export {
     declineJoinRequest,
     importPolicyMembers,
     downloadMembersCSV,
+    queueBulkExportPolicyMembers,
     clearInviteDraft,
     buildRoomMembersOnyxData,
     openPolicyMemberProfilePage,

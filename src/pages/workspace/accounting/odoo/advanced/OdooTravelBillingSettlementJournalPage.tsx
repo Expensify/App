@@ -19,7 +19,7 @@ function OdooTravelBillingSettlementJournalPage({policy}: WithPolicyConnectionsP
     const travelBillingFundID = useTravelBillingFundID(policy?.id);
     const [cardSettings] = useOnyx(getTravelBillingCardSettingsKey(travelBillingFundID));
     const isTravelBillingEnabled = getIsTravelBillingEnabled(getCardSettings(cardSettings, CONST.TRAVEL.PROGRAM_TRAVEL_US));
-    const syncTravelInvoicingSettlements = policy?.connections?.odoo?.config?.sync?.syncTravelInvoicingSettlements ?? true;
+    const syncTravelInvoicingSettlements = policy?.connections?.odoo?.config?.sync?.syncTravelInvoicingSettlements ?? false;
 
     return (
         <OdooBankJournalSelector

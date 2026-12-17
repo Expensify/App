@@ -9564,9 +9564,83 @@ describe('actions/Policy', () => {
             Policy.updateMemberCustomField(policyID, employeeLogin, customFieldType, newValue, initialValue);
             await waitForBatchedUpdates();
 
-            // Then the custom field should be reverted
+            // Then the custom field should be reverted, with an error the member profile shows under the field
             const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
             expect(updatedPolicy?.employeeList?.[employeeLogin]?.[CONST.CUSTOM_FIELD_KEYS[customFieldType]]).toBe(initialValue);
+            expect(updatedPolicy?.employeeList?.[employeeLogin]?.errorFields?.[CONST.CUSTOM_FIELD_KEYS[customFieldType]]).toBeTruthy();
+
+            // When the admin dismisses the error
+            Policy.clearMemberCustomFieldError(policyID, employeeLogin, customFieldType);
+            await waitForBatchedUpdates();
+
+            // Then the error is gone
+            const clearedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(clearedPolicy?.employeeList?.[employeeLogin]?.errorFields?.[CONST.CUSTOM_FIELD_KEYS[customFieldType]]).toBeUndefined();
+        });
+
+        it('restores the value the server last accepted when two edits of the field both fail', async () => {
+            // Given a member whose custom field the server holds as New York
+            const policyID = '1';
+            const employeeLogin = 'employee@example.com';
+            const customFieldKey = CONST.CUSTOM_FIELD_KEYS.customField1;
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {id: policyID, employeeList: {[employeeLogin]: {email: employeeLogin, [customFieldKey]: 'New York'}}});
+
+            // When the field is edited twice while offline, the second time while the first edit is still pending, and the server rejects both
+            mockFetch.pause();
+            Policy.updateMemberCustomField(policyID, employeeLogin, 'customField1', 'Boston', 'New York');
+            Policy.updateMemberCustomField(policyID, employeeLogin, 'customField1', 'Chicago', 'Boston', true);
+            await waitForBatchedUpdates();
+            mockFetch.fail();
+            await mockFetch.resume();
+
+            // Then the field goes back to the value the server accepted, not the first rejected edit
+            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(updatedPolicy?.employeeList?.[employeeLogin]?.[customFieldKey]).toBe('New York');
+            expect(updatedPolicy?.employeeList?.[employeeLogin]?.errorFields?.[customFieldKey]).toBeTruthy();
+        });
+
+        it('keeps the first edit when the server accepts it and rejects a later edit of the field', async () => {
+            // Given a member whose custom field the server holds as New York
+            const policyID = '1';
+            const employeeLogin = 'employee@example.com';
+            const customFieldKey = CONST.CUSTOM_FIELD_KEYS.customField1;
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {id: policyID, employeeList: {[employeeLogin]: {email: employeeLogin, [customFieldKey]: 'New York'}}});
+
+            // When the field is edited twice while offline, and the server accepts only the first edit
+            mockFetch.pause();
+            Policy.updateMemberCustomField(policyID, employeeLogin, 'customField1', 'Boston', 'New York');
+            Policy.updateMemberCustomField(policyID, employeeLogin, 'customField1', 'Chicago', 'Boston', true);
+            await waitForBatchedUpdates();
+            mockFetch.mockAPICommand(WRITE_COMMANDS.UPDATE_POLICY_MEMBERS_CUSTOM_FIELDS, (params) => (params.employees?.includes('Chicago') ? {jsonCode: 400} : {}));
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the field shows the accepted first edit, with an error for the rejected one
+            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(updatedPolicy?.employeeList?.[employeeLogin]?.[customFieldKey]).toBe('Boston');
+            expect(updatedPolicy?.employeeList?.[employeeLogin]?.errorFields?.[customFieldKey]).toBeTruthy();
+        });
+
+        it('clears the error of a rejected edit once a later edit of the field is accepted', async () => {
+            // Given a member whose custom field the server holds as New York
+            const policyID = '1';
+            const employeeLogin = 'employee@example.com';
+            const customFieldKey = CONST.CUSTOM_FIELD_KEYS.customField1;
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {id: policyID, employeeList: {[employeeLogin]: {email: employeeLogin, [customFieldKey]: 'New York'}}});
+
+            // When the field is edited twice while offline, and the server rejects only the first edit
+            mockFetch.pause();
+            Policy.updateMemberCustomField(policyID, employeeLogin, 'customField1', 'Boston', 'New York');
+            Policy.updateMemberCustomField(policyID, employeeLogin, 'customField1', 'Chicago', 'Boston', true);
+            await waitForBatchedUpdates();
+            mockFetch.mockAPICommand(WRITE_COMMANDS.UPDATE_POLICY_MEMBERS_CUSTOM_FIELDS, (params) => (params.employees?.includes('Chicago') ? {} : {jsonCode: 400}));
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the field shows the accepted value with no error left from the rejected edit
+            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(updatedPolicy?.employeeList?.[employeeLogin]?.[customFieldKey]).toBe('Chicago');
+            expect(updatedPolicy?.employeeList?.[employeeLogin]?.errorFields?.[customFieldKey]).toBeUndefined();
         });
 
         it('should not call the API when the member login is empty', async () => {
@@ -10649,6 +10723,84 @@ describe('actions/Policy', () => {
 
             // And the Total rendered for the converted report is positive rather than -$50.00
             expect(ReportUtils.getMoneyRequestSpendBreakdown(optimisticReport).totalDisplaySpend).toBe(5000);
+        });
+    });
+
+    describe('queueBulkLeavePolicy', () => {
+        it('marks the workspaces as leaving and keeps them until the backend removes them', async () => {
+            // Given two workspaces the user is a member of
+            const firstPolicy = {...createRandomPolicy(1), id: 'bulkLeave1', pendingAction: null};
+            const secondPolicy = {...createRandomPolicy(2), id: 'bulkLeave2', pendingAction: null};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${firstPolicy.id}`, firstPolicy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${secondPolicy.id}`, secondPolicy);
+            mockFetch?.pause?.();
+
+            // When the user leaves both at once
+            Policy.queueBulkLeavePolicy(ESH_EMAIL, [firstPolicy, secondPolicy]);
+            await waitForBatchedUpdates();
+
+            // Then both show as pending removal while the request is queued
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${firstPolicy.id}`))?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${secondPolicy.id}`))?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+
+            // And they are still there after the request succeeds, because the queued job removes them later
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${firstPolicy.id}`)).toBeDefined();
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${secondPolicy.id}`)).toBeDefined();
+        });
+
+        it('restores the workspaces with an error when the request fails', async () => {
+            // Given a workspace the user is a member of
+            const policy = {...createRandomPolicy(3), id: 'bulkLeaveFail', pendingAction: null};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+
+            // When leaving it fails
+            mockFetch?.fail?.();
+            Policy.queueBulkLeavePolicy(ESH_EMAIL, [policy]);
+            await waitForBatchedUpdates();
+
+            // Then the workspace is no longer pending removal and the user sees why
+            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`);
+            expect(updatedPolicy?.pendingAction).toBeFalsy();
+            expect(updatedPolicy?.employeeList?.[ESH_EMAIL]?.errors).toBeTruthy();
+        });
+    });
+
+    describe('queueBulkArchivePolicy', () => {
+        it('archives the workspaces right away', async () => {
+            // Given two workspaces the user owns
+            const firstPolicy = {...createRandomPolicy(4), id: 'bulkArchive1', archivedDate: undefined};
+            const secondPolicy = {...createRandomPolicy(5), id: 'bulkArchive2', archivedDate: undefined};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${firstPolicy.id}`, firstPolicy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${secondPolicy.id}`, secondPolicy);
+
+            // When both are archived at once
+            Policy.queueBulkArchivePolicy([firstPolicy.id, secondPolicy.id]);
+            await waitForBatchedUpdates();
+
+            // Then both are archived and no longer pending once the request succeeds
+            for (const policyID of [firstPolicy.id, secondPolicy.id]) {
+                const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+                expect(updatedPolicy?.archivedDate).toBeTruthy();
+                expect(updatedPolicy?.pendingAction).toBeFalsy();
+            }
+        });
+
+        it('restores the archived workspaces with an error when the request fails', async () => {
+            // Given a workspace the user owns
+            const policy = {...createRandomPolicy(6), id: 'bulkArchiveFail', archivedDate: undefined};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+
+            // When archiving it fails
+            mockFetch?.fail?.();
+            Policy.queueBulkArchivePolicy([policy.id]);
+            await waitForBatchedUpdates();
+
+            // Then the workspace is active again and shows the error
+            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`);
+            expect(updatedPolicy?.archivedDate).toBeFalsy();
+            expect(updatedPolicy?.errors).toBeTruthy();
         });
     });
 
