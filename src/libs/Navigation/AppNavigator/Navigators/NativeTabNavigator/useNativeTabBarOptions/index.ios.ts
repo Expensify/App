@@ -27,7 +27,7 @@ const isTabletDevice = isTablet();
 /** First iOS version with the liquid glass tab bar. */
 const LIQUID_GLASS_IOS_VERSION = 26;
 
-/** How every label is drawn into its icon, so the icons are measured as they are drawn. */
+/** Shared by measuring and drawing, so measured icons match drawn ones. */
 const TAB_LABEL_STYLE = {fontSize: fontScale.micro, gap: variables.nativeTabIconLabelGap};
 
 /** UITabBar sits above the home indicator inset, so the floating buttons clear both. */
@@ -52,9 +52,8 @@ const getTabBarHorizontalInset: GetTabBarHorizontalInset = ({windowWidth, isInLa
 };
 
 /**
- * The widest icon every item can have when the items share out the given width, each counted at least as the given
- * minimum. Icons narrower than their share keep their width and leave the rest to the others, so only the widest icons
- * are narrowed, to one width. Icons that all fit their share need no limit.
+ * Widest icon when the items share out `iconsWidth`, each counted as at least `minIconWidth`. Icons under their share
+ * keep their width, so only the widest get narrowed. Undefined when every icon fits.
  */
 function getSharedIconMaxWidth(iconWidths: number[], minIconWidth: number, iconsWidth: number): number | undefined {
     let remainingWidth = iconsWidth;
@@ -70,17 +69,9 @@ function getSharedIconMaxWidth(iconWidths: number[], minIconWidth: number, icons
 }
 
 /**
- * The widest icon an item can have without the selected pill reaching over the icon next to it.
- *
- * The landscape bar grows with its items up to the window, with the space UIKit adds around each icon.
- *
- * In portrait, a bar as wide as it gets gives all its items one width, its widest icon plus the item padding, and lets
- * them overlap when they don't fit. The pill spans its whole item, so the icons stay clear of it while the overlap is no
- * more than half the item padding.
- *
- * A narrower portrait bar gives each item its icon, at least the min icon width, plus space it shares out evenly, and
- * the items overlap by the max overlap. The icons stay clear of the pills on both sides while that space is at least
- * the overlap on each side.
+ * Widest icon an item can have before the selected pill covers the next icon. Landscape: the bar grows with its items
+ * up to the window. Max-width portrait: equal items, overlapping by at most half the item padding. Narrower portrait:
+ * items overlap by the max overlap, so each needs that much spare room on both sides.
  */
 function getIconMaxWidth(iconWidths: number[], windowWidth: number, isInline: boolean): number | undefined {
     const itemCount = iconWidths.length;
@@ -98,7 +89,7 @@ function getIconMaxWidth(iconWidths: number[], windowWidth: number, isInline: bo
     return getSharedIconMaxWidth(iconWidths, variables.iosNativeTabBarMinIconWidth, contentWidth + (itemCount - 1) * overlap - 2 * itemCount * overlap);
 }
 
-/** The widest label each item can show without the selected pill reaching over the label next to it. Labels that fit get no limit. */
+/** Widest label each item can show before the selected pill covers the next one. Labels that fit get no limit. */
 function getTabLabelMaxWidths(tabLabels: Record<string, string>, layout: TabIconLayout, windowWidth: number, isInline: boolean): Record<string, number | undefined> {
     const routeNames = Object.keys(tabLabels);
     const iconSizes = routeNames.map((name) =>
@@ -117,7 +108,7 @@ function getTabLabelMaxWidths(tabLabels: Record<string, string>, layout: TabIcon
     }
     // An icon is rounded up to whole pixels, so a narrowed one can come out up to a pixel wider.
     const iconMaxWidth = sharedIconMaxWidth - 1 / PixelRatio.get();
-    // The glyph, its padding and the More chevron take the same width whatever the label, so a label gives up what its icon has to.
+    // Only the label's width varies, so the label absorbs all of the icon's excess.
     return Object.fromEntries(
         routeNames.map((name, index) => {
             const {iconWidth, labelWidth} = iconSizes[index];

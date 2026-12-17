@@ -191,13 +191,13 @@ export default {
     /** Space between the edge of the iOS 26 floating tab bar and its first and last item, as UIKit draws it on an iPhone 17. */
     iosNativeTabBarPadding: 4,
     /**
-     * How far UIKit lets an item of the iOS 26 floating tab bar in portrait overlap the next one when the items don't fit,
-     * as it draws it on an iPhone 17. The selected pill spans the whole item, so it reaches this far over the next item's icon.
+     * How far an item of the iOS 26 floating tab bar overlaps the next one in portrait when they don't fit, and so how far
+     * the selected pill reaches over the next icon. Measured on an iPhone 17.
      */
     iosNativeTabBarMaxItemOverlap: 20,
-    /** Space UIKit adds around the icon of an item when the iOS 26 floating tab bar is as wide as it gets in portrait: 14 on each side. */
+    /** Space UIKit adds around an icon (14 on each side) when the iOS 26 floating tab bar is at its max width in portrait. */
     iosNativeTabBarItemPadding: 28,
-    /** Narrowest an icon counts as when a narrower iOS 26 floating tab bar shares out its width in portrait, as UIKit draws it on an iPhone 17. */
+    /** Narrowest an icon counts as when a narrower iOS 26 floating tab bar shares out its width in portrait. Measured on an iPhone 17. */
     iosNativeTabBarMinIconWidth: 42,
     /** Space UIKit adds around the icon of an item of the iOS 26 floating tab bar in landscape: 12 before it and 6 after it. */
     iosNativeTabBarLandscapeItemPadding: 18,

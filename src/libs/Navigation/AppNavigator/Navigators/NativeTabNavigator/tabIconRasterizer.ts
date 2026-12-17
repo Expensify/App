@@ -40,7 +40,7 @@ type TabIconLabel = {
     fontSize: number;
     /** Gap between the glyph box and the label. */
     gap: number;
-    /** Width of the tab's slot in the bar, past which the label is truncated with an ellipsis. A label with none is never truncated. */
+    /** Width past which the label is truncated with an ellipsis. Without it, the label is never truncated. */
     maxWidth?: number;
 };
 
@@ -48,9 +48,9 @@ type LabelParagraphParams = Pick<TabIconLabel, 'text' | 'isBold' | 'fontSize' | 
 
 type MeasuredLabel = {
     paragraph: SkParagraph;
-    /** Width of the label at the wider of its two weights, in canvas pixels. */
+    /** At the wider of its two weights, in canvas pixels. */
     width: number;
-    /** Height of the label at the taller of its two weights, in canvas pixels. */
+    /** At the taller of its two weights, in canvas pixels. */
     height: number;
 };
 
@@ -70,7 +70,7 @@ type TabIconParams = {
     reservesAccessory?: boolean;
 };
 
-/** What decides the size of an icon: its label and whether it makes room for an accessory. */
+/** What sets an icon's size. */
 type TabIconContent = Pick<TabIconParams, 'accessory' | 'reservesAccessory'> & {
     label?: LabelParagraphParams & Pick<TabIconLabel, 'gap'>;
 };
@@ -133,7 +133,7 @@ function makeLabelParagraph({text, color, isBold, fontSize, maxWidth}: LabelPara
     return paragraph;
 }
 
-/** The label is bold only when selected, so both states are measured at the larger weight and the glyph stays put. */
+/** The label is bold only when selected, so it is sized for the wider weight and the glyph stays put. */
 function measureLabel(label: LabelParagraphParams, scale: number): MeasuredLabel {
     const paragraph = makeLabelParagraph(label, scale);
     const otherWeightParagraph = makeLabelParagraph({...label, isBold: !label.isBold}, scale);
@@ -233,7 +233,7 @@ type TabIconFrameParams = {
     contentSize: number;
     /** Width the accessory adds on each side of the glyph. */
     accessoryWidth: number;
-    /** The label's gap from the glyph box and its size. Without one, the icon is framed around its glyph alone. */
+    /** Without a label, the icon is framed around its glyph alone. */
     label?: {gap: number; width: number; height: number};
 };
 
@@ -288,7 +288,7 @@ function getAccessoryWidth(layout: TabIconLayout, contentSize: number, scale: nu
     }
 }
 
-/** Measures an icon's label and frames the icon around it, the one place both drawing and measuring an icon size it. */
+/** Sizes an icon for both drawing and measuring, so the two never disagree. */
 function layOutTabIcon(
     layout: TabIconLayout,
     {label, accessory, reservesAccessory}: TabIconContent,
@@ -308,10 +308,7 @@ function layOutTabIcon(
     return {frame, contentSize, measuredLabel};
 }
 
-/**
- * Widths of an icon and of its label, untruncated, as drawTabIcon frames them. The bar sizes its items to their icons,
- * so the icons are measured before any is drawn, to share out the bar's width.
- */
+/** Icon and untruncated label widths, measured before drawing so the bar's width can be shared out between icons. */
 function measureTabIcon(layout: TabIconLayout, {label, accessory, reservesAccessory}: TabIconMeasureParams): TabIconSize {
     const hasAccessory = !!accessory || !!reservesAccessory;
     // The label's font is fixed per platform, so it is left out of the key.
@@ -324,7 +321,7 @@ function measureTabIcon(layout: TabIconLayout, {label, accessory, reservesAccess
         iconSizeCache.clear();
     }
     const scale = PixelRatio.get();
-    // The label is measured at the wider of its two weights, so the weight it starts from makes no difference.
+    // measureLabel sizes both weights, so the starting one doesn't matter.
     const {frame, measuredLabel} = layOutTabIcon(layout, {label: {...label, isBold: false}, reservesAccessory: hasAccessory}, scale);
     measuredLabel?.paragraph.dispose();
     const size = {iconWidth: frame.canvasWidth / scale, labelWidth: (measuredLabel?.width ?? 0) / scale};
