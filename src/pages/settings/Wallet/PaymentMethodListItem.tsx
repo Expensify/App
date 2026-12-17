@@ -340,7 +340,6 @@ function PaymentMethodListItem({item, shouldShowDefaultBadge, threeDotsMenuItems
 
     const menuItem = (
         <MenuItem.Root
-            // Legacy rows defaulted to interactive, so only an explicit false turns the press off
             onPress={item.interactive === false ? undefined : handleRowPress}
             linkRoute={item.linkRoute}
             sentryLabel={CONST.SENTRY_LABEL.PAYMENT_METHOD_LIST_ITEM.ROW}
