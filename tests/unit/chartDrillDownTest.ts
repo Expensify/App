@@ -59,6 +59,18 @@ describe('chartDrillDown', () => {
             // Then the bucket's own bounds sit alongside the period the chart plotted, narrowing the query to their overlap
             expect(query).toBe('type:expense sortBy:date sortOrder:desc date>2026-01-01 date<2026-03-31 date>=2026-02-01 date<=2026-02-28');
         });
+
+        it('drops the Insights-only workflowStage filter so Spend Search accepts the drill-down query', () => {
+            // Given an Efficiency chart query carrying a workflowStage filter
+            const queryJSON = buildSearchQueryJSON('type:expense groupBy:workflow-stage view:bar date>2026-01-01');
+
+            // When a workflow-stage bar is drilled into
+            const query = queryJSON ? buildChartDrillDownQuery(queryJSON, 'workflowStage:created-submitted') : undefined;
+
+            // Then workflowStage is stripped from the resulting Spend query
+            const drillDownJSON = query ? buildSearchQueryJSON(query) : undefined;
+            expect(drillDownJSON?.flatFilters.some((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.WORKFLOW_STAGE)).toBe(false);
+        });
     });
 
     describe('buildViewOnSpendQuery', () => {

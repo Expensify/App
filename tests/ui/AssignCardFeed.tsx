@@ -1,6 +1,7 @@
 import {act, fireEvent, render, screen, userEvent, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import DelegateNoAccessModalProvider from '@components/DelegateNoAccessModalProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
@@ -17,7 +18,12 @@ import {setHasRadio} from '@libs/NetworkState';
 import type {SettingsNavigatorParamList} from '@navigation/types';
 
 import AssigneeStep from '@pages/workspace/companyCards/assignCard/AssigneeStep';
+import CardNameStep from '@pages/workspace/companyCards/assignCard/CardNameStep';
+import CardSelectionStep from '@pages/workspace/companyCards/assignCard/CardSelectionStep';
 import ConfirmationStep from '@pages/workspace/companyCards/assignCard/ConfirmationStep';
+import InviteNewMemberStep from '@pages/workspace/companyCards/assignCard/InviteNewMemberStep';
+import TransactionStartDateStep from '@pages/workspace/companyCards/assignCard/TransactionStartDateStep';
+import BrokenCardFeedConnectionPage from '@pages/workspace/companyCards/BrokenCardFeedConnectionPage';
 
 import {assignWorkspaceCompanyCard, setAssignCardStepAndData} from '@userActions/CompanyCards';
 
@@ -26,6 +32,8 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {CompanyCardFeed, CompanyCardFeedWithDomainID} from '@src/types/onyx/CardFeeds';
+
+import type {ComponentProps} from 'react';
 
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
@@ -226,6 +234,52 @@ describe('AssignCardFeed', () => {
             await Onyx.clear();
         });
         jest.clearAllMocks();
+    });
+
+    describe('Limited Copilot direct links', () => {
+        it.each([
+            ['assignee', () => <AssigneeStep {...createMock<ComponentProps<typeof AssigneeStep>>({})} />],
+            ['card selection', () => <CardSelectionStep {...createMock<ComponentProps<typeof CardSelectionStep>>({})} />],
+            ['transaction start date', () => <TransactionStartDateStep {...createMock<ComponentProps<typeof TransactionStartDateStep>>({})} />],
+            ['card name', () => <CardNameStep {...createMock<ComponentProps<typeof CardNameStep>>({})} />],
+            ['confirmation', () => <ConfirmationStep {...createMock<ComponentProps<typeof ConfirmationStep>>({})} />],
+            ['invite member', () => <InviteNewMemberStep {...createMock<ComponentProps<typeof InviteNewMemberStep>>({})} />],
+            ['broken feed recovery', () => <BrokenCardFeedConnectionPage {...createMock<ComponentProps<typeof BrokenCardFeedConnectionPage>>({})} />],
+        ])('blocks the %s screen before mounting its contents', async (_name, page) => {
+            // Given a Limited Copilot and a previously populated assignment flow
+            await TestHelper.signInWithTestUser();
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.ACCOUNT, {
+                    delegatedAccess: {
+                        delegate: 'copilot@example.com',
+                        delegates: [{email: 'copilot@example.com', role: CONST.DELEGATE_ROLE.SUBMITTER}],
+                    },
+                });
+                await Onyx.set(ONYXKEYS.ASSIGN_CARD, createMockAssignCardData({feedType: 'commercial'}));
+            });
+
+            // When opening any assignment route, its inner step must not mount or read route params
+            const {unmount} = render(
+                <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentReportIDContextProvider, DelegateNoAccessModalProvider]}>
+                    <PortalProvider>
+                        <NavigationContainer>
+                            <Stack.Navigator>
+                                <Stack.Screen name={SCREENS.WORKSPACE.DYNAMIC_COMPANY_CARDS_ASSIGN_CARD_ASSIGNEE}>{() => page()}</Stack.Screen>
+                            </Stack.Navigator>
+                        </NavigationContainer>
+                    </PortalProvider>
+                </ComposeProviders>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the no-access page replaces the step without assignment, state changes, or navigation
+            expect(screen.getByText('Not so fast...')).toBeOnTheScreen();
+            expect(assignWorkspaceCompanyCard).not.toHaveBeenCalled();
+            expect(setAssignCardStepAndData).not.toHaveBeenCalled();
+            expect(Navigation.navigate).not.toHaveBeenCalled();
+            expect(Navigation.goBack).not.toHaveBeenCalled();
+            unmount();
+        });
     });
 
     describe('AssigneeStep', () => {
