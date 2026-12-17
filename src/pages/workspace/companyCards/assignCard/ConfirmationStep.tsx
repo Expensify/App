@@ -113,7 +113,7 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
     }, []);
 
     const submit = async () => {
-        if (!policyID || isUnlinkedDomainFeed) {
+        if (!policyID || isLinkingFeed) {
             return;
         }
 
@@ -148,6 +148,24 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
         if (cardIdentifier && isCardAlreadyAssigned(cardIdentifier, workspaceCardFeeds, domainOrWorkspaceAccountID, bankName)) {
             setCardError(getMicroSecondOnyxErrorWithTranslationKey('workspace.companyCards.cardAlreadyAssignedError'));
             return;
+        }
+
+        // Assigning a card from the feed shows the admin wants it on this workspace, and they already have the access linking needs
+        if (isUnlinkedDomainFeed) {
+            clearAssignCardErrorsAction();
+            setCardError(undefined);
+            setIsLinkingFeed(true);
+            let isFeedLinked = true;
+            try {
+                await linkCardFeedToPolicy(domainOrWorkspaceAccountID, policyID, CONST.COMPANY_CARD.LINK_FEED_TYPE.COMPANY_CARD, companyCardFeedData?.country, getCompanyCardFeed(feed));
+            } catch {
+                isFeedLinked = false;
+            }
+            setIsLinkingFeed(false);
+            if (!isFeedLinked) {
+                setCardError(getMicroSecondOnyxErrorWithTranslationKey('workspace.companyCards.linkFeedFailedError'));
+                return;
+            }
         }
 
         assignWorkspaceCompanyCard(policy, domainOrWorkspaceAccountID, {...cardToAssign, cardholder, bankName}, cardholderAccountID, currentUserAccountID);
