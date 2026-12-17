@@ -145,6 +145,42 @@ describe('actions/VacationDelegate', () => {
             expect(errorStates.every(isEmptyObject)).toBe(true);
         });
 
+        it('replaces the parked pick with the delegate the backend saved, leaving no rollback target behind', async () => {
+            // Given a saved delegate, and a response that sets the whole NVP to what the BE stored, which is how BE return in response once it saves
+            await Onyx.set(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE, {creator: 'admin@test.com', delegate: 'old@test.com', clearAfter: '2026-09-30 06:59:59'});
+            await mockSetVacationDelegateResponse(() => ({
+                jsonCode: CONST.JSON_CODE.SUCCESS,
+                onyxData: [
+                    {
+                        onyxMethod: Onyx.METHOD.SET,
+                        key: ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE,
+                        value: {creator: 'admin@test.com', delegate: 'delegate@test.com', clearAfter: '2026-10-02 06:59:59'},
+                    },
+                ],
+            }));
+
+            // When a member of every workspace is picked
+            setVacationDelegate({
+                creator: 'admin@test.com',
+                delegate: 'delegate@test.com',
+                clearAfter: '2026-10-02 06:59:59',
+                currentDelegate: 'old@test.com',
+                currentClearAfter: '2026-09-30 06:59:59',
+            });
+            await waitForBatchedUpdates();
+
+            // Then the saved delegate is in place, and the parked pick and the rollback target are gone with the pending state
+            const vacationDelegate = await getOnyxValue(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE);
+            expect(vacationDelegate?.delegate).toBe('delegate@test.com');
+            expect(vacationDelegate?.clearAfter).toBe('2026-10-02 06:59:59');
+            expect(vacationDelegate?.pendingAction).toBeFalsy();
+            expect(vacationDelegate?.errors).toBeFalsy();
+            expect(vacationDelegate?.pendingDelegate).toBeUndefined();
+            expect(vacationDelegate?.pendingClearAfter).toBeUndefined();
+            expect(vacationDelegate?.previousDelegate).toBeUndefined();
+            expect(vacationDelegate?.previousClearAfter).toBeUndefined();
+        });
+
         it('sends the pick after a queued write from the invite step, so that write cannot clear the policy diff the pick gets back', async () => {
             // Given the write sent by the invite step is still sitting in the paused sequential queue
             const policyDiff = {adminPolicies: ['1'], nonAdminPolicies: ['2']};
