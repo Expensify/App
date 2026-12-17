@@ -33,6 +33,11 @@ describe('removePolicyConnection for Merge', () => {
             value: {connections: {[CONST.POLICY.CONNECTIONS.NAME.MERGE_HR]: null}},
         });
         const failure = onyxData?.failureData?.at(0);
+        expect(onyxData?.optimisticData).toContainEqual({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}1`,
+            value: {errorFields: {[CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED]: null}},
+        });
         expect(onyxData?.failureData).toHaveLength(1);
         expect(failure).toMatchObject({
             onyxMethod: Onyx.METHOD.MERGE,

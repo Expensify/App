@@ -33,7 +33,7 @@ describe('copyExistingPolicyConnection for Merge', () => {
         // When workspace 2 copies it
         copyExistingPolicyConnection('1', '2', CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, sourceConnections);
 
-        // Then workspace 2 gets the shared account and catalogs at once, with no chosen setup, no last sync date and no running sync, and loses it with an error if the request fails
+        // Then workspace 2 gets the shared account and catalogs at once, with no chosen setup, no last sync date, no running sync and no earlier copy error, and loses it with an error if the request fails
         const [command, params, onyxData] = jest.mocked(API.write).mock.calls.at(0) ?? [];
         expect(command).toBe(WRITE_COMMANDS.COPY_EXISTING_POLICY_CONNECTION);
         expect(params).toEqual({policyID: '1', targetPolicyID: '2', connectionName: CONST.POLICY.CONNECTIONS.NAME.MERGE_HR});
@@ -42,6 +42,7 @@ describe('copyExistingPolicyConnection for Merge', () => {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: policyKey,
                 value: {
+                    errorFields: {[CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED]: null},
                     connections: {
                         [CONST.POLICY.CONNECTIONS.NAME.MERGE_HR]: {
                             config: {integration: 'bamboohr', accountID: 'account-1', approvalMode: CONST.MERGE.APPROVAL_MODE.BASIC, finalApprover: ''},

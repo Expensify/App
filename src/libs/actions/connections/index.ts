@@ -79,6 +79,13 @@ function removePolicyConnection(policy: Policy, connectionName: PolicyConnection
             key: `${MERGE_INITIAL_SYNC_MODAL_SHOWN_KEYS[connectionName]}${policyID}`,
             value: null,
         });
+
+        // A retry clears the error an earlier failed removal left behind
+        optimisticData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {errorFields: {[CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED]: null}},
+        });
     }
 
     const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
@@ -481,7 +488,10 @@ function copyExistingPolicyConnection(connectedPolicyID: string, targetPolicyID:
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${targetPolicyID}`,
-            value: {connections: copiedMergeConnections},
+            value: {
+                connections: copiedMergeConnections,
+                errorFields: {[CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED]: null},
+            },
         });
         failureData.push({
             onyxMethod: Onyx.METHOD.MERGE,
