@@ -11,6 +11,7 @@ import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 
 import {copyExistingPolicyConnection} from '@libs/actions/connections';
 import {getMergeSetupLink} from '@libs/actions/connections/merge';
+import {openPolicyHRPage, openPolicyRecruitingPage} from '@libs/actions/PolicyConnections';
 import getPlatform from '@libs/getPlatform';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -40,6 +41,7 @@ const MockText = Text;
 const mockShowReadOnlyModal = jest.fn();
 let mockMenuItems: MenuItemWithLink[] = [];
 let mockPolicies: OnyxCollection<Policy>;
+let mockHasConnectionsDataBeenFetched: boolean | undefined;
 
 jest.mock('@hooks/useLocalize', () => () => ({
     translate: (key: string, provider?: string, date?: string) => (key === 'workspace.common.lastSyncDate' ? `${provider} - Last synced ${date}` : key),
@@ -54,6 +56,7 @@ jest.mock('@hooks/useNetwork', () => jest.fn());
 jest.mock('@hooks/useThemeStyles', () => () => ({}));
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({})}));
 jest.mock('@libs/actions/connections', () => ({copyExistingPolicyConnection: jest.fn()}));
+jest.mock('@libs/actions/PolicyConnections', () => ({openPolicyHRPage: jest.fn(), openPolicyRecruitingPage: jest.fn()}));
 jest.mock('@libs/actions/connections/merge', () => ({getMergeSetupLink: jest.fn(() => 'https://example.com/merge-link')}));
 jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn(), goBack: jest.fn()}));
 jest.mock('@userActions/Policy/Policy', () => ({enablePolicyFeatureForConnection: jest.fn()}));
@@ -135,7 +138,11 @@ describe('ConnectionsMergeExistingPage', () => {
             [`${ONYXKEYS.COLLECTION.POLICY}3`]: makeSourcePolicy(3, CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, 'bamboohr'),
             [`${ONYXKEYS.COLLECTION.POLICY}4`]: makeSourcePolicy(4, CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS, 'greenhouse'),
         };
-        jest.mocked(useOnyx).mockImplementation((_key, options) => {
+        mockHasConnectionsDataBeenFetched = true;
+        jest.mocked(useOnyx).mockImplementation((key, options) => {
+            if (key.startsWith(ONYXKEYS.COLLECTION.POLICY_HAS_CONNECTIONS_DATA_BEEN_FETCHED)) {
+                return [mockHasConnectionsDataBeenFetched, {status: 'loaded'}];
+            }
             const value: unknown = options?.selector ? options.selector(mockPolicies) : mockPolicies;
             if (value === undefined || value === null) {
                 return [undefined, {status: 'loaded'}];
@@ -291,6 +298,32 @@ describe('ConnectionsMergeExistingPage', () => {
 
         // Then the page returns to Connections on its own
         expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.WORKSPACE_CONNECTIONS.getRoute('1'));
+    });
+
+    it('fetches the workspace connections first and keeps the rows off until they arrive', () => {
+        // Given a deep link to a workspace whose connections haven't been fetched yet
+        mockHasConnectionsDataBeenFetched = undefined;
+
+        // When the admin opens the Workday list and taps a workspace
+        renderPage();
+        fireEvent.press(screen.getByText('Workspace 2'));
+
+        // Then the HR data is requested and nothing is copied, since an existing provider could still turn up
+        expect(openPolicyHRPage).toHaveBeenCalledWith('1');
+        expect(mockMenuItems.every((item) => item.disabled)).toBe(true);
+        expect(copyExistingPolicyConnection).not.toHaveBeenCalled();
+    });
+
+    it('fetches the recruiting data for a recruiting link', () => {
+        // Given a deep link to a workspace whose connections haven't been fetched yet
+        mockHasConnectionsDataBeenFetched = undefined;
+
+        // When the admin opens the Greenhouse list
+        renderPage(CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS, 'greenhouse');
+
+        // Then the recruiting data is requested, not the HR data
+        expect(openPolicyRecruitingPage).toHaveBeenCalledWith('1');
+        expect(openPolicyHRPage).not.toHaveBeenCalled();
     });
 
     it('does nothing offline', () => {

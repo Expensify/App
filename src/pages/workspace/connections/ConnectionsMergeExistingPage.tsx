@@ -20,6 +20,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {copyExistingPolicyConnection} from '@libs/actions/connections';
 import {getMergeSetupLink} from '@libs/actions/connections/merge';
+import {openPolicyHRPage, openPolicyRecruitingPage} from '@libs/actions/PolicyConnections';
 import getPlatform from '@libs/getPlatform';
 import type {MergeConnectionName} from '@libs/merge/MergeUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -90,6 +91,7 @@ function ConnectionsMergeExistingPage({route}: ConnectionsMergeExistingPageProps
     const {isOffline} = useNetwork();
     const {isBetaEnabled} = usePermissions();
     const {canWrite, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.MORE_FEATURES);
+    const [hasConnectionsDataBeenFetched] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_HAS_CONNECTIONS_DATA_BEEN_FETCHED}${policyID}`);
     const [setupFlowAttempt, setSetupFlowAttempt] = useState(0);
     const [hasStartedCopy, setHasStartedCopy] = useState(false);
 
@@ -99,6 +101,19 @@ function ConnectionsMergeExistingPage({route}: ConnectionsMergeExistingPageProps
     const [reusablePolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: (policies) => (connectionName && providerSlug ? reusableMergePoliciesSelector(policies, policyID, connectionName, providerSlug) : []),
     });
+
+    // A workspace that isn't active has no connections until they are fetched, and acting before then could skip the replacement confirmation
+    const isConnectionDataPending = !hasConnectionsDataBeenFetched;
+    useEffect(() => {
+        if (isOffline || !connectionName || !isConnectionDataPending) {
+            return;
+        }
+        if (connectionName === CONST.POLICY.CONNECTIONS.NAME.MERGE_HR) {
+            openPolicyHRPage(policyID);
+            return;
+        }
+        openPolicyRecruitingPage(policyID);
+    }, [connectionName, isConnectionDataPending, isOffline, policyID]);
 
     // A workspace holds one provider per category, so a Gusto or Zenefits connection counts as well
     const isAlreadyConnected = !!connectionName && CONNECTION_CONFIG[connectionName].connectionNames.some((name) => !!policy?.connections?.[name]);
@@ -120,7 +135,7 @@ function ConnectionsMergeExistingPage({route}: ConnectionsMergeExistingPageProps
     const goBackToConnections = () => Navigation.goBack(ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID));
 
     const startConnection = (source?: {policyID: string; connections: Policy['connections']}) => {
-        if (!connectionName || !providerSlug || isOffline || isAlreadyConnected) {
+        if (!connectionName || !providerSlug || isOffline || isConnectionDataPending || isAlreadyConnected) {
             return;
         }
         if (!canWrite) {
@@ -149,7 +164,7 @@ function ConnectionsMergeExistingPage({route}: ConnectionsMergeExistingPageProps
             reusablePolicy.successfulDate && provider
                 ? translate('workspace.common.lastSyncDate', provider.displayName, datetimeToRelative(reusablePolicy.successfulDate))
                 : provider?.displayName,
-        disabled: isOffline,
+        disabled: isOffline || isConnectionDataPending,
         sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.MERGE_COPY_EXISTING_CONNECTION,
         onPress: () => startConnection({policyID: reusablePolicy.policyID, connections: reusablePolicy.connections}),
     }));
@@ -157,7 +172,7 @@ function ConnectionsMergeExistingPage({route}: ConnectionsMergeExistingPageProps
         key: 'createNewConnection',
         title: translate('workspace.common.createNewConnection'),
         icon: icons.Plus,
-        disabled: isOffline,
+        disabled: isOffline || isConnectionDataPending,
         sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.MERGE_CREATE_NEW_CONNECTION,
         onPress: () => startConnection(),
     });
