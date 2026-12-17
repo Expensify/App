@@ -6,6 +6,8 @@ import type {getSavedSearchIconName} from '@libs/SearchUIUtils';
 
 import type CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
+import type {Route} from '@src/ROUTES';
+import type SCREENS from '@src/SCREENS';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 
 import type {ValueOf} from 'type-fest';
@@ -19,6 +21,12 @@ type FlatNavSectionID = ValueOf<typeof FLAT_NAV.SECTION>;
 type FlatNavCannedSearchKey = ValueOf<typeof CONST.SEARCH.SEARCH_KEYS>;
 
 type FlatNavSavedSearchIconName = ReturnType<typeof getSavedSearchIconName>;
+
+/** The page a section opens when it has no items */
+type FlatNavSectionEmptyState = {
+    route: Route;
+    screenName: typeof SCREENS.SEARCH.SAVED_EMPTY;
+};
 
 /** Static description of a section: what it contains, in render order. */
 type FlatNavSectionDefinition = {
@@ -35,6 +43,9 @@ type FlatNavSectionDefinition = {
 
     /** The search the section row opens when it is none of the items, e.g. all reports or all expenses, which no item of their section lists */
     rowSearchKey?: FlatNavCannedSearchKey;
+
+    /** Keeps the section visible when it has no items, opening this page instead. Sections without it are hidden then. */
+    emptyState?: FlatNavSectionEmptyState;
 };
 
 type AccountingSubtabID = ValueOf<typeof FLAT_NAV.ACCOUNTING_SUBTAB>;
@@ -107,6 +118,9 @@ type FlatNavSection = {
     /** The search the row opens when it is none of the items. Undefined when the row opens its first item. */
     rowItem?: FlatNavCannedSearchItem;
 
+    /** The page the row opens because the section has no item that can be opened. Undefined while it has one. */
+    emptyStateRoute?: Route;
+
     /** Todo count of the whole section, for when its items are hidden. Undefined when the section has no todo items or its count is 0. */
     badgeText?: string;
 };
@@ -116,6 +130,9 @@ type ActiveFlatNavItem = {
 
     /** Set when an item or the section row opens the search. Undefined when the search belongs to the section but has no visible row, e.g. a deleted saved search. */
     itemKey: SearchKey | undefined;
+
+    /** True while the section's empty state page is on screen. A search that only belongs to the section, e.g. a deleted saved search, leaves it unset. */
+    isEmptyState?: boolean;
 };
 
 /** Heights of the subnav's rows, which are fixed so the marker's position can be worked out without measuring */

@@ -20,6 +20,7 @@ type ThemeColors = {
     border: Color;
     borderLighter: Color;
     borderFocus: Color;
+    borderSelected: Color;
     icon: Color;
     iconMenu: Color;
     iconHovered: Color;
@@ -75,6 +76,7 @@ type ThemeColors = {
     textDark: Color;
     textReversed: Color;
     textBackground: Color;
+    textSelectionBackground: Color;
     textMutedReversed: Color;
     textError: Color;
     textSuccess: Color;
