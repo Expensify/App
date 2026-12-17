@@ -152,7 +152,6 @@ function getTabNames() {
 }
 
 const label = (key: SearchKey) => translateLocal(suggestedSearches[key].translationPath);
-const ALL_EXPENSES = () => translateLocal('search.tabs.allExpenses');
 const VISIBLE_SEARCHES = [SEARCH_KEYS.EXPENSES, SEARCH_KEYS.MY_EXPENSES, SEARCH_KEYS.REPORTS, SEARCH_KEYS.MY_REPORTS, SEARCH_KEYS.SUBMIT, SEARCH_KEYS.INVOICES, SEARCH_KEYS.STATEMENTS];
 
 describe('Narrow Search section tabs with flat nav', () => {
@@ -198,8 +197,8 @@ describe('Narrow Search section tabs with flat nav', () => {
             // When the tab row renders
             await renderWithProviders(<SearchTypeMenuNarrow />);
 
-            // Then only the Expenses section is listed, with "All expenses" instead of repeating the section name
-            expect(getTabNames()).toEqual([ALL_EXPENSES(), label(SEARCH_KEYS.MY_EXPENSES)]);
+            // Then only the Expenses section is listed, with all expenses first
+            expect(getTabNames()).toEqual([label(SEARCH_KEYS.EXPENSES), label(SEARCH_KEYS.MY_EXPENSES)]);
             expect(screen.getByRole(CONST.ROLE.TAB, {name: label(SEARCH_KEYS.MY_EXPENSES), selected: true})).toBeOnTheScreen();
         });
 
@@ -210,8 +209,8 @@ describe('Narrow Search section tabs with flat nav', () => {
             mockCurrentSearch(SEARCH_KEYS.MY_EXPENSES);
             await renderWithProviders(<SearchTypeMenuNarrow />);
 
-            // When the "All expenses" tab is pressed
-            fireEvent.press(screen.getByRole(CONST.ROLE.TAB, {name: ALL_EXPENSES()}));
+            // When the "Expenses" tab is pressed
+            fireEvent.press(screen.getByRole(CONST.ROLE.TAB, {name: label(SEARCH_KEYS.EXPENSES)}));
 
             // Then the scoped tab still opens its search, which shows its query map entry survived the scoping
             expect(mockNavigationDispatch).toHaveBeenCalledWith(
@@ -322,9 +321,9 @@ describe('Narrow Search section tabs with flat nav', () => {
             // When the static row renders
             await renderWithProviders(<StaticSearchTypeMenu queryJSON={getQueryJSON(SEARCH_KEYS.EXPENSES)} />);
 
-            // Then it shows "All expenses" alone, labelled like the interactive row that replaces it, and no Reports placeholder
-            expect(getTabNames()).toEqual([ALL_EXPENSES()]);
-            expect(screen.getByRole(CONST.ROLE.TAB, {name: ALL_EXPENSES(), selected: true})).toBeOnTheScreen();
+            // Then it shows "Expenses" alone, labelled like the interactive row that replaces it, and no Reports placeholder
+            expect(getTabNames()).toEqual([label(SEARCH_KEYS.EXPENSES)]);
+            expect(screen.getByRole(CONST.ROLE.TAB, {name: label(SEARCH_KEYS.EXPENSES), selected: true})).toBeOnTheScreen();
         });
 
         it('should show the Reports searches every user has and the open one on a Reports page', async () => {

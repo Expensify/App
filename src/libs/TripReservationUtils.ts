@@ -150,7 +150,7 @@ function findTravelerInfo(travelers: PnrTraveler[], userId: string | undefined) 
     return travelers.find((travelerData) => travelerData.userId.id === userId)?.personalInfo;
 }
 
-function getAirReservations(pnr: Pnr, travelers: PnrTraveler[]): ReservationItem[] {
+function getAirReservations(pnr: Pnr, travelers: PnrTraveler[], shouldBuildFromLegs = false): ReservationItem[] {
     const reservationList: ReservationItem[] = [];
 
     if (!pnr.data.airPnr) {
@@ -161,12 +161,15 @@ function getAirReservations(pnr: Pnr, travelers: PnrTraveler[]): ReservationItem
     const airlineInfo = pnr.data.additionalMetadata?.airlineInfo ?? [];
     const airports = pnr.data.additionalMetadata?.airportInfo ?? [];
 
+    // A flight waiting for approval isn't ticketed yet, so its card comes from the booked legs instead
+    const bookedFlights = shouldBuildFromLegs ? (pnrData.legs ?? []).flatMap((leg, legIdx) => leg.flights.map((_, flightIdx) => ({legIdx, flightIdx}))) : [];
+
     for (const travelerInfo of pnrData.travelerInfos) {
         const tickets = travelerInfo.tickets ?? [];
         const ticketSource = tickets.some((t) => (t.flightCoupons?.length ?? 0) > 0) ? tickets : (travelerInfo.lastConfirmedTickets ?? tickets);
-        for (const ticket of ticketSource) {
-            const flightCoupons = ticket.flightCoupons ?? [];
-            for (const [index, flightDetails] of flightCoupons.sort((a, b) => a.legIdx - b.legIdx).entries()) {
+        const ticketFlights = ticketSource.map((ticket) => ticket.flightCoupons ?? []).filter((flightCoupons) => flightCoupons.length > 0);
+        for (const flightCoupons of ticketFlights.length > 0 || bookedFlights.length === 0 ? ticketFlights : [bookedFlights]) {
+            for (const [index, flightDetails] of [...flightCoupons].sort((a, b) => a.legIdx - b.legIdx).entries()) {
                 const legIdx = flightDetails.legIdx;
                 const flightIdx = flightDetails.flightIdx;
                 const leg = pnrData.legs?.at(legIdx);
@@ -461,7 +464,7 @@ function isPnrCancelled(pnr: Pnr): boolean {
     return false;
 }
 
-function getReservationsFromSpotnanaPayload(reportID: string, tripData?: TripData): ReservationData[] {
+function getReservationsFromSpotnanaPayload(reportID: string, tripData?: TripData, approvalPnrIDs: string[] = []): ReservationData[] {
     if (!tripData?.pnrs) {
         return [];
     }
@@ -472,7 +475,7 @@ function getReservationsFromSpotnanaPayload(reportID: string, tripData?: TripDat
             const pnrCancelled = isPnrCancelled(pnr);
 
             const reservationList: ReservationItem[] = [
-                ...getAirReservations(pnr, travelers),
+                ...getAirReservations(pnr, travelers, approvalPnrIDs.includes(pnr.pnrId)),
                 ...getHotelReservations(pnr, travelers),
                 ...getCarReservations(pnr, travelers),
                 ...getRailReservations(pnr, travelers),
@@ -493,9 +496,14 @@ function getReservationsFromSpotnanaPayload(reportID: string, tripData?: TripDat
     return reservations.sort((a, b) => new Date(a.reservation.start.date).getTime() - new Date(b.reservation.start.date).getTime());
 }
 
-function getReservationsFromTripReport(tripReport?: Report, reportNameValuePairs?: ReportNameValuePairs, transactions?: Transaction[]): ReservationData[] {
+/**
+ * With travel approval on, flights that went through approval are listed even before they're ticketed, built from their legs,
+ * so a card stays while it waits for a decision and after one. Other flights without tickets, like a declined payment, stay hidden.
+ */
+function getReservationsFromTripReport(tripReport?: Report, reportNameValuePairs?: ReportNameValuePairs, transactions?: Transaction[], isTravelApprovalEnabled = false): ReservationData[] {
     if (tripReport && reportNameValuePairs?.tripData?.payload) {
-        return getReservationsFromSpotnanaPayload(tripReport.reportID, reportNameValuePairs.tripData.payload);
+        const approvalPnrIDs = isTravelApprovalEnabled ? Object.keys(reportNameValuePairs.tripData.bookingApprovalState ?? {}) : [];
+        return getReservationsFromSpotnanaPayload(tripReport.reportID, reportNameValuePairs.tripData.payload, approvalPnrIDs);
     }
     if (transactions) {
         return getReservationsFromTripTransactions(transactions);
@@ -512,8 +520,13 @@ function formatTransitLocationLabel(reservationTimeDetails: ReservationTimeDetai
     return longName ? `${longName} (${shortName})` : `(${shortName})`;
 }
 
-function getPNRReservationDataFromTripReport(tripReport?: Report, reportNameValuePairs?: ReportNameValuePairs, transactions?: Transaction[]): ReservationPNRData[] {
-    const reservations = getReservationsFromTripReport(tripReport, reportNameValuePairs, transactions);
+function getPNRReservationDataFromTripReport(
+    tripReport?: Report,
+    reportNameValuePairs?: ReportNameValuePairs,
+    transactions?: Transaction[],
+    isTravelApprovalEnabled = false,
+): ReservationPNRData[] {
+    const reservations = getReservationsFromTripReport(tripReport, reportNameValuePairs, transactions, isTravelApprovalEnabled);
     if (reservations.length === 0) {
         return [];
     }
@@ -650,7 +663,36 @@ function getBookingTitle(translate: LocalizedTranslate, reservations: Reservatio
     }
 }
 
+/** What kind of booking it is, for the booking card's subtitle. A booking counts once, so a round-trip flight is "Round trip" rather than two trips */
+function getBookingDescription(translate: LocalizedTranslate, reservations: ReservationData[]): string {
+    const firstReservation = reservations.at(0)?.reservation;
+    const lastReservation = reservations.at(-1)?.reservation;
+    if (!firstReservation || !lastReservation) {
+        return '';
+    }
+
+    switch (firstReservation.type) {
+        case CONST.RESERVATION_TYPE.FLIGHT: {
+            const legCount = new Set(reservations.map(({reservation}) => reservation.legId)).size;
+            if (legCount === 1) {
+                return translate('travel.flightBooking.oneWay');
+            }
+            const returnsToOrigin = legCount === 2 && lastReservation.end.shortName === firstReservation.start.shortName;
+            return returnsToOrigin ? translate('travel.flightBooking.roundTrip') : translate('travel.flightBooking.multiCity');
+        }
+        case CONST.RESERVATION_TYPE.HOTEL:
+            return translate('travel.hotel');
+        case CONST.RESERVATION_TYPE.CAR:
+            return translate('travel.car');
+        case CONST.RESERVATION_TYPE.TRAIN:
+            return translate('travel.train');
+        default:
+            return '';
+    }
+}
+
 export {
+    getBookingDescription,
     getTripReservationIcon,
     getTripEReceiptIcon,
     getTripReservationCode,
