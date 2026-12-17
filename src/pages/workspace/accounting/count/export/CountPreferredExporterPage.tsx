@@ -35,8 +35,8 @@ function CountPreferredExporterPage({policy}: WithPolicyConnectionsProps) {
     const policyOwner = policy?.owner;
     const countConfig = policy?.connections?.count?.config;
     const exporter = countConfig?.export?.exporter ?? policyOwner;
-    // COUNT only accepts Workspace admins and Integration admins as preferred exporters.
-    const exporters = getAccountingWriterEmployees(policy).filter(({role}) => role === CONST.POLICY.ROLE.ADMIN || role === CONST.POLICY.ROLE.INTEGRATION_ADMIN);
+    // Accounting write access is broader than eligibility for COUNT's preferred exporter picker.
+    const exporters = getAccountingWriterEmployees(policy).filter(({role}) => role === CONST.POLICY.ROLE.ADMIN);
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
     const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_COUNT_EXPORT.getRoute(policyID) : undefined;
     // Guides are only listed for a guide owner, a guide or an Expensify employee
