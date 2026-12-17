@@ -1,8 +1,8 @@
-import TransitionTracker from '@libs/Navigation/TransitionTracker';
+import useRunAfterTransitionsOnMount from '@hooks/useRunAfterTransitionsOnMount';
 
 import type {ReactNode} from 'react';
 
-import {startTransition, useEffect, useRef, useState} from 'react';
+import {startTransition, useState} from 'react';
 
 type NavigationDeferredMountProps = {
     /** Shown until `children` hydrate. Render something cheap with stable sizing to avoid layout jumps. */
@@ -35,16 +35,7 @@ type NavigationDeferredMountProps = {
  */
 function NavigationDeferredMount({placeholder = null, children, waitForUpcomingTransition = true}: NavigationDeferredMountProps): ReactNode {
     const [isReady, setIsReady] = useState(false);
-    // One-shot mount-time config — flipping the prop after mount shouldn't retrigger the wait.
-    const waitForUpcomingTransitionRef = useRef(waitForUpcomingTransition);
-
-    useEffect(() => {
-        const handle = TransitionTracker.runAfterTransitions({
-            waitForUpcomingTransition: waitForUpcomingTransitionRef.current,
-            callback: () => startTransition(() => setIsReady(true)),
-        });
-        return () => handle.cancel();
-    }, []);
+    useRunAfterTransitionsOnMount(() => startTransition(() => setIsReady(true)), {waitForUpcomingTransition});
 
     return isReady ? children : placeholder;
 }

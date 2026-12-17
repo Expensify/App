@@ -265,4 +265,4 @@ export default function WorkspaceListTable({ref, workspaces, headerComponent, on
     );
 }
 
-export type {WorkspaceRowData, WorkspaceTableColumnKey};
+export type {WorkspaceListTableProps, WorkspaceRowData, WorkspaceTableColumnKey};

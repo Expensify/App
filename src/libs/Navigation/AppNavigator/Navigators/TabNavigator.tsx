@@ -21,19 +21,15 @@ import SCREENS from '@src/SCREENS';
 import type {BottomTabBarProps} from '@react-navigation/bottom-tabs';
 
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
-import React, {lazy, Suspense, useEffect} from 'react';
+import React, {useEffect} from 'react';
 import {View} from 'react-native';
 
 // Do not lazy load Search navigator for performance reasons
 import SearchFullscreenNavigator from './SearchFullscreenNavigator';
 import TabNavigatorBar from './TabNavigatorBar';
 import TabRootGestureController from './TabRootGestureController';
-
-const LazyHomePage = lazy(() => import('@pages/home/HomePage'));
-const LazyReportsSplitNavigator = lazy(() => import('./ReportsSplitNavigator'));
-const LazySettingsSplitNavigator = lazy(() => import('./SettingsSplitNavigator'));
-const LazyWorkspaceNavigator = lazy(() => import('./WorkspaceNavigator'));
-const LazyInsightsPage = lazy(() => import('@pages/Insights/InsightsPage'));
+import TabScreensPreload from './TabScreensPreload';
+import withSuspenseAndPreload from './withSuspenseAndPreload';
 
 type LazyFallbackProps = {
     /** Sentry span to tag when this fallback renders. */
@@ -58,18 +54,7 @@ function LazyFallback({tabSpanName}: LazyFallbackProps) {
     );
 }
 
-function withSuspense<P extends Record<string, unknown>>(LazyComponent: React.LazyExoticComponent<React.ComponentType<P>>, tabSpanName?: string) {
-    function SuspenseWrapper(props: P) {
-        return (
-            <Suspense fallback={<LazyFallback tabSpanName={tabSpanName} />}>
-                <LazyComponent {...props} />
-            </Suspense>
-        );
-    }
-    return SuspenseWrapper;
-}
-
-const HomePageWithSuspense = withSuspense(LazyHomePage);
+const {Screen: HomePageWithSuspense, preload: preloadHomePage} = withSuspenseAndPreload(() => import('@pages/home/HomePage'), <LazyFallback />);
 
 // Outside the Suspense so the lazy chunk load still shows LazyFallback instead of suspending into Freeze.
 function HomePageScreen() {
@@ -79,10 +64,16 @@ function HomePageScreen() {
         </FreezeWrapper>
     );
 }
-const ReportsSplitNavigatorScreen = withSuspense(LazyReportsSplitNavigator, CONST.TELEMETRY.SPAN_NAVIGATE_TO_INBOX_TAB);
-const SettingsSplitNavigatorScreen = withSuspense(LazySettingsSplitNavigator);
-const WorkspaceNavigatorScreen = withSuspense(LazyWorkspaceNavigator);
-const InsightsPageScreen = withSuspense(LazyInsightsPage, CONST.TELEMETRY.SPAN_NAVIGATE_TO_INSIGHTS_TAB);
+const {Screen: ReportsSplitNavigatorScreen} = withSuspenseAndPreload(() => import('./ReportsSplitNavigator'), <LazyFallback tabSpanName={CONST.TELEMETRY.SPAN_NAVIGATE_TO_INBOX_TAB} />);
+const {Screen: SettingsSplitNavigatorScreen, preload: preloadSettingsSplitNavigator} = withSuspenseAndPreload(() => import('./SettingsSplitNavigator'), <LazyFallback />);
+const {Screen: WorkspaceNavigatorScreen, preload: preloadWorkspaceNavigator} = withSuspenseAndPreload(() => import('./WorkspaceNavigator'), <LazyFallback />);
+const {Screen: InsightsPageScreen, preload: preloadInsightsPage} = withSuspenseAndPreload(
+    () => import('@pages/Insights/InsightsPage'),
+    <LazyFallback tabSpanName={CONST.TELEMETRY.SPAN_NAVIGATE_TO_INSIGHTS_TAB} />,
+);
+
+// Inbox is left out because AuthScreensInitHandler already mounts it in the background, which loads its chunk.
+const TAB_SCREEN_PRELOADS = [preloadHomePage, preloadInsightsPage, preloadWorkspaceNavigator, preloadSettingsSplitNavigator];
 
 const renderTabBar = ({state}: BottomTabBarProps) => <TabNavigatorBar state={state} />;
 
@@ -108,6 +99,7 @@ function TabNavigator() {
     return (
         <NavigatorTabBarVisibilityProvider>
             <TabRootGestureController />
+            <TabScreensPreload preloads={TAB_SCREEN_PRELOADS} />
             <Tab.Navigator
                 backBehavior="fullHistory"
                 tabBar={renderTabBar}
