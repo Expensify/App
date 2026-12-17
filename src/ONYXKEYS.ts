@@ -1255,9 +1255,6 @@ const ONYXKEYS = {
         /** Data of the Insights Details panels, keyed by a hash of the graph, filters, period and item */
         INSIGHTS_DETAILS: 'insightsDetails_',
 
-        /** Preloaded Concierge answers keyed by question, account, and Insights filters. */
-        INSIGHTS_EXPLANATION: 'insightsExplanation_',
-
         // Shared NVPs
         /** Collection of agent prompts keyed by agent accountID, representing agents owned by the current user */
         /** Deprecated. Use agent_ instead */
@@ -1902,7 +1899,6 @@ type OnyxCollectionValuesMapping = {
     [ONYXKEYS.COLLECTION.INSIGHTS]: OnyxTypes.InsightsDashboard;
     [ONYXKEYS.COLLECTION.INSIGHTS_TAG_LEVELS]: OnyxTypes.InsightsResponseTagLevels;
     [ONYXKEYS.COLLECTION.INSIGHTS_DETAILS]: OnyxTypes.InsightsDetails;
-    [ONYXKEYS.COLLECTION.INSIGHTS_EXPLANATION]: OnyxTypes.InsightsExplanation;
     [ONYXKEYS.COLLECTION.SHARED_NVP_AGENT_PROMPT]: OnyxTypes.Agent;
     [ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END]: OnyxTypes.BillingGraceEndPeriod;
     [ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER]: OnyxTypes.CardFeeds;

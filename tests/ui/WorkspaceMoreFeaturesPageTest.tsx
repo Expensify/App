@@ -763,8 +763,8 @@ describe('WorkspaceMoreFeaturesPage', () => {
             // When the More features page renders without the vendorMatching beta
             await renderWithVendorMatching(connections, false);
 
-            // Then the Vendors row is visible because workspace Vendors is available across accounting connections
-            await expect(findLockedSwitch('workspace.moreFeatures.vendors.subtitle')).resolves.toBeOnTheScreen();
+            // Then the Vendors row is visible and active because Business Central is generally available
+            expect(await findLockedSwitch('workspace.moreFeatures.vendors.subtitle')).toBeChecked();
         });
 
         // Certinia FFA is GA, so the row shows regardless of the vendorMatching beta while PSA stays hidden.
