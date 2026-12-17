@@ -33,13 +33,15 @@ type PrivatePersonalDetailsConfirmValidateCodePageProps = PlatformStackScreenPro
  * Finds the screen that opened the private personal details form. The domain card detail page lives in its own RHP
  * navigator, so when the form is the first screen of the settings stack, look at the previous RHP navigator instead.
  */
-function getOpenerRoute(navigation: PrivatePersonalDetailsConfirmValidateCodePageProps['navigation']) {
-    const settingsNavigatorState: PlatformStackNavigationState<SettingsNavigatorParamList> = navigation.getState();
-    const privatePersonalDetailsIndex = settingsNavigatorState.routes.findLastIndex((route) => route.name === SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS);
-    if (privatePersonalDetailsIndex > 0) {
-        return settingsNavigatorState.routes.at(privatePersonalDetailsIndex - 1);
+function getOpenerRoute(
+    navigation: PrivatePersonalDetailsConfirmValidateCodePageProps['navigation'],
+    settingsNavigatorState: PlatformStackNavigationState<SettingsNavigatorParamList>,
+    formIndex: number,
+) {
+    if (formIndex > 0) {
+        return settingsNavigatorState.routes.at(formIndex - 1);
     }
-    if (privatePersonalDetailsIndex < 0) {
+    if (formIndex < 0) {
         return undefined;
     }
     const rightModalNavigatorState = navigation.getParent()?.getState();
@@ -54,14 +56,16 @@ function getOpenerRoute(navigation: PrivatePersonalDetailsConfirmValidateCodePag
  * so return there after a successful save instead of to the Profile page.
  */
 function getBackRouteAfterSave(navigation: PrivatePersonalDetailsConfirmValidateCodePageProps['navigation'], isPreferences: boolean): Route {
-    const formRoute = navigation
-        .getState()
-        .routes.findLast((route) => route.name === SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS || route.name === SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS);
+    const settingsNavigatorState: PlatformStackNavigationState<SettingsNavigatorParamList> = navigation.getState();
+    const formIndex = settingsNavigatorState.routes.findLastIndex(
+        (route) => route.name === SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS || route.name === SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS,
+    );
+    const formRoute = settingsNavigatorState.routes[formIndex];
     // The Preferences alias shares this verification screen, but its background page is not Profile.
     if (isPreferences || formRoute?.name === SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS) {
         return ROUTES.SETTINGS_PREFERENCES;
     }
-    const openerRoute = getOpenerRoute(navigation);
+    const openerRoute = getOpenerRoute(navigation, settingsNavigatorState, formIndex);
     const openerParams = openerRoute?.params;
     if (!openerParams || !('cardID' in openerParams) || typeof openerParams.cardID !== 'string') {
         return ROUTES.SETTINGS_PROFILE.route;

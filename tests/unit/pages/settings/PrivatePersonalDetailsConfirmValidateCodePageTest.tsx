@@ -63,6 +63,7 @@ describe('Private personal details verification', () => {
     it.each([
         {routes: [{name: SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS}], destination: ROUTES.SETTINGS_PREFERENCES},
         {routes: [{name: SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS}], destination: ROUTES.SETTINGS_PROFILE.route},
+        {routes: [], destination: ROUTES.SETTINGS_PROFILE.route},
         {
             routes: [{name: SCREENS.DOMAIN_CARD.DOMAIN_CARD_DETAIL, params: {cardID: '123'}}, {name: SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS}],
             destination: ROUTES.SETTINGS_DOMAIN_CARD_DETAIL.getRoute('123'),
@@ -70,6 +71,10 @@ describe('Private personal details verification', () => {
         {
             routes: [{name: SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS}, {name: SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS}],
             destination: ROUTES.SETTINGS_PROFILE.route,
+        },
+        {
+            routes: [{name: SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS}, {name: SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS}],
+            destination: ROUTES.SETTINGS_PREFERENCES,
         },
     ])('returns to $destination only after a successful verified save', ({routes, destination}) => {
         // Given verification opened from Preferences, Profile, or a card
