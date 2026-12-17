@@ -22,16 +22,12 @@ If you’re trying to export a specific type of data, use the guides below:
 4. Select **Export**.
 5. Choose an export template from the menu that appears. 
 
-File delivery depends on your selection and export template. See [Where do I find the exported file?](#where-do-i-find-the-exported-file).
-
 ## How to export multiple expenses
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Spend** > **Expenses**.
 2. Select the checkbox next to each expense you want to export, or use the top checkbox to select all.
 3. On the selection bar, choose **Export**.
 4. Choose an export template from the menu that appears. 
-
-File delivery depends on your selection and export template. See [Where do I find the exported file?](#where-do-i-find-the-exported-file).
 
 ## How to download the receipts on selected expenses
 
