@@ -1,10 +1,11 @@
-import {act, render, screen} from '@testing-library/react-native';
+import {act, render, renderHook, screen} from '@testing-library/react-native';
 
 import MoreMenuPopover from '@components/Navigation/MoreMenu/MoreMenuPopover';
 
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import FlatNavTabPressListeners from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/FlatNavTabPressListeners';
 import type {NativeTabLayoutProps} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/NativeTabLayout';
+import useNativeTabBarCreateMenuState from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeTabBarCreateMenuState';
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import useFlatNavSectionRows from '@libs/Navigation/FlatNav/useFlatNavSectionRows';
 import {navigateToSpendTab, showSpendTabSearchOnMountedSearchPage} from '@libs/SearchNavigationUtils';
@@ -200,6 +201,12 @@ describe('FlatNavTabPressListeners', () => {
         await Onyx.set(ONYXKEYS.SEARCH_FILTERS, {[CONST.SEARCH.SEARCH_KEYS.REPORTS]: {timestamp: '2026-11-10 12:00:00', query: LAST_REPORTS_QUERY}});
         await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, null);
         await Onyx.set(ONYXKEYS.SESSION, null);
+    });
+
+    afterEach(() => {
+        // The create menu state lives in the module, so a test that failed with the menu open would leave it open for the next
+        const {result: createMenuState} = renderHook(() => useNativeTabBarCreateMenuState());
+        act(() => createMenuState.current[1](false));
     });
 
     it('opens the search the user last had open in the Reports section when Reports is pressed from another tab', async () => {
@@ -569,5 +576,52 @@ describe('FlatNavTabPressListeners', () => {
 
         // Then the menu closes, so Android back goes to that screen rather than to the hidden menu
         expect(getMoreMenuProps()?.isVisible).toBe(false);
+    });
+
+    it('closes the More menu when the create menu opens', async () => {
+        // Given the More menu open over Home, beside a vertical bar whose create button is outside the area that closes the menu
+        jest.mocked(MoreMenuPopover).mockImplementation(MountedMoreMenu);
+        const fadeEndCallbacks = holdMoreMenuFades();
+        await renderListeners(SCREENS.HOME);
+        press(SCREENS.NATIVE_TAB_ITEM.MORE);
+        const {result: createMenuState} = renderHook(() => useNativeTabBarCreateMenuState());
+
+        // When the create button opens the create menu
+        act(() => createMenuState.current[1](true));
+
+        // Then the menu starts closing, so it is not left open under the create menu
+        expect(fadeEndCallbacks).toHaveLength(1);
+        expect(getMoreMenuProps()?.isVisible).toBe(false);
+
+        // When the create menu closes after the card has gone
+        act(() => fadeEndCallbacks.at(0)?.({finished: true}));
+        act(() => createMenuState.current[1](false));
+
+        // Then the menu stays unmounted until the user opens it again, which a closed create menu does not prevent
+        expect(screen.queryByTestId('MoreMenu')).toBeNull();
+        press(SCREENS.NATIVE_TAB_ITEM.MORE);
+        expect(getMoreMenuProps()?.isVisible).toBe(true);
+    });
+
+    it('leaves a closed More menu alone when the create menu opens', async () => {
+        // Given Home focused, with the More menu never opened
+        jest.mocked(MoreMenuPopover).mockImplementation(MountedMoreMenu);
+        holdMoreMenuFades();
+        await renderListeners(SCREENS.HOME);
+        const {result: createMenuState} = renderHook(() => useNativeTabBarCreateMenuState());
+
+        // When the create menu opens and closes
+        act(() => createMenuState.current[1](true));
+        act(() => createMenuState.current[1](false));
+
+        // Then the menu is neither mounted nor faded out, since closing a menu that is not shown must not start its exit
+        expect(MoreMenuPopover).not.toHaveBeenCalled();
+        expect(Animated.timing).not.toHaveBeenCalled();
+
+        // When the user presses More afterwards
+        press(SCREENS.NATIVE_TAB_ITEM.MORE);
+
+        // Then the menu opens as usual, so the create menu left no closing state behind
+        expect(getMoreMenuProps()?.isVisible).toBe(true);
     });
 });
