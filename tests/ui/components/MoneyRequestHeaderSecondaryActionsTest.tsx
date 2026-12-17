@@ -181,7 +181,7 @@ describe('MoneyRequestHeaderSecondaryActions', () => {
         });
     });
 
-    // The default parent action tracks an expense, which is deleted through deleteTrackExpense instead of deleteTransactions
+    // The default parent action tracks an expense, which deleteTrackExpense deletes instead of deleteTransactions
     function mockSubmittedExpense() {
         const action = {...parentReportAction, originalMessage: {...getOriginalMessage(parentReportAction), type: CONST.IOU.REPORT_ACTION_TYPE.CREATE}};
         const defaultUseOnyx = mockedUseOnyx.getMockImplementation();
@@ -241,7 +241,7 @@ describe('MoneyRequestHeaderSecondaryActions', () => {
     });
 
     it('builds the delete before leaving an expense opened over Insights and releases it after the transition', async () => {
-        // Given an expense opened over the Insights page, which fetches its totals again as soon as it is back on screen
+        // Given an expense opened over Insights, which fetches its totals again once it is back on screen
         mockSubmittedExpense();
         jest.mocked(getTopmostFullScreenRoute).mockReturnValue({name: SCREENS.INSIGHTS});
         const onBackButtonPress = jest.fn<void, [boolean?, {afterTransition?: () => void}?]>();
@@ -261,7 +261,7 @@ describe('MoneyRequestHeaderSecondaryActions', () => {
         expect(onBackButtonPress).toHaveBeenCalledTimes(1);
         expect(mockDeleteTransactions).toHaveBeenCalledTimes(1);
 
-        // And its write barrier stays closed until the transition ends, so the expense is not removed while the panel is closing
+        // And its write barrier stays closed until the transition ends, so the expense stays while the panel closes
         const isDeleteReleased = trackDeleteRelease();
         await waitForBatchedUpdates();
         expect(isDeleteReleased()).toBe(false);
@@ -278,7 +278,7 @@ describe('MoneyRequestHeaderSecondaryActions', () => {
     });
 
     it('releases the delete of an expense opened over Insights in the narrow pane modal only after the extra delay', async () => {
-        // Given an expense opened over Insights in the narrow pane modal, which waits a bit longer after closing before removing the expense
+        // Given an expense opened over Insights in the narrow pane modal, which removes it a bit after closing
         mockSubmittedExpense();
         jest.mocked(getTopmostFullScreenRoute).mockReturnValue({name: SCREENS.INSIGHTS});
         mockedUseResponsiveLayout.mockImplementation(() => ({
@@ -302,7 +302,7 @@ describe('MoneyRequestHeaderSecondaryActions', () => {
             mockCapturedDropdownOptions.find((option) => option.value === CONST.REPORT.SECONDARY_ACTIONS.DELETE)?.onSelected();
         });
 
-        // Then it goes back to the last super wide RHP screen and builds the delete before the transition ends, so the totals request waits for it
+        // Then it goes back to the last super wide RHP screen and builds the delete before the transition ends
         expect(navigateBackSpy).toHaveBeenCalledTimes(1);
         expect(onBackButtonPress).not.toHaveBeenCalled();
         expect(mockDeleteTransactions).toHaveBeenCalledTimes(1);
@@ -348,7 +348,7 @@ describe('MoneyRequestHeaderSecondaryActions', () => {
             mockCapturedDropdownOptions.find((option) => option.value === CONST.REPORT.SECONDARY_ACTIONS.DELETE)?.onSelected();
         });
 
-        // Then it leaves the report and builds the delete before the transition ends, so the totals request waits for it
+        // Then it leaves the report and builds the delete before the transition ends
         expect(onBackButtonPress).not.toHaveBeenCalled();
         expect(mockDeleteTransactions).toHaveBeenCalledTimes(1);
         const isDeleteReleased = trackDeleteRelease();
