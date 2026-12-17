@@ -1,6 +1,6 @@
 import {useEffect, useId, useRef, useState} from 'react';
 
-import postToFrame from './postToFrame';
+import postToFrame from './postToFrame.web';
 
 /** Loads the statement page into the iframe named `iframeName` once the auth token is known. `isLoading` stays true until that page loads. */
 function useStatementPageRequest(statementPageURL: string, authToken: string | undefined) {
