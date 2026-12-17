@@ -2,6 +2,7 @@ import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 
 import useAncestors from '@hooks/useAncestors';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useGuideAccountIDs from '@hooks/useGuideAccountIDs';
 import useHasOutstandingChildTask from '@hooks/useHasOutstandingChildTask';
 import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
@@ -23,7 +24,6 @@ import type * as OnyxTypes from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -53,7 +53,7 @@ function ReportDetailsTaskDeleteActionContent({report, parentReport, parentRepor
     const isAnonymousUser = useIsAnonymousUser();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [reportActionsForOriginalReportID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`);
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
+    const delegateAccountID = useDelegateAccountID();
     const isReportArchived = useReportIsArchived(report.reportID);
     const ancestors = useAncestors(report);
     const showDeleteModal = useReportDetailsDeleteModal(report.reportID, caseID, parentReportAction);
@@ -69,7 +69,7 @@ function ReportDetailsTaskDeleteActionContent({report, parentReport, parentRepor
             hasOutstandingChildTask,
             parentReportAction,
             conciergeReportID,
-            delegateEmail,
+            delegateAccountID,
             reportActionsForOriginalReportID,
             {
                 ancestors,
