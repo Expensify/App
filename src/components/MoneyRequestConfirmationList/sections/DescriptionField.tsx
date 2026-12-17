@@ -27,7 +27,6 @@ import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
-import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {ComponentRef} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
@@ -39,6 +38,7 @@ import Onyx from 'react-native-onyx';
 import ExpenseFieldContainer from './ExpenseFieldContainer';
 import {useExpenseFormLayout} from './ExpenseFormLayoutContext';
 import {descriptionStateSelector} from './selectors';
+import {getSplitDraftBaseTransaction} from './useSplitDraftBaseTransaction';
 import useTransactionSelector from './useTransactionSelector';
 
 type DescriptionFieldProps = {
@@ -122,7 +122,7 @@ function DescriptionField({isDescriptionRequired, policy, descriptionHint = '', 
                 `${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`,
                 `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
             ]);
-            const baseTransaction = !isEmptyObject(splitDraftTransaction) ? splitDraftTransaction : savedTransaction;
+            const baseTransaction = getSplitDraftBaseTransaction(splitDraftTransaction, savedTransaction);
             setDraftSplitTransaction(translate, transactionID, baseTransaction, {comment: newDescription}, getCurrencyDecimals, getCurrencySymbol);
             return;
         }

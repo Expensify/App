@@ -27,7 +27,6 @@ import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/MoneyRequestDateForm';
-import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {format} from 'date-fns';
 import React, {useState} from 'react';
@@ -38,6 +37,7 @@ import AutomaticFieldHint from './AutomaticFieldHint';
 import ExpenseFieldContainer from './ExpenseFieldContainer';
 import {useExpenseFormLayout} from './ExpenseFormLayoutContext';
 import {dateStateSelector} from './selectors';
+import {getSplitDraftBaseTransaction} from './useSplitDraftBaseTransaction';
 import useTransactionSelector from './useTransactionSelector';
 
 type DateFieldProps = {
@@ -112,7 +112,7 @@ function DateField({shouldDisplayFieldError, didConfirm, isReadOnly, fieldError,
                 `${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`,
                 `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
             ]);
-            const baseTransaction = !isEmptyObject(splitDraftTransaction) ? splitDraftTransaction : savedTransaction;
+            const baseTransaction = getSplitDraftBaseTransaction(splitDraftTransaction, savedTransaction);
             setDraftSplitTransaction(translate, transactionID, baseTransaction, {created: newDate}, getCurrencyDecimals, getCurrencySymbol);
             return;
         }

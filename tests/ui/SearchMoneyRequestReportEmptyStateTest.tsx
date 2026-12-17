@@ -109,6 +109,38 @@ describe('SearchMoneyRequestReportEmptyState', () => {
         expect(startMoneyRequest).toHaveBeenCalledWith(CONST.IOU.TYPE.SUBMIT, REPORT_ID, [DRAFT_TRANSACTION_ID]);
     });
 
+    it('waits for the add expense menu to finish closing before it starts a new expense', async () => {
+        // Given the add expense menu is still closing, so its menuHidden promise has not resolved yet
+        let resolveMenuHidden: () => void = () => {};
+        const menuHidden = new Promise<void>((resolve) => {
+            resolveMenuHidden = resolve;
+        });
+        renderEmptyState();
+        await waitForBatchedUpdatesWithAct();
+        const option = mockCapturedDropdownOptions.find((dropdownOption) => dropdownOption.value === CONST.REPORT.ADD_EXPENSE_OPTIONS.CREATE_NEW_EXPENSE);
+        expect(option).toBeDefined();
+
+        // When Create expense is picked while the menu is still closing
+        let selection: Promise<void> | void;
+        await act(async () => {
+            selection = option?.onSelected?.(menuHidden);
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then nothing navigates yet, because opening a page during the close animation is what menuHidden guards against
+        expect(startMoneyRequest).not.toHaveBeenCalled();
+
+        // When the menu finishes closing
+        await act(async () => {
+            resolveMenuHidden();
+            await selection;
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the new expense flow starts
+        expect(startMoneyRequest).toHaveBeenCalledWith(CONST.IOU.TYPE.SUBMIT, REPORT_ID, []);
+    });
+
     it('starts a distance expense with the stored draft IDs and last distance type when Track distance is picked', async () => {
         // Given a leftover draft expense and a stored last distance expense type
         await Onyx.multiSet({

@@ -18,7 +18,6 @@ import {setDraftSplitTransaction} from '@userActions/IOU/Split';
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
-import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
@@ -28,6 +27,7 @@ import AutomaticFieldHint from './AutomaticFieldHint';
 import ExpenseFieldContainer from './ExpenseFieldContainer';
 import {useExpenseFormLayout} from './ExpenseFormLayoutContext';
 import {merchantStateSelector} from './selectors';
+import {getSplitDraftBaseTransaction} from './useSplitDraftBaseTransaction';
 import useTransactionSelector from './useTransactionSelector';
 
 type MerchantFieldProps = {
@@ -112,7 +112,7 @@ function MerchantField({isMerchantRequired, shouldDisplayFieldError, fieldError}
                 `${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`,
                 `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
             ]);
-            const baseTransaction = !isEmptyObject(splitDraftTransaction) ? splitDraftTransaction : savedTransaction;
+            const baseTransaction = getSplitDraftBaseTransaction(splitDraftTransaction, savedTransaction);
             if (newMerchant.trim() === '') {
                 setDraftSplitTransaction(translate, transactionID, baseTransaction, {merchant: '', isMerchantSet: false}, getCurrencyDecimals, getCurrencySymbol);
                 return;

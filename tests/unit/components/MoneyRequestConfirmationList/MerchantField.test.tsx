@@ -12,10 +12,12 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {setDraftSplitTransaction} from '@userActions/IOU/Split';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import createRandomTransaction from '../../../utils/collections/transaction';
 import waitForBatchedUpdatesWithAct from '../../../utils/waitForBatchedUpdatesWithAct';
 
 let mockMerchantState = {merchant: '', isMerchantSet: false, hasReceipt: false};
@@ -109,9 +111,8 @@ describe('MerchantField on an edited split', () => {
         await Onyx.clear();
     });
 
-    it('records that the merchant was typed, so a placeholder the user typed can be told apart from one the split was seeded with', async () => {
-        // Given an editable split showing its merchant input
-        render(
+    function renderEditedSplitMerchantField() {
+        return render(
             <ConfirmationFieldsProvider
                 transactionID="1"
                 reportID="2"
@@ -126,6 +127,11 @@ describe('MerchantField on an edited split', () => {
                 />
             </ConfirmationFieldsProvider>,
         );
+    }
+
+    it('records that the merchant was typed, so a placeholder the user typed can be told apart from one the split was seeded with', async () => {
+        // Given an editable split showing its merchant input
+        renderEditedSplitMerchantField();
 
         // When the user types a merchant
         fireEvent.changeText(screen.getByLabelText('common.merchant'), 'Hilton');
@@ -133,6 +139,54 @@ describe('MerchantField on an edited split', () => {
 
         // Then the split draft gets the merchant together with the flag that it was typed
         expect(setDraftSplitTransaction).toHaveBeenCalledWith(expect.any(Function), '1', undefined, {merchant: 'Hilton', isMerchantSet: true}, expect.any(Function), expect.any(Function));
+    });
+
+    it('starts the merchant write from the split draft when one exists, so earlier split edits are not lost', async () => {
+        // Given a split draft with earlier edits and a different saved transaction under the same ID
+        const splitDraft = {...createRandomTransaction(1), transactionID: '1', merchant: 'Draft merchant'};
+        const savedTransaction = {...createRandomTransaction(2), transactionID: '1', merchant: 'Saved merchant'};
+        const splitDraftKey = `${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}1` as const;
+        const savedTransactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}1` as const;
+        await Onyx.multiSet({
+            [splitDraftKey]: splitDraft,
+            [savedTransactionKey]: savedTransaction,
+        });
+        renderEditedSplitMerchantField();
+
+        // When the user types a merchant
+        fireEvent.changeText(screen.getByLabelText('common.merchant'), 'Hilton');
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the write starts from the split draft instead of the saved transaction, so the draft's earlier edits are kept
+        expect(setDraftSplitTransaction).toHaveBeenCalledWith(
+            expect.any(Function),
+            '1',
+            expect.objectContaining({transactionID: '1', merchant: 'Draft merchant', amount: splitDraft.amount}),
+            {merchant: 'Hilton', isMerchantSet: true},
+            expect.any(Function),
+            expect.any(Function),
+        );
+    });
+
+    it('falls back to the saved transaction as the base of the merchant write when no split draft exists yet', async () => {
+        // Given only the saved transaction is stored, because the split draft hasn't been created yet
+        const savedTransaction = {...createRandomTransaction(2), transactionID: '1', merchant: 'Saved merchant'};
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, savedTransaction);
+        renderEditedSplitMerchantField();
+
+        // When the user types a merchant
+        fireEvent.changeText(screen.getByLabelText('common.merchant'), 'Hilton');
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the saved transaction is the base, because passing undefined would make setDraftSplitTransaction merge null and wipe the draft
+        expect(setDraftSplitTransaction).toHaveBeenCalledWith(
+            expect.any(Function),
+            '1',
+            expect.objectContaining({transactionID: '1', merchant: 'Saved merchant', amount: savedTransaction.amount}),
+            {merchant: 'Hilton', isMerchantSet: true},
+            expect.any(Function),
+            expect.any(Function),
+        );
     });
 });
 

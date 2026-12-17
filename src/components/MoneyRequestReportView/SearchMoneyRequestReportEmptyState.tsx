@@ -47,6 +47,25 @@ function SearchMoneyRequestReportEmptyState({report, policy, onLayout}: {report:
         isDistanceRequest: true,
     });
     const isReportTeachersUnite = isTeachersUniteReport(report);
+
+    // Navigation has to wait until the add expense menu finishes closing, so this awaits menuHidden before it opens the
+    // restricted action page or lets the caller go on. Returns true when it opened that page.
+    const navigateToRestrictedActionIfNeeded = async (menuHidden?: Promise<void>) => {
+        const [session, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed] = await Onyx.multiGet([
+            ONYXKEYS.SESSION,
+            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+        ]);
+        const accountID = accountIDSelector(session) ?? CONST.DEFAULT_NUMBER_ID;
+        await menuHidden;
+        if (!policy || !shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
+            return false;
+        }
+        Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
+        return true;
+    };
+
     const addExpenseDropdownOptions = [
         // Teachers Unite doesn't support reimbursement, so "Create expense" and "Track distance" are hidden for those reports.
         ...(isReportTeachersUnite
@@ -62,18 +81,8 @@ function SearchMoneyRequestReportEmptyState({report, policy, onLayout}: {report:
                           if (!reportId) {
                               return;
                           }
-                          const [session, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, draftTransactions] = await Onyx.multiGet([
-                              ONYXKEYS.SESSION,
-                              ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
-                              ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
-                              ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
-                              ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
-                          ]);
-                          const accountID = accountIDSelector(session) ?? CONST.DEFAULT_NUMBER_ID;
-                          const draftTransactionIDs = validTransactionDraftIDsSelector(draftTransactions);
-                          await menuHidden;
-                          if (policy && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
-                              Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
+                          const draftTransactionIDs = validTransactionDraftIDsSelector(await Onyx.get(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT));
+                          if (await navigateToRestrictedActionIfNeeded(menuHidden)) {
                               return;
                           }
                           startMoneyRequest(CONST.IOU.TYPE.SUBMIT, reportId, draftTransactionIDs);
@@ -89,20 +98,10 @@ function SearchMoneyRequestReportEmptyState({report, policy, onLayout}: {report:
                           if (!reportId) {
                               return;
                           }
-                          const [session, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, draftTransactions, lastDistanceExpenseType] = await Onyx.multiGet([
-                              ONYXKEYS.SESSION,
-                              ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
-                              ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
-                              ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
-                              ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
-                              ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE,
-                          ]);
-                          const accountID = accountIDSelector(session) ?? CONST.DEFAULT_NUMBER_ID;
+                          const [draftTransactions, lastDistanceExpenseType] = await Onyx.multiGet([ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE]);
                           const draftTransactionIDs = validTransactionDraftIDsSelector(draftTransactions);
                           const distanceExpenseType = getDistanceExpenseTypeForPolicy(policy, lastDistanceExpenseType);
-                          await menuHidden;
-                          if (policy && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
-                              Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
+                          if (await navigateToRestrictedActionIfNeeded(menuHidden)) {
                               return;
                           }
                           if (blockDistanceRequestIfNeeded()) {
@@ -119,16 +118,7 @@ function SearchMoneyRequestReportEmptyState({report, policy, onLayout}: {report:
             icon: icons.ReceiptPlus,
             shouldPassMenuHidden: true,
             onSelected: async (menuHidden?: Promise<void>) => {
-                const [session, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed] = await Onyx.multiGet([
-                    ONYXKEYS.SESSION,
-                    ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
-                    ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
-                    ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
-                ]);
-                const accountID = accountIDSelector(session) ?? CONST.DEFAULT_NUMBER_ID;
-                await menuHidden;
-                if (policy && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
-                    Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
+                if (await navigateToRestrictedActionIfNeeded(menuHidden)) {
                     return;
                 }
                 openUnreportedExpense(reportId);
