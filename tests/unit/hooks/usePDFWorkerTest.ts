@@ -1,6 +1,6 @@
 import {act, renderHook, waitFor} from '@testing-library/react-native';
 
-import usePDFWorker from '@hooks/usePDFWorker';
+import usePDFWorker from '@hooks/usePDFWorker/index.web';
 
 import createMock from '../../utils/createMock';
 

@@ -1,7 +1,7 @@
 import createMock from '../utils/createMock';
 
 // Jest resolves the native variant by default.
-const prefetchDeferredAssets = jest.requireActual<{default: () => void}>('@libs/prefetchDeferredAssets/index.ts').default;
+const prefetchDeferredAssets = jest.requireActual<{default: () => void}>('@libs/prefetchDeferredAssets/index.web.ts').default;
 
 describe('prefetchDeferredAssets (web)', () => {
     const originalFetch = global.fetch;

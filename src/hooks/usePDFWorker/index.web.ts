@@ -6,7 +6,7 @@ import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs';
 import {useEffect, useEffectEvent, useState} from 'react';
 import {pdfjs} from 'react-pdf';
 
-type PDFWorkerStatus = 'loading' | 'ready' | 'failed';
+import type {PDFWorkerStatus} from './types';
 
 /** Caps the whole download: long enough for the ~320 KB worker on a 2G link, but a stalled one still fails instead of blocking every PDF. */
 const WORKER_DOWNLOAD_TIMEOUT_MS = 120 * 1000;
