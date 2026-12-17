@@ -4,6 +4,7 @@
 import useOnyx from '@hooks/useOnyx';
 
 import hasCreditBankAccount from '@libs/actions/ReimbursementAccount/hasCreditBankAccount';
+import {isBillReport} from '@libs/BillUtils';
 import {isNewerReportAction, isReimbursementQueuedAction} from '@libs/ReportActionsUtils';
 import {getMissingPaymentMethodForQueuedPayment} from '@libs/ReportUtils';
 
@@ -33,9 +34,10 @@ function getLatestReimbursementQueuedAction(reportID: string, allReportActions: 
 
 function useTimeSensitiveAddBankAccount() {
     const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
+    // A bill's payment waits on the vendor's bank account, not on the bill owner's, so bills never ask the owner to add one.
     const waitingReportIDsSelector = (allReports: OnyxCollection<Report>): string[] =>
         Object.values(allReports ?? {})
-            .filter((report): report is Report => !!report?.reportID && report.isWaitingOnBankAccount === true && report.ownerAccountID === accountID)
+            .filter((report): report is Report => !!report?.reportID && report.isWaitingOnBankAccount === true && report.ownerAccountID === accountID && !isBillReport(report))
             .map((report) => report.reportID);
     const [waitingReportIDs] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: waitingReportIDsSelector});
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);

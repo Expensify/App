@@ -2,6 +2,7 @@ import {fireEvent, render, screen, within} from '@testing-library/react-native';
 
 import OptionsListSkeletonView from '@components/OptionsListSkeletonView';
 import SkeletonViewLines from '@components/ReportActionsSkeletonView/SkeletonViewLines';
+import ScreenVisibilityProvider from '@components/ScreenWrapper/ScreenVisibilityProvider';
 import Skeleton from '@components/Skeleton';
 import {getSkeletonRadius, resolveSkeletonDimension} from '@components/Skeleton/geometry';
 import ItemListSkeletonView from '@components/Skeletons/ItemListSkeletonView';
@@ -56,6 +57,33 @@ function Shapes() {
 
 describe('Skeleton', () => {
     beforeEach(() => jest.mocked(Accessibility.useReducedMotion).mockReturnValue(false));
+
+    it('pauses a hidden foreground and resumes the same layer when visible', () => {
+        // Given an initially hidden screen with an eligible animation.
+        const loader = (isVisible: boolean) => (
+            <ScreenVisibilityProvider isVisible={isVisible}>
+                <Skeleton
+                    {...palette}
+                    height={64}
+                    testID="loader"
+                >
+                    <Shapes />
+                </Skeleton>
+            </ScreenVisibilityProvider>
+        );
+        const view = render(loader(false));
+        const foreground = screen.getByTestId('loader-pulse', {includeHiddenElements: true});
+        expect(getStyle('loader-pulse')).toMatchObject({animationPlayState: 'paused'});
+        // When the same screen is revealed, covered and revealed again.
+        view.rerender(loader(true));
+        expect(getStyle('loader-pulse')).toMatchObject({animationPlayState: 'running'});
+        view.rerender(loader(false));
+        expect(getStyle('loader-pulse')).toMatchObject({animationPlayState: 'paused'});
+        view.rerender(loader(true));
+        // Then resuming does not remount the foreground or discard its animation timeline.
+        expect(getStyle('loader-pulse')).toMatchObject({animationPlayState: 'running'});
+        expect(screen.getByTestId('loader-pulse', {includeHiddenElements: true})).toBe(foreground);
+    });
 
     it('preserves whole-canvas percentages, fractional offsets, clipping and corner radii', () => {
         // Given shapes that extend beyond the canvas after translation.

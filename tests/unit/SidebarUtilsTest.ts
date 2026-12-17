@@ -19,7 +19,7 @@ import {
     getReasonAndReportActionThatRequiresAttention,
     getReportPreviewMessage,
 } from '@libs/ReportUtils';
-import type {isUnread} from '@libs/ReportUtils';
+import type {getAllReportActionsErrorsAndReportActionThatRequiresAttention, isUnread} from '@libs/ReportUtils';
 import SidebarUtils, {_buildSortKey, _categorizeReportsForLHN, _combineReportCategories, _sortCategorizedReports} from '@libs/SidebarUtils';
 import StringUtils from '@libs/StringUtils';
 
@@ -1124,6 +1124,126 @@ describe('SidebarUtils', () => {
             });
             expect(nonMatchingResult?.reason).toBe(CONST.RBR_REASONS.HAS_ERRORS);
             expect(nonMatchingResult?.reportAction).toBeUndefined();
+        });
+
+        describe('scanning report actions for errors', () => {
+            const report: Report = {reportID: '1', type: CONST.REPORT.TYPE.CHAT};
+            const erroredAction: ReportAction = {
+                reportActionID: '10',
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                created: '2025-01-01 00:00:00.000',
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'Hello', text: 'Hello'}],
+                errors: {someError: 'Some error occurred'},
+            };
+            const reportActions: ReportActions = {[erroredAction.reportActionID]: erroredAction};
+            let scanSpy: jest.SpyInstance;
+
+            beforeEach(() => {
+                scanSpy = jest.spyOn(
+                    jest.requireActual<{getAllReportActionsErrorsAndReportActionThatRequiresAttention: typeof getAllReportActionsErrorsAndReportActionThatRequiresAttention}>(
+                        '@libs/ReportUtils',
+                    ),
+                    'getAllReportActionsErrorsAndReportActionThatRequiresAttention',
+                );
+            });
+
+            afterEach(() => {
+                scanSpy.mockRestore();
+            });
+
+            it('skips the scan and returns null when the report has no errors and no violations', () => {
+                // Given a report whose computed report errors are empty, which is the case for almost every report the derived value goes through
+                const params = {
+                    report,
+                    policy: undefined,
+                    chatReport: undefined,
+                    reportActions,
+                    hasViolations: false,
+                    reportErrors: {},
+                    transactions: {},
+                    isOffline: false,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    transactionViolations: {},
+                };
+
+                // When the red brick road reason is computed
+                const result = SidebarUtils.getReasonAndReportActionThatHasRedBrickRoad(params);
+
+                // Then no reason is returned, and the actions are not scanned, because only the error branch reads the scanned action
+                expect(result).toBeNull();
+                expect(scanSpy).not.toHaveBeenCalled();
+            });
+
+            it('skips the scan and returns the violations reason when the report has violations but no errors', () => {
+                // Given a report with violations and no report errors
+                const params = {
+                    report,
+                    policy: undefined,
+                    chatReport: undefined,
+                    reportActions,
+                    hasViolations: true,
+                    reportErrors: {},
+                    transactions: {},
+                    isOffline: false,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    transactionViolations: {},
+                };
+
+                // When the red brick road reason is computed
+                const result = SidebarUtils.getReasonAndReportActionThatHasRedBrickRoad(params);
+
+                // Then the violations reason comes back without an action, so the scan isn't needed
+                expect(result).toEqual({reason: CONST.RBR_REASONS.HAS_VIOLATIONS});
+                expect(scanSpy).not.toHaveBeenCalled();
+            });
+
+            it('scans once and returns the action with the error when the report has errors', () => {
+                // Given a report whose report errors are set, so the error branch needs the action to link to
+                const params = {
+                    report,
+                    policy: undefined,
+                    chatReport: undefined,
+                    reportActions,
+                    hasViolations: true,
+                    reportErrors: {someError: 'Some error occurred'},
+                    transactions: {},
+                    isOffline: false,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    transactionViolations: {},
+                };
+
+                // When the red brick road reason is computed
+                const result = SidebarUtils.getReasonAndReportActionThatHasRedBrickRoad(params);
+
+                // Then errors win over violations, and the action comes from a single scan
+                expect(result?.reason).toBe(CONST.RBR_REASONS.HAS_ERRORS);
+                expect(result?.reportAction?.reportActionID).toBe(erroredAction.reportActionID);
+                expect(scanSpy).toHaveBeenCalledTimes(1);
+            });
+
+            it('returns null without scanning for an archived report, even with errors', () => {
+                // Given an archived report with report errors
+                const params = {
+                    report,
+                    policy: undefined,
+                    chatReport: undefined,
+                    reportActions,
+                    hasViolations: false,
+                    reportErrors: {someError: 'Some error occurred'},
+                    transactions: {},
+                    isOffline: false,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    transactionViolations: {},
+                    isReportArchived: true,
+                };
+
+                // When the red brick road reason is computed
+                const result = SidebarUtils.getReasonAndReportActionThatHasRedBrickRoad(params);
+
+                // Then archived reports never show a red brick road
+                expect(result).toBeNull();
+                expect(scanSpy).not.toHaveBeenCalled();
+            });
         });
     });
 
@@ -4404,6 +4524,7 @@ describe('SidebarUtils', () => {
                         policy: null,
                         isForListPreview: true,
                         originalReportAction: lastReportPreviewAction,
+                        bankAccountList: undefined,
                     },
                     formatPhoneNumber,
                 );
@@ -4525,6 +4646,7 @@ describe('SidebarUtils', () => {
                         policy: null,
                         isForListPreview: true,
                         originalReportAction: lastReportPreviewAction,
+                        bankAccountList: undefined,
                     },
                     formatPhoneNumber,
                 );

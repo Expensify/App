@@ -96,6 +96,8 @@ function ReportFetchHandler() {
     const route = useRoute<ReportScreenRoute>();
     const reportIDFromRoute = getNonEmptyStringOnyxID(route.params?.reportID);
     const reportActionIDFromRoute = route?.params?.reportActionID;
+    // Set when the linked comment belongs to one of this report's expense threads (see navigateToLinkedReportAction)
+    const transactionThreadReportIDFromRoute = route?.params && 'transactionThreadReportID' in route.params ? route.params.transactionThreadReportID : undefined;
 
     // Only the main report route carries a Submit-via-PDF secure access key.
     const secureKeyFromRoute = route.name === SCREENS.REPORT ? route.params?.secureKey : undefined;
@@ -213,10 +215,9 @@ function ReportFetchHandler() {
             return;
         }
 
-        // A draft-only report (created optimistically via createDraftWorkspace, e.g. the "Submit to my employer" Submit
-        // workspace when the user has none) exists only in REPORT_DRAFT and has no server counterpart. openReport would
-        // 403 "Report not found" and merge an errorFields.notFound stub into REPORT, shadowing the draft. It's persisted
-        // later by the confirmation's AddTrackedExpenseToPolicy request, so never openReport it here.
+        // A draft-only workspace report has no server counterpart until confirmation persists it.
+        // Calling openReport before then would return 403 and merge a notFound error into REPORT,
+        // shadowing REPORT_DRAFT, so skip fetching it.
         if (!reportOnyx?.reportID && !!reportDraftOnyx?.reportID) {
             return;
         }
@@ -251,7 +252,8 @@ function ReportFetchHandler() {
             reportID: reportIDFromRoute,
             introSelected,
             conciergeChat,
-            reportActionID: reportActionIDFromRoute,
+            // A comment of another report can't be the cursor of this report's pages
+            reportActionID: transactionThreadReportIDFromRoute ? undefined : reportActionIDFromRoute,
             participants: dmParticipants,
             personalDetails,
             hasReportActions,

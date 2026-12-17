@@ -1022,6 +1022,23 @@ describe('ImportTransactions', () => {
             CONST.CSV_IMPORT_COLUMNS.CURRENCY,
         ];
 
+        it.each(['', ' ', '\t'])('does not restore a saved mapping onto an entirely blank column (%j)', (blankCell) => {
+            // Given a saved amount index now pointing at an empty column in a sparse file.
+            const spreadsheetData = [
+                ['Date', '2026-11-30'],
+                ['', blankCell],
+                ['', '0'],
+            ];
+
+            // When saved mappings are restored alongside header detection.
+            const columns = getCompanyCardColumnMappings(spreadsheetData, {amount: '1', merchant: '2'}, availableRoles);
+
+            // Then the hidden empty column stays ignored, without rejecting a populated unnamed column or zero.
+            expect(columns[1]).toBe(CONST.CSV_IMPORT_COLUMNS.IGNORE);
+            expect(columns[2]).toBe(CONST.CSV_IMPORT_COLUMNS.MERCHANT);
+            expect(columns[0]).toBe(CONST.CSV_IMPORT_COLUMNS.POSTED_DATE);
+        });
+
         it('should map columns from their headers regardless of column order', () => {
             // Column-major spreadsheet data (each entry is a column, index 0 is the header)
             const spreadsheetData = [

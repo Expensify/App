@@ -74,7 +74,7 @@ jest.mock('@libs/actions/Link', () => {
                 Url.hasSameExpensifyOrigin(href, CONSTreal.STAGING_NEW_EXPENSIFY_URL) ||
                 Url.hasSameExpensifyOrigin(href, CONSTreal.QA_NEW_EXPENSIFY_URL) ||
                 href.startsWith(CONSTreal.DEV_NEW_EXPENSIFY_URL)) &&
-                !CONSTreal.PATHS_TO_TREAT_AS_EXTERNAL.find((p) => attrPath.startsWith(p))
+                !CONSTreal.PATHS_TO_TREAT_AS_EXTERNAL.some((p) => attrPath.startsWith(p))
                 ? attrPath
                 : '';
         },
@@ -3063,12 +3063,17 @@ describe('ReportActionItem', () => {
         });
 
         it('CREATED names the chat whose details its avatar opens', async () => {
-            // Given a new chat with Concierge, whose welcome avatar opens the chat's details
+            // Given a new chat with Concierge, whose welcome avatar opens the chat's details. The chat is named after its
+            // participant, so Concierge is a participant with its personal details.
             await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.PERSONAL_DETAILS_LIST}`, {
+                    [CONST.ACCOUNT_ID.CONCIERGE]: {accountID: CONST.ACCOUNT_ID.CONCIERGE, displayName: 'Concierge', login: CONST.EMAIL.CONCIERGE},
+                });
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}testReport`, {
                     reportID: 'testReport',
                     type: CONST.REPORT.TYPE.CHAT,
                     reportName: 'Concierge',
+                    participants: {[CONST.ACCOUNT_ID.CONCIERGE]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
                 });
             });
             await waitForBatchedUpdatesWithAct();
@@ -4105,6 +4110,22 @@ describe('ReportActionItem', () => {
             await waitForBatchedUpdatesWithAct();
 
             expect(screen.queryByText(actorEmail)).not.toBeOnTheScreen();
+        });
+
+        it('renders a whisper sent to the current user', async () => {
+            // Given the current user is the account a comment is whispered to
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, {accountID: ACTOR_ACCOUNT_ID});
+            });
+            await waitForBatchedUpdatesWithAct();
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {whisperedTo: [ACTOR_ACCOUNT_ID]});
+
+            // When the whisper is rendered
+            renderItemWithAction(action);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it is shown, because the current user is its target
+            expect(screen.getByText(actorEmail)).toBeOnTheScreen();
         });
 
         it('isTripPreview + isThreadReportParentAction takes early return', async () => {

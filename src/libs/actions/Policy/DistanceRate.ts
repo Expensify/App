@@ -27,7 +27,10 @@ import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import {generateHexadecimalValue} from '@libs/NumberUtils';
 import {buildOnyxDataForGovernmentRateAutoUpdate, buildOnyxDataForPolicyDistanceRateUpdates, shouldAddUKFuelVATTaxRate} from '@libs/PolicyDistanceRatesUtils';
 import {getDistanceRateCustomUnit, goBackWhenEnableFeature, isPolicyTaxEnabled, isTaxTrackingEnabled, removePendingFieldsFromCustomUnit} from '@libs/PolicyUtils';
+import {getMemberLoginByAccountID} from '@libs/WorkArrangementUtils';
 
+import type {OnboardingTaskCompletionOnyxData} from '@userActions/Task';
+import {withReviewWorkspaceSettingsTaskData} from '@userActions/Task';
 import {createPolicyTax, getNextTaxCode} from '@userActions/TaxRate';
 
 import CONST from '@src/CONST';
@@ -149,7 +152,7 @@ function enablePolicyDistanceRates(policyID: string, enabled: boolean, customUni
     }
 }
 
-function createPolicyDistanceRate(policyID: string, customUnitID: string, customUnitRate: Rate) {
+function createPolicyDistanceRate(policyID: string, customUnitID: string, customUnitRate: Rate, reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {}) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -209,9 +212,10 @@ function createPolicyDistanceRate(policyID: string, customUnitID: string, custom
         policyID,
         customUnitID,
         customUnitRate: JSON.stringify(customUnitRate),
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.CREATE_POLICY_DISTANCE_RATE, params, {optimisticData, successData, failureData});
+    API.write(WRITE_COMMANDS.CREATE_POLICY_DISTANCE_RATE, params, withReviewWorkspaceSettingsTaskData({optimisticData, successData, failureData}, reviewWorkspaceSettingsTaskData));
 }
 
 function clearCreateDistanceRateItemAndError(policyID: string, customUnitID: string, customUnitRateIDToClear: string) {
@@ -264,7 +268,13 @@ function clearPolicyDistanceRateErrorFields(policyID: string, customUnitID: stri
     });
 }
 
-function setPolicyDistanceRatesUnit(policyID: string, currentCustomUnit: CustomUnit, newCustomUnit: CustomUnit, previousCommuterExclusions?: CommuterExclusions) {
+function setPolicyDistanceRatesUnit(
+    policyID: string,
+    currentCustomUnit: CustomUnit,
+    newCustomUnit: CustomUnit,
+    previousCommuterExclusions?: CommuterExclusions,
+    reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
+) {
     const newDistanceUnit = newCustomUnit.attributes?.unit;
     const shouldUpdateCommuterExclusionUnit =
         previousCommuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE && typeof previousCommuterExclusions.fixedDistance === 'number' && !!newDistanceUnit;
@@ -336,57 +346,73 @@ function setPolicyDistanceRatesUnit(policyID: string, currentCustomUnit: CustomU
     const params: SetPolicyDistanceRatesUnitParams = {
         policyID,
         customUnit: JSON.stringify(removePendingFieldsFromCustomUnit(newCustomUnit)),
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.SET_POLICY_DISTANCE_RATES_UNIT, params, {optimisticData, successData, failureData});
+    API.write(WRITE_COMMANDS.SET_POLICY_DISTANCE_RATES_UNIT, params, withReviewWorkspaceSettingsTaskData({optimisticData, successData, failureData}, reviewWorkspaceSettingsTaskData));
 }
 
-function updatePolicyDistanceRateValue(policyID: string, customUnit: CustomUnit, customUnitRates: Rate[]) {
+function updatePolicyDistanceRateValue(policyID: string, customUnit: CustomUnit, customUnitRates: Rate[], reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {}) {
     const {optimisticData, successData, failureData} = buildOnyxDataForPolicyDistanceRateUpdates(policyID, customUnit, customUnitRates, 'rate');
 
     const params: UpdatePolicyDistanceRateValueParams = {
         policyID,
         customUnitID: customUnit.customUnitID,
         customUnitRateArray: JSON.stringify(prepareCustomUnitRatesArray(customUnitRates)),
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.UPDATE_POLICY_DISTANCE_RATE_VALUE, params, {optimisticData, successData, failureData});
+    API.write(WRITE_COMMANDS.UPDATE_POLICY_DISTANCE_RATE_VALUE, params, withReviewWorkspaceSettingsTaskData({optimisticData, successData, failureData}, reviewWorkspaceSettingsTaskData));
 }
 
-function updatePolicyDistanceRateName(policyID: string, customUnit: CustomUnit, customUnitRates: Rate[]) {
+function updatePolicyDistanceRateName(policyID: string, customUnit: CustomUnit, customUnitRates: Rate[], reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {}) {
     const {optimisticData, successData, failureData} = buildOnyxDataForPolicyDistanceRateUpdates(policyID, customUnit, customUnitRates, 'name');
 
     const params: UpdatePolicyDistanceRateValueParams = {
         policyID,
         customUnitID: customUnit.customUnitID,
         customUnitRateArray: JSON.stringify(prepareCustomUnitRatesArray(customUnitRates)),
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.UPDATE_POLICY_DISTANCE_RATE_NAME, params, {optimisticData, successData, failureData});
+    API.write(WRITE_COMMANDS.UPDATE_POLICY_DISTANCE_RATE_NAME, params, withReviewWorkspaceSettingsTaskData({optimisticData, successData, failureData}, reviewWorkspaceSettingsTaskData));
 }
 
-function updatePolicyDistanceRate(policyID: string, customUnit: CustomUnit, rateToUpdate: Rate, fieldName: keyof Pick<Rate, 'startDate' | 'endDate'>) {
+function updatePolicyDistanceRate(
+    policyID: string,
+    customUnit: CustomUnit,
+    rateToUpdate: Rate,
+    fieldName: keyof Pick<Rate, 'startDate' | 'endDate'>,
+    reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
+) {
     const {optimisticData, successData, failureData} = buildOnyxDataForPolicyDistanceRateUpdates(policyID, customUnit, [rateToUpdate], fieldName);
 
     const params: UpdatePolicyDistanceRateParams = {
         policyID,
         customUnitID: customUnit.customUnitID,
         customUnitRateArray: JSON.stringify(prepareCustomUnitRatesArray([rateToUpdate])),
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.UPDATE_POLICY_DISTANCE_RATE, params, {optimisticData, successData, failureData});
+    API.write(WRITE_COMMANDS.UPDATE_POLICY_DISTANCE_RATE, params, withReviewWorkspaceSettingsTaskData({optimisticData, successData, failureData}, reviewWorkspaceSettingsTaskData));
 }
 
-function setPolicyDistanceRatesEnabled(policyID: string, customUnit: CustomUnit, customUnitRates: Rate[]) {
+function setPolicyDistanceRatesEnabled(policyID: string, customUnit: CustomUnit, customUnitRates: Rate[], reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {}) {
     const currentRates = customUnit.rates;
     const optimisticRates: Record<string, NullishDeep<Rate>> = {};
     const successRates: Record<string, NullishDeep<Rate>> = {};
     const failureRates: Record<string, NullishDeep<Rate>> = {};
-    const rateIDs = new Set(customUnitRates.map((rate) => rate.customUnitRateID));
+    const ratesByID = new Map<string, Rate>();
+    for (const rate of customUnitRates) {
+        // Keep the first match, as the previous array lookup did for duplicate IDs.
+        if (!ratesByID.has(rate.customUnitRateID)) {
+            ratesByID.set(rate.customUnitRateID, rate);
+        }
+    }
 
     for (const rateID of Object.keys(currentRates)) {
-        if (rateIDs.has(rateID)) {
-            const foundRate = customUnitRates.find((rate) => rate.customUnitRateID === rateID);
+        const foundRate = ratesByID.get(rateID);
+        if (foundRate) {
             optimisticRates[rateID] = {...foundRate, pendingFields: {enabled: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}};
             successRates[rateID] = {...foundRate, pendingFields: {enabled: null}};
             failureRates[rateID] = {
@@ -443,9 +469,10 @@ function setPolicyDistanceRatesEnabled(policyID: string, customUnit: CustomUnit,
         policyID,
         customUnitID: customUnit.customUnitID,
         customUnitRateArray: JSON.stringify(prepareCustomUnitRatesArray(customUnitRates)),
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.SET_POLICY_DISTANCE_RATES_ENABLED, params, onyxData);
+    API.write(WRITE_COMMANDS.SET_POLICY_DISTANCE_RATES_ENABLED, params, withReviewWorkspaceSettingsTaskData(onyxData, reviewWorkspaceSettingsTaskData));
 }
 
 function deletePolicyDistanceRates(
@@ -454,6 +481,7 @@ function deletePolicyDistanceRates(
     rateIDsToDelete: string[],
     transactionIDsAffected: string[],
     transactionViolations: OnyxCollection<TransactionViolation[]>,
+    reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
 ) {
     const currentRates = customUnit.rates;
     const optimisticRates: Record<string, Partial<Rate>> = {};
@@ -535,33 +563,36 @@ function deletePolicyDistanceRates(
         policyID,
         customUnitID: customUnit.customUnitID,
         customUnitRateID: rateIDsToDelete,
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.DELETE_POLICY_DISTANCE_RATES, params, {optimisticData, failureData});
+    API.write(WRITE_COMMANDS.DELETE_POLICY_DISTANCE_RATES, params, withReviewWorkspaceSettingsTaskData({optimisticData, failureData}, reviewWorkspaceSettingsTaskData));
 }
 
-function updateDistanceTaxClaimableValue(policyID: string, customUnit: CustomUnit, customUnitRates: Rate[]) {
+function updateDistanceTaxClaimableValue(policyID: string, customUnit: CustomUnit, customUnitRates: Rate[], reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {}) {
     const {optimisticData, successData, failureData} = buildOnyxDataForPolicyDistanceRateUpdates(policyID, customUnit, customUnitRates, 'taxClaimablePercentage');
 
     const params: UpdatePolicyDistanceRateValueParams = {
         policyID,
         customUnitID: customUnit.customUnitID,
         customUnitRateArray: JSON.stringify(prepareCustomUnitRatesArray(customUnitRates)),
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.UPDATE_DISTANCE_TAX_CLAIMABLE_VALUE, params, {optimisticData, successData, failureData});
+    API.write(WRITE_COMMANDS.UPDATE_DISTANCE_TAX_CLAIMABLE_VALUE, params, withReviewWorkspaceSettingsTaskData({optimisticData, successData, failureData}, reviewWorkspaceSettingsTaskData));
 }
 
-function updateDistanceTaxRate(policyID: string, customUnit: CustomUnit, customUnitRates: Rate[]) {
+function updateDistanceTaxRate(policyID: string, customUnit: CustomUnit, customUnitRates: Rate[], reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {}) {
     const {optimisticData, successData, failureData} = buildOnyxDataForPolicyDistanceRateUpdates(policyID, customUnit, customUnitRates, 'taxRateExternalID');
 
     const params: UpdatePolicyDistanceRateValueParams = {
         policyID,
         customUnitID: customUnit.customUnitID,
         customUnitRateArray: JSON.stringify(prepareCustomUnitRatesArray(customUnitRates)),
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.UPDATE_POLICY_DISTANCE_TAX_RATE_VALUE, params, {optimisticData, successData, failureData});
+    API.write(WRITE_COMMANDS.UPDATE_POLICY_DISTANCE_TAX_RATE_VALUE, params, withReviewWorkspaceSettingsTaskData({optimisticData, successData, failureData}, reviewWorkspaceSettingsTaskData));
 }
 
 /**
@@ -738,6 +769,8 @@ type WorkArrangementMemberUpdate = {
     previousHasOfficeWorkArrangement: boolean | undefined;
     /** The member may still be an optimistic invite, so changing the arrangement must not clear its pending action. */
     previousPendingAction: PolicyEmployee['pendingAction'];
+    /** An earlier change still pending restores the arrangement the server last accepted if it fails, so this one must not restore its unconfirmed value. */
+    hasPendingEdit: boolean;
 };
 
 /**
@@ -755,8 +788,7 @@ function setEmployeeWorkArrangement(policy: OnyxEntry<Policy>, employeeAccountID
 
     const updates: WorkArrangementMemberUpdate[] = [];
     for (const accountID of employeeAccountIDList) {
-        const personalDetail = personalDetails?.[accountID];
-        const login = personalDetail?.login;
+        const login = personalDetails?.[accountID]?.login ?? getMemberLoginByAccountID(policy, accountID);
         if (!login) {
             continue;
         }
@@ -773,6 +805,7 @@ function setEmployeeWorkArrangement(policy: OnyxEntry<Policy>, employeeAccountID
             email: login,
             previousHasOfficeWorkArrangement,
             previousPendingAction: employee.pendingAction,
+            hasPendingEdit: !!employee.pendingFields?.hasOfficeWorkArrangement,
         });
     }
 
@@ -780,21 +813,28 @@ function setEmployeeWorkArrangement(policy: OnyxEntry<Policy>, employeeAccountID
         return;
     }
 
-    const employeeListOptimisticUpdate: Record<string, Pick<PolicyEmployee, 'hasOfficeWorkArrangement' | 'pendingAction'>> = {};
-    const employeeListSuccessUpdate: Record<string, Pick<PolicyEmployee, 'pendingAction'>> = {};
+    const employeeListOptimisticUpdate: Record<string, NullishDeep<PolicyEmployee>> = {};
+    const employeeListSuccessUpdate: Record<string, NullishDeep<PolicyEmployee>> = {};
     const employeeListFailureUpdate: Record<string, NullishDeep<PolicyEmployee>> = {};
     for (const update of updates) {
         employeeListOptimisticUpdate[update.email] = {
             hasOfficeWorkArrangement: isOffice,
             pendingAction: update.previousPendingAction ?? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+            pendingFields: {hasOfficeWorkArrangement: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            errorFields: {hasOfficeWorkArrangement: null},
         };
-        if (!update.previousPendingAction) {
-            employeeListSuccessUpdate[update.email] = {pendingAction: null};
-        }
+        employeeListSuccessUpdate[update.email] = {
+            hasOfficeWorkArrangement: isOffice,
+            ...(!update.previousPendingAction && {pendingAction: null}),
+            pendingFields: {hasOfficeWorkArrangement: null},
+        };
+        const error = ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage');
         employeeListFailureUpdate[update.email] = {
-            hasOfficeWorkArrangement: update.previousHasOfficeWorkArrangement ?? null,
+            ...(!update.hasPendingEdit && {hasOfficeWorkArrangement: update.previousHasOfficeWorkArrangement ?? null}),
             ...(!update.previousPendingAction && {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}),
-            errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage'),
+            errors: error,
+            pendingFields: {hasOfficeWorkArrangement: null},
+            errorFields: {hasOfficeWorkArrangement: error},
         };
     }
 
@@ -837,6 +877,8 @@ type OfficeLocationMemberUpdate = {
     previousOfficeID: string | undefined;
     /** The member may still be an optimistic invite, so changing the office must not clear its pending action. */
     previousPendingAction: PolicyEmployee['pendingAction'];
+    /** An earlier change still pending restores the office the server last accepted if it fails, so this one must not restore its unconfirmed office. */
+    hasPendingEdit: boolean;
 };
 
 /**
@@ -854,8 +896,7 @@ function updateEmployeeOfficeLocation(policy: OnyxEntry<Policy>, employeeAccount
 
     const updates: OfficeLocationMemberUpdate[] = [];
     for (const accountID of employeeAccountIDList) {
-        const personalDetail = personalDetails?.[accountID];
-        const login = personalDetail?.login;
+        const login = personalDetails?.[accountID]?.login ?? getMemberLoginByAccountID(policy, accountID);
         if (!login) {
             continue;
         }
@@ -867,6 +908,7 @@ function updateEmployeeOfficeLocation(policy: OnyxEntry<Policy>, employeeAccount
             email: login,
             previousOfficeID: employee.officeID,
             previousPendingAction: employee.pendingAction,
+            hasPendingEdit: !!employee.pendingFields?.officeID,
         });
     }
 
@@ -874,18 +916,28 @@ function updateEmployeeOfficeLocation(policy: OnyxEntry<Policy>, employeeAccount
         return;
     }
 
-    const employeeListOptimisticUpdate: Record<string, Pick<PolicyEmployee, 'officeID' | 'pendingAction'>> = {};
-    const employeeListSuccessUpdate: Record<string, Pick<PolicyEmployee, 'pendingAction'>> = {};
+    const employeeListOptimisticUpdate: Record<string, NullishDeep<PolicyEmployee>> = {};
+    const employeeListSuccessUpdate: Record<string, NullishDeep<PolicyEmployee>> = {};
     const employeeListFailureUpdate: Record<string, NullishDeep<PolicyEmployee>> = {};
     for (const update of updates) {
-        employeeListOptimisticUpdate[update.email] = {officeID, pendingAction: update.previousPendingAction ?? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE};
-        if (!update.previousPendingAction) {
-            employeeListSuccessUpdate[update.email] = {pendingAction: null};
-        }
+        employeeListOptimisticUpdate[update.email] = {
+            officeID,
+            pendingAction: update.previousPendingAction ?? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+            pendingFields: {officeID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            errorFields: {officeID: null},
+        };
+        employeeListSuccessUpdate[update.email] = {
+            officeID,
+            ...(!update.previousPendingAction && {pendingAction: null}),
+            pendingFields: {officeID: null},
+        };
+        const error = ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage');
         employeeListFailureUpdate[update.email] = {
-            officeID: update.previousOfficeID ?? null,
+            ...(!update.hasPendingEdit && {officeID: update.previousOfficeID ?? null}),
             ...(!update.previousPendingAction && {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}),
-            errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage'),
+            errors: error,
+            pendingFields: {officeID: null},
+            errorFields: {officeID: error},
         };
     }
 

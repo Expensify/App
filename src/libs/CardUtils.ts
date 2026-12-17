@@ -49,6 +49,7 @@ import type {Connections} from '@src/types/onyx/Policy';
 import type {ACHDataReimbursementAccount} from '@src/types/onyx/ReimbursementAccount';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type IconAsset from '@src/types/utils/IconAsset';
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
@@ -63,6 +64,7 @@ import {CARD_FEED_COLORS, GENERIC_CARD_COLORS} from './CardArtworkColors';
 import containsHtmlTag from './containsHtmlTag';
 import DateUtils from './DateUtils';
 import {getLatestError} from './ErrorUtils';
+import {hasOwnKey} from './ObjectUtils';
 import {areAddressAndPersonalDetailsMissing, arePersonalDetailsMissing, temporaryGetDisplayNameOrDefault} from './PersonalDetailsUtils';
 import {hasInProgressVBBA} from './ReimbursementAccountUtils';
 import StringUtils from './StringUtils';
@@ -172,7 +174,7 @@ const feedNamesMapping = {
 } satisfies Partial<Record<CardFeed, BankName | NonConnectableBankName | CardTypeName>>;
 
 // Longest prefix first so e.g. AMEX_1205 matches before AMEX
-const feedNamesMappingKeysByLength = (Object.keys(feedNamesMapping) as Array<keyof typeof feedNamesMapping>).sort((a, b) => b.length - a.length);
+const feedNamesMappingKeysByLength = ObjectUtils.typedKeys(feedNamesMapping).sort((a, b) => b.length - a.length);
 
 const GET_BANK_NAME_CACHE_MAX_SIZE = 200;
 const getBankNameCache = new Map<string, string>();
@@ -259,11 +261,11 @@ function getCardDescription(card: Card | undefined, translate: LocalizedTranslat
 }
 
 /**
- * @param card
+ * @param card - only the fields this reads, because a search card group has no full card and its bank is a plain string
  * @param displayName
  * @returns string in format %<defaultOrCustomCardName> • <lastFourPAN>%.
  */
-function getCardDescriptionForSearchTable(card: Card, translate: LocalizedTranslate, displayName?: string) {
+function getCardDescriptionForSearchTable(card: Pick<Card, 'cardName' | 'lastFourPAN' | 'nameValuePairs'> & {bank?: string}, translate: LocalizedTranslate, displayName?: string) {
     if (isTravelCard(card)) {
         return translate('cardTransactions.travelBilling');
     }
@@ -1002,7 +1004,8 @@ function getOriginalCompanyFeeds(cardFeeds: OnyxEntry<CardFeeds>, feedKeysWithCa
             }
 
             // A direct feed is stale if it has no oAuthAccountDetails AND no assigned cards.
-            if (isDirectFeed(key) && !oAuthAccountDetails?.[key as CompanyCardFeed] && !feedHasCards(key, resolvedDomainID, feedKeysWithCards)) {
+            const hasOAuthDetails = !!oAuthAccountDetails && hasOwnKey(oAuthAccountDetails, key) && !!oAuthAccountDetails[key];
+            if (isDirectFeed(key) && !hasOAuthDetails && !feedHasCards(key, resolvedDomainID, feedKeysWithCards)) {
                 return false;
             }
 
@@ -1034,7 +1037,7 @@ function hasCompanyCardFeeds(cardFeeds: OnyxEntry<CombinedCardFeeds>): boolean {
     return Object.keys(getCompanyFeeds(cardFeeds, true, true)).length > 0;
 }
 
-function getBankName(feedType: CardFeedWithNumber | CardFeedWithDomainID): string {
+function getBankName(feedType: string): string {
     const cacheKey = feedType ?? '';
     const cached = getBankNameCache.get(cacheKey);
     if (cached !== undefined) {
@@ -1100,8 +1103,8 @@ const COMMERCIAL_FEED_DISPLAY_BASES = [
     {base: 'vcfhsbchierarchy', displayName: 'HSBC Visa Hierarchy', shouldHideOne: false},
 ].sort((a, b) => b.base.length - a.base.length);
 
-function getDefaultCommercialFeedDisplayName(feed: CardFeedWithNumber | CardFeedWithDomainID | undefined): string | undefined {
-    const feedName = getCompanyCardFeed(feed);
+function getDefaultCommercialFeedDisplayName(feed: string | undefined): string | undefined {
+    const feedName = feed ? getCardFeedWithoutDomainID(feed) : '';
     const displayBase = COMMERCIAL_FEED_DISPLAY_BASES.find(({base}) => feedName.startsWith(base));
     if (!displayBase) {
         return;
@@ -1135,7 +1138,8 @@ const getBankCardDetailsImage = (bank: BankName, illustrations: IllustrationsTyp
 
 function getCustomOrFormattedFeedName(
     translate: LocalizedTranslate,
-    feed?: CardFeedWithNumber | CardFeedWithDomainID,
+    // Feed keys include Plaid feeds (plaid.ins_123) that the feed types cannot represent, and only string operations read them
+    feed?: string,
     customFeedName?: string,
     shouldAddCardsSuffix = true,
 ): string | undefined {
@@ -1158,7 +1162,7 @@ function getCustomOrFormattedFeedName(
 /**
  * Check if a card feed exists in the card feeds collection.
  */
-function doesCardFeedExist(feed: CardFeed | undefined, cardFeeds: OnyxCollection<CardFeeds> | undefined): boolean {
+function doesCardFeedExist(feed: string | undefined, cardFeeds: OnyxCollection<CardFeeds> | undefined): boolean {
     if (!feed || !cardFeeds) {
         return false;
     }
@@ -1181,13 +1185,15 @@ function doesCardFeedExist(feed: CardFeed | undefined, cardFeeds: OnyxCollection
 /**
  * Retrieve the custom nickname for a feed from the card feeds collection.
  */
-function getCustomFeedNameFromFeeds(cardFeeds: OnyxCollection<CardFeeds> | undefined, feed: CompanyCardFeed | undefined): string | undefined {
+function getCustomFeedNameFromFeeds(cardFeeds: OnyxCollection<CardFeeds> | undefined, feed: string | undefined): string | undefined {
     if (!feed || !cardFeeds) {
         return undefined;
     }
 
     for (const feedData of Object.values(cardFeeds)) {
-        const nickname = feedData?.settings?.companyCardNicknames?.[feed];
+        // Read by the raw feed key, which can be a Plaid feed outside the typed nickname keys
+        const nicknames: Readonly<Record<string, string | undefined>> | undefined = feedData?.settings?.companyCardNicknames;
+        const nickname = nicknames?.[feed];
         if (nickname) {
             return nickname;
         }
@@ -1202,7 +1208,7 @@ function getCustomFeedNameFromFeeds(cardFeeds: OnyxCollection<CardFeeds> | undef
  */
 function getFeedNameForDisplay(
     translate: LocaleContextProps['translate'],
-    feed: CardFeed | undefined,
+    feed: string | undefined,
     cardFeeds: OnyxCollection<CardFeeds> | undefined,
     customFeedName?: string,
     shouldAddCardsSuffix = true,
@@ -1224,7 +1230,7 @@ function getFeedNameForDisplay(
         return translate('search.filters.card.travelBilling');
     }
 
-    const customName = customFeedName ?? getCustomFeedNameFromFeeds(cardFeeds, feed as CompanyCardFeed);
+    const customName = customFeedName ?? getCustomFeedNameFromFeeds(cardFeeds, feed);
 
     return getCustomOrFormattedFeedName(translate, feed, customName, shouldAddCardsSuffix) ?? '';
 }
@@ -1457,6 +1463,31 @@ function getDefaultCardName(cardholder?: string) {
 /** Admins can enter where a physical card ships only on the US program, since UK/EU cards need a PIN first */
 function shouldShowShippingAddressStep(data: Partial<IssueNewCardData> | undefined): boolean {
     return data?.cardType === CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL && data?.currency === CONST.CURRENCY.USD;
+}
+
+/** Issue card flow data for a new card with the same details as the given card, so the admin can replace it in a few steps */
+function getIssueNewCardDataFromCard(
+    card: Card,
+    assigneeEmail: string,
+    currency: string,
+    spendRuleID: string | undefined,
+    assigneeTimeZone: SelectedTimezone | undefined,
+): Partial<IssueNewCardData> {
+    const isVirtual = !!card.nameValuePairs?.isVirtual;
+
+    return {
+        assigneeEmail,
+        currency,
+        cardType: isVirtual ? CONST.EXPENSIFY_CARD.CARD_TYPE.VIRTUAL : CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL,
+        limitType: card.nameValuePairs?.limitType,
+        limit: card.nameValuePairs?.unapprovedExpenseLimit,
+        cardTitle: card.nameValuePairs?.cardTitle,
+        validFrom: isVirtual && card.nameValuePairs?.validFrom ? DateUtils.formatUTCDateTimeToDateInTimezone(card.nameValuePairs.validFrom, assigneeTimeZone) : undefined,
+        validThru: isVirtual && card.nameValuePairs?.validThru ? DateUtils.formatUTCDateTimeToDateInTimezone(card.nameValuePairs.validThru, assigneeTimeZone) : undefined,
+        spendRuleEnabled: !!spendRuleID,
+        spendRuleOption: spendRuleID ? CONST.EXPENSIFY_CARD.SPEND_RULE_OPTION.COPY_EXISTING : undefined,
+        spendRuleID,
+    };
 }
 
 /** The admin enters a phone number for the shipping label when they entered the address and the cardholder has no phone number */
@@ -1760,9 +1791,8 @@ function getCSVFeedType(companyCards: CompanyFeeds | undefined): CompanyCardFeed
 
 function getFeedType(feedKey: CompanyCardFeed, cardFeeds: OnyxEntry<CombinedCardFeeds>): CompanyCardFeedWithNumber {
     if (CUSTOM_FEEDS.some((feed) => feed === feedKey)) {
-        const filteredFeeds = Object.keys(cardFeeds ?? {})
-            .filter((str) => str.includes(feedKey))
-            .map((str) => getCompanyCardFeed(str as CompanyCardFeedWithDomainID));
+        const feedKeys: CardFeedWithDomainID[] = cardFeeds ? ObjectUtils.typedKeys(cardFeeds) : [];
+        const filteredFeeds = feedKeys.filter((str) => str.includes(feedKey)).map((str) => getCompanyCardFeed(str));
 
         const feedNumbers = filteredFeeds.map((str) => parseInt(str.replace(feedKey, ''), 10)).filter(Boolean);
         feedNumbers.sort((a, b) => a - b);
@@ -2487,7 +2517,7 @@ function getBrokenConnectionUrlToFixPersonalCard(cards: Record<string, Card>, en
     return `${environmentURL}/${ROUTES.SETTINGS_WALLET}`;
 }
 
-function isTravelCard(card: Card | undefined): boolean {
+function isTravelCard(card: Pick<Card, 'nameValuePairs'> | undefined): boolean {
     return card?.nameValuePairs?.feedCountry === CONST.TRAVEL.PROGRAM_TRAVEL_US;
 }
 
@@ -2596,8 +2626,11 @@ function getCardOrFeedCurrency(card?: OnyxEntry<Card>, cardSettings?: OnyxEntry<
     }
 
     // If not, attempt to get currency from the card settings.
-    const programKey = card?.nameValuePairs?.feedCountry as CardProgramKey | undefined;
-    const settings = getCardSettings(cardSettings, programKey);
+    const feedCountry = card?.nameValuePairs?.feedCountry;
+    const programKey = NESTED_EXPENSIFY_CARD_PROGRAM_KEYS.find((key) => key === feedCountry);
+    // Skip settings for a nonempty, unrecognized feedCountry to avoid using another program's currency.
+    // If feedCountry is missing or empty, getCardSettings looks for a program and can fall back to flat settings.
+    const settings = !feedCountry || programKey ? getCardSettings(cardSettings, programKey) : undefined;
     if (settings?.currency) {
         return settings.currency;
     }
@@ -2782,6 +2815,7 @@ export {
     checkIfNewFeedConnected,
     getDefaultCardName,
     shouldShowShippingAddressStep,
+    getIssueNewCardDataFromCard,
     shouldShowPhoneNumberStep,
     getIssueNewCardShippingStepCount,
     getIssueNewCardStartStepIndex,

@@ -95,7 +95,8 @@ function prepareNewAgentOnyxData(
             key: `${ONYXKEYS.COLLECTION.AGENT}${optimisticAccountID}`,
             value: {
                 prompt,
-                ownerAccountID: policy?.policyAccountID,
+                // A missing workspace account ID must not make a company agent appear personal.
+                ownerAccountID: policy ? policy.policyAccountID : currentUserAccountID,
                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
                 // Screens and lists show these while this agent's personal details are missing in a tab, e.g. after
                 // CreateAgent's response removed the temporary details but before the tab learned the real accountID.

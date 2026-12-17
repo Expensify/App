@@ -171,6 +171,22 @@ describe('ConciergeDraftContext', () => {
         await Onyx.clear();
     });
 
+    it('streams Concierge drafts in a reply nested under a Concierge thread', async () => {
+        // Given a reply thread whose parent is a Concierge thread, so only its grandparent is the Concierge DM
+        await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, '999');
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}700`, {reportID: '700', parentReportID: '999'});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, parentReportID: '700'});
+        await waitForBatchedUpdates();
+
+        // When the nested reply mounts
+        const wrapper = ({children}: PropsWithChildren) => <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>;
+        renderHook(() => useConciergeDraft(), {wrapper});
+        await waitForBatchedUpdates();
+
+        // Then it listens for Concierge drafts, so the answer streams in there too
+        expect(getMockPusherSubscribe()).toHaveBeenCalled();
+    });
+
     it('resumes pending completion after remount and applies the cached final HTML', async () => {
         // Given a cached draft with pending completion
         const visibleDraft = applyConciergeDraftEvent(null, createDraftEvent('H'), REPORT_ID, false);

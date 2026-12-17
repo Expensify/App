@@ -1,9 +1,8 @@
 import useDebouncedState from '@hooks/useDebouncedState';
 import useSidePanelState from '@hooks/useSidePanelState';
 
+import {isTextFieldElement} from '@libs/FormElementUtils';
 import isHTMLElement from '@libs/isHTMLElement';
-
-import CONST from '@src/CONST';
 
 import {useEffect} from 'react';
 
@@ -20,7 +19,7 @@ export default function useTackInputFocus(enable = false): boolean {
         if (!isHTMLElement(targetElement)) {
             return;
         }
-        if (targetElement.tagName === CONST.ELEMENT_NAME.INPUT || targetElement.tagName === CONST.ELEMENT_NAME.TEXTAREA) {
+        if (isTextFieldElement(targetElement)) {
             setIsInputFocus(true);
         }
     };
@@ -30,7 +29,7 @@ export default function useTackInputFocus(enable = false): boolean {
         if (!isHTMLElement(targetElement)) {
             return;
         }
-        if (targetElement.tagName === CONST.ELEMENT_NAME.INPUT || targetElement.tagName === CONST.ELEMENT_NAME.TEXTAREA) {
+        if (isTextFieldElement(targetElement)) {
             setIsInputFocus(false);
         }
     };
