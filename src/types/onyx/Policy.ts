@@ -935,6 +935,18 @@ type NetSuiteVendor = {
     email: string;
 };
 
+/** NetSuite Employee Model */
+type NetSuiteEmployee = {
+    /** ID of the employee in NetSuite */
+    id: string;
+
+    /** Name of the employee */
+    name: string;
+
+    /** E-mail of the employee */
+    email: string;
+};
+
 /** NetSuite Invoice Item Model */
 type InvoiceItem = {
     /** ID of the invoice item in NetSuite */
@@ -964,6 +976,7 @@ type NetSuiteConnectionData = {
 
     receivableList?: NetSuiteAccount[];
     vendors?: NetSuiteVendor[];
+    employees?: NetSuiteEmployee[];
     items?: InvoiceItem[];
     payableList: NetSuiteAccount[];
 
@@ -1183,6 +1196,12 @@ type NetSuiteConnectionConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         /** The default vendor to use for Transactions in NetSuite */
         defaultVendor?: string;
+
+        /** Pooled NetSuite employee ID used when exporting workspace Guest reports as expense reports or journal entries */
+        guestExportPoolEmployee?: string | null;
+
+        /** Pooled NetSuite vendor ID used when exporting workspace Guest reimbursable reports as vendor bills */
+        guestExportPoolVendor?: string | null;
 
         /** Credit card account used when exporting company card expenses as credit card charges */
         creditCardAccount?: string;
@@ -3623,6 +3642,15 @@ type QBDExportConfig = {
 type QBDConnectionConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
     {
         apiProvider: string;
+
+        /** Credentials of the connected QuickBooks Desktop company file. Backend redaction nulls fields that aren't allowlisted for roles without accounting read access. */
+        credentials?: {
+            /** Codat company ID, present only once the connection is upgraded to Codat. Visible to every role. */
+            companyID?: string;
+
+            /** Name of the connected company file, null for roles without accounting read access */
+            companyFileName?: string | null;
+        };
 
         /** Configuration of automatic synchronization from QuickBooks Desktop to the app */
         autoSync: {
