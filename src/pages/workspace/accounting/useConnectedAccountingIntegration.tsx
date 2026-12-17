@@ -476,8 +476,8 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
             connectionMessage = translate('workspace.accounting.lastSync', datetimeToRelative);
         }
 
-        // The Odoo and COUNT Advanced pages are added in later releases, so their rows stay hidden until then.
-        const shouldShowAdvancedOptions = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.ODOO && connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.COUNT;
+        // The Odoo Advanced page is added in a later release, so its row stays hidden until then.
+        const shouldShowAdvancedOptions = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.ODOO;
         const configurationRows: AccountingConfigurationRow[] =
             canWriteAccounting && hasAccountingConnection && isConnectionVerified
                 ? [

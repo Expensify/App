@@ -2,7 +2,7 @@ import {isCard, isCardPendingActivate, isCardPendingIssue, isCardWithPotentialFr
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Card, CardList, WorkspaceCardsList} from '@src/types/onyx';
+import type {Card, CardList, ExpensifyCardSettings, WorkspaceCardsList} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -15,6 +15,7 @@ import {
     hasActiveExpensifyCardSelector,
     hasDisplayableAssignedCardsSelector,
     hasIssuedExpensifyCardSelector,
+    isTravelBillingEnabledSelector,
     nonPersonalAndWorkspaceCardListSelector,
 } from '@selectors/Card';
 
@@ -1077,5 +1078,25 @@ describe('hasDisplayableAssignedCardsSelector', () => {
         // When the missing value is reduced
         // Then it stays false rather than throwing, so the Wallet renders before the card list arrives
         expect(hasDisplayableAssignedCardsSelector(undefined)).toBe(false);
+    });
+});
+
+describe('isTravelBillingEnabledSelector', () => {
+    it('reads whether the US travel program has Consolidated Travel Billing on', () => {
+        // Given card settings where only the US travel program turned Consolidated Travel Billing on
+        const enabledSettings = createMock<ExpensifyCardSettings>({[CONST.TRAVEL.PROGRAM_TRAVEL_US]: {isEnabled: true}});
+        const disabledSettings = createMock<ExpensifyCardSettings>({[CONST.TRAVEL.PROGRAM_TRAVEL_US]: {isEnabled: false}});
+
+        // When the settlement pages reduce the settings to the flag they show
+        // Then each gets the travel program's own value, so a page only rerenders when that flag changes
+        expect(isTravelBillingEnabledSelector(enabledSettings)).toBe(true);
+        expect(isTravelBillingEnabledSelector(disabledSettings)).toBe(false);
+    });
+
+    it('treats missing card settings as off', () => {
+        // Given a workspace whose card settings haven't loaded
+        // When the selector reduces them
+        // Then Consolidated Travel Billing reads as off, so the travel settlement toggle stays hidden
+        expect(isTravelBillingEnabledSelector(undefined)).toBe(false);
     });
 });

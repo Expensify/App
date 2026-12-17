@@ -11092,6 +11092,32 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             noAccountsFoundDescription: 'Dodaj proszę rachunki bankowe lub karty kredytowe w COUNT i zsynchronizuj połączenie ponownie',
             cardFeedsWithBankFeed:
                 'Włącz pobieranie danych kart firmowych, które mają już połączenie bankowe w COUNT. Ich wydatki są eksportowane jako potwierdzenia wydatków, a pozostałe jako transakcje.',
+            autoSyncDescription: 'Synchronizuj COUNT i Expensify automatycznie, każdego dnia. Raporty synchronizują się w czasie rzeczywistym.',
+            accountingMethods: {
+                label: 'Metoda eksportu',
+                description: 'Wybierz, kiedy eksportować wydatki.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Memoria',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Gotówka',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Wydatki z własnej kieszeni zostaną wyeksportowane po ostatecznym zatwierdzeniu',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Wydatki z własnej kieszeni zostaną wyeksportowane po opłaceniu',
+                },
+            },
+            syncReimbursedReports: 'Synchronizuj rozliczone raporty',
+            syncReimbursedReportsDescription: 'Gdy raport zostanie opłacony przez ACH lub oznaczony jako opłacony, w tym koncie zostanie wygenerowana płatność rachunku.',
+            billPaymentAccount: {label: 'Konto do opłacania rachunków', description: 'Wybierz, z jakiego konta chcesz opłacać rachunki, a my utworzymy płatność w COUNT.'},
+            syncExpensifyCardSettlements: 'Synchronizuj rozliczenia Karty Expensify',
+            settlementAccount: {label: 'Rachunek rozliczeniowy Karty Expensify', description: 'Wybierz swoje konto rozliczeniowe, a my utworzymy płatność w COUNT.'},
+            syncTravelBillingSettlements: 'Synchronizuj rozliczenia skonsolidowanego rozliczania podróży',
+            travelBillingSettlementAccount: {
+                label: 'Konto rozliczeniowe skonsolidowanego rozliczania podróży',
+                description: 'Wybierz swoje konto rozliczeniowe, a my utworzymy płatność w COUNT.',
+            },
+            travelBillingPayableAccount: {label: 'Konto zobowiązań skonsolidowanego rozliczania podróży'},
+            noBankAccountsFoundDescription: 'Dodaj proszę konta bankowe w COUNT i ponownie zsynchronizuj połączenie',
+            noPayableAccountsFoundDescription: 'Dodaj proszę konta kart kredytowych lub bieżących zobowiązań w COUNT i zsynchronizuj połączenie ponownie',
         },
     },
     getAssistancePage: {

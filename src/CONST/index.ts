@@ -5129,6 +5129,24 @@ const CONST = {
         DEFAULT_VENDORID: 'defaultVendorID',
         CREDIT_CARD_ACCOUNT_ID: 'creditCardAccountID',
         CARD_HAS_FEED_PREFIX: 'cardHasFeed_',
+        ACCOUNTING_METHOD: 'accountingMethod',
+        AUTO_SYNC: 'autoSync',
+        SYNC_REIMBURSED_REPORTS: 'syncReimbursedReports',
+        BILL_PAYMENT_ACCOUNT_ID: 'billPaymentAccountID',
+        SYNC_EXPENSIFY_CARD_SETTLEMENTS: 'syncExpensifyCardSettlements',
+        SETTLEMENTS_BANK_ACCOUNT_ID: 'settlementsBankAccountID',
+        SYNC_TRAVEL_BILLING_SETTLEMENTS: 'syncTravelInvoicingSettlements',
+        TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID: 'travelInvoicingSettlementsBankAccountID',
+        TRAVEL_BILLING_PAYABLE_ACCOUNT_ID: 'travelInvoicingPayableAccountID',
+    },
+
+    // The COUNT account classifications that the Advanced account pickers filter on
+    COUNT_ACCOUNT_SUB_TYPE: {
+        CASH_AND_BANK: 'Cash & Bank',
+    },
+
+    COUNT_ACCOUNT_TYPE: {
+        LIABILITIES: 'Liabilities',
     },
 
     COUNT_EXPORT_DATE: {

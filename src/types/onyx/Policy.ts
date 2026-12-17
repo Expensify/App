@@ -3905,6 +3905,12 @@ type CountAccount = {
 
     /** Whether the account is a real bank, cash or card account, as opposed to a ledger-only account */
     isPhysicalAccount?: boolean;
+
+    /** The account's class, like `Assets` or `Liabilities` */
+    type?: string;
+
+    /** The account's group within its class, like `Cash & Bank` */
+    subType?: string;
 };
 
 /**
@@ -3980,6 +3986,35 @@ type CountExport = {
      * as expense receipts, and the rest as transactions. Off when unset.
      */
     cardHasFeed: Record<CardFeedWithNumber, boolean>;
+
+    /** Whether auto-sync exports reports when they're final approved (accrual) or paid (cash). Accrual when unset */
+    accountingMethod: ValueOf<typeof COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD>;
+
+    /** The COUNT account Consolidated Travel Billing charges are payable to. The backend still calls it travel invoicing */
+    travelInvoicingPayableAccountID: string;
+};
+
+/**
+ * Settings that sync payments and settlements back to COUNT. The travel keys keep the backend's travel invoicing names.
+ */
+type CountSync = {
+    /** On when unset */
+    syncReimbursedReports: boolean;
+
+    /** The COUNT bank account that pays the bills of reports reimbursed in Expensify */
+    billPaymentAccountID: string;
+
+    /** On when unset */
+    syncExpensifyCardSettlements: boolean;
+
+    /** The COUNT bank account that Expensify Card settlements are paid from */
+    settlementsBankAccountID: string;
+
+    /** On when unset */
+    syncTravelInvoicingSettlements: boolean;
+
+    /** The COUNT bank account that Consolidated Travel Billing settlements are paid from */
+    travelInvoicingSettlementsBankAccountID: string;
 };
 
 /** Offline feedback key for a company card feed's bank feed toggle */
@@ -4006,7 +4041,9 @@ type CountConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         export?: CountExport;
 
-        /** Auto-sync settings, which the Advanced page adds in a later release */
+        sync?: CountSync;
+
+        /** Auto-sync settings. Off when unset */
         autoSync?: CountAutoSync;
 
         /** Collection of errors coming from BE */
@@ -4014,7 +4051,7 @@ type CountConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         errorFields?: OnyxCommon.ErrorFields;
     },
-    CountCodingFieldMappingsOfflineFeedbackKey | CountExportCardHasFeedOfflineFeedbackKey | keyof CountExport
+    CountCodingFieldMappingsOfflineFeedbackKey | CountExportCardHasFeedOfflineFeedbackKey | keyof CountExport | keyof CountSync
 >;
 
 /** State of integration connection */
@@ -5032,6 +5069,8 @@ export type {
     CountExportDate,
     CountAccount,
     CountVendor,
+    CountSync,
+    CountAutoSync,
 };
 
 /**
