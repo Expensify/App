@@ -42,6 +42,7 @@ import usePreferredPolicy from '@hooks/usePreferredPolicy';
 import usePrevious from '@hooks/usePrevious';
 import usePrivateIsArchivedMap from '@hooks/usePrivateIsArchivedMap';
 import useRuleBotGuardModal from '@hooks/useRuleBotGuardModal';
+import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
 import useThemeIllustrations from '@hooks/useThemeIllustrations';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -95,7 +96,7 @@ import variables from '@styles/variables';
 import {openPublicProfilePage} from '@userActions/PersonalDetails';
 import {clearPolicyMemberCategoryVisibilityError} from '@userActions/Policy/Category';
 import {clearMemberFieldError, clearWorkspaceOwnerChangeFlow, openPolicyMemberProfilePage, removeMembers} from '@userActions/Policy/Member';
-import {callIfAuthenticated} from '@userActions/Session';
+import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -136,19 +137,38 @@ const MORE_MENU_ACTION = {
     REMOVE: 'remove',
 } as const;
 
+function getCardDetailsDynamicRoute(card: MemberCard) {
+    if (card.bank === CONST.EXPENSIFY_CARD.BANK) {
+        return DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_DETAILS.getRoute(card.cardID.toString());
+    }
+    if (!card.fundID) {
+        return undefined;
+    }
+    return DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_DETAILS.getRoute(getCardFeedWithDomainID(card.bank, card.fundID) as CompanyCardFeedWithDomainID, card.cardID.toString());
+}
+
 type AssignedCardRowProps = {
     card: MemberCard;
-    onSelect: () => void;
 };
 
-function AssignedCardRow({card, onSelect}: AssignedCardRowProps) {
+function AssignedCardRow({card}: AssignedCardRowProps) {
     const styles = useThemeStyles();
+    const buildDynamicRoute = useScreenBoundDynamicRoute();
     const illustrations = useThemeIllustrations();
     const companyCardFeedIcons = useCompanyCardFeedIcons();
     const {convertToDisplayString} = useCurrencyListActions();
     const session = useSession();
     const [customName] = useOnyx(ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES, {selector: (names) => names?.[card.cardID]});
     const isCardDeleted = card.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+    const cardDetailsDynamicRoute = getCardDetailsDynamicRoute(card);
+    const cardDetailsRoute = cardDetailsDynamicRoute ? buildDynamicRoute(cardDetailsDynamicRoute) : undefined;
+
+    const navigateToCardDetails = () => {
+        if (!cardDetailsRoute) {
+            return;
+        }
+        Navigation.navigate(cardDetailsRoute);
+    };
     const plaidUrl = getPlaidInstitutionIconUrl(card.bank);
     const nameValuePairs = isNameValuePairsObject(card.nameValuePairs) ? card.nameValuePairs : null;
     const unapprovedExpenseLimit = nameValuePairs?.unapprovedExpenseLimit;
@@ -163,7 +183,8 @@ function AssignedCardRow({card, onSelect}: AssignedCardRowProps) {
                     : CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_CARD_ROW.COMPANY_CARD
             }
             testID={`card-${card.cardID}`}
-            onPress={isCardDeleted ? undefined : callIfAuthenticated(onSelect, session)}
+            onPress={isCardDeleted ? undefined : callIfAuthenticated(navigateToCardDetails, session)}
+            linkRoute={cardDetailsRoute ? getLinkRouteIfAuthenticated(cardDetailsRoute, session) : undefined}
             isDisabled={isCardDeleted}
             style={isCardDeleted ? styles.offlineFeedbackDeleted : undefined}
             forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
@@ -516,21 +537,6 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         Navigation.navigate(ROUTES.WORKSPACE_MEMBER_DETAILS_CATEGORY_VISIBILITY.getRoute(policyID, accountID));
     };
 
-    const navigateToDetails = (card: MemberCard) => {
-        if (card.bank === CONST.EXPENSIFY_CARD.BANK) {
-            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_DETAILS.getRoute(card.cardID.toString())));
-            return;
-        }
-        if (!card.fundID) {
-            return;
-        }
-        Navigation.navigate(
-            createDynamicRoute(
-                DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_DETAILS.getRoute(getCardFeedWithDomainID(card.bank, card.fundID) as CompanyCardFeedWithDomainID, card.cardID.toString()),
-            ),
-        );
-    };
-
     const startChangeOwnershipFlow = () => {
         clearWorkspaceOwnerChangeFlow(policyID);
         Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_OWNER_CHANGE_CHECK.getRoute(policyID, accountID, 'amountOwed' as ValueOf<typeof CONST.POLICY.OWNERSHIP_ERRORS>)));
@@ -738,6 +744,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                             name={translate('workspace.moreFeatures.travel.members.travelAccess')}
                                             value={getTravelMemberAccessName(translate, canMemberUseTravel(policy, memberLogin))}
                                             onPress={() => Navigation.navigate(ROUTES.WORKSPACE_MEMBER_TRAVEL_ACCESS.getRoute(policyID, accountID))}
+                                            linkRoute={ROUTES.WORKSPACE_MEMBER_TRAVEL_ACCESS.getRoute(policyID, accountID)}
                                             isInteractive={canChangeTravelSettings}
                                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_TRAVEL_ACCESS}
                                             testID="member-travel-access-menu-item"
@@ -790,6 +797,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                                 name={translate('workspace.people.categoryVisibility')}
                                                 value={categoryVisibilityTitle}
                                                 onPress={navigateToCategoryVisibility}
+                                                linkRoute={ROUTES.WORKSPACE_MEMBER_DETAILS_CATEGORY_VISIBILITY.getRoute(policyID, accountID)}
                                                 isInteractive={canEditCategoryVisibility}
                                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.CATEGORY_VISIBILITY}
                                                 testID="member-category-visibility-menu-item"
@@ -826,10 +834,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                         errors={memberCard.errors}
                                         pendingAction={memberCard.pendingAction}
                                     >
-                                        <AssignedCardRow
-                                            card={memberCard}
-                                            onSelect={() => navigateToDetails(memberCard)}
-                                        />
+                                        <AssignedCardRow card={memberCard} />
                                     </OfflineWithFeedback>
                                 ))}
                             </MemberDetailsSection>
