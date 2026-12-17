@@ -250,6 +250,20 @@ describe('FlatNavUtils', () => {
             expect(getSection(sections, FLAT_NAV.SECTION.REPORTS)?.items.map((item) => item.key)).toEqual([SEARCH_KEYS.MY_REPORTS, SEARCH_KEYS.SUBMIT, SEARCH_KEYS.APPROVE, SEARCH_KEYS.PAY]);
         });
 
+        it('should list Rejected and Held under Expenses', () => {
+            // Given a Spend menu that shows Rejected and Held next to the expense and report searches
+            const typeMenuSections = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.MY_EXPENSES, SEARCH_KEYS.REJECTED, SEARCH_KEYS.HELD, SEARCH_KEYS.REPORTS, SEARCH_KEYS.SUBMIT]);
+
+            // When we build the sections
+            const sections = buildFlatNavSections({typeMenuSections, savedSearchItems: [], todoCounts: createTodoCounts()});
+
+            // Then both sit under Expenses, since they return expenses rather than reports
+            expect(getSection(sections, FLAT_NAV.SECTION.EXPENSES)?.items.map((item) => item.key)).toEqual([SEARCH_KEYS.MY_EXPENSES, SEARCH_KEYS.REJECTED, SEARCH_KEYS.HELD]);
+            expect(getSection(sections, FLAT_NAV.SECTION.REPORTS)?.items.map((item) => item.key)).toEqual([SEARCH_KEYS.MY_REPORTS, SEARCH_KEYS.SUBMIT]);
+            expect(getFlatNavSectionIDForSearchKey(SEARCH_KEYS.REJECTED)).toBe(FLAT_NAV.SECTION.EXPENSES);
+            expect(getFlatNavSectionIDForSearchKey(SEARCH_KEYS.HELD)).toBe(FLAT_NAV.SECTION.EXPENSES);
+        });
+
         it('should list all the Accounting searches for an admin with an integration and cards', () => {
             // Given the Spend menu of an admin who sees every Accounting search
             const typeMenuSections = createTypeMenuSections([
