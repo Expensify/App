@@ -16,7 +16,7 @@ public struct AppIntentInvocation: Codable, Sendable {
     init(name: String, params: AppIntentParams, now: Date) {
         id = UUID().uuidString
         self.name = name
-        self.params = params.mapValues { $0.jsonSafe() }
+        self.params = params
         createdAt = now.timeIntervalSince1970 * 1000
     }
 
@@ -43,7 +43,7 @@ public actor AppIntentDispatcher {
 
     /// An invocation that waited longer is dropped rather than run: the user asked Siri for it right then, and
     /// starting a trip or opening an expense form much later would surprise them. It leaves time to sign in first.
-    public static let maxInvocationAge: TimeInterval = 10 * 60
+    static let maxInvocationAge: TimeInterval = 10 * 60
 
     private static let queueFileName = "queue.json"
     private static let logger = Logger(subsystem: "com.expensify.app-intents", category: "queue")
@@ -96,24 +96,27 @@ public actor AppIntentDispatcher {
         try writeQueue(readQueue().filter { $0.id != id })
     }
 
-    /// Takes the queued invocations called one of `names` out of the queue, oldest first, and tells whether other
-    /// invocations are left for NewDot. Expensify Classic runs the requests it has its own screens for, such as scanning
-    /// a receipt, so a user who works in Classic stays there. If the queue cannot be saved, nothing is taken: NewDot then
-    /// runs every request, which is better than Classic running one that NewDot runs again later.
-    public func takePendingInvocations(named names: Set<String>) -> (taken: [AppIntentInvocation], hasOtherInvocations: Bool) {
+    /// Whether there is an invocation that has not run yet
+    public func hasPendingInvocations() -> Bool {
+        return !pendingInvocations().isEmpty
+    }
+
+    /// Takes every queued invocation out of the queue, oldest first. Expensify Classic runs them itself for a user who
+    /// works in Classic, so the user stays there. If the queue cannot be saved, nothing is taken: NewDot then runs every
+    /// request, which is better than Classic running one that NewDot runs again later.
+    public func takeAllPendingInvocations() -> [AppIntentInvocation] {
         let invocations = pendingInvocations()
-        let taken = invocations.filter { names.contains($0.name) }
-        guard !taken.isEmpty else {
-            return ([], !invocations.isEmpty)
+        guard !invocations.isEmpty else {
+            return []
         }
 
         do {
-            try writeQueue(invocations.filter { !names.contains($0.name) })
+            try writeQueue([])
         } catch {
             Self.logger.error("Could not take invocations out of the App Intents queue: \(error.localizedDescription, privacy: .public)")
-            return ([], true)
+            return []
         }
-        return (taken, taken.count < invocations.count)
+        return invocations
     }
 
     func clear() {

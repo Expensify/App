@@ -199,16 +199,17 @@ function redirectToSignIn(signOutReason: SignOutReason, errorMessage?: string, i
     // Signing out clears the cookie for every account, so a cookie left by one account can't route the next user.
     // Switching to another account keeps it, so a cookie written for that account survives the sign-out.
     const shouldClearExperienceCookie = !currentIsAgentSession && !shouldKeepExperienceCookie;
+
+    // Queued Siri requests run for whoever is signed in next, so they are dropped before anything else: the next sign-in
+    // can start before the storage clear below finishes. A SAML re-authentication signs the same account back in, so it
+    // keeps them.
+    if (!isSAMLReauthentication) {
+        AppIntents.clearAll();
+    }
     return clearStorageAndRedirect(signOutReason, errorMessage, isSAMLReauthentication).then(() => {
         clearSessionStorage();
         if (shouldClearExperienceCookie) {
             clearExperienceCookie();
-        }
-
-        // Queued Siri requests run for whoever is signed in next, so the next account must not get this one's. A SAML
-        // re-authentication signs the same account back in, so it keeps them.
-        if (!isSAMLReauthentication) {
-            AppIntents.clearAll();
         }
     });
 }

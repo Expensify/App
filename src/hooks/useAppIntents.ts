@@ -1,13 +1,13 @@
-import Log from '@libs/Log';
-
 /**
  * Adapted from expo-app-intents (https://github.com/expo/expo/tree/main/packages/expo-app-intents).
  * Copyright (c) 2015-present 650 Industries, Inc. (aka Expo). MIT License, see modules/app-intents/ios/LICENSE-expo-app-intents.
  */
+import Log from '@libs/Log';
+
 import type {AppIntentInvocation} from '@expensify/react-native-app-intents';
 
 import AppIntents from '@expensify/react-native-app-intents';
-import {useEffect, useRef} from 'react';
+import {useEffect, useEffectEvent} from 'react';
 
 /** How many delivered invocation IDs are remembered to drop repeats, matching the most the native queue holds */
 const MAX_SEEN_INVOCATION_IDS = 100;
@@ -17,14 +17,10 @@ type AppIntentHandler = (invocation: AppIntentInvocation) => void | Promise<void
 /**
  * Calls `handler` for every invocation, the ones queued before JavaScript listened included, one at a time and in the
  * order they arrived. The handler is only ever called from the invocation listener, never from the effect, so it can
- * read Onyx when it runs. The handler removes each invocation from the queue once it has handled it.
+ * read Onyx when it runs. Removing an invocation from the native queue is up to the handler.
  */
 function useAppIntents(handler: AppIntentHandler) {
-    const handlerRef = useRef(handler);
-
-    useEffect(() => {
-        handlerRef.current = handler;
-    }, [handler]);
+    const runHandler = useEffectEvent(handler);
 
     useEffect(() => {
         let isMounted = true;
@@ -49,7 +45,7 @@ function useAppIntents(handler: AppIntentHandler) {
                     return;
                 }
                 try {
-                    await handlerRef.current(invocation);
+                    await runHandler(invocation);
                 } catch (error) {
                     Log.warn('[AppIntents] The invocation handler failed', {name: invocation.name, error});
                 }
