@@ -294,10 +294,22 @@ function BaseValidateCodeForm({
         }
     };
 
+    // latestValidateCodeError only holds an error related to bad validateCode
+    // while validateError holds flow-specific errors
+    const finalValidateError = !isEmptyObject(latestValidateCodeError) ? latestValidateCodeError : validateError;
+
+    // The form submits on its own once the code is complete, so Verify would resend a code the server just rejected and use up another try
+    const isRejectedCodeUnchanged = !!submittedValidateCode && validateCode === submittedValidateCode && !isEmptyObject(finalValidateError);
+
     /**
      * Check that all the form fields are valid, then trigger the submit callback
      */
     const validateAndSubmitForm = () => {
+        // Verify is disabled in this case, but pressing Enter in the code input still lands here
+        if (isRejectedCodeUnchanged) {
+            return;
+        }
+
         // Clear flow specific error
         clearError();
 
@@ -350,14 +362,8 @@ function BaseValidateCodeForm({
         setIsCountdownRunning(false);
     };
 
-    // latestValidateCodeError only holds an error related to bad validateCode
-    // while validateError holds flow-specific errors
-    const finalValidateError = !isEmptyObject(latestValidateCodeError) ? latestValidateCodeError : validateError;
     const codeSendError = !isEmptyObject(resendError) ? resendError : defaultValidateCodeError;
     const shouldShowValidateError = canShowError && !isEmptyObject(finalValidateError);
-
-    // The form submits on its own once the code is complete, so Verify would resend a code the server just rejected and use up another try
-    const isRejectedCodeUnchanged = !!submittedValidateCode && validateCode === submittedValidateCode && !isEmptyObject(finalValidateError);
 
     // The disabled link needs an explanation once the user dismisses the send error, or when a validate error is shown in its place
     const shouldShowThrottledMessage = isResendThrottled && (shouldShowValidateError || isEmptyObject(codeSendError));

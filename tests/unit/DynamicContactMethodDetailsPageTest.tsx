@@ -500,8 +500,10 @@ describe('DynamicContactMethodDetailsPage', () => {
         }
         await waitForBatchedUpdatesWithAct();
 
-        // Then Verify is disabled, so the same code can't be sent again
+        // Then Verify is disabled and pressing Enter in the code input does nothing, so the same code can't be sent again
         expect(screen.UNSAFE_queryByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.VERIFY, disabled: true})).not.toBeNull();
+        fireEvent(screen.UNSAFE_getByType(ValidateCodeInput), 'fulfill');
+        expect(handleSubmitForm).toHaveBeenCalledTimes(1);
 
         // And once the user changes the code, Verify sends the new one
         fireEvent(screen.UNSAFE_getByType(ValidateCodeInput), 'changeText', '654321');
