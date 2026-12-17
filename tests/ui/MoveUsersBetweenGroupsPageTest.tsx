@@ -30,6 +30,7 @@ import createMock from '../utils/createMock';
 // cspell:ignore Équipe
 
 let mockDomain: Domain;
+const mockMemberAccountID = 2;
 const mockSelectedMembersKey = ONYXKEYS.RAM_ONLY_DOMAIN_MEMBERS_SELECTED_FOR_MOVE;
 
 jest.mock('@react-navigation/native', () => {
@@ -61,7 +62,7 @@ jest.mock('@hooks/useLocalize', () =>
 jest.mock('@hooks/useOnyx', () => jest.fn((key: string, options?: {selector?: (value: Domain) => unknown}) => [key === mockSelectedMembersKey ? ['2'] : options?.selector?.(mockDomain)]));
 jest.mock('@hooks/usePersonalDetails', () => ({
     usePersonalDetail: jest.fn(() => ['member@example.com']),
-    usePersonalDetailsByIDs: jest.fn(() => [{[2]: {accountID: 2, login: 'member@example.com'}}]),
+    usePersonalDetailsByIDs: jest.fn(() => [{[mockMemberAccountID]: {accountID: mockMemberAccountID, login: 'member@example.com'}}]),
 }));
 jest.mock('@libs/actions/Domain', () => ({changeDomainSecurityGroup: jest.fn(), clearDomainMembersSelectedForMove: jest.fn()}));
 jest.mock('@navigation/Navigation', () => ({navigate: jest.fn(), goBack: jest.fn()}));
@@ -74,7 +75,7 @@ function buildDomain(names: string[]) {
     for (const [index, name] of names.entries()) {
         domain[`${CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}${index + 1}`] = createMock<Domain[`${typeof CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}${string}`]>({
             name,
-            shared: index === 0 ? {[2]: 'read'} : {},
+            shared: index === 0 ? {[mockMemberAccountID]: 'read'} : {},
         });
     }
     return domain;
