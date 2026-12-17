@@ -12,7 +12,7 @@ import EditReportFieldText from '@pages/EditReportFieldText';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import SCREENS from '@src/SCREENS';
+import type SCREENS from '@src/SCREENS';
 import type {Policy, PolicyReportField, Report} from '@src/types/onyx';
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
 
@@ -25,7 +25,10 @@ const mockOnyxValues: Record<string, unknown> = {};
 jest.mock('@hooks/useOnyx', () => (key: string) => [mockOnyxValues[key]]);
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: 1}));
 jest.mock('@hooks/useDynamicBackPath', () => () => undefined);
-jest.mock('@hooks/useReportAttributes', () => ({useDerivedReportNameByReportID: () => 'Report'}));
+jest.mock('@hooks/useReportAttributes', () => ({
+    useDerivedReportNameByReportID: () => 'Report',
+    useReportName: () => 'Report',
+}));
 jest.mock('@hooks/useSaveReportField', () => () => jest.fn());
 jest.mock('@hooks/usePersonalDetails', () => ({usePersonalDetail: () => [undefined]}));
 jest.mock('@hooks/useSubmittedAndForwardedReportActions', () => () => []);
