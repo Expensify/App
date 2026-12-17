@@ -35,8 +35,11 @@ const TOP_EXPENSES_QUERY_JSON = buildTopExpensesQueryJSON(QUERY);
 const SNAPSHOT_KEY = `${ONYXKEYS.COLLECTION.SNAPSHOT}${TOP_EXPENSES_QUERY_JSON?.hash}` as const;
 const ACCOUNT_ID = 1;
 
-/** Builds a snapshot with one expense report per expense, the expense with ID `n` costing `n` dollars. */
-function buildSnapshotData(expenseCount: number, pendingDeleteID?: number): SearchResults['data'] {
+/**
+ * Builds a snapshot with one expense report per expense, the expense with ID `n` costing `n` dollars.
+ * submittedViolationsByTransactionID holds the violation names the server returns on an expense's row for a has:submitted-violation search.
+ */
+function buildSnapshotData(expenseCount: number, pendingDeleteID?: number, submittedViolationsByTransactionID?: Map<string, string[]>): SearchResults['data'] {
     const data: Record<string, unknown> = {
         personalDetailsList: {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, avatar: '', displayName: 'Submitter', login: 'submitter@expensify.com'}},
     };
@@ -69,16 +72,11 @@ function buildSnapshotData(expenseCount: number, pendingDeleteID?: number): Sear
             tag: '',
             transactionID: id,
             pendingAction: index === pendingDeleteID ? CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE : undefined,
+            submittedViolations: submittedViolationsByTransactionID?.get(id),
         };
     }
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- test-only: the rows only carry the fields the list reads, not the full Transaction/Report shapes
     return data as SearchResults['data'];
-}
-
-/** Returns the snapshot data with the submitted violations Search matched for an expense. */
-function withSubmittedViolations(data: SearchResults['data'], transactionID: string, submittedViolations: string[]): SearchResults['data'] {
-    const key = `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}` as const;
-    return {...data, [key]: {...data[key], submittedViolations}};
 }
 
 /** Returns the `search` metadata a response for the Top expenses query stores. */
@@ -172,11 +170,17 @@ describe('useInsightsTopExpenses', () => {
         });
 
         it("lists each expense's submitted violations, the panel's violation first", async () => {
-            // Given a Receipt required panel, and the expenses Search matched it for, one of them with other violations too
+            // Given a Receipt required panel, and expenses that were submitted with violations
             const violationQuery = `${QUERY} has:${CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION} ${CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION}:${CONST.VIOLATIONS.RECEIPT_REQUIRED}`;
             const violationQueryJSON = buildTopExpensesQueryJSON(violationQuery);
-            const firstExpenseData = withSubmittedViolations(buildSnapshotData(2), '1', [CONST.VIOLATIONS.RECEIPT_REQUIRED]);
-            const data = withSubmittedViolations(firstExpenseData, '2', [CONST.VIOLATIONS.OVER_LIMIT, CONST.VIOLATIONS.RECEIPT_REQUIRED, CONST.VIOLATIONS.MISSING_CATEGORY]);
+            const data = buildSnapshotData(
+                2,
+                undefined,
+                new Map([
+                    ['1', [CONST.VIOLATIONS.OVER_LIMIT]],
+                    ['2', [CONST.VIOLATIONS.OVER_LIMIT, CONST.VIOLATIONS.RECEIPT_REQUIRED, CONST.VIOLATIONS.MISSING_CATEGORY]],
+                ]),
+            );
             await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${violationQueryJSON?.hash}`, {
                 data,
                 search: {...buildSearchMetadata(), hash: violationQueryJSON?.hash},
@@ -186,8 +190,8 @@ describe('useInsightsTopExpenses', () => {
             const {result} = renderTopExpenses(buildTopExpensesQueryJSON(violationQuery));
             await waitForBatchedUpdatesWithAct();
 
-            // Then Receipt required comes first for both expenses, and the second expense's other violations follow alphabetically
-            expect(result.current.violationsByTransactionID?.['1']).toEqual(['Receipt required']);
+            // Then Receipt required leads the expense that has it, followed by the rest alphabetically, and the other expense lists only its own
+            expect(result.current.violationsByTransactionID?.['1']).toEqual(['Over limit']);
             expect(result.current.violationsByTransactionID?.['2']).toEqual(['Receipt required', 'Missing category', 'Over limit']);
         });
 

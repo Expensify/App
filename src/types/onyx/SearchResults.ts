@@ -404,10 +404,10 @@ type SearchTransaction = Transaction & {
     /** Whether the expense was ever rejected, only returned when the Rejected column is shown or sorted by */
     declined?: boolean;
 
-    /** Violation names the expense had when its reports were submitted, returned on `has:submitted-violation` searches */
+    /** Submit-time violation names without those the submitter dismissed, only returned with a has:submitted-violation filter */
     submittedViolations?: string[];
 
-    /** Violation names the expense had when its reports were approved or forwarded, returned on `has:approved-violation` searches */
+    /** Approve-time violation names without those the submitter dismissed, only returned with a has:approved-violation filter */
     approvedViolations?: string[];
 };
 

@@ -44,6 +44,7 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'この請求書を支払えませんでした。もう一度お試しください。',
     },
     common: {
+        dateSegments: {year: '年', month: '月', day: '日'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 日`,
             other: `${count} 日`,
@@ -600,6 +601,7 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: '次の経費',
         previousReport: '前のレポート',
         nextReport: '次のレポート',
+        showCalendar: (fieldName: string) => `${fieldName} のカレンダーを表示します`,
     },
     socials: {
         podcast: 'ポッドキャストでフォロー',
@@ -2038,6 +2040,9 @@ const translations: TranslationDeepObject<typeof en> = {
             allTransactionsPendingMarkAsDoneDescription: 'すべての取引が保留中のため、このレポートを完了にできません。反映されるまでに数日かかる場合があります。',
             allExpensesOnHoldDescription: 'すべての経費が保留中のため、このレポートを送信できません。送信するには、保留を解除してください。',
             allExpensesOnHoldMarkAsDoneDescription: 'すべての経費が保留中のため、このレポートを完了にできません。続行するには、保留を解除してください。',
+            heldCorporateCardExpensesDescription: '保留中の会社カード経費はこのカード明細から移動できないため、このレポートを送信できません。送信するには、保留を解除してください。',
+            heldCorporateCardExpensesMarkAsDoneDescription:
+                '保留中の会社カード経費はこのカード明細から移動できないため、このレポートを完了にできません。続行するには、保留を解除してください。',
             reportsNotSubmittedTitle: 'レポートを提出',
             reportsNotMarkedAsDoneTitle: 'レポートを完了にする',
             reportsNotSubmittedDescription: 'これらのレポートを送信できませんでした。経費が保留中または処理待ちになっていないことを確認してから、もう一度お試しください。',
@@ -5939,6 +5944,9 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             },
         },
         connections: {
+            activeConnections: '有効な接続',
+            otherConnections: 'その他の接続',
+            connectionIdentifier: ({label, value}: {label: string; value: string}) => `${label}：${value}`,
             tabs: {
                 [CONST.TAB.CONNECTIONS.ALL]: 'すべて',
                 [CONST.TAB.CONNECTIONS.ACCOUNTING]: '会計',
@@ -6036,6 +6044,7 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             missingPerDiemUnit: 'このワークスペースでは日当が正しく設定されていません。ヘルプが必要な場合は Concierge までお問い合わせください。',
         },
         qbd: {
+            companyFile: '会社ファイル',
             exportOutOfPocketExpensesDescription: '自己負担経費を QuickBooks Desktop にエクスポートする方法を設定します。',
             exportOutOfPocketExpensesCheckToggle: '小切手を「後で印刷」にマーク',
             exportDescription: 'Expensify のデータを QuickBooks Desktop へエクスポートする方法を設定します。',
@@ -6439,6 +6448,7 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             fxExpenseAccountDescription: '海外で行った支払いについて、御社が為替換算コストを負担する場合、そのコストは仕訳として Sage Intacct のこの勘定科目に計上します。',
         },
         certinia: {
+            salesforceInstanceURL: 'SalesforceインスタンスのURL',
             title: 'Certinia',
             titleFFA: 'Certinia (FFA)',
             titlePSA: 'Certinia (PSA)',
@@ -6648,6 +6658,8 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
                 inviteEmployees: '従業員を招待して承認を設定',
                 inviteEmployeesDescription:
                     'NetSuite の従業員レコードをインポートして、このワークスペースに従業員を招待します。承認ワークフローはデフォルトでマネージャー承認となり、さらに *メンバー* ページで設定を変更できます。',
+                inviteEmployeesWithApproversDescription:
+                    'NetSuite の従業員レコードをインポートして、このワークスペースに従業員を招待します。NetSuite が承認者を設定するため、承認ワークフローは NetSuite で管理されます。',
                 autoCreateEntities: '従業員/取引先を自動作成',
                 enableCategories: '新しくインポートされたカテゴリを有効にする',
                 customFormID: 'カスタムフォームID',
@@ -7030,6 +7042,16 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             syncReimbursedReportsDescription: 'レポートがACHで支払われるか支払済みとしてマークされると、この口座に支払いが作成されます。',
             syncExpensifyCardSettlements: 'Expensify カードの清算を同期する',
             settlementAccount: {label: 'Expensify カードの決済口座', description: '精算用の口座を選択すると、Rillet で支払いを作成します。'},
+            settlementStream: {
+                sync: (currency: string) => `${currency}の Expensify カードの決済を同期します`,
+                description: (currency: string) => `各${currency}の清算は、下記の口座の銀行取引として作成します。`,
+                selectAccountFirst: '有効にする銀行口座を選択してください。',
+                selectActiveAccount: (currency: string) => `同期をオンにするには、有効な${currency}建ての銀行口座を選択してください。`,
+                bankAccount: {
+                    label: (currency: string) => `${currency}の決済口座`,
+                    description: (currency: string) => `Expensify カードの精算額が引き落とされる${currency}建ての銀行口座を選択してください。`,
+                },
+            },
             syncTravelBillingSettlements: '統合トラベル請求の精算を同期',
             travelBillingSettlementAccount: {label: 'コンソリデーテッド・トラベル・ビリングの決済口座', description: '精算用の口座を選択すると、Rillet で支払いを作成します。'},
             exportToMultipleAccounts: '複数アカウントへのエクスポートを設定',
@@ -8306,6 +8328,13 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
             newRolesBanner: {
                 title: '新しいロールが利用可能です',
                 subtitle: '<label-text>新しく追加された<strong>承認のみ</strong>ロールと<strong>ゲスト</strong>ロールで、メンバーに必要なアクセス権だけを付与できます。</label-text>',
+            },
+            memberDetailsPage: {
+                memberDetails: 'メンバー詳細',
+                workflow: 'ワークフロー',
+                expenseDetails: '経費の詳細',
+                addAName: '名前を追加',
+                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `末尾番号：${lastFour}`,
             },
         },
         card: {
@@ -10063,7 +10092,7 @@ ${reportName}`,
                 describeRulePlaceholder: '2,000ドルを超えるすべての支出をブロック',
                 selectTemplateOrDescribe: '続行するには、テンプレートを選択するかルールを説明してください',
                 describe: '説明する',
-                describeRule: 'ルールを自然な言葉で説明すると、Concierge がルールを作成します',
+                describeRule: 'ルールの内容を入力すると、Concierge が自動でルールを作成します',
                 describeRuleInputLabel: 'ルールを説明',
                 promptErrors: {
                     unsupported: 'そのルールはまだ対応していません。現在対応を進めています。ほかのルールをお試しください。',
@@ -11774,7 +11803,7 @@ ${reportName}`,
             },
             describeSearch: {
                 title: '検索内容を入力してください',
-                description: '表示したい経費をわかりやすい英語で入力してください。適切なフィルターを自動的に適用します。',
+                description: '表示したい経費の条件を教えてください。こちらで自動的に適切なフィルターを適用します。',
                 inputLabel: '検索内容を入力してください',
                 buttonText: '適用',
             },
@@ -11821,6 +11850,7 @@ ${reportName}`,
             paidBy: '支払者',
             paid: '支払い済み',
             exported: 'エクスポート済み',
+            exportFailed: 'エクスポート失敗',
             posted: '投稿日',
             withdrawn: '取下済み',
             billable: '請求可能',
@@ -12522,6 +12552,7 @@ ${reportName}`,
         odometer: {
             startReading: '読み始める',
             endReading: '読み終える',
+            startAndEndReadings: (startReading: string, endReading: string) => `走行距離計 開始：${startReading}、終了：${endReading}`,
             saveForLater: '後で保存',
             totalDistance: '合計距離',
             startMessageWeb: '旅行の<strong>開始時</strong>のオドメーターの写真を追加してください。ここにファイルをドラッグするか、またはアップロードするファイルを選択してください。',
@@ -13568,6 +13599,7 @@ ${reportName}`,
         conciergeWillSend: 'Conciergeがまもなくファイルを送信します。',
         currentView: '現在のビュー',
         currentViewGroupsOnly: '現在のビュー（グループのみ）',
+        expensifyCardSettlements: 'Expensify カードの決済',
         convertedCurrency: '換算通貨',
         taxCurrency: '税金の通貨',
         totalPerAttendeeCurrency: '参加者ごとの通貨',

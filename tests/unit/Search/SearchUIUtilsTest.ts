@@ -3173,6 +3173,54 @@ describe('SearchUIUtils', () => {
             isReportActionVisibleSpy.mockRestore();
         });
 
+        it('should list a whisper only for the account it is whispered to', () => {
+            const whisperReportID = 'whisperReportID';
+            const WHISPER_TARGET_ACCOUNT_ID = 959;
+            const whisperAction: OnyxTypes.ReportAction = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                reportActionID: 'whisperActionID',
+                reportID: whisperReportID,
+                created: '2025-01-01 00:00:00',
+                message: [{type: 'COMMENT', html: 'whisper', text: 'whisper', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            };
+
+            // Given a chat in the search results whose only action is a comment whispered to one account
+            const data: OnyxTypes.SearchResults['data'] = {
+                ...searchResults.data,
+                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${whisperReportID}`]: {
+                    [whisperAction.reportActionID]: whisperAction,
+                },
+            };
+
+            // When the CHAT sections are built for a given account
+            const getListedWhisperIDsFor = (currentAccountID: number) => {
+                const [sections] = SearchUIUtils.getSections({
+                    dateFnsLocale: undefined,
+                    type: CONST.SEARCH.DATA_TYPES.CHAT,
+                    data,
+                    currentAccountID,
+                    currentUserEmail: '',
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                    bankAccountList: {},
+                    approvalRulesByPolicyID: undefined,
+                    conciergeReportID: undefined,
+                    convertToDisplayString,
+                    reportAttributes: {},
+                });
+                return sections
+                    .filter(SearchUIUtils.isReportActionListItemType)
+                    .filter((item) => item.reportID === whisperReportID)
+                    .map((item) => item.reportActionID);
+            };
+
+            // Then the whisper's target sees the whisper
+            expect(getListedWhisperIDsFor(WHISPER_TARGET_ACCOUNT_ID)).toStrictEqual([whisperAction.reportActionID]);
+
+            // Then anyone else does not, because the whisper is targeted to someone else
+            expect(getListedWhisperIDsFor(WHISPER_TARGET_ACCOUNT_ID + 1)).toStrictEqual([]);
+        });
+
         it('should hide a MARKED_REIMBURSED action that has a sibling PAY action in the Search snapshot when the report is not loaded into Onyx', () => {
             // Given a CHAT search result whose report only exists in the snapshot, with a stale MARKED_REIMBURSED action and its sibling PAY action
             const snapshotReportID = 'snapshotOnlyReportID';
@@ -15020,6 +15068,7 @@ describe('SearchUIUtils', () => {
         });
 
         test('Should keep Violations in custom column layouts when the user selected it', () => {
+            // Given an expense without violation names and a custom column layout that includes Violations
             const baseTransaction = searchResults.data[`transactions_${transactionID}`];
             const tx = {
                 ...baseTransaction,
@@ -15040,26 +15089,18 @@ describe('SearchUIUtils', () => {
             const data: OnyxTypes.SearchResults['data'] = {
                 [`report_${reportID}`]: searchResults.data[`report_${reportID}`],
                 [`transactions_${tx.transactionID}`]: tx,
-                [`reportActions_${reportID}`]: {
-                    '1': {
-                        reportActionID: '1',
-                        actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
-                        created: '2025-01-01 00:00:00',
-                        originalMessage: {
-                            amount: 1000,
-                            currency: CONST.CURRENCY.USD,
-                        },
-                    },
-                },
                 personalDetailsList: searchResults.data.personalDetailsList,
             };
 
+            // When the columns are worked out for a search with a violation filter
             const columns = SearchUIUtils.getColumnsToShow({
                 currentAccountID: submitterAccountID,
                 data,
                 visibleColumns: customVisibleColumns,
                 shouldShowViolationsColumn: true,
             });
+
+            // Then the column the user chose stays
             expect(columns).toContain(CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS);
         });
 
@@ -18813,6 +18854,15 @@ describe('getDatePresets', () => {
             CONST.SEARCH.DATE_PRESETS.LAST_12_MONTHS,
             CONST.SEARCH.DATE_PRESETS.NEVER,
         ]);
+    });
+
+    it('offers never for exportFailed', () => {
+        // Given exportFailed, where Auth matches never against reports with no export failure date
+        // When presets are requested
+        const presets = SearchUIUtils.getDatePresets(CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED, false);
+
+        // Then never is offered, so users can search for reports whose export never failed
+        expect(presets).toContain(CONST.SEARCH.DATE_PRESETS.NEVER);
     });
 });
 
