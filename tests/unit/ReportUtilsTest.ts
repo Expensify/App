@@ -16518,11 +16518,13 @@ describe('ReportUtils', () => {
                 // Given cached actions that already hold a forward after the submit, while the caller's list stops at the submit
                 const report = await setUpSubmittedReport([submittedAction, forwardedAction]);
 
-                // When the delete check gets the caller's list, Then deleting is allowed, because the report still awaits its first approver there
-                expect(canDeleteTransaction(report, undefined, [submittedAction])).toBe(true);
+                // When the delete check runs with the caller's list, and again without one
+                const canDeleteWithList = canDeleteTransaction(report, undefined, [submittedAction]);
+                const canDeleteWithoutList = canDeleteTransaction(report, undefined, undefined);
 
-                // And without a list it still reads the cache, where the forward blocks deleting
-                expect(canDeleteTransaction(report, undefined, undefined)).toBe(false);
+                // Then the list allows deleting because the report still awaits its first approver there, and only a missing list falls back to the cached forward
+                expect(canDeleteWithList).toBe(true);
+                expect(canDeleteWithoutList).toBe(false);
             });
 
             it('should judge an expense action by the passed report actions', async () => {
@@ -16549,11 +16551,13 @@ describe('ReportUtils', () => {
                         undefined,
                     );
 
-                // When the passed actions stop at the submit too, Then the expense can be deleted
-                expect(canDelete([submittedAction])).toBe(true);
+                // When the passed actions stop at the submit too, and when they hold a forward the cache doesn't have yet
+                const canDeleteBeforeForward = canDelete([submittedAction]);
+                const canDeleteAfterForward = canDelete([submittedAction, forwardedAction]);
 
-                // And once they hold the forward the cache doesn't have yet, it can't, because the report moved past its first approver
-                expect(canDelete([submittedAction, forwardedAction])).toBe(false);
+                // Then only the forward blocks deleting, because it moves the report past its first approver
+                expect(canDeleteBeforeForward).toBe(true);
+                expect(canDeleteAfterForward).toBe(false);
             });
         });
 
