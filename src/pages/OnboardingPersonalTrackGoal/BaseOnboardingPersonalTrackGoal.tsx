@@ -17,7 +17,6 @@ import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useShouldFooterBeInsideList from '@hooks/useShouldFooterBeInsideList';
 import useStyleUtils from '@hooks/useStyleUtils';
-import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
@@ -53,7 +52,6 @@ const personalTrackGoalSentryLabels: Record<ValueOf<typeof CONST.ONBOARDING_PERS
 
 function BaseOnboardingPersonalTrackGoal({shouldUseNativeStyles, route}: BaseOnboardingPersonalTrackGoalProps) {
     const styles = useThemeStyles();
-    const theme = useTheme();
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
     const {onboardingIsMediumOrLargerScreenWidth} = useResponsiveLayout();
@@ -199,14 +197,10 @@ function BaseOnboardingPersonalTrackGoal({shouldUseNativeStyles, route}: BaseOnb
                                     </MenuItem.Content>
                                     {isSelected && (
                                         <MenuItem.Trailing>
-                                            <View style={styles.menuItemTrailingIcon}>
-                                                <Icon
-                                                    src={expensifyIcons.Checkmark}
-                                                    fill={theme.iconSuccessFill}
-                                                    width={variables.iconSizeNormal}
-                                                    height={variables.iconSizeNormal}
-                                                />
-                                            </View>
+                                            <MenuItem.TrailingIcon
+                                                src={expensifyIcons.Checkmark}
+                                                isComplete={isSelected}
+                                            />
                                         </MenuItem.Trailing>
                                     )}
                                 </MenuItem.Row>

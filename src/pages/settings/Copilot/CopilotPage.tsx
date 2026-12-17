@@ -2,11 +2,9 @@ import UserAvatar from '@components/Avatar/UserAvatar';
 import Badge from '@components/Badge';
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
-import Icon from '@components/Icon';
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import MenuItem from '@components/MenuItem';
-import {useMenuItemConfig, useMenuItemInteraction} from '@components/MenuItem/MenuItemContext';
 import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
@@ -28,13 +26,11 @@ import useOnyx from '@hooks/useOnyx';
 import usePersonalDetailsByLogin from '@hooks/usePersonalDetailsByLogin';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSearchResults from '@hooks/useSearchResults';
-import useStyleUtils from '@hooks/useStyleUtils';
 import useSwitchToDelegator from '@hooks/useSwitchToDelegator';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearDelegateErrorsByField, openSecuritySettingsPage, removeDelegate, removeDelegator, removeSelfAsDelegate} from '@libs/actions/Delegate';
 import {getLatestError} from '@libs/ErrorUtils';
-import getButtonState from '@libs/getButtonState';
 import getClickedTargetLocation from '@libs/getClickedTargetLocation';
 import Navigation from '@libs/Navigation/Navigation';
 import sortAlphabetically from '@libs/sortAlphabetically';
@@ -43,7 +39,6 @@ import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
 
 import type {AnchorPosition} from '@styles/index';
 import colors from '@styles/theme/colors';
-import variables from '@styles/variables';
 
 import {close as modalClose} from '@userActions/Modal';
 import {callIfAuthenticated} from '@userActions/Session';
@@ -86,31 +81,6 @@ function getCopilotRowText(displayName: string | undefined, email: string, forma
     const titleText = formatPhoneNumber(displayName ?? email);
 
     return {titleText, descriptionText: titleText === formattedEmail ? '' : formattedEmail};
-}
-
-type CopilotMoreIconProps = {
-    /** Whether the row's actions menu is open */
-    isSelected: boolean;
-};
-
-/** The three dots at the end of a copilot row. They turn green while the row's actions menu is open, so the user can see which account the menu is for */
-function CopilotMoreIcon({isSelected}: CopilotMoreIconProps) {
-    const styles = useThemeStyles();
-    const StyleUtils = useStyleUtils();
-    const icons = useMemoizedLazyExpensifyIcons(['ThreeDots']);
-    const {isDisabled, isInteractive} = useMenuItemConfig();
-    const {isHovered, isPressed} = useMenuItemInteraction();
-
-    return (
-        <View style={[styles.menuItemTrailingIcon, isDisabled && styles.cursorDisabled]}>
-            <Icon
-                src={icons.ThreeDots}
-                fill={StyleUtils.getIconFillColor({buttonState: getButtonState({isActive: isHovered, isPressed, isComplete: isSelected, isDisabled, isInteractive})})}
-                width={variables.iconSizeNormal}
-                height={variables.iconSizeNormal}
-            />
-        </View>
-    );
 }
 
 type CopilotRowContentProps = {
@@ -162,7 +132,7 @@ function CopilotRowContent({email, personalDetail, role, children}: CopilotRowCo
 }
 
 function CopilotPage() {
-    const icons = useMemoizedLazyExpensifyIcons(['ArrowCircleClockwise', 'CircleSlash', 'Pencil', 'UserPlus']);
+    const icons = useMemoizedLazyExpensifyIcons(['ArrowCircleClockwise', 'CircleSlash', 'Pencil', 'ThreeDots', 'UserPlus']);
     const illustrations = useMemoizedLazyIllustrations(['Copilots']);
     const styles = useThemeStyles();
     const {localeCompare, translate, formatPhoneNumber} = useLocalize();
@@ -344,7 +314,12 @@ function CopilotPage() {
                 personalDetail={personalDetail}
                 role={role}
             >
-                {!isOwnerRow && !isPendingDelete && <CopilotMoreIcon isSelected={selectedEmail === email} />}
+                {!isOwnerRow && !isPendingDelete && (
+                    <MenuItem.TrailingIcon
+                        src={icons.ThreeDots}
+                        isComplete={selectedEmail === email}
+                    />
+                )}
             </CopilotRowContent>
         );
 
@@ -411,7 +386,12 @@ function CopilotPage() {
                         personalDetail={personalDetail}
                         role={role}
                     >
-                        {!isCurrentUser && <CopilotMoreIcon isSelected={selectedEmail === email} />}
+                        {!isCurrentUser && (
+                            <MenuItem.TrailingIcon
+                                src={icons.ThreeDots}
+                                isComplete={selectedEmail === email}
+                            />
+                        )}
                     </CopilotRowContent>
                 </MenuItemSectionRoot>
             </OfflineWithFeedback>
