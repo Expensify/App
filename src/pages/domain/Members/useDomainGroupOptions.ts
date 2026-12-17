@@ -4,6 +4,7 @@ import type {ListItem} from '@components/SelectionList/ListItem/types';
 import useLocalize from '@hooks/useLocalize';
 import useSearchResults from '@hooks/useSearchResults';
 
+import moveInitialSelectionToTop from '@libs/SelectionListOrderUtils';
 import tokenizedSearch from '@libs/tokenizedSearch';
 
 import CONST from '@src/CONST';
@@ -14,7 +15,7 @@ type SecurityGroupItem = ListItem & {
     value: string;
 };
 
-function useDomainGroupOptions(securityGroups: DomainSecurityGroupWithID[] | undefined, selectedGroupId: string | undefined) {
+function useDomainGroupOptions(securityGroups: DomainSecurityGroupWithID[] | undefined, selectedGroupId: string | undefined, initialGroupId?: string) {
     const {translate, localeCompare} = useLocalize();
     const options: SecurityGroupItem[] = (securityGroups ?? [])
         .map(({id, details}) => ({
@@ -25,7 +26,12 @@ function useDomainGroupOptions(securityGroups: DomainSecurityGroupWithID[] | und
         }))
         .sort((a, b) => localeCompare(a.text, b.text) || localeCompare(a.value, b.value));
 
-    const [searchTerm, setSearchTerm, filteredOptions] = useSearchResults(options, (option, searchInput) => tokenizedSearch([option], searchInput, () => [option.text ?? '']).length > 0);
+    // Pin before filtering so matching searches keep the original group first even below the threshold.
+    const orderedOptions = moveInitialSelectionToTop(options, initialGroupId ? [initialGroupId] : []);
+    const [searchTerm, setSearchTerm, filteredOptions] = useSearchResults(
+        orderedOptions,
+        (option, searchInput) => tokenizedSearch([option], searchInput, () => [option.text ?? '']).length > 0,
+    );
 
     // Use the full list so narrowing the results never hides the search input.
     const shouldShowSearchInput = options.length >= CONST.STANDARD_LIST_ITEM_LIMIT;

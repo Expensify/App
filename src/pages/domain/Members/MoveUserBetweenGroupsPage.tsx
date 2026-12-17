@@ -6,6 +6,7 @@ import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
 import Text from '@components/Text';
 
+import useInitialSelection from '@hooks/useInitialSelection';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
@@ -48,8 +49,10 @@ function MoveUserBetweenGroupsPage({route}: MoveUserBetweenGroupsPageProps) {
     const [memberLogin] = usePersonalDetail(accountID, loginSelector);
 
     const currentGroupId = userSecurityGroup?.key.replace(CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX, '');
+    // Keep the original membership pinned while a different destination is staged.
+    const initialGroupId = useInitialSelection(currentGroupId, {resetOnFocus: true});
 
-    const {data, textInputOptions} = useDomainGroupOptions(securityGroups, selectedGroupId ?? currentGroupId);
+    const {data, textInputOptions} = useDomainGroupOptions(securityGroups, selectedGroupId ?? currentGroupId, initialGroupId);
 
     const handleSelectRow = (item: SecurityGroupItem) => {
         setSelectedGroupId(item.value);
@@ -96,7 +99,8 @@ function MoveUserBetweenGroupsPage({route}: MoveUserBetweenGroupsPageProps) {
                     data={data}
                     onSelectRow={handleSelectRow}
                     ListItem={SingleSelectListItem}
-                    initiallyFocusedItemKey={currentGroupId}
+                    initiallyFocusedItemKey={initialGroupId}
+                    shouldScrollToFocusedIndexOnMount={false}
                     shouldUpdateFocusedIndex
                     textInputOptions={textInputOptions}
                 />

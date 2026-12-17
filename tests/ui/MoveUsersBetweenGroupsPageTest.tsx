@@ -19,6 +19,7 @@ import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type Domain from '@src/types/onyx/Domain';
 
+import type * as ReactNavigation from '@react-navigation/native';
 import type {PropsWithChildren} from 'react';
 import type {GestureResponderEvent} from 'react-native';
 
@@ -30,6 +31,11 @@ import createMock from '../utils/createMock';
 
 let mockDomain: Domain;
 const mockSelectedMembersKey = ONYXKEYS.RAM_ONLY_DOMAIN_MEMBERS_SELECTED_FOR_MOVE;
+
+jest.mock('@react-navigation/native', () => {
+    const actualNavigation: typeof ReactNavigation = jest.requireActual('@react-navigation/native');
+    return {...actualNavigation, useFocusEffect: jest.fn()};
+});
 
 jest.mock('@components/SelectionList', () => jest.fn(() => null));
 jest.mock('@components/SelectionList/ListItem/SingleSelectListItem', () => jest.fn(() => null));
@@ -113,7 +119,7 @@ describe.each(['single', 'bulk'] as const)('%s member destination group picker',
         jest.useRealTimers();
     });
 
-    it('sorts by localized name with an ID tie-breaker rather than insertion order or selection', () => {
+    it('sorts short lists by localized name with an ID tie-breaker without pinning', () => {
         // Given unsorted groups including accented and duplicate names, with the member in Zulu
         mockDomain = buildDomain(['Zulu', 'Équipe', 'alpha', 'Bravo', 'alpha']);
 
@@ -130,14 +136,59 @@ describe.each(['single', 'bulk'] as const)('%s member destination group picker',
     });
 
     it.each([CONST.STANDARD_LIST_ITEM_LIMIT - 1, CONST.STANDARD_LIST_ITEM_LIMIT])('gates search using the full group count (%s)', (count) => {
-        // Given a domain just below or at the standard search threshold
-        mockDomain = buildDomain(Array.from({length: count}, (_, index) => `Group ${index}`));
+        // Given a domain near the threshold with the current group alphabetically last
+        mockDomain = buildDomain(Array.from({length: count}, (_, index) => (index === 0 ? 'Zulu' : `Group ${index}`)));
 
         // When the picker opens
         renderPage();
 
-        // Then search is available starting at the threshold, not below it
+        // Then only the searchable single-member picker pins the original group
+        const shouldPinCurrentGroup = mode === 'single' && count >= CONST.STANDARD_LIST_ITEM_LIMIT;
+        expect(getListProps().data.at(0)?.value).toBe(shouldPinCurrentGroup ? '1' : '2');
+        expect(getListProps().data.findIndex((item) => item.value === '1')).toBe(shouldPinCurrentGroup ? 0 : count - 1);
         expect(getListProps().textInputOptions?.label).toBe(count >= CONST.STANDARD_LIST_ITEM_LIMIT ? 'common.search' : undefined);
+    });
+
+    it('keeps the original group order stable through searching and staged selection', () => {
+        // Given a searchable list whose current group sorts after another matching group
+        mockDomain = buildDomain(['Zulu Team', 'Alpha Team', ...Array.from({length: CONST.STANDARD_LIST_ITEM_LIMIT - 1}, (_, index) => `Group ${index + 1}`)]);
+        renderPage();
+        const initialOrder = getListProps().data.map((item) => item.value);
+        expect(initialOrder.at(0)).toBe(mode === 'single' ? '1' : '2');
+        if (mode === 'single') {
+            expect(getListProps().initiallyFocusedItemKey).toBe('1');
+            expect(getListProps().shouldScrollToFocusedIndexOnMount).toBe(false);
+        }
+
+        // When a query narrows the results below the threshold but still matches the original group
+        searchGroups('team');
+
+        // Then the original stays pinned only in the single-member picker
+        expect(getListProps().data.map((item) => item.value)).toEqual(mode === 'single' ? ['1', '2'] : ['2', '1']);
+
+        // When another destination is staged and the query is cleared
+        const destination = getListProps().data.find((item) => item.value === '2');
+        if (!destination) {
+            throw new Error('Expected another destination to match');
+        }
+        act(() => getListProps().onSelectRow(destination));
+        searchGroups('');
+
+        // Then the checkmark changes without moving either group
+        expect(getListProps().data.map((item) => item.value)).toEqual(initialOrder);
+        expect(
+            getListProps()
+                .data.filter((item) => item.isSelected)
+                .map((item) => item.value),
+        ).toEqual(['2']);
+
+        // When the original group does not match the search
+        searchGroups('Group 1');
+
+        // Then it is excluded rather than kept as an unrelated pinned result
+        expect(getListProps().data.some((item) => item.value === '1')).toBe(false);
+        searchGroups('');
+        expect(getListProps().data.map((item) => item.value)).toEqual(initialOrder);
     });
 
     it('matches name tokens and keeps search visible for narrowed and empty results', () => {
