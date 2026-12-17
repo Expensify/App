@@ -1,5 +1,7 @@
 import {ReportSubmitToPopoverHost, SEARCH_REPORT_SUBMIT_TO_POPOVER_ANCHOR_ALIGNMENT} from '@components/ReportSubmitToPopoverAnchor';
+import ScreenWrapper from '@components/ScreenWrapper';
 import {useSearchQueryContext, useSearchResultsActions, useSearchResultsContext, useSearchSelectionActions} from '@components/Search/SearchContext';
+import SearchLoadingSkeleton from '@components/Search/SearchLoadingSkeleton';
 import type {SearchParams, SearchQueryJSON} from '@components/Search/types';
 import {usePlaybackActionsContext} from '@components/VideoPlayerContexts/PlaybackContext';
 
@@ -49,7 +51,7 @@ function SearchPage({route}: SearchPageProps) {
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const styles = useThemeStyles();
     const {lastSearchType, currentSearchResults, shouldUseLiveData} = useSearchResultsContext();
-    const {currentSearchKey, currentSearchQueryJSON} = useSearchQueryContext();
+    const {currentSearchKey, currentSearchQueryJSON, isResolvingCardFeed} = useSearchQueryContext();
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const {setLastSearchType} = useSearchResultsActions();
 
@@ -203,6 +205,14 @@ function SearchPage({route}: SearchPageProps) {
         onSearchContentReady();
         markPreloadedTabContentReady();
     };
+
+    if (isResolvingCardFeed) {
+        return (
+            <ScreenWrapper testID="Search">
+                <SearchLoadingSkeleton containerStyle={searchListContentContainerStyle} />
+            </ScreenWrapper>
+        );
+    }
 
     return (
         <ReportSubmitToPopoverHost anchorAlignment={SEARCH_REPORT_SUBMIT_TO_POPOVER_ANCHOR_ALIGNMENT}>

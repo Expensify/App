@@ -166,7 +166,6 @@ export {
     filterCardsHiddenFromSearch,
     filterOutPersonalCards,
     defaultExpensifyCardSelector,
-    expensifyCardFeedsForDisplaySelector,
     cardByIdSelector,
     buildFeedKeysWithAssignedCards,
     getBankLinkedPersonalCards,

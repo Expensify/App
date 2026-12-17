@@ -9,7 +9,7 @@ import {buildSearchQueryJSON, buildSearchQueryString, getFilterFromQuery, isSear
 import CONST from '@src/CONST';
 import SCREENS from '@src/SCREENS';
 
-import type {NavigationState} from '@react-navigation/routers';
+import type {NavigationState} from '@react-navigation/native';
 
 import {useEffect} from 'react';
 
@@ -39,8 +39,6 @@ function useResolveInitialCardSearchFeed(defaultFeedID: string | undefined) {
         const flatFilters = [...queryJSON.flatFilters, {key: feedKey, filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: defaultFeedID}]}];
         Navigation.setParams({q: buildSearchQueryString({...queryJSON, flatFilters}), rawQuery: undefined, resolveCardFeed: undefined});
     }, [defaultFeedID, pendingQuery]);
-
-    return pendingQuery;
 }
 
 export default useResolveInitialCardSearchFeed;

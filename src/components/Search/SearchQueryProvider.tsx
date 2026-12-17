@@ -10,7 +10,8 @@ import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useRememberFlatNavSectionSearch from '@libs/Navigation/FlatNav/useRememberFlatNavSectionSearch';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {ACCOUNTING_WORKFLOWS_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS} from '@libs/SearchKeyUtils';
-import {buildSearchQueryJSON, buildSearchQueryString, getQueryJSONWithoutTripGroupBy, getSearchRootParamsFromRootState} from '@libs/SearchQueryUtils';
+import {isAccountingCardSearch} from '@libs/SearchNavigationUtils';
+import {buildSearchQueryJSON, buildSearchQueryString, getFilterFromQuery, getQueryJSONWithoutTripGroupBy, getSearchRootParamsFromRootState} from '@libs/SearchQueryUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchUIUtils';
 import {getSuggestedSearches, getSuggestedSearchesVisibility, omitSuggestedSearches} from '@libs/SearchUIUtils';
 
@@ -33,7 +34,7 @@ type SearchQueryProviderProps = {
 };
 
 /**
- * Joins `q` and `rawQuery` so they can't drift apart. Restoring only `q` would drop `rawFilterList` while keeping the same hash.
+ * Keeps the query, its raw filters, and whether it is waiting for a default feed together when Spend loses focus.
  * Returns `undefined` when no tab navigator has Search state, so `usePreviousDefined` keeps the last real query
  * instead of resetting to the default. This happens once the Spend navigator is dropped, for example after
  * "Go to room" and "Go to workspace" push two more tab navigators.
@@ -43,19 +44,24 @@ function selectSearchQueryParams(state: NavigationState | undefined) {
     if (!searchRootParams) {
         return undefined;
     }
-    return `${searchRootParams.q}${CONST.SEARCH.QUERY_PARAMS_SEPARATOR}${searchRootParams.rawQuery ?? ''}`;
+    const separator = CONST.SEARCH.QUERY_PARAMS_SEPARATOR;
+    const resolveCardFeed = isAccountingCardSearch(searchRootParams.searchKey) ? (searchRootParams.resolveCardFeed ?? '') : '';
+    return `${resolveCardFeed}${separator}${searchRootParams.q}${separator}${searchRootParams.rawQuery ?? ''}`;
 }
 
 function splitSearchQueryParams(queryParams: string | undefined) {
     if (queryParams === undefined) {
-        return {query: undefined, rawQuery: undefined};
+        return {query: undefined, rawQuery: undefined, shouldResolveCardFeed: false};
     }
-    const separatorIndex = queryParams.indexOf(CONST.SEARCH.QUERY_PARAMS_SEPARATOR);
-    if (separatorIndex === -1) {
-        return {query: queryParams, rawQuery: undefined};
-    }
-    const rawQuery = queryParams.slice(separatorIndex + CONST.SEARCH.QUERY_PARAMS_SEPARATOR.length);
-    return {query: queryParams.slice(0, separatorIndex), rawQuery: rawQuery || undefined};
+    const separator = CONST.SEARCH.QUERY_PARAMS_SEPARATOR;
+    const firstSeparatorIndex = queryParams.indexOf(separator);
+    const queries = queryParams.slice(firstSeparatorIndex + separator.length);
+    const querySeparatorIndex = queries.indexOf(separator);
+    return {
+        query: queries.slice(0, querySeparatorIndex),
+        rawQuery: queries.slice(querySeparatorIndex + separator.length) || undefined,
+        shouldResolveCardFeed: queryParams.slice(0, firstSeparatorIndex) === 'true',
+    };
 }
 
 function SearchQueryProvider({children}: SearchQueryProviderProps) {
@@ -64,7 +70,7 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
     // Extract only the primitive values we need from the resolved Search root route to avoid
     // re-renders from new object references returned by getSearchRootParamsFromRootState.
     const queryParams = useRootNavigationState((state) => selectSearchQueryParams(state ?? navigation.getState()));
-    const {query: queryParam, rawQuery: rawQueryParam} = splitSearchQueryParams(usePreviousDefined(queryParams, accountID));
+    const {query: queryParam, rawQuery: rawQueryParam, shouldResolveCardFeed} = splitSearchQueryParams(usePreviousDefined(queryParams, accountID));
     const definedQueryParam = queryParam ?? buildSearchQueryString();
     const parsedSearchQueryJSON = buildSearchQueryJSON(definedQueryParam, rawQueryParam);
     const shouldReturnTripRooms = useShouldReturnTripRooms(parsedSearchQueryJSON?.type);
@@ -73,8 +79,9 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
     useLoadSearchCategoryData({shouldLoad: shouldLoadCategoryData});
 
     const {defaultCardFeed, isWaitingForCardFeedData} = useCardFeedsForDisplay();
-    const pendingCardSearchQuery = useResolveInitialCardSearchFeed(defaultCardFeed?.id);
-    const isResolvingCardFeed = !!pendingCardSearchQuery && pendingCardSearchQuery === queryParam && (isWaitingForCardFeedData || !!defaultCardFeed);
+    useResolveInitialCardSearchFeed(defaultCardFeed?.id);
+    const isResolvingCardFeed =
+        shouldResolveCardFeed && (isWaitingForCardFeedData || !!defaultCardFeed) && !getFilterFromQuery(currentSearchQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.FEED).value?.length;
     const [suggestedSearchesFlags] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: (policies) => {
             const {visibility, shouldShowExpensifyCard: shouldShowCard} = getSuggestedSearchesVisibility(email, {}, policies, undefined);
@@ -125,6 +132,7 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
         suggestedSearches,
         shouldResetSearchQuery,
         isWaitingForCardFeedData,
+        isResolvingCardFeed,
     };
 
     const queryActionsValue: SearchQueryActionsValue = {
