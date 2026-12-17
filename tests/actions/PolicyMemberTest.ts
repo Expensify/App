@@ -1818,6 +1818,33 @@ describe('actions/PolicyMember', () => {
             expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_IS_REMOVING_WORKSPACE_MEMBERS)).toBe(false);
         });
 
+        it('should clear an earlier blocked removal when removing members from a workspace with Expensify Cards', async () => {
+            // Given a workspace with Expensify Cards and a member, and an earlier removal that was blocked
+            const policyID = '45679';
+            const ownerEmail = 'owner@gmail.com';
+            const userEmail = 'user@gmail.com';
+            const policy = {
+                ...createRandomPolicy(Number(policyID)),
+                areExpensifyCardsEnabled: true,
+                owner: ownerEmail,
+                employeeList: {
+                    [ownerEmail]: {email: ownerEmail, role: CONST.POLICY.ROLE.ADMIN},
+                    [userEmail]: {email: userEmail, role: CONST.POLICY.ROLE.USER},
+                },
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+            await Onyx.set(ONYXKEYS.BLOCKED_MEMBER_REMOVAL, {policyID, emails: ['other@gmail.com']});
+
+            // When the member is removed
+            mockFetch?.pause?.();
+            Member.removeMembers(policy, [userEmail], {[userEmail]: 2});
+            await waitForBatchedUpdates();
+
+            // Then the earlier blocked removal is cleared, so it isn't mistaken for this one's result
+            expect(await getOnyxValue(ONYXKEYS.BLOCKED_MEMBER_REMOVAL)).toBeUndefined();
+            await mockFetch?.resume?.();
+        });
+
         it('should keep only the members blocked by the server when a removal from a workspace with Expensify Cards partly fails', async () => {
             // Given a workspace with Expensify Cards and two members, one of whom has outstanding Expensify Card expenses
             const policyID = '56789';

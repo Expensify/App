@@ -651,7 +651,7 @@ function removeMembers(policy: OnyxEntry<Policy>, selectedMemberEmails: string[]
     };
 
     // Outstanding Expensify Card expenses can block members from being removed, so we need to wait for the response if
-    // they are enabled, unless we're going through the flow that submits them first.
+    // cards are enabled, unless we're going through the flow that submits them first.
     const shouldWaitForResponse = !!policy.areExpensifyCardsEnabled && !shouldSubmitExpensifyCardReports;
 
     // When waiting, we don't need any failure data because a failed request could just mean some members have blocking expenses,
@@ -661,6 +661,8 @@ function removeMembers(policy: OnyxEntry<Policy>, selectedMemberEmails: string[]
               optimisticData: [
                   {onyxMethod: Onyx.METHOD.MERGE, key: policyKey, value: {employeeList: optimisticMembersState}},
                   {onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_IS_REMOVING_WORKSPACE_MEMBERS, value: true},
+                  // An earlier removal's blocked members would otherwise be mistaken for this one's
+                  {onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.BLOCKED_MEMBER_REMOVAL, value: null},
               ],
               successData: [...optimisticData, ...successData],
               finallyData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_IS_REMOVING_WORKSPACE_MEMBERS, value: false}],
