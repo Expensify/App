@@ -13,7 +13,7 @@ type NativeAppIntentInvocation = {
 // eslint-disable-next-line rulesdir/no-inline-named-export, @typescript-eslint/consistent-type-definitions
 export interface Spec extends TurboModule {
     readonly onInvocation: CodegenTypes.EventEmitter<NativeAppIntentInvocation>;
-    getPendingInvocations: () => Promise<NativeAppIntentInvocation[]>;
+    emitPendingInvocations: () => void;
     removePendingInvocation: (invocationID: string) => Promise<void>;
     clearAll: () => void;
 }

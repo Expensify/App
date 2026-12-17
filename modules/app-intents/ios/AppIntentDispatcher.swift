@@ -32,8 +32,8 @@ extension Notification.Name {
 }
 
 /// Hands the work of an App Intent to NewDot JavaScript. `AppIntent.perform()` calls `dispatch`, which stores the
-/// invocation and tells JavaScript about it if it is running. JavaScript reads whatever was queued before it started
-/// and removes each invocation as it handles it.
+/// invocation and tells JavaScript about it if it is running. Once JavaScript listens, it asks for whatever was queued
+/// before, which comes as events too, and removes each invocation as it handles it.
 public actor AppIntentDispatcher {
     public static let shared = AppIntentDispatcher()
 

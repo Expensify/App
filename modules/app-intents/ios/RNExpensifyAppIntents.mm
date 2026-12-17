@@ -43,10 +43,14 @@ RCT_EXPORT_MODULE(ExpensifyAppIntents)
     [_subscription invalidate];
 }
 
-- (void)getPendingInvocations:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+// JavaScript gets every invocation as an event, the queued ones too, so it never runs one from anywhere but a listener
+- (void)emitPendingInvocations
 {
+    __weak RNExpensifyAppIntents *weakSelf = self;
     [EXPAppIntentsBridge pendingInvocations:^(NSArray<NSDictionary<NSString *, id> *> *invocations) {
-        resolve(invocations);
+        for (NSDictionary<NSString *, id> *invocation in invocations) {
+            [weakSelf emitOnInvocation:invocation];
+        }
     }];
 }
 

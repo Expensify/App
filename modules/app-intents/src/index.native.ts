@@ -18,12 +18,8 @@ const AppIntents: AppIntentsModule = {
         }
         return NativeExpensifyAppIntents.onInvocation((invocation) => listener(toInvocation(invocation)));
     },
-    async getPendingInvocations() {
-        if (!NativeExpensifyAppIntents) {
-            return [];
-        }
-        const invocations = await NativeExpensifyAppIntents.getPendingInvocations();
-        return invocations.map(toInvocation);
+    emitPendingInvocations() {
+        NativeExpensifyAppIntents?.emitPendingInvocations();
     },
     async removePendingInvocation(invocationID) {
         await NativeExpensifyAppIntents?.removePendingInvocation(invocationID);

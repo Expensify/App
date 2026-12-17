@@ -1,37 +1,10 @@
-import {canCreateReportOnPolicy} from '@libs/PolicyUtils';
+import {getDefaultExpensePolicy, getSingleGroupPolicyID} from '@libs/PolicyUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy} from '@src/types/onyx';
-
-import type {OnyxCollection} from 'react-native-onyx';
 
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useOnyx from './useOnyx';
 import usePreferredPolicy from './usePreferredPolicy';
-
-/**
- * Selector that finds the single qualifying group policy ID from the collection.
- * Returns only an ID (stable) — prevents re-renders when unrelated policies change.
- */
-function getSingleGroupPolicyID(policies: OnyxCollection<Policy>, login: string): string | undefined {
-    if (!policies) {
-        return undefined;
-    }
-
-    let singlePolicyID: string | undefined;
-    for (const policy of Object.values(policies)) {
-        if (!canCreateReportOnPolicy(policy, login)) {
-            continue;
-        }
-        if (!singlePolicyID) {
-            singlePolicyID = policy.id;
-        } else {
-            return undefined; // More than one — no single default
-        }
-    }
-
-    return singlePolicyID;
-}
 
 export default function useDefaultExpensePolicy() {
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
@@ -48,13 +21,5 @@ export default function useDefaultExpensePolicy() {
     // Per-key lookup for the single group policy (only fires when that specific policy changes)
     const [singleGroupPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${singleGroupPolicyID}`);
 
-    if (isRestrictedToPreferredPolicy && canCreateReportOnPolicy(preferredPolicy, login)) {
-        return preferredPolicy;
-    }
-
-    if (canCreateReportOnPolicy(activePolicy, login)) {
-        return activePolicy;
-    }
-
-    return singleGroupPolicy;
+    return getDefaultExpensePolicy({preferredPolicy, isRestrictedToPreferredPolicy, activePolicy, singleGroupPolicy, login});
 }

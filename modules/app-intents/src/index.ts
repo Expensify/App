@@ -5,9 +5,7 @@ const AppIntents: AppIntentsModule = {
     addInvocationListener() {
         return {remove: () => {}};
     },
-    getPendingInvocations() {
-        return Promise.resolve([]);
-    },
+    emitPendingInvocations() {},
     removePendingInvocation() {
         return Promise.resolve();
     },
