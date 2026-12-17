@@ -15,18 +15,18 @@ jest.mock('@components/Tooltip', () => ({
 const WebTextWithTooltip = jest.requireActual<{default: typeof TextWithTooltip}>('../../../src/components/TextWithTooltip/index.tsx').default;
 
 describe('TextWithTooltip (web)', () => {
-    it('updates tooltip eligibility when a recycled cell changes text without a layout event', () => {
-        // Given a cell with a fixed 200px width, where each character takes 10px
-        const shortText = 'Taxi';
-        const longText = 'A merchant name that does not fit in the cell';
+    it('updates tooltip eligibility when text changes without a layout event', () => {
+        // Given text with a fixed 200px available width, where each character takes 10px
+        const shortText = 'Short';
+        const longText = 'Long text that does not fit in the available width';
         let currentText = shortText;
-        const renderCell = (text: string) => (
+        const renderTextWithTooltip = (text: string) => (
             <WebTextWithTooltip
                 text={text}
                 shouldShowTooltip
             />
         );
-        const {rerender} = render(renderCell(shortText));
+        const {rerender} = render(renderTextWithTooltip(shortText));
         Object.defineProperties(screen.getByText(shortText).parent?.instance, {
             scrollWidth: {get: () => currentText.length * 10},
             offsetWidth: {value: 200},
@@ -35,35 +35,39 @@ describe('TextWithTooltip (web)', () => {
         });
         expect(screen.UNSAFE_getByType(Tooltip).props.shouldRender).toBe(false);
 
-        // When the same cell receives a long name without a layout event
+        // When the component receives long text without a layout event
         currentText = longText;
-        rerender(renderCell(longText));
+        rerender(renderTextWithTooltip(longText));
 
-        // Then the full name becomes available through a tooltip
+        // Then the full text becomes available through a tooltip
         expect(screen.UNSAFE_getByType(Tooltip).props.shouldRender).toBe(true);
 
-        // When the cell is reused for a short name and then a long one again
+        // When the text becomes short again without a layout event
         currentText = shortText;
-        rerender(renderCell(shortText));
-        expect(screen.UNSAFE_getByType(Tooltip).props.shouldRender).toBe(false);
-        currentText = longText;
-        rerender(renderCell(longText));
+        rerender(renderTextWithTooltip(shortText));
 
-        // Then eligibility follows the current text in both directions
+        // Then the tooltip is disabled because the text fits
+        expect(screen.UNSAFE_getByType(Tooltip).props.shouldRender).toBe(false);
+
+        // When the text becomes long again without a layout event
+        currentText = longText;
+        rerender(renderTextWithTooltip(longText));
+
+        // Then the tooltip is enabled again
         expect(screen.UNSAFE_getByType(Tooltip).props.shouldRender).toBe(true);
     });
 
     it('disables tooltips explicitly and measures again when they are re-enabled', () => {
-        // Given a cell whose text initially overflows its box
-        const text = 'A long category name';
+        // Given text that initially overflows its available width
+        const text = 'Long text';
         let scrollWidth = 300;
-        const renderCell = (shouldShowTooltip: boolean) => (
+        const renderTextWithTooltip = (shouldShowTooltip: boolean) => (
             <WebTextWithTooltip
                 text={text}
                 shouldShowTooltip={shouldShowTooltip}
             />
         );
-        const {rerender} = render(renderCell(true));
+        const {rerender} = render(renderTextWithTooltip(true));
         const element: unknown = screen.getByText(text).parent?.instance;
         Object.defineProperties(element, {
             scrollWidth: {get: () => scrollWidth},
@@ -75,22 +79,22 @@ describe('TextWithTooltip (web)', () => {
         expect(screen.UNSAFE_getByType(Tooltip).props.shouldRender).toBe(true);
 
         // When tooltips are disabled without changing the text or layout
-        rerender(renderCell(false));
+        rerender(renderTextWithTooltip(false));
 
-        // Then a previously eligible cell no longer has a tooltip
+        // Then the previously eligible text no longer has a tooltip
         expect(screen.UNSAFE_getByType(Tooltip).props.shouldRender).toBe(false);
 
         // When the text fits by the time tooltips are enabled again
         scrollWidth = 100;
-        rerender(renderCell(true));
+        rerender(renderTextWithTooltip(true));
 
         // Then the previous eligibility is not reused
         expect(screen.UNSAFE_getByType(Tooltip).props.shouldRender).toBe(false);
     });
 
-    it('keeps measuring overflow when the cell is resized', () => {
-        // Given text that fits in its original box
-        const text = 'Merchant';
+    it('keeps measuring overflow when the available width changes', () => {
+        // Given text that fits in its original available width
+        const text = 'Text';
         let offsetWidth = 200;
         render(
             <WebTextWithTooltip
@@ -107,14 +111,14 @@ describe('TextWithTooltip (web)', () => {
         });
         expect(screen.UNSAFE_getByType(Tooltip).props.shouldRender).toBe(false);
 
-        // When the column becomes narrower than the text
+        // When the available width becomes narrower than the text
         offsetWidth = 50;
         fireEvent(screen.getByText(text), 'layout', {nativeEvent: {target: element}});
 
         // Then a tooltip is enabled
         expect(screen.UNSAFE_getByType(Tooltip).props.shouldRender).toBe(true);
 
-        // When the column grows to fit the text again
+        // When the available width grows to fit the text again
         offsetWidth = 200;
         fireEvent(screen.getByText(text), 'layout', {nativeEvent: {target: element}});
 

@@ -34,7 +34,7 @@ function TextWithTooltip({
         setShowTooltip(!!shouldShowTooltip && (target.scrollWidth > target.offsetWidth || target.scrollHeight > target.offsetHeight));
     };
 
-    // Recycled rows can replace text without changing the cell's dimensions, so onLayout does not fire.
+    // Text can change without changing the element's dimensions, so onLayout may not fire.
     useEffect(() => {
         checkTruncation();
     }, [text, shouldShowTooltip, numberOfLines, variant, checkTruncation]);
