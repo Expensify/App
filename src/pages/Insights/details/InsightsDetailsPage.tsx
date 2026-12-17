@@ -153,6 +153,13 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                             onRetry={requestDetails}
                         />
                     )}
+                    {hasDetailsFailed && isTopViolations && (
+                        <InsightsViolationRule
+                            policyIDs={filters.policyIDs}
+                            violation={itemKey}
+                            style={[styles.highlightBG, styles.borderRadiusComponentLarge, styles.p4]}
+                        />
+                    )}
                     {!shouldShowFullPageOffline && (
                         <>
                             {!hasDetailsFailed && (
