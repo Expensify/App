@@ -162,6 +162,10 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
             isValidatingReceipt: currentValidationState.current.isValidatingReceipts,
         });
 
+        if (currentValidationState.current.isValidatingReceipts && error.error === CONST.FILE_VALIDATION_ERRORS.FILE_TOO_LARGE) {
+            Log.info('[useFilesValidation] Receipt attachment size limit error shown', true, {maxFileSize: CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE});
+        }
+
         const result = await showConfirmModal({
             title: fileValidationErrorText.title,
             prompt: getModalPrompt(error),

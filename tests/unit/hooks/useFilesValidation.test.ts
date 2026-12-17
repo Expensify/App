@@ -7,6 +7,7 @@ import useFilesValidation from '@hooks/useFilesValidation';
 import type * as FileUtilsModule from '@libs/fileDownload/FileUtils';
 import {resizeImageIfNeeded} from '@libs/fileDownload/FileUtils';
 import convertHeicImage from '@libs/fileDownload/heicConverter';
+import Log from '@libs/Log';
 import adoptDerivedFile from '@libs/ReceiptStorage/adoptDerivedFile';
 import validateAttachmentFile from '@libs/validateAttachmentFile';
 
@@ -240,6 +241,63 @@ describe('useFilesValidation', () => {
             mockValid(nextFile);
             triggerValidation(result, [nextFile]);
             await waitFor(() => expect(onFilesValidated).toHaveBeenCalledWith([nextFile], []));
+        });
+    });
+
+    describe('receipt size limit logging', () => {
+        it.each([1, 2])('sends one server log for the size warning when selecting %i oversized receipts', async (fileCount) => {
+            // Given oversized PDF receipts that cannot be resized automatically
+            const files = Array.from({length: fileCount}, (_, index) =>
+                createFile({uri: `file-${index}`, name: 'receipt.pdf', type: 'application/pdf', size: CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE + 1}),
+            );
+            mockInvalid(CONST.FILE_VALIDATION_ERRORS.FILE_TOO_LARGE);
+            const logInfo = jest.spyOn(Log, 'info');
+
+            // When receipt validation displays the deduplicated size warning
+            const {result, onFilesValidated} = setup();
+            triggerValidation(result, files);
+
+            // Then the warning is sent to the server once, without file names or paths
+            await waitFor(() => expect(mockShowConfirmModal).toHaveBeenCalledTimes(1));
+            expect(logInfo).toHaveBeenCalledTimes(1);
+            expect(logInfo).toHaveBeenCalledWith('[useFilesValidation] Receipt attachment size limit error shown', true, {
+                maxFileSize: CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE,
+            });
+            expect(onFilesValidated).not.toHaveBeenCalled();
+        });
+
+        it('does not log a receipt size warning for an oversized chat attachment', async () => {
+            // Given a PDF exceeding the general attachment limit
+            const file = createFile({uri: 'file-large', name: 'attachment.pdf', size: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE + 1});
+            mockInvalid(CONST.FILE_VALIDATION_ERRORS.FILE_TOO_LARGE);
+            const logInfo = jest.spyOn(Log, 'info');
+
+            // When it is validated as a chat attachment rather than a receipt
+            const {result} = setup();
+            triggerValidation(result, [file], [], {isValidatingReceipts: false});
+
+            // Then the attachment warning is displayed without receipt telemetry
+            await waitFor(() => expect(mockShowConfirmModal).toHaveBeenCalledTimes(1));
+            expect(logInfo).not.toHaveBeenCalled();
+        });
+
+        it('does not log a size warning hidden by cancellation of an earlier error', async () => {
+            // Given a wrong-type receipt followed by an oversized PDF receipt
+            const files = [createFile({uri: 'file-invalid'}), createFile({uri: 'file-large', name: 'receipt.pdf'})];
+            mockValidateAttachmentFile
+                .mockResolvedValueOnce({isValid: false, error: CONST.FILE_VALIDATION_ERRORS.WRONG_FILE_TYPE})
+                .mockResolvedValueOnce({isValid: false, error: CONST.FILE_VALIDATION_ERRORS.FILE_TOO_LARGE});
+            const logInfo = jest.spyOn(Log, 'info');
+
+            // When the user cancels at the first warning
+            const {result} = setup();
+            triggerValidation(result, files);
+            await waitFor(() => expect(mockShowConfirmModal).toHaveBeenCalledTimes(1));
+            await resolveModal('CLOSE');
+
+            // Then the size warning was never displayed or logged
+            expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+            expect(logInfo).not.toHaveBeenCalled();
         });
     });
 
@@ -484,15 +542,21 @@ describe('useFilesValidation', () => {
 
     describe('image resizing', () => {
         it('resizes an oversized image and includes the resized result', async () => {
+            // Given an oversized receipt image that can be resized successfully
             const largeImage = createFile({uri: 'file-large', name: 'photo.jpg'});
             const resizedFile = createFile({uri: 'file-resized', name: 'photo.jpg', size: 1024});
             mockInvalid(CONST.FILE_VALIDATION_ERRORS.FILE_TOO_LARGE);
             mockResizeImageIfNeeded.mockResolvedValue(resizedFile);
+            const logInfo = jest.spyOn(Log, 'info');
 
+            // When receipt validation recovers through resizing
             const {result, onFilesValidated} = setup();
             triggerValidation(result, [largeImage]);
 
+            // Then no size warning is displayed or logged
             await waitFor(() => expect(onFilesValidated).toHaveBeenCalledWith([resizedFile], []));
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+            expect(logInfo).not.toHaveBeenCalled();
         });
 
         it('surfaces a dimensions-too-large error when resizing rejects with that specific reason', async () => {
