@@ -1,5 +1,6 @@
 import {
     buildRequireFieldRuleOnyxData,
+    getCategoryNamesWithRequireFieldRules,
     getCategoryRequireFieldRules,
     getPolicyRequireFieldRules,
     getRequireFieldRuleAmountThreshold,
@@ -378,6 +379,50 @@ describe('RequireFieldRuleUtils', () => {
             // When this policy's rules are grouped
             // Then nothing comes back
             expect(getRequireFieldRuleCategoryGroups(collection, POLICY_ID)).toEqual([]);
+        });
+    });
+
+    describe('getCategoryNamesWithRequireFieldRules', () => {
+        it('names a category that already has a requirement', () => {
+            // Given a category carrying one requirement
+            const collection = {[`${ONYXKEYS.COLLECTION.RULE}1`]: asStoredRule(buildCategoryRule(FIELD.COMMENT))};
+
+            // When the categories that already have requirements are collected
+            // Then that category is one of them, so a picker can leave it out
+            expect([...getCategoryNamesWithRequireFieldRules(collection, POLICY_ID)]).toEqual(['Car']);
+        });
+
+        it('leaves out a category whose only requirement is on its way out', () => {
+            // Given a category whose requirement the admin cleared while offline
+            const collection = {
+                [`${ONYXKEYS.COLLECTION.RULE}1`]: {...asStoredRule(buildCategoryRule(FIELD.COMMENT)), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+            };
+
+            // When the categories that already have requirements are collected
+            // Then the category is offered again rather than waiting for the delete to reach the server
+            expect([...getCategoryNamesWithRequireFieldRules(collection, POLICY_ID)]).toEqual([]);
+        });
+
+        it('keeps a category whose other requirement is staying', () => {
+            // Given a category clearing one of its two requirements
+            const collection = {
+                [`${ONYXKEYS.COLLECTION.RULE}1`]: {...asStoredRule(buildCategoryRule(FIELD.COMMENT)), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                [`${ONYXKEYS.COLLECTION.RULE}2`]: asStoredRule(buildCategoryRule(FIELD.ATTENDEES)),
+            };
+
+            // When the categories that already have requirements are collected
+            // Then it still counts as having one, so opening it stays an edit
+            expect([...getCategoryNamesWithRequireFieldRules(collection, POLICY_ID)]).toEqual(['Car']);
+        });
+
+        it('names a renamed category under the name the admin sees', () => {
+            // Given a requirement still naming what the category was called before the rename reaches the server
+            const collection = {[`${ONYXKEYS.COLLECTION.RULE}1`]: asStoredRule(buildCategoryRule(FIELD.COMMENT))};
+            const policyCategories = {Vehicle: {name: 'Vehicle', enabled: true, previousCategoryName: 'Car'}};
+
+            // When the categories that already have requirements are collected
+            // Then the new name is named, so the picker doesn't offer a category that already has requirements
+            expect([...getCategoryNamesWithRequireFieldRules(collection, POLICY_ID, policyCategories)]).toEqual(['Vehicle']);
         });
     });
 

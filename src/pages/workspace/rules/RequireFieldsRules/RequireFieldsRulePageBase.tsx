@@ -17,6 +17,7 @@ import usePermissions from '@hooks/usePermissions';
 import usePolicyData from '@hooks/usePolicyData';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
+import useRulesPrefetch from '@hooks/useRulesPrefetch';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {openPolicyCategoriesPage} from '@libs/actions/Policy/Category';
@@ -25,7 +26,7 @@ import {clearDraftRequireFieldsRule, setDraftRequireFieldsRule, updateDraftRequi
 import {getDecodedCategoryName} from '@libs/CategoryUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {isAttendeeTrackingEnabled} from '@libs/PolicyUtils';
-import {categoryHasAnyRequireFieldRule} from '@libs/RequireFieldRuleUtils';
+import {getCategoryNamesWithRequireFieldRules} from '@libs/RequireFieldRuleUtils';
 import {
     deleteRequireFieldsRule,
     getActiveFieldRequirementsDirection,
@@ -108,6 +109,11 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
     const [couplingInteractionFields, setCouplingInteractionFields] = useState<Set<RequireFieldsRuleSettingFieldKey>>(() => new Set());
     const [generatedCategoryName, setGeneratedCategoryName] = useState<string>();
     const initializedDraftForRuleKeyRef = useRef<string | null>(null);
+
+    // This route is deep linkable, so nothing else on the way in fetches the rules the delete button and the
+    // described rule's category both read.
+    useRulesPrefetch(policyID);
+    const categoryNamesWithRules = getCategoryNamesWithRequireFieldRules(rules, policyID, policyCategories);
 
     const category = categoryName ? policyCategories?.[categoryName] : undefined;
     const selectedCategoryName = form?.[INPUT_IDS.CATEGORY];
@@ -426,7 +432,7 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
     // category's own pending state is the rule's: while a delete is in flight, deleting again would repeat the writes.
     const isRuleBeingDeleted = !!category && getRequireFieldsPendingActionForCategory(category) === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
     const {deleteIconButtonProps} = useRuleDeleteHeaderProps({
-        canDelete: canWriteRules && isEditing && categoryHasAnyRequireFieldRule(rules, policyID, categoryName, policyCategories) && !isRuleBeingDeleted,
+        canDelete: canWriteRules && isEditing && !!categoryName && categoryNamesWithRules.has(categoryName) && !isRuleBeingDeleted,
         onDelete: () => {
             deleteRequireFieldsRule(policyData, categoryName ?? '', isVendorMatchingBetaEnabled, getReviewWorkspaceSettingsTaskCompletion(), rules);
             return true;
@@ -472,7 +478,7 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
                         ruleType={CONST.GENERATED_RULE.RULE_TYPE.REQUIRE_FIELDS}
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.REQUIRE_FIELDS_RULE_DESCRIBE}
                         onRuleGenerated={applyGeneratedRule}
-                        isCategoryEligible={(generatedCategory) => !categoryHasAnyRequireFieldRule(rules, policyID, generatedCategory.name, policyCategories)}
+                        isCategoryEligible={(generatedCategory) => !categoryNamesWithRules.has(generatedCategory.name)}
                     />
                 )
             }

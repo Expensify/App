@@ -129,13 +129,6 @@ function getRequireFieldRuleAmountThreshold(rule: Rule | RequireFieldRule | unde
 }
 
 /**
- * The policy's field requirement rules that apply to a category.
- *
- * A rule that also matches on something else is included, because it applies to the category just as much.
- * `shouldExcludeRulesPendingDelete` leaves out a rule whose delete is still in flight, for callers that would
- * otherwise write to a rule the server is about to remove.
- */
-/**
  * The names a category's rules can be filed under.
  *
  * A rename only reaches the rule when the server answers, so until then its rules still name what the category was
@@ -151,6 +144,13 @@ function getCategoryRuleLookupNames(categoryName: string, policyCategories: Poli
     return [categoryName, previousCategoryName];
 }
 
+/**
+ * The policy's field requirement rules that apply to a category.
+ *
+ * A rule that also matches on something else is included, because it applies to the category just as much.
+ * `shouldExcludeRulesPendingDelete` leaves out a rule whose delete is still in flight, for callers that would
+ * otherwise write to a rule the server is about to remove.
+ */
 function getCategoryRequireFieldRules(
     rulesCollection: OnyxCollection<Rule> | undefined,
     policyID: string | undefined,
@@ -170,23 +170,6 @@ function getCategoryRequireFieldRules(
     });
 }
 
-/** Whether a category already spells out any field requirement, which is what makes opening it an edit rather than a create. */
-function categoryHasAnyRequireFieldRule(
-    rulesCollection: OnyxCollection<Rule> | undefined,
-    policyID: string | undefined,
-    categoryName: string | undefined,
-    policyCategories?: PolicyCategories,
-): boolean {
-    return getCategoryRequireFieldRules(rulesCollection, policyID, categoryName, false, policyCategories).length > 0;
-}
-
-/**
- * The policy's field requirement rules, grouped by the category they apply to.
- *
- * A category holds a rule per requirement, so grouping is what lets one category read as a single setting. A rule
- * naming several categories belongs to each of them, and one naming none applies to every expense, which groups
- * under an empty category name.
- */
 /** Where each renamed category went, so a rule still naming the old one can be read against the new one. */
 function getRenamedCategoryNameByPreviousName(policyCategories: PolicyCategories | undefined): Map<string, string> {
     const renamedCategoryNameByPreviousName = new Map<string, string>();
@@ -201,6 +184,13 @@ function getRenamedCategoryNameByPreviousName(policyCategories: PolicyCategories
     return renamedCategoryNameByPreviousName;
 }
 
+/**
+ * The policy's field requirement rules, grouped by the category they apply to.
+ *
+ * A category holds a rule per requirement, so grouping is what lets one category read as a single setting. A rule
+ * naming several categories belongs to each of them, and one naming none applies to every expense, which groups
+ * under an empty category name.
+ */
 function getRequireFieldRuleCategoryGroups(
     rulesCollection: OnyxCollection<Rule> | undefined,
     policyID: string | undefined,
@@ -226,6 +216,26 @@ function getRequireFieldRuleCategoryGroups(
     }
 
     return [...groups].map(([categoryName, rules]) => ({categoryName, rules}));
+}
+
+/**
+ * The categories that already spell out a field requirement, which is what makes opening one an edit rather than a
+ * create.
+ *
+ * Built once so a picker can ask about each of its categories without walking every rule again. A requirement whose
+ * delete is still queued is left out, so the category can be picked afresh while the delete is on its way.
+ */
+function getCategoryNamesWithRequireFieldRules(rulesCollection: OnyxCollection<Rule> | undefined, policyID: string | undefined, policyCategories?: PolicyCategories): Set<string> {
+    const renamedCategoryNameByPreviousName = getRenamedCategoryNameByPreviousName(policyCategories);
+    const categoryNames = new Set<string>();
+
+    for (const {rule} of getPolicyRequireFieldRules(rulesCollection, policyID, true)) {
+        for (const ruleCategoryName of getRequireFieldRuleCategories(rule)) {
+            categoryNames.add(policyCategories?.[ruleCategoryName] ? ruleCategoryName : (renamedCategoryNameByPreviousName.get(ruleCategoryName) ?? ruleCategoryName));
+        }
+    }
+
+    return categoryNames;
 }
 
 /**
@@ -377,7 +387,7 @@ function buildRequireFieldRuleOnyxData({
 
 export {
     buildRequireFieldRuleOnyxData,
-    categoryHasAnyRequireFieldRule,
+    getCategoryNamesWithRequireFieldRules,
     getCategoryRequireFieldRules,
     getPolicyRequireFieldRules,
     getRequireFieldRuleActions,

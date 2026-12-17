@@ -24,14 +24,14 @@ jest.mock('@libs/actions/Policy/Category');
 const {REQUIRE, DO_NOT_REQUIRE} = CONST.FIELD_REQUIREMENTS_DIRECTION;
 const CATEGORY_NAME = 'Travel';
 
-const policy = {
+const policy: Policy = {
     id: 'ABC123',
     outputCurrency: CONST.CURRENCY.USD,
     name: '',
     role: CONST.POLICY.ROLE.ADMIN,
     type: CONST.POLICY.TYPE.CORPORATE,
     owner: '',
-} as Policy;
+};
 
 /** The whole category is one row, so a save has to leave the requirements the admin did not open alone. */
 function buildPolicyData(category: PolicyCategory): PolicyData {

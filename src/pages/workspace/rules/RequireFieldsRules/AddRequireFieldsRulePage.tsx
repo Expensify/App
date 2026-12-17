@@ -1,8 +1,9 @@
 import useOnyx from '@hooks/useOnyx';
+import useRulesPrefetch from '@hooks/useRulesPrefetch';
 
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
-import {categoryHasAnyRequireFieldRule} from '@libs/RequireFieldRuleUtils';
+import {getCategoryNamesWithRequireFieldRules} from '@libs/RequireFieldRuleUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
@@ -19,6 +20,10 @@ function AddRequireFieldsRulePage({route}: AddRequireFieldsRulePageProps) {
     const {policyID, categoryName} = route.params;
     const isCategoryScopedFlow = route.name === SCREENS.WORKSPACE.DYNAMIC_CATEGORY_REQUIRE_FIELDS_RULE_NEW;
 
+    // This route is deep linkable, so without the fetch a category that already has requirements would open as a
+    // create and the admin would be told to set them from scratch.
+    useRulesPrefetch(policyID);
+
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
 
@@ -26,7 +31,7 @@ function AddRequireFieldsRulePage({route}: AddRequireFieldsRulePageProps) {
     // is really an edit. Passing categoryName seeds the form from the category instead of opening it empty, and
     // stops an unchanged save from failing validation. initialCategoryName stays set so saving still returns to
     // the category details page rather than the New rule hub we came from.
-    const hasExistingRule = categoryHasAnyRequireFieldRule(rules, policyID, categoryName, policyCategories);
+    const hasExistingRule = !!categoryName && getCategoryNamesWithRequireFieldRules(rules, policyID, policyCategories).has(categoryName);
 
     return (
         <RequireFieldsRulePageBase
