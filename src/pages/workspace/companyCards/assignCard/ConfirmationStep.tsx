@@ -302,7 +302,7 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.ASSIGN_CONFIRM_SUBMIT}
                                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                                 size={CONST.BUTTON_SIZE.LARGE}
-                                isLoading={assignCard?.isAssigning}
+                                isLoading={isLinkingFeed || assignCard?.isAssigning}
                                 isDisabled={isUnlinkedDomainFeed}
                                 style={styles.w100}
                                 onPress={submit}
