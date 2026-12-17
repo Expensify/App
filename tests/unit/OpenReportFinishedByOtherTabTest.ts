@@ -8,7 +8,7 @@ import type {AnyRequest} from '../../src/types/onyx/Request';
 
 import * as PersistedRequests from '../../src/libs/actions/PersistedRequests';
 // Importing the Report actions registers the handler for requests another tab finished
-import {getExpectedOpenReportResultID} from '../../src/libs/actions/Report';
+import {clearOpenReportResults, getExpectedOpenReportResultID} from '../../src/libs/actions/Report';
 import ONYXKEYS from '../../src/ONYXKEYS';
 import getOnyxValue from '../utils/getOnyxValue';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
@@ -139,6 +139,9 @@ describe('OpenReport finished in another tab', () => {
 
         // Then the report settles instead of loading forever
         expect(await getOnyxValue(LOADING_STATE_KEY)).toEqual({isLoadingInitialReportActions: false, hasOnceLoadedReportActions: true});
+
+        // And the result is removed, since no other tab reads it, so the collection doesn't keep growing
+        expect(await getOnyxValue(getResultKey('result-80'))).toBeUndefined();
     });
 
     it('settles when the request fails and the leader applies its failure data', async () => {
@@ -270,6 +273,23 @@ describe('OpenReport finished in another tab', () => {
 
         // Then the report settles, since the copy isn't another pending request
         expect(await getOnyxValue(LOADING_STATE_KEY)).toEqual({isLoadingInitialReportActions: false, hasOnceLoadedReportActions: true});
+    });
+});
+
+describe('clearOpenReportResults', () => {
+    it('removes every stored OpenReport result', async () => {
+        // Given results left behind by earlier sessions, for example by a single tab that no other tab was waiting on
+        await Onyx.set(getResultKey('result-1'), {id: 'result-1'});
+        await Onyx.set(getResultKey('result-2'), {id: 'result-2', hasFailed: true});
+        await waitForBatchedUpdates();
+
+        // When the app starts and clears them
+        clearOpenReportResults();
+        await waitForBatchedUpdates();
+
+        // Then none are left, so the collection doesn't grow until sign out
+        expect(await getOnyxValue(getResultKey('result-1'))).toBeUndefined();
+        expect(await getOnyxValue(getResultKey('result-2'))).toBeUndefined();
     });
 });
 

@@ -724,6 +724,10 @@ onOngoingRequestFinishedByOtherTab((request, wasQueuedAgain) => {
         for (const connection of connections) {
             connection.unsubscribe();
         }
+        // Only this tab reads the result, so drop it once settled. One written after this is cleared at startup.
+        if (expectedResultID) {
+            Onyx.set(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${expectedResultID}`, null);
+        }
         if (!canSettleReportLoading()) {
             return;
         }
@@ -7365,6 +7369,14 @@ function markLocalReportActionsAsLoaded(reportID: string | undefined) {
     Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {isLoadingInitialReportActions: false, hasOnceLoadedReportActions: true});
 }
 
+/**
+ * Removes OpenReport results nobody picked up, such as the ones a single tab writes with no other tab waiting.
+ * A tab waiting on a result settles as soon as it is written, so clearing the written ones doesn't strand anyone.
+ */
+function clearOpenReportResults() {
+    Onyx.setCollection(ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT, {});
+}
+
 function setNewRoomFormLoading(isLoading = true) {
     Onyx.merge(`${ONYXKEYS.FORMS.NEW_ROOM_FORM}`, {isLoading});
 }
@@ -10527,6 +10539,7 @@ export {
     clearIOUError,
     clearReportErrors,
     clearNewRoomFormError,
+    clearOpenReportResults,
     setNewRoomFormLoading,
     clearPolicyRoomNameErrors,
     clearPrivateNotesError,
