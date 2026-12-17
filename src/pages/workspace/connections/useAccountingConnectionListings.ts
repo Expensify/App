@@ -9,6 +9,7 @@ import usePermissions from '@hooks/usePermissions';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {isIntuitEnterpriseSuiteConnection} from '@libs/AccountingUtils';
 import {isConnectionInProgress, isConnectionUnverified} from '@libs/actions/connections';
 import Navigation from '@libs/Navigation/Navigation';
 import {getIntegrationLastSuccessfulDate, isConnectPageConnectionName, shouldShowReimbursableExportDestinationAccountError} from '@libs/PolicyUtils';
@@ -20,7 +21,6 @@ import {
     getAvailableAccountingIntegrations,
     getConnectedAndSyncingIntegrations,
     getSynchronizationErrorMessage,
-    isIntuitEnterpriseSuiteConnectionOrSync,
 } from '@pages/workspace/accounting/utils';
 
 import CONST from '@src/CONST';
@@ -53,7 +53,7 @@ function useAccountingConnectionListings(policy: OnyxEntry<Policy>): ConnectionL
     const {translate, datetimeToRelative, getLocalDateFromDatetime} = useLocalize();
     const {isBetaEnabled} = usePermissions();
     const {startIntegrationFlow} = useAccountingActions();
-    const {activeIntegration, popoverAnchorRefs} = useAccountingState();
+    const {popoverAnchorRefs} = useAccountingState();
     const [connectionSyncProgress] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${policyID}`);
     const {canWrite, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
     const accountingIcons = useMemoizedLazyExpensifyIcons([
@@ -87,8 +87,7 @@ function useAccountingConnectionListings(policy: OnyxEntry<Policy>): ConnectionL
     // Only the saved QBO credentials tell QBO and Intuit Enterprise Suite apart. They arrive just after the first sync starts,
     // so neither card shows that sync until then.
     const isQBOConnectionUnsaved = isSyncInProgress && connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.QBO && !policy?.connections?.quickbooksOnline?.config?.credentials;
-    const isConnectedToIntuitEnterpriseSuite =
-        connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.QBO && isIntuitEnterpriseSuiteConnectionOrSync(policy, isSyncInProgress, activeIntegration);
+    const isConnectedToIntuitEnterpriseSuite = connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.QBO && isIntuitEnterpriseSuiteConnection(policy);
 
     const connect = (name: ConnectionName, isIntuitEnterpriseSuite?: boolean) => {
         if (!canWrite) {
