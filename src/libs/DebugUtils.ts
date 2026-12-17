@@ -1261,6 +1261,10 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
             return validateString(value);
         case 'bulkEditReportType':
             return validateConstantEnum(value, CONST.REPORT.TYPE);
+        case 'bulkEditIOUType':
+            return validateConstantEnum(value, CONST.IOU.TYPE);
+        case 'bulkEditIsNegativeAmountAllowed':
+            return validateBoolean(value);
         case 'participants':
             return validateArray<ArrayElement<Transaction, 'participants'>>(value, {
                 accountID: 'number',
@@ -1371,6 +1375,8 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                     bulkEditTagChanges: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     bulkEditPolicyID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     bulkEditReportType: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    bulkEditIOUType: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    bulkEditIsNegativeAmountAllowed: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     tag: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     transactionType: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     isFromGlobalCreate: CONST.RED_BRICK_ROAD_PENDING_ACTION,
