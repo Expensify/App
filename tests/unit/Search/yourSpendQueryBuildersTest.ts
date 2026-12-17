@@ -6,14 +6,7 @@
  * - `cardID` uses the numeric card ID (not the card name)
  * - Date filter serializes as `date>YYYY-MM-DD` (not `dateAfter:`)
  */
-import {
-    buildAwaitingApprovalQuery,
-    buildCardGroupQuery,
-    buildCompanySpendViewAllQuery,
-    buildRecentCardTransactionsQuery,
-    buildReimbursementsViewAllQuery,
-    buildRepaidLast30DaysQuery,
-} from '@pages/home/YourSpendSection/queries';
+import {buildAwaitingApprovalQuery, buildCardGroupQuery, buildCardsViewAllQuery, buildRecentCardTransactionsQuery, buildRepaidLast30DaysQuery} from '@pages/home/YourSpendSection/queries';
 
 import CONST from '@src/CONST';
 import {buildSearchQueryJSON, getFilterFromQuery} from '@src/libs/SearchQueryUtils';
@@ -274,31 +267,26 @@ describe('buildCardGroupQuery', () => {
     });
 });
 
-describe('buildReimbursementsViewAllQuery', () => {
-    it('scopes to the member reimbursable expenses of the last 30 days', () => {
-        // Given the Reimbursements "View all" query
-        // When it is built and parsed
-        const queryJSON = buildSearchQueryJSON(buildReimbursementsViewAllQuery(ACCOUNT_ID));
-
-        // Then it holds every filter the design lists, and no status filter
-        expect(queryJSON?.type).toBe(CONST.SEARCH.DATA_TYPES.EXPENSE);
-        expect(getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM).value).toEqual([String(ACCOUNT_ID)]);
-        expect(getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.REIMBURSABLE).value).toEqual([CONST.SEARCH.BOOLEAN.YES]);
-        expect(getRawFiltersForKey(buildReimbursementsViewAllQuery(ACCOUNT_ID), CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE).at(0)?.operator).toBe(CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN);
-        expect(getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS).value).toBeUndefined();
-    });
-});
-
-describe('buildCompanySpendViewAllQuery', () => {
-    it('filters to every company card passed in', () => {
-        // Given two company cards, one of which Home does not show
+describe('buildCardsViewAllQuery', () => {
+    it('filters to every card passed in', () => {
+        // Given two cards, one of which Home does not show
         const cardIDs = [CARD_ID, CARD_ID + 1];
 
-        // When the Company spend "View all" query is built
-        const queryJSON = buildSearchQueryJSON(buildCompanySpendViewAllQuery(ACCOUNT_ID, cardIDs));
+        // When the "View all" query is built
+        const queryJSON = buildSearchQueryJSON(buildCardsViewAllQuery(ACCOUNT_ID, cardIDs));
 
         // Then it filters by both cards so the hidden one is still reachable
         expect(getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID).value).toEqual(cardIDs.map(String));
         expect(getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM).value).toEqual([String(ACCOUNT_ID)]);
+    });
+
+    it('matches the card stats, so it never drops non-reimbursable card spend', () => {
+        // Given a personal card whose stat counts both reimbursable and non-reimbursable spend
+        // When the "View all" query is built for it
+        const queryJSON = buildSearchQueryJSON(buildCardsViewAllQuery(ACCOUNT_ID, [CARD_ID]));
+
+        // Then it has no reimbursable filter that would hide part of that spend
+        expect(getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.REIMBURSABLE).value).toBeUndefined();
+        expect(getRawFiltersForKey(buildCardsViewAllQuery(ACCOUNT_ID, [CARD_ID]), CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE).at(0)?.operator).toBe(CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN);
     });
 });

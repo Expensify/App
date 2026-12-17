@@ -42,16 +42,8 @@ function buildRecentCardTransactionsQuery(accountID: number, cardID: number): st
     });
 }
 
-function buildReimbursementsViewAllQuery(accountID: number): string {
-    return buildQueryStringFromFilterFormValues({
-        type: CONST.SEARCH.DATA_TYPES.EXPENSE,
-        from: [String(accountID)],
-        reimbursable: CONST.SEARCH.BOOLEAN.YES,
-        [FILTER_KEYS.DATE_AFTER]: get30DaysAgoDateString(),
-    });
-}
-
-function buildCompanySpendViewAllQuery(accountID: number, cardIDs: number[]): string {
+// Same filters as each card's own stat, so "View all" covers the spend of the cards Home leaves out.
+function buildCardsViewAllQuery(accountID: number, cardIDs: number[]): string {
     return buildQueryStringFromFilterFormValues({
         type: CONST.SEARCH.DATA_TYPES.EXPENSE,
         from: [String(accountID)],
@@ -69,4 +61,4 @@ function buildCardGroupQuery(accountID: number): string {
     });
 }
 
-export {buildAwaitingApprovalQuery, buildRepaidLast30DaysQuery, buildRecentCardTransactionsQuery, buildReimbursementsViewAllQuery, buildCompanySpendViewAllQuery, buildCardGroupQuery};
+export {buildAwaitingApprovalQuery, buildRepaidLast30DaysQuery, buildRecentCardTransactionsQuery, buildCardsViewAllQuery, buildCardGroupQuery};

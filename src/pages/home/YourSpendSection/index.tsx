@@ -13,7 +13,7 @@ import type {YourSpendRowState} from './useYourSpendData';
 
 import CardStat from './CardStat';
 import {SPEND_SECTION_CARD_LIMIT} from './const';
-import {buildCompanySpendViewAllQuery, buildReimbursementsViewAllQuery} from './queries';
+import {buildCardsViewAllQuery} from './queries';
 import SpendSectionContainer from './SpendSectionContainer';
 import SpendStatGrid from './SpendStatGrid';
 import TotalStat from './TotalStat';
@@ -80,7 +80,14 @@ function YourSpendSection() {
                 <SpendSectionContainer
                     testID="reimbursements-section"
                     title={translate('homePage.yourSpend.reimbursementsTitle')}
-                    viewAllQuery={personalCardRows.length > SPEND_SECTION_CARD_LIMIT ? buildReimbursementsViewAllQuery(accountID) : undefined}
+                    viewAllQuery={
+                        personalCardRows.length > SPEND_SECTION_CARD_LIMIT
+                            ? buildCardsViewAllQuery(
+                                  accountID,
+                                  personalCardRows.map((cardRow) => cardRow.cardID),
+                              )
+                            : undefined
+                    }
                     menuSentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.REIMBURSEMENTS_OVERFLOW_MENU}
                     viewAllSentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.REIMBURSEMENTS_OVERFLOW_MENU_VIEW_ALL}
                 >
@@ -96,7 +103,7 @@ function YourSpendSection() {
                     title={translate('homePage.yourSpend.companySpendTitle')}
                     viewAllQuery={
                         companyCardRows.length > SPEND_SECTION_CARD_LIMIT
-                            ? buildCompanySpendViewAllQuery(
+                            ? buildCardsViewAllQuery(
                                   accountID,
                                   companyCardRows.map((cardRow) => cardRow.cardID),
                               )

@@ -21,4 +21,11 @@ const SPEND_SECTION_CARD_LIMIT = 4;
 // Narrow layouts always lay stats out two per row.
 const NARROW_STATS_PER_ROW = 2;
 
-export {YOUR_SPEND_ROW_STATE, YOUR_SPEND_CARD_KIND, SPEND_SECTION_CARD_LIMIT, NARROW_STATS_PER_ROW};
+// Narrowest column a stat gets before the grid falls back to the narrow layout, about as wide as a column on a phone,
+// so an amount fits without running into the stat next to it.
+const MIN_STAT_COLUMN_WIDTH = 130;
+
+// The most stats a wide-layout row can hold.
+const WIDE_MAX_STATS_PER_ROW = 3;
+
+export {YOUR_SPEND_ROW_STATE, YOUR_SPEND_CARD_KIND, SPEND_SECTION_CARD_LIMIT, NARROW_STATS_PER_ROW, MIN_STAT_COLUMN_WIDTH, WIDE_MAX_STATS_PER_ROW};

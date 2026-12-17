@@ -6,7 +6,7 @@ import type * as CardUtils from '@libs/CardUtils';
 import Navigation from '@libs/Navigation/Navigation';
 
 import YourSpendSection from '@pages/home/YourSpendSection';
-import {buildCompanySpendViewAllQuery, buildReimbursementsViewAllQuery} from '@pages/home/YourSpendSection/queries';
+import {buildCardsViewAllQuery} from '@pages/home/YourSpendSection/queries';
 import type * as UseYourSpendDataModule from '@pages/home/YourSpendSection/useYourSpendData';
 import {useYourSpendData, YOUR_SPEND_ROW_STATE} from '@pages/home/YourSpendSection/useYourSpendData';
 
@@ -303,7 +303,7 @@ describe('YourSpendSection - Reimbursements', () => {
         expect(screen.queryByTestId('reimbursements-section-overflow-menu')).toBeNull();
     });
 
-    it('opens the reimbursable expenses of the last 30 days from View all', () => {
+    it('opens the spend of every personal card from View all', () => {
         // Given more personal cards than Home shows, so the section gets a View all menu
         const rows = [501, 502, 503, 504, 505].map((cardID) => personalCardRow({cardID}));
         mockHook({paymentRowState: YOUR_SPEND_ROW_STATE.READY, paymentTotals: {total: 100, currency: 'USD'}, cardRows: rows});
@@ -312,8 +312,16 @@ describe('YourSpendSection - Reimbursements', () => {
         // When View all is picked from its menu
         fireEvent.press(within(screen.getByTestId('reimbursements-section-overflow-menu')).getByText('homePage.yourSpend.viewAll'));
 
-        // Then it opens the reimbursable search
-        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: buildReimbursementsViewAllQuery(12345), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}));
+        // Then it opens a search over every personal card, including the one Home leaves out
+        expect(Navigation.navigate).toHaveBeenCalledWith(
+            ROUTES.SEARCH_ROOT.getRoute({
+                query: buildCardsViewAllQuery(
+                    12345,
+                    rows.map((row) => row.cardID),
+                ),
+                searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES,
+            }),
+        );
     });
 });
 
@@ -428,7 +436,7 @@ describe('YourSpendSection - Company spend', () => {
         expect(screen.queryByTestId('your-spend-card-row-1005')).toBeNull();
         expect(Navigation.navigate).toHaveBeenCalledWith(
             ROUTES.SEARCH_ROOT.getRoute({
-                query: buildCompanySpendViewAllQuery(
+                query: buildCardsViewAllQuery(
                     12345,
                     rows.map((row) => row.cardID),
                 ),

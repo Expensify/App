@@ -5,11 +5,12 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {ReactElement} from 'react';
+import type {LayoutChangeEvent} from 'react-native';
 
-import React from 'react';
+import React, {useState} from 'react';
 import {View} from 'react-native';
 
-import {NARROW_STATS_PER_ROW} from './const';
+import {MIN_STAT_COLUMN_WIDTH, NARROW_STATS_PER_ROW, WIDE_MAX_STATS_PER_ROW} from './const';
 import getStatRows from './getStatRows';
 
 type SpendStatGridProps = {
@@ -22,14 +23,24 @@ type SpendStatGridProps = {
 
 function SpendStatGrid({totals = [], cards}: SpendStatGridProps) {
     const styles = useThemeStyles();
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const {shouldUseNarrowLayout: isNarrowScreen} = useResponsiveLayout();
+    // A wide screen can still leave Home's column too narrow for three stats, e.g. with the navigation expanded.
+    const [isTooNarrowForWideRows, setIsTooNarrowForWideRows] = useState(false);
 
+    const updateRowWidth = (event: LayoutChangeEvent) => {
+        setIsTooNarrowForWideRows(event.nativeEvent.layout.width / WIDE_MAX_STATS_PER_ROW < MIN_STAT_COLUMN_WIDTH);
+    };
+
+    const shouldUseNarrowLayout = isNarrowScreen || isTooNarrowForWideRows;
     const rows = getStatRows({totals, cards, shouldUseNarrowLayout});
     const columnCount = shouldUseNarrowLayout ? NARROW_STATS_PER_ROW : Math.max(1, ...rows.map((row) => row.length));
 
     // Stats pad their hover fill, so the grid pulls out by the same amount to line the text up with the header.
     return (
-        <View style={[styles.mhn2, styles.gap2]}>
+        <View
+            style={[styles.mhn2, styles.gap2]}
+            onLayout={updateRowWidth}
+        >
             {rows.map((row) => (
                 <View
                     key={row.map((stat) => stat.key).join('|')}
