@@ -67,7 +67,7 @@ jest.mock('@components/MoneyRequestReportView/useShouldShowReportBulkActionBar',
 jest.mock('@hooks/useResponsiveLayoutOnWideRHP', () => () => ({shouldUseNarrowLayout: false}));
 jest.mock('@hooks/useMobileSelectionMode', () => () => false);
 jest.mock('@hooks/useFilterSelectedTransactions', () => () => {});
-jest.mock('@hooks/useThemeStyles', () => () => ({}));
+jest.mock('@hooks/useThemeStyles', () => () => ({pt0: {paddingTop: 0}, pt3: {paddingTop: 12}}));
 jest.mock('@hooks/useNetwork', () => () => ({isOffline: false}));
 jest.mock('@hooks/useNetworkWithOfflineStatus', () => () => ({isOffline: false}));
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));
