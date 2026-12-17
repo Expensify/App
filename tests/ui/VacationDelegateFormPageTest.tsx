@@ -549,4 +549,35 @@ describe('VacationDelegateFormPage', () => {
         expect(vacationDelegate?.pendingAction).toBeFalsy();
         expect(vacationDelegate?.errors).toBeFalsy();
     });
+
+    it('leaves the policy diff parked next to the saved delegate when the page is gone before the response arrives', async () => {
+        // Given a saved delegate and a request held open, so the page can be closed before it is answered
+        const mockFetch = mockSetVacationDelegateResponse(getPolicyDiffResponse);
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE, {creator: CREATOR_EMAIL, delegate: ORIGINAL_DELEGATE_EMAIL});
+        });
+
+        const {unmount} = renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        fireEvent.press(screen.getByTestId('select-delegate-a'));
+        await waitForBatchedUpdatesWithAct();
+
+        // When the page is unmounted, as when the RHP is closed, and the request is then answered with a policy diff
+        unmount();
+        await act(async () => {
+            await mockFetch.resume();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then nothing opens the missing workspaces step, the saved delegate stays in place, and the parked pick and the policy diff
+        // stay on the NVP with no pending state. Nothing renders them, and the next pick or removal clears them.
+        expect(Navigation.navigate).not.toHaveBeenCalledWith(ROUTES.SETTINGS_VACATION_DELEGATE_MISSING_WORKSPACES);
+        const vacationDelegate = await getOnyxValue(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE);
+        expect(vacationDelegate?.delegate).toBe(ORIGINAL_DELEGATE_EMAIL);
+        expect(vacationDelegate?.pendingDelegate).toBe(DELEGATE_A_EMAIL);
+        expect(vacationDelegate?.policyDiff).toEqual(POLICY_DIFF);
+        expect(vacationDelegate?.pendingAction).toBeFalsy();
+        expect(vacationDelegate?.errors).toBeFalsy();
+    });
 });
