@@ -33,9 +33,15 @@ function getCountSettlementBankAccounts(policy: OnyxEntry<Policy>): CountAccount
     return getCountBankAccounts(policy);
 }
 
-/** The accounts the Consolidated Travel Billing payable account picker lists */
+/**
+ * The accounts the Consolidated Travel Billing payable account picker lists. Like Campfire's, it's meant for credit card and
+ * other current liability accounts. COUNT's names for those subtypes aren't known yet, so it lists every liability except
+ * Accounts Payable, which Campfire leaves out too.
+ */
 function getCountTravelBillingPayableAccounts(policy: OnyxEntry<Policy>): CountAccount[] {
-    return getCountAccounts(policy).filter((account) => isSelectableCountAccount(account) && account.type === CONST.COUNT_ACCOUNT_TYPE.LIABILITIES);
+    return getCountAccounts(policy).filter(
+        (account) => isSelectableCountAccount(account) && account.type === CONST.COUNT_ACCOUNT_TYPE.LIABILITIES && account.subType !== CONST.COUNT_ACCOUNT_SUB_TYPE.ACCOUNTS_PAYABLE,
+    );
 }
 
 /** The saved account, or undefined while none is saved or the saved one is no longer in COUNT */

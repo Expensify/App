@@ -17,10 +17,13 @@ const HIDDEN_BANK: CountAccount = {id: 'hidden-bank', name: 'Hidden Bank', type:
 const SUMMARY_BANK: CountAccount = {id: 'summary-bank', name: 'All Bank Accounts', type: 'Assets', subType: 'Cash & Bank', isActive: true, isPostable: false};
 const RECEIVABLE: CountAccount = {id: 'receivable', name: 'Accounts Receivable', type: 'Assets', subType: 'Accounts Receivable', isActive: true, isPostable: true};
 const PAYABLE: CountAccount = {id: 'payable', name: 'Accounts Payable', type: 'Liabilities', subType: 'Accounts Payable', isActive: true, isPostable: true};
-const HIDDEN_PAYABLE: CountAccount = {id: 'hidden-payable', name: 'Hidden Payable', type: 'Liabilities', subType: 'Accounts Payable', isActive: true, isHidden: true, isPostable: true};
+// COUNT's names for credit card and current liability subtypes aren't known yet, so these stand in for them
+const COMPANY_CARD: CountAccount = {id: 'card', name: 'Company Card', type: 'Liabilities', subType: 'Credit Card', isActive: true, isPostable: true};
+const ACCRUED_TRAVEL: CountAccount = {id: 'accrued-travel', name: 'Accrued Travel', type: 'Liabilities', subType: 'Current Liabilities', isActive: true, isPostable: true};
+const HIDDEN_CARD: CountAccount = {id: 'hidden-card', name: 'Hidden Card', type: 'Liabilities', subType: 'Credit Card', isActive: true, isHidden: true, isPostable: true};
 const CLOSED_CARD: CountAccount = {id: 'closed-card', name: 'Closed Card', type: 'Liabilities', subType: 'Credit Card', isActive: false, isPostable: true};
 
-const ACCOUNTS = [OPERATING_BANK, CLOSED_BANK, HIDDEN_BANK, SUMMARY_BANK, RECEIVABLE, PAYABLE, HIDDEN_PAYABLE, CLOSED_CARD];
+const ACCOUNTS = [OPERATING_BANK, CLOSED_BANK, HIDDEN_BANK, SUMMARY_BANK, RECEIVABLE, PAYABLE, COMPANY_CARD, ACCRUED_TRAVEL, HIDDEN_CARD, CLOSED_CARD];
 
 function buildPolicy(workspaceCurrency?: string) {
     const workspace = workspaceCurrency ? {id: 'count-workspace', name: 'COUNT workspace', currency: workspaceCurrency, country: 'US'} : undefined;
@@ -58,13 +61,14 @@ describe('CountAdvancedAccountUtils', () => {
         expect(unsyncedSettlementAccounts).toEqual([]);
     });
 
-    it('lists only the active, visible, postable liability accounts for the Travel Billing payable account', () => {
-        // Given the same chart of accounts
+    it('lists the usable liability accounts except Accounts Payable for the Travel Billing payable account', () => {
+        // Given the same chart of accounts, which also has Accounts Payable and credit card and current liability accounts
         // When the Travel Billing payable account picker reads its accounts
         const payableAccounts = getCountTravelBillingPayableAccounts(buildPolicy(CONST.CURRENCY.USD));
 
-        // Then only the usable liability is offered, because travel charges are owed to it
-        expect(payableAccounts).toEqual([PAYABLE]);
+        // Then the active, visible credit card and current liability accounts are offered, because travel charges are owed to
+        // them, while Accounts Payable is left out like Campfire leaves it out
+        expect(payableAccounts).toEqual([COMPANY_CARD, ACCRUED_TRAVEL]);
     });
 
     it('finds the saved account, and nothing when none is saved or it was removed from COUNT', () => {

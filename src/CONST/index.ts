@@ -5166,6 +5166,7 @@ const CONST = {
     // The COUNT account classifications that the Advanced account pickers filter on
     COUNT_ACCOUNT_SUB_TYPE: {
         CASH_AND_BANK: 'Cash & Bank',
+        ACCOUNTS_PAYABLE: 'Accounts Payable',
     },
 
     COUNT_ACCOUNT_TYPE: {
