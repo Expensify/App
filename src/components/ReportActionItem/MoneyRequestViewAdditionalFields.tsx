@@ -29,6 +29,15 @@ type MoneyRequestViewAdditionalFieldsProps = {
     policyCategories: PolicyCategories | undefined;
     policyTags: PolicyTagLists | undefined;
     visibleAttendeeCount: number;
+
+    /** Whether the expense shows its Category field, which the Category GL code field follows */
+    shouldShowCategory: boolean;
+
+    /** Whether the expense shows its Tag field, which the Tag GL code field follows */
+    shouldShowTag: boolean;
+
+    /** Whether the expense shows its Tax fields, which the Tax code field follows */
+    shouldShowTax: boolean;
     isVendorColumnAvailable: boolean;
 };
 
@@ -58,6 +67,9 @@ function MoneyRequestViewAdditionalFields({
     policyCategories,
     policyTags,
     visibleAttendeeCount,
+    shouldShowCategory,
+    shouldShowTag,
+    shouldShowTax,
     isVendorColumnAvailable,
 }: MoneyRequestViewAdditionalFieldsProps) {
     const [savedColumns] = useOnyx(ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS);
@@ -78,12 +90,15 @@ function MoneyRequestViewAdditionalFields({
         policyCategories,
         policyTags,
         visibleAttendeeCount,
+        shouldShowCategory,
+        shouldShowTag,
+        shouldShowTax,
         translate,
         convertToDisplayString,
         dateFnsLocale,
     });
 
-    return fields.map(({column, value}) => (
+    return fields.map(({column, value, isStatus}) => (
         <MenuItemField
             key={column}
             name={translate(getSearchColumnTranslationKey(column))}
@@ -92,7 +107,7 @@ function MoneyRequestViewAdditionalFields({
             isValueSelectable
             sentryLabel={sentryLabelByColumn[column]}
         >
-            {!!value && <MenuItem.Copy value={value} />}
+            {!!value && !isStatus && <MenuItem.Copy value={value} />}
         </MenuItemField>
     ));
 }

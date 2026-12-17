@@ -156,6 +156,7 @@ const policyID = 'policy_mrv_test';
 const expenseReportID = 'expense_mrv_123';
 const parentReportActionID = 'parent_action_mrv';
 const transactionID = 'txn_mrv_test';
+const GL_CODE_FIELD = 'GL Code';
 
 const SCREEN_WRAPPER_STATUS = {didScreenTransitionEnd: true, shouldUseNarrowLayoutOnWideRHP: false, isSafeAreaTopPaddingApplied: true, isSafeAreaBottomPaddingApplied: true};
 let renderedThemeStyles: ReturnType<typeof useThemeStyles> | undefined;
@@ -422,6 +423,114 @@ describe('MoneyRequestView edit fields', () => {
         const taxCodeField = screen.getByLabelText('workspace.taxes.taxCode');
         expect(taxCodeField).toBeOnTheScreen();
         expect(within(taxCodeField).queryByLabelText('common.copyToClipboard')).not.toBeOnTheScreen();
+    });
+
+    it('hides the selected Tax code field when the workspace does not track tax and the expense has no tax', async () => {
+        // Given a selected Tax code column on an expense without tax in a workspace with tax tracking off.
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {mcc: '0012'});
+            await Onyx.set(ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS, [CONST.SEARCH.TABLE_COLUMNS.TAX_CODE, CONST.SEARCH.TABLE_COLUMNS.MCC]);
+        });
+
+        // When the user opens the expense.
+        renderMoneyRequestView(threadReport, {tax: {trackingEnabled: false}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Tax code is hidden like the Tax field, while other selected fields stay visible.
+        expect(screen.queryByLabelText(fieldLabel('common.tax'))).not.toBeOnTheScreen();
+        expect(screen.queryByLabelText(fieldLabel('workspace.taxes.taxCode'))).not.toBeOnTheScreen();
+        expect(screen.getByLabelText('common.mcc, 0012')).toBeOnTheScreen();
+    });
+
+    it('keeps the selected Tax code field when the workspace stopped tracking tax but the expense still has a tax code', async () => {
+        // Given an expense that kept its tax code after the workspace turned tax tracking off.
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        const taxPolicy = {tax: {trackingEnabled: false}, taxRates: {taxes: {TAX_10: {name: 'GST', value: '10%', previousTaxCode: 'old-tax-code'}}}};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {taxCode: 'TAX_10', taxAmount: 500});
+            await Onyx.set(ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS, [CONST.SEARCH.TABLE_COLUMNS.TAX_CODE]);
+        });
+
+        // When the user opens the expense.
+        renderMoneyRequestView(threadReport, taxPolicy);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Tax code stays visible like the Tax field, which still shows the stale tax.
+        expect(screen.getByLabelText(fieldLabel('common.tax'))).toBeOnTheScreen();
+        expect(screen.getByLabelText('workspace.taxes.taxCode, TAX_10')).toBeOnTheScreen();
+    });
+
+    it('hides the selected GL code fields when the expense does not show Category or Tag', async () => {
+        // Given selected Category and Tag GL code columns in a workspace without categories or tags.
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {mcc: '0012'});
+            await Onyx.set(ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS, [CONST.SEARCH.TABLE_COLUMNS.CATEGORY_GL_CODE, CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE, CONST.SEARCH.TABLE_COLUMNS.MCC]);
+        });
+
+        // When the user opens the expense.
+        renderMoneyRequestView(threadReport);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the GL code fields are hidden like the Category and Tag fields they belong to.
+        expect(screen.queryByLabelText(fieldLabel('common.category'))).not.toBeOnTheScreen();
+        expect(screen.queryByLabelText(fieldLabel('common.categoryGLCode'))).not.toBeOnTheScreen();
+        expect(screen.queryByLabelText(fieldLabel('common.tagGLCode'))).not.toBeOnTheScreen();
+        expect(screen.getByLabelText('common.mcc, 0012')).toBeOnTheScreen();
+    });
+
+    it('shows the selected GL code fields when the expense shows Category and Tag', async () => {
+        // Given an expense with a category and tag that both have GL codes.
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, {Travel: {name: 'Travel', enabled: true, [GL_CODE_FIELD]: 'CAT-100'}});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`, {
+                Location: {name: 'Location', orderWeight: 0, required: false, tags: {Berlin: {name: 'Berlin', enabled: true, [GL_CODE_FIELD]: 'TAG-200'}}},
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {category: 'Travel', tag: 'Berlin'});
+            await Onyx.set(ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS, [CONST.SEARCH.TABLE_COLUMNS.CATEGORY_GL_CODE, CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE]);
+        });
+
+        // When the user opens the expense.
+        renderMoneyRequestView(threadReport, {areCategoriesEnabled: true, areTagsEnabled: true});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then both GL codes are shown next to their Category and Tag fields.
+        expect(screen.getByLabelText('common.categoryGLCode, CAT-100')).toBeOnTheScreen();
+        expect(screen.getByLabelText('common.tagGLCode, TAG-200')).toBeOnTheScreen();
+    });
+
+    it('shows the scan status without a copy action in amount fields while the receipt is scanning', async () => {
+        // Given selected amount columns on an expense whose receipt is still scanning, so it has no amount yet.
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        const attendeePolicy = {type: CONST.POLICY.TYPE.CORPORATE, isAttendeeTrackingEnabled: true};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, attendeePolicy);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                amount: 0,
+                merchant: CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT,
+                iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+                receipt: {state: CONST.IOU.RECEIPT_STATE.SCANNING, source: 'receipt.jpg'},
+            });
+            await Onyx.set(ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS, [CONST.SEARCH.TABLE_COLUMNS.ORIGINAL_AMOUNT, CONST.SEARCH.TABLE_COLUMNS.TOTAL_PER_ATTENDEE]);
+        });
+        mockIsHovered = true;
+
+        // When the user opens the expense.
+        renderMoneyRequestView(threadReport, attendeePolicy);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then both fields show the scan status instead of an amount, and the status cannot be copied.
+        const purchaseAmountField = screen.getByLabelText('common.purchaseAmount, iou.receiptStatusTitle');
+        const perAttendeeField = screen.getByLabelText('iou.totalPerAttendee, iou.receiptStatusTitle');
+        expect(within(purchaseAmountField).queryByLabelText('common.copyToClipboard')).not.toBeOnTheScreen();
+        expect(within(perAttendeeField).queryByLabelText('common.copyToClipboard')).not.toBeOnTheScreen();
     });
 
     it('keeps workspace column preferences out of personal IOUs', async () => {

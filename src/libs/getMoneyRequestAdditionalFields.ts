@@ -24,9 +24,7 @@ import {
     getTotalForDisplay,
     isFromCreditCardImport,
     isOnHold,
-    isPerDiemRequest,
     isScanning,
-    isTimeRequest,
 } from './TransactionUtils';
 import getFormattedPostedDate from './TransactionUtils/getFormattedPostedDate';
 import {getTaxCodeForDisplay} from './TransactionUtils/tax';
@@ -40,6 +38,9 @@ type GetMoneyRequestAdditionalFieldsParams = {
     policyCategories: PolicyCategories | undefined;
     policyTags: PolicyTagLists | undefined;
     visibleAttendeeCount: number;
+    shouldShowCategory: boolean;
+    shouldShowTag: boolean;
+    shouldShowTax: boolean;
     translate: LocalizedTranslate;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
 };
@@ -47,6 +48,9 @@ type GetMoneyRequestAdditionalFieldsParams = {
 type MoneyRequestAdditionalField = {
     column: (typeof CONST.SEARCH.TABLE_COLUMNS)[keyof typeof CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.ADDITIONAL_FIELD];
     value: string | undefined;
+
+    /** Whether the value is a status, such as "Scanning...", rather than data the user can copy */
+    isStatus?: boolean;
 };
 
 function getMoneyRequestAdditionalFields({
@@ -57,24 +61,40 @@ function getMoneyRequestAdditionalFields({
     policyCategories,
     policyTags,
     visibleAttendeeCount,
+    shouldShowCategory,
+    shouldShowTag,
+    shouldShowTax,
     translate,
     convertToDisplayString,
     dateFnsLocale,
 }: GetMoneyRequestAdditionalFieldsParams): MoneyRequestAdditionalField[] {
     const fields: MoneyRequestAdditionalField[] = [];
+    const isTransactionScanning = isScanning(transaction);
 
     for (const column of columns) {
         switch (column) {
+            // The GL code fields follow the Category and Tag fields they belong to, so they never appear where those fields are hidden.
             case CONST.SEARCH.TABLE_COLUMNS.CATEGORY_GL_CODE:
+                if (!shouldShowCategory) {
+                    break;
+                }
                 fields.push({column, value: getCategoryGLCode(policyCategories, getCategory(transaction))});
                 break;
             case CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE:
+                if (!shouldShowTag) {
+                    break;
+                }
                 fields.push({column, value: getTagGLCode(policyTags, getTag(transaction))});
                 break;
             case CONST.SEARCH.TABLE_COLUMNS.EXCHANGE_RATE:
                 fields.push({column, value: getExchangeRate(transaction, report.currency ?? policy?.outputCurrency, true)});
                 break;
             case CONST.SEARCH.TABLE_COLUMNS.ORIGINAL_AMOUNT:
+                // A scanning expense has no amount yet, so it shows the scan status like the Amount field.
+                if (isTransactionScanning) {
+                    fields.push({column, value: translate('iou.receiptStatusTitle'), isStatus: true});
+                    break;
+                }
                 fields.push({column, value: convertToDisplayString(getOriginalAmountForDisplay(transaction, true), getOriginalCurrencyForDisplay(transaction))});
                 break;
             case CONST.SEARCH.TABLE_COLUMNS.TOTAL: {
@@ -96,8 +116,8 @@ function getMoneyRequestAdditionalFields({
                 fields.push({column, value: getMCCForDisplay(transaction.mcc)});
                 break;
             case CONST.SEARCH.TABLE_COLUMNS.TAX_CODE:
-                // Existing tax rules exclude per diem and time expenses, so the Tax code field does not apply to them.
-                if (isPerDiemRequest(transaction) || isTimeRequest(transaction)) {
+                // Tax code follows the Tax field, which already hides it for per diem and time expenses and when the workspace does not track tax.
+                if (!shouldShowTax) {
                     break;
                 }
                 fields.push({column, value: getTaxCodeForDisplay(transaction, policy)});
@@ -106,13 +126,15 @@ function getMoneyRequestAdditionalFields({
                 fields.push({column, value: translate(isOnHold(transaction) ? 'common.yes' : 'common.no')});
                 break;
             case CONST.SEARCH.TABLE_COLUMNS.TOTAL_PER_ATTENDEE: {
-                let value = '';
-                if (visibleAttendeeCount) {
-                    value = isScanning(transaction)
-                        ? translate('iou.receiptStatusTitle')
-                        : convertToDisplayString(getAmount(transaction, true) / visibleAttendeeCount, getCurrency(transaction));
+                if (!visibleAttendeeCount) {
+                    fields.push({column, value: ''});
+                    break;
                 }
-                fields.push({column, value});
+                if (isTransactionScanning) {
+                    fields.push({column, value: translate('iou.receiptStatusTitle'), isStatus: true});
+                    break;
+                }
+                fields.push({column, value: convertToDisplayString(getAmount(transaction, true) / visibleAttendeeCount, getCurrency(transaction))});
                 break;
             }
             case CONST.SEARCH.TABLE_COLUMNS.WITHDRAWAL_ID:
