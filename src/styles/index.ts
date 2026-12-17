@@ -3730,7 +3730,7 @@ const staticStyles = (theme: ThemeColors) =>
 
         checkboxBorder: {
             borderWidth: 1,
-            borderColor: theme.buttonHoveredBG,
+            borderColor: theme.checkboxBorder,
         },
 
         // Centered on the indicator and taking no space, so it widens what the pointer can hit without moving anything
