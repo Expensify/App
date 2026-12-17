@@ -1,5 +1,5 @@
 /**
- * Lets an admin choose the workspace admin who exports reports to COUNT. It defaults to the workspace owner.
+ * Lets workspace admins choose a member with accounting write access to export reports to COUNT.
  */
 import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
@@ -12,7 +12,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {clearCountErrorField, updateCountExporter} from '@libs/actions/connections/Count';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
-import {getAdminEmployees, isExpensifyTeam, settingsPendingAction} from '@libs/PolicyUtils';
+import {getAccountingWriterEmployees, isExpensifyTeam, settingsPendingAction} from '@libs/PolicyUtils';
 
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
@@ -35,7 +35,7 @@ function CountPreferredExporterPage({policy}: WithPolicyConnectionsProps) {
     const policyOwner = policy?.owner;
     const countConfig = policy?.connections?.count?.config;
     const exporter = countConfig?.export?.exporter ?? policyOwner;
-    const exporters = getAdminEmployees(policy);
+    const exporters = getAccountingWriterEmployees(policy);
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
     const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_COUNT_EXPORT.getRoute(policyID) : undefined;
     // Guides are only listed for a guide owner, a guide or an Expensify employee
