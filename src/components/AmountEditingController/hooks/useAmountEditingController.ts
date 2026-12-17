@@ -12,7 +12,7 @@ import useAmountSelection from './useAmountSelection';
 type UseAmountEditingControllerParams = {
     value?: string;
 
-    onInputChange?: (value: string) => void | Promise<void>;
+    onInputChange?: (value: string) => void;
 
     allowNegative?: boolean;
 

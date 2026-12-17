@@ -39,7 +39,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type * as OnyxTypes from '@src/types/onyx';
-import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {ComponentRef} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
@@ -48,12 +47,12 @@ import {useIsFocused, useNavigation} from '@react-navigation/native';
 import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {View} from 'react-native';
-import Onyx from 'react-native-onyx';
 
 import AutomaticFieldHint from './AutomaticFieldHint';
 import ExpenseFieldContainer from './ExpenseFieldContainer';
 import {useExpenseFormLayout} from './ExpenseFormLayoutContext';
 import {amountSliceSelector} from './selectors';
+import useSplitDraftBaseTransaction from './useSplitDraftBaseTransaction';
 import useTransactionSelector from './useTransactionSelector';
 
 type AmountFieldProps = {
@@ -110,6 +109,7 @@ function AmountField({
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
+    const {splitDraftTransaction, baseTransaction} = useSplitDraftBaseTransaction(transactionID);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const amountInputRef = useRef<BaseTextInputRef | null>(null);
     const amountFormRef = useRef<AmountFormFieldRef | null>(null);
@@ -230,17 +230,11 @@ function AmountField({
      * - Creating a split (`iouType` split): `setSplitShares` on the transaction draft (or seed from `participants` if shares are missing).
      * - Any other draft that already has `splitShares`: `resetSplitShares` so shares stay proportional to the new total.
      */
-    const buildAndSaveSplitShares = async (updatedAmount: number, updatedCurrency: string) => {
+    const buildAndSaveSplitShares = (updatedAmount: number, updatedCurrency: string) => {
         if (isEditingSplitBill) {
             if (!transactionID) {
                 return;
             }
-            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a useOnyx read that never used the Search snapshot, since the confirmation fields mount outside SearchScopeProvider
-            const [splitDraftTransaction, savedTransaction] = await Onyx.multiGet([
-                `${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`,
-                `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
-            ]);
-            const baseTransaction = !isEmptyObject(splitDraftTransaction) ? splitDraftTransaction : savedTransaction;
             const splitShares = splitDraftTransaction?.splitShares ?? transactionSlice?.splitShares;
             const accountID = currentUserPersonalDetails.accountID ?? CONST.DEFAULT_NUMBER_ID;
             const newAccountIDs = Object.keys(splitShares ?? {}).map((key) => Number(key));

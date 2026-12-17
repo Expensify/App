@@ -11,7 +11,7 @@ type AmountFormFieldProps = {
     value?: string;
 
     /** Called with the canonical value whenever the user commits an edit. */
-    onInputChange?: (value: string) => void | Promise<void>;
+    onInputChange?: (value: string) => void;
 
     /** Whether negative values are allowed; the canonical value always stores its sign. */
     allowNegative?: boolean;

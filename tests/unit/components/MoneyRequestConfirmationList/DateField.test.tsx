@@ -28,7 +28,9 @@ jest.mock('@components/DatePicker', () => {
         return (
             <>
                 <Pressable
-                    onPress={() => onInputChange?.('2024-02-01')}
+                    onPress={() => {
+                        onInputChange?.('2024-02-01');
+                    }}
                     accessibilityRole="button"
                 >
                     <Text>Pick new date</Text>

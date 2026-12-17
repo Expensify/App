@@ -63,7 +63,8 @@ const mockIouReportTransactionsByKey: Record<string, Transaction> = {
 
 let mockCapturedDropdownOptions: Array<{value: string; onSelected: (this: void) => void}> = [];
 const mockDeleteTransactions = jest.fn(() => ({action: 'deleted'}));
-const mockDefaultExpensePolicy = {...createRandomPolicy(6), id: 'defaultPolicyID'};
+const TEST_DEFAULT_POLICY_ID = 'defaultPolicyID';
+const mockDefaultExpensePolicy = {...createRandomPolicy(6), id: TEST_DEFAULT_POLICY_ID};
 
 jest.mock('@libs/actions/IOU/DeleteMoneyRequest', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/actions/IOU/DeleteMoneyRequest'),
@@ -238,15 +239,15 @@ describe('MoneyRequestHeaderSecondaryActions', () => {
         const conciergeChat: Report = {...createRandomReport(7), reportID: TEST_CONCIERGE_REPORT_ID};
         const targetPolicyCategories = {Food: {name: 'Food', enabled: true}};
         const targetPolicyTags = {Tag: {name: 'Tag', required: false, tags: {}, orderWeight: 0}};
-        const policyDraft = {...createRandomPolicy(8), id: mockDefaultExpensePolicy.id};
+        const policyDraft = {...createRandomPolicy(8), id: TEST_DEFAULT_POLICY_ID};
         await Onyx.multiSet({
             [ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE]: quickAction,
             [ONYXKEYS.NVP_RECENT_WAYPOINTS]: recentWaypoints,
             [ONYXKEYS.RECENTLY_USED_CURRENCIES]: policyRecentlyUsedCurrencies,
             [`${ONYXKEYS.COLLECTION.REPORT}${TEST_CONCIERGE_REPORT_ID}` as const]: conciergeChat,
-            [`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${mockDefaultExpensePolicy.id}` as const]: targetPolicyCategories,
-            [`${ONYXKEYS.COLLECTION.POLICY_TAGS}${mockDefaultExpensePolicy.id}` as const]: targetPolicyTags,
-            [`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${mockDefaultExpensePolicy.id}` as const]: policyDraft,
+            [`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${TEST_DEFAULT_POLICY_ID}` as const]: targetPolicyCategories,
+            [`${ONYXKEYS.COLLECTION.POLICY_TAGS}${TEST_DEFAULT_POLICY_ID}` as const]: targetPolicyTags,
+            [`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${TEST_DEFAULT_POLICY_ID}` as const]: policyDraft,
             [ONYXKEYS.NVP_ONBOARDING]: {selfTourViewed: true},
         });
         mockedGetSecondaryTransactionThreadActions.mockReturnValue([CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.DUPLICATE]);

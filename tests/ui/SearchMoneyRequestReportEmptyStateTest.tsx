@@ -3,7 +3,6 @@ import {act, cleanup, render} from '@testing-library/react-native';
 import SearchMoneyRequestReportEmptyState from '@components/MoneyRequestReportView/SearchMoneyRequestReportEmptyState';
 
 import Navigation from '@libs/Navigation/Navigation';
-import type * as ReportUtils from '@libs/ReportUtils';
 
 import {startDistanceRequest, startMoneyRequest} from '@userActions/IOU/MoneyRequest';
 import type * as MoneyRequestActions from '@userActions/IOU/MoneyRequest';
@@ -43,7 +42,7 @@ jest.mock('@components/ButtonWithDropdownMenu', () => ({
 }));
 
 jest.mock('@libs/ReportUtils', () => ({
-    ...jest.requireActual<typeof ReportUtils>('@libs/ReportUtils'),
+    ...jest.requireActual<Record<string, unknown>>('@libs/ReportUtils'),
     canAddTransaction: () => true,
 }));
 

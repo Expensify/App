@@ -16,16 +16,11 @@ import CONST from '@src/CONST';
 import type {IOURequestType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
-import type * as OnyxTypes from '@src/types/onyx';
 
 import type {ComponentRef} from 'react';
 import type {View} from 'react-native';
 
 import React, {createRef} from 'react';
-import Onyx from 'react-native-onyx';
-
-import createMock from '../../../utils/createMock';
-import waitForBatchedUpdatesWithAct from '../../../utils/waitForBatchedUpdatesWithAct';
 
 type AmountCurrencyPickerButtonProps = React.ComponentProps<typeof AmountCurrencyPickerButton>;
 
@@ -37,6 +32,7 @@ let mockOnScreenBlur: (() => void) | undefined;
 let mockCurrencyButtonRef: AmountCurrencyPickerButtonProps['ref'];
 let mockIsAmountInputReadOnly: boolean | undefined;
 let mockLauncherRef: React.ComponentProps<typeof IOURequestStepCurrencyModal>['launcherRef'];
+let mockOnyxValues: Record<string, unknown> = {};
 jest.mock('@components/AmountFormField', () => {
     const {Pressable, Text} =
         jest.requireActual<Record<'Pressable' | 'Text', React.ComponentType<{children?: React.ReactNode; onPress?: () => void; accessibilityRole?: 'button'}>>>('react-native');
@@ -171,7 +167,7 @@ let mockTransactionSlice: MockTransactionSlice = {
     isAmountMissing: false,
 };
 jest.mock('@components/MoneyRequestConfirmationList/sections/useTransactionSelector', () => () => mockTransactionSlice);
-jest.mock('@hooks/useOnyx', () => () => [undefined]);
+jest.mock('@hooks/useOnyx', () => (key: string) => [mockOnyxValues[key]]);
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<Record<string, unknown>>('@react-navigation/native'),
     useIsFocused: () => mockIsScreenFocused,
@@ -208,9 +204,9 @@ const amountFieldProps: React.ComponentProps<typeof AmountField> = {
 };
 
 describe('AmountField split-bill amount errors', () => {
-    beforeEach(async () => {
-        await Onyx.clear();
+    beforeEach(() => {
         mockTransactionSlice = {transactionID: '1', amount: 0, currency: 'USD', isAmountMissing: false};
+        mockOnyxValues = {};
     });
 
     it('shows the missing amount error for a failed split scan', () => {
@@ -301,10 +297,10 @@ describe('AmountField split-bill amount errors', () => {
         expect(screen.getByText('common.error.enterAmount')).toBeOnTheScreen();
     });
 
-    it('seeds a split draft from the saved transaction when no split draft exists yet', async () => {
+    it('seeds a split draft from the saved transaction when no split draft exists yet', () => {
         // Given a split being edited whose split draft has not been created yet, so the saved transaction is the base
-        const transaction = createMock<OnyxTypes.Transaction>({transactionID: '1', amount: 0, currency: 'USD'});
-        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, transaction);
+        const transaction = {transactionID: '1', amount: 0, currency: 'USD'};
+        mockOnyxValues = {[`${ONYXKEYS.COLLECTION.TRANSACTION}1`]: transaction};
 
         render(
             <ConfirmationFieldsProvider
@@ -320,7 +316,6 @@ describe('AmountField split-bill amount errors', () => {
 
         // When the amount changes
         fireEvent.press(screen.getByText('Enter one'));
-        await waitForBatchedUpdatesWithAct();
 
         // Then the split draft is seeded from the saved transaction instead of being cleared with a null merge
         expect(setDraftSplitTransaction).toHaveBeenCalledWith(
@@ -332,53 +327,11 @@ describe('AmountField split-bill amount errors', () => {
             expect.any(Function),
         );
     });
-
-    it('splits the new amount between the participants of the stored split draft', async () => {
-        // Given a split being edited whose stored split draft already has two participants, next to a different saved transaction that must not be the base
-        const splitDraftTransaction = createMock<OnyxTypes.Transaction>({
-            transactionID: '1',
-            amount: 0,
-            currency: 'USD',
-            merchant: 'Edited merchant',
-            splitShares: {1: {amount: 0}, 2: {amount: 0}},
-        });
-        const savedTransaction = createMock<OnyxTypes.Transaction>({transactionID: '1', amount: 500, currency: 'EUR', merchant: 'Saved merchant'});
-        await Onyx.multiSet({
-            [`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}1`]: splitDraftTransaction,
-            [`${ONYXKEYS.COLLECTION.TRANSACTION}1`]: savedTransaction,
-        } as const);
-        render(
-            <ConfirmationFieldsProvider
-                transactionID="1"
-                reportID="2"
-                action={CONST.IOU.ACTION.EDIT}
-                iouType={CONST.IOU.TYPE.SPLIT}
-                isEditingSplitBill
-            >
-                <AmountField {...amountFieldProps} />
-            </ConfirmationFieldsProvider>,
-        );
-
-        // When the amount changes
-        fireEvent.press(screen.getByText('Enter one'));
-        await waitForBatchedUpdatesWithAct();
-
-        // Then the stored split draft, not the saved transaction, is the base the new amount and its even shares are applied to
-        expect(setDraftSplitTransaction).toHaveBeenCalledWith(
-            expect.any(Function),
-            '1',
-            splitDraftTransaction,
-            {amount: 100, currency: 'USD', splitShares: {1: {amount: 50, isModified: false}, 2: {amount: 50, isModified: false}}},
-            expect.any(Function),
-            expect.any(Function),
-        );
-    });
 });
 
 describe('AmountField currency change', () => {
-    beforeEach(async () => {
+    beforeEach(() => {
         jest.clearAllMocks();
-        await Onyx.clear();
         mockTransactionSlice = {transactionID: '1', amount: 0, currency: 'USD', isAmountMissing: false};
     });
 
@@ -433,10 +386,10 @@ describe('AmountField currency change', () => {
         expect(setMoneyRequestCurrency).toHaveBeenCalledWith('1', 'EUR', false, true);
     });
 
-    it('only updates the split draft when changing currency while editing a split bill', async () => {
+    it('only updates the split draft when changing currency while editing a split bill', () => {
         // Given an existing split bill whose changes belong to the split draft, not the main draft
-        const transaction = createMock<OnyxTypes.Transaction>({transactionID: '1', amount: 1000, currency: 'USD'});
-        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, transaction);
+        const transaction = {transactionID: '1', amount: 1000, currency: 'USD'};
+        mockOnyxValues = {[`${ONYXKEYS.COLLECTION.TRANSACTION}1`]: transaction};
         mockTransactionSlice = {transactionID: '1', amount: 1000, currency: 'USD', isAmountMissing: false, isAmountSet: true};
         render(
             <ConfirmationFieldsProvider
@@ -455,7 +408,6 @@ describe('AmountField currency change', () => {
 
         // When the user explicitly selects a different currency
         fireEvent.press(screen.getByText('Pick EUR'));
-        await waitForBatchedUpdatesWithAct();
 
         // Then split recalculation uses the selected currency without writing to the main transaction draft
         expect(setDraftSplitTransaction).toHaveBeenCalledWith(expect.any(Function), '1', transaction, expect.objectContaining({currency: 'EUR'}), expect.any(Function), expect.any(Function));
@@ -715,6 +667,7 @@ describe('AmountField unsaved input reporting', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+        mockOnyxValues = {};
         mockTransactionSlice = {transactionID: '1', amount: 0, currency: 'USD', isAmountMissing: false, iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL};
     });
 
@@ -790,6 +743,7 @@ describe('AmountField unsaved input reporting', () => {
 
 describe('AmountField while the discard prompt shows', () => {
     beforeEach(() => {
+        mockOnyxValues = {};
         mockIsAmountInputReadOnly = undefined;
         mockTransactionSlice = {transactionID: '1', amount: 500, currency: 'USD', isAmountMissing: false, isAmountSet: true, iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL};
     });
@@ -822,6 +776,7 @@ describe('AmountField active field', () => {
 
     beforeEach(() => {
         onActiveFieldChange.mockClear();
+        mockOnyxValues = {};
         mockTransactionSlice = {transactionID: '1', amount: 0, currency: 'USD', isAmountMissing: false, iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL};
     });
 

@@ -29,19 +29,18 @@ import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
-import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
-import Onyx from 'react-native-onyx';
 
 import ExpenseFieldContainer from './ExpenseFieldContainer';
 import {useExpenseFormLayout} from './ExpenseFormLayoutContext';
 import {taxSliceSelector} from './selectors';
 import TaxFieldDropdown from './TaxFieldDropdown';
+import useSplitDraftBaseTransaction from './useSplitDraftBaseTransaction';
 import useTransactionSelector from './useTransactionSelector';
 
 type TaxFieldsProps = {
@@ -71,6 +70,7 @@ function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyT
     const taxAmountInputRef = useRef<BaseTextInputRef | null>(null);
 
     const taxSlice = useTransactionSelector(transactionID, taxSliceSelector);
+    const {baseTransaction} = useSplitDraftBaseTransaction(transactionID);
 
     const transactionForHelpers = taxSlice as OnyxEntry<OnyxTypes.Transaction>;
 
@@ -100,7 +100,7 @@ function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyT
     // treating an empty field as 0. Kept in one place so the parsing rules can't drift between call sites.
     const toBackendTaxAmount = (input: string) => (input.trim() === '' ? 0 : convertToBackendAmount(Number.parseFloat(input)));
 
-    const saveTaxAmount = async (newAmount: string) => {
+    const handleTaxAmountChange = (newAmount: string) => {
         if (!transactionID) {
             return;
         }
@@ -112,12 +112,6 @@ function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyT
         // When editing a split expense, persist directly to the split draft so that
         // SplitBillDetailsPage and completeSplitBill read the latest value.
         if (isEditingSplitBill) {
-            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a useOnyx read that never used the Search snapshot, since the confirmation fields mount outside SearchScopeProvider
-            const [splitDraftTransaction, savedTransaction] = await Onyx.multiGet([
-                `${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`,
-                `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
-            ]);
-            const baseTransaction = !isEmptyObject(splitDraftTransaction) ? splitDraftTransaction : savedTransaction;
             setDraftSplitTransaction(translate, transactionID, baseTransaction, {taxAmount: taxAmountInSmallestCurrencyUnits}, getCurrencyDecimals, getCurrencySymbol);
             return;
         }
@@ -258,7 +252,7 @@ function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyT
                         value={taxAmountInput}
                         decimals={decimals}
                         errorText={taxAmountErrorText}
-                        onInputChange={saveTaxAmount}
+                        onInputChange={handleTaxAmountChange}
                     >
                         <AmountFormField.Input
                             ref={taxAmountInputRef}
