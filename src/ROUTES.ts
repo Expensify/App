@@ -2630,7 +2630,8 @@ const ROUTES = {
     SEARCH_ADVANCED_FILTERS_CONTENT: {
         route: 'search/filters/:filterKey',
         getRoute: (filterKey: SearchFilterKey | UserFriendlyKey, applyDirectly?: boolean) => {
-            const baseRoute = `search/filters/${filterKey}` as const;
+            // One template for every filter key, because a member per key pushes the Route union past the compiler's size limit (TS2590)
+            const baseRoute: `search/filters/${string}` = `search/filters/${filterKey}`;
             return applyDirectly ? (`${baseRoute}?applyDirectly=true` as const) : baseRoute;
         },
     },
