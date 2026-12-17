@@ -44,6 +44,7 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'Nous n’avons pas pu payer cette facture. Veuillez réessayer.',
     },
     common: {
+        dateSegments: {year: 'Année', month: 'Mois', day: 'Jour'},
         durationDays: ({count}: {count: number}) => ({
             one: `${count} jour`,
             other: `${count} jours`,
@@ -601,6 +602,7 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Dépense suivante',
         previousReport: 'Note de frais précédente',
         nextReport: 'Note de frais suivante',
+        showCalendar: (fieldName: string) => `Afficher le calendrier pour ${fieldName}`,
     },
     socials: {
         podcast: 'Suivez-nous sur Podcast',
@@ -10306,7 +10308,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 describeRulePlaceholder: 'Bloquer toutes les dépenses supérieures à 2 000 $',
                 selectTemplateOrDescribe: 'Sélectionnez un modèle ou décrivez une règle pour continuer',
                 describe: 'Décrire',
-                describeRule: 'Décrivez votre règle avec vos propres mots et Concierge la créera pour vous',
+                describeRule: 'Décrivez votre règle et laissez Concierge la créer pour vous',
                 describeRuleInputLabel: 'Décrivez la règle',
                 promptErrors: {
                     unsupported: 'Cette règle n’est pas encore prise en charge — nous y travaillons. Essayez une autre règle pour le moment.',
@@ -12073,7 +12075,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             },
             describeSearch: {
                 title: 'Décrivez votre recherche',
-                description: 'Décrivez en anglais simple les dépenses que vous souhaitez voir et nous appliquerons automatiquement les bons filtres.',
+                description: 'Décrivez les dépenses que vous voulez voir et nous appliquerons automatiquement les filtres appropriés.',
                 inputLabel: 'Décrivez votre recherche',
                 buttonText: 'Appliquer',
             },

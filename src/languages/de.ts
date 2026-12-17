@@ -44,6 +44,7 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'Diese Rechnung konnte nicht bezahlt werden. Bitte versuche es erneut.',
     },
     common: {
+        dateSegments: {year: 'Jahr', month: 'Monat', day: 'Tag'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 Tag`,
             other: `${count} Tage`,
@@ -602,6 +603,7 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Nächste Ausgabe',
         previousReport: 'Vorheriger Bericht',
         nextReport: 'Nächster Bericht',
+        showCalendar: (fieldName: string) => `Kalender für ${fieldName} anzeigen`,
     },
     socials: {
         podcast: 'Folgen Sie uns auf Podcast',
@@ -10288,7 +10290,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 describeRulePlaceholder: 'Alle Ausgaben über 2.000 $ blockieren',
                 selectTemplateOrDescribe: 'Wählen Sie eine Vorlage aus oder beschreiben Sie eine Regel, um fortzufahren',
                 describe: 'Beschreiben',
-                describeRule: 'Beschreibe deine Regel in einfachen Worten und Concierge erstellt sie für dich',
+                describeRule: 'Beschreiben Sie Ihre Regel, und Concierge erstellt sie für Sie',
                 describeRuleInputLabel: 'Beschreibe die Regel',
                 promptErrors: {
                     unsupported: 'Diese Regel wird noch nicht unterstützt – wir arbeiten daran. Bitte versuche vorerst eine andere Regel.',
@@ -12046,7 +12048,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             },
             describeSearch: {
                 title: 'Beschreiben Sie Ihre Suche',
-                description: 'Beschreiben Sie in einfachem Englisch, welche Ausgaben Sie sehen möchten, und wir wenden automatisch die richtigen Filter an.',
+                description: 'Beschreiben Sie, welche Ausgaben Sie sehen möchten, und wir wenden automatisch die richtigen Filter an.',
                 inputLabel: 'Beschreiben Sie Ihre Suche',
                 buttonText: 'Anwenden',
             },

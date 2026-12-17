@@ -106,10 +106,9 @@ function updateSplitTransactionsFromSplitExpensesFlow(params: UpdateSplitTransac
     if (isSearchPageTopmostFullScreenRoute || !params.transactionReport?.parentReportID) {
         // Returns to Search, not the expense report, so rail flags would sit unconsumed and highlight stale rows the
         // next time that report is opened from the Inbox.
-        updateSplitTransactions({...splitWriteParams, shouldFlagNewSplitsForReportTable: false});
-        if (isSearchPageTopmostFullScreenRoute && !isReverseSplitOperation) {
-            signalExpenseAddedGrowl(getNewSplitTransactionIDs().at(-1), CONST.SEARCH.DATA_TYPES.EXPENSE);
-        }
+        const growlTransactionID = isSearchPageTopmostFullScreenRoute && !isReverseSplitOperation ? getNewSplitTransactionIDs().at(-1) : undefined;
+        updateSplitTransactions({...splitWriteParams, shouldFlagNewSplitsForReportTable: false, growlTransactionID});
+        signalExpenseAddedGrowl(growlTransactionID, CONST.SEARCH.DATA_TYPES.EXPENSE);
 
         if (!isSelfDMSplit) {
             Navigation.navigateBackToLastSuperWideRHPScreen();
