@@ -643,6 +643,7 @@ const translations = {
         reimbursableTotal: 'Reimbursable total',
         nonReimbursableTotal: 'Non-reimbursable total',
         opensInNewTab: 'Opens in a new tab',
+        openPDFInNewTab: 'Open PDF in new tab',
         locked: 'Locked',
         month: 'Month',
         week: 'Week',

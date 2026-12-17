@@ -517,6 +517,7 @@ const translations: TranslationDeepObject<typeof en> = {
         amountDebited: 'Importe debitado',
         amountReimbursed: 'Importe reembolsado',
         opensInNewTab: 'Se abre en una nueva pestaña',
+        openPDFInNewTab: 'Abrir PDF en una nueva pestaña',
         locked: 'Bloqueado',
         month: 'Monat',
         week: 'Semana',

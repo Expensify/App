@@ -525,6 +525,7 @@ const translations: TranslationDeepObject<typeof en> = {
         reimbursableTotal: 'Συνολικό ποσό προς αποζημίωση',
         nonReimbursableTotal: 'Σύνολο μη αποζημιώσιμων',
         opensInNewTab: 'Ανοίγει σε νέα καρτέλα',
+        openPDFInNewTab: 'Άνοιγμα PDF σε νέα καρτέλα',
         locked: 'Κλειδωμένο',
         month: 'Μήνας',
         week: 'Εβδομάδα',

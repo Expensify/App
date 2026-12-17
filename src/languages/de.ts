@@ -523,6 +523,7 @@ const translations: TranslationDeepObject<typeof en> = {
         reimbursableTotal: 'Erstattungsfähiger Gesamtbetrag',
         nonReimbursableTotal: 'Nicht erstattungsfähige Gesamtsumme',
         opensInNewTab: 'Wird in einem neuen Tab geöffnet',
+        openPDFInNewTab: 'PDF in neuem Tab öffnen',
         locked: 'Gesperrt',
         month: 'Monat',
         week: 'Woche',
