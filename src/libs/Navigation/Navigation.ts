@@ -1241,7 +1241,7 @@ function navigateBackToLastSuperWideRHPScreen(options: {afterTransition?: () => 
     return dismissToModalStack(SUPER_WIDE_RIGHT_MODALS, options);
 }
 
-function dismissToSuperWideRHP(options: {afterTransition?: () => void} = {}) {
+function dismissToSuperWideRHP(options: {afterTransition?: () => void | Promise<void>} = {}) {
     navigateBackToLastSuperWideRHPScreen(options);
 }
 
