@@ -50,9 +50,14 @@ const onyxKeysToRemove = new Set<ValueOf<typeof ONYXKEYS> | ValueOf<typeof ONYXK
     ONYXKEYS.LEGACY_SPEND_DATA_SIGNATURE,
 ]);
 
-// Collection keys (matched by prefix) whose every entry is removed from the export. Used for RAM-only
-// collections that hold sensitive or transient search values such as card numbers or login emails.
-const collectionKeysToRemove = new Set<string>([ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARD_NUMBER_SEARCH, ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_USER_FILTERS_STATE]);
+// Insights explanations cached by older app versions can contain private spending details.
+const LEGACY_INSIGHTS_EXPLANATION_KEY_PREFIX = 'insightsExplanation_';
+
+const collectionKeysToRemove = new Set<string>([
+    ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARD_NUMBER_SEARCH,
+    ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_USER_FILTERS_STATE,
+    LEGACY_INSIGHTS_EXPLANATION_KEY_PREFIX,
+]);
 
 // ============================================================
 // 2. KEYS WITH EXPORT RULES - keep some fields, mask the rest
@@ -176,11 +181,6 @@ const ONYX_KEY_EXPORT_RULES: Record<string, ExportRule> = {
     [ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS]: {
         allowList: [],
         maskList: ['bankName', 'bankAccountLastFour'],
-    },
-    // Cached prompts and answers can contain private spending details.
-    [ONYXKEYS.COLLECTION.INSIGHTS_EXPLANATION]: {
-        allowList: ['createdAt'],
-        maskList: ['jsonQuery', 'response'],
     },
     [ONYXKEYS.USER_WALLET]: {
         allowList: ['currentBalance', 'availableBalance', 'tierName'],

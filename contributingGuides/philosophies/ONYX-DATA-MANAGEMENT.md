@@ -43,7 +43,7 @@ There are five ways to read Onyx data, and `Onyx.connect` is deprecated:
 1. **`useOnyx`** (from `@hooks/useOnyx`) — the default for anything a React component renders.
 2. **`useOnyxState`** (from `@hooks/useOnyxState`) — for a value a React component renders that is derived from multiple keys. See [Choosing between `useOnyx` and `useOnyxState`](#choosing-between-useonyx-and-useonyxstate).
 3. **`Onyx.connectWithoutView`** — an imperative subscription for non-render logic, used only when `useOnyx` genuinely does not fit.
-4. **`Onyx.get()`**: an asynchronous, one-shot read of the cache that never subscribes, for event handlers in components, pages and hooks.
+4. **`Onyx.get()`**: an asynchronous, one-shot read of the cache that never subscribes, for event handlers in components, pages and hooks, and for migrations.
 5. **`Onyx.multiGet()`**: takes an array of keys and resolves each one the way `Onyx.get()` does, in the order given. Every `Onyx.get()` rule below applies to it and to each key it reads.
 
 ### - Prefer a pure function over reading Onyx at all
@@ -64,8 +64,10 @@ Add an inline comment at each new `Onyx.connectWithoutView` call stating why the
 ### - Using `Onyx.connectWithoutView` in a component for performance REQUIRES @frontend-performance approval
 In rare cases a component that subscribes to multiple large collections through `useOnyx` suffers a significant performance regression. Reaching for `Onyx.connectWithoutView` to avoid that is an explicit exception, not a self-serve option: it MUST be approved by the `@frontend-performance` team on Slack, and the PR description MUST link to that discussion.
 
-### - `Onyx.get()` is ONLY for event handlers in components, pages and hooks
+### - `Onyx.get()` is ONLY for event handlers in components, pages and hooks, and for migrations
 It reads the cache once and never subscribes, so the value it returns MUST NOT reach rendered output, directly or through state, a ref or a module variable. Use it in event handlers and `useCallback` bodies under `src/components`, `src/pages` and `src/hooks`. Never call it during render, at module scope, or in code an effect runs.
+
+A migration in `src/libs/migrations` runs once after `Onyx.init()` and before the app subscribes to anything, so it reads with `Onyx.get()` too.
 
 ### - `Onyx.get()` MUST NOT read the Search snapshot keys
 `@hooks/useOnyx` redirects the keys in `CONST.SEARCH.SNAPSHOT_ONYX_KEYS` to a Search snapshot inside a `SearchScopeProvider`. `Onyx.get()` always reads the global key. These keys stay on `useOnyx`, and an `Onyx.multiGet()` key list must not contain any of them. Write that list as an array literal of static keys, or as a `const` bound to one. Declare that `const` once in the same file, do not export it, and pass it only to `Onyx.multiGet()`, so lint can check each element.

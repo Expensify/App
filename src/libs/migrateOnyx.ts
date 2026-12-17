@@ -4,6 +4,7 @@ import Log from './Log';
 import MoveFilesOutOfDocuments from './migrations/MoveFilesOutOfDocuments';
 import MoveSearchQueryByHashToSnapshots from './migrations/MoveSearchQueryByHashToSnapshots';
 import RemoveNonArrayFrequentlyUsedEmojis from './migrations/RemoveNonArrayFrequentlyUsedEmojis';
+import RemoveNonPersonalAndWorkspaceCardList from './migrations/RemoveNonPersonalAndWorkspaceCardList';
 import RemoveReportAttributesDerivedValue from './migrations/RemoveReportAttributesDerivedValue';
 import RemoveSearchRowFieldsFromTransactions from './migrations/RemoveSearchRowFieldsFromTransactions';
 import RemoveSpendDataSignatureDerivedValue from './migrations/RemoveSpendDataSignatureDerivedValue';
@@ -33,6 +34,7 @@ export default function () {
             RemoveSearchRowFieldsFromTransactions,
             RemoveNonArrayFrequentlyUsedEmojis,
             RemoveReportAttributesDerivedValue,
+            RemoveNonPersonalAndWorkspaceCardList,
             RemoveSpendDataSignatureDerivedValue,
         ];
 
