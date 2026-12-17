@@ -74,7 +74,8 @@ jest.mock('@hooks/useLocalize', () => () => ({
     formatPhoneNumber: (value: string) => value,
     localeCompare: (firstValue: string, secondValue: string) => firstValue.localeCompare(secondValue),
 }));
-jest.mock('@hooks/usePermissions', () => () => ({isBetaEnabled: () => false}));
+const mockIsBetaEnabled = jest.fn<boolean, [string]>(() => false);
+jest.mock('@hooks/usePermissions', () => () => ({isBetaEnabled: (beta: string) => mockIsBetaEnabled(beta)}));
 jest.mock('@hooks/usePressLoading', () => () => ({isLoading: false, startWithLoading: (callback: () => void) => callback()}));
 jest.mock('@hooks/useReportTransactions', () => () => []);
 jest.mock('@hooks/useReportTransactionViolations', () => () => [{}]);
@@ -156,6 +157,7 @@ describe('ReportReassignApproverPage', () => {
             areStrictPolicyRulesEnabled: false,
         });
         mockIsAllowedToApproveExpenseReport.mockImplementation((_report, accountID) => accountID !== SUBMITTER_ACCOUNT_ID);
+        mockIsBetaEnabled.mockImplementation(() => false);
     });
 
     afterEach(async () => {
@@ -413,6 +415,20 @@ describe('ReportReassignApproverPage', () => {
         renderPage(policy);
 
         expect(mockApproverSelectionList).toHaveBeenLastCalledWith(expect.objectContaining({policy}), undefined);
+    });
+
+    it.each([
+        [false, true],
+        [true, false],
+    ])('on a dynamic external workflow with the dewChangeApprover beta=%s, shows the not-found view=%s', (isDEWChangeApproverBetaEnabled, expected) => {
+        // Given a workspace with a dynamic external workflow, and an admin who may or may not be on the dewChangeApprover beta
+        mockIsBetaEnabled.mockImplementation((beta) => isDEWChangeApproverBetaEnabled && beta === CONST.BETAS.DEW_CHANGE_APPROVER);
+
+        // When the admin opens the reassign page
+        renderPage({...buildPolicy(), approvalMode: CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL});
+
+        // Then only the beta lets them pick a new approver, because otherwise the workflow picks the next approver
+        expect(mockApproverSelectionList).toHaveBeenLastCalledWith(expect.objectContaining({shouldShowNotFoundView: expected}), undefined);
     });
 
     it('shows the not-found view when the report is no longer processing', () => {

@@ -19,7 +19,7 @@ import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/crea
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {ReportChangeApproverParamList} from '@libs/Navigation/types';
-import {getMemberAccountIDsForWorkspace, hasDynamicExternalWorkflow} from '@libs/PolicyUtils';
+import {getMemberAccountIDsForWorkspace, isApproverChangeBlockedByDynamicExternalWorkflow} from '@libs/PolicyUtils';
 import {
     getDisplayNameForParticipant,
     hasViolations as hasViolationsReportUtils,
@@ -58,7 +58,7 @@ function ReportAddApproverPage({report, isLoadingReportData, policy}: ReportAddA
     const hasViolations = hasViolationsReportUtils(report?.reportID, transactionViolations, currentUserDetails.accountID, currentUserDetails.login ?? '');
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
 
-    const isDEWEnabled = hasDynamicExternalWorkflow(policy);
+    const isApproverChangeBlocked = isApproverChangeBlockedByDynamicExternalWorkflow(policy, isBetaEnabled(CONST.BETAS.DEW_CHANGE_APPROVER));
     const employeeList = policy?.employeeList;
     const employeePersonalDetails = usePersonalDetailsByLogins(Object.keys(employeeList ?? {}));
     const allApprovers = (() => {
@@ -103,7 +103,7 @@ function ReportAddApproverPage({report, isLoadingReportData, policy}: ReportAddA
 
     const employeeAccountID = allApprovers.find((approver) => approver.login === selectedApproverEmail)?.value;
     const addApprover = () => {
-        if (isDEWEnabled || !selectedApproverEmail || !employeeAccountID) {
+        if (isApproverChangeBlocked || !selectedApproverEmail || !employeeAccountID) {
             return;
         }
         startWithLoading(async () => {
@@ -143,7 +143,7 @@ function ReportAddApproverPage({report, isLoadingReportData, policy}: ReportAddA
         setSelectedApproverEmail(approvers.at(0)?.login ?? undefined);
     };
 
-    const shouldShowNotFoundView = isDEWEnabled || !isMoneyRequestReport(report) || isMoneyRequestReportPendingDeletion(report);
+    const shouldShowNotFoundView = isApproverChangeBlocked || !isMoneyRequestReport(report) || isMoneyRequestReportPendingDeletion(report);
 
     return (
         <ApproverSelectionList
