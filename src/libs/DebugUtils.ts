@@ -1,5 +1,7 @@
 /* eslint-disable default-case */
 /* eslint-disable max-classes-per-file */
+import type {LocalizedTranslate} from '@components/LocaleContextProvider';
+
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import type {Policy, Report, ReportAction, ReportActions, ReportMetadata, ReportNameValuePairs, Transaction, TransactionViolation} from '@src/types/onyx';
@@ -120,6 +122,9 @@ function onyxDataToString(data: OnyxEntry<unknown>) {
 
 type OnyxDataType = 'number' | 'object' | 'string' | 'boolean' | 'undefined';
 
+/** The value types the Debug pages can convert between text and Onyx data */
+const ONYX_DATA_TYPES: readonly OnyxDataType[] = ['number', 'object', 'string', 'boolean', 'undefined'];
+
 /**
  * Converted strings into the expected onyx data type.
  *
@@ -182,6 +187,35 @@ function compareStringWithOnyxData(text: string, data: OnyxEntry<unknown>) {
  */
 function getNumberOfLinesFromString(data: string) {
     return data.split('\n').length || 1;
+}
+
+function isOnyxDataType(value: string): value is OnyxDataType {
+    return ONYX_DATA_TYPES.some((type) => type === value);
+}
+
+/**
+ * Returns the message to show for an error thrown by a Debug validator. Errors we don't throw ourselves (e.g. a JSON.parse
+ * SyntaxError) keep their own message.
+ */
+function getValidationErrorMessage(error: unknown, translate: LocalizedTranslate): string {
+    if (!(error instanceof Error)) {
+        return String(error);
+    }
+
+    const {message, cause} = error;
+    if (message === 'debug.missingValue') {
+        return translate('debug.missingValue');
+    }
+    if (message === 'debug.invalidValue' && isRecord(cause) && typeof cause.expectedValues === 'string') {
+        return translate('debug.invalidValue', {expectedValues: cause.expectedValues});
+    }
+    if (message === 'debug.missingProperty' && isRecord(cause) && typeof cause.propertyName === 'string') {
+        return translate('debug.missingProperty', {propertyName: cause.propertyName});
+    }
+    if (message === 'debug.invalidProperty' && isRecord(cause) && typeof cause.propertyName === 'string' && typeof cause.expectedType === 'string') {
+        return translate('debug.invalidProperty', {propertyName: cause.propertyName, expectedType: cause.expectedType});
+    }
+    return message;
 }
 
 /**
@@ -500,6 +534,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
         case 'origin':
         case 'originalID':
         case 'billID':
+        case 'invoiceID':
         case 'conciergeFeedbackForReportActionID':
         case 'submitterUserID':
         case 'submitterPayrollID':
@@ -540,6 +575,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
         case 'transactionCount':
         case 'debitedAmount':
         case 'creditedAmount':
+        case 'expensify_statementCardID':
             return validateNumber(value);
         case 'chatType':
             return validateConstantEnum(value, CONST.REPORT.CHAT_TYPE);
@@ -783,9 +819,12 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 origin: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 originalID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 billID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                invoiceID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 conciergeFeedbackForReportActionID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 supportTicketCalendarLink: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 reopenedAsReportID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_statementCardID
+                expensify_statementCardID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
             });
         case 'expensify_text_title':
             return validateObject<ObjectElement<ReportNameValuePairs, 'expensify_text_title'>>(value, {
@@ -1221,6 +1260,10 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
             return validateArray(value, 'string');
         case 'bulkEditTagChanges':
             return validateStringRecord(value);
+        case 'bulkEditPolicyID':
+            return validateString(value);
+        case 'bulkEditReportType':
+            return validateConstantEnum(value, CONST.REPORT.TYPE);
         case 'participants':
             return validateArray<ArrayElement<Transaction, 'participants'>>(value, {
                 accountID: 'number',
@@ -1329,6 +1372,8 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                     transactionID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     selectedTransactionIDs: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     bulkEditTagChanges: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    bulkEditPolicyID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    bulkEditReportType: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     tag: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     transactionType: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     isFromGlobalCreate: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -1897,6 +1942,8 @@ const DebugUtils = {
     stringToOnyxData,
     compareStringWithOnyxData,
     getNumberOfLinesFromString,
+    isOnyxDataType,
+    getValidationErrorMessage,
     validateNumber,
     validateBoolean,
     validateDate,
@@ -1920,6 +1967,6 @@ const DebugUtils = {
     TRANSACTION_REQUIRED_PROPERTIES,
 };
 
-export type {ObjectType, OnyxDataType};
+export type {ObjectType};
 
 export default DebugUtils;

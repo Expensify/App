@@ -71,7 +71,7 @@ function DisplayNamePage({currentUserPersonalDetails}: DisplayNamePageProps) {
                     shouldValidateOnBlur
                     shouldValidateOnChange
                 >
-                    <Text style={[styles.mb6]}>{translate('displayNamePage.isShownOnProfile')}</Text>
+                    <Text style={styles.mb5}>{translate('displayNamePage.isShownOnProfile')}</Text>
                     <View style={styles.mb4}>
                         <InputWrapper
                             InputComponent={TextInput}

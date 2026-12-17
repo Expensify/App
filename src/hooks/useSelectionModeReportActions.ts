@@ -4,8 +4,14 @@ import type {PopoverMenuItem} from '@components/PopoverMenu';
 import {useSearchSelectionActions} from '@components/Search/SearchContext';
 
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
+import {isBillReport} from '@libs/BillUtils';
 import getHoldMenuAmounts from '@libs/HoldMenuUtils';
-import {getTotalAmountForIOUReportPreviewButton, isEveryReportTransactionSelected} from '@libs/MoneyRequestReportUtils';
+import {
+    getSelectedReportTransactionCountUpTo,
+    getTotalAmountForIOUReportPreviewButton,
+    isEveryReportTransactionSelected,
+    SUBMIT_POLICY_BLOCKING_SELECTION_COUNT,
+} from '@libs/MoneyRequestReportUtils';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {KYCFlowEvent, TriggerKYCFlow} from '@libs/PaymentUtils';
 import {isSubmitPolicy} from '@libs/PolicyUtils';
@@ -154,10 +160,6 @@ function useSelectionModeReportActions({
         onCleanup: turnOffMobileSelectionMode,
     });
 
-    const handleSubmitReport = () => {
-        lifecycleHandleSubmitReport(true);
-    };
-
     const confirmApproval = () => {
         lifecycleConfirmApproval(true);
     };
@@ -216,15 +218,15 @@ function useSelectionModeReportActions({
 
     const hasSubmitAction = primaryAction === CONST.REPORT.PRIMARY_ACTIONS.SUBMIT || secondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT);
     const hasApproveAction = primaryAction === CONST.REPORT.PRIMARY_ACTIONS.APPROVE || secondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.APPROVE);
-    const hasPayAction = primaryAction === CONST.REPORT.PRIMARY_ACTIONS.PAY || secondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.PAY);
+    // BillPaymentButton in the header pays a bill, so the selection menu leaves Pay out.
+    const hasPayAction = !isBillReport(report) && (primaryAction === CONST.REPORT.PRIMARY_ACTIONS.PAY || secondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.PAY));
     const hasUnapproveAction = secondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE);
 
     const allExpensesSelected = isEveryReportTransactionSelected(transactions, selectedTransactionIDs);
 
-    const selectedTransactionIDSet = new Set(selectedTransactionIDs);
-    const selectedTransactions = transactions.filter((transaction) => selectedTransactionIDSet.has(transaction.transactionID));
-    const hasSelectedTransactionsOnSubmitPolicy = isSubmitPolicy(policy) && selectedTransactions.length > 0;
-    const isBlockSubmitDueToSelectedTransactionsOnSubmitPolicy = hasSelectedTransactionsOnSubmitPolicy && selectedTransactions.length > 1;
+    const selectedCountOnSubmitPolicy = isSubmitPolicy(policy) ? getSelectedReportTransactionCountUpTo(transactions, selectedTransactionIDs, SUBMIT_POLICY_BLOCKING_SELECTION_COUNT) : 0;
+    const hasSelectedTransactionsOnSubmitPolicy = selectedCountOnSubmitPolicy > 0;
+    const isBlockSubmitDueToSelectedTransactionsOnSubmitPolicy = selectedCountOnSubmitPolicy >= SUBMIT_POLICY_BLOCKING_SELECTION_COUNT;
     const effectiveShouldBlockSubmit = shouldBlockSubmit || isBlockSubmitDueToSelectedTransactionsOnSubmitPolicy;
 
     // Shared payment hook
@@ -276,7 +278,8 @@ function useSelectionModeReportActions({
                 icon: expensifyIcons.Send,
                 value: CONST.REPORT.PRIMARY_ACTIONS.SUBMIT,
                 sentryLabel: CONST.SENTRY_LABEL.REPORT.SELECTION_TOOLBAR_MENU.SUBMIT,
-                onSelected: handleSubmitReport,
+                shouldPassMenuHidden: true,
+                onSelected: (menuHidden) => lifecycleHandleSubmitReport(true, menuHidden),
             };
         }
         if (hasApproveAction && !isBlockSubmitDueToPreventSelfApproval) {
@@ -289,8 +292,9 @@ function useSelectionModeReportActions({
                 backButtonText: shouldShowApproveSubMenu ? translate('iou.approve') : undefined,
                 subMenuItems: shouldShowApproveSubMenu ? approveSubMenuItems : undefined,
                 subMenuHeaderText: shouldShowApproveSubMenu ? approveSubMenuHeaderText : undefined,
+                shouldPassMenuHidden: true,
                 // Only reached when there is no submenu; otherwise PopoverMenu opens the submenu instead.
-                onSelected: () => confirmApproval(),
+                onSelected: (menuHidden) => lifecycleConfirmApproval(true, menuHidden),
             };
         }
         if (hasPayAction && !(isOffline && !canAllowSettlement)) {
@@ -306,7 +310,11 @@ function useSelectionModeReportActions({
             };
         }
         if (hasUnapproveAction) {
-            actions[index++] = {...lifecycleActions[CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE], onSelected: () => handleUnapproveReport(true)};
+            actions[index++] = {
+                ...lifecycleActions[CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE],
+                shouldPassMenuHidden: true,
+                onSelected: (menuHidden) => handleUnapproveReport(true, menuHidden),
+            };
         }
         return actions;
     })();
