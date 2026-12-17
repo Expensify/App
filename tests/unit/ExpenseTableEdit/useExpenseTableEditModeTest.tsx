@@ -1,8 +1,8 @@
-import {renderHook} from '@testing-library/react-native';
+import {act, renderHook} from '@testing-library/react-native';
 
 import {SearchQueryContext} from '@components/Search/SearchContext';
 
-import useDiscardExpenseTableEditOnSearchChange from '@hooks/useDiscardExpenseTableEditOnSearchChange';
+import useDiscardExpenseTableEditOnLeave from '@hooks/useDiscardExpenseTableEditOnLeave';
 import useExpenseTableEditMode from '@hooks/useExpenseTableEditMode';
 
 import {startExpenseTableEdit} from '@libs/actions/ExpenseTableEdit';
@@ -19,6 +19,22 @@ import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 jest.mock('@hooks/usePermissions', () => jest.fn(() => ({isBetaEnabled: () => true})));
 jest.mock('@hooks/useIsInlineEditLayout', () => jest.fn(() => true));
+
+let mockIsFocused = true;
+let mockBlurListeners: Array<() => void> = [];
+const mockNavigation = {
+    isFocused: () => mockIsFocused,
+    addListener: (event: string, listener: () => void) => {
+        mockBlurListeners.push(listener);
+        return () => {
+            mockBlurListeners = mockBlurListeners.filter((registered) => registered !== listener);
+        };
+    },
+};
+jest.mock('@react-navigation/native', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@react-navigation/native'),
+    useNavigation: () => mockNavigation,
+}));
 
 function getRecentSearchHash(query: string) {
     return buildSearchQueryJSON(query)?.recentSearchHash;
@@ -72,12 +88,14 @@ describe('useExpenseTableEditMode', () => {
     });
 });
 
-describe('useDiscardExpenseTableEditOnSearchChange', () => {
+describe('useDiscardExpenseTableEditOnLeave', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
     });
 
     beforeEach(async () => {
+        mockIsFocused = true;
+        mockBlurListeners = [];
         await Onyx.clear();
         startExpenseTableEdit(getRecentSearchHash('type:expense') ?? 0);
         await waitForBatchedUpdates();
@@ -86,7 +104,7 @@ describe('useDiscardExpenseTableEditOnSearchChange', () => {
     it('keeps the session on the search it started on', async () => {
         // Given edit mode was started on the flat list of all expenses
         // When the Spend page shows that search sorted differently
-        renderHook(() => useDiscardExpenseTableEditOnSearchChange(getRecentSearchHash('type:expense sortBy:merchant')));
+        renderHook(() => useDiscardExpenseTableEditOnLeave(getRecentSearchHash('type:expense sortBy:merchant')));
         await waitForBatchedUpdates();
 
         // Then the session and its drafts stay
@@ -96,7 +114,7 @@ describe('useDiscardExpenseTableEditOnSearchChange', () => {
     it('discards the session when the Spend page shows another search', async () => {
         // Given edit mode was started on the flat list of all expenses
         // When the user switches to "My expenses", which can drop drafted expenses from the results
-        renderHook(() => useDiscardExpenseTableEditOnSearchChange(getRecentSearchHash('type:expense from:me')));
+        renderHook(() => useDiscardExpenseTableEditOnLeave(getRecentSearchHash('type:expense from:me')));
         await waitForBatchedUpdates();
 
         // Then the session ends as if the user pressed Discard, so Save can't count drafts it no longer shows
@@ -105,11 +123,40 @@ describe('useDiscardExpenseTableEditOnSearchChange', () => {
 
     it('keeps the session while the Spend tab has not been shown yet', async () => {
         // Given edit mode was started on the flat list of all expenses
-        // When a preloaded Spend tab has no search to compare against yet
-        renderHook(() => useDiscardExpenseTableEditOnSearchChange(undefined));
+        // When a focused Spend page has no search to compare against yet
+        renderHook(() => useDiscardExpenseTableEditOnLeave(undefined));
         await waitForBatchedUpdates();
 
-        // Then the session stays for when the user opens Spend
+        // Then the session stays
         expect((await Onyx.get(ONYXKEYS.EXPENSE_TABLE_EDIT))?.isActive).toBe(true);
+    });
+
+    it('discards the session when the Spend page loses focus', async () => {
+        // Given edit mode on the search it started on
+        renderHook(() => useDiscardExpenseTableEditOnLeave(getRecentSearchHash('type:expense')));
+        await waitForBatchedUpdates();
+
+        // When another tab, an RHP or the search router takes the page's focus
+        await act(async () => {
+            for (const listener of mockBlurListeners) {
+                listener();
+            }
+        });
+        await waitForBatchedUpdates();
+
+        // Then the session ends as if the user pressed Discard
+        expect(await Onyx.get(ONYXKEYS.EXPENSE_TABLE_EDIT)).toBeUndefined();
+    });
+
+    it('discards a saved session when the Spend page mounts without focus', async () => {
+        // Given a saved session and a reload that landed on another tab, so the preloaded Spend page mounts unfocused and never blurs
+        mockIsFocused = false;
+
+        // When the page mounts
+        renderHook(() => useDiscardExpenseTableEditOnLeave(undefined));
+        await waitForBatchedUpdates();
+
+        // Then the session is dropped instead of coming back the next time the user opens Spend
+        expect(await Onyx.get(ONYXKEYS.EXPENSE_TABLE_EDIT)).toBeUndefined();
     });
 });

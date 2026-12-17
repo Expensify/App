@@ -49,7 +49,7 @@ function startExpenseTableEdit(queryHash: number) {
     Onyx.set(ONYXKEYS.EXPENSE_TABLE_EDIT, {isActive: true, queryHash});
 }
 
-/** Ends edit mode and drops its drafts, after Discard, a successful Save, or a switch to another search */
+/** Ends edit mode and drops its drafts, after Discard, a successful Save, a switch to another search, or leaving the page */
 function exitExpenseTableEdit() {
     cancelPendingDrafts();
     Onyx.set(ONYXKEYS.EXPENSE_TABLE_EDIT, null);

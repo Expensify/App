@@ -12,8 +12,8 @@ import usePermissions from './usePermissions';
 /**
  * Edit mode of the Spend expense table, for its toolbar, rows and cells. It only applies to a flat list of expenses in
  * the wide layout and to the search it started on. In the narrow layout it is inactive, but the session and its drafts
- * stay until Save or Discard, so they come back in the wide layout. Another search ends the session, see
- * useDiscardExpenseTableEditOnSearchChange.
+ * stay until Save or Discard, so they come back in the wide layout. Another search or leaving the page ends the session, see
+ * useDiscardExpenseTableEditOnLeave.
  */
 function useExpenseTableEditMode() {
     const {isBetaEnabled} = usePermissions();
