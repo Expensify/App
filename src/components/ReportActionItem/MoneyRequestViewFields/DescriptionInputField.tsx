@@ -6,6 +6,7 @@ import FormHelpMessage from '@components/FormHelpMessage';
 import MenuItem from '@components/MenuItem';
 import ScrollView from '@components/ScrollView';
 import TextInput from '@components/TextInput';
+import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import useLocalize from '@hooks/useLocalize';
@@ -82,7 +83,12 @@ function DescriptionInputField({transaction, updateParams, isReportInGroupPolicy
             setInputError('');
             setIsEditing(false);
         },
-        focusInput: () => inputRef.current?.focus(),
+        focusInput: () => {
+            if (!isTextInputRef(inputRef.current)) {
+                return;
+            }
+            inputRef.current.focus();
+        },
     });
 
     const descriptionHTML = getDescription(transaction);

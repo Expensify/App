@@ -3,6 +3,7 @@
  * through the same write the merchant page uses.
  */
 import TextInput from '@components/TextInput';
+import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import useLocalize from '@hooks/useLocalize';
@@ -60,7 +61,12 @@ function MerchantInputField({transaction, updateParams, errorText = '', children
             discardEditing();
             setInputError('');
         },
-        focusInput: () => inputRef.current?.focus(),
+        focusInput: () => {
+            if (!isTextInputRef(inputRef.current)) {
+                return;
+            }
+            inputRef.current.focus();
+        },
     });
 
     const saveMerchant = () => {

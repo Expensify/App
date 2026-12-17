@@ -16,7 +16,7 @@ describe('useSavedAmountInput', () => {
         // Given an amount input the user is typing in, which submits rather than blurs on Enter
         const blur = jest.fn();
         const {result} = renderHook(() => useSavedAmountInput({amount: 1000, currency: 'USD', decimals: 2, getAmountError: () => '', onSave: jest.fn()}));
-        result.current.inputRef.current = createMock<BaseTextInputRef>({blur});
+        result.current.inputRef.current = createMock<BaseTextInputRef>({blur, isFocused: () => true});
 
         // When Enter submits the input
         act(() => result.current.blurInput());

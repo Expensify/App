@@ -3,6 +3,7 @@
  * keeps what the user types while they type, and saves it when the input is left. Shared by the amount and tax amount
  * inputs so both treat an untouched, cleared or invalid input the same way.
  */
+import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import useMirroredInputValue from '@hooks/useMirroredInputValue';
@@ -109,7 +110,12 @@ function useSavedAmountInput({amount, isAmountPlaceholder = false, currency, dec
             setInputError('');
             showSavedAmount();
         },
-        focusInput: () => inputRef.current?.focus(),
+        focusInput: () => {
+            if (!isTextInputRef(inputRef.current)) {
+                return;
+            }
+            inputRef.current.focus();
+        },
     });
 
     const saveAmount = (typedAmount: string) => {
@@ -165,7 +171,10 @@ function useSavedAmountInput({amount, isAmountPlaceholder = false, currency, dec
     };
 
     const blurInput = () => {
-        inputRef.current?.blur();
+        if (!isTextInputRef(inputRef.current)) {
+            return;
+        }
+        inputRef.current.blur();
     };
 
     return {inputValue, inputError, inputKey: `${shownSavedValue}-${resetCount}`, startEditing, applyTypedAmount, saveTypedAmount, inputRef, blurInput};
