@@ -3583,6 +3583,7 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'Account approvato', heading: 'Approvato per pagare in tutto il mondo', description: 'Paga i membri ovunque si trovino.'},
             rejected: {title: 'Conto bancario rifiutato', heading: 'Il nostro partner ha rifiutato il tuo conto bancario', description: 'Chatta con Concierge per maggiori informazioni.'},
+            kycReviewError: {title: 'Problema di verifica', description: 'Qualcosa è andato storto da parte del nostro partner di pagamento. Riprova.'},
             directDebitRequired: {
                 headerTitle: 'Autorizza addebito diretto',
                 title: 'Autorizza addebito diretto',

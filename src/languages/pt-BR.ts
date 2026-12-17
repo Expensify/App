@@ -3588,6 +3588,7 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             approved: {title: 'Conta aprovada', heading: 'Aprovado para pagar no mundo todo', description: 'Pague membros onde quer que estejam.'},
             rejected: {title: 'Conta bancária rejeitada', heading: 'Nosso parceiro recusou sua conta bancária', description: 'Converse com o Concierge para mais informações.'},
+            kycReviewError: {title: 'Problema de verificação', description: 'Algo deu errado no lado do nosso parceiro de pagamentos. Tente novamente.'},
             directDebitRequired: {
                 headerTitle: 'Autorizar débito automático',
                 title: 'Autorizar débito automático',

@@ -3655,6 +3655,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 heading: 'Ο συνεργάτης μας απέρριψε τον τραπεζικό σας λογαριασμό',
                 description: 'Συνομιλήστε με το Concierge για περισσότερες πληροφορίες.',
             },
+            kycReviewError: {title: 'Πρόβλημα επαλήθευσης', description: 'Κάτι πήγε στραβά στην πλευρά του συνεργάτη μας πληρωμών. Παρακαλούμε προσπαθήστε ξανά.'},
             directDebitRequired: {
                 headerTitle: 'Εξουσιοδοτήστε άμεση χρέωση',
                 title: 'Εξουσιοδοτήστε άμεση χρέωση',
