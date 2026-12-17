@@ -1,9 +1,14 @@
 import Navigation from '@libs/Navigation/Navigation';
-import {buildCannedSearchQuery} from '@libs/SearchQueryUtils';
+import {buildCannedSearchQuery, buildQueryStringFromFilterFormValues, buildSearchQueryJSON, getSearchRootParamsFromRootState} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
 import createDynamicRoute from '@src/libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
-import getCreateReportRoute, {getReportsRootRoute, navigateToCreateReportWorkspaceSelection} from '@src/libs/Navigation/helpers/getCreateReportRoute';
+import getCreateReportRoute, {
+    getCreatedReportDestination,
+    getReportsRootRoute,
+    navigateToCreatedReportInReports,
+    navigateToCreateReportWorkspaceSelection,
+} from '@src/libs/Navigation/helpers/getCreateReportRoute';
 import isSearchTopmostFullScreenRoute from '@src/libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 
@@ -13,6 +18,16 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     setNavigationActionToMicrotaskQueue: jest.fn((callback: () => void) => callback()),
 }));
 
+jest.mock('@libs/Navigation/navigationRef', () => ({
+    isReady: jest.fn(() => false),
+    getRootState: jest.fn(),
+}));
+
+jest.mock('@libs/SearchQueryUtils', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/SearchQueryUtils'),
+    getSearchRootParamsFromRootState: jest.fn(),
+}));
+
 jest.mock('@src/libs/Navigation/helpers/isSearchTopmostFullScreenRoute', () => jest.fn());
 
 describe('getCreateReportRoute', () => {
@@ -20,11 +35,14 @@ describe('getCreateReportRoute', () => {
     const mockGetActiveRoute = jest.mocked(Navigation.getActiveRoute);
     const mockSetNavigationActionToMicrotaskQueue = jest.mocked(Navigation.setNavigationActionToMicrotaskQueue);
     const mockIsSearchTopmostFullScreenRoute = jest.mocked(isSearchTopmostFullScreenRoute);
+    const mockGetSearchRootParamsFromRootState = jest.mocked(getSearchRootParamsFromRootState);
+    const reportsRootQueryHash = buildSearchQueryJSON(buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT}))?.hash;
 
     beforeEach(() => {
         jest.clearAllMocks();
         mockGetActiveRoute.mockReturnValue('workspace/123');
         mockIsSearchTopmostFullScreenRoute.mockReturnValue(false);
+        mockGetSearchRootParamsFromRootState.mockReturnValue(undefined);
     });
 
     it('returns the Reports search root route', () => {
@@ -59,5 +77,113 @@ describe('getCreateReportRoute', () => {
         expect(mockNavigate).toHaveBeenNthCalledWith(1, getReportsRootRoute(), {forceReplace: true});
         expect(mockSetNavigationActionToMicrotaskQueue).toHaveBeenCalledTimes(1);
         expect(mockNavigate).toHaveBeenNthCalledWith(2, createDynamicRoute(DYNAMIC_ROUTES.NEW_REPORT_WORKSPACE_SELECTION.path));
+    });
+
+    it('opens the created report over the open reports search instead of switching to Reports', () => {
+        // Given the user is on My reports, whose snapshot is the one createNewReport adds the new report to
+        const myReportsQuery = buildQueryStringFromFilterFormValues({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, from: ['1']});
+        mockIsSearchTopmostFullScreenRoute.mockReturnValue(true);
+        mockGetSearchRootParamsFromRootState.mockReturnValue({q: myReportsQuery, searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
+
+        // When the created report is opened after the upgrade
+        navigateToCreatedReportInReports('42', getCreatedReportDestination(1));
+
+        // Then it opens over My reports, so the list behind it shows the new report without a refresh
+        const myReportsRoute = ROUTES.SEARCH_ROOT.getRoute({query: myReportsQuery, searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
+        expect(mockNavigate).toHaveBeenCalledTimes(1);
+        expect(mockNavigate).toHaveBeenCalledWith(ROUTES.SEARCH_MONEY_REQUEST_REPORT.getRoute({reportID: '42', backTo: myReportsRoute}), undefined);
+    });
+
+    it('navigates to Reports before opening the created report when the open search does not list reports', () => {
+        // Given the user is on Expenses, whose snapshot never gets the new report
+        mockIsSearchTopmostFullScreenRoute.mockReturnValue(true);
+        mockGetSearchRootParamsFromRootState.mockReturnValue({q: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE})});
+
+        // When the created report is opened after the upgrade
+        navigateToCreatedReportInReports('42', getCreatedReportDestination(1));
+
+        // Then Reports opens first so going back from the report returns to Reports
+        expect(mockNavigate).toHaveBeenCalledTimes(2);
+        expect(mockNavigate).toHaveBeenNthCalledWith(1, getReportsRootRoute(), undefined);
+        expect(mockNavigate).toHaveBeenNthCalledWith(2, ROUTES.SEARCH_MONEY_REQUEST_REPORT.getRoute({reportID: '42', backTo: getReportsRootRoute()}));
+    });
+
+    it('navigates to Reports before opening the created report when Search is not the topmost fullscreen route and no reports search was opened', () => {
+        // Given the user started the upgrade outside Search and has not opened a reports search, so no snapshot got the new report
+        mockIsSearchTopmostFullScreenRoute.mockReturnValue(false);
+
+        // When the created report is opened after the upgrade
+        navigateToCreatedReportInReports('42', getCreatedReportDestination(1));
+
+        // Then Reports opens first so going back from the report returns to Reports instead of Inbox
+        expect(mockNavigate).toHaveBeenCalledTimes(2);
+        expect(mockNavigate).toHaveBeenNthCalledWith(1, getReportsRootRoute(), undefined);
+        expect(mockNavigate).toHaveBeenNthCalledWith(2, ROUTES.SEARCH_MONEY_REQUEST_REPORT.getRoute({reportID: '42', backTo: getReportsRootRoute()}));
+    });
+
+    it('navigates to the last opened reports search before opening the created report when Search is not the topmost fullscreen route', () => {
+        // Given the user started the upgrade from Home after last opening My reports, whose snapshot createNewReport adds the new report to
+        const myReportsQuery = buildQueryStringFromFilterFormValues({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, from: ['1']});
+        mockIsSearchTopmostFullScreenRoute.mockReturnValue(false);
+        mockGetSearchRootParamsFromRootState.mockReturnValue({q: myReportsQuery, searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
+
+        // When the created report is opened after the upgrade
+        navigateToCreatedReportInReports('42', getCreatedReportDestination(1));
+
+        // Then My reports opens first, so the list behind the report shows it without a refresh and going back returns to My reports
+        const myReportsRoute = ROUTES.SEARCH_ROOT.getRoute({query: myReportsQuery, searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
+        expect(mockNavigate).toHaveBeenCalledTimes(2);
+        expect(mockNavigate).toHaveBeenNthCalledWith(1, myReportsRoute, undefined);
+        expect(mockNavigate).toHaveBeenNthCalledWith(2, ROUTES.SEARCH_MONEY_REQUEST_REPORT.getRoute({reportID: '42', backTo: myReportsRoute}));
+    });
+
+    it('adds the created report to no other search when the latest Search page lists reports', () => {
+        // Given the user last opened My reports, whose snapshot createNewReport adds the new report to
+        const myReportsQuery = buildQueryStringFromFilterFormValues({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, from: ['1']});
+        mockGetSearchRootParamsFromRootState.mockReturnValue({q: myReportsQuery, searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
+
+        // When the searches that should also get the created report are computed
+        const hashes = getCreatedReportDestination(1).additionalSnapshotHashes;
+
+        // Then there are none, since the created report is opened over My reports
+        expect(hashes).toEqual([]);
+    });
+
+    it.each([
+        ['is Expenses, whose results never get the new report', {q: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE})}],
+        ['lists chats, whose results get the new report but which the report is not opened over', {q: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.CHAT})}],
+        [
+            "is Approve, a reports search that doesn't list a new report of the user's own",
+            {
+                q: buildQueryStringFromFilterFormValues({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, action: CONST.SEARCH.ACTION_FILTERS.APPROVE}),
+                searchKey: CONST.SEARCH.SEARCH_KEYS.APPROVE,
+            },
+        ],
+        ["lists another user's reports, which never include the new report", {q: buildQueryStringFromFilterFormValues({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, from: ['2']})}],
+        ['was never opened, so no results get the new report', undefined],
+    ])('adds the created report to Reports when the latest Search page %s', (_name, searchRootParams) => {
+        // Given a latest Search page that is neither Reports nor My reports of the current user
+        mockGetSearchRootParamsFromRootState.mockReturnValue(searchRootParams);
+
+        // When the searches that should also get the created report are computed
+        const hashes = getCreatedReportDestination(1).additionalSnapshotHashes;
+
+        // Then it is Reports, which the created report is opened over and whose cached results would not show it until the next request
+        expect(hashes).toEqual([reportsRootQueryHash]);
+    });
+
+    it('navigates to Reports before opening the created report when the open reports search has other filters', () => {
+        // Given the user is on a reports search with a status filter, which may not list the new empty report
+        const filteredReportsQuery = `${buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT})} status:${CONST.SEARCH.STATUS.EXPENSE_REPORT.APPROVED}`;
+        mockIsSearchTopmostFullScreenRoute.mockReturnValue(true);
+        mockGetSearchRootParamsFromRootState.mockReturnValue({q: filteredReportsQuery});
+
+        // When the created report is opened after the upgrade
+        navigateToCreatedReportInReports('42', getCreatedReportDestination(1));
+
+        // Then Reports opens first, so the list behind the report shows it and going back returns to Reports
+        expect(mockNavigate).toHaveBeenCalledTimes(2);
+        expect(mockNavigate).toHaveBeenNthCalledWith(1, getReportsRootRoute(), undefined);
+        expect(mockNavigate).toHaveBeenNthCalledWith(2, ROUTES.SEARCH_MONEY_REQUEST_REPORT.getRoute({reportID: '42', backTo: getReportsRootRoute()}));
     });
 });
