@@ -5171,9 +5171,10 @@ const staticStyles = (theme: ThemeColors) =>
             textAlign: 'center',
         },
 
+        // The row is inset from both popover edges, so it is narrower than the popover by twice the inset.
         contextMenuItemPopoverMaxWidth: {
-            minWidth: variables.compactPopoverMenuWidth,
-            maxWidth: variables.compactPopoverMenuWidth,
+            minWidth: variables.compactPopoverMenuWidth - 2 * popoverMenuItemInset,
+            maxWidth: variables.compactPopoverMenuWidth - 2 * popoverMenuItemInset,
         },
 
         formSpaceVertical: {
