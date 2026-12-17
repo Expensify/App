@@ -26,6 +26,7 @@ const UNKNOWN_CARD_ID = 999;
 
 let mockSelectedTransactions: SelectedTransactions = {};
 let mockOnyxValues: Record<string, unknown> = {};
+let mockNonPersonalAndWorkspaceCards: CardList | undefined;
 let mockAreAllMatchingItemsSelected = false;
 type EditReportCommonProps = React.ComponentProps<typeof IOURequestEditReportCommon>;
 const mockEditReportCommon = jest.fn<null, [EditReportCommonProps]>(() => null);
@@ -56,6 +57,7 @@ jest.mock('@hooks/useOnyx', () => ({
     __esModule: true,
     default: (key: string, options?: {selector?: (value: unknown) => unknown}) => [options?.selector ? options.selector(mockOnyxValues[key]) : mockOnyxValues[key]],
 }));
+jest.mock('@hooks/useNonPersonalAndWorkspaceCardList', () => ({__esModule: true, default: () => mockNonPersonalAndWorkspaceCards}));
 jest.mock('@hooks/useAlertModals', () => ({__esModule: true, default: () => ({showOfflineModal: jest.fn(), showMoveReportUnavailableModal: mockShowMoveReportUnavailableModal})}));
 jest.mock('@hooks/useConditionalCreateEmptyReportConfirmation', () => ({__esModule: true, default: () => ({handleCreateReport: jest.fn()})}));
 jest.mock('@hooks/useCurrencyList', () => ({useCurrencyListActions: () => ({getCurrencyDecimals: () => 2, getCurrencySymbol: () => '$'})}));
@@ -96,6 +98,7 @@ describe('SearchTransactionsChangeReport', () => {
     beforeEach(() => {
         mockEditReportCommon.mockClear();
         mockOnyxValues = {};
+        mockNonPersonalAndWorkspaceCards = undefined;
         mockSelectedTransactions = {};
         mockAreAllMatchingItemsSelected = false;
         mockSuggestMergeReports.mockReset().mockResolvedValue(false);
@@ -106,7 +109,7 @@ describe('SearchTransactionsChangeReport', () => {
     it("targets another cardholder's reports when moving their unreported card expenses", () => {
         // Given an admin moving two unreported expenses from a card on a feed they manage, owned by someone else
         const nonPersonalAndWorkspaceCards: CardList = {[FEED_CARD_ID]: createMock<Card>({cardID: FEED_CARD_ID, accountID: CARDHOLDER_ACCOUNT_ID})};
-        mockOnyxValues = {[ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST]: nonPersonalAndWorkspaceCards};
+        mockNonPersonalAndWorkspaceCards = nonPersonalAndWorkspaceCards;
         mockSelectedTransactions = {tx1: makeUnreportedCardExpense('tx1', FEED_CARD_ID), tx2: makeUnreportedCardExpense('tx2', FEED_CARD_ID)};
 
         // When the Move screen opens
@@ -124,7 +127,7 @@ describe('SearchTransactionsChangeReport', () => {
             [FEED_CARD_ID]: createMock<Card>({cardID: FEED_CARD_ID, accountID: CARDHOLDER_ACCOUNT_ID}),
             [SECOND_FEED_CARD_ID]: createMock<Card>({cardID: SECOND_FEED_CARD_ID, accountID: SECOND_CARDHOLDER_ACCOUNT_ID}),
         };
-        mockOnyxValues = {[ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST]: nonPersonalAndWorkspaceCards};
+        mockNonPersonalAndWorkspaceCards = nonPersonalAndWorkspaceCards;
         mockSelectedTransactions = {tx1: makeUnreportedCardExpense('tx1', FEED_CARD_ID), tx2: makeUnreportedCardExpense('tx2', SECOND_FEED_CARD_ID)};
 
         // When the Move screen opens
