@@ -1,34 +1,39 @@
 import {act, render} from '@testing-library/react-native';
 
+import type {ViewportBottomAnchor} from '@pages/inbox/report/ReportActionsList/useViewportBottomAnchor/types';
 import type {ViewportBottomAnchoredLegendListProps} from '@pages/inbox/report/ReportActionsList/ViewportBottomAnchoredLegendList';
 import ViewportBottomAnchoredLegendList from '@pages/inbox/report/ReportActionsList/ViewportBottomAnchoredLegendList';
 
 import type {LegendListRef} from '@legendapp/list/react-native';
 import type {LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
 
-import {LegendList} from '@legendapp/list/react-native';
 import React from 'react';
 
 import createMock from '../../../../utils/createMock';
 
 type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
 
+/** The props of LegendList that the tests read. */
+type ListProps = Pick<ViewportBottomAnchoredLegendListProps, 'onReady' | 'onScroll' | 'onLayout'> & Pick<ViewportBottomAnchor, 'renderScrollComponent'>;
+
+const mockRenderList = jest.fn<void, [ListProps]>();
 const mockMountList = jest.fn();
 
 // LegendList needs native layout. The tests call its callbacks themselves and count how often it mounts.
 jest.mock('@legendapp/list/react-native', () => {
     const ReactActual = jest.requireActual<typeof React>('react');
-    function MockLegendList() {
+    function MockLegendList(props: ListProps) {
+        mockRenderList(props);
         ReactActual.useEffect(() => {
             mockMountList();
         }, []);
         return null;
     }
-    return {LegendList: jest.fn(MockLegendList)};
+    return {LegendList: MockLegendList};
 });
 
 const getListProps = () => {
-    const props = jest.mocked(LegendList).mock.lastCall?.at(0);
+    const props = mockRenderList.mock.lastCall?.at(0);
     if (!props) {
         throw new Error('LegendList has not rendered');
     }

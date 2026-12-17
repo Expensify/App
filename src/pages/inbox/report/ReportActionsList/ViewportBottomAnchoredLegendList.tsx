@@ -3,20 +3,26 @@
  * place when the list resizes. Both are created and dropped together, so a new list never inherits the tracking of
  * the list it replaces.
  */
+import type {LegendListProps} from '@components/LegendList';
+import LegendList from '@components/LegendList';
+
 import type * as OnyxTypes from '@src/types/onyx';
 
-import type {LegendListProps, LegendListRef} from '@legendapp/list/react-native';
+import type {LegendListRef} from '@legendapp/list/react-native';
 import type {RefObject} from 'react';
 import type {LayoutChangeEvent} from 'react-native';
 
-import {LegendList} from '@legendapp/list/react-native';
 import React, {useRef} from 'react';
 
 import type {ScrollEvent} from './useViewportBottomAnchor/types';
 
 import useViewportBottomAnchor from './useViewportBottomAnchor';
 
-type ViewportBottomAnchoredLegendListProps = Omit<LegendListProps<OnyxTypes.ReportAction>, 'data' | 'renderScrollComponent'> & {
+// The wrapped handlers are declared here instead of taken from LegendList, whose web typings give them DOM events.
+type ViewportBottomAnchoredLegendListProps = Omit<
+    LegendListProps<OnyxTypes.ReportAction>,
+    'ref' | 'data' | 'renderScrollComponent' | 'onReady' | 'onScroll' | 'onUserScroll' | 'onLayout'
+> & {
     ref: RefObject<LegendListRef | null>;
 
     data: readonly OnyxTypes.ReportAction[];
@@ -26,6 +32,14 @@ type ViewportBottomAnchoredLegendListProps = Omit<LegendListProps<OnyxTypes.Repo
 
     /** Called with the new distance from the end of the list after a resize moved the offset. */
     onViewportBottomPreserved?: (distanceFromEnd: number) => void;
+
+    onReady?: () => void;
+
+    onScroll?: (event: ScrollEvent) => void;
+
+    onUserScroll?: () => void;
+
+    onLayout?: (event: LayoutChangeEvent) => void;
 };
 
 /**
