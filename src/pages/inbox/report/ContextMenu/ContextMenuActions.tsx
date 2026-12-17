@@ -1986,7 +1986,8 @@ const ContextMenuActions: ContextMenuAction[] = [
                 reportID = actionToDelete?.childReportID;
             }
 
-            // Per diem splits have to add up to the original expense, so they can only be removed through Edit splits.
+            // Hide Delete for per-diem expense split children in every chat — users must edit the
+            // splits instead (matches the secondary "More" menu behavior).
             // An admin's Delete on a member's report preview still shows, because it deletes the report and leaves its expenses unreported.
             if (isMoneyRequestAction(actionToDelete) && iouTransaction) {
                 const originalTransaction = transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${iouTransaction.comment?.originalTransactionID}`];

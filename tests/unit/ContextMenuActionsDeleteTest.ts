@@ -168,7 +168,7 @@ describe('ContextMenuActions delete action', () => {
         // When the context menu determines which actions to show
         const shouldShowDelete = deleteAction.shouldShow(payload);
 
-        // Then Delete is hidden because per diem splits have to add up to the original expense, so they can only be removed through Edit splits
+        // Then Delete is hidden because users must edit per diem splits instead, matching the More menu
         expect(shouldShowDelete).toBe(false);
     });
 });
