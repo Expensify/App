@@ -6,7 +6,7 @@ import {getAccountIDsByLogins} from '@libs/PersonalDetailsUtils';
 import {getPolicyReimburserEmail} from '@libs/PolicyPaymentUtils';
 
 import CONST from '@src/CONST';
-import type {BankAccountList, OnyxInputOrEntry, Policy} from '@src/types/onyx';
+import type {BankAccount, BankAccountList, OnyxInputOrEntry, Policy} from '@src/types/onyx';
 
 import type {NullishDeep, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -148,6 +148,24 @@ function getABAWithdrawalAccount(policy: OnyxInputOrEntry<Policy>) {
 }
 
 /**
+ * The current user's copy of the workspace's AU withdrawal account, or undefined when it isn't shared with them.
+ * It's matched by BSB and account number, since the policy only has the ID of whoever connected the account.
+ */
+function getAccessibleABAWithdrawalAccount(policy: OnyxInputOrEntry<Policy>, bankAccountList: OnyxEntry<BankAccountList>): BankAccount | undefined {
+    const {routingNumber, accountNumber} = getABAWithdrawalAccount(policy) ?? {};
+    if (!routingNumber || !accountNumber) {
+        return undefined;
+    }
+
+    return Object.values(bankAccountList ?? {}).find(
+        (bankAccount) =>
+            bankAccount?.accountData?.routingNumber === routingNumber &&
+            bankAccount.accountData.accountNumber === accountNumber &&
+            bankAccount.accountData.state !== CONST.BANK_ACCOUNT.STATE.DELETED,
+    );
+}
+
+/**
  * Whether the workspace's AU withdrawal account was set up to pay with ABA files, so its members only need the ABA deposit account form
  */
 function isPolicyPayingViaABA(policy: OnyxInputOrEntry<Policy>): boolean {
@@ -223,6 +241,7 @@ export {
     isAutoPayApprovedReportsAvailable,
     getReimburserAccountID,
     getABAWithdrawalAccount,
+    getAccessibleABAWithdrawalAccount,
     isPolicyPayingViaABA,
     canPayViaABA,
     getReimbursementCountryISOs,

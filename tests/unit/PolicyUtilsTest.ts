@@ -89,6 +89,7 @@ import {
     getSageIntacctVendors,
     arePaymentsEnabled,
     canPayViaABA,
+    getAccessibleABAWithdrawalAccount,
     isPolicyPayingViaABA,
     getPolicyBankAccountCountry,
     getReimbursementAccountCountries,
@@ -183,6 +184,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {
     BankAccount,
+    BankAccountList,
     PersonalDetailsList,
     Policy,
     PolicyCategories,
@@ -5483,6 +5485,55 @@ describe('PolicyUtils', () => {
 
                 // Then they can't, since only admins can pay via ABA, and the file needs an open AU withdrawal account
                 expect(result).toBe(false);
+            });
+        });
+
+        describe('getAccessibleABAWithdrawalAccount', () => {
+            const policy = createMock<Policy>({
+                id: '1',
+                reimbursement: {countries: {[CONST.COUNTRY.AU]: {bankAccountID: 1, routingNumber: '762-133', accountNumber: 'XXXX4567', state: CONST.BANK_ACCOUNT.STATE.OPEN}}},
+            });
+            const sharedCopy = createMock<BankAccount>({
+                accountData: {bankAccountID: 2, routingNumber: '762-133', accountNumber: 'XXXX4567', state: CONST.BANK_ACCOUNT.STATE.OPEN},
+            });
+
+            it('should return the copy of the workspace AU withdrawal account that was shared with the user', () => {
+                // Given the workspace's AU withdrawal account was shared with the user
+                const bankAccountList: BankAccountList = {2: sharedCopy};
+
+                // When looking for a copy in the user's bank accounts
+                const result = getAccessibleABAWithdrawalAccount(policy, bankAccountList);
+
+                // Then their copy is found, even though its bankAccountID is different from the workspace's
+                expect(result).toBe(sharedCopy);
+            });
+
+            it.each([
+                ['the user has no bank accounts', undefined],
+                ['the user deleted their copy', {2: {...sharedCopy, accountData: {...sharedCopy.accountData, state: CONST.BANK_ACCOUNT.STATE.DELETED}}}],
+                ['the user only has another account with the same BSB', {3: {...sharedCopy, accountData: {...sharedCopy.accountData, bankAccountID: 3, accountNumber: 'XXXX9999'}}}],
+                [
+                    'the user only has another account with the same account number',
+                    {3: {...sharedCopy, accountData: {...sharedCopy.accountData, bankAccountID: 3, routingNumber: '062-000'}}},
+                ],
+            ])('should return undefined when %s', (_, bankAccountList: BankAccountList | undefined) => {
+                // Given the user has no copy of the workspace's AU withdrawal account they can pay from
+                // When looking for a copy in the user's bank accounts
+                const result = getAccessibleABAWithdrawalAccount(policy, bankAccountList);
+
+                // Then none is found
+                expect(result).toBeUndefined();
+            });
+
+            it('should return undefined when the workspace has no AU withdrawal account', () => {
+                // Given a workspace without an AU withdrawal account
+                const policyWithoutAUAccount = createMock<Policy>({id: '1', reimbursement: {countries: {}}});
+
+                // When looking for a copy in the user's bank accounts
+                const result = getAccessibleABAWithdrawalAccount(policyWithoutAUAccount, {2: sharedCopy});
+
+                // Then none is found, even though the user has an AU bank account
+                expect(result).toBeUndefined();
             });
         });
 
