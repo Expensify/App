@@ -420,7 +420,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
         });
     };
 
-    const dismissError = (login: string, accountID: number, pendingAction?: PendingAction, hasCategoryVisibilityError = false, hasMemberError = true) => {
+    const dismissError = (login: string, accountID: number, pendingAction?: PendingAction, hasCategoryVisibilityError = false, hasMemberError = true, hasOnlyMemberFieldErrors = false) => {
         if (hasCategoryVisibilityError) {
             clearPolicyMemberCategoryVisibilityError(route.params.policyID, login);
         }
@@ -435,7 +435,8 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             return;
         }
 
-        if (pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE) {
+        // A failed field save can leave no pending action, which would otherwise read as a failed invite and remove the member
+        if (pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE || hasOnlyMemberFieldErrors) {
             clearUpdateMemberRoleError(route.params.policyID, login);
             return;
         }
@@ -493,6 +494,11 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     const selectablePayerRoles = getSelectableRoles(policy, currentUserLogin ?? '', [...PAYER_ROLES]);
     const policyRoles = Object.values(CONST.POLICY.ROLE);
     const data: WorkspaceMemberRowData[] = filteredMembers.map(({policyEmployee, accountID, details, hasKnownAccountID}) => {
+        const memberFieldErrorKeys = [policyEmployee.errorFields?.role, policyEmployee.errorFields?.hasOfficeWorkArrangement, policyEmployee.errorFields?.officeID].flatMap((fieldErrors) =>
+            Object.keys(fieldErrors ?? {}),
+        );
+        // A failed invite adds its own error too, and dismissing it must still remove the member the server never added
+        const hasOnlyMemberFieldErrors = memberFieldErrorKeys.length > 0 && Object.keys(policyEmployee.errors ?? {}).every((key) => memberFieldErrorKeys.includes(key));
         const isPendingDeleteOrError = canEditWorkspaceSettings && (policyEmployee.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || !isEmptyObject(policyEmployee.errors));
         const employeeRole = policyRoles.find((policyRole) => policyRole === policyEmployee.role);
         const login = details.login ?? '';
@@ -557,7 +563,14 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             invitedSecondaryLogin: details?.login ? (invitedPrimaryToSecondaryLogins[details.login] ?? '') : '',
             action: () => openMemberDetails(accountID, login),
             dismissError: () =>
-                dismissError(login, accountID, policyEmployee.pendingAction, !isEmptyObject(policyEmployee.errorFields?.categoryVisibility), !isEmptyObject(policyEmployee.errors)),
+                dismissError(
+                    login,
+                    accountID,
+                    policyEmployee.pendingAction,
+                    !isEmptyObject(policyEmployee.errorFields?.categoryVisibility),
+                    !isEmptyObject(policyEmployee.errors),
+                    hasOnlyMemberFieldErrors,
+                ),
         };
     });
 
