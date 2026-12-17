@@ -4,6 +4,8 @@
  * Keep this in step with `PolicyCopier::getControlCopyRules()` in Auth, which rejects the same copies on
  * the server. A rule fires only for a value someone chose, never for the defaults the Control upgrade
  * writes (`glCodes`, disabled expense limits), so a Control workspace nobody customized copies to Collect.
+ * A setting counts only while its feature is on, and only on a Control source: a Collect source holds
+ * Control-only settings only as leftovers of a downgrade, which stay off on a Collect target.
  * `reports` and `invoices` need no rule here because the feature gate already requires Control for them.
  */
 import CONST from '@src/CONST';
@@ -28,6 +30,9 @@ type CollectTarget = {
 
     /** The copy drops the source RuleBot or swaps in the target's, so its role reaches only a target that uses the same RuleBot. */
     ruleBotAccountID?: number;
+
+    /** A Submit workspace turns every member role into Editor, so no custom role reaches it. */
+    isSubmit: boolean;
 };
 
 type ControlRuleSource = {
@@ -44,6 +49,7 @@ type ControlCopyRule = {
     part: Part;
     reason: string;
     labelKey: TranslationPaths;
+    isFeatureEnabled: (policy: Policy) => boolean;
     isUsed: (source: ControlRuleSource) => boolean;
 };
 
@@ -190,6 +196,7 @@ function getCollectTarget(target: Policy, sourceCurrency: string, isCurrencyCopi
         currency: isCurrencyCopied && !hasLinkedWithdrawalAccount(target) ? sourceCurrency : targetCurrency,
         ownerEmail: target.owner ?? '',
         ruleBotAccountID: target.ruleBotAccountID,
+        isSubmit: target.type === CONST.POLICY.TYPE.SUBMIT,
     };
 }
 
@@ -198,18 +205,14 @@ function hasCustomRoles({policy, collectTargets, ruleBotEmail}: ControlRuleSourc
         isActiveItem(employee) && CORPORATE_ONLY_ROLES.has(employee?.role ?? '') ? [email.toLowerCase()] : [],
     );
     const sourceRuleBotEmail = ruleBotEmail?.toLowerCase();
-    return collectTargets.some(({ownerEmail, ruleBotAccountID}) =>
-        customRoleEmails.some((email) => email !== ownerEmail.toLowerCase() && (email !== sourceRuleBotEmail || ruleBotAccountID === policy.ruleBotAccountID)),
+    return collectTargets.some(
+        ({ownerEmail, ruleBotAccountID, isSubmit}) =>
+            !isSubmit && customRoleEmails.some((email) => email !== ownerEmail.toLowerCase() && (email !== sourceRuleBotEmail || ruleBotAccountID === policy.ruleBotAccountID)),
     );
 }
 
 function hasAdvancedApproval({policy}: ControlRuleSource): boolean {
-    // A downgrade leaves an external workflow in place, whatever the plan.
-    if (policy.approvalMode === CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL) {
-        return true;
-    }
-    // Submit workspaces always run in advanced mode for their own approvals, so only a Control workspace has a custom approval workflow.
-    return policy.type === CONST.POLICY.TYPE.CORPORATE && policy.approvalMode === CONST.POLICY.APPROVAL_MODE.ADVANCED;
+    return policy.approvalMode === CONST.POLICY.APPROVAL_MODE.ADVANCED || policy.approvalMode === CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL;
 }
 
 function hasAutoApproval({policy}: ControlRuleSource): boolean {
@@ -221,8 +224,8 @@ function hasAutoApproval({policy}: ControlRuleSource): boolean {
 }
 
 function hasAutoPay({policy, collectTargets}: ControlRuleSource): boolean {
-    // Auto-pay is copied only together with its bank account.
-    if (!policy.autoReimbursement || !policy.achAccount || !isPositiveNumber(policy.autoReimbursement.limit)) {
+    // Auto-pay is copied only together with its bank account, and pays only while workflows are on.
+    if (!policy.areWorkflowsEnabled || !policy.autoReimbursement || !policy.achAccount || !isPositiveNumber(policy.autoReimbursement.limit)) {
         return false;
     }
     const sourceCurrency = policy.outputCurrency || CONST.CURRENCY.USD;
@@ -237,7 +240,9 @@ function hasCategoryCodes({policy, categories}: ControlRuleSource): boolean {
     );
 }
 
-function hasCategoryLimitsOrRequirements({categories}: ControlRuleSource): boolean {
+function hasCategoryLimitsOrRequirements({policy, categories}: ControlRuleSource): boolean {
+    // Required attendees do nothing while attendee tracking is off. It is on unless turned off.
+    const isAttendeeTrackingEnabled = policy.isAttendeeTrackingEnabled !== false;
     return Object.values(categories ?? {}).some(
         (category) =>
             isActiveItem(category) &&
@@ -245,7 +250,7 @@ function hasCategoryLimitsOrRequirements({categories}: ControlRuleSource): boole
                 hasExpenseLimitOverride(category.maxAmountNoReceipt) ||
                 hasExpenseLimitOverride(category.maxAmountNoItemizedReceipt) ||
                 isTruthy(category.areCommentsRequired) ||
-                isTruthy(category.areAttendeesRequired) ||
+                (isAttendeeTrackingEnabled && isTruthy(category.areAttendeesRequired)) ||
                 isNonEmptyString(category.commentHint)),
     );
 }
@@ -275,32 +280,91 @@ function hasControlConnection({policy}: ControlRuleSource): boolean {
     return [...CONTROL_ONLY_CONNECTION_NAMES].some((connectionName) => hasConfiguredConnection(policy, connectionName));
 }
 
+const isAlwaysEnabled = () => true;
+
+const areApprovalsEnabled = (policy: Policy) => policy.approvalMode !== CONST.POLICY.APPROVAL_MODE.OPTIONAL;
+
+/** Auth treats a missing switch as on for categories and tags. */
+const areCategoriesEnabled = (policy: Policy) => policy.areCategoriesEnabled !== false;
+
+const areTagsEnabled = (policy: Policy) => policy.areTagsEnabled !== false;
+
+/** A Control workspace without the rules switch predates it, and its category rules are on. */
+const areCategoryRulesEnabled = (policy: Policy) => areCategoriesEnabled(policy) && policy.areRulesEnabled !== false;
+
+const isTaxTrackingEnabled = (policy: Policy) => !!policy.tax?.trackingEnabled;
+
 const CONTROL_COPY_RULES: readonly ControlCopyRule[] = [
-    {part: 'members', reason: 'members.customRoles', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.customRoles', isUsed: hasCustomRoles},
-    {part: 'workflows', reason: 'workflows.advancedApproval', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.advancedApproval', isUsed: hasAdvancedApproval},
-    {part: 'workflows', reason: 'workflows.autoApproval', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.autoApproval', isUsed: hasAutoApproval},
-    {part: 'workflows', reason: 'workflows.autoPay', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.autoPay', isUsed: hasAutoPay},
-    {part: 'rules', reason: 'rules.autoApproval', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.autoApproval', isUsed: hasAutoApproval},
-    {part: 'rules', reason: 'categories.limitsAndRequirements', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.categoryLimits', isUsed: hasCategoryLimitsOrRequirements},
-    {part: 'categories', reason: 'categories.codes', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.categoryCodes', isUsed: hasCategoryCodes},
+    {
+        part: 'members',
+        reason: 'members.customRoles',
+        labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.customRoles',
+        isFeatureEnabled: isAlwaysEnabled,
+        isUsed: hasCustomRoles,
+    },
+    {
+        part: 'workflows',
+        reason: 'workflows.advancedApproval',
+        labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.advancedApproval',
+        isFeatureEnabled: isAlwaysEnabled,
+        isUsed: hasAdvancedApproval,
+    },
+    {
+        part: 'workflows',
+        reason: 'workflows.autoApproval',
+        labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.autoApproval',
+        isFeatureEnabled: areApprovalsEnabled,
+        isUsed: hasAutoApproval,
+    },
+    {part: 'workflows', reason: 'workflows.autoPay', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.autoPay', isFeatureEnabled: isAlwaysEnabled, isUsed: hasAutoPay},
+    {
+        part: 'categories',
+        reason: 'categories.codes',
+        labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.categoryCodes',
+        isFeatureEnabled: areCategoriesEnabled,
+        isUsed: hasCategoryCodes,
+    },
     {
         part: 'categories',
         reason: 'categories.limitsAndRequirements',
         labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.categoryLimits',
+        isFeatureEnabled: areCategoryRulesEnabled,
         isUsed: hasCategoryLimitsOrRequirements,
     },
-    {part: 'tags', reason: 'tags.glCodes', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.tagGLCodes', isUsed: hasTagGLCodes},
-    {part: 'tags', reason: 'tags.multiLevel', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.multiLevelTags', isUsed: hasMultiLevelTags},
-    {part: 'taxes', reason: 'taxes.customCodes', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.customTaxCodes', isUsed: hasCustomTaxCodes},
-    {part: 'accounting', reason: 'accounting.controlConnection', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.controlConnection', isUsed: hasControlConnection},
+    {part: 'tags', reason: 'tags.glCodes', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.tagGLCodes', isFeatureEnabled: areTagsEnabled, isUsed: hasTagGLCodes},
+    {
+        part: 'tags',
+        reason: 'tags.multiLevel',
+        labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.multiLevelTags',
+        isFeatureEnabled: areTagsEnabled,
+        isUsed: hasMultiLevelTags,
+    },
+    {
+        part: 'taxes',
+        reason: 'taxes.customCodes',
+        labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.customTaxCodes',
+        isFeatureEnabled: isTaxTrackingEnabled,
+        isUsed: hasCustomTaxCodes,
+    },
+    {
+        part: 'accounting',
+        reason: 'accounting.controlConnection',
+        labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.controlConnection',
+        isFeatureEnabled: isAlwaysEnabled,
+        isUsed: hasControlConnection,
+    },
 ];
 
 /** The Control-only settings the source uses for the selected parts. Empty when the source can be copied to a Collect workspace as is. */
 function getControlOnlyCopyReasons(source: ControlRuleSource | undefined, parts: readonly Part[]): ControlOnlyCopyReason[] {
-    if (!source) {
+    if (source?.policy.type !== CONST.POLICY.TYPE.CORPORATE) {
         return [];
     }
-    return CONTROL_COPY_RULES.filter((rule) => parts.includes(rule.part) && rule.isUsed(source)).map(({part, reason, labelKey}) => ({part, reason, labelKey}));
+    return CONTROL_COPY_RULES.filter((rule) => parts.includes(rule.part) && rule.isFeatureEnabled(source.policy) && rule.isUsed(source)).map(({part, reason, labelKey}) => ({
+        part,
+        reason,
+        labelKey,
+    }));
 }
 
 export {getControlOnlyCopyReasons, getCollectTarget};

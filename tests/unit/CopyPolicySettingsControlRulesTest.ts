@@ -9,8 +9,8 @@ import type {Policy, PolicyCategories, PolicyTagLists} from '@src/types/onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
 
-const usdTarget = {currency: CONST.CURRENCY.USD, ownerEmail: 'target-owner@test.com'};
-const gbpTarget = {currency: 'GBP', ownerEmail: 'target-owner@test.com'};
+const usdTarget = {currency: CONST.CURRENCY.USD, ownerEmail: 'target-owner@test.com', isSubmit: false};
+const gbpTarget = {currency: 'GBP', ownerEmail: 'target-owner@test.com', isSubmit: false};
 
 const ALL_PARTS: Part[] = ['members', 'workflows', 'rules', 'categories', 'tags', 'taxes', 'accounting'];
 
@@ -20,7 +20,7 @@ function makeSource(policy: Record<string, unknown> = {}, categories?: PolicyCat
         policy: {id: '1', name: 'Source', type: CONST.POLICY.TYPE.CORPORATE, ...policy} as unknown as Policy,
         categories,
         tagLists,
-        collectTargets: [{currency: CONST.CURRENCY.USD, ownerEmail: 'target-owner@test.com'}],
+        collectTargets: [usdTarget],
     };
 }
 
@@ -58,7 +58,7 @@ describe('getControlOnlyCopyReasons', () => {
         expect(getControlOnlyCopyReasons(undefined, ALL_PARTS)).toEqual([]);
     });
 
-    it.each([
+    it.each<[string, ControlRuleSource]>([
         ['members.customRoles', makeSource({employeeList: {'a@test.com': {role: CONST.POLICY.ROLE.AUDITOR}}})],
         ['members.customRoles', makeSource({employeeList: {'a@test.com': {role: 'integrationAdmin'}}})],
         [
@@ -66,16 +66,17 @@ describe('getControlOnlyCopyReasons', () => {
             {
                 ...makeSource({ruleBotAccountID: 7, employeeList: {'rulebot@test.com': {role: CONST.POLICY.ROLE.AUDITOR}}}),
                 ruleBotEmail: 'rulebot@test.com',
-                collectTargets: [{currency: CONST.CURRENCY.USD, ownerEmail: 'target-owner@test.com', ruleBotAccountID: 7}],
+                collectTargets: [{...usdTarget, ruleBotAccountID: 7}],
             },
         ],
         ['workflows.advancedApproval', makeSource({approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED})],
         ['workflows.advancedApproval', makeSource({approvalMode: CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL})],
-        ['workflows.advancedApproval', makeSource({type: CONST.POLICY.TYPE.TEAM, approvalMode: CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL})],
         ['workflows.autoApproval', makeSource({autoApproval: {limit: 10000}})],
-        ['workflows.autoPay', makeSource({autoReimbursement: {limit: 10000}, achAccount: {bankAccountID: 1}})],
-        ['workflows.autoPay', {...makeSource({outputCurrency: 'GBP', autoReimbursement: {limit: 10000}, achAccount: {bankAccountID: 1}}), collectTargets: [usdTarget, gbpTarget]}],
-        ['rules.autoApproval', makeSource({autoApproval: {limit: 10000}})],
+        ['workflows.autoPay', makeSource({areWorkflowsEnabled: true, autoReimbursement: {limit: 10000}, achAccount: {bankAccountID: 1}})],
+        [
+            'workflows.autoPay',
+            {...makeSource({outputCurrency: 'GBP', areWorkflowsEnabled: true, autoReimbursement: {limit: 10000}, achAccount: {bankAccountID: 1}}), collectTargets: [usdTarget, gbpTarget]},
+        ],
         ['categories.codes', makeSource({}, category({'GL Code': '6000'}))],
         ['categories.codes', makeSource({}, category({'Payroll Code': 'P1'}))],
         ['categories.codes', makeSource({connections: {quickbooksOnline: {config: {realmId: '1'}}}}, category({'Payroll Code': 'P1'}))],
@@ -87,13 +88,13 @@ describe('getControlOnlyCopyReasons', () => {
         ['tags.glCodes', makeSource({}, undefined, {Tag: tagList([{'GL Code': '7000'}])})],
         ['tags.multiLevel', makeSource({}, undefined, {Dept: tagList([{}], 'Dept'), Project: tagList([{}], 'Project')})],
         ['tags.multiLevel', makeSource({connections: {exactOnline: {config: {credentialOwnerID: ''}}}}, undefined, {Dept: tagList([{}], 'Dept'), Project: tagList([{}], 'Project')})],
-        ['taxes.customCodes', makeSource({taxRates: {taxes: {NEW: {name: 'Rate', value: '5%', code: 'NEW', previousTaxCodes: ['OLD']}}}})],
+        ['taxes.customCodes', makeSource({tax: {trackingEnabled: true}, taxRates: {taxes: {NEW: {name: 'Rate', value: '5%', code: 'NEW', previousTaxCodes: ['OLD']}}}})],
         ['accounting.controlConnection', makeSource({connections: {netsuite: {accountID: '123'}}})],
     ])('returns %s when the source uses it', (reason, source) => {
         expect(getReasons(source)).toContain(reason);
     });
 
-    it.each([
+    it.each<[string, ControlRuleSource]>([
         ['an audit rate without an auto-approval limit', makeSource({autoApproval: {limit: 0, auditRate: 0.5}})],
         ['an older enabled flag without a limit, which the copy does not carry', makeSource({autoApproval: {auditRate: 0.5}, isAutoApprovalEnabled: true})],
         ['a custom role held only by the Collect target owner', makeSource({employeeList: {'Target-Owner@test.com': {role: CONST.POLICY.ROLE.AUDITOR}}})],
@@ -116,6 +117,24 @@ describe('getControlOnlyCopyReasons', () => {
         ['GL codes an integration imported on categories', makeSource({connections: {quickbooksOnline: {config: {realmId: '1'}}}}, category({'GL Code': '6000'}))],
         ['GL codes an integration imported on tags', makeSource({connections: {quickbooksOnline: {config: {realmId: '1'}}}}, undefined, {Tag: tagList([{'GL Code': '7000'}])})],
         ['an imported tax code that maps to itself', makeSource({taxRates: {taxes: {A: {name: 'Rate', value: '5%', code: 'A', previousTaxCodes: ['A']}}}})],
+        [
+            'leftovers of a downgrade on a Collect source',
+            makeSource({type: CONST.POLICY.TYPE.TEAM, approvalMode: CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL}, category({areAttendeesRequired: true})),
+        ],
+        ['auto-approval while approvals are optional', makeSource({approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL, autoApproval: {limit: 10000}})],
+        ['auto-pay while workflows are off', makeSource({areWorkflowsEnabled: false, autoReimbursement: {limit: 10000}, achAccount: {bankAccountID: 1}})],
+        ['category GL codes while categories are off', makeSource({areCategoriesEnabled: false}, category({'GL Code': '6000'}))],
+        ['category limits while rules are off', makeSource({areRulesEnabled: false}, category({maxExpenseAmount: 5000}))],
+        ['required attendees while attendee tracking is off', makeSource({isAttendeeTrackingEnabled: false}, category({areAttendeesRequired: true}))],
+        ['tag GL codes while tags are off', makeSource({areTagsEnabled: false}, undefined, {Tag: tagList([{'GL Code': '7000'}])})],
+        [
+            'renamed tax codes while tax tracking is off',
+            makeSource({tax: {trackingEnabled: false}, taxRates: {taxes: {NEW: {name: 'Rate', value: '5%', code: 'NEW', previousTaxCodes: ['OLD']}}}}),
+        ],
+        [
+            'a custom role copied to a Submit workspace, which turns every role into Editor',
+            {...makeSource({employeeList: {'a@test.com': {role: CONST.POLICY.ROLE.AUDITOR}}}), collectTargets: [{...usdTarget, isSubmit: true}]},
+        ],
         ['a tax with no rename history', makeSource({taxRates: {taxes: {A: {name: 'Rate', value: '5%', code: 'A', previousTaxCodes: []}}}})],
     ])('ignores %s', (_description, source) => {
         expect(getReasons(source)).toEqual([]);
@@ -135,14 +154,10 @@ describe('getControlOnlyCopyReasons', () => {
         expect(getReasons(source, ['categories'])).toEqual(['categories.codes']);
         expect(getReasons(source, ['overview', 'currency'])).toEqual([]);
     });
-
-    it('reports category limits for the rules part, which copies them too', () => {
-        expect(getReasons(makeSource({}, category({maxExpenseAmount: 5000})), ['rules'])).toEqual(['categories.limitsAndRequirements']);
-    });
 });
 
 describe('auto-pay', () => {
-    const autoPaySource = {outputCurrency: 'USD', autoReimbursement: {limit: 10000}, achAccount: {bankAccountID: 1}};
+    const autoPaySource = {outputCurrency: 'USD', areWorkflowsEnabled: true, autoReimbursement: {limit: 10000}, achAccount: {bankAccountID: 1}};
 
     it('is not reported when every Collect target is in another currency, because the copy skips it', () => {
         expect(getReasons({...makeSource(autoPaySource), collectTargets: [gbpTarget]})).toEqual([]);
@@ -194,7 +209,7 @@ describe('getControlOnlyLabelKeys', () => {
         expect(getControlOnlyLabelKeys([collectTarget], ['members'], undefined, reasons)).toEqual(['workspace.copyPolicySettings.upgrade.controlOnlySettings.customRoles']);
     });
 
-    it('lists every setting once, even when two parts report the same one', () => {
+    it('lists each setting the selected parts use', () => {
         const source = makeSource({autoApproval: {limit: 10000}}, category({'GL Code': '6000'}));
         const reasons = getControlOnlyCopyReasons(source, ['workflows', 'categories']);
 
