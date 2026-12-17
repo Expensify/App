@@ -38,6 +38,9 @@ function LocalPDFReceiptPreview({sourceURL, shouldUseFullHeight, onLoadFailure, 
         try {
             const page = await pdf.getPage(1);
             const viewport = page.getViewport({scale: 1});
+            if (!isMountedRef.current) {
+                return;
+            }
             if (viewport.width > 0 && viewport.height > 0) {
                 setPageAspectRatio(viewport.width / viewport.height);
             }
