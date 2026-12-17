@@ -745,11 +745,11 @@ describe('onboarding and the first sync of a reopened app', () => {
             // Given a second tab, where only the leader tab talks to the server
             await mountAuthScreens(() => requireOpenApp());
 
-            // When the leader writes the result of a successful OpenApp, which Onyx syncs to this tab
+            // When the leader writes the result of a successful OpenApp, which Onyx syncs to this tab along with the RAM-only flag
             await Onyx.multiSet({
                 [ONYXKEYS.HAS_NON_PERSONAL_POLICY]: false,
                 [ONYXKEYS.LAST_OPEN_APP_SUCCESS_ID]: 'from-leader',
-                [ONYXKEYS.APP_DATA_REFRESH_ID]: 'from-leader',
+                [ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA]: true,
             });
             await settle();
 
