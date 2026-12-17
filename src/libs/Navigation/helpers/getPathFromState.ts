@@ -3,6 +3,8 @@ import {config, normalizedConfigs, screensWithOnyxTabNavigator} from '@libs/Navi
 import type {State} from '@libs/Navigation/types';
 import {hasKey, isRecord} from '@libs/ObjectUtils';
 
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
+
 import type {NavigationState, PartialState} from '@react-navigation/native';
 
 import {getPathFromState as RNGetPathFromState} from '@react-navigation/native';
@@ -168,6 +170,21 @@ function getPathFromStateWithDynamicRoute(state: State): string {
     // base path, so earlier steps under the focused one must not be added to it as layers.
     const isSubPageFlow = suffixPattern.split('/').includes(':subPage?');
     while (isSubPageFlow && reducedState && findFocusedRouteWithOnyxTabGuard(reducedState)?.name === screenName) {
+        reducedState = popFocusedRoute(reducedState);
+    }
+
+    // On web, Download codes pushes the 2FA verify step on top of the codes step, so browser Back returns to the codes. Every 2FA
+    // step opens on the page that started setup, so the codes step must not be added to the steps above it as a layer. Otherwise
+    // the URL reads `two-factor-auth/two-factor-auth/verify`, and the steps above it go back to the codes step instead of leaving setup.
+    const twoFactorAuthRootPath = DYNAMIC_ROUTES.TWO_FACTOR_AUTH_ROOT.path;
+    const lowerScreenName = reducedState ? findFocusedRouteWithOnyxTabGuard(reducedState)?.name : undefined;
+    if (
+        reducedState &&
+        suffixPattern.startsWith(`${twoFactorAuthRootPath}/`) &&
+        lowerScreenName &&
+        hasKey(normalizedConfigs, lowerScreenName) &&
+        normalizedConfigs[lowerScreenName]?.path === twoFactorAuthRootPath
+    ) {
         reducedState = popFocusedRoute(reducedState);
     }
 

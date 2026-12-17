@@ -8,7 +8,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import DynamicTwoFactorAuthPage from '@pages/settings/Security/TwoFactorAuth/DynamicTwoFactorAuthPage';
 
 import {toggleTwoFactorAuth} from '@userActions/Session';
-import {getEnteredSecurityCode, setCodesAreCopied} from '@userActions/TwoFactorAuthActions';
+import {getEnteredSecurityCode, quitAndNavigateBack, setCodesAreCopied} from '@userActions/TwoFactorAuthActions';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
@@ -44,6 +44,7 @@ jest.mock('@libs/Navigation/Navigation', () => ({
         navigate: jest.fn(),
         goBack: jest.fn(),
         isNavigationReady: jest.fn(() => Promise.resolve()),
+        getActiveRoute: jest.fn(() => '/settings/security/two-factor-auth'),
     },
 }));
 
@@ -311,6 +312,31 @@ describe('DynamicTwoFactorAuthPage', () => {
         expect(mockNavigate).not.toHaveBeenCalled();
         expect(mockToggleTwoFactorAuth).not.toHaveBeenCalled();
         expect(screen.getByText('aaaa1111')).toBeTruthy();
+    });
+
+    it('leaves setup when the user comes back to it after the server rejected the security code', async () => {
+        // Given the recovery codes were shown after the user entered a security code, and the verify step was opened on top
+        mockEnteredSecurityCode = '123456';
+        await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: true, requiresTwoFactorAuth: false, recoveryCodes: RECOVERY_CODES});
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: 1});
+        const view = await renderPage();
+        expect(screen.getByText('aaaa1111')).toBeTruthy();
+        await setFocused(view, false);
+
+        // When the server rejects the code, so the security code step replaces the verify step, and browser Back returns here
+        act(() => {
+            mockEnteredSecurityCode = undefined;
+            for (const listener of mockSecurityCodeListeners) {
+                listener();
+            }
+        });
+        await setFocused(view, true);
+
+        // Then it leaves setup to the page that opened it, like Back on the security code step, instead of opening that step
+        // again and emailing another code
+        expect(jest.mocked(quitAndNavigateBack)).toHaveBeenCalledTimes(1);
+        expect(jest.mocked(quitAndNavigateBack)).toHaveBeenCalledWith(false, 'settings/security');
+        expect(mockNavigate).not.toHaveBeenCalled();
     });
 
     it('calls Toggle once for a fresh setup', async () => {

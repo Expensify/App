@@ -60,6 +60,16 @@ function DynamicVerifyPage() {
         };
     }, []);
 
+    // The validate request keeps its rejection callback until the response arrives. If the user left setup in the meantime, the
+    // callback must not open the security code step over whatever they opened next, or email them another code.
+    const isMountedRef = useRef(false);
+    useEffect(() => {
+        isMountedRef.current = true;
+        return () => {
+            isMountedRef.current = false;
+        };
+    }, []);
+
     const openSecurityCodeStep = () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.TWO_FACTOR_AUTH_SECURITY_CODE.path, backPath), {forceReplace: true});
 
     // The security code is only kept in memory, so it is gone when this page opens after a reload. The security code step
@@ -185,6 +195,10 @@ function DynamicVerifyPage() {
                         ref={formRef}
                         validateCode={validateCode}
                         onInvalidValidateCode={() => {
+                            if (!isMountedRef.current) {
+                                return;
+                            }
+
                             // The security code step emails a new code, since the rejected one may have expired
                             rejectEnteredSecurityCode();
                             openSecurityCodeStep();

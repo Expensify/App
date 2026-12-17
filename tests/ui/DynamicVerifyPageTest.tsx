@@ -54,10 +54,11 @@ const SECURITY_CODE_ROUTE = 'settings/security/two-factor-auth/security-code';
 const mockNavigate = jest.mocked(Navigation.navigate);
 
 async function renderPage() {
-    render(<DynamicVerifyPage />);
+    const view = render(<DynamicVerifyPage />);
     await act(async () => {
         await waitForBatchedUpdates();
     });
+    return view;
 }
 
 describe('DynamicVerifyPage', () => {
@@ -100,5 +101,20 @@ describe('DynamicVerifyPage', () => {
         expect(getEnteredSecurityCode(1)).toBeUndefined();
         expect(isEnteredSecurityCodeRejected(1)).toBe(true);
         expect(mockNavigate).toHaveBeenCalledWith(SECURITY_CODE_ROUTE, {forceReplace: true});
+    });
+
+    it('ignores a security code rejection that arrives after the user left setup', async () => {
+        // Given the user submitted the verify step, so the request holds the rejection callback until the server responds
+        setEnteredSecurityCode(1, '123456');
+        const view = await renderPage();
+        const formProps = jest.mocked(ToggleTwoFactorAuthForm).mock.calls.at(-1)?.at(0);
+
+        // When the user closes setup before the response arrives, and the server then rejects the security code
+        view.unmount();
+        act(() => formProps?.onInvalidValidateCode?.());
+
+        // Then nothing opens the security code step over whatever the user opened next, so no new code is emailed
+        expect(mockNavigate).not.toHaveBeenCalled();
+        expect(isEnteredSecurityCodeRejected(1)).toBe(false);
     });
 });

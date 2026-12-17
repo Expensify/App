@@ -20,6 +20,7 @@ import Clipboard from '@libs/Clipboard';
 import getPlatform from '@libs/getPlatform';
 import localFileDownload from '@libs/localFileDownload';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
+import stripDynamicRouteSuffixFromPath from '@libs/Navigation/helpers/dynamicRoutesUtils/stripDynamicRouteSuffixFromPath';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {TwoFactorAuthNavigatorParamList} from '@libs/Navigation/types';
@@ -87,6 +88,9 @@ function DynamicTwoFactorAuthPage({navigation, route}: DynamicTwoFactorAuthPageP
 
     const hasLeftFlowRef = useRef(false);
 
+    // Set once this step has shown the recovery codes, so the effect below can tell the user coming back to it from a later step
+    const hasShownCodesRef = useRef(false);
+
     // A failed EnableTwoFactorAuth leaves no codes. Clear the guard only after that request has
     // finished, so the next focus can retry without firing a second request while one is in flight.
     const wasEnableRequestLoadingRef = useRef(false);
@@ -99,6 +103,10 @@ function DynamicTwoFactorAuthPage({navigation, route}: DynamicTwoFactorAuthPageP
     }, [account?.isLoading, account?.recoveryCodes]);
 
     useEffect(() => {
+        if (isFocused && securityCode) {
+            hasShownCodesRef.current = true;
+        }
+
         // Once 2FA is on, this step has no use. This check comes first because the forced-onboarding handoff resets the account
         // data while this page is still mounted, and the checks below must not start another step from that state.
         if (is2FAEnabled && !isFocused) {
@@ -148,6 +156,19 @@ function DynamicTwoFactorAuthPage({navigation, route}: DynamicTwoFactorAuthPageP
         // and checking email can take longer. Without the code, for example after a reload, go to that step before creating or
         // showing the recovery codes.
         if (isFocused && !is2FAEnabled && !securityCode) {
+            // Back from the security code step leaves setup. When the server rejected the code, that step replaced the verify step,
+            // which sits on top of this page on web, so browser Back lands here without a code. Leave setup here too, instead of
+            // opening that step again and emailing another code.
+            if (hasShownCodesRef.current) {
+                if (!hasLeftFlowRef.current) {
+                    hasLeftFlowRef.current = true;
+                    // `backPath` follows the URL a render behind focus, so it still names the security code step here. Read the
+                    // URL now, while this step is on top.
+                    quitAndNavigateBack(false, stripDynamicRouteSuffixFromPath(Navigation.getActiveRoute(), DYNAMIC_ROUTES.TWO_FACTOR_AUTH_ROOT.path));
+                }
+                return;
+            }
+
             // Cancelled on cleanup, so a run that React undoes before navigation is ready doesn't open the step twice, which
             // would email a second code
             let isCancelled = false;
