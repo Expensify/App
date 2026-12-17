@@ -1,8 +1,8 @@
 /** Checks how the web statement page loads the statement into its iframe, and that it only follows links that the statement page inside that iframe sends. */
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
-import type * as WebWalletStatementModal from '@components/WalletStatementModal';
-import postToFrame from '@components/WalletStatementModal/postToFrame';
+import type * as WebWalletStatementModal from '@components/WalletStatementModal/index.web';
+import postToFrame from '@components/WalletStatementModal/postToFrame.web';
 import handleWalletStatementNavigation from '@components/WalletStatementModal/walletNavigationUtils';
 
 import CONST from '@src/CONST';
@@ -12,13 +12,13 @@ import type {Session} from '@src/types/onyx';
 import React from 'react';
 import {View as MockView} from 'react-native';
 
-const {default: WalletStatementModal} = jest.requireActual<typeof WebWalletStatementModal>('../../src/components/WalletStatementModal/index.tsx');
+const {default: WalletStatementModal} = jest.requireActual<typeof WebWalletStatementModal>('@components/WalletStatementModal/index.web');
 
 const mockSessionKey = ONYXKEYS.SESSION;
 let mockSession: Session | undefined;
 
 jest.mock('@components/WalletStatementModal/walletNavigationUtils', () => jest.fn());
-jest.mock('@components/WalletStatementModal/postToFrame', () => jest.fn());
+jest.mock('@components/WalletStatementModal/postToFrame.web', () => jest.fn());
 jest.mock('@components/ActivityIndicator', () => () => <MockView testID="statement-loading-indicator" />);
 jest.mock('@hooks/useOnyx', () => (key: string) => [key === mockSessionKey ? mockSession : undefined, {status: 'loaded'}]);
 jest.mock('@hooks/usePersonalDetails', () => ({usePersonalDetailsByIDs: () => [undefined, {status: 'loaded'}]}));
