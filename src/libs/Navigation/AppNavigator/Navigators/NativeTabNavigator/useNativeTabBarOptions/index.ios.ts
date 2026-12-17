@@ -8,7 +8,7 @@ import getNativeTabIconGlyphs from '@libs/Navigation/AppNavigator/Navigators/Nat
 import {isNativeTabItemName} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/nativeTabItemUtils';
 import type {NativeTabRouteName} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/nativeTabItemUtils';
 import getTabBarIcon, {measureTabIcon} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
-import type {TabIconLayout} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
+import type {TabIconLayout, TabIconSize} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
 import type {MoreMenuItemID} from '@libs/Navigation/MoreMenu/MORE_MENU';
 
 import {fontScale} from '@styles/typography';
@@ -55,7 +55,7 @@ const getTabBarHorizontalInset: GetTabBarHorizontalInset = ({windowWidth, isInLa
  * Widest icon when the items share out `iconsWidth`, each counted as at least `minIconWidth`. Icons under their share
  * keep their width, so only the widest get narrowed. Undefined when every icon fits.
  */
-function getSharedIconMaxWidth(iconWidths: number[], minIconWidth: number, iconsWidth: number): number | undefined {
+function getShare(iconWidths: number[], minIconWidth: number, iconsWidth: number): number | undefined {
     let remainingWidth = iconsWidth;
     const sortedIconWidths = [...iconWidths].sort((a, b) => a - b);
     for (const [index, iconWidth] of sortedIconWidths.entries()) {
@@ -68,17 +68,39 @@ function getSharedIconMaxWidth(iconWidths: number[], minIconWidth: number, icons
     return undefined;
 }
 
+/** Like getShare, but an icon that can't shrink to the share keeps its minimum width, leaving the rest less to share. */
+function getSharedIconMaxWidth(icons: TabIconSize[], minIconWidth: number, iconsWidth: number): number | undefined {
+    const share = getShare(
+        icons.map(({iconWidth}) => iconWidth),
+        minIconWidth,
+        iconsWidth,
+    );
+    if (share === undefined) {
+        return undefined;
+    }
+    const fixedIcons = icons.filter(({minWidth}) => minWidth > share);
+    if (fixedIcons.length === 0) {
+        return share;
+    }
+    const fixedWidth = fixedIcons.reduce((width, {minWidth}) => width + Math.max(minWidth, minIconWidth), 0);
+    return getSharedIconMaxWidth(
+        icons.filter(({minWidth}) => minWidth <= share),
+        minIconWidth,
+        iconsWidth - fixedWidth,
+    );
+}
+
 /**
  * Widest icon an item can have before the selected pill covers the next icon. Landscape: the bar grows with its items
  * up to the window. Max-width portrait: equal items, overlapping by at most half the item padding. Narrower portrait:
  * items overlap by the max overlap, so each needs that much spare room on both sides.
  */
-function getIconMaxWidth(iconWidths: number[], windowWidth: number, isInline: boolean): number | undefined {
-    const itemCount = iconWidths.length;
+function getIconMaxWidth(icons: TabIconSize[], windowWidth: number, isInline: boolean): number | undefined {
+    const itemCount = icons.length;
     const availableWidth = windowWidth - 2 * variables.iosNativeTabBarEdgeInset;
     if (isInline) {
         const contentWidth = availableWidth - 2 * variables.iosNativeTabBarPadding - (itemCount - 1) * variables.iosNativeTabBarLandscapeItemSpacing;
-        return getSharedIconMaxWidth(iconWidths, 0, contentWidth - itemCount * variables.iosNativeTabBarLandscapeItemPadding);
+        return getSharedIconMaxWidth(icons, 0, contentWidth - itemCount * variables.iosNativeTabBarLandscapeItemPadding);
     }
     const contentWidth = Math.min(availableWidth, variables.iosNativeTabBarMaxWidth) - 2 * variables.iosNativeTabBarPadding;
     if (availableWidth >= variables.iosNativeTabBarMaxWidth) {
@@ -86,7 +108,7 @@ function getIconMaxWidth(iconWidths: number[], windowWidth: number, isInline: bo
         return (contentWidth + ((itemCount - 1) * itemPadding) / 2) / itemCount - itemPadding;
     }
     const overlap = variables.iosNativeTabBarMaxItemOverlap;
-    return getSharedIconMaxWidth(iconWidths, variables.iosNativeTabBarMinIconWidth, contentWidth + (itemCount - 1) * overlap - 2 * itemCount * overlap);
+    return getSharedIconMaxWidth(icons, variables.iosNativeTabBarMinIconWidth, contentWidth + (itemCount - 1) * overlap - 2 * itemCount * overlap);
 }
 
 /** Widest label each item can show before the selected pill covers the next one. Labels that fit get no limit. */
@@ -98,21 +120,18 @@ function getTabLabelMaxWidths(tabLabels: Record<string, string>, layout: TabIcon
             reservesAccessory: isNativeTabItemName(name) && getNativeTabIconGlyphs(name, undefined, false).reservesAccessory,
         }),
     );
-    const sharedIconMaxWidth = getIconMaxWidth(
-        iconSizes.map(({iconWidth}) => iconWidth),
-        windowWidth,
-        isInline,
-    );
+    const sharedIconMaxWidth = getIconMaxWidth(iconSizes, windowWidth, isInline);
     if (sharedIconMaxWidth === undefined) {
         return {};
     }
     // An icon is rounded up to whole pixels, so a narrowed one can come out up to a pixel wider.
     const iconMaxWidth = sharedIconMaxWidth - 1 / PixelRatio.get();
-    // Only the label's width varies, so the label absorbs all of the icon's excess.
+    // Only the label's width varies, so the label absorbs the icon's excess, down to the width the icon keeps without it.
     return Object.fromEntries(
         routeNames.map((name, index) => {
-            const {iconWidth, labelWidth} = iconSizes[index];
-            return [name, iconWidth > iconMaxWidth ? labelWidth - (iconWidth - iconMaxWidth) : undefined];
+            const {iconWidth, minWidth, labelWidth} = iconSizes[index];
+            const targetWidth = Math.max(iconMaxWidth, minWidth);
+            return [name, iconWidth > targetWidth ? labelWidth - (iconWidth - targetWidth) : undefined];
         }),
     );
 }

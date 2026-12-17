@@ -82,6 +82,8 @@ type TabIconMeasureParams = Pick<TabIconParams, 'accessory' | 'reservesAccessory
 type TabIconSize = {
     /** Width of the icon, in points. */
     iconWidth: number;
+    /** Width the icon keeps however narrow its label gets, in points. */
+    minWidth: number;
     /** Width of its label, untruncated, in points. */
     labelWidth: number;
 };
@@ -220,6 +222,8 @@ function drawStatusDot(canvas: SkCanvas, right: number, top: number, scale: numb
 
 type TabIconFrame = {
     canvasWidth: number;
+    /** Width the canvas keeps however narrow its label gets. */
+    minCanvasWidth: number;
     canvasHeight: number;
     contentLeft: number;
     contentTop: number;
@@ -252,8 +256,10 @@ function getTabIconFrame(layout: TabIconLayout, {contentSize, accessoryWidth, la
         const canvasHeight = Math.ceil(Math.max(boxSize, labelHeight));
         // The label of every tab starts after the glyph's box, so the accessory pushes only its own label further.
         const labelLeft = boxSize + accessoryWidth + labelGap;
+        const minCanvasWidth = hasLabel ? labelLeft + (layout.trailingInset ?? 0) * scale : boxSize + accessoryWidth;
         return {
-            canvasWidth: Math.ceil(hasLabel ? labelLeft + labelWidth + (layout.trailingInset ?? 0) * scale : boxSize + accessoryWidth),
+            canvasWidth: Math.ceil(minCanvasWidth + labelWidth),
+            minCanvasWidth,
             canvasHeight,
             contentLeft: (boxSize - contentSize) / 2,
             contentTop: (canvasHeight - contentSize) / 2,
@@ -263,11 +269,13 @@ function getTabIconFrame(layout: TabIconLayout, {contentSize, accessoryWidth, la
     }
 
     // The canvas grows by the accessory on both sides, so the glyph stays centered over the label and in the bar item.
-    const canvasWidth = Math.ceil(Math.max(contentSize + 2 * accessoryWidth, labelWidth));
+    const minCanvasWidth = contentSize + 2 * accessoryWidth;
+    const canvasWidth = Math.ceil(Math.max(minCanvasWidth, labelWidth));
     const labelTop = (boxSize + layout.glyphSize * scale) / 2 + labelGap;
     const contentTop = (boxSize - contentSize) / 2;
     return {
         canvasWidth,
+        minCanvasWidth,
         canvasHeight: Math.ceil(hasLabel ? Math.max(labelTop + labelHeight, contentTop + contentSize) : boxSize),
         contentLeft: (canvasWidth - contentSize) / 2,
         contentTop,
@@ -324,7 +332,7 @@ function measureTabIcon(layout: TabIconLayout, {label, accessory, reservesAccess
     // measureLabel sizes both weights, so the starting one doesn't matter.
     const {frame, measuredLabel} = layOutTabIcon(layout, {label: {...label, isBold: false}, reservesAccessory: hasAccessory}, scale);
     measuredLabel?.paragraph.dispose();
-    const size = {iconWidth: frame.canvasWidth / scale, labelWidth: (measuredLabel?.width ?? 0) / scale};
+    const size = {iconWidth: frame.canvasWidth / scale, minWidth: frame.minCanvasWidth / scale, labelWidth: (measuredLabel?.width ?? 0) / scale};
     iconSizeCache.set(key, size);
     return size;
 }
@@ -450,4 +458,4 @@ function getTabBarIcon(layout: TabIconLayout, getParams: (isSelected: boolean) =
 
 export default getTabBarIcon;
 export {getAccessoryWidth, getTabIcon, getTabIconFrame, measureTabIcon};
-export type {TabIconLayout};
+export type {TabIconLayout, TabIconSize};
