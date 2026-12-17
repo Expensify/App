@@ -66,11 +66,6 @@ function getReportActionByIDSelector(reportActions: OnyxEntry<ReportActions>, re
     return reportActions[reportActionID];
 }
 
-function getBillProcessorAccountIDSelector(reportActions: OnyxEntry<ReportActions>): number | undefined {
-    const createdAction = Object.values(reportActions ?? {}).find((action) => isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.CREATED));
-    return getOriginalMessage(createdAction)?.processor;
-}
-
 // The bill's history is credited to its processor, or to Concierge for email intake, which names none. Neither is known until the creation action loads.
 function getBillPayHistoryActorAccountIDSelector(reportActions: OnyxEntry<ReportActions>): number | undefined {
     const createdAction = Object.values(reportActions ?? {}).find((action) => isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.CREATED));
@@ -314,7 +309,6 @@ export {
     reportActionsByReportIDsSelector,
     getBillPayHistoryActorAccountIDSelector,
     getBillPayHistoryParticipantSelector,
-    getBillProcessorAccountIDSelector,
     getLatestFeedbackActionIDByAuthorSelector,
     getParentReportActionSelector,
     getLastClosedReportAction,
