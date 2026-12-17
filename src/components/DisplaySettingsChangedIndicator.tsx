@@ -9,7 +9,7 @@ import React from 'react';
 import {View} from 'react-native';
 
 type DisplaySettingsChangedIndicatorProps = {
-    /**  Whether it's on the small icon button used at the medium breakpoint */
+    /** Whether it's on the small icon button used at the medium breakpoint */
     isCompact: boolean;
 };
 
