@@ -1,9 +1,10 @@
-import {render, screen} from '@testing-library/react-native';
+import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import BaseModal from '@components/Modal/BaseModal';
 import ModalContext from '@components/Modal/ModalContext';
 import * as ReanimatedModalModule from '@components/Modal/ReanimatedModal';
 import type ReanimatedModalProps from '@components/Modal/ReanimatedModal/types';
+import * as PressableWithoutFeedbackModule from '@components/Pressable/PressableWithoutFeedback';
 import * as RHPResizeHandleModule from '@components/RHPResizeHandle';
 
 import * as useResizableSingleRHPModule from '@hooks/useResizableSingleRHP';
@@ -11,7 +12,10 @@ import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 import * as useSingleRHPWidthModule from '@hooks/useSingleRHPWidth';
 
 import ComposerFocusManager from '@libs/ComposerFocusManager';
+import type * as DomUtils from '@libs/DomUtils';
+import * as HadTabNavigation from '@libs/hadTabNavigation';
 import * as isInLandscapeModeModule from '@libs/isInLandscapeMode';
+import {isFocusRingSuppressed} from '@libs/suppressFocusRing';
 
 import * as ModalActions from '@userActions/Modal';
 
@@ -21,6 +25,8 @@ import React from 'react';
 import {View} from 'react-native';
 
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
+
+jest.mock('@libs/DomUtils', () => jest.requireActual<typeof DomUtils>('../../src/libs/DomUtils/index.ts'));
 
 function stubReanimatedModal(renderModal: (props: ReanimatedModalProps) => React.ReactNode = () => null) {
     const modalProps: ReanimatedModalProps[] = [];
@@ -69,6 +75,87 @@ describe('BaseModal', () => {
         }
         // dismiss button never mounted -> ref.current is null -> the getter resolves to false (no crash)
         expect(initialFocus()).toBe(false);
+    });
+
+    it.each([
+        [false, false],
+        [false, true],
+        [true, false],
+    ])('suppresses only non-Tab initial focus and owns cleanup when Tab navigation=%s and Shift=%s', (hadTabNavigation, shiftKey) => {
+        // Given a narrow bottom-docked sheet whose Dismiss ref points at a real web control
+        let hasTabbed = hadTabNavigation;
+        const dismissButton = document.createElement('button');
+        document.body.appendChild(dismissButton);
+        jest.spyOn(PressableWithoutFeedbackModule, 'default').mockImplementation(function MockDismissButton({ref, onKeyDown}) {
+            React.useImperativeHandle(ref, () => dismissButton as unknown as View);
+            return (
+                <View
+                    testID="dismiss"
+                    onKeyDown={onKeyDown}
+                />
+            );
+        });
+        jest.spyOn(HadTabNavigation, 'default').mockImplementation(() => hasTabbed);
+        const useResponsiveLayout = useResponsiveLayoutModule.default;
+        jest.spyOn(useResponsiveLayoutModule, 'default').mockImplementation(() => ({...useResponsiveLayout(), isSmallScreenWidth: true}));
+        const modalProps = stubReanimatedModal((props) => props.children);
+        const onClose = jest.fn();
+        const renderModal = (isVisible: boolean) => (
+            <BaseModal
+                isVisible={isVisible}
+                type={CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED}
+                onClose={onClose}
+            >
+                {null}
+            </BaseModal>
+        );
+        const {rerender, unmount} = render(renderModal(true));
+        const getInitialFocus = () => {
+            const initialFocus = modalProps.at(-1)?.initialFocus;
+            if (typeof initialFocus !== 'function') {
+                throw new Error('Expected a bottom-docked initial-focus getter');
+            }
+            return initialFocus();
+        };
+
+        // When focus-trap evaluates the getter repeatedly before applying initial focus
+        expect(getInitialFocus()).toBe(dismissButton);
+        expect(getInitialFocus()).toBe(dismissButton);
+        dismissButton.focus();
+
+        // Then Dismiss stays first, without hiding a keyboard user's indicator
+        expect(isFocusRingSuppressed(dismissButton)).toBe(!hadTabNavigation);
+        fireEvent(screen.getByTestId('dismiss'), 'keyDown', {nativeEvent: {key: 'ArrowDown'}});
+        expect(isFocusRingSuppressed(dismissButton)).toBe(!hadTabNavigation);
+
+        // When Tab wraps to the same control without another initial-focus evaluation
+        hasTabbed = true;
+        const onBlur = jest.fn();
+        dismissButton.addEventListener('blur', onBlur);
+        fireEvent(screen.getByTestId('dismiss'), 'keyDown', {defaultPrevented: true, nativeEvent: {key: 'Tab', shiftKey}});
+
+        // Then keyboard focus becomes visible even though Dismiss never blurred
+        expect(document.activeElement).toBe(dismissButton);
+        expect(onBlur).not.toHaveBeenCalled();
+        expect(isFocusRingSuppressed(dismissButton)).toBe(false);
+
+        // When a non-keyboard sheet closes and later reopens
+        hasTabbed = false;
+        getInitialFocus();
+        rerender(renderModal(false));
+
+        // Then closing disposes suppression, and reopening can acquire it again
+        expect(isFocusRingSuppressed(dismissButton)).toBe(false);
+        rerender(renderModal(true));
+        getInitialFocus();
+        expect(isFocusRingSuppressed(dismissButton)).toBe(true);
+
+        // When the visible sheet is removed without first closing
+        unmount();
+
+        // Then no suppression outlives its owner
+        expect(isFocusRingSuppressed(dismissButton)).toBe(false);
+        dismissButton.remove();
     });
 
     it.each([
