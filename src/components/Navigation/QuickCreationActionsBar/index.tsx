@@ -36,6 +36,7 @@ import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
 import {Str} from 'expensify-common';
 import React from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 function QuickCreationActionsBar() {
     const styles = useThemeStyles();
@@ -44,8 +45,6 @@ function QuickCreationActionsBar() {
 
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [email] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
-    const [draftTransactionIDs] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftIDsSelector});
-    const [lastDistanceExpenseType] = useOnyx(ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE);
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
     const [activePolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(activePolicyID)}`);
     const [primaryLogin] = useOnyx(ONYXKEYS.ACCOUNT, {selector: primaryLoginSelector});
@@ -103,15 +102,21 @@ function QuickCreationActionsBar() {
         shouldHandleNavigationBack: false,
     });
 
-    const handleExpense = () =>
+    const startExpense = async () => {
+        const draftTransactions = await Onyx.get(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT);
+        const draftTransactionIDs = validTransactionDraftIDsSelector(draftTransactions);
         interceptAnonymousUser(() => {
             startMoneyRequest(CONST.IOU.TYPE.CREATE, generateReportID(), draftTransactionIDs);
         }, session);
+    };
 
-    const handleDistance = () =>
+    const startDistance = async () => {
+        const [draftTransactions, lastDistanceExpenseType] = await Onyx.multiGet([ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE]);
+        const draftTransactionIDs = validTransactionDraftIDsSelector(draftTransactions);
         interceptAnonymousUser(() => {
             startDistanceRequest(CONST.IOU.TYPE.CREATE, generateReportID(), draftTransactionIDs, lastDistanceExpenseType);
         }, session);
+    };
 
     const handleBookTravel = () =>
         interceptAnonymousUser(() => {
@@ -130,7 +135,7 @@ function QuickCreationActionsBar() {
         <View style={[styles.flexRow, styles.gap2, styles.pt1, styles.pb5]}>
             <Button
                 size={CONST.BUTTON_SIZE.SMALL}
-                onPress={handleExpense}
+                onPress={startExpense}
                 style={styles.quickCreationActionsBarButton}
                 testID={CONST.TEST_ID.QUICK_CREATION_ACTIONS_BAR.EXPENSE}
                 sentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.QUICK_CREATE.EXPENSE}
@@ -152,7 +157,7 @@ function QuickCreationActionsBar() {
             </Button>
             <Button
                 size={CONST.BUTTON_SIZE.SMALL}
-                onPress={handleDistance}
+                onPress={startDistance}
                 style={styles.quickCreationActionsBarButton}
                 testID={CONST.TEST_ID.QUICK_CREATION_ACTIONS_BAR.DISTANCE}
                 sentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.QUICK_CREATE.DISTANCE}

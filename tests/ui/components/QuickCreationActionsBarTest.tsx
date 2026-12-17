@@ -43,6 +43,14 @@ jest.mock('@libs/actions/Report', () => ({
     createNewReport: (...args: unknown[]) => mockCreateNewReport(...args),
 }));
 
+const mockStartMoneyRequest = jest.fn<void, unknown[]>();
+const mockStartDistanceRequest = jest.fn<void, unknown[]>();
+jest.mock('@libs/actions/IOU/MoneyRequest', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/IOU/MoneyRequest'),
+    startMoneyRequest: (...args: unknown[]) => mockStartMoneyRequest(...args),
+    startDistanceRequest: (...args: unknown[]) => mockStartDistanceRequest(...args),
+}));
+
 jest.mock('@libs/openTravelDotLink', () => ({
     openTravelDotLink: jest.fn(),
     shouldOpenTravelDotLinkWeb: jest.fn(() => true),
@@ -344,6 +352,62 @@ describe('QuickCreationActionsBar - button identifiers', () => {
 
         // Then the existing behavior is unchanged because adding identifiers did not rewire the handlers
         expect(openTravelDotLink).toHaveBeenCalledWith(TRAVEL_POLICY_ID);
+    });
+});
+
+describe('QuickCreationActionsBar - expense and distance', () => {
+    const DRAFT_TRANSACTION_IDS = ['draft-1', 'draft-2'];
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        // Given a signed in user with two draft expenses left over from an earlier flow and a remembered distance request type
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.SESSION, {
+                accountID: CURRENT_USER_ACCOUNT_ID,
+                email: CURRENT_USER_EMAIL,
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${DRAFT_TRANSACTION_IDS.at(0)}`, {transactionID: DRAFT_TRANSACTION_IDS.at(0)});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${DRAFT_TRANSACTION_IDS.at(1)}`, {transactionID: DRAFT_TRANSACTION_IDS.at(1)});
+            await Onyx.merge(ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE, CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL);
+        });
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    afterEach(async () => {
+        jest.clearAllMocks();
+        await act(async () => {
+            await Onyx.clear();
+        });
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('starts an expense that clears the stored drafts', async () => {
+        // Given the bar renders for a signed in user with stored drafts
+        renderComponent();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the Expense button is pressed
+        fireEvent.press(screen.getByText(translateLocal('common.expense')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the new expense flow starts with the stored drafts to clear
+        expect(mockStartMoneyRequest).toHaveBeenCalledWith(CONST.IOU.TYPE.CREATE, expect.any(String), DRAFT_TRANSACTION_IDS);
+    });
+
+    it('starts a distance expense of the remembered type that clears the stored drafts', async () => {
+        // Given the bar renders for a signed in user with stored drafts and a remembered distance type
+        renderComponent();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the Distance button is pressed
+        fireEvent.press(screen.getByText(translateLocal('common.distance')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the flow opens on the type the user used last, with the stored drafts to clear
+        expect(mockStartDistanceRequest).toHaveBeenCalledWith(CONST.IOU.TYPE.CREATE, expect.any(String), DRAFT_TRANSACTION_IDS, CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL);
     });
 });
 
