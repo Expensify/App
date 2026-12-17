@@ -19,7 +19,6 @@ jest.mock('@libs/ActiveClientManager', () => jest.requireActual<Record<string, u
 const REPORT_ID = '1';
 const LOADING_STATE_KEY = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${REPORT_ID}` as const;
 const REPORT_ACTIONS_KEY = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}` as const;
-const OPEN_REPORT_RESULT_KEY = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${REPORT_ID}` as const;
 const LINKED_REPORT_ACTION_ID = '100';
 const OTHER_REPORT_ACTION_ID = '200';
 
@@ -27,12 +26,16 @@ function buildReportAction(reportActionID: string) {
     return {reportActionID, actionName: 'ADDCOMMENT' as const, created: '2026-12-01 10:00:00.000'};
 }
 
+function getResultKey(resultID: string) {
+    return `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${resultID}` as const;
+}
+
 function buildOpenReportRequest(requestIndex: number, reportActionID?: string, resultID?: string): AnyRequest {
     if (!resultID) {
         return {command: 'OpenReport', data: {reportID: REPORT_ID, reportActionID}, requestIndex};
     }
-    const successResult: OnyxUpdate<typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT> = {onyxMethod: Onyx.METHOD.SET, key: OPEN_REPORT_RESULT_KEY, value: {id: resultID}};
-    const failureResult: OnyxUpdate<typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT> = {onyxMethod: Onyx.METHOD.SET, key: OPEN_REPORT_RESULT_KEY, value: {id: resultID, hasFailed: true}};
+    const successResult: OnyxUpdate<typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT> = {onyxMethod: Onyx.METHOD.SET, key: getResultKey(resultID), value: {id: resultID}};
+    const failureResult: OnyxUpdate<typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT> = {onyxMethod: Onyx.METHOD.SET, key: getResultKey(resultID), value: {id: resultID, hasFailed: true}};
     return {command: 'OpenReport', data: {reportID: REPORT_ID, reportActionID}, requestIndex, queueFlushedData: [successResult], failureData: [failureResult]};
 }
 
@@ -131,7 +134,7 @@ describe('OpenReport finished in another tab', () => {
         expect(await getOnyxValue(LOADING_STATE_KEY)).toEqual({isLoadingInitialReportActions: true});
 
         // When the leader records the result after applying the response
-        await Onyx.set(OPEN_REPORT_RESULT_KEY, {id: 'result-80'});
+        await Onyx.set(getResultKey('result-80'), {id: 'result-80'});
         await waitForBatchedUpdates();
 
         // Then the report settles instead of loading forever
@@ -156,7 +159,7 @@ describe('OpenReport finished in another tab', () => {
     it('settles when the result reached this tab before the request cleared', async () => {
         // Given this tab opened the report at a linked message and the leader's result already synced here
         await Onyx.merge(LOADING_STATE_KEY, {isLoadingInitialReportActions: true});
-        await Onyx.set(OPEN_REPORT_RESULT_KEY, {id: 'result-81'});
+        await Onyx.set(getResultKey('result-81'), {id: 'result-81'});
         await waitForBatchedUpdates();
 
         // When the cleared request reaches this tab afterwards
@@ -169,7 +172,7 @@ describe('OpenReport finished in another tab', () => {
     it('ignores the result of an earlier request for the same report', async () => {
         // Given an older request left its result behind for this report
         await Onyx.merge(LOADING_STATE_KEY, {isLoadingInitialReportActions: true});
-        await Onyx.set(OPEN_REPORT_RESULT_KEY, {id: 'result-old'});
+        await Onyx.set(getResultKey('result-old'), {id: 'result-old'});
         await waitForBatchedUpdates();
 
         // When the leader clears this tab's request but hasn't recorded its result
@@ -177,6 +180,29 @@ describe('OpenReport finished in another tab', () => {
 
         // Then the report keeps loading, since the old result says nothing about this request
         expect(await getOnyxValue(LOADING_STATE_KEY)).toEqual({isLoadingInitialReportActions: true});
+    });
+
+    it('settles on a failure even when an earlier request for the same report records its success afterwards', async () => {
+        // Given this tab opened the report at a linked message twice, and the leader finished the first request while the second was still queued
+        await Onyx.merge(LOADING_STATE_KEY, {isLoadingInitialReportActions: true});
+        const firstRequest = buildOpenReportRequest(86, LINKED_REPORT_ACTION_ID, 'result-86');
+        const secondRequest = buildOpenReportRequest(87, LINKED_REPORT_ACTION_ID, 'result-87');
+        PersistedRequests.save(secondRequest);
+        await waitForBatchedUpdates();
+        await finishRequestByOtherTab(firstRequest);
+        PersistedRequests.resetPendingWritesForTest();
+        await Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []);
+        await Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, secondRequest);
+        await waitForBatchedUpdates();
+
+        // When the second request fails, then the first one's success lands as the queue drains, both before this tab sees the second request clear
+        await Onyx.update(secondRequest.failureData ?? []);
+        await Onyx.update(firstRequest.queueFlushedData ?? []);
+        await Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, null);
+        await waitForBatchedUpdates();
+
+        // Then the report stops loading on the second request's failure, because the first one's success can't overwrite it
+        expect(await getOnyxValue(LOADING_STATE_KEY)).toEqual({isLoadingInitialReportActions: false});
     });
 
     it('settles when the leader runs out of retries for a request it put back in the queue', async () => {
@@ -249,24 +275,28 @@ describe('OpenReport finished in another tab', () => {
 
 describe('getExpectedOpenReportResultID', () => {
     it('returns the result ID the leader will record', () => {
-        // Given an OpenReport whose flush data records a result for the report
+        // Given an OpenReport whose flush data records a result
         const request = buildOpenReportRequest(1, LINKED_REPORT_ACTION_ID, 'result-1');
 
-        // When reading the expected result ID for that report's result key
-        const resultID = getExpectedOpenReportResultID(request, OPEN_REPORT_RESULT_KEY);
+        // When reading the expected result ID
+        const resultID = getExpectedOpenReportResultID(request);
 
         // Then it is the ID from the flush data, so the follower can match the result the leader writes
         expect(resultID).toBe('result-1');
     });
 
-    it('returns undefined when the flush data has no update for the result key', () => {
-        // Given an OpenReport whose flush data only records a result for another report
-        const request = buildOpenReportRequest(1, LINKED_REPORT_ACTION_ID, 'result-1');
+    it('returns undefined when the flush data has no OpenReport result', () => {
+        // Given a request whose flush data only updates another key
+        const request: AnyRequest = {
+            command: 'OpenReport',
+            data: {reportID: REPORT_ID},
+            queueFlushedData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.HAS_LOADED_APP, value: true}],
+        };
 
-        // When reading the expected result ID for a different result key
-        const resultID = getExpectedOpenReportResultID(request, `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}2`);
+        // When reading the expected result ID
+        const resultID = getExpectedOpenReportResultID(request);
 
-        // Then there is no ID, since the leader won't record a result for that report
+        // Then there is no ID, since the leader won't record a result for it
         expect(resultID).toBeUndefined();
     });
 
@@ -275,13 +305,13 @@ describe('getExpectedOpenReportResultID', () => {
         const requestWithInvalidID: AnyRequest = {
             command: 'OpenReport',
             data: {reportID: REPORT_ID},
-            queueFlushedData: [{onyxMethod: Onyx.METHOD.SET, key: OPEN_REPORT_RESULT_KEY, value: {id: 1}}],
+            queueFlushedData: [{onyxMethod: Onyx.METHOD.SET, key: getResultKey('1'), value: {id: 1}}],
         };
         const requestWithoutFlushData = buildOpenReportRequest(1, LINKED_REPORT_ACTION_ID);
 
         // When reading the expected result ID for each
-        const invalidResultID = getExpectedOpenReportResultID(requestWithInvalidID, OPEN_REPORT_RESULT_KEY);
-        const missingResultID = getExpectedOpenReportResultID(requestWithoutFlushData, OPEN_REPORT_RESULT_KEY);
+        const invalidResultID = getExpectedOpenReportResultID(requestWithInvalidID);
+        const missingResultID = getExpectedOpenReportResultID(requestWithoutFlushData);
 
         // Then both are undefined, so the follower doesn't wait on a result it can't match
         expect(invalidResultID).toBeUndefined();

@@ -2137,7 +2137,7 @@ describe('actions/Report', () => {
 
     it('should record the result of an OpenReport opened on a linked message for other tabs', async () => {
         const REPORT_ID = 'openReport_linkedResult';
-        const resultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${REPORT_ID}`;
+        const isResultKey = (key: unknown) => typeof key === 'string' && key.startsWith(ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT);
 
         // Given the app is offline, so the OpenReport requests stay in the queue where we can read them
         setHasRadio(false);
@@ -2167,15 +2167,17 @@ describe('actions/Report', () => {
         });
         const plainRequest = PersistedRequests.getAll().find((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === REPORT_ID);
 
-        // Then the linked one records one result for success and failure, flagged on failure, and the plain one sends no flush data
+        // Then the linked one records one result for success and failure under a key of its own, flagged on failure, and the plain one sends no flush data
         expect(linkedRequest).toBeDefined();
         expect(plainRequest).toBeDefined();
-        const successResult = linkedRequest?.queueFlushedData?.find((update) => update.key === resultKey);
-        const failureResult = linkedRequest?.failureData?.find((update) => update.key === resultKey);
+        const successResult = linkedRequest?.queueFlushedData?.find((update) => isResultKey(update.key));
+        const failureResult = linkedRequest?.failureData?.find((update) => isResultKey(update.key));
         expect(successResult?.value).toEqual({id: expect.any(String)});
+        expect(successResult?.key).toBe(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${linkedRequest ? Report.getExpectedOpenReportResultID(linkedRequest) : undefined}`);
+        expect(failureResult?.key).toBe(successResult?.key);
         expect(failureResult?.value).toEqual({...successResult?.value, hasFailed: true});
         expect(plainRequest?.queueFlushedData).toBeUndefined();
-        expect(plainRequest?.failureData?.some((update) => update.key === resultKey) ?? false).toBe(false);
+        expect(plainRequest?.failureData?.some((update) => isResultKey(update.key)) ?? false).toBe(false);
 
         PersistedRequests.clear();
         setHasRadio(true);

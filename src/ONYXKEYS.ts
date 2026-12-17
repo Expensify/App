@@ -1138,7 +1138,7 @@ const ONYXKEYS = {
         // keys below (REPORT_LOADING_STATE, REPORT_PAGINATION_STATE, REPORT_LAST_VISIT_TIMES)
         // so they don't ripple to every subscriber of the report's business state.
         REPORT_METADATA: 'reportMetadata_',
-        /** Persisted so a tab that isn't the leader learns when the leader finished its OpenReport for a linked message. */
+        /** Persisted so a tab that isn't the leader learns when the leader finished its OpenReport for a linked message. Keyed by the request's result ID. */
         OPEN_REPORT_RESULT: 'openReportResult_',
         REPORT_UPCOMING_STEPS: 'reportUpcomingSteps_',
         /** Session-scoped loading/error flags for a report's action list.

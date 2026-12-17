@@ -670,8 +670,8 @@ Onyx.connectWithoutView({
 });
 
 /** The result ID the leader will record for this OpenReport, read from its flush data */
-function getExpectedOpenReportResultID(request: AnyRequest, resultKey: string): string | undefined {
-    const value: unknown = request.queueFlushedData?.find((update) => update.key === resultKey)?.value;
+function getExpectedOpenReportResultID(request: AnyRequest): string | undefined {
+    const value: unknown = request.queueFlushedData?.find((update) => typeof update.key === 'string' && update.key.startsWith(ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT))?.value;
     return isRecord(value) && typeof value.id === 'string' ? value.id : undefined;
 }
 
@@ -713,8 +713,7 @@ onOngoingRequestFinishedByOtherTab((request, wasQueuedAgain) => {
     // We use connectWithoutView because this is a one-time wait in action code.
     // The message may never come (deleted, hidden, or the request failed), so also stop once the leader records the result.
     // A request put back in the queue starts waiting too, since running out of retries won't clear the ongoing request again.
-    const openReportResultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${reportID}` as const;
-    const expectedResultID = getExpectedOpenReportResultID(request, openReportResultKey);
+    const expectedResultID = getExpectedOpenReportResultID(request);
     const connections: Connection[] = [];
     let isSettled = false;
     const settle = (hasFailed = false) => {
@@ -749,7 +748,7 @@ onOngoingRequestFinishedByOtherTab((request, wasQueuedAgain) => {
     if (expectedResultID) {
         connections.push(
             Onyx.connectWithoutView({
-                key: openReportResultKey,
+                key: `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${expectedResultID}`,
                 callback: (result) => {
                     if (result?.id !== expectedResultID) {
                         return;
@@ -2200,8 +2199,9 @@ function openReport(params: OpenReportActionParams) {
     // Lets a tab that isn't the leader stop waiting for a message that never comes. On success it lands once the leader's queue drains.
     let queueFlushedData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT>> | undefined;
     if (reportActionID) {
-        const openReportResultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${reportID}` as const;
+        // Keyed by the request, so a later write for another OpenReport of the same report can't overwrite this one's result
         const openReportResultID = rand64();
+        const openReportResultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${openReportResultID}` as const;
         queueFlushedData = [{onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID}}];
         failureData.push({onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID, hasFailed: true}});
     }
