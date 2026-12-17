@@ -274,11 +274,21 @@ describe('ReportAttachments', () => {
     it.each([
         {scenario: 'a loaded chat', canPost: true, hasReport: true, hasLoaded: true, hasActions: true, attachmentID: undefined, shouldFetch: false},
         {scenario: 'a chat not opened since reload', canPost: true, hasReport: true, hasLoaded: false, hasActions: true, attachmentID: undefined, shouldFetch: false},
+        {
+            scenario: 'a chat whose first load is still running',
+            canPost: true,
+            hasReport: true,
+            hasLoaded: false,
+            hasActions: true,
+            isLoadingAtOpen: true,
+            attachmentID: undefined,
+            shouldFetch: false,
+        },
         {scenario: 'a chat without cached messages', canPost: true, hasReport: true, hasLoaded: false, hasActions: false, attachmentID: undefined, shouldFetch: false},
         {scenario: 'a chat missing from Onyx', canPost: true, hasReport: false, hasLoaded: false, hasActions: false, attachmentID: undefined, shouldFetch: true},
         {scenario: 'a chat the user cannot post in', canPost: false, hasReport: true, hasLoaded: true, hasActions: true, attachmentID: undefined, shouldFetch: true},
         {scenario: 'a missing target action', canPost: true, hasReport: true, hasLoaded: true, hasActions: true, attachmentID: '90000001_0', shouldFetch: true},
-    ])('checks whether attachment preview needs OpenReport for $scenario', async ({hasReport, canPost, hasLoaded, hasActions, attachmentID, shouldFetch}) => {
+    ])('checks whether attachment preview needs OpenReport for $scenario', async ({hasReport, canPost, hasLoaded, hasActions, isLoadingAtOpen = false, attachmentID, shouldFetch}) => {
         // Given a chat whose Onyx data matches the scenario, because a picked file only needs a chat the user can post in to show its preview
         await act(async () => {
             // Set explicitly, because a report written by an earlier test can land after Onyx.clear
@@ -289,7 +299,10 @@ describe('ReportAttachments', () => {
             if (hasActions) {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportAttachmentID}`, reportActionsAttachmentOnyx);
             }
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportAttachmentID}`, {hasOnceLoadedReportActions: hasLoaded, isLoadingInitialReportActions: false});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportAttachmentID}`, {
+                hasOnceLoadedReportActions: hasLoaded,
+                isLoadingInitialReportActions: isLoadingAtOpen,
+            });
         });
         await waitForBatchedUpdatesWithAct();
         const mockFetch = getGlobalFetchMock();
@@ -312,6 +325,9 @@ describe('ReportAttachments', () => {
             }).toEqual({requests: shouldFetch ? 1 : 0, spinner: shouldFetch, preview: !shouldFetch});
 
             if (!shouldFetch) {
+                // And the preview shows the picked file itself
+                expect(screen.UNSAFE_getByType(AddAttachmentModalCarouselView).props.files).toEqual([expect.objectContaining({uri: 'blob:local-receipt'})]);
+
                 // An unrelated background refresh should not hide the locally selected photo.
                 await act(async () => {
                     await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportAttachmentID}`, {isLoadingInitialReportActions: true});
