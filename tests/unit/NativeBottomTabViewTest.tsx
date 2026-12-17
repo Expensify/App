@@ -687,6 +687,42 @@ describe('NativeBottomTabView', () => {
         expect(mockLatestScreenProps.get('Inbox')?.title).toBe('Inbox');
     });
 
+    it.each([
+        {route: 'a visible tab', focusedRouteName: 'Inbox'},
+        {route: 'a hidden route without a host', focusedRouteName: 'Account'},
+    ])('keeps the tab of the item shown as selected from being selected at a tap on the item it took in the trade, over $route', ({focusedRouteName}) => {
+        useTabsThatTradePlaces();
+        // Given the More menu open on Android over a route drawn in Inbox, so Inbox and More trade places: the More tab,
+        // whose own content is not the screen the user is on, draws the Inbox item
+        const navigation = buildNavigation();
+        const options = getOptionsWithSelectedItem(getOptionsWithMoreSelectedOnPress(FLAT_NAV_OPTIONS), 'More');
+        const screen = render(renderTabView(buildFlatNavTabState(focusedRouteName), navigation, [], options));
+        expect(mockLatestHostProps?.navStateRequest.selectedScreenKey).toBe('Inbox');
+        expect(mockLatestScreenProps.get('More')?.title).toBe('Inbox');
+
+        // When the native tabs are configured
+        // Then native does not select the More tab at a tap on the Inbox item, since it would show the content of More
+        // in place of the screen the user is on until JS closes the menu and puts the tabs back
+        expect(mockLatestScreenProps.get('More')?.preventNativeSelection).toBe(true);
+
+        // When the user taps the Inbox item, which native reports as a prevented selection of the More tab
+        pressPreventedTab('More');
+
+        // Then the press reaches Inbox, whose listener closes the menu, and neither JS nor native leaves the tab the
+        // user is on
+        expect(navigation.emit).toHaveBeenCalledWith({type: 'tabPress', target: 'Inbox-key'});
+        expect(navigation.dispatch).not.toHaveBeenCalled();
+        expect(mockLatestHostProps?.navStateRequest.selectedScreenKey).toBe('Inbox');
+
+        // When the tabs stop naming More, as they do once the menu closes
+        screen.rerender(renderTabView(buildFlatNavTabState(focusedRouteName), navigation, [], getOptionsWithMoreSelectedOnPress(FLAT_NAV_OPTIONS)));
+
+        // Then Inbox is still the selected tab, back under its own item, which native may select again
+        expect(mockLatestHostProps?.navStateRequest.selectedScreenKey).toBe('Inbox');
+        expect(mockLatestScreenProps.get('Inbox')?.title).toBe('Inbox');
+        expect(mockLatestScreenProps.get('Inbox')?.preventNativeSelection).toBe(false);
+    });
+
     it('shows another item selected over a visible tab on iOS by selecting its tab with the content of the focused one', () => {
         // Given Inbox focused on iOS
         const navigation = buildNavigation();
@@ -927,6 +963,26 @@ describe('NativeBottomTabView', () => {
         expect(mockLatestScreenProps.get('Expenses')?.preventNativeSelection).toBe(false);
         expect(mockLatestScreenProps.get('Expenses')?.hostedContentSourceScreenKey).toBe('More');
         expect(getHiddenRouteDisplay(screen, 'Spend-key')).toBeUndefined();
+
+        // When the user taps More and the menu opens, so the tabs name More as the item to show as selected
+        selectNatively('More');
+        screen.rerender(renderTabView(buildFlatNavTabState('Inbox'), navigation, [], getOptionsWithSelectedItem(options, 'More')));
+
+        // Then More is selected and shows the view of Inbox over its own content
+        expect(mockLatestHostProps?.navStateRequest.selectedScreenKey).toBe('More');
+        expect(mockLatestScreenProps.get('More')?.hostedContentSourceScreenKey).toBe('Inbox');
+        // And Expenses can still be selected at the tap and shows the view of More, so Spend stays laid out under the
+        // view of Inbox: a tap on Expenses made with the menu open shows the Search page rather than an empty tab
+        expect(mockLatestScreenProps.get('Expenses')?.preventNativeSelection).toBe(false);
+        expect(mockLatestScreenProps.get('Expenses')?.hostedContentSourceScreenKey).toBe('More');
+        expect(getHiddenRouteDisplay(screen, 'Spend-key')).toBeUndefined();
+
+        // When the user taps Expenses with the menu open, which native selects and reports
+        navigation.emit.mockClear();
+        selectNatively('Expenses');
+
+        // Then the press reaches Expenses, whose listener closes the menu and opens Search
+        expect(navigation.emit).toHaveBeenCalledWith({type: 'tabPress', target: 'Expenses-key'});
     });
 
     it('keeps the tap on an item selected at the tap prevented where the tabs trade places', () => {

@@ -39,23 +39,38 @@ function MoreMenuProvider({children}: ChildrenProps) {
 
     // The exit starts before the state changes: a bar press renders the tab it opens at the end of the press, together
     // with this state, and the native driver starts the exit on the UI thread without waiting for that render.
-    const exitMoreMenu = (closingState: Extract<MoreMenuState, 'closing' | 'closingAfterPick'>) => {
+    const exitMoreMenu = (closingState: Extract<MoreMenuState, 'closing' | 'closingAfterPick'>, openPickedItem?: () => Promise<void> | void) => {
         if (menu.current.state !== 'open') {
+            openPickedItem?.();
             return;
         }
-        startMoreMenuCardExit(menu.current.visibility, ({finished}) => {
-            // The end of a finished exit can arrive after the menu was opened again, so it unmounts only a closing menu.
-            if (!finished || menu.current.state === 'open') {
+        // The end of a finished exit can arrive after the menu was opened again, so it unmounts only the menu this exit closed.
+        const unmountClosedMoreMenu = () => {
+            if (menu.current.state !== closingState) {
                 return;
             }
             menu.current.state = 'closed';
             setMoreMenuState('closed');
+        };
+        let pickedItemOpening: Promise<void> | void;
+        startMoreMenuCardExit(menu.current.visibility, ({finished}) => {
+            if (!finished) {
+                return;
+            }
+            if (!pickedItemOpening) {
+                unmountClosedMoreMenu();
+                return;
+            }
+            // An entry that opens after a lookup can navigate after the exit has ended. The menu keeps the More item
+            // selected until then, or the selection would go back to the tab under the menu and return.
+            pickedItemOpening.finally(unmountClosedMoreMenu);
         });
         menu.current.state = closingState;
         setMoreMenuState(closingState);
+        pickedItemOpening = openPickedItem?.();
     };
     const closeMoreMenu = () => exitMoreMenu('closing');
-    const closeMoreMenuAfterPick = () => exitMoreMenu('closingAfterPick');
+    const closeMoreMenuAfterPick = (openPickedItem: () => Promise<void> | void) => exitMoreMenu('closingAfterPick', openPickedItem);
 
     return (
         <MoreMenuStateContext.Provider value={{moreMenuState, moreMenuCard: {openingCount, visibility, focusedTabRouteName}}}>

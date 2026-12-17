@@ -1,5 +1,5 @@
 diff --git a/node_modules/@react-navigation/bottom-tabs/lib/module/unstable/NativeBottomTabView.native.js b/node_modules/@react-navigation/bottom-tabs/lib/module/unstable/NativeBottomTabView.native.js
-index 044633a..0706cbc 100644
+index 044633a..162367c 100644
 --- a/node_modules/@react-navigation/bottom-tabs/lib/module/unstable/NativeBottomTabView.native.js
 +++ b/node_modules/@react-navigation/bottom-tabs/lib/module/unstable/NativeBottomTabView.native.js
 @@ -55,7 +55,21 @@ export function NativeBottomTabView({
@@ -84,25 +84,29 @@ index 044633a..0706cbc 100644
    // The route each explicit host shows. Native shows a tab the user taps before JS focuses the route drawn in it, so
    // that route stays laid out while it is not focused: the last one focused in the host, or else the first it hosts.
    // It is laid out only while its tab has the item of the host it names, so no other item shows it.
-@@ -115,7 +154,13 @@ export function NativeBottomTabView({
+@@ -114,7 +153,7 @@ export function NativeBottomTabView({
+   // The key of the screen whose hosted routes a tab shows while it is selected: the tab a hidden route is drawn inside,
    // for the tab of the host that route names or of the item that opens it. A tab showing a hidden route of its own
    // shows no other.
-   const getHostedContentSourceScreenKey = route => {
--    if (tradesPlaces || isNativeSelectedRouteHidden && getContentHostRouteKey(nativeSelectedRoute) === route.key) {
-+    if (tradesPlaces) {
-+      return undefined;
-+    }
-+    if (contentRouteKeyUnderSelectedItem !== undefined && route.key === selectedItemRouteKey) {
-+      return state.routes.find(contentRoute => contentRoute.key === contentRouteKeyUnderSelectedItem)?.name;
-+    }
-+    if (isNativeSelectedRouteHidden && getContentHostRouteKey(nativeSelectedRoute) === route.key) {
+-  const getHostedContentSourceScreenKey = route => {
++  const getHostedRoutesSourceScreenKey = route => {
+     if (tradesPlaces || isNativeSelectedRouteHidden && getContentHostRouteKey(nativeSelectedRoute) === route.key) {
        return undefined;
      }
-     const lendableRoutes = getLendableRoutes(route);
-@@ -124,6 +169,34 @@ export function NativeBottomTabView({
+@@ -124,6 +163,44 @@ export function NativeBottomTabView({
      const shownRoute = routesHostedElsewhere.find(hostedRoute => hostedRoute.key === focusedRouteKey) ?? routesHostedElsewhere[0] ?? lendableRoutes.find(hostedRoute => hostedRoute.name === openedRouteName);
      return shownRoute ? state.routes.find(hostRoute => hostRoute.key === getContentHostRouteKey(shownRoute))?.name : undefined;
    };
++  // The key of the screen whose view a tab shows while it is selected: the tab left shown under its item, see
++  // `tabBarSelectedItemRouteName`, or else the tab whose hosted routes it shows. Native puts the view of the tab shown
++  // under the item over the tab's own content, which another tab can show at a tap made by then, so the routes of the
++  // tab stay laid out under it, see `isLaidOutForItsHost`.
++  const getHostedContentSourceScreenKey = route => {
++    if (!tradesPlaces && contentRouteKeyUnderSelectedItem !== undefined && route.key === selectedItemRouteKey) {
++      return state.routes.find(contentRoute => contentRoute.key === contentRouteKeyUnderSelectedItem)?.name;
++    }
++    return getHostedRoutesSourceScreenKey(route);
++  };
 +  // Whether native selects the item of a tab with its own selection disabled at the user's tap, over the content of the
 +  // current tab, see `tabBarItemSelectedOverCurrentTabOnPress`. Only where every item is a tab of its own, which can show
 +  // the view of another tab. Elsewhere, and during a pending item press, whose item is the one the bar is showing as
@@ -134,7 +138,7 @@ index 044633a..0706cbc 100644
    // Native tabs are identified by route name, which survives a route getting a new key. Keyed by route key, a re-keyed
    // route replaces its native tab, and Android never removes the old one, so the bar shows the tab twice.
    const getRouteForScreenKey = screenKey => state.routes.find(route => route.name === screenKey);
-@@ -232,15 +305,9 @@ export function NativeBottomTabView({
+@@ -232,15 +309,9 @@ export function NativeBottomTabView({
    const getCurrentNativeSelection = () => {
      const currentState = navigation.getState();
      const currentFocusedRoute = currentState.routes[currentState.index];
@@ -152,7 +156,7 @@ index 044633a..0706cbc 100644
      };
    };
  
-@@ -275,7 +342,12 @@ export function NativeBottomTabView({
+@@ -275,7 +346,12 @@ export function NativeBottomTabView({
      // and shows as selected, where the tap is a repeated selection of the hidden route.
      const currentNativeSelection = getCurrentNativeSelection();
      const isUserLeavingHiddenRoute = currentNativeSelection.isSelectionHidden && actionOrigin === 'user';
@@ -166,7 +170,7 @@ index 044633a..0706cbc 100644
        dispatch({
          type: 'CONFIRM_STATE',
          confirmed
-@@ -481,9 +553,12 @@ export function NativeBottomTabView({
+@@ -481,9 +557,16 @@ export function NativeBottomTabView({
            focused: !isSelectionHidden
          })) : undefined;
          // A host whose own selection is disabled leaves its repeated selection to its `tabPress` listener, so native
@@ -177,12 +181,16 @@ index 044633a..0706cbc 100644
 +        // over the current tab at the tap is selected before JS shows it as such, so a second tap made before that render
 +        // is left to JS as well.
 +        const isSelectedOverCurrentTabOnPress = isItemSelectedOverCurrentTabOnPress(itemRoute);
++        // Where the tabs trade places, the tab of the item shown as selected draws the item of the tab left shown under
++        // it. Native selecting it at a tap on that item would show its own content in place of that tab until JS puts
++        // the tabs back, so the tap is left to the `tabPress` listener of the item.
++        const hasItemOfContentUnderSelectedItem = tradesPlaces && contentRouteKeyUnderSelectedItem !== undefined && route.key === selectedItemRouteKey;
 +        const isRepeatedSelectionLeftToJS = isSelectedOverCurrentTabOnPress || (isFocusedRouteHostedExplicitly || contentRouteKeyUnderSelectedItem !== undefined) && route.key === nativeSelectedRouteKey && tabBarSelectionEnabled === false;
-+        const preventNativeSelection = tabBarSelectionEnabled === false && !isSelectedOverCurrentTabOnPress || getHiddenRouteOpenedFromAnotherTab(route, itemRoute) !== undefined;
++        const preventNativeSelection = tabBarSelectionEnabled === false && !isSelectedOverCurrentTabOnPress || hasItemOfContentUnderSelectedItem || getHiddenRouteOpenedFromAnotherTab(route, itemRoute) !== undefined;
          return /*#__PURE__*/_jsx(Tabs.Screen, {
            onWillDisappear: () => onTransitionStart({
              closing: true,
-@@ -502,7 +577,7 @@ export function NativeBottomTabView({
+@@ -502,7 +585,7 @@ export function NativeBottomTabView({
              route
            }),
            screenKey: route.name,
@@ -191,7 +199,7 @@ index 044633a..0706cbc 100644
            // Only a bar with hosted routes asks native to take the taps on the tabs it must not select, so the bar of any
            // other navigator handles them as before.
            interceptsPreventedSelectionTaps: explicitlyHostedRoutes.length > 0 && preventNativeSelection,
-@@ -574,7 +649,7 @@ export function NativeBottomTabView({
+@@ -574,7 +657,7 @@ export function NativeBottomTabView({
              overrideScrollViewContentInsetAdjustmentBehavior: contentOptions.overrideScrollViewContentInsetAdjustmentBehavior
            },
            // Keyed by route key, so a re-keyed route still remounts its content inside the same native tab.
@@ -200,7 +208,7 @@ index 044633a..0706cbc 100644
              lazy: contentOptions.lazy ?? false,
              visible: isFocused || isPreloaded,
              children: /*#__PURE__*/_jsx(ScreenWithHeader, {
-@@ -587,12 +662,12 @@ export function NativeBottomTabView({
+@@ -587,12 +670,12 @@ export function NativeBottomTabView({
                  children: render()
                })
              })
@@ -215,7 +223,19 @@ index 044633a..0706cbc 100644
      const hostRoute = state.routes.find(route => route.key === hostRouteKey);
      const shownHostedRouteKey = getShownHostedRouteKey(hostRouteKey);
      const hiddenRouteViews = state.routes.map((route, index) => {
-@@ -645,18 +720,18 @@ export function NativeBottomTabView({
+@@ -620,8 +703,9 @@ export function NativeBottomTabView({
+       const isOpenedByItemOf = itemRouteKey => descriptors[itemRouteKey]?.options.tabBarItemHiddenRouteName === route.name;
+       const isOpenedByNamedHost = namedHostRouteKey === hostRouteKey || isOpenedByItemOf(namedHostRouteKey);
+       const hostItemRouteKey = getItemRoute(hostRoute).key;
+-      // A tab that shows the view of another tab while selected has its own routes covered, so they are not laid out.
+-      const isLaidOutForItsHost = (isOpenedByItemOf(hostItemRouteKey) || isOpenedByNamedHost && (!tradesPlaces || hostItemRouteKey === getExplicitHostRouteKey(route))) && getHostedContentSourceScreenKey(hostRoute) === undefined;
++      // A tab that shows the hosted routes of another tab while selected has its own routes covered, so they are not
++      // laid out.
++      const isLaidOutForItsHost = (isOpenedByItemOf(hostItemRouteKey) || isOpenedByNamedHost && (!tradesPlaces || hostItemRouteKey === getExplicitHostRouteKey(route))) && getHostedRoutesSourceScreenKey(hostRoute) === undefined;
+       const isShown = route.key === pendingShownRoute?.key || !isCoveredByPendingShownRoute(route) && (isFocused || isHostedExplicitly && route.key === shownHostedRouteKey && isLaidOutForItsHost);
+       const screen = /*#__PURE__*/_jsx(ScreenWithHeader, {
+         isFocused: isFocused,
+@@ -645,18 +729,18 @@ export function NativeBottomTabView({
          }) : screen
        }, route.key);
      });

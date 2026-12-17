@@ -66,7 +66,7 @@ describe('MoreMenuProvider', () => {
         expectMoreMenuState('open');
 
         // When that action is called
-        act(() => closeMoreMenuAfterPick());
+        act(() => closeMoreMenuAfterPick(() => {}));
 
         // Then the open menu closes, because the action reads the menu as it is at the call
         expectMoreMenuState('closingAfterPick');

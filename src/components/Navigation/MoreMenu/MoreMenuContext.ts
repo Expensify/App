@@ -36,8 +36,8 @@ type MoreMenuActionsContextValue = {
     /** Closes an open menu without a pick, as a tap outside it does */
     closeMoreMenu: () => void;
 
-    /** Closes an open menu whose entry the user picked */
-    closeMoreMenuAfterPick: () => void;
+    /** Closes an open menu whose entry the user picked, and opens that entry */
+    closeMoreMenuAfterPick: (openPickedItem: () => Promise<void> | void) => void;
 };
 
 const MoreMenuStateContext = createContext<MoreMenuStateContextValue>({moreMenuState: 'closed', moreMenuCard: undefined});
@@ -45,7 +45,9 @@ const MoreMenuStateContext = createContext<MoreMenuStateContextValue>({moreMenuS
 const MoreMenuActionsContext = createContext<MoreMenuActionsContextValue>({
     openMoreMenu: () => {},
     closeMoreMenu: () => {},
-    closeMoreMenuAfterPick: () => {},
+    closeMoreMenuAfterPick: (openPickedItem) => {
+        openPickedItem();
+    },
 });
 
 /**
