@@ -3212,6 +3212,13 @@ function isDefaultExpenseReportsQuery(queryJSON: SearchQueryJSON | Readonly<Sear
     return queryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT && !hasNonFooterFilters(queryJSON) && !queryJSON.groupBy;
 }
 
+/** Whether the query is only the given type filtered by From the current user, like My reports or My expenses. Footer filters are ignored. */
+function isDefaultOwnQuery(queryJSON: SearchQueryJSON | Readonly<SearchQueryJSON>, type: SearchDataTypes, accountID: number) {
+    const from = getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM);
+    const hasOnlyFromFilter = queryJSON.flatFilters.every((filter) => FOOTER_FILTER_KEYS.has(filter.key) || filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM);
+    return queryJSON.type === type && !queryJSON.groupBy && hasOnlyFromFilter && !from.isNegated && from.value?.length === 1 && from.value.at(0) === `${accountID}`;
+}
+
 /**
  * Always show `No category` and `No tag` as the first option
  */
@@ -3938,6 +3945,7 @@ export {
     getQueryWithoutFilters,
     isDefaultExpensesQuery,
     isDefaultExpenseReportsQuery,
+    isDefaultOwnQuery,
     sortOptionsWithEmptyValue,
     shouldHighlight,
     getAllPolicyValues,

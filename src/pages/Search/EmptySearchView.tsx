@@ -30,7 +30,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import {canSendInvoice, isWorkspaceProvisionedForTravel} from '@libs/PolicyUtils';
 import {generateReportID} from '@libs/ReportUtils';
 import {TODO_SEARCH_KEYS} from '@libs/SearchKeyUtils';
-import {getAllPolicyValues, getFilterFromQuery, isDefaultExpenseReportsQuery, isDefaultExpensesQuery, isSearchBeforeViolationsSnapshotStarted} from '@libs/SearchQueryUtils';
+import {getAllPolicyValues, getFilterFromQuery, isSearchBeforeViolationsSnapshotStarted} from '@libs/SearchQueryUtils';
 import {omitAccountingWorkflowsMenuItems} from '@libs/SearchUIUtils';
 import type {SearchTypeMenuSection} from '@libs/SearchUIUtils';
 
@@ -38,7 +38,7 @@ import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {PersonalDetails, Policy, Report, Transaction} from '@src/types/onyx';
+import type {PersonalDetails, Policy} from '@src/types/onyx';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 
 import type {ImageStyle, NativeScrollEvent, NativeSyntheticEvent, StyleProp, TextStyle, ViewStyle} from 'react-native';
@@ -51,6 +51,7 @@ import {Linking, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 import Animated from 'react-native-reanimated';
 
+import useShouldShowSearchOnboarding from './hooks/useShouldShowSearchOnboarding';
 import SearchResetFiltersButton from './SearchResetFiltersButton';
 import useSearchEmptyStateIllustration from './useSearchEmptyStateIllustration';
 
@@ -106,7 +107,9 @@ function EmptySearchView({similarSearchHash, type, hasResults, queryJSON, violat
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     // A new report has no expenses yet, so it can't have violations.
     const hasViolations = false;
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
+    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {
+        selector: isTrackIntentUserSelector,
+    });
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const handleCreateWorkspaceReport = (policy: OnyxEntry<Policy>, shouldDismissEmptyReportsConfirmation?: boolean) => {
@@ -161,12 +164,6 @@ function EmptySearchView({similarSearchHash, type, hasResults, queryJSON, violat
     );
 }
 
-const hasTransactionsSelector = (transactions: OnyxCollection<Transaction>) =>
-    Object.values(transactions ?? {}).some((transaction) => transaction?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
-
-const hasExpenseReportsSelector = (reports: OnyxCollection<Report>) =>
-    Object.values(reports ?? {}).some((report) => report?.type === CONST.REPORT.TYPE.EXPENSE && report?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
-
 function EmptySearchViewContent({
     similarSearchHash,
     type,
@@ -195,12 +192,7 @@ function EmptySearchViewContent({
     // With the travelApproval beta, Book a trip shows once the workspace is set up in Spotnana, like the other Book travel entry points.
     // Without the beta, it keeps showing whenever the Travel switch is on.
     const shouldShowBookTrip = isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL) ? isWorkspaceProvisionedForTravel(activePolicy?.travelSettings) : !!activePolicy?.isTravelEnabled;
-    const [hasTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {
-        selector: hasTransactionsSelector,
-    });
-    const [hasExpenseReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
-        selector: hasExpenseReportsSelector,
-    });
+    const {shouldShowReportsOnboarding, shouldShowExpensesOnboarding} = useShouldShowSearchOnboarding(queryJSON);
 
     const filteredPolicyID = getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
     let isFilteredWorkspaceAccessible = true;
@@ -312,9 +304,9 @@ function EmptySearchViewContent({
             case CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT:
                 if (!isFilteredWorkspaceAccessible) {
                     content = getEmptyResultsContent();
-                } else if (hasResults && (!queryJSON || !isDefaultExpenseReportsQuery(queryJSON) || hasExpenseReports)) {
+                } else if (hasResults && !shouldShowReportsOnboarding) {
                     content = getEmptyResultsContent();
-                } else if (!hasResults || !hasExpenseReports) {
+                } else {
                     content = {
                         ...defaultViewItemHeader.folder,
                         title: translate('search.searchResults.emptyReportResults.title'),
@@ -343,9 +335,9 @@ function EmptySearchViewContent({
                 if (!content) {
                     if (!isFilteredWorkspaceAccessible) {
                         content = getEmptyResultsContent();
-                    } else if (hasResults && (!queryJSON || !isDefaultExpensesQuery(queryJSON) || hasTransactions)) {
+                    } else if (hasResults && !shouldShowExpensesOnboarding) {
                         content = getEmptyResultsContent();
-                    } else if (!hasResults || !hasTransactions) {
+                    } else {
                         content = {
                             ...defaultViewItemHeader.expenses,
                             title: translate('search.searchResults.emptyExpenseResults.title'),
