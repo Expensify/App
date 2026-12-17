@@ -28,7 +28,15 @@ import Parser from '@libs/Parser';
 import {buildPersonalDetailsUpdate} from '@libs/PersonalDetailsUtils';
 import type {PersonalDetailsOnyxUpdate} from '@libs/PersonalDetailsUtils';
 import * as PhoneNumber from '@libs/PhoneNumber';
-import {canRoleCreateExpenses, getDefaultApprover, getOwnerChangePayerSuccessData, hasDynamicExternalWorkflow, isControlPolicy, isPolicyAdmin, isSubmitPolicy} from '@libs/PolicyUtils';
+import {
+    canRoleCreateExpenses,
+    canRoleWriteAccounting,
+    getDefaultApprover,
+    getOwnerChangePayerSuccessData,
+    hasDynamicExternalWorkflow,
+    isControlPolicy,
+    isSubmitPolicy,
+} from '@libs/PolicyUtils';
 import * as ReportActionsUtils from '@libs/ReportActionsUtils';
 import * as ReportUtils from '@libs/ReportUtils';
 import {getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
@@ -108,6 +116,7 @@ function hasPolicyAdminsRoomsAccess(role: string | undefined): boolean {
         role === CONST.POLICY.ROLE.CARD_ADMIN ||
         role === CONST.POLICY.ROLE.PEOPLE_ADMIN ||
         role === CONST.POLICY.ROLE.PAYMENTS_ADMIN ||
+        role === CONST.POLICY.ROLE.INTEGRATION_ADMIN ||
         role === CONST.POLICY.ROLE.EDITOR
     );
 }
@@ -303,15 +312,30 @@ function resetAccountingPreferredExporter(policy: OnyxEntry<Policy>, loginList: 
     const owner = policy?.owner ?? ReportUtils.getPersonalDetailsForAccountID(policy?.ownerAccountID).login ?? '';
     const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
 
-    const adminLoginList = loginList.filter((login) => isPolicyAdmin(policy, login, false));
-    const connections = [CONST.POLICY.CONNECTIONS.NAME.XERO, CONST.POLICY.CONNECTIONS.NAME.QBO, CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT, CONST.POLICY.CONNECTIONS.NAME.QBD];
+    const accountingWriterLoginList = loginList.filter((login) => canRoleWriteAccounting(policy?.employeeList?.[login]?.role));
+    const connections = [
+        CONST.POLICY.CONNECTIONS.NAME.XERO,
+        CONST.POLICY.CONNECTIONS.NAME.QBO,
+        CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT,
+        CONST.POLICY.CONNECTIONS.NAME.QBD,
+        CONST.POLICY.CONNECTIONS.NAME.RILLET,
+        CONST.POLICY.CONNECTIONS.NAME.DUALENTRY,
+        CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE,
+        CONST.POLICY.CONNECTIONS.NAME.ODOO,
+        CONST.POLICY.CONNECTIONS.NAME.DIGITS,
+        CONST.POLICY.CONNECTIONS.NAME.COUNT,
+        CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL,
+        CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS,
+        CONST.POLICY.CONNECTIONS.NAME.CERTINIA,
+    ];
 
-    if (!adminLoginList.length) {
+    if (!accountingWriterLoginList.length) {
         return {optimisticData, successData, failureData};
     }
     for (const connection of connections) {
-        const exporter = policy?.connections?.[connection]?.config?.export?.exporter;
-        if (!exporter || !adminLoginList.includes(exporter)) {
+        const config = policy?.connections?.[connection]?.config;
+        const exporter = config && 'export' in config ? config.export?.exporter : undefined;
+        if (!exporter || !accountingWriterLoginList.includes(exporter)) {
             continue;
         }
 
@@ -354,7 +378,7 @@ function resetAccountingPreferredExporter(policy: OnyxEntry<Policy>, loginList: 
     }
 
     const exporter = policy?.connections?.netsuite?.options?.config?.exporter;
-    if (exporter && adminLoginList.includes(exporter)) {
+    if (exporter && accountingWriterLoginList.includes(exporter)) {
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: policyKey,
@@ -717,7 +741,7 @@ function buildUpdateWorkspaceMembersRoleOnyxData(policy: OnyxEntry<Policy>, sele
         },
     ];
 
-    if (newRole !== CONST.POLICY.ROLE.ADMIN) {
+    if (!canRoleWriteAccounting(newRole)) {
         const preferredExporterOnyxData = resetAccountingPreferredExporter(
             policy,
             memberRoles.map((member) => member.email),

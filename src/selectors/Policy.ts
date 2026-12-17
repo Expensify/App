@@ -25,6 +25,7 @@ import {
     isPendingDeletePolicy,
     isPerDiemEligiblePolicy,
     isPolicyAccessible,
+    canRoleWriteAccounting,
     isPolicyAdmin,
     isArchivedOrPendingDeletePolicy,
     isArchivedPolicy,
@@ -260,7 +261,6 @@ const createTimeSensitiveAdminPoliciesSelector =
                 policyAccountID: policy.policyAccountID,
             });
         }
-
         for (const policy of getActivePolicies(policies, currentUserLogin)) {
             if (!canMemberWrite(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.ACCOUNTING)) {
                 continue;
@@ -655,7 +655,7 @@ const homeAndOfficeCommuterExclusionPolicyNameSelector = (policies: OnyxCollecti
     )?.name;
 
 function isAdminPolicyConnectedTo(policy: OnyxEntry<Policy>, connectionName: ReusablePolicyConnectionName): policy is Policy {
-    return !!policy && policy.role === CONST.POLICY.ROLE.ADMIN && !!policy.connections?.[connectionName];
+    return !!policy && canRoleWriteAccounting(policy.role) && !!policy.connections?.[connectionName];
 }
 
 const adminPoliciesConnectedToSageIntacctSelector = (policies: OnyxCollection<Policy>) =>

@@ -5920,6 +5920,8 @@ ${amount} per ${merchant} - ${date}`,
                         return 'Editor';
                     case CONST.POLICY.ROLE.CARD_ADMIN:
                         return 'Amministrazione carta';
+                    case CONST.POLICY.ROLE.INTEGRATION_ADMIN:
+                        return 'Amministratore integrazioni';
                     case CONST.POLICY.ROLE.PEOPLE_ADMIN:
                         return 'Gestione persone';
                     case CONST.POLICY.ROLE.PAYMENTS_ADMIN:
@@ -8438,6 +8440,7 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
             cardAdmins: 'Amministratori carta',
             peopleAdmins: 'Amministratori persone',
             paymentsAdmins: 'Amministratori pagamenti',
+            integrationAdmins: 'Amministratori integrazioni',
             members: 'Membri',
             workArrangement: 'Modalità di lavoro',
             officeBased: 'In ufficio',
@@ -8597,6 +8600,9 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
             errorODIntegration: (oldDotPolicyConnectionsURL: string) =>
                 `Si è verificato un errore con una connessione configurata in Expensify Classic. [Vai a Expensify Classic per risolvere questo problema.](${oldDotPolicyConnectionsURL})`,
             goToODToSettings: 'Vai a Expensify Classic per gestire le tue impostazioni.',
+            errorODIntegrationNonAdmin:
+                "Si è verificato un errore con una connessione configurata in Expensify Classic. Contatta un amministratore dell'area di lavoro per risolvere il problema.",
+            goToODToSettingsNonAdmin: "Questa connessione è gestita in Expensify Classic. Contatta un amministratore dell'area di lavoro per gestirne le impostazioni.",
             integrationWaitlist: {
                 comingSoon: 'Presto in arrivo',
                 joinWaitlist: 'Unisciti alla lista d’attesa',

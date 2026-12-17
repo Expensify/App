@@ -5926,6 +5926,8 @@ ${amount} voor ${merchant} - ${date}`,
                         return 'Editor';
                     case CONST.POLICY.ROLE.CARD_ADMIN:
                         return 'Kaartbeheer';
+                    case CONST.POLICY.ROLE.INTEGRATION_ADMIN:
+                        return 'Integratiebeheerder';
                     case CONST.POLICY.ROLE.PEOPLE_ADMIN:
                         return 'Beheer personen';
                     case CONST.POLICY.ROLE.PAYMENTS_ADMIN:
@@ -8429,6 +8431,7 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
             cardAdmins: 'Kaartbeheerders',
             peopleAdmins: 'People-beheerders',
             paymentsAdmins: 'Betalingsbeheerders',
+            integrationAdmins: 'Integratiebeheerders',
             members: 'Leden',
             workArrangement: 'Werkregeling',
             officeBased: 'Op kantoor',
@@ -8587,6 +8590,9 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
             errorODIntegration: (oldDotPolicyConnectionsURL: string) =>
                 `Er is een fout opgetreden met een verbinding die is ingesteld in Expensify Classic. [Ga naar Expensify Classic om dit probleem op te lossen.](${oldDotPolicyConnectionsURL})`,
             goToODToSettings: 'Ga naar Expensify Classic om je instellingen te beheren.',
+            errorODIntegrationNonAdmin:
+                'Er is een fout opgetreden bij een verbinding die is ingesteld in Expensify Classic. Neem contact op met een werkruimtebeheerder om dit probleem op te lossen.',
+            goToODToSettingsNonAdmin: 'Deze verbinding wordt beheerd in Expensify Classic. Neem contact op met een werkruimtebeheerder om de instellingen te beheren.',
             integrationWaitlist: {
                 comingSoon: 'Binnenkort beschikbaar',
                 joinWaitlist: 'Aanmelden voor wachtlijst',
