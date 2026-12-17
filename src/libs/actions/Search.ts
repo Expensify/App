@@ -76,7 +76,6 @@ import {
     getParsedComment,
     getReportOrDraftReport,
     hasHeldExpenses,
-    hasOnlyHeldExpenses,
     hasViolations as hasViolationsReportUtils,
     isArchivedReport,
     isExpenseReport,
@@ -96,7 +95,8 @@ import {
 } from '@libs/SearchQueryUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {cancelSpan, endSpan, startSpan} from '@libs/telemetry/activeSpans';
-import {hasOnlyPendingCardTransactions} from '@libs/TransactionUtils';
+import {getSubmitBlockReason} from '@libs/TransactionUtils';
+import type {SubmitBlockReason} from '@libs/TransactionUtils';
 import type {AvatarSource} from '@libs/UserAvatarUtils';
 
 import CONST from '@src/CONST';
@@ -137,6 +137,7 @@ import type Nullable from '@src/types/utils/Nullable';
 import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
+import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
 import {SafeString} from 'expensify-common';
 import isEmpty from 'lodash/isEmpty';
 import Onyx from 'react-native-onyx';
@@ -242,13 +243,13 @@ function getPolicyFromSearchSnapshot(policyID: string | undefined, searchData: S
 }
 
 type ResolvedSearchPayPayment = {
-    paymentType: PaymentMethodType;
+    paymentType: ValueOf<typeof CONST.IOU.PAYMENT_TYPE>;
     paymentPolicyID?: string;
     payPolicy?: OnyxEntry<Policy>;
     methodID?: number;
 };
 
-function isStandardIOUPaymentType(rawPaymentMethod: string): rawPaymentMethod is PaymentMethodType {
+function isStandardIOUPaymentType(rawPaymentMethod: string): rawPaymentMethod is ValueOf<typeof CONST.IOU.PAYMENT_TYPE> {
     for (const paymentType of Object.values(CONST.IOU.PAYMENT_TYPE)) {
         if (paymentType === rawPaymentMethod) {
             return true;
@@ -305,8 +306,9 @@ type HandleActionButtonPressParams = {
     ownerBillingGracePeriodEnd: OnyxEntry<number>;
     amountOwed: OnyxEntry<number>;
     onUndelete?: () => void | Promise<void>;
-    onPendingCardTransactionsBlock?: () => void;
-    onAllHeldExpensesBlock?: () => void;
+    onSubmitBlock?: (submitBlockReason: SubmitBlockReason) => void;
+    /** The report's transactions with live Onyx entries over the Search snapshot ones, so the SUBMIT block check sees current holds. Defaults to the item's transactions. */
+    mergedReportTransactions?: Transaction[];
     /** Confirms any unacknowledged report violations before proceeding with the SUBMIT action. */
     confirmSubmitReportViolations: (onProceed: ConfirmSubmitReportViolationsOnProceed) => void | Promise<void>;
     /** Requires approval callers to confirm report violations before proceeding. */
@@ -356,10 +358,10 @@ function handleActionButtonPress({
     onAccountLocked,
     personalPolicyID,
     ownerBillingGracePeriodEnd,
-    onPendingCardTransactionsBlock,
     amountOwed,
     onUndelete,
-    onAllHeldExpensesBlock,
+    onSubmitBlock,
+    mergedReportTransactions,
     confirmSubmitReportViolations,
     confirmApproveReportViolations,
     currentUserAccountID,
@@ -483,12 +485,12 @@ function handleActionButtonPress({
                 Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(snapshotReport.policyID));
                 return;
             }
-            if (hasOnlyPendingCardTransactions(allReportTransactions)) {
-                onPendingCardTransactionsBlock?.();
-                return;
-            }
-            if (hasOnlyHeldExpenses(allReportTransactions)) {
-                onAllHeldExpensesBlock?.();
+            const submitBlockReason = getSubmitBlockReason(
+                mergedReportTransactions ?? allReportTransactions,
+                isCardStatementReportSelector(searchData?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${snapshotReport.reportID}`]),
+            );
+            if (submitBlockReason) {
+                onSubmitBlock?.(submitBlockReason);
                 return;
             }
             const policyForSubmit = policy ?? snapshotPolicy;
@@ -2640,6 +2642,10 @@ function exportSearchItemsToCSV(
         isGroupExport,
         isGroupsOnly,
         searchViolationNameList,
+        exportMode,
+        entryIDs,
+        feedCountry,
+        policyID,
     }: ExportSearchItemsToCSVParams,
     onDownloadFailed: () => void,
     translate: LocalizedTranslate,
@@ -2680,6 +2686,10 @@ function exportSearchItemsToCSV(
         isGroupExport,
         isGroupsOnly,
         ...(searchViolationNameList?.length ? {searchViolationNameList} : {}),
+        // In settlement mode the backend uses these explicit IDs and scope, so forward them instead of the query scope.
+        ...(exportMode === CONST.EXPORT_MODE.EXPENSIFY_CARD_SETTLEMENTS
+            ? {exportMode, entryIDs: entryIDs ?? [], ...(feedCountry ? {feedCountry} : {}), ...(policyID ? {policyID} : {})}
+            : {}),
     });
 
     const formData = new FormData();
@@ -3408,6 +3418,7 @@ export {
     getPolicyFromSearchSnapshot,
     getReportFromSearchSnapshot,
     getReportActionsFromSearchSnapshot,
+    isStandardIOUPaymentType,
     resolveSearchPayPaymentMethod,
     markPageRequestedSearch,
     isFirstPageSearchInFlight,

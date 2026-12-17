@@ -1,6 +1,6 @@
 import {getPreservedNavigatorState} from '@libs/Navigation/AppNavigator/createSplitNavigator/usePreserveNavigatorState';
 import navigationRef from '@libs/Navigation/navigationRef';
-import type {NavigationRoute, RootNavigatorParamList, State} from '@libs/Navigation/types';
+import type {NavigationRoute} from '@libs/Navigation/types';
 
 import NAVIGATORS from '@src/NAVIGATORS';
 
@@ -11,7 +11,7 @@ import NAVIGATORS from '@src/NAVIGATORS';
  * Fallback chain: live tab state → preserved state.
  */
 function getTopmostFullScreenRoute(): NavigationRoute | undefined {
-    const rootState = navigationRef.getRootState() as State<RootNavigatorParamList>;
+    const rootState = navigationRef.getRootState();
 
     if (!rootState) {
         return undefined;
