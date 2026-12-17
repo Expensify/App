@@ -22,6 +22,7 @@ permissions:
 
 env:
   FORK_REPO: https://github.com/elirangoshen/reassure.git
+  # Tip at the last change: ac5024e (compare uses the lowest run).
   FORK_BRANCH: feat/instruction-count-mode
   # Render tests (default Reassure match) plus the perf-local measureFunction suites.
   TEST_MATCH: "'**/*.(perf|perf-test).[jt]s?(x)' '<rootDir>/tests/perf-local/**/*.perf-local.ts'"
