@@ -1,3 +1,5 @@
+import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
+
 import useBankLinkedPersonalCards from '@hooks/useBankLinkedPersonalCards';
 import useCardFeeds from '@hooks/useCardFeeds';
 import useLocalize from '@hooks/useLocalize';
@@ -11,12 +13,12 @@ import {isOnboardingAccountingConnector} from '@libs/AccountingUtils';
 import {hasCompanyCardFeeds} from '@libs/CardUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import {hasTenOrMoreEmployees} from '@libs/OnboardingUtils';
 import {
     arePolicyRulesEnabled,
     getValidConnectedIntegration,
     hasAccountingFeatureConnection,
     hasConfiguredRules,
-    hasCustomApprovalWorkflow,
     hasSetUpCategories,
     isConnectPageConnectionName,
     isPaidGroupPolicy,
@@ -29,6 +31,8 @@ import {
 
 import isWithinGettingStartedPeriod from '@pages/home/GettingStartedSection/utils/isWithinGettingStartedPeriod';
 
+import {clearInviteDraft} from '@userActions/Policy/Member';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
@@ -40,7 +44,8 @@ import {accountIDSelector} from '@selectors/Session';
 
 import useAddFirstReceiptItem from './useAddFirstReceiptItem';
 
-const MIN_MEMBERS_FOR_ACCOUNTANT_INVITED = 2;
+/** The admin plus at least one invited member */
+const MIN_MEMBERS_FOR_INVITE_COMPLETE = 2;
 
 type GettingStartedItemKey =
     | 'createWorkspace'
@@ -54,7 +59,8 @@ type GettingStartedItemKey =
     | 'setupTravel'
     | 'inviteAccountant'
     | 'connectAccounting'
-    | 'configureApprovals'
+    | 'inviteTeam'
+    | 'testApprovals'
     | 'setupRules'
     | 'addName'
     | 'downloadApp';
@@ -78,6 +84,8 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const intent = useOnboardingIntent();
+    const {isAccountLocked} = useLockedAccountState();
+    const {showLockedAccountModal} = useLockedAccountActions();
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
     const [hasMerchantRules] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: createHasExpenseDefaultRulesSelector(activePolicyID)});
     const [currentUserAccountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
@@ -85,6 +93,9 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
     // Prefer the durable server choice, except when Other represents a more specific client-side connector selection.
     const [serverReportedIntegration] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: (introSelected) => introSelected?.userReportedIntegration});
     const [localReportedIntegration] = useOnyx(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION);
+    // The server copy is the durable one; the local copy covers the moment right after onboarding, before the server answers.
+    const [serverCompanySize] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: (introSelected) => introSelected?.companySize});
+    const [localCompanySize] = useOnyx(ONYXKEYS.ONBOARDING_COMPANY_SIZE);
     const shouldUseLocalConnector = serverReportedIntegration === 'other' && !!localReportedIntegration && isOnboardingAccountingConnector(localReportedIntegration);
     const selectedIntegration = shouldUseLocalConnector ? localReportedIntegration : (serverReportedIntegration ?? localReportedIntegration);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`);
@@ -240,6 +251,8 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
         return buildResult(items);
     }
 
+    const activeMemberCount = Object.values(policy.employeeList ?? {}).filter((member) => member?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE).length;
+
     if (intent === CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE) {
         if (policy.areCategoriesEnabled) {
             items.push({
@@ -273,12 +286,11 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
             });
         }
 
-        const activeMemberCount = Object.values(policy.employeeList ?? {}).filter((member) => member?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE).length;
         items.push({
             key: 'inviteAccountant',
             label: translate('homePage.gettingStartedSection.inviteAccountant'),
             subText: translate('homePage.gettingStartedSection.inviteAccountantSubText'),
-            isComplete: activeMemberCount >= MIN_MEMBERS_FOR_ACCOUNTANT_INVITED,
+            isComplete: activeMemberCount >= MIN_MEMBERS_FOR_INVITE_COMPLETE,
             route: ROUTES.WORKSPACE_MEMBERS.getRoute(activePolicyID),
         });
 
@@ -365,12 +377,25 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
     }
 
     if (policy.areWorkflowsEnabled) {
+        const isTestApprovalsVariant = hasTenOrMoreEmployees(serverCompanySize ?? localCompanySize);
         items.push({
-            key: 'configureApprovals',
-            label: translate('homePage.gettingStartedSection.configureApprovals'),
-            subText: translate('homePage.gettingStartedSection.configureApprovalsSubText'),
-            isComplete: hasCustomApprovalWorkflow(policy),
-            route: ROUTES.WORKSPACE_WORKFLOWS.getRoute(activePolicyID, CONST.TAB.WORKFLOWS.APPROVALS),
+            key: isTestApprovalsVariant ? 'testApprovals' : 'inviteTeam',
+            label: translate(isTestApprovalsVariant ? 'homePage.gettingStartedSection.testApprovals' : 'homePage.gettingStartedSection.inviteTeam'),
+            subText: translate(isTestApprovalsVariant ? 'homePage.gettingStartedSection.testApprovalsSubText' : 'homePage.gettingStartedSection.inviteTeamSubText'),
+            isComplete: activeMemberCount >= MIN_MEMBERS_FOR_INVITE_COMPLETE,
+            // Opening Members first keeps it under the invite page, so Back lands on the member list
+            onPress: () => {
+                if (isAccountLocked) {
+                    showLockedAccountModal();
+                    return;
+                }
+                const membersRoute = ROUTES.WORKSPACE_MEMBERS.getRoute(activePolicyID);
+                clearInviteDraft(activePolicyID);
+                Navigation.navigate(membersRoute);
+                Navigation.setNavigationActionToMicrotaskQueue(() => {
+                    Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_INVITE.path, membersRoute));
+                });
+            },
         });
     }
 
