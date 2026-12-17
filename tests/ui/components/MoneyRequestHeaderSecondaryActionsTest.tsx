@@ -182,7 +182,7 @@ describe('MoneyRequestHeaderSecondaryActions', () => {
     });
 
     // The default parent action tracks an expense, which deleteTrackExpense deletes instead of deleteTransactions
-    function mockSubmittedExpense() {
+    function mockRegularExpense() {
         const action = {...parentReportAction, originalMessage: {...getOriginalMessage(parentReportAction), type: CONST.IOU.REPORT_ACTION_TYPE.CREATE}};
         const defaultUseOnyx = mockedUseOnyx.getMockImplementation();
         mockedUseOnyx.mockImplementation((key, ...args) => {
@@ -206,7 +206,7 @@ describe('MoneyRequestHeaderSecondaryActions', () => {
 
     it('deletes the expense only after leaving a report that is deleted with its last expense', async () => {
         // Given an expense whose report is the screen under it and is deleted together with its last expense
-        mockSubmittedExpense();
+        mockRegularExpense();
         jest.mocked(navigateAwayFromDeletedLastExpenseReport).mockReturnValue(true);
         let deleteAfterTransition: (() => void | Promise<void>) | undefined;
         const transitionSpy = jest.spyOn(TransitionTracker, 'runAfterTransitions').mockImplementation(({callback}) => {
@@ -242,7 +242,7 @@ describe('MoneyRequestHeaderSecondaryActions', () => {
 
     it('builds the delete before leaving an expense opened over Insights and releases it after the transition', async () => {
         // Given an expense opened over Insights, which fetches its totals again once it is back on screen
-        mockSubmittedExpense();
+        mockRegularExpense();
         jest.mocked(getTopmostFullScreenRoute).mockReturnValue({name: SCREENS.INSIGHTS});
         const onBackButtonPress = jest.fn<void, [boolean?, {afterTransition?: () => void}?]>();
         render(
@@ -279,7 +279,7 @@ describe('MoneyRequestHeaderSecondaryActions', () => {
 
     it('releases the delete of an expense opened over Insights in the narrow pane modal only after the extra delay', async () => {
         // Given an expense opened over Insights in the narrow pane modal, which removes it a bit after closing
-        mockSubmittedExpense();
+        mockRegularExpense();
         jest.mocked(getTopmostFullScreenRoute).mockReturnValue({name: SCREENS.INSIGHTS});
         mockedUseResponsiveLayout.mockImplementation(() => ({
             ...jest.requireActual<{default: typeof useResponsiveLayout}>('@hooks/useResponsiveLayout').default(),
@@ -327,7 +327,7 @@ describe('MoneyRequestHeaderSecondaryActions', () => {
 
     it('releases the delete of the last expense opened over Insights only after leaving its report', async () => {
         // Given the last expense of a report, opened over Insights, so its report is deleted with it
-        mockSubmittedExpense();
+        mockRegularExpense();
         jest.mocked(getTopmostFullScreenRoute).mockReturnValue({name: SCREENS.INSIGHTS});
         jest.mocked(navigateAwayFromDeletedLastExpenseReport).mockReturnValue(true);
         let deleteAfterTransition: (() => void | Promise<void>) | undefined;
