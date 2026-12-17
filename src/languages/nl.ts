@@ -44,6 +44,7 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'We konden deze factuur niet betalen. Probeer het opnieuw.',
     },
     common: {
+        dateSegments: {year: 'Jaar', month: 'Maand', day: 'Dag'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 dag`,
             other: `${count} dagen`,
@@ -601,6 +602,7 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Volgende uitgave',
         previousReport: 'Vorig rapport',
         nextReport: 'Volgend rapport',
+        showCalendar: (fieldName: string) => `Toon kalender voor ${fieldName}`,
     },
     socials: {
         podcast: 'Volg ons op Podcast',
@@ -10201,7 +10203,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                 describeRulePlaceholder: 'Blokkeer alle uitgaven boven $2.000',
                 selectTemplateOrDescribe: 'Selecteer een sjabloon of beschrijf een regel om door te gaan',
                 describe: 'Beschrijven',
-                describeRule: 'Beschrijf je regel in gewone taal en Concierge maakt de regel voor je',
+                describeRule: 'Beschrijf je regel en laat Concierge de regel voor je bouwen',
                 describeRuleInputLabel: 'Beschrijf de regel',
                 promptErrors: {
                     unsupported: 'Die regel wordt nog niet ondersteund — we werken eraan. Probeer voorlopig een andere regel.',
@@ -12016,7 +12018,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             },
             describeSearch: {
                 title: 'Beschrijf je zoekopdracht',
-                description: 'Beschrijf in gewone taal welke uitgaven je wilt zien, dan passen wij automatisch de juiste filters toe.',
+                description: 'Beschrijf welke uitgaven je wilt zien, dan passen wij automatisch de juiste filters toe.',
                 inputLabel: 'Beschrijf je zoekopdracht',
                 buttonText: 'Toepassen',
             },

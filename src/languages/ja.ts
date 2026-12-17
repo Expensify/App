@@ -44,6 +44,7 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'この請求書を支払えませんでした。もう一度お試しください。',
     },
     common: {
+        dateSegments: {year: '年', month: '月', day: '日'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 日`,
             other: `${count} 日`,
@@ -600,6 +601,7 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: '次の経費',
         previousReport: '前のレポート',
         nextReport: '次のレポート',
+        showCalendar: (fieldName: string) => `${fieldName} のカレンダーを表示します`,
     },
     socials: {
         podcast: 'ポッドキャストでフォロー',
@@ -10090,7 +10092,7 @@ ${reportName}`,
                 describeRulePlaceholder: '2,000ドルを超えるすべての支出をブロック',
                 selectTemplateOrDescribe: '続行するには、テンプレートを選択するかルールを説明してください',
                 describe: '説明する',
-                describeRule: 'ルールを自然な言葉で説明すると、Concierge がルールを作成します',
+                describeRule: 'ルールの内容を入力すると、Concierge が自動でルールを作成します',
                 describeRuleInputLabel: 'ルールを説明',
                 promptErrors: {
                     unsupported: 'そのルールはまだ対応していません。現在対応を進めています。ほかのルールをお試しください。',
@@ -11861,7 +11863,7 @@ ${reportName}`,
             },
             describeSearch: {
                 title: '検索内容を入力してください',
-                description: '表示したい経費をわかりやすい英語で入力してください。適切なフィルターを自動的に適用します。',
+                description: '表示したい経費の条件を教えてください。こちらで自動的に適切なフィルターを適用します。',
                 inputLabel: '検索内容を入力してください',
                 buttonText: '適用',
             },

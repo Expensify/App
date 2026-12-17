@@ -44,6 +44,7 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: '无法支付此账单。请重试。',
     },
     common: {
+        dateSegments: {year: '年份', month: '月份', day: '天'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 天`,
             other: `${count} 天`,
@@ -596,6 +597,7 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: '下一笔报销',
         previousReport: '上一份报表',
         nextReport: '下一份报告',
+        showCalendar: (fieldName: string) => `显示${fieldName}的日历`,
     },
     socials: {
         podcast: '在播客上关注我们',
@@ -9826,7 +9828,7 @@ ${reportName}`,
                 describeRulePlaceholder: '阻止所有超过 2,000 美元的支出',
                 selectTemplateOrDescribe: '请选择模板或描述规则以继续',
                 describe: '描述',
-                describeRule: '用通俗的语言描述你的规则，Concierge 会为你创建规则',
+                describeRule: '描述你的规则，让 Concierge 为你创建规则',
                 describeRuleInputLabel: '描述规则',
                 promptErrors: {
                     unsupported: '该规则暂不支持，我们正在开发中。请先尝试其他规则。',
@@ -11542,12 +11544,7 @@ ${reportName}`,
                 },
                 customDay: '自定义日期',
             },
-            describeSearch: {
-                title: '描述你的搜索',
-                description: '用简单的英文描述你想查看的报销记录，我们会自动为你应用合适的筛选条件。',
-                inputLabel: '描述你的搜索',
-                buttonText: '应用',
-            },
+            describeSearch: {title: '描述你的搜索', description: '描述你想查看的报销，就能自动为你应用合适的筛选条件。', inputLabel: '描述你的搜索', buttonText: '应用'},
             status: '状态',
             keyword: '关键词',
             keywords: '关键词',

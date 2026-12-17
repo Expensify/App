@@ -44,6 +44,7 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'Não foi possível pagar esta conta. Tente novamente.',
     },
     common: {
+        dateSegments: {year: 'Ano', month: 'Mês', day: 'Dia'},
         durationDays: ({count}: {count: number}) => ({
             one: `${count} dia`,
             other: `${count} dias`,
@@ -600,6 +601,7 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Próxima despesa',
         previousReport: 'Relatório anterior',
         nextReport: 'Próximo relatório',
+        showCalendar: (fieldName: string) => `Mostrar calendário para ${fieldName}`,
     },
     socials: {
         podcast: 'Siga-nos no Podcast',
@@ -10215,7 +10217,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                 describeRulePlaceholder: 'Bloquear todos os gastos acima de $2.000',
                 selectTemplateOrDescribe: 'Selecione um modelo ou descreva uma regra para continuar',
                 describe: 'Descrever',
-                describeRule: 'Descreva sua regra em linguagem simples e o Concierge criará a regra para você',
+                describeRule: 'Descreva sua regra e deixe o Concierge criar a regra para você',
                 describeRuleInputLabel: 'Descreva a regra',
                 promptErrors: {
                     unsupported: 'Essa regra ainda não tem suporte — estamos trabalhando nisso. Tente uma regra diferente por enquanto.',
@@ -12023,7 +12025,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             },
             describeSearch: {
                 title: 'Descreva sua pesquisa',
-                description: 'Descreva em inglês simples quais despesas você quer ver e nós aplicaremos os filtros certos automaticamente.',
+                description: 'Descreva quais despesas você quer ver e vamos aplicar os filtros certos automaticamente.',
                 inputLabel: 'Descreva sua pesquisa',
                 buttonText: 'Aplicar',
             },
