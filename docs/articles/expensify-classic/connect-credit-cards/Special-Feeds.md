@@ -11,7 +11,7 @@ Expensify supports a range of standard card feeds, as well as special file forma
 
 Expensify supports the following feeds in addition to standard Visa, Mastercard, and Amex feeds. The Feed ID format example will help you know what to ask for and whether your bank has provided the information needed for the Expensify team to set up your feed.
 
-Account managers are available only to companies with **100+ paid users**. If you have an assigned account manager, you can contact them directly about feed setup. Otherwise, select **Support > Talk to a human**.
+If you have an assigned account manager, you can contact them directly about feed setup. Otherwise, select **Support > Talk to a human**.
 
 | **Bank**                 | **File format**    | **Feed ID format example**                                      |
 | ------------------------ | ------------------ | --------------------------------------------------------------- |
