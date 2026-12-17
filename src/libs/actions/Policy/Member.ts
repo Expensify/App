@@ -791,24 +791,6 @@ function updateWorkspaceMembersRole(policy: OnyxEntry<Policy>, selectedMemberEma
     API.write(WRITE_COMMANDS.UPDATE_WORKSPACE_MEMBERS_ROLE, params, {optimisticData, successData, failureData});
 }
 
-/**
- * Clears a field's error on the member profile. The members list shows the same error from the member's errors, so it is removed there too.
- */
-function clearMemberFieldError(policyID: string, memberLogin: string, member: OnyxEntry<PolicyEmployee>, field: 'role' | 'hasOfficeWorkArrangement' | 'officeID') {
-    const fieldErrorKeys = Object.keys(member?.errorFields?.[field] ?? {});
-    const hasOtherErrors = Object.keys(member?.errors ?? {}).some((key) => !fieldErrorKeys.includes(key));
-    const hasPendingFieldEdit = !!member?.pendingFields?.role || !!member?.pendingFields?.hasOfficeWorkArrangement || !!member?.pendingFields?.officeID;
-    Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
-        employeeList: {
-            [memberLogin]: {
-                errorFields: {[field]: null},
-                errors: hasOtherErrors ? Object.fromEntries(fieldErrorKeys.map((key) => [key, null])) : null,
-                ...(!hasOtherErrors && !hasPendingFieldEdit && member?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE && {pendingAction: null}),
-            },
-        },
-    });
-}
-
 function requestWorkspaceOwnerChange(policy: OnyxEntry<Policy>, currentUserAccountID: number, currentUserAccountLogin: string) {
     if (!policy?.id) {
         return;
@@ -1888,7 +1870,6 @@ export {
     removeMembers,
     buildUpdateWorkspaceMembersRoleOnyxData,
     updateWorkspaceMembersRole,
-    clearMemberFieldError,
     requestWorkspaceOwnerChange,
     checkBulkTransferPolicyBillingOwner,
     queueBulkTransferPolicyBillingOwner,
