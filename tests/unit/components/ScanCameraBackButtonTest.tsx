@@ -12,6 +12,7 @@ const mockNavigation = {isFocused: () => mockIsFocused, addListener: () => () =>
 let mockCapturePhoto: (() => void) | undefined;
 let mockResolveCapture: (photo: unknown) => void = () => {};
 let mockPressBackButton: (() => boolean) | undefined;
+let mockCanAutoCapture: boolean | undefined;
 
 jest.mock('@hooks/useNativeCamera', () => ({
     __esModule: true,
@@ -79,7 +80,10 @@ jest.mock('@hooks/useOnyx', () => ({
 // Renders the camera without a frame processor, which needs the native camera.
 jest.mock('@pages/iou/request/step/IOURequestStepScan/documentDetection/DocumentDetection', () => ({
     __esModule: true,
-    default: ({children}: {children: (detection: null) => React.ReactNode}) => children(null),
+    default: ({children, canAutoCapture}: {children: (detection: null) => React.ReactNode; canAutoCapture: boolean}) => {
+        mockCanAutoCapture = canAutoCapture;
+        return children(null);
+    },
 }));
 jest.mock('@pages/iou/request/step/IOURequestStepScan/documentDetection/DocumentOutline', () => () => null);
 jest.mock('@pages/iou/request/step/IOURequestStepScan/documentDetection/ShutterPendingRing', () => () => null);
@@ -218,5 +222,47 @@ describe('Scan camera Android back button', () => {
 
         // Then the press is left to navigation, so back closes the screen as before
         expect(isHandled).toBe(false);
+    });
+});
+
+describe('Scan camera auto-capture after a capture', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockIsFocused = true;
+        mockCapturePhoto = undefined;
+        mockCanAutoCapture = undefined;
+        mockAdopt = () => Promise.resolve('receipt.jpg');
+    });
+
+    it('stays off when the user comes back from the confirmation page', async () => {
+        // Given the scan screen in receipt enhancement mode, where auto-capture may fire
+        const {rerender} = renderFocusedCamera();
+        expect(mockCanAutoCapture).toBe(true);
+
+        // When a receipt is captured and handed to the confirmation page
+        pressShutter();
+        await act(async () => {
+            mockResolveCapture({path: '/tmp/photo.jpg', width: 700, height: 1260, isTransformed: false});
+        });
+        expect(mockOnCapture).toHaveBeenCalledTimes(1);
+
+        // When the user goes back to the scan screen with the receipt still in view
+        mockIsFocused = false;
+        rerender(
+            <Camera
+                onCapture={mockOnCapture}
+                onPicked={jest.fn()}
+            />,
+        );
+        mockIsFocused = true;
+        rerender(
+            <Camera
+                onCapture={mockOnCapture}
+                onPicked={jest.fn()}
+            />,
+        );
+
+        // Then auto-capture stays off, so the receipt the user just took is not taken again; the shutter button still works
+        expect(mockCanAutoCapture).toBe(false);
     });
 });

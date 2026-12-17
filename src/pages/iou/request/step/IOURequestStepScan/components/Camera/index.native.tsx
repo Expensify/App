@@ -150,6 +150,13 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
     const [isDiscardingCapture, setIsDiscardingCapture] = useState(false);
     // The strip's arrow saves the pages taken so far, so it waits for a page photo that is still being saved
     const [isSavingPage, setIsSavingPage] = useState(false);
+
+    // Take one receipt per visit to Receipt enhancements. Without this, going back from the confirmation page with the
+    // receipt still in view would take it again.
+    const [hasCapturedReceipt, setHasCapturedReceipt] = useState(false);
+    if (hasCapturedReceipt && !shouldDetectDocument) {
+        setHasCapturedReceipt(false);
+    }
     const {setIsReceiptCaptureShown} = useReceiptCaptureActions();
     const {capturedReceipt, showCapturedReceipt, finishCapturedReceiptPreview} = useCapturedReceiptPreview();
 
@@ -393,6 +400,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                     setIsSavingPage(false);
                 } else {
                     setDidCapturePhoto(true);
+                    setHasCapturedReceipt(true);
                 }
 
                 const source = ReceiptStorage.toLocalUri(durableName);
@@ -502,6 +510,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
         !isProcessingReceipt &&
         !isDiscardingCapture &&
         !didCapturePhoto &&
+        !hasCapturedReceipt &&
         !capturedReceipt;
 
     // Wait for camera permission status to render
