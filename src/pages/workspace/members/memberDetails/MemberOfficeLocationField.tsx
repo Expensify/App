@@ -6,7 +6,7 @@ import ValuePickerPopover from '@components/ValuePicker/ValuePickerPopover';
 import useLocalize from '@hooks/useLocalize';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 
-import ComposerFocusManager from '@libs/ComposerFocusManager';
+import blurInputAndDismissKeyboard from '@libs/blurInputAndDismissKeyboard';
 import Navigation from '@libs/Navigation/Navigation';
 import {getAssignableOfficeLocations, getMemberOfficeLocation} from '@libs/OfficeLocationUtils';
 
@@ -19,7 +19,6 @@ import type {Policy} from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
-import {Keyboard} from 'react-native';
 
 type MemberOfficeLocationFieldProps = {
     /** Workspace the member belongs to */
@@ -67,11 +66,7 @@ function MemberOfficeLocationField({policy, memberLogin, accountID, canEdit}: Me
             value={currentOfficeLocation ? translate('workspace.people.officeLocationWithAddress', {name: currentOfficeLocation.name, address: currentOfficeLocation.address}) : ''}
             onPress={openOfficeLocationPage}
             shouldOpenInDropdown
-            // A custom field keeps its keyboard up when this row is tapped, so it closes first. Otherwise the bottom sheet opens above the keyboard.
-            onOpen={() => {
-                ComposerFocusManager.blurActiveInput();
-                Keyboard.dismiss();
-            }}
+            onOpen={blurInputAndDismissKeyboard}
             isInteractive={canEdit}
             renderDropdown={(dropdownProps) => (
                 <ValuePickerPopover

@@ -6,7 +6,7 @@ import ValuePickerPopover from '@components/ValuePicker/ValuePickerPopover';
 import useLocalize from '@hooks/useLocalize';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 
-import ComposerFocusManager from '@libs/ComposerFocusManager';
+import blurInputAndDismissKeyboard from '@libs/blurInputAndDismissKeyboard';
 import Navigation from '@libs/Navigation/Navigation';
 import {getEffectiveWorkArrangement, getWorkArrangementLabel} from '@libs/WorkArrangementUtils';
 
@@ -19,7 +19,6 @@ import type {Policy} from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
-import {Keyboard} from 'react-native';
 
 const OFFICE_BASED = 'office-based';
 const NO_REGULAR_WORKSPACE = 'no-regular-workspace';
@@ -77,11 +76,7 @@ function MemberWorkArrangementField({policy, memberLogin, accountID, canEdit}: M
             value={getWorkArrangementLabel(translate, isOffice)}
             onPress={openWorkArrangementPage}
             shouldOpenInDropdown
-            // A custom field keeps its keyboard up when this row is tapped, so it closes first. Otherwise the bottom sheet opens above the keyboard.
-            onOpen={() => {
-                ComposerFocusManager.blurActiveInput();
-                Keyboard.dismiss();
-            }}
+            onOpen={blurInputAndDismissKeyboard}
             isInteractive={canEdit}
             renderDropdown={(dropdownProps) => (
                 <ValuePickerPopover
