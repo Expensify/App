@@ -44,6 +44,7 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'Diese Rechnung konnte nicht bezahlt werden. Bitte versuche es erneut.',
     },
     common: {
+        dateSegments: {year: 'Jahr', month: 'Monat', day: 'Tag'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 Tag`,
             other: `${count} Tage`,
@@ -473,7 +474,7 @@ const translations: TranslationDeepObject<typeof en> = {
         leaveWorkspaceConfirmationTechContact: (workspaceOwner: string) =>
             `Wenn du diesen Workspace verlässt, wirst du als technischer Kontakt durch ${workspaceOwner}, den Workspace-Inhaber, ersetzt.`,
         leaveWorkspaceReimburser:
-            'Du kannst diesen Workspace als Erstattungsverantwortliche·r nicht verlassen. Bitte lege unter „Workspaces > Zahlungen senden oder nachverfolgen“ eine·n neue·n Erstattungsverantwortliche·n fest und versuche es erneut.',
+            'Sie können diesen Workspace als Zahlenden nicht verlassen. Bitte legen Sie unter Workflows > Zahlungen einen neuen Zahlenden fest und versuchen Sie es dann erneut.',
         reimbursable: 'Erstattungsfähig',
         nonReimbursable: 'Nicht erstattungsfähig',
         editYourProfile: 'Profil bearbeiten',
@@ -581,6 +582,16 @@ const translations: TranslationDeepObject<typeof en> = {
         exportsTo: 'Exportiert nach',
         shareReport: 'Bericht teilen',
         reportShared: 'Bericht geteilt',
+        archive: 'Archiv',
+        leaveWorkspacesConfirmation: 'Wenn Sie diese Arbeitsbereiche verlassen:',
+        leaveWorkspacesConsequenceMember: 'Sie können keine Ausgaben mehr an sie einreichen',
+        leaveWorkspacesConsequenceAuditor: 'Sie können ihre Berichte und Einstellungen nicht anzeigen',
+        leaveWorkspacesConsequenceAdmin: 'Sie können ihre Einstellungen nicht verwalten',
+        leaveWorkspacesConsequenceApprover: 'Die/Der Arbeitsbereichseigentümer wird Sie im Genehmigungsworkflow ersetzen',
+        leaveWorkspacesConsequenceExporter: 'Der Workspace-Inhaber wird Sie als bevorzugte exportierende Person ersetzen',
+        leaveWorkspacesConsequenceTechContact: 'Der Arbeitsbereichs-Inhaber wird Sie als technischen Ansprechpartner ersetzen',
+        leaveWorkspacesFailed:
+            'Sie können Arbeitsbereiche, die Sie besitzen oder bei denen Sie als Zahlungspflichtige*r festgelegt sind, nicht verlassen. Bitte überprüfen Sie diese und versuchen Sie es erneut.',
         dayCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
             one: (count: number) => `${formattedCount ?? count} Tag`,
             other: (count: number) => `${formattedCount ?? count} Tage`,
@@ -602,6 +613,7 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Nächste Ausgabe',
         previousReport: 'Vorheriger Bericht',
         nextReport: 'Nächster Bericht',
+        showCalendar: (fieldName: string) => `Kalender für ${fieldName} anzeigen`,
     },
     socials: {
         podcast: 'Folgen Sie uns auf Podcast',
@@ -5878,7 +5890,7 @@ ${amount} für ${merchant} – ${date}`,
             archive: 'Workspace archivieren',
             archiveConfirmation: 'Möchten Sie diesen Workspace wirklich archivieren?',
             archiveWithThirdPartyCardsConfirmation:
-                'Möchten Sie diesen Workspace wirklich archivieren? Dadurch werden allen Benutzern die Kreditkarten entzogen und alle nicht eingereichten Kartenausgaben endgültig gelöscht.',
+                'Sind Sie sicher, dass Sie diesen Workspace archivieren möchten? Dadurch werden allen Mitgliedern die Kreditkartenzuweisungen entfernt und alle nicht eingereichten Kartenausgaben dauerhaft gelöscht.',
             archiveWithExpensifyCardsConfirmation:
                 'Möchten Sie diesen Workspace wirklich archivieren? Dadurch werden alle Expensify Card-Limits auf 0 $ gesetzt und neue Kaufversuche automatisch abgelehnt.',
             unarchive: 'Wiederherstellen',
@@ -6013,6 +6025,29 @@ ${amount} für ${merchant} – ${date}`,
             roleSelectorDescription: `Weisen Sie eine Rolle zu, um die Workspace-Berechtigungen eines Mitglieds zu verwalten. <a href="${CONST.HELP_DOC_LINKS.WORKSPACE_ROLES_AND_PERMISSIONS}">Workspace-Rollen vergleichen</a>.`,
             roleSelectorFeedback: 'Sie sehen die benötigte Rolle nicht?',
             roleSelectorFeedbackLink: 'Lassen Sie es uns wissen',
+            archiveWorkspacesConfirmation: 'Sind Sie sicher, dass Sie diese Arbeitsbereiche archivieren möchten?',
+            archiveWorkspacesConfirmationWithConsequences: 'Möchten Sie diese Arbeitsbereiche wirklich archivieren? Dadurch werden:',
+            archiveConsequenceExpensifyCardLimits: 'Setzen Sie alle Expensify Kartenlimits auf 0 $',
+            archiveConsequenceDeclinePurchases: 'Neue Kaufversuche automatisch ablehnen',
+            archiveConsequenceUnassignCards: 'Allen Mitgliedern alle Kreditkarten entziehen',
+            archiveConsequenceDeleteCardExpenses: 'Nicht eingereichte Kartenausgaben dauerhaft löschen',
+            setAsDefaultShort: 'Als Standard festlegen',
+            exportMembers: 'Mitglieder exportieren',
+            archiveWorkspacesTitle: () => ({
+                one: '1 Arbeitsbereich archivieren?',
+                other: (count: number) => `${count} Arbeitsbereiche archivieren?`,
+            }),
+            leaveWorkspacesTitle: () => ({
+                one: '1 Arbeitsbereich verlassen?',
+                other: (count: number) => `${count} Arbeitsbereiche verlassen?`,
+            }),
+            leftWorkspacesTitle: (count: number, total: number) => `${count} von ${total} Arbeitsbereichen verlassen`,
+            archivedWorkspacesTitle: (count: number, total: number) => `${count} von ${total} Arbeitsbereichen archiviert`,
+            archiveWorkspacesFailed:
+                'Sie können keine Arbeitsbereiche archivieren, die Sie nicht besitzen oder die bereits archiviert sind. Bitte überprüfen Sie diese und versuchen Sie es erneut.',
+            exportedMembersWorkspacesTitle: (count: number, total: number) => `Exportierte Mitglieder von ${count} von insgesamt ${total} Arbeitsbereichen`,
+            exportMembersFailed:
+                'Sie können Mitglieder von Arbeitsbereichen, in denen Sie keine Mitglieder verwalten können, nicht exportieren. Bitte überprüfen Sie diese und versuchen Sie es erneut.',
         },
         createdForClient: {
             title: 'Du hast einen Workspace für deinen Kunden erstellt!',
@@ -10288,7 +10323,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 describeRulePlaceholder: 'Alle Ausgaben über 2.000 $ blockieren',
                 selectTemplateOrDescribe: 'Wählen Sie eine Vorlage aus oder beschreiben Sie eine Regel, um fortzufahren',
                 describe: 'Beschreiben',
-                describeRule: 'Beschreibe deine Regel in einfachen Worten und Concierge erstellt sie für dich',
+                describeRule: 'Beschreiben Sie Ihre Regel, und Concierge erstellt sie für Sie',
                 describeRuleInputLabel: 'Beschreibe die Regel',
                 promptErrors: {
                     unsupported: 'Diese Regel wird noch nicht unterstützt – wir arbeiten daran. Bitte versuche vorerst eine andere Regel.',
@@ -11043,6 +11078,43 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             enableNewAccountsTitle: 'Neu importierte Konten aktivieren',
             enableNewAccountsDescription: 'Neue COUNT-Konten werden als Kategorien verfügbar sein.',
             tagGroupsImport: 'COUNT-Taggruppen, die Sie aktivieren, werden als Tags importiert',
+            exportDescription: 'Konfigurieren Sie, wie Expensify-Daten nach COUNT exportiert werden.',
+            exportReimbursable: {
+                label: 'Erstattungsfähige Ausgaben exportieren als',
+                value: 'Lieferantenrechnungen',
+            },
+            exportDate: {
+                label: 'Rechnungsdatum des Lieferanten',
+                description: 'Verwenden Sie dieses Datum beim Exportieren von Berichten zu COUNT.',
+                values: {
+                    LAST_EXPENSE: {
+                        label: 'Datum der letzten Ausgabe',
+                        description: 'Datum der letzten Ausgabe im Bericht.',
+                    },
+                    REPORT_EXPORTED: {
+                        label: 'Exportdatum',
+                        description: 'Datum, an dem der Bericht nach COUNT exportiert wurde.',
+                    },
+                    REPORT_SUBMITTED: {
+                        label: 'Übermittlungsdatum',
+                        description: 'Datum, an dem der Bericht zur Genehmigung eingereicht wurde.',
+                    },
+                },
+            },
+            defaultCompanyCardVendor: {
+                label: 'Standardanbieter für alle Firmenkarten',
+                description: 'Wählen Sie einen Standard-COUNT-Anbieter für Ausgaben, die nicht automatisch zugeordnet werden.',
+            },
+            companyCardAccount: {
+                label: 'Firmenkartenkonto',
+                description: 'Wählen Sie aus, wohin die Firmenkartentransaktionen exportiert werden sollen.',
+            },
+            noVendorsFound: 'Keine Anbieter gefunden',
+            noVendorsFoundDescription: 'Bitte fügen Sie Lieferanten in COUNT hinzu und synchronisieren Sie die Verbindung erneut',
+            noAccountsFound: 'Keine Konten gefunden',
+            noAccountsFoundDescription: 'Bitte fügen Sie Bank- oder Kreditkartenkonten in COUNT hinzu und synchronisieren Sie die Verbindung erneut.',
+            cardFeedsWithBankFeed:
+                'Aktivieren Sie die Firmenkartenfeeds, die in COUNT bereits einen Bankfeed haben. Ihre Ausgaben werden als Ausgabenbelege exportiert, alle anderen als Transaktionen.',
         },
     },
     getAssistancePage: {
@@ -12046,7 +12118,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             },
             describeSearch: {
                 title: 'Beschreiben Sie Ihre Suche',
-                description: 'Beschreiben Sie in einfachem Englisch, welche Ausgaben Sie sehen möchten, und wir wenden automatisch die richtigen Filter an.',
+                description: 'Beschreiben Sie, welche Ausgaben Sie sehen möchten, und wir wenden automatisch die richtigen Filter an.',
                 inputLabel: 'Beschreiben Sie Ihre Suche',
                 buttonText: 'Anwenden',
             },
