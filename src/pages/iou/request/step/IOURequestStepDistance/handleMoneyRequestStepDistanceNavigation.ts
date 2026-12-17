@@ -129,8 +129,8 @@ type MoneyRequestStepDistanceNavigationParams = {
     /** Current "Reuse route" list value, so the just used route can be saved locally */
     reusableDistanceRoutes?: ReusableDistanceRoute[];
 
-    /** Report actions of the chat report of `report`, where a skipped confirmation adds the expense. Only its report previews are read, so callers may pass just those */
-    chatReportActions: OnyxEntry<ReportActions>;
+    /** Report preview actions of the chat report of `report`, where a skipped confirmation adds the expense */
+    chatReportPreviewActions: OnyxEntry<ReportActions>;
 
     /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, merged into the optimistic split transaction of a split distance request */
     existingTransactionDraft: OnyxEntry<Transaction>;
@@ -244,7 +244,7 @@ function handleMoneyRequestStepDistanceNavigation({
     personalDetailsByLogins,
     isVendorMatchingBetaEnabled,
     reusableDistanceRoutes,
-    chatReportActions,
+    chatReportPreviewActions,
     existingTransactionDraft,
 }: MoneyRequestStepDistanceNavigationParams): void {
     const isManualDistance = manualDistance !== undefined;
@@ -480,9 +480,9 @@ function handleMoneyRequestStepDistanceNavigation({
                         rules,
                         personalDetailsByLogins,
                         reusableDistanceRoutes,
-                        parentChatReportActions: chatReportActions,
+                        parentChatReportPreviewActions: chatReportPreviewActions,
                         // The participants are built from the chat of `report`, so getMoneyRequestInformation always adds the expense to that chat
-                        participantChatReportActions: undefined,
+                        participantChatReportPreviewActions: undefined,
                         existingTransactionDraft,
                     });
                     commitDistanceRequest(distanceRequestPlan);

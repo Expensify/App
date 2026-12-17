@@ -907,7 +907,7 @@ describe('MoneyRequest', () => {
             }),
             participantsPolicyTags: {},
             rules: undefined,
-            chatReportActions: undefined,
+            chatReportPreviewActions: undefined,
             existingTransactionDraft: undefined,
         };
         const splitShares: SplitShares = {
@@ -1090,15 +1090,17 @@ describe('MoneyRequest', () => {
             }
         });
 
-        it('gives the plan the actions of the report chat and none for the participant chat when skipping confirmation', () => {
+        it('gives the plan the report preview actions of the report chat and none for the participant chat when skipping confirmation', () => {
             // Given a distance expense that skips confirmation from a workspace chat, whose participant is built from that chat
-            const chatReportActions: ReportActions = {workspaceChatAction: createMock<ReportAction>({reportActionID: 'workspaceChatAction'})};
+            const chatReportPreviewActions: ReportActions = {
+                workspaceChatPreview: createMock<ReportAction>({reportActionID: 'workspaceChatPreview', actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW}),
+            };
 
             // When the distance step submits it
             handleMoneyRequestStepDistanceNavigation({
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 ...baseParams,
-                chatReportActions,
+                chatReportPreviewActions,
                 manualDistance: 10,
                 shouldSkipConfirmation: true,
                 iouType: CONST.IOU.TYPE.SUBMIT,
@@ -1108,7 +1110,9 @@ describe('MoneyRequest', () => {
             });
 
             // Then the planner looks up the report preview in that chat's actions. The expense can't land in another chat, so no participant chat actions are needed.
-            expect(Split.planDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({parentChatReportActions: chatReportActions, participantChatReportActions: undefined}));
+            expect(Split.planDistanceRequest).toHaveBeenCalledWith(
+                expect.objectContaining({parentChatReportPreviewActions: chatReportPreviewActions, participantChatReportPreviewActions: undefined}),
+            );
         });
 
         it('should pass the existing tracked transaction ID (not the optimistic id) to cleanup for a move-from-track distance submission', async () => {

@@ -13383,7 +13383,7 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
 
         // The preview action is only given through the params and never written to Onyx, so the deprecated
         // fallback inside getReportPreviewReportAction cannot be where it comes from.
-        const chatReportActionsWithPreview: ReportActions = {
+        const chatReportPreviewActions: ReportActions = {
             [PREVIEW_ACTION_ID]: {
                 reportActionID: PREVIEW_ACTION_ID,
                 actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
@@ -13410,14 +13410,14 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
             await waitForBatchedUpdates();
         });
 
-        it('updates the report preview found in parentChatReportActions when the expense is added to the chat of the report', async () => {
-            // Given a distance request started from the 1:1 chat, whose preview action is given only through parentChatReportActions
+        it('updates the report preview found in parentChatReportPreviewActions when the expense is added to the chat of the report', async () => {
+            // Given a distance request started from the 1:1 chat, whose preview action is given only through parentChatReportPreviewActions
             const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
 
             // When it is planned
             const plan = planDistanceRequest({
                 ...getDefaultDistanceRequestParams(dmChatReport, {amount: 1000}, recentWaypoints),
-                parentChatReportActions: chatReportActionsWithPreview,
+                parentChatReportPreviewActions: chatReportPreviewActions,
             });
 
             // Then the existing preview is updated instead of a new one being built, so the IOU report keeps a single preview in the chat
@@ -13426,15 +13426,15 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
             expect(plan.parameters.reportPreviewReportActionID).toBe(PREVIEW_ACTION_ID);
         });
 
-        it('updates the report preview found in participantChatReportActions when the chat is found by participants', async () => {
+        it('updates the report preview found in participantChatReportPreviewActions when the chat is found by participants', async () => {
             // Given a distance request from global create, so there is no report and the 1:1 chat is found by its participants,
-            // and the chat's preview action is given only through participantChatReportActions
+            // and the chat's preview action is given only through participantChatReportPreviewActions
             const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
 
             // When it is planned
             const plan = planDistanceRequest({
                 ...getDefaultDistanceRequestParams(undefined, {amount: 1000}, recentWaypoints),
-                participantChatReportActions: chatReportActionsWithPreview,
+                participantChatReportPreviewActions: chatReportPreviewActions,
             });
 
             // Then the participant's chat is used and its existing preview is updated, since that is the only chat the preview can be in

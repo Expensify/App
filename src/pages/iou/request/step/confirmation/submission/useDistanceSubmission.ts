@@ -130,8 +130,8 @@ function useDistanceSubmission({
                 : undefined,
     });
     const participantChatReportID = firstSelectedParticipant?.isPolicyExpenseChat ? firstSelectedParticipantReportID : participantOneOnOneChatReportID;
-    const [parentChatReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${currentChatReport?.reportID}`, {selector: reportPreviewActionsSelector});
-    const [participantChatReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${participantChatReportID}`, {selector: reportPreviewActionsSelector});
+    const [parentChatReportPreviewActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${currentChatReport?.reportID}`, {selector: reportPreviewActionsSelector});
+    const [participantChatReportPreviewActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${participantChatReportID}`, {selector: reportPreviewActionsSelector});
 
     function createTransaction({shouldHandleNavigation, writeBarrier}: CreateTransactionParams) {
         if (!transaction) {
@@ -215,8 +215,8 @@ function useDistanceSubmission({
             rules,
             personalDetailsByLogins: getPersonalDetailsByLogin(),
             reusableDistanceRoutes,
-            parentChatReportActions,
-            participantChatReportActions,
+            parentChatReportPreviewActions,
+            participantChatReportPreviewActions,
             policyDraft: iouReportPolicyDraft,
         });
         commitDistanceRequest(distanceRequestPlan, writeBarrier);
