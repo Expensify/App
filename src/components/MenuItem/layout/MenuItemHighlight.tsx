@@ -28,4 +28,3 @@ function MenuItemHighlight({isHighlighted, children}: MenuItemHighlightProps) {
 }
 
 export default MenuItemHighlight;
-export type {MenuItemHighlightProps};
