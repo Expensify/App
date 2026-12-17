@@ -134,6 +134,41 @@ describe('useSearchColumnWidths', () => {
         expect(getColumnsWidthSum(withoutPins) - getColumnsWidthSum(withPins)).toBe(PINNED_GROUP_TRAILING_INSET);
         expect(getDescriptionWidth(withoutPins) - getDescriptionWidth(withPins)).toBe(PINNED_GROUP_TRAILING_INSET);
     });
+
+    it('narrows the pinned columns to two thirds of the table once the user widened them past it', () => {
+        // Given Merchant and Description pinned and dragged to 900px and 300px in a 1200px table, with two 400px columns after them
+        const {MERCHANT, DESCRIPTION, FROM, TO, DATE, STATUS} = CONST.SEARCH.TABLE_COLUMNS;
+        const storedTableColumnWidths = {
+            availableColumnsWidth: 1000,
+            columnWidths: {[MERCHANT]: 900, [DESCRIPTION]: 300, [FROM]: 400, [TO]: 400},
+            resizedColumnKeys: [MERCHANT, DESCRIPTION, FROM, TO],
+        };
+
+        // When the table is sized with the pins holding
+        const {resizableLayout} = renderHook(() =>
+            useSearchColumnWidths({
+                columns: [MERCHANT, DESCRIPTION, FROM, TO, DATE, STATUS],
+                data: [],
+                getColumnContent: getSearchColumnContentToMeasure,
+                tableWidth: TABLE_WIDTH,
+                isEnabled: true,
+                isColumnResizingEnabled: true,
+                storedTableColumnWidths,
+                pinnedGroupTrailingInset: PINNED_GROUP_TRAILING_INSET,
+                pinnedColumns: [MERCHANT, DESCRIPTION],
+            }),
+        ).result.current;
+
+        // Then both narrow by the same factor until the pinned group, with its padding, gap and trailing gap, covers two thirds of
+        // the table, so the columns after it still show
+        const merchantWidth = resizableLayout?.resolvedColumnWidths[MERCHANT] ?? 0;
+        const descriptionWidth = resizableLayout?.resolvedColumnWidths[DESCRIPTION] ?? 0;
+        const groupWidth = variables.searchTableRowPaddingHorizontal + merchantWidth + variables.searchTableColumnGap + descriptionWidth + PINNED_GROUP_TRAILING_INSET;
+        const visibleTableWidth = TABLE_WIDTH - variables.searchTableRowMarginHorizontal;
+        expect(groupWidth).toBeGreaterThan((visibleTableWidth * 2) / 3 - 2);
+        expect(groupWidth).toBeLessThanOrEqual((visibleTableWidth * 2) / 3);
+        expect(merchantWidth / descriptionWidth).toBeCloseTo(3, 1);
+    });
 });
 
 describe('useSearchColumnStyles', () => {
