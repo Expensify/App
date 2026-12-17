@@ -3,11 +3,13 @@ import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import {hasSynchronizationErrorMessage, isConnectionInProgress, isConnectionUnverified} from '@libs/actions/connections';
 import {getDisplayNameForWorkspace} from '@libs/actions/Policy/Policy';
 import {getConnectedHRProvider} from '@libs/merge/HRUtils';
+import {isMergeConnectionName, isMergeSyncing} from '@libs/merge/MergeUtils';
 import {getConnectedATSProvider} from '@libs/merge/RecruitingUtils';
 import type {PolicyPaymentAttribution} from '@libs/PolicyPaymentUtils';
 import {
     canCreateReportOnPolicy,
     canEditWorkspaceSettings,
+    canMemberWrite,
     canSendInvoice,
     getActiveAdminWorkspaces,
     getActiveEmployeeWorkspaces,
@@ -28,6 +30,7 @@ import {
     isArchivedPolicy,
     isGroupPolicy,
     isPolicyProvisionedForTravel,
+    isSubmitterAndApprover,
     isTimeTrackingEnabled,
     shouldShowPolicy,
 } from '@libs/PolicyUtils';
@@ -36,7 +39,7 @@ import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Card, FullPolicySnapshot, Policy, PolicyConnectionSyncProgress, PolicyEmployee, PolicyReportField} from '@src/types/onyx';
+import type {Card, FullPolicySnapshot, Policy, PolicyConnectionSyncProgress, PolicyDataLoadingState, PolicyEmployee, PolicyReportField} from '@src/types/onyx';
 import type {PolicyConnectionName, PolicyDetailsForNonMembers} from '@src/types/onyx/Policy';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
 
@@ -106,6 +109,9 @@ const createIsInternationalCountrySelector =
         Object.values(policies ?? {}).some(
             (policy) => !!policy?.isCollectDepositAccountsEnabled && !isArchivedOrPendingDeletePolicy(policy) && !(countryISO in (policy.reimbursement?.countries ?? {})),
         );
+
+/** Whether the user both submits and approves on the workspaces they are in, which decides who gets the "My expenses" search. */
+const createIsSubmitterAndApproverSelector = (currentUserEmail: string | undefined) => (policies: OnyxCollection<Policy>) => isSubmitterAndApprover(policies, currentUserEmail);
 
 /**
  * Creates a selector returning only the IDs of policies eligible as copy-settings targets, so
@@ -245,18 +251,25 @@ const createTimeSensitiveAdminPoliciesSelector =
                 achAccount: policy.achAccount,
                 policyAccountID: policy.policyAccountID,
             });
+        }
+
+        for (const policy of getActivePolicies(policies, currentUserLogin)) {
+            if (!canMemberWrite(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.ACCOUNTING)) {
+                continue;
+            }
 
             const policyConnections = policy.connections;
             if (!policyConnections) {
                 continue;
             }
 
-            // Check if there's a sync in progress for this policy using the proper check that handles JOB_DONE and timeout
             const syncProgress = connectionSyncProgress?.[`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${policy.id}`];
-            const isSyncInProgress = isConnectionInProgress(syncProgress, policy);
 
             for (const [connectionName] of ObjectUtils.typedEntries(policyConnections)) {
-                if (!hasSynchronizationErrorMessage(policy, connectionName, isSyncInProgress)) {
+                // Merge reports sync status in the connection's lastSync record, while accounting integrations
+                // use the separate sync-progress key with JOB_DONE and timeout handling.
+                const isThisConnectionSyncing = isMergeConnectionName(connectionName) ? isMergeSyncing(policy, connectionName) : isConnectionInProgress(syncProgress, policy, connectionName);
+                if (!hasSynchronizationErrorMessage(policy, connectionName, isThisConnectionSyncing)) {
                     continue;
                 }
                 let integrationName: string = CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[connectionName];
@@ -816,6 +829,19 @@ const createAdminPoliciesSelector =
         }, {});
     };
 
+const hasLoadedPolicyMembersSelector = (loadingState: OnyxEntry<PolicyDataLoadingState>) => !!loadingState?.hasOnceLoaded;
+
+/** The IDs of the policies whose full member list has loaded, for checks that run across every workspace. */
+const loadedMembersPolicyIDsSelector = (loadingStates: OnyxCollection<PolicyDataLoadingState>): Record<string, true> => {
+    const loadedPolicyIDs: Record<string, true> = {};
+    for (const [key, loadingState] of Object.entries(loadingStates ?? {})) {
+        if (loadingState?.hasOnceLoaded) {
+            loadedPolicyIDs[key.slice(ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE.length)] = true;
+        }
+    }
+    return loadedPolicyIDs;
+};
+
 const groupByPolicyAccountIDPoliciesSelector = (policies: OnyxCollection<Policy>) =>
     Object.values(policies ?? {}).reduce((m, policy) => {
         if (policy?.policyAccountID) {
@@ -859,6 +885,8 @@ export {
     policyNameSelector,
     fullPolicySnapshotLastModifiedSelector,
     fullPolicySnapshotLastModifiedByPolicyIDSelector,
+    hasLoadedPolicyMembersSelector,
+    loadedMembersPolicyIDsSelector,
     policyRoleSelector,
     policyTypeSelector,
     areInvoicesEnabledSelector,
@@ -868,6 +896,7 @@ export {
     isAdminForPolicyByIDSelector,
     isCollectingDepositAccountsSelector,
     createIsInternationalCountrySelector,
+    createIsSubmitterAndApproverSelector,
     groupByPolicyAccountIDPoliciesSelector,
     createPolicyViolationVisibilitySelector,
 };

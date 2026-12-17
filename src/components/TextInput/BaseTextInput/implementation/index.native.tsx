@@ -30,7 +30,7 @@ import getLandscapeTextInputRefProxy from '@libs/getLandscapeTextInputRefProxy';
 import isInputAutoFilled from '@libs/isInputAutoFilled';
 import {recordTyping} from '@libs/telemetry/frameDrops/frameDropTimeline';
 
-import formSpacingStyles from '@styles/formSpacing';
+import formSpacingStyles from '@styles/formSpacingStyles';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';

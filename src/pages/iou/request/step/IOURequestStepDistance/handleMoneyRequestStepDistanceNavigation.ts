@@ -127,6 +127,12 @@ type MoneyRequestStepDistanceNavigationParams = {
 
     /** Current "Reuse route" list value, so the just used route can be saved locally */
     reusableDistanceRoutes?: ReusableDistanceRoute[];
+
+    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, merged into the optimistic split transaction of a split distance request */
+    existingTransactionDraft: OnyxEntry<Transaction>;
+
+    /** Draft of the chat's workspace, used when a split distance expense creates an expense report for a workspace that isn't saved yet. */
+    policyDraft: OnyxEntry<Policy>;
 };
 
 /** Amount + merchant for a manual-distance submit; pending placeholders otherwise (waypoint/GPS distance is computed server-side). */
@@ -237,6 +243,8 @@ function handleMoneyRequestStepDistanceNavigation({
     personalDetailsByLogins,
     isVendorMatchingBetaEnabled,
     reusableDistanceRoutes,
+    existingTransactionDraft,
+    policyDraft,
 }: MoneyRequestStepDistanceNavigationParams): void {
     const isManualDistance = manualDistance !== undefined;
     const isOdometerDistance = odometerDistance !== undefined;
@@ -379,6 +387,7 @@ function handleMoneyRequestStepDistanceNavigation({
                             reportActionsList: undefined,
                             getCurrencyDecimals,
                             rules,
+                            personalDetailsByLogins,
                             reusableDistanceRoutes,
                         });
                         cleanupAfterSkipConfirmSubmit(overrides.shouldHandleNavigation, {
@@ -470,6 +479,8 @@ function handleMoneyRequestStepDistanceNavigation({
                         rules,
                         personalDetailsByLogins,
                         reusableDistanceRoutes,
+                        existingTransactionDraft,
+                        policyDraft,
                     });
                     commitDistanceRequest(distanceRequestPlan);
                     cleanupAfterSkipConfirmSubmit(overrides.shouldHandleNavigation, {

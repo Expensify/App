@@ -61,6 +61,28 @@ describe('localize', () => {
     // Polish fixtures intentionally contain words outside the English spelling dictionary.
     // cspell:disable
     it.each([
+        [CONST.LOCALES.EN, 1, '1 report failed to export.'],
+        [CONST.LOCALES.EN, 2, '2 reports failed to export.'],
+        [CONST.LOCALES.PL, 2, '2 raporty nie zostały wyeksportowane.'],
+        [CONST.LOCALES.PL, 5, '5 raportów nie zostało wyeksportowanych.'],
+        [CONST.LOCALES.PL, 22, '22 raporty nie zostały wyeksportowane.'],
+        // cspell:enable
+    ])('uses the %s plural form for %s failed exports', async (locale, count, expected) => {
+        // Given the alert has an Accounting settings link and a count of failed exports
+        await IntlStore.load(locale);
+        const workspaceAccountingLink = 'https://example.com/workspaces/123/connections?tab=accounting';
+
+        // When the alert is translated
+        const message = Localize.translate(locale, 'report.actions.type.exportFailed', {count, workspaceAccountingLink});
+
+        // Then the count uses the locale’s grammar and the settings link is preserved
+        expect(message).toContain(expected);
+        expect(message).toContain(`href="${workspaceAccountingLink}"`);
+    });
+
+    // Polish fixtures intentionally contain words outside the English spelling dictionary.
+    // cspell:disable
+    it.each([
         [1, 'pokaż 1 aktualizację'],
         [2, 'pokaż 2 aktualizacje'],
         [12, 'pokaż 12 aktualizacji'],
@@ -173,6 +195,25 @@ describe('localize', () => {
             expect(Localize.formatList(input)).toBe(expectedOutput);
             await IntlStore.load(CONST.LOCALES.ES);
             expect(Localize.formatList(input)).toBe(expectedOutputES);
+        });
+    });
+
+    describe('translatePlainTextOrKey', () => {
+        beforeEach(async () => {
+            await IntlStore.load(CONST.LOCALES.EN);
+        });
+
+        it.each([
+            ['a plain-text label', 'workspace.xero.trackingCategoriesOptions.TAG', 'Tags'],
+            ['an unknown path', 'workspace.xero.trackingCategoriesOptions.LEGACY', 'workspace.xero.trackingCategoriesOptions.LEGACY'],
+            ['a phrase that needs parameters', 'workspace.netsuite.import.importCustomFields.requiredFieldError', 'workspace.netsuite.import.importCustomFields.requiredFieldError'],
+        ])('returns the right text for %s', (description, path, expectedText) => {
+            // Given a path built at runtime, for example from a saved Xero tracking option
+            // When it is translated with the English translator, which throws for a missing phrase outside production
+            const text = Localize.translatePlainTextOrKey(path, (phrase) => Localize.translate(CONST.LOCALES.EN, phrase));
+
+            // Then a plain-text phrase is translated, and any other path is shown as is without calling the translator
+            expect(text).toBe(expectedText);
         });
     });
 

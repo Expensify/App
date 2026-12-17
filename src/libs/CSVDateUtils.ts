@@ -1,6 +1,7 @@
 import CONST from '@src/CONST';
 
 import {addDays, format, getYear, isValid, parse} from 'date-fns';
+import {enUS} from 'date-fns/locale/en-US';
 
 // Common date formats to try when parsing CSV dates
 // Order matters - more specific/common formats first
@@ -55,9 +56,9 @@ function parseWithKnownFormats(input: string): string | null {
 }
 
 /**
- * Parses a date string from various formats and returns it in yyyy-MM-dd format
+ * Parses a CSV date, or preserves unrecognized input when only validating calendar fields for the backend
  */
-function parseCSVDate(input: string): string | null {
+function parseCSVDateValue(input: string, shouldOnlyValidateCalendar = false): string | null {
     if (!input || typeof input !== 'string') {
         return null;
     }
@@ -69,6 +70,57 @@ function parseCSVDate(input: string): string | null {
     const formattedDate = parseWithKnownFormats(trimmedInput);
     if (formattedDate) {
         return formattedDate;
+    }
+
+    // Native Date rolls impossible days over. Separate an adjacent time without truncating a zero-padded day.
+    const numericDate = trimmedInput.match(/^\d{4}[./-]\d{1,2}[./-]\d{1,2}(?=\d{1,2}:)/)?.[0] ?? trimmedInput.match(/^\d{1,4}\s*[./-]\s*\d{1,4}\s*[./-]\s*\d{1,4}(?=\D|$)/)?.[0];
+    const nativeYear = numericDate ? String(new Date(numericDate).getFullYear()) : '';
+    const normalizedDate = numericDate?.replaceAll(/\s*[./-]\s*/g, '/').replaceAll(/\b0+(?=\d)/g, '') ?? '';
+    const yearFirstDate = normalizedDate.replace(/^\d{1,4}(?=[/-])/, nativeYear);
+    const yearLastDate = normalizedDate.replace(/\d{1,4}$/, nativeYear);
+    if (numericDate && !parseWithKnownFormats(normalizedDate) && !parseWithKnownFormats(yearFirstDate) && !parseWithKnownFormats(yearLastDate)) {
+        return null;
+    }
+
+    // Native month-name formats extend beyond CSV_DATE_FORMATS. Check rollover on the date alone so time zones cannot change its month.
+    const dateWithoutWeekday = trimmedInput
+        .replace(/^(?:monday|mon|mo|tuesday|tues|tue|tu|wednesday|wed|we|thursday|thurs|thur|thu|th|friday|fri|fr|saturday|sat|sa|sunday|sun|su)(?=[.,\s])\.?,?\s*/i, '')
+        .replaceAll(/(\d{1,2})(?:st|nd|rd|th)\b/gi, '$1');
+    const monthNameDate =
+        dateWithoutWeekday.match(/^(?:\d{1,4}[\s,./-]*)?[a-z]+\.?[\s,./-]*\d{1,4}(?:[\s,./-]+\d{1,4})?(?![\d:])/i)?.[0] ??
+        dateWithoutWeekday.match(/^\d{1,4}[\s,./-]+\d{1,4}[\s,./-]+[a-z]+(?=\W|$)/i)?.[0];
+    const monthNameNumbers = monthNameDate?.match(/\d+/g) ?? [];
+    // Preserve native month/year dates such as "March 2032", where the lone number cannot be a day.
+    // Trailing clocks and timezone offsets do not add a calendar day.
+    const isMonthAndYear = monthNameNumbers.length === 1 && Number(monthNameNumbers[0]) > 31;
+    const monthName = (monthNameDate?.match(/[a-z]+/i)?.[0] ?? '').replace(/^sept$/i, 'Sep');
+    // Unrecognized month names remain the backend's responsibility for company-card imports.
+    const isEnglishMonth = (['wide', 'abbreviated'] as const).some((width) => enUS.match.month(monthName, {width})?.rest === '');
+    if (monthNameDate && isEnglishMonth && !isMonthAndYear) {
+        const [firstNumber = '', lastNumber] = monthNameNumbers;
+        const nativeDate = new Date(trimmedInput);
+        // Keep the legacy date-prefix fallback when the full timestamp is unreadable.
+        const fullInputYear = getYear(isValid(nativeDate) ? nativeDate : new Date(monthNameDate));
+        // Hermes can accept a full RFC date but reject its date-only prefix. Validate calendar fields with date-fns instead.
+        // ctime puts its year after the clock; short years must retain the full input's native century.
+        const yearFirst = lastNumber !== undefined && (Number(firstNumber) >= 100 || (Number(lastNumber) <= 31 && Number(firstNumber) === fullInputYear % 100));
+        const day = yearFirst ? lastNumber : firstNumber;
+        const explicitYear = yearFirst ? firstNumber : lastNumber;
+        const year = explicitYear && Number(explicitYear) >= 100 ? Number(explicitYear) : fullInputYear;
+        const hasNativeYear = Number.isFinite(year);
+        const parsedDate = parse(`${monthName.slice(0, 3)} ${day}, ${hasNativeYear ? year : explicitYear}`, hasNativeYear ? 'MMM d, yyyy' : 'MMM d, yy', new Date(), {locale: enUS});
+        if (!isValid(parsedDate)) {
+            return null;
+        }
+        // Date-only month names must also work on Hermes, while timestamps retain native time zone handling below.
+        if (monthNameDate.trim() === dateWithoutWeekday.trim()) {
+            return formatParsedDate(parsedDate);
+        }
+    }
+
+    // Company-card imports already let the backend validate unrecognized formats. Only block known impossible calendar fields.
+    if (shouldOnlyValidateCalendar) {
+        return trimmedInput;
     }
 
     // Convert 5-digit Excel serials before new Date() treats them as years. We subtract 2 because Excel counts from 1900-01-01 and treats 1900 as a leap year.
@@ -100,4 +152,19 @@ function parseCSVDate(input: string): string | null {
     return null;
 }
 
+/** Checks recognized calendar fields without rejecting formats left to backend validation. */
+function hasInvalidCSVCalendarDate(input: string, shouldAllowZeroDate = false): boolean {
+    // Keep all-zero optional original dates on the backend-validation path, including zero times and UTC offsets.
+    if (shouldAllowZeroDate && /^(?:0+[./-]){2}0+(?:(?:T|\s+)0+(?::0+){1,2}(?:\.0+)?)?(?:Z|[+-]00:?00)?$/i.test(input.trim())) {
+        return false;
+    }
+    return parseCSVDateValue(input, true) === null;
+}
+
+/** Parses a CSV date while preserving the existing single-argument callback contract. */
+function parseCSVDate(input: string): string | null {
+    return parseCSVDateValue(input);
+}
+
+export {hasInvalidCSVCalendarDate};
 export default parseCSVDate;
