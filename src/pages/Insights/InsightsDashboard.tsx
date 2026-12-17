@@ -75,10 +75,11 @@ import INSIGHTS_DASHBOARD_SPECS, {
     isPolicyIDInScope,
     shouldUpsellControlPlan,
 } from './dashboardSpecs';
+import getInsightsLastDay from './getInsightsLastDay';
 import InsightsDashboardVisibilityTracker from './InsightsDashboardVisibilityTracker';
 import {getExclusionsByGraph} from './insightsExclusions';
 import {getQueryGroupBy, getShownGroupBy} from './insightsGroupByUtils';
-import {applyHandledByStage, getHandledByStage} from './insightsHandledByStage';
+import {applyHandledByStage, resolveHandledByStages} from './insightsHandledByStage';
 import buildInsightsJsonQuery from './insightsQueries';
 import InsightsTabSelector from './InsightsTabSelector';
 import {isTagLevelFallbackPending} from './insightsTagLevels';
@@ -86,6 +87,7 @@ import {getDashboardState, hasDashboardResponse, INSIGHTS_DASHBOARD_STATE, isDas
 import InsightsEmptyState from './states/InsightsEmptyState';
 import InsightsNoExpensesState from './states/InsightsNoExpensesState';
 import InsightsUpsellState from './states/InsightsUpsellState';
+import useInsightsDashboardQuery from './useInsightsDashboardQuery';
 import {getInsightsLoadKey} from './useInsightsDashboardSpans';
 import useInsightsExport from './useInsightsExport';
 import useInsightsFilters from './useInsightsFilters';
@@ -507,22 +509,29 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     const loadKey = getInsightsLoadKey(dashboardID, filters, violationStages, exclusions, pickedHandledByStages);
     const isPolicyAvailable = isDashboardPolicyEligible ? (policy: Policy) => isDashboardPolicyEligible(policy, login) : undefined;
     const shouldShowWorkspaceControl = useShouldShowInsightsWorkspaceControl(isPolicyAvailable);
-    const eligibleCharts = supportingSpecs.filter(({graphKey}) => scopeEligibility.visibleGraphKeys.includes(graphKey));
     const {handledByStageOptions} = scopeEligibility;
-    const resolveHandledByStages = (pickedStages: InsightsHandledByStages): InsightsHandledByStages =>
-        Object.fromEntries(
-            supportingSpecs.flatMap((chart) => {
-                const stage = getHandledByStage(chart, pickedStages, handledByStageOptions);
-                return stage ? [[chart.graphKey, stage]] : [];
-            }),
-        );
-    const handledByStages = resolveHandledByStages(pickedHandledByStages);
     // Settled from the policies already in Onyx, so the charts are never requested for a dashboard the upsell stands in for
     const shouldUpsell = arePoliciesLoaded && shouldUpsellControlPlan(policyIndex.controlPlanCoverage, filters.policyIDs);
     const upgradeablePolicyIDs = shouldUpsell ? scopeEligibility.upgradeablePolicyIDs : [];
-    const query = arePoliciesLoaded && !shouldUpsell ? buildInsightsJsonQuery(dashboardID, filters, eligibleCharts, violationStages, exclusions, handledByStages) : undefined;
+    // Read on every render, so the charts move to the new day's range after midnight
+    const lastDay = getInsightsLastDay(undefined);
+    const {
+        eligibleCharts,
+        handledByStages,
+        query,
+        snapshotHashesKey: snapshotHashes,
+    } = useInsightsDashboardQuery({
+        dashboardID,
+        shouldBuildQuery: arePoliciesLoaded && !shouldUpsell,
+        filters,
+        visibleGraphKeys: scopeEligibility.visibleGraphKeys,
+        violationStages,
+        exclusions,
+        pickedHandledByStages,
+        handledByStageOptions,
+        lastDay,
+    });
     const hash = query?.hash;
-    const snapshotHashes = query?.snapshotHashes.join(',');
     // A dashboard shows several snapshots at once, which must stay cached even when they outnumber the cap
     useShowSearchSnapshots(query?.snapshotHashes);
     // The bucket actually queried, which Running total resolves to a real day/month bucket. Toggling Running total alone leaves this unchanged, so it stays a client-side transform with no refetch.
@@ -635,7 +644,15 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         }
         // Without a request, a selection made before the charts show is part of the load still running, and a new span would cancel the span of that load
         if (!isDashboardContentVisible(state, charts, filters)) {
-            const nextQuery = buildInsightsJsonQuery(dashboardID, nextFilters, eligibleCharts, nextViolationStages, exclusions, resolveHandledByStages(nextPickedHandledByStages));
+            const nextQuery = buildInsightsJsonQuery(
+                dashboardID,
+                nextFilters,
+                eligibleCharts,
+                nextViolationStages,
+                exclusions,
+                resolveHandledByStages(supportingSpecs, nextPickedHandledByStages, handledByStageOptions),
+                lastDay,
+            );
             const needsRequest = nextQuery?.hash !== hash || nextQuery?.snapshotHashes.join(',') !== snapshotHashes || getQueryGroupBy(nextFilters) !== queryGroupBy;
             if (!needsRequest) {
                 return;

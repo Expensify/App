@@ -15,7 +15,6 @@ import getInsightsLastDay from '@pages/Insights/getInsightsLastDay';
 import {getExclusionsByGraph} from '@pages/Insights/insightsExclusions';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
 import {getQueryGroupBy, isShowingRunningTotal} from '@pages/Insights/insightsGroupByUtils';
-import {buildHomeInsightsJsonQuery} from '@pages/Insights/insightsQueries';
 import {getTrackedFrom} from '@pages/Insights/insightsTrackedFrom';
 import {hasDashboardResponse} from '@pages/Insights/resolveDashboardState';
 import useInsightsChartData from '@pages/Insights/useInsightsChartData';
@@ -26,6 +25,8 @@ import SCREENS from '@src/SCREENS';
 import type {Policy} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
+
+import useHomeInsightsQuery from './useHomeInsightsQuery';
 
 const {headlineChart, supportingCharts, queryType} = INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND];
 
@@ -50,7 +51,8 @@ function useInsightData(chart: InsightsChartSpec, filters: InsightsFilters) {
     const [policyIDs] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: policyIDsSelector});
     const [exclusions] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: (searchFilters) => getExclusionsByGraph(searchFilters, RANKING_GRAPH_KEYS)});
 
-    const query = buildHomeInsightsJsonQuery(chart, filters, exclusions);
+    // Read on every render, so the chart moves to the new day's range after midnight
+    const {query, snapshotHashesKey} = useHomeInsightsQuery(chart, filters, exclusions, getInsightsLastDay(undefined));
     const hash = query?.hash;
     useShowSearchSnapshots(query?.snapshotHashes);
     const [dashboard] = useOnyx(`${ONYXKEYS.COLLECTION.INSIGHTS}${CONST.INSIGHTS.DASHBOARD.SPEND}_${hash}`);
@@ -83,7 +85,7 @@ function useInsightData(chart: InsightsChartSpec, filters: InsightsFilters) {
         getInsights(CONST.INSIGHTS.DASHBOARD.SPEND, hash, query.jsonQuery, query.snapshotHashes, queryType, rand64(), query.inputQuery, true);
     };
 
-    useTabFocusedRefresh(SCREENS.HOME, [hash, query?.snapshotHashes.join(','), isOffline, policyIDs ?? ''].join('|'), request);
+    useTabFocusedRefresh(SCREENS.HOME, [hash, snapshotHashesKey, isOffline, policyIDs ?? ''].join('|'), request);
 
     const hasFailedToLoad = !isOffline && Object.keys(dashboard?.errors ?? {}).length > 0;
     const view = getChartViewForComparison(chart, !!chartData.comparison);
