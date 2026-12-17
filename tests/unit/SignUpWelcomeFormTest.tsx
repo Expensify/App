@@ -6,6 +6,7 @@ import * as Session from '@libs/actions/Session';
 
 import SignUpWelcomeForm from '@pages/signin/SignUpWelcomeForm';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import React from 'react';
@@ -71,6 +72,7 @@ jest.mock('@pages/signin/ChangeExpensifyLoginLink', () => () => null);
 
 const PHONE_LOGIN = '+15555550100@expensify.sms';
 const EMAIL_LOGIN = 'test@expensify.com';
+const ANONYMOUS_ACCOUNT_ID = 42;
 
 async function setCredentialsLogin(login: string) {
     await act(async () => {
@@ -142,6 +144,7 @@ describe('SignUpWelcomeForm', () => {
 
         // When the user presses Join
         fireEvent.press(screen.getByText('Join'));
+        await waitForBatchedUpdatesWithAct();
 
         // Then no account is created, because transactional texts are required for phone sign-ups
         expect(signUpUserSpy).not.toHaveBeenCalled();
@@ -157,6 +160,7 @@ describe('SignUpWelcomeForm', () => {
 
         // When the user presses Join
         fireEvent.press(screen.getByText('Join'));
+        await waitForBatchedUpdatesWithAct();
 
         // Then both consents are sent, so each one is stored
         expect(signUpUserSpy).toHaveBeenCalledWith(PHONE_LOGIN, undefined, {hasSMSTransactionalConsent: true, hasSMSMarketingConsent: true}, undefined, undefined);
@@ -173,18 +177,23 @@ describe('SignUpWelcomeForm', () => {
 
         // When the user presses Join
         fireEvent.press(screen.getByText('Join'));
+        await waitForBatchedUpdatesWithAct();
 
         // Then marketing consent is recorded as declined
         expect(signUpUserSpy).toHaveBeenCalledWith(PHONE_LOGIN, undefined, {hasSMSTransactionalConsent: true, hasSMSMarketingConsent: false}, undefined, undefined);
     });
 
     it('omits the consent param when signing up with an email', async () => {
+        // Given a sign-up with an email address
         await setCredentialsLogin(EMAIL_LOGIN);
         await renderForm();
         await waitForBatchedUpdatesWithAct();
 
+        // When the user presses Join
         fireEvent.press(screen.getByText('Join'));
+        await waitForBatchedUpdatesWithAct();
 
+        // Then no SMS consent is sent, because we don't text email sign-ups
         expect(signUpUserSpy).toHaveBeenCalledWith(EMAIL_LOGIN, undefined, undefined, undefined, undefined);
     });
 
@@ -201,8 +210,27 @@ describe('SignUpWelcomeForm', () => {
 
         // When the user presses Join
         fireEvent.press(screen.getByText('Join'));
+        await waitForBatchedUpdatesWithAct();
 
         // Then the attribution is passed to signUpUser
         expect(signUpUserSpy).toHaveBeenCalledWith(EMAIL_LOGIN, undefined, undefined, attribution, undefined);
+    });
+
+    it('passes the stored locale and the auth token type and account ID of the session to signUpUser', async () => {
+        // Given a stored preferred locale and an anonymous session that also holds fields signUpUser doesn't need
+        await setCredentialsLogin(EMAIL_LOGIN);
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.ES);
+            await Onyx.set(ONYXKEYS.SESSION, {authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS, accountID: ANONYMOUS_ACCOUNT_ID, email: EMAIL_LOGIN});
+        });
+        await renderForm();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user presses Join
+        fireEvent.press(screen.getByText('Join'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the stored locale reaches signUpUser, and so does the session narrowed to its auth token type and account ID
+        expect(signUpUserSpy).toHaveBeenCalledWith(EMAIL_LOGIN, CONST.LOCALES.ES, undefined, undefined, {authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS, accountID: ANONYMOUS_ACCOUNT_ID});
     });
 });

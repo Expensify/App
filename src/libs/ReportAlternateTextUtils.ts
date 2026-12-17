@@ -1564,9 +1564,9 @@ function getReportAlternateText({
         } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.TEAM_DOWNGRADE)) {
             alternateText = translate('workspaceActions.downgradedWorkspace');
         } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED)) {
-            alternateText = Parser.htmlToText(getIntegrationSyncFailedMessage(translate, lastAction, report?.policyID), {accountIDToName});
+            alternateText = Parser.htmlToText(getIntegrationSyncFailedMessage(translate, lastAction), {accountIDToName});
         } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED)) {
-            alternateText = Parser.htmlToText(getExportFailedMessage(translate, lastAction, report?.policyID));
+            alternateText = getExportFailedMessage(translate, lastAction);
         } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN)) {
             alternateText = Parser.htmlToText(getCompanyCardConnectionBrokenMessage(translate, lastAction), {accountIDToName});
         } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN_30_DAYS)) {

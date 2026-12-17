@@ -50,9 +50,14 @@ const onyxKeysToRemove = new Set<ValueOf<typeof ONYXKEYS> | ValueOf<typeof ONYXK
     ONYXKEYS.LEGACY_REPORT_ATTRIBUTES,
 ]);
 
-// Collection keys (matched by prefix) whose every entry is removed from the export. Used for RAM-only
-// collections that hold sensitive or transient search values such as card numbers or login emails.
-const collectionKeysToRemove = new Set<string>([ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARD_NUMBER_SEARCH, ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_USER_FILTERS_STATE]);
+// Insights explanations cached by older app versions can contain private spending details.
+const LEGACY_INSIGHTS_EXPLANATION_KEY_PREFIX = 'insightsExplanation_';
+
+const collectionKeysToRemove = new Set<string>([
+    ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARD_NUMBER_SEARCH,
+    ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_USER_FILTERS_STATE,
+    LEGACY_INSIGHTS_EXPLANATION_KEY_PREFIX,
+]);
 
 // ============================================================
 // 2. KEYS WITH EXPORT RULES - keep some fields, mask the rest
@@ -177,11 +182,6 @@ const ONYX_KEY_EXPORT_RULES: Record<string, ExportRule> = {
         allowList: [],
         maskList: ['bankName', 'bankAccountLastFour'],
     },
-    // Cached prompts and answers can contain private spending details.
-    [ONYXKEYS.COLLECTION.INSIGHTS_EXPLANATION]: {
-        allowList: ['createdAt'],
-        maskList: ['jsonQuery', 'response'],
-    },
     [ONYXKEYS.USER_WALLET]: {
         allowList: ['currentBalance', 'availableBalance', 'tierName'],
         maskList: [],
@@ -252,6 +252,7 @@ const safeOnyxKeys = new Set<string>([
     ONYXKEYS.COLLECTION.RAM_ONLY_PERSONAL_DETAILS_LOADING_STATE,
     ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_CATEGORIES_LOADING_STATE,
     ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_CONNECTIONS_LOADING_STATE,
+    ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE,
     ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS,
     ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE,
     ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_VENDORS_LOADING_STATE,

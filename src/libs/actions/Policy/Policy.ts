@@ -11,6 +11,7 @@ import type {
     AddPaymentCardParams,
     ChangePolicyUberBillingAccountPageParams,
     CreateWorkspaceFromIOUPaymentParams,
+    QueueBulkArchivePolicyParams,
     ArchivePolicyParams,
     UnarchivePolicyParams,
     CreateWorkspaceParams,
@@ -36,6 +37,7 @@ import type {
     EnablePolicyTaxesParams,
     EnablePolicyWorkflowsParams,
     InviteWorkspaceEmployeesToUberParams,
+    QueueBulkLeavePolicyParams,
     LeavePolicyParams,
     OpenDraftWorkspaceRequestParams,
     OpenDuplicatePolicyPageParams,
@@ -812,6 +814,45 @@ function archivePolicy(params: ArchivePolicyActionParams) {
     API.write(WRITE_COMMANDS.ARCHIVE_POLICY, apiParams, {optimisticData, failureData, successData});
 
     Log.info(`[ArchivePolicy] Archived policy ${policyName} (${policyID})`);
+}
+
+function queueBulkArchivePolicy(policyIDs: string[]) {
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
+
+    for (const policyID of policyIDs) {
+        const key = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+        optimisticData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key,
+            value: {
+                archivedDate: DateUtils.getDBTime(),
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                errors: null,
+            },
+        });
+        failureData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key,
+            value: {
+                archivedDate: null,
+                pendingAction: null,
+                errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
+            },
+        });
+        successData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key,
+            value: {
+                pendingAction: null,
+            },
+        });
+    }
+
+    const apiParams: QueueBulkArchivePolicyParams = {policyIDList: policyIDs.join(',')};
+
+    API.write(WRITE_COMMANDS.QUEUE_BULK_ARCHIVE_POLICY, apiParams, {optimisticData, failureData, successData});
 }
 
 type UnarchivePolicyActionParams = {
@@ -1929,6 +1970,44 @@ function leaveWorkspace(currentUserAccountID: number, currentUserEmail: string, 
         email: currentUserEmail,
     };
     API.write(WRITE_COMMANDS.LEAVE_POLICY, params, {optimisticData, successData, failureData});
+}
+
+function queueBulkLeavePolicy(currentUserEmail: string, policies: Array<Pick<Policy, 'id' | 'pendingAction'>>) {
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
+
+    for (const policy of policies) {
+        const key = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
+        optimisticData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key,
+            value: {
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                employeeList: {
+                    [currentUserEmail]: {
+                        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                    },
+                },
+            },
+        });
+        failureData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key,
+            value: {
+                pendingAction: policy.pendingAction ?? null,
+                employeeList: {
+                    [currentUserEmail]: {
+                        errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.people.error.genericRemove'),
+                    },
+                },
+            },
+        });
+    }
+
+    const params: QueueBulkLeavePolicyParams = {policyIDList: policies.map((policy) => policy.id).join(',')};
+
+    // No successData, because the backend removes the workspaces that were left once the queued job runs.
+    API.write(WRITE_COMMANDS.QUEUE_BULK_LEAVE_POLICY, params, {optimisticData, failureData});
 }
 
 function addBillingCardAndRequestPolicyOwnerChange(
@@ -4150,7 +4229,7 @@ function openPolicyWorkflowsPage(policyID: string, includeAllBankAccounts?: bool
         return;
     }
 
-    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> = {
+    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE> = {
         optimisticData: [
             {
                 onyxMethod: Onyx.METHOD.MERGE,
@@ -4167,6 +4246,11 @@ function openPolicyWorkflowsPage(policyID: string, includeAllBankAccounts?: bool
                 value: {
                     isLoading: false,
                 },
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${policyID}`,
+                value: {hasOnceLoaded: true},
             },
         ],
         failureData: [
@@ -4467,7 +4551,9 @@ function openWorkspace(policyID: string, clientMemberAccountIDs: number[]) {
         clientMemberAccountIDs: JSON.stringify(clientMemberAccountIDs),
     };
 
-    API.read(READ_COMMANDS.OPEN_WORKSPACE, params);
+    API.read(READ_COMMANDS.OPEN_WORKSPACE, params, {
+        successData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${policyID}`, value: {hasOnceLoaded: true}}],
+    });
 }
 
 function openPolicyTaxesPage(policyID: string) {
@@ -4576,7 +4662,9 @@ function openWorkspaceInvitePage(policyID: string, clientMemberEmails: string[])
         clientMemberEmails: JSON.stringify(clientMemberEmails),
     };
 
-    API.read(READ_COMMANDS.OPEN_WORKSPACE_INVITE_PAGE, params);
+    API.read(READ_COMMANDS.OPEN_WORKSPACE_INVITE_PAGE, params, {
+        successData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${policyID}`, value: {hasOnceLoaded: true}}],
+    });
 }
 
 function openDraftWorkspaceRequest(policyID: string) {
@@ -4609,7 +4697,10 @@ function requestExpensifyCardLimitIncrease(settlementBankAccountID?: number, fun
     API.write(WRITE_COMMANDS.REQUEST_EXPENSIFY_CARD_LIMIT_INCREASE, params);
 }
 
-function updateMemberCustomField(policyID: string, login: string, customFieldType: CustomFieldType, value: string, currentValue: string | undefined) {
+/**
+ * When an earlier edit of the field is still pending, its failure restores the value the server last accepted, so this edit must not restore the earlier unconfirmed value.
+ */
+function updateMemberCustomField(policyID: string, login: string, customFieldType: CustomFieldType, value: string, currentValue: string | undefined, hasPendingEdit = false) {
     const customFieldKey = CONST.CUSTOM_FIELD_KEYS[customFieldType];
 
     if (!login || value === (currentValue ?? '')) {
@@ -4621,7 +4712,7 @@ function updateMemberCustomField(policyID: string, login: string, customFieldTyp
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             onyxMethod: Onyx.METHOD.MERGE,
             value: {
-                employeeList: {[login]: {[customFieldKey]: value, pendingFields: {[customFieldKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}},
+                employeeList: {[login]: {[customFieldKey]: value, pendingFields: {[customFieldKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}, errorFields: {[customFieldKey]: null}}},
             },
         },
     ];
@@ -4630,7 +4721,7 @@ function updateMemberCustomField(policyID: string, login: string, customFieldTyp
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             onyxMethod: Onyx.METHOD.MERGE,
             value: {
-                employeeList: {[login]: {pendingFields: {[customFieldKey]: null}}},
+                employeeList: {[login]: {[customFieldKey]: value, pendingFields: {[customFieldKey]: null}, errorFields: {[customFieldKey]: null}}},
             },
         },
     ];
@@ -4639,7 +4730,13 @@ function updateMemberCustomField(policyID: string, login: string, customFieldTyp
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             onyxMethod: Onyx.METHOD.MERGE,
             value: {
-                employeeList: {[login]: {[customFieldKey]: currentValue, pendingFields: {[customFieldKey]: null}}},
+                employeeList: {
+                    [login]: {
+                        ...(!hasPendingEdit && {[customFieldKey]: currentValue}),
+                        pendingFields: {[customFieldKey]: null},
+                        errorFields: {[customFieldKey]: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
+                    },
+                },
             },
         },
     ];
@@ -4647,6 +4744,12 @@ function updateMemberCustomField(policyID: string, login: string, customFieldTyp
     const params: UpdatePolicyMembersCustomFieldsParams = {policyID, employees: JSON.stringify([{email: login, [customFieldType]: value}])};
 
     API.write(WRITE_COMMANDS.UPDATE_POLICY_MEMBERS_CUSTOM_FIELDS, params, {optimisticData, successData, failureData});
+}
+
+function clearMemberCustomFieldError(policyID: string, login: string, customFieldType: CustomFieldType) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
+        employeeList: {[login]: {errorFields: {[CONST.CUSTOM_FIELD_KEYS[customFieldType]]: null}}},
+    });
 }
 
 function setWorkspaceInviteMessageDraft(policyID: string, message: string | null) {
@@ -6302,7 +6405,9 @@ function openDuplicatePolicyPage(policyID: string) {
 function openPolicyInitialPage(policyID: string) {
     const params: OpenPolicyInitialPageParams = {policyID};
 
-    API.read(READ_COMMANDS.OPEN_POLICY_INITIAL_PAGE, params);
+    API.read(READ_COMMANDS.OPEN_POLICY_INITIAL_PAGE, params, {
+        successData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${policyID}`, value: {hasOnceLoaded: true}}],
+    });
 }
 
 function setPolicyCustomTaxName(policyID: string, customTaxName: string, currentCustomTaxName: string | undefined) {
@@ -8712,9 +8817,11 @@ function setWorkspaceConfirmationCurrency(currency: string) {
 
 export {
     leaveWorkspace,
+    queueBulkLeavePolicy,
     addBillingCardAndRequestPolicyOwnerChange,
     deleteWorkspace,
     archivePolicy,
+    queueBulkArchivePolicy,
     unarchivePolicy,
     updateAddress,
     updateLastAccessedWorkspace,
@@ -8796,6 +8903,7 @@ export {
     bulkUpgradeToCorporate,
     openPolicyExpensifyCardsPage,
     updateMemberCustomField,
+    clearMemberCustomFieldError,
     openPolicyEditCardLimitTypePage,
     requestExpensifyCardLimitIncrease,
     hasInvoicingDetails,

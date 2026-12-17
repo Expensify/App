@@ -3,7 +3,7 @@ import type {ReplaceReceiptRetryParams} from '@libs/actions/IOU/Receipt';
 import type {StartSplitBilActionParams} from '@libs/actions/IOU/Split';
 import type {CreateTrackExpenseParams} from '@libs/actions/IOU/TrackExpense';
 
-import type {IOURequestType} from '@src/CONST';
+import type {IOURequestType, IOUType} from '@src/CONST';
 import type CONST from '@src/CONST';
 import type ONYXKEYS from '@src/ONYXKEYS';
 import type {FileObject} from '@src/types/utils/Attachment';
@@ -691,6 +691,12 @@ type Transaction = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         /** The kind of report the expenses of a bulk edit will be created on, while they are still being created. Undefined when they won't be on a report. */
         bulkEditReportType?: ValueOf<typeof CONST.REPORT.TYPE>;
+
+        /** The kind of expense the expenses of a bulk edit are being created as, so a split keeps its shares in line with a new amount */
+        bulkEditIOUType?: IOUType;
+
+        /** Whether the expenses of a bulk edit may get a negative amount, decided by the confirmation page they are being created on */
+        bulkEditIsNegativeAmountAllowed?: boolean;
 
         /** The transaction tag */
         tag?: string;

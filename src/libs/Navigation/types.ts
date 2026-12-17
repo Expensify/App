@@ -970,6 +970,8 @@ type RightModalNavigatorParamList = {
     [SCREENS.RIGHT_MODAL.SEARCH_REPORT]: {
         reportID: string;
         reportActionID?: string;
+        /** The expense thread that holds `reportActionID` when a one-expense report shows that thread's comment inline */
+        transactionThreadReportID?: string;
         anchorTransactionID?: string;
         shouldReplaceWithExpenseReportRHP?: string;
         // eslint-disable-next-line no-restricted-syntax -- `backTo` usages in this file are legacy. Do not add new `backTo` params to screens. See contributingGuides/NAVIGATION.md
@@ -1144,6 +1146,7 @@ type WorkspaceSplitNavigatorParamList = {
         policyID: string;
         firstApproverEmail: string;
         memberEmail?: string;
+        memberToMove?: string;
     };
     [SCREENS.WORKSPACE.DYNAMIC_WORKFLOWS_APPROVALS_EXPENSES_FROM]: {
         policyID: string;
@@ -1151,6 +1154,7 @@ type WorkspaceSplitNavigatorParamList = {
     [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER]: {
         policyID: string;
         approverIndex: number;
+        chooserApproverEmail?: string;
     };
     [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER_CHANGE]: {
         policyID: string;
@@ -1579,6 +1583,7 @@ type SearchFullscreenNavigatorParamList = {
         groupBy?: string;
         searchKey?: SearchKey;
     };
+    [SCREENS.SEARCH.SAVED_EMPTY]: undefined;
 };
 
 type MergeATSFiltersNavigatorParamList = {

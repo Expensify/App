@@ -9,10 +9,12 @@ import SearchRejectReasonPage from '@pages/Search/SearchRejectReasonPage';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
+import type {ReportNameValuePairs, Rule} from '@src/types/onyx';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import createMock from '../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const mockQueryJSON: SearchQueryJSON = {
@@ -34,6 +36,8 @@ const mockExpenseReportQueryJSON: SearchQueryJSON = {
     filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.AND, left: 'type', right: 'expense-report'},
 };
 let mockCurrentQueryJSON = mockQueryJSON;
+const RULES = {[`${ONYXKEYS.COLLECTION.RULE}1` as const]: createMock<Rule>({scope: CONST.RULES.SCOPE.POLICY, scopeID: 'policy1'})};
+const REPORT_NAME_VALUE_PAIRS = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}report1` as const]: createMock<ReportNameValuePairs>({private_isArchived: '2026-01-01 00:00:00'})};
 const mockClearSelectedTransactions = jest.fn();
 let mockAreAllMatchingItemsSelected = false;
 let mockSubmitRejectReason: ((values: {comment: string}) => void) | undefined;
@@ -131,6 +135,7 @@ describe('SearchRejectReasonPage', () => {
 
         // When the user submits a reason
         mockSubmitRejectReason?.({comment: 'missing receipts'});
+        await waitForBatchedUpdatesWithAct();
 
         // Then the expense checked again goes to the backend with the search, since the search leaves its group out
         const [, , rowsCheckedInExcludedGroups] = jest.mocked(queueBulkExpenseAction).mock.calls.at(0) ?? [];
@@ -145,6 +150,7 @@ describe('SearchRejectReasonPage', () => {
 
         // When the user submits a reason
         mockSubmitRejectReason?.({comment: 'missing receipts'});
+        await waitForBatchedUpdatesWithAct();
 
         // Then every matching expense is rejected by the backend, except the deselected one, and nothing is rejected from the app
         const [action, allMatchingQuery, , comment] = jest.mocked(queueBulkExpenseAction).mock.calls.at(0) ?? [];
@@ -167,6 +173,20 @@ describe('SearchRejectReasonPage', () => {
         // Then the selected expenses are rejected directly and nothing is queued on the backend
         expect(rejectMoneyRequestsOnSearch).toHaveBeenCalledTimes(1);
         expect(queueBulkExpenseAction).not.toHaveBeenCalled();
+    });
+
+    it('passes the stored rules and report name value pairs to the reject when Select all is not checked', async () => {
+        // Given stored workspace rules and report name value pairs that mark the chat as archived, since the reject reads both
+        await Onyx.multiSet({...RULES, ...REPORT_NAME_VALUE_PAIRS});
+        renderPage(false);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user submits a reason
+        mockSubmitRejectReason?.({comment: 'missing receipts'});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the stored rules and report name value pairs still reach the reject
+        expect(rejectMoneyRequestsOnSearch).toHaveBeenCalledWith(expect.objectContaining({rules: RULES, allReportNameValuePairs: expect.objectContaining(REPORT_NAME_VALUE_PAIRS)}));
     });
 
     it('keeps the reason form from submitting offline when Select all is checked', async () => {
@@ -207,6 +227,22 @@ describe('SearchRejectReasonPage', () => {
         expect(rejectMoneyRequestsOnSearch).not.toHaveBeenCalled();
         expect(queueBulkExpenseAction).not.toHaveBeenCalled();
         expect(mockClearSelectedTransactions).toHaveBeenCalled();
+    });
+
+    it('passes the stored rules and track intent to the report reject on the Reports view', async () => {
+        // Given stored workspace rules and a user who picked the track intent during onboarding, since rejecting reports reads both
+        await Onyx.multiSet({...RULES, [ONYXKEYS.NVP_INTRO_SELECTED]: {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL}});
+        mockCurrentQueryJSON = mockExpenseReportQueryJSON;
+        mockSelectedReports = [{reportID: 'report1'}];
+        renderPage(false);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user submits a reason
+        mockSubmitRejectReason?.({comment: 'missing receipts'});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the stored rules and the track intent reach the report reject
+        expect(rejectExpenseReportsOnSearch).toHaveBeenCalledWith(expect.objectContaining({rules: RULES, isTrackIntentUser: true}));
     });
 
     it('titles the page for the selected reports on the Reports view', async () => {
