@@ -31,6 +31,8 @@ import CustomVersionFilePlugin from './CustomVersionFilePlugin.ts';
 // @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
 import {FORWARDED_DEVELOPMENT_ENV_KEYS} from './developmentEnvKeys.ts';
 // @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
+import getRouteFirstSegmentsFromBuild from './getRouteFirstSegmentsFromBuild.ts';
+// @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
 import ModuleInitTimingPlugin from './ModuleInitTimingPlugin.ts';
 // @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
 import RspackPreloadPlugin from './RspackPreloadPlugin.ts';
@@ -379,6 +381,8 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
     const isDevelopment = file === '.env' || file === '.env.development';
     const shouldCompressWithBrotli = !isDevelopment && file !== '.env.adhoc';
     const shared = getSharedConfiguration({file, platform, isDevServer});
+    // The segments are bundled without isDevServer, because the dev server's hot reload transforms only run in a browser
+    const routeFirstSegments = await getRouteFirstSegmentsFromBuild(getSharedConfiguration({file, platform}));
     const sharedRspackTool = shared.tools?.rspack;
     const sentryWebpackPlugin = isDevelopment ? undefined : (await import('@sentry/webpack-plugin')).sentryWebpackPlugin;
     const {semanticVersion, buildNumber} = getAppVersion(process.env.npm_package_version ?? '');
@@ -401,6 +405,8 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
                 // `thirdPartyErrorFilterIntegration` in `src/libs/telemetry/integrations/index.web.ts`,
                 // which can only classify frames when it did.
                 __SENTRY_APPLICATION_KEY_STAMPED__: !!sentryWebpackPlugin,
+                // The service worker can't read the linking config, so it gets the first path segments of New Expensify's routes from here.
+                __ROUTE_FIRST_SEGMENTS__: JSON.stringify(routeFirstSegments),
             },
             // fonts.css is bundled rather than copied as a static file, so its font paths resolve to the same
             // content-hashed font files the charts import, and the browser downloads each font only once.
