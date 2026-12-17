@@ -22,8 +22,22 @@ jest.mock('@libs/Accessibility/blurActiveElement', () => jest.fn());
 jest.mock('@libs/Growl', () => ({__esModule: true, default: {error: jest.fn(), success: jest.fn()}}));
 jest.mock('@libs/actions/IOU/BulkEdit', () => ({updateMultipleMoneyRequests: jest.fn()}));
 
-async function startWithDrafts(drafts: ExpenseTableEdit['drafts']) {
-    await Onyx.set(ONYXKEYS.EXPENSE_TABLE_EDIT, {isActive: true, drafts});
+const CURRENT_HASH = 2;
+const SORTED_AWAY_HASH = 1;
+
+function buildSnapshotData(transactionIDs: string[]) {
+    return Object.fromEntries(transactionIDs.map((transactionID) => [`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {transactionID, reportID: '0'}]));
+}
+
+// The page currently shows these expenses, sorted with CURRENT_HASH.
+let mockCurrentSnapshotData: ReturnType<typeof buildSnapshotData>;
+jest.mock('@components/Search/SearchContext', () => ({
+    useSearchQueryContext: () => ({currentSearchHash: CURRENT_HASH}),
+    useSearchResultsContext: () => ({currentSearchResults: {data: mockCurrentSnapshotData}}),
+}));
+
+async function startWithDrafts(drafts: ExpenseTableEdit['drafts'], snapshotHashes?: ExpenseTableEdit['snapshotHashes']) {
+    await Onyx.set(ONYXKEYS.EXPENSE_TABLE_EDIT, {isActive: true, drafts, snapshotHashes});
 }
 
 function getTableEdit() {
@@ -47,6 +61,8 @@ describe('useSaveExpenseTableEdit', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
+        mockCurrentSnapshotData = buildSnapshotData(['expense1', 'expense2', 'expense3']);
+        jest.mocked(updateMultipleMoneyRequests).mockImplementation(({changesByTransactionID}) => Object.keys(changesByTransactionID ?? {}));
         await Onyx.clear();
         await waitForBatchedUpdates();
     });
@@ -69,7 +85,7 @@ describe('useSaveExpenseTableEdit', () => {
     it('sends the draft the focused editor cleans up on blur', async () => {
         // Given a merchant still focused with surrounding spaces, which its blur cleanup trims through an Onyx merge
         await startWithDrafts({expense1: {merchant: '  Bakery '}});
-        jest.mocked(blurActiveElement).mockImplementationOnce(() => setExpenseTableEditDraft('expense1', 'merchant', 'Bakery'));
+        jest.mocked(blurActiveElement).mockImplementationOnce(() => setExpenseTableEditDraft('expense1', 'merchant', 'Bakery', CURRENT_HASH));
         const {result} = renderSave();
 
         // When the user saves
@@ -119,6 +135,57 @@ describe('useSaveExpenseTableEdit', () => {
         // Then an error toast shows, and the user can retry because edit mode and its draft are kept
         expect(Growl.error).toHaveBeenCalledTimes(1);
         expect(Growl.success).not.toHaveBeenCalled();
-        expect(await getTableEdit()).toEqual({isActive: true, drafts: {expense1: {merchant: 'Bakery'}}});
+        expect(await getTableEdit()).toEqual(expect.objectContaining({isActive: true, drafts: {expense1: {merchant: 'Bakery'}}}));
+    });
+
+    it('saves an expense a sort moved off the loaded page, from the snapshot it was edited in', async () => {
+        // Given expense2 was edited, then the user sorted and the new first page no longer holds it, while the snapshot of the old sort still does
+        mockCurrentSnapshotData = buildSnapshotData(['expense1']);
+        const sortedAwayTransactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}expense2` as const;
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${SORTED_AWAY_HASH}`, {data: {[sortedAwayTransactionKey]: {transactionID: 'expense2', reportID: '0'}}});
+        await startWithDrafts({expense1: {merchant: 'Bakery'}, expense2: {merchant: 'Florist'}}, {expense1: CURRENT_HASH, expense2: SORTED_AWAY_HASH});
+        const {result} = renderSave();
+
+        // When the user saves
+        await act(() => result.current());
+
+        // Then each expense is saved against its own snapshot, so the hidden one isn't added to the sorted page, and both count
+        const calls = jest.mocked(updateMultipleMoneyRequests).mock.calls.map(([params]) => params);
+        expect(calls).toHaveLength(2);
+        expect(calls.find((params) => params.hash === CURRENT_HASH)?.changesByTransactionID).toEqual({expense1: {merchant: 'Bakery'}});
+        const sortedAwayCall = calls.find((params) => params.hash === SORTED_AWAY_HASH);
+        expect(sortedAwayCall?.changesByTransactionID).toEqual({expense2: {merchant: 'Florist'}});
+        expect(sortedAwayCall?.transactions?.[sortedAwayTransactionKey]).toBeDefined();
+        expect(Growl.success).toHaveBeenCalledWith(expect.objectContaining({bodyText: '2 expenses updated'}));
+        expect(await getTableEdit()).toBeUndefined();
+    });
+
+    it('keeps edit mode with only the drafts of expenses it could not find', async () => {
+        // Given expense2's snapshot is gone from storage and Onyx has no copy of it
+        mockCurrentSnapshotData = buildSnapshotData(['expense1']);
+        await startWithDrafts({expense1: {merchant: 'Bakery'}, expense2: {merchant: 'Florist'}}, {expense1: CURRENT_HASH, expense2: SORTED_AWAY_HASH});
+        const {result} = renderSave();
+
+        // When the user saves
+        await act(() => result.current());
+
+        // Then only expense1 is sent and counted, and expense2's draft stays so it can be saved once a search loads it again
+        expect(updateMultipleMoneyRequests).toHaveBeenCalledTimes(1);
+        expect(getSentChanges()).toEqual({expense1: {merchant: 'Bakery'}});
+        expect(Growl.success).toHaveBeenCalledWith(expect.objectContaining({bodyText: '1 expense updated'}));
+        expect(await getTableEdit()).toEqual({isActive: true, drafts: {expense2: {merchant: 'Florist'}}, snapshotHashes: {expense2: SORTED_AWAY_HASH}});
+    });
+
+    it('counts only the expenses an update was sent for', async () => {
+        // Given two drafts, one of which already matches the expense's current value, so no update is sent for it
+        await startWithDrafts({expense1: {merchant: 'Bakery'}, expense2: {merchant: 'Florist'}});
+        jest.mocked(updateMultipleMoneyRequests).mockImplementationOnce(() => ['expense1']);
+        const {result} = renderSave();
+
+        // When the user saves
+        await act(() => result.current());
+
+        // Then the toast counts one expense
+        expect(Growl.success).toHaveBeenCalledWith(expect.objectContaining({bodyText: '1 expense updated'}));
     });
 });

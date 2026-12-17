@@ -18,6 +18,7 @@ type PendingDrafts = Record<string, Partial<Record<keyof ExpenseTableEditDraft, 
 
 /** Draft edits typed since the last write. The key is persisted, so keystrokes are batched instead of each writing to storage. */
 let pendingDrafts: PendingDrafts = {};
+let pendingSnapshotHashes: Record<string, number> = {};
 
 const writePendingDrafts = debounce(
     () => {
@@ -25,8 +26,10 @@ const writePendingDrafts = debounce(
             return;
         }
         const drafts = pendingDrafts;
+        const snapshotHashes = pendingSnapshotHashes;
         pendingDrafts = {};
-        Onyx.merge(ONYXKEYS.EXPENSE_TABLE_EDIT, {drafts});
+        pendingSnapshotHashes = {};
+        Onyx.merge(ONYXKEYS.EXPENSE_TABLE_EDIT, {drafts, snapshotHashes});
     },
     CONST.TIMING.DRAFT_SAVE_DEBOUNCE_TIME,
     // Like the composer draft, a long burst of typing still writes once per interval.
@@ -37,6 +40,7 @@ const writePendingDrafts = debounce(
 function cancelPendingDrafts() {
     writePendingDrafts.cancel();
     pendingDrafts = {};
+    pendingSnapshotHashes = {};
 }
 
 /** Drops drafts a previous session left behind, e.g. from an editor that blurred after Discard. The session belongs to the search it starts on. */
@@ -51,9 +55,16 @@ function exitExpenseTableEdit() {
     Onyx.set(ONYXKEYS.EXPENSE_TABLE_EDIT, null);
 }
 
+/** Drops the drafts of the given expenses and keeps edit mode, after a Save that couldn't send every draft */
+function removeExpenseTableEditDrafts(transactionIDs: string[]) {
+    const removed = Object.fromEntries(transactionIDs.map((transactionID) => [transactionID, null]));
+    Onyx.merge(ONYXKEYS.EXPENSE_TABLE_EDIT, {drafts: removed, snapshotHashes: removed});
+}
+
 /** Null drops the draft, when the cell is back to its original value. The write is debounced, see waitForExpenseTableEditDrafts. */
-function setExpenseTableEditDraft(transactionID: string, field: keyof ExpenseTableEditDraft, value: string | null) {
+function setExpenseTableEditDraft(transactionID: string, field: keyof ExpenseTableEditDraft, value: string | null, snapshotHash: number) {
     pendingDrafts = {...pendingDrafts, [transactionID]: {...pendingDrafts[transactionID], [field]: value}};
+    pendingSnapshotHashes = {...pendingSnapshotHashes, [transactionID]: snapshotHash};
     writePendingDrafts();
 }
 
@@ -71,4 +82,4 @@ function waitForExpenseTableEditDrafts(): Promise<void> {
     return Onyx.merge(ONYXKEYS.EXPENSE_TABLE_EDIT, {});
 }
 
-export {EXPENSE_DRAFT_FIELD, exitExpenseTableEdit, flushExpenseTableEditDrafts, setExpenseTableEditDraft, startExpenseTableEdit, waitForExpenseTableEditDrafts};
+export {EXPENSE_DRAFT_FIELD, exitExpenseTableEdit, flushExpenseTableEditDrafts, removeExpenseTableEditDrafts, setExpenseTableEditDraft, startExpenseTableEdit, waitForExpenseTableEditDrafts};

@@ -195,6 +195,7 @@ function writeBulkEditMoneyRequestAttendees(
     API.write(WRITE_COMMANDS.UPDATE_MONEY_REQUEST_ATTENDEES, params, onyxData);
 }
 
+/** Returns the IDs of the expenses it sent an update for. It skips an expense it can't find or that has nothing to change. */
 function updateMultipleMoneyRequests({
     translate,
     transactionIDs,
@@ -220,7 +221,8 @@ function updateMultipleMoneyRequests({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
-}: UpdateMultipleMoneyRequestsParams) {
+}: UpdateMultipleMoneyRequestsParams): string[] {
+    const updatedTransactionIDs: string[] = [];
     // Per-report running state so iterations in the same report see earlier edits (totals, transactions, snapshot).
     const optimisticReportsByID: Record<string, OnyxTypes.Report> = {};
     const optimisticTransactionsByReportID: Record<string, Record<string, OnyxTypes.Transaction>> = {};
@@ -487,6 +489,8 @@ function updateMultipleMoneyRequests({
         if (!hasGenericUpdates && !serializedAttendees) {
             continue;
         }
+
+        updatedTransactionIDs.push(transactionID);
 
         // Generate optimistic report action ID
         const modifiedExpenseReportActionID = NumberUtils.rand64();
@@ -1055,6 +1059,7 @@ function updateMultipleMoneyRequests({
             );
         }
     }
+    return updatedTransactionIDs;
 }
 
 type UpdateMultipleDraftMoneyRequestsParams = {

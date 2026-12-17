@@ -1,3 +1,5 @@
+import {useSearchQueryContext} from '@components/Search/SearchContext';
+
 import {flushExpenseTableEditDrafts, setExpenseTableEditDraft} from '@libs/actions/ExpenseTableEdit';
 
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -9,6 +11,7 @@ import useOnyx from './useOnyx';
 
 /** The draft of one expense table cell in edit mode, which holds the cell's value until the table saves */
 function useExpenseTableEditCellDraft(transactionID: string, field: keyof ExpenseTableEditDraft, original: string, isEqual: (value: string, originalValue: string) => boolean) {
+    const {currentSearchHash} = useSearchQueryContext();
     const [savedDraft] = useOnyx(ONYXKEYS.EXPENSE_TABLE_EDIT, {selector: (tableEdit) => tableEdit?.drafts?.[transactionID]?.[field]});
     // The input shows what was typed rather than the Onyx draft, which is written debounced and would drop fast
     // keystrokes or move the caret. Onyx only seeds the cell when it mounts, e.g. a row the list scrolls back in.
@@ -21,7 +24,7 @@ function useExpenseTableEditCellDraft(transactionID: string, field: keyof Expens
 
     const setValue = (value: string) => {
         setLastInput({value, original});
-        setExpenseTableEditDraft(transactionID, field, isEqual(value, original) ? null : value);
+        setExpenseTableEditDraft(transactionID, field, isEqual(value, original) ? null : value, currentSearchHash);
     };
 
     // When the original changes under the cell, e.g. from Pusher, a real edit lives on in Onyx and normalization-only text is dropped.

@@ -13,6 +13,12 @@ type ExpenseTableEdit = {
 
     /** Unsaved edits, keyed by transactionID */
     drafts?: Record<string, ExpenseTableEditDraft>;
+
+    /**
+     * Hash of the search snapshot each drafted expense was last edited in, keyed by transactionID. A sort loads a
+     * new first page, so Save reads an expense the new page doesn't hold from this snapshot.
+     */
+    snapshotHashes?: Record<string, number>;
 };
 
 export default ExpenseTableEdit;
