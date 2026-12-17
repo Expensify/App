@@ -1,5 +1,6 @@
 import {useSearchSelectionActions} from '@components/Search/SearchContext';
 
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
 
 import {getFlatNavItemRoute, navigateToFlatNavItem, navigateToFlatNavRoute} from '@libs/SearchNavigationUtils';
@@ -9,7 +10,7 @@ import type {Route} from '@src/ROUTES';
 
 import type {FlatNavItem, FlatNavSection} from './types';
 
-import {getFlatNavSectionItemToOpen} from './FlatNavUtils';
+import {getFlatNavSectionItemToOpen, getUnconfirmedMyReportsItem} from './FlatNavUtils';
 
 /**
  * Handlers that open a flat nav item on the query the user last left it with, the route it links to, and the item a
@@ -19,9 +20,16 @@ import {getFlatNavSectionItemToOpen} from './FlatNavUtils';
 function useFlatNavNavigation() {
     const [searchFilters] = useOnyx(ONYXKEYS.SEARCH_FILTERS);
     const [lastItemKeys] = useOnyx(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION);
+    const [hasFreshSearchPageData = false] = useOnyx(ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA);
+    const {accountID} = useCurrentUserPersonalDetails();
     const {clearSelectedTransactions} = useSearchSelectionActions();
 
-    const getSectionItemToOpen = (section: FlatNavSection, isSectionOnScreen?: boolean) => getFlatNavSectionItemToOpen(section, lastItemKeys?.[section.id], isSectionOnScreen);
+    const getSectionItemToOpen = (section: FlatNavSection, isSectionOnScreen?: boolean) => {
+        const lastItemKey = lastItemKeys?.[section.id];
+        // The row of the section on screen opens its own search whatever the role, so only a press from elsewhere keeps My reports
+        const unconfirmedMyReportsItem = isSectionOnScreen ? undefined : getUnconfirmedMyReportsItem(section, lastItemKey, hasFreshSearchPageData, accountID);
+        return unconfirmedMyReportsItem ?? getFlatNavSectionItemToOpen(section, lastItemKey, isSectionOnScreen);
+    };
     const navigateToItem = (item: FlatNavItem) => navigateToFlatNavItem(item, searchFilters, clearSelectedTransactions);
     const getItemRoute = (item: FlatNavItem) => getFlatNavItemRoute(item, searchFilters);
 

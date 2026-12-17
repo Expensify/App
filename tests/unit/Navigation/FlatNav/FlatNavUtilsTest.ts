@@ -13,6 +13,7 @@ import {
     getFlatNavSectionBadgeText,
     getFlatNavSectionIDForEmptyStateScreen,
     getFlatNavSectionItemToOpen,
+    getUnconfirmedMyReportsItem,
     getFlatNavSectionIDForSearchKey,
     getFlatNavSubnavContent,
     getFlatNavSubnavMarkerTop,
@@ -864,6 +865,52 @@ describe('FlatNavUtils', () => {
             // Then nothing is active
             expect(getActiveFlatNavItem(sections, SEARCH_KEYS.TOP_SPENDERS)).toBeUndefined();
             expect(getActiveFlatNavItem(sections, undefined)).toBeUndefined();
+        });
+    });
+
+    describe('getUnconfirmedMyReportsItem', () => {
+        const buildReportsSection = () =>
+            getRequiredSection(
+                buildFlatNavSections({
+                    typeMenuSections: createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS, SEARCH_KEYS.SUBMIT]),
+                    savedSearchItems: [],
+                    todoCounts: createTodoCounts(),
+                }),
+                FLAT_NAV.SECTION.REPORTS,
+            );
+
+        it('should keep the remembered My reports while OpenSearchPage has not confirmed the role loss', () => {
+            // Given a Reports section built from policies that may lack their members, so it leaves out the remembered My reports
+            const section = buildReportsSection();
+
+            // When we resolve the item before OpenSearchPage has returned
+            const item = getUnconfirmedMyReportsItem(section, SEARCH_KEYS.MY_REPORTS, false, 1);
+
+            // Then My reports still opens, so a stale role doesn't replace the remembered search with all reports for good
+            expect(item?.key).toBe(SEARCH_KEYS.MY_REPORTS);
+            expect(item?.sectionID).toBe(FLAT_NAV.SECTION.REPORTS);
+        });
+
+        it('should not keep My reports once OpenSearchPage has confirmed the role loss', () => {
+            // Given the same section after OpenSearchPage has returned
+            const section = buildReportsSection();
+
+            // When we resolve the item
+            const item = getUnconfirmedMyReportsItem(section, SEARCH_KEYS.MY_REPORTS, true, 1);
+
+            // Then nothing is forced, so the row opens all reports as the section shows
+            expect(item).toBeUndefined();
+        });
+
+        it('should not force anything when another search is remembered', () => {
+            // Given a Reports section that remembers Submit
+            const section = buildReportsSection();
+
+            // When we resolve the item before OpenSearchPage has returned
+            const item = getUnconfirmedMyReportsItem(section, SEARCH_KEYS.SUBMIT, false, 1);
+
+            // Then the usual resolution applies
+            expect(item).toBeUndefined();
         });
     });
 
