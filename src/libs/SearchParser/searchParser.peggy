@@ -356,6 +356,7 @@ key "key"
       / exportedToTemplate
       / exportedTo
       / exported
+      / exportFailed
       / posted
       / withdrawn
       / workflowStage

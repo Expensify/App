@@ -1481,6 +1481,7 @@ const translations = {
         topExpenses: 'Top expenses',
         flaggedExpenses: 'Flagged expenses',
         noFlaggedExpensesInRange: 'No flagged expenses in this range',
+        editRule: 'Edit rule',
         summary: {
             shareOfDay: (percentage: string) => `${percentage} of the day's spend`,
             shareOfWeek: (percentage: string) => `${percentage} of the week's spend`,
@@ -2190,6 +2191,9 @@ const translations = {
             allTransactionsPendingMarkAsDoneDescription: "You can't mark this report as done because all transactions are pending. They may take a few days to post.",
             allExpensesOnHoldDescription: "You can't submit this report because all expenses are on hold. Remove the hold to submit.",
             allExpensesOnHoldMarkAsDoneDescription: "You can't mark this report as done because all expenses are on hold. Remove the hold to continue.",
+            heldCorporateCardExpensesDescription: "You can't submit this report because its held company card expenses can't be moved off this card statement. Remove the hold to submit.",
+            heldCorporateCardExpensesMarkAsDoneDescription:
+                "You can't mark this report as done because its held company card expenses can't be moved off this card statement. Remove the hold to continue.",
             reportsNotSubmittedTitle: 'Submit reports',
             reportsNotMarkedAsDoneTitle: 'Mark reports as done',
             reportsNotSubmittedDescription: "These reports couldn't be submitted. Check that expenses aren't held or pending, then try again.",
@@ -6300,6 +6304,9 @@ const translations = {
             },
         },
         connections: {
+            activeConnections: 'Active connections',
+            otherConnections: 'Other connections',
+            connectionIdentifier: ({label, value}: {label: string; value: string}) => `${label}: ${value}`,
             tabs: {
                 [CONST.TAB.CONNECTIONS.ALL]: 'All',
                 [CONST.TAB.CONNECTIONS.ACCOUNTING]: 'Accounting',
@@ -6397,6 +6404,7 @@ const translations = {
             missingPerDiemUnit: "Per diem isn't set up correctly on this workspace. Please reach out to Concierge for help.",
         },
         qbd: {
+            companyFile: 'Company file',
             exportOutOfPocketExpensesDescription: 'Set how out-of-pocket expenses export to QuickBooks Desktop.',
             exportOutOfPocketExpensesCheckToggle: 'Mark checks as “print later”',
             exportDescription: 'Configure how Expensify data exports to QuickBooks Desktop.',
@@ -6808,6 +6816,7 @@ const translations = {
             },
         },
         certinia: {
+            salesforceInstanceURL: 'Salesforce instance URL',
             title: 'Certinia',
             titleFFA: 'Certinia (FFA)',
             titlePSA: 'Certinia (PSA)',
@@ -7036,6 +7045,8 @@ const translations = {
                 inviteEmployees: 'Invite employees and set approvals',
                 inviteEmployeesDescription:
                     'Import NetSuite employee records and invite employees to this workspace. Your approval workflow will default to manager approval and can be further configured on the *Members* page.',
+                inviteEmployeesWithApproversDescription:
+                    'Import NetSuite employee records and invite employees to this workspace. NetSuite sets their approvers, so your approval workflows are managed in NetSuite.',
                 autoCreateEntities: 'Auto-create employees/vendors',
                 enableCategories: 'Enable newly imported categories',
                 customFormID: 'Custom form ID',
@@ -7443,6 +7454,16 @@ const translations = {
             settlementAccount: {
                 label: 'Expensify Card settlement account',
                 description: "Choose your settlement account and we'll create the payment in Rillet.",
+            },
+            settlementStream: {
+                sync: (currency: string) => `Sync ${currency} Expensify Card settlements`,
+                description: (currency: string) => `We'll create each ${currency} settlement as a bank transaction in the account below.`,
+                selectAccountFirst: 'Select a bank account to turn this on.',
+                selectActiveAccount: (currency: string) => `Select an active ${currency} bank account to turn this on.`,
+                bankAccount: {
+                    label: (currency: string) => `${currency} settlement account`,
+                    description: (currency: string) => `Choose the ${currency} bank account your Expensify Card settlements are paid from.`,
+                },
             },
             syncTravelBillingSettlements: 'Sync Consolidated Travel Billing settlements',
             travelBillingSettlementAccount: {
@@ -9190,6 +9211,13 @@ const translations = {
             },
             officeLocation: 'Office location',
             officeLocationWithAddress: ({name, address}: {name: string; address: string}) => `${name} (${address})`,
+            memberDetailsPage: {
+                memberDetails: 'Member details',
+                workflow: 'Workflow',
+                expenseDetails: 'Expense details',
+                addAName: 'Add a name',
+                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `Ending in ${lastFour}`,
+            },
             categoryVisibility: 'Category visibility',
             allCategories: 'All categories',
             categoriesCount: ({count}: {count: number}) => ({
@@ -9368,6 +9396,11 @@ const translations = {
                 deactivate: 'Deactivate',
                 deactivateCard: 'Deactivate card',
                 deactivateConfirmation: 'Deactivating this card will decline all future transactions and can’t be undone.',
+            },
+            deactivatedCard: {
+                title: 'Card deactivated',
+                heading: 'Card deactivated. Issue a new one?',
+                description: 'The card has been successfully deactivated. Do you want to issue a new card to this member?',
             },
         },
         accounting: {
@@ -9884,6 +9917,9 @@ const translations = {
             syncNow: 'Sync now',
             disconnect: 'Disconnect',
             disconnectTitle: (providerName: string) => `Disconnect ${providerName}`,
+            manageConnection: 'Manage connection',
+            manageConnectionTitle: (providerName: string) => `Manage ${providerName} connection`,
+            manageConnectionPrompt: (providerName: string) => `You'll sign in to ${providerName} again. Your settings stay the same.`,
             disconnectPrompt: (providerName: string) => `Are you sure you want to disconnect ${providerName}?`,
             lastSync: (relativeDate: string) => `Last synced ${relativeDate}`,
             notSync: 'Not synced',
@@ -12520,6 +12556,7 @@ const translations = {
             paidBy: 'Paid by',
             paid: 'Paid',
             exported: 'Exported',
+            exportFailed: 'Export failed',
             posted: 'Posted',
             created: 'Created',
             createdDate: 'Created date',
@@ -13211,6 +13248,7 @@ const translations = {
         odometer: {
             startReading: 'Start reading',
             endReading: 'End reading',
+            startAndEndReadings: (startReading: string, endReading: string) => `Odometer start: ${startReading}, end: ${endReading}`,
             saveForLater: 'Save for later',
             totalDistance: 'Total distance',
             startTitle: 'Odometer start photo',
@@ -14281,6 +14319,7 @@ const translations = {
         basicExport: 'Basic export',
         currentView: 'Current view',
         currentViewGroupsOnly: 'Current view (groups only)',
+        expensifyCardSettlements: 'Expensify Card settlements',
         reportLevelExport: 'All Data - report level',
         expenseLevelExport: 'All Data - expense level',
         multipleTaxExport: 'Canadian Multiple Tax Export',

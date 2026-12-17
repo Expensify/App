@@ -9,6 +9,7 @@ import type {PolicyPaymentAttribution} from '@libs/PolicyPaymentUtils';
 import {
     canCreateReportOnPolicy,
     canEditWorkspaceSettings,
+    canMemberWrite,
     canSendInvoice,
     getActiveAdminWorkspaces,
     getActiveEmployeeWorkspaces,
@@ -252,12 +253,11 @@ const createTimeSensitiveAdminPoliciesSelector =
                 policyAccountID: policy.policyAccountID,
             });
         }
+        for (const policy of getActivePolicies(policies, currentUserLogin)) {
+            if (!canMemberWrite(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.ACCOUNTING)) {
+                continue;
+            }
 
-        const connectionManagedPolicies = Object.values(policies ?? {}).filter(
-            (policy): policy is Policy => !!policy && !isArchivedOrPendingDeletePolicy(policy) && (isPolicyAdmin(policy, currentUserLogin) || canRoleWriteAccounting(policy.role)),
-        );
-
-        for (const policy of connectionManagedPolicies) {
             const policyConnections = policy.connections;
             if (!policyConnections) {
                 continue;
