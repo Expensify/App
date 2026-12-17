@@ -61,6 +61,14 @@ describe('getControlOnlyCopyReasons', () => {
     it.each([
         ['members.customRoles', makeSource({employeeList: {'a@test.com': {role: CONST.POLICY.ROLE.AUDITOR}}})],
         ['members.customRoles', makeSource({employeeList: {'a@test.com': {role: 'integrationAdmin'}}})],
+        [
+            'members.customRoles',
+            {
+                ...makeSource({ruleBotAccountID: 7, employeeList: {'rulebot@test.com': {role: CONST.POLICY.ROLE.AUDITOR}}}),
+                ruleBotEmail: 'rulebot@test.com',
+                collectTargets: [{currency: CONST.CURRENCY.USD, ownerEmail: 'target-owner@test.com', ruleBotAccountID: 7}],
+            },
+        ],
         ['workflows.advancedApproval', makeSource({approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED})],
         ['workflows.advancedApproval', makeSource({approvalMode: CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL})],
         ['workflows.advancedApproval', makeSource({type: CONST.POLICY.TYPE.TEAM, approvalMode: CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL})],
@@ -89,6 +97,10 @@ describe('getControlOnlyCopyReasons', () => {
         ['an audit rate without an auto-approval limit', makeSource({autoApproval: {limit: 0, auditRate: 0.5}})],
         ['an older enabled flag without a limit, which the copy does not carry', makeSource({autoApproval: {auditRate: 0.5}, isAutoApprovalEnabled: true})],
         ['a custom role held only by the Collect target owner', makeSource({employeeList: {'Target-Owner@test.com': {role: CONST.POLICY.ROLE.AUDITOR}}})],
+        [
+            'a custom role held only by the source RuleBot, which the copy drops',
+            {...makeSource({ruleBotAccountID: 7, employeeList: {'RuleBot@test.com': {role: CONST.POLICY.ROLE.AUDITOR}}}), ruleBotEmail: 'rulebot@test.com'},
+        ],
         ['auto-pay with a limit but no bank account', makeSource({autoReimbursement: {limit: 10000}})],
         ['advanced approval on a Submit workspace', makeSource({type: CONST.POLICY.TYPE.SUBMIT, approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED})],
         ['a connection with no company ID', makeSource({connections: {netsuite: {}}})],

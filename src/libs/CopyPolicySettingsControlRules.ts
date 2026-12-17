@@ -25,6 +25,9 @@ type CollectTarget = {
 
     /** The owner keeps Admin, so a custom role the owner holds on the source doesn't reach their workspace. */
     ownerEmail: string;
+
+    /** The copy drops the source RuleBot or swaps in the target's, so its role reaches only a target that uses the same RuleBot. */
+    ruleBotAccountID?: number;
 };
 
 type ControlRuleSource = {
@@ -32,6 +35,9 @@ type ControlRuleSource = {
     categories: PolicyCategories | undefined;
     tagLists: PolicyTagLists | undefined;
     collectTargets: readonly CollectTarget[];
+
+    /** The login of the source RuleBot, whose role the copy doesn't carry over. */
+    ruleBotEmail?: string;
 };
 
 type ControlCopyRule = {
@@ -183,14 +189,18 @@ function getCollectTarget(target: Policy, sourceCurrency: string, isCurrencyCopi
     return {
         currency: isCurrencyCopied && !hasLinkedWithdrawalAccount(target) ? sourceCurrency : targetCurrency,
         ownerEmail: target.owner ?? '',
+        ruleBotAccountID: target.ruleBotAccountID,
     };
 }
 
-function hasCustomRoles({policy, collectTargets}: ControlRuleSource): boolean {
+function hasCustomRoles({policy, collectTargets, ruleBotEmail}: ControlRuleSource): boolean {
     const customRoleEmails = Object.entries(policy.employeeList ?? {}).flatMap(([email, employee]) =>
         isActiveItem(employee) && CORPORATE_ONLY_ROLES.has(employee?.role ?? '') ? [email.toLowerCase()] : [],
     );
-    return collectTargets.some(({ownerEmail}) => customRoleEmails.some((email) => email !== ownerEmail.toLowerCase()));
+    const sourceRuleBotEmail = ruleBotEmail?.toLowerCase();
+    return collectTargets.some(({ownerEmail, ruleBotAccountID}) =>
+        customRoleEmails.some((email) => email !== ownerEmail.toLowerCase() && (email !== sourceRuleBotEmail || ruleBotAccountID === policy.ruleBotAccountID)),
+    );
 }
 
 function hasAdvancedApproval({policy}: ControlRuleSource): boolean {
