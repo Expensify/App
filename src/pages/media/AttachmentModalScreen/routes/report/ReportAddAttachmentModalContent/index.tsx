@@ -76,23 +76,10 @@ function ReportAddAttachmentModalContent({route, navigation}: AttachmentModalScr
 
     const hasReportActions = !!reportActions;
 
-    // Files reaching this screen were already validated, HEIC-converted and resized by useFilesValidation
-    // before navigation (useAttachmentPicker's onFilesValidated is the only entry point to this route).
-    // Re-running validateAttachmentFile here decodes every image a second time and allocates a duplicate
-    // set of object URLs at the exact moment the carousel decodes the same images for display — on
-    // memory-constrained mobile Safari that doubled peak is enough to kill the WebContent process and
-    // reload the tab, silently dropping the attachments. Trust the validated params and derive directly.
-    let validFiles: FileObject[] | undefined;
-    if (!fileParam) {
-        validFiles = undefined;
-    } else {
-        validFiles = Array.isArray(fileParam) ? fileParam : [fileParam];
-    }
-
-    // A newly picked file has no report action to look up, so a chat that's already in Onyx doesn't need OpenReport and the
-    // preview shows without waiting for it. A missing chat still fetches, and so does a user who can't post, so OpenReport
-    // refreshes the permission that closes this modal.
-    const canPreviewLocalFile = !!validFiles?.length && !attachmentID && canPerformWriteAction && !isEmptyObject(report);
+    // A picked file has no report action to look up, so its preview doesn't need OpenReport when the chat is already in Onyx.
+    // A missing chat, or one the user can't post in, still fetches.
+    const hasPickedFile = Array.isArray(fileParam) ? fileParam.length > 0 : !!fileParam;
+    const canPreviewLocalFile = hasPickedFile && !attachmentID && canPerformWriteAction && !isEmptyObject(report);
     const shouldFetchReport = !canPreviewLocalFile && isEmptyObject(reportActions?.[reportActionID ?? CONST.DEFAULT_NUMBER_ID]);
 
     const fetchReport = () => {
@@ -124,6 +111,19 @@ function ReportAddAttachmentModalContent({route, navigation}: AttachmentModalScr
 
         fetchReport();
     }, [reportID, fetchReport, shouldFetchReport]);
+
+    // Files reaching this screen were already validated, HEIC-converted and resized by useFilesValidation
+    // before navigation (useAttachmentPicker's onFilesValidated is the only entry point to this route).
+    // Re-running validateAttachmentFile here decodes every image a second time and allocates a duplicate
+    // set of object URLs at the exact moment the carousel decodes the same images for display — on
+    // memory-constrained mobile Safari that doubled peak is enough to kill the WebContent process and
+    // reload the tab, silently dropping the attachments. Trust the validated params and derive directly.
+    let validFiles: FileObject[] | undefined;
+    if (!fileParam) {
+        validFiles = undefined;
+    } else {
+        validFiles = Array.isArray(fileParam) ? fileParam : [fileParam];
+    }
 
     const source = validFiles ? validFiles.at(0)?.uri : getValidatedImageSource(sourceParam);
 
