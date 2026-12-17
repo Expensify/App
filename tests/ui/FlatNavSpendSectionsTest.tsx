@@ -442,7 +442,7 @@ describe('FlatNavSpendSections', () => {
             await renderSections({isSearchSelected: false});
 
             // Then the approvals stay idle, since no row depends on them
-            expect(useSearchTypeMenuSectionsForNavigation).toHaveBeenLastCalledWith(false, true, false);
+            expect(useSearchTypeMenuSectionsForNavigation).toHaveBeenLastCalledWith(false, true, false, false);
 
             // When the Reports section remembers Needs approval, which only a watched approval check keeps listed for a
             // manually assigned approver
@@ -451,7 +451,22 @@ describe('FlatNavSpendSections', () => {
 
             // Then the approvals are asked for without reporting Search as focused, so the Reports row does not fall back
             // to all reports and the draft transactions stay unwatched
-            expect(useSearchTypeMenuSectionsForNavigation).toHaveBeenLastCalledWith(false, true, true);
+            expect(useSearchTypeMenuSectionsForNavigation).toHaveBeenLastCalledWith(false, true, true, false);
+        });
+
+        it.each([SEARCH_KEYS.REJECTED, SEARCH_KEYS.HELD])('should ask for %s to be watched while another tab is on screen only when Expenses reopens it', async (searchKey) => {
+            // Given another tab on screen, with nothing remembered in Expenses
+            await renderSections({isSearchSelected: false});
+
+            // Then Rejected and Held stay unwatched, since no row depends on them
+            expect(useSearchTypeMenuSectionsForNavigation).toHaveBeenLastCalledWith(false, true, false, false);
+
+            // When the Expenses section remembers the search, which is listed only while a watched check finds a matching expense
+            await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.EXPENSES]: searchKey});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it is watched without reporting Search as focused, so the Expenses row does not fall back to all expenses
+            expect(useSearchTypeMenuSectionsForNavigation).toHaveBeenLastCalledWith(false, true, false, true);
         });
 
         it('should badge the to-dos of the listed searches', async () => {
