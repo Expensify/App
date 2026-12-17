@@ -1110,6 +1110,19 @@ describe('AssignCardFeed', () => {
             expect(await screen.findByText(TestHelper.translateLocal('workspace.companyCards.linkFeedFailedError'))).toBeOnTheScreen();
             expect(assignWorkspaceCompanyCard).not.toHaveBeenCalled();
         });
+
+        it('assigns the card without linking when the feed is already linked to the workspace', async () => {
+            // Given a domain feed that is already linked to the workspace
+            await renderDomainVisaFeed(true);
+
+            // When the admin taps Assign card
+            fireEvent.press(await screen.findByTestId(CONST.ASSIGN_CARD_BUTTON_TEST_ID));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the card is assigned without a link request, since the feed needs none
+            expect(linkCardFeedToPolicy).not.toHaveBeenCalled();
+            expect(assignWorkspaceCompanyCard).toHaveBeenCalledWith(expect.anything(), DOMAIN_ACCOUNT_ID, expect.anything(), undefined, SIGNED_IN_ACCOUNT_ID);
+        });
     });
 
     describe('Navigation Flow', () => {
