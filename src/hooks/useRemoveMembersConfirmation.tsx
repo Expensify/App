@@ -32,7 +32,7 @@ const REMOVE_MEMBERS_MODAL_ID = 'removeWorkspaceMembers';
 
 type RemoveMembersConfirmationOptions = Omit<Parameters<ReturnType<typeof useConfirmModal>['showConfirmModal']>[0], 'id' | 'isConfirmLoading' | 'shouldDisableConfirmButtonWhenOffline'>;
 
-function useRemoveMembersConfirmation(policy: OnyxEntry<Policy>, policyMemberEmailsToAccountIDs: Record<string, number>) {
+function useRemoveMembersConfirmation(policy: OnyxEntry<Policy>, policyMemberEmailsToAccountIDs: Record<string, number>, onSubmitAndRemove?: () => void) {
     const {translate, formatPhoneNumber} = useLocalize();
     const styles = useThemeStyles();
     const {environmentURL} = useEnvironment();
@@ -84,6 +84,7 @@ function useRemoveMembersConfirmation(policy: OnyxEntry<Policy>, policyMemberEma
                 return;
             }
             removeMembers(policy, blockedEmails, policyMemberEmailsToAccountIDs, true);
+            onSubmitAndRemove?.();
         });
     };
 
