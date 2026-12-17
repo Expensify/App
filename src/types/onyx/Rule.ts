@@ -20,6 +20,7 @@ type RuleBody = ApprovalWorkflowRule | ExpenseDefaultRule;
 type CategoryFlagRule = {
     triggers: ExpenseDefaultTriggers;
     filters: RuleFilterNode;
+    /** Auth indexes the single violation action at "1". */
     actions: Record<string, {name: typeof CONST.RULES.ACTIONS.TRIGGER_VIOLATION}>;
 };
 

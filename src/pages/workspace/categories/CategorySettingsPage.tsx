@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItem from '@components/MenuItem';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
@@ -31,12 +31,9 @@ import useRulesPrefetch from '@hooks/useRulesPrefetch';
 import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getRules} from '@libs/actions/Policy/Rules';
 import getCategoryContextualRules from '@libs/CategoryContextualRulesUtils';
 import {getCategoryApproverRule, getDecodedCategoryName, getMembersWithoutVisibleCategories, isCategoryVisibleToMember} from '@libs/CategoryUtils';
 import {getLatestErrorMessageField} from '@libs/ErrorUtils';
-import {hasExplicitFlagAmount} from '@libs/FlagForReviewRulesUtils';
-import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import {isDisablingOrDeletingLastEnabledCategory} from '@libs/OptionsListUtils';
@@ -86,9 +83,8 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
     const {environmentURL} = useEnvironment();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {isOffline} = useNetwork();
-    // Category rules come from the rules collection, which only a GetRules call fills. This page is reachable
-    // without passing one that makes it, so without this the section reads empty on a fresh session.
-    const {areRulesLoading, haveRulesLoaded} = useRulesPrefetch();
+    // This page can be reached directly before the workspace's rules have loaded.
+    const {hasRulesFetchFailed, retryRulesFetch} = useRulesPrefetch(policyID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const policyCategory = policyCategories?.[categoryName] ?? Object.values(policyCategories).find((category) => category.previousCategoryName === categoryName);
@@ -109,12 +105,6 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
               isOffline,
               conditionNames,
           });
-    const shouldRetryFlagRules =
-        !isOffline &&
-        !areRulesLoading &&
-        !haveRulesLoaded &&
-        hasExplicitFlagAmount(policyCategory?.maxExpenseAmount) &&
-        !contextualRules.some((rule) => rule.dynamicRoutePath === DYNAMIC_ROUTES.WORKSPACE_CATEGORY_RULES_FLAG_FOR_REVIEW_EDIT.path);
 
     const shouldPreventDisableOrDelete = isDisablingOrDeletingLastEnabledCategory(policy, policyData.categories, [policyCategory]);
     const isQuickSettingsFlow = name === SCREENS.SETTINGS_CATEGORIES.DYNAMIC_SETTINGS_CATEGORY_SETTINGS;
@@ -173,7 +163,9 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
             showCannotDeleteOrDisableLastCategoryModal();
             return;
         }
-        if (!value) {
+
+        // Only Control supports category visibility per member; Collect permits disabling all categories when categorization is optional.
+        if (!value && isControlPolicy(policy)) {
             const membersWithoutVisibleCategories = getMembersWithoutVisibleCategories(policyCategories, [policyCategory.name], policyMemberAccountIDs);
             if (membersWithoutVisibleCategories.length > 0) {
                 showMembersNeedCategoryModal(membersWithoutVisibleCategories, [policyCategory.name]);
@@ -234,10 +226,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
 
     /** Collect sees this section but every destination is Control-only, so upgrade instead of hitting Not Found. */
     const navigateToCategoryRule = (dynamicRouteSuffix: string) => {
-        const categoryRoute = isQuickSettingsFlow
-            ? createDynamicRoute(DYNAMIC_ROUTES.SETTINGS_CATEGORY_SETTINGS.getRoute(policyCategory.name), ROUTES.SETTINGS_CATEGORIES_ROOT.getRoute(policyID, backTo))
-            : createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_SETTINGS.getRoute(policyCategory.name), ROUTES.WORKSPACE_CATEGORIES.getRoute(policyID));
-        const ruleRoute = createDynamicRoute(dynamicRouteSuffix, categoryRoute);
+        const ruleRoute = buildDynamicRoute(dynamicRouteSuffix);
         if (tryNavigateToControlPolicyUpgrade(policy, CONST.UPGRADE_FEATURE_INTRO_MAPPING.rules.alias, ruleRoute)) {
             return;
         }
@@ -265,7 +254,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                 style={[styles.defaultModalContainer]}
                 testID="CategorySettingsPage"
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={decodedCategoryName}
                     onBackButtonPress={navigateBack}
                 />
@@ -437,7 +426,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                         />
                     )}
 
-                    {categoryRulesEnabled && (contextualRules.length > 0 || canWriteRules || shouldRetryFlagRules) && (
+                    {categoryRulesEnabled && (contextualRules.length > 0 || canWriteRules || hasRulesFetchFailed) && (
                         <>
                             <View style={[styles.mh5, styles.pt3, styles.borderTop]}>
                                 <Text style={[styles.textNormal, styles.textStrong, styles.mv3]}>{translate('workspace.rules.categoryRules.title')}</Text>
@@ -474,12 +463,12 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                                     </MenuItem.Root>
                                 </OfflineWithFeedback>
                             ))}
-                            {shouldRetryFlagRules && (
+                            {hasRulesFetchFailed && (
                                 <MenuItemAction
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_RETRY_FLAG_RULES}
                                     icon={expensifyIcons.Sync}
                                     title={translate('common.tryAgain')}
-                                    onPress={getRules}
+                                    onPress={retryRulesFetch}
                                 />
                             )}
                             {canWriteRules && (

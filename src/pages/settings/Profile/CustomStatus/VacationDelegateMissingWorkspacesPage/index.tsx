@@ -2,7 +2,7 @@
  * RHP step shown when a vacation delegate is missing from workspaces: lets the user invite them into the
  * workspaces they admin, skip, or just confirm the delegate.
  */
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 
@@ -140,7 +140,7 @@ function VacationDelegateMissingWorkspacesPage() {
             testID="VacationDelegateMissingWorkspacesPage"
             shouldEnableMaxHeight
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('common.vacationDelegate')}
                 onBackButtonPress={() => Navigation.goBack(ROUTES.SETTINGS_VACATION_DELEGATE)}
             />

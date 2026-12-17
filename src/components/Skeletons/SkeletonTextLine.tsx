@@ -1,5 +1,4 @@
-import SkeletonRect from '@components/SkeletonRect';
-import SkeletonViewContentLoader from '@components/SkeletonViewContentLoader';
+import Skeleton from '@components/Skeleton';
 
 import useTheme from '@hooks/useTheme';
 
@@ -15,23 +14,24 @@ type SkeletonTextLineProps = {
     barWidth: number;
 };
 
-/** One shimmering bar sized and positioned like a single line of text. */
+/** One pulsing bar sized and positioned like a single line of text. */
 function SkeletonTextLine({lineHeight, barWidth}: SkeletonTextLineProps) {
     const theme = useTheme();
 
     return (
-        <SkeletonViewContentLoader
-            animate
+        <Skeleton
+            shouldAnimate
+            width={barWidth}
             height={lineHeight}
             backgroundColor={theme.skeletonLHNIn}
             foregroundColor={theme.skeletonLHNOut}
         >
-            <SkeletonRect
-                transform={[{translateY: (lineHeight - BAR_HEIGHT) / 2}]}
+            <Skeleton.Rect
+                y={(lineHeight - BAR_HEIGHT) / 2}
                 width={barWidth}
                 height={BAR_HEIGHT}
             />
-        </SkeletonViewContentLoader>
+        </Skeleton>
     );
 }
 

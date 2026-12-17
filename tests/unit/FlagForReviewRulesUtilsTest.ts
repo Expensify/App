@@ -7,14 +7,13 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {Rule} from '@src/types/onyx';
 
-import {createCategoryFlagLimitsSelector} from '@selectors/Rule';
+import {getCategoryFlagLimitsForPolicy} from '@selectors/Rule';
 
 import createRandomPolicy from '../utils/collections/policies';
 import {convertToDisplayString, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const policy = {...createRandomPolicy(0), outputCurrency: CONST.CURRENCY.USD};
-const selectFlagLimits = createCategoryFlagLimitsSelector(policy.id);
 const ruleKey = (id: string) => `${ONYXKEYS.COLLECTION.RULE}${id}` as const;
 const {ACTIONS, TRIGGERS, DAILY_BUDGET_FILTER} = CONST.RULES;
 const {AND, OR, EQUAL_TO, GREATER_THAN} = CONST.SEARCH.SYNTAX_OPERATORS;
@@ -61,23 +60,24 @@ describe('mirrored category flag limits', () => {
             [ruleKey('7')]: {...dailyRule, filters: {...dailyRule.filters, operator: OR, right: {...dailyCap, right: '30 USD'}}},
             [ruleKey('8')]: {...dailyRule, filters: {...dailyRule.filters, right: {...dailyCap, right: '4000'}}},
             [ruleKey('9')]: {...dailyRule, filters: {left: dailyRule.filters, operator: AND, right: {...categoryFilter, right: 'Other'}}},
+            [ruleKey('10')]: {...dailyRule, filters: {...dailyRule.filters, right: {...dailyCap, right: '0.00 USD'}}},
+            [ruleKey('11')]: {...dailyRule, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
         } satisfies Record<string, Rule>;
 
         // When selecting category limits from the rules collection.
-        const limits = selectFlagLimits(rules);
+        const limits = getCategoryFlagLimitsForPolicy(rules, policy.id);
 
         // Then the category names stay in stored form, and monetary operands keep their own currency and type.
-        expect(limits).toEqual({
-            [mealCategory.name]: {amount: 10025, currency: CONST.CURRENCY.USD, expenseLimitType: DAILY, ruleKey: ruleKey('2')},
-            Travel: {amount: 300000, currency: 'JPY', expenseLimitType: EXPENSE, ruleKey: ruleKey('3')},
-        });
+        expect(getCategoryFlagLimit(mealCategory, limits, policy.outputCurrency)).toEqual({amount: 10025, currency: CONST.CURRENCY.USD, expenseLimitType: DAILY});
+        expect(getCategoryFlagLimit({name: 'Travel', enabled: true}, limits, policy.outputCurrency)).toEqual({amount: 300000, currency: 'JPY', expenseLimitType: EXPENSE});
+        expect(Object.keys(limits.byRuleKey)).toEqual([ruleKey('2'), ruleKey('3')]);
     });
 
     it('uses the mirrored limit for the list and edit draft, not the settled category threshold', () => {
         // Given a daily cap mirrored to rules and conflicting legacy values.
         const category = {...mealCategory, maxExpenseAmount: 4200, expenseLimitType: EXPENSE};
         const policyCategories = {[category.name]: category, Parking: {name: 'Parking', enabled: true, maxExpenseAmount: 2500}};
-        const categoryFlagLimits = selectFlagLimits({[ruleKey('1')]: dailyRule});
+        const categoryFlagLimits = getCategoryFlagLimitsForPolicy({[ruleKey('1')]: dailyRule}, policy.id);
         const onNavigate = jest.fn();
 
         // When rendering the table and deriving the edit draft.
@@ -96,7 +96,7 @@ describe('mirrored category flag limits', () => {
     it('keeps pending legacy writes visible until Auth supplies the mirrored state', () => {
         // Given a queued amount change and a queued deletion for the same mirrored limit.
         const {UPDATE, DELETE} = CONST.RED_BRICK_ROAD_PENDING_ACTION;
-        const categoryFlagLimits = selectFlagLimits({[ruleKey('1')]: dailyRule});
+        const categoryFlagLimits = getCategoryFlagLimitsForPolicy({[ruleKey('1')]: dailyRule}, policy.id);
         const params = {policy, categoryFlagLimits, translate: translateLocal, convertToDisplayString, onNavigate: jest.fn()};
         const category = {...mealCategory, maxExpenseAmount: 2500, expenseLimitType: EXPENSE};
         const pendingUpdate = {[category.name]: {...category, pendingFields: {maxExpenseAmount: UPDATE}}};
@@ -127,7 +127,7 @@ describe('mirrored category flag limits', () => {
                 maxExpenseAmount: 900,
                 pendingFields: {name: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
             };
-            const categoryFlagLimits = selectFlagLimits({[ruleKey('1')]: dailyRule});
+            const categoryFlagLimits = getCategoryFlagLimitsForPolicy({[ruleKey('1')]: dailyRule}, policy.id);
             const onNavigate = jest.fn();
 
             // When loading the flag table from the renamed category and cached rule.

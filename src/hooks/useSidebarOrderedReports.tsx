@@ -15,10 +15,12 @@ import type {ValueOf} from 'type-fest';
 
 import {authTokenTypeSelector} from '@selectors/Session';
 import React, {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState} from 'react';
+import {DeviceEventEmitter} from 'react-native';
 
 import useCollectionDelta from './useCollectionDelta';
 import {useCurrentReportIDState} from './useCurrentReportID';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
+import useGuideAccountIDs from './useGuideAccountIDs';
 import useLocalize from './useLocalize';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
@@ -65,6 +67,8 @@ type ReportsToDisplayInLHN = Record<
         lastVisibleActionCreatedForInboxTab?: string;
     }
 >;
+
+const EMPTY_REPORTS_TO_DISPLAY: ReportsToDisplayInLHN = {};
 
 const SidebarOrderedReportsStateContext = createContext<SidebarOrderedReportsStateContextValue>({
     filteredReportIDs: [],
@@ -125,6 +129,7 @@ function SidebarOrderedReportsContextProvider({
     const policiesUpdates = useCollectionDelta(allPolicies);
     const [transactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
     const transactionsUpdates = useCollectionDelta(transactions);
+    const prevTransactions = usePrevious(transactions);
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const transactionViolationsUpdates = useCollectionDelta(transactionViolations);
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
@@ -140,13 +145,30 @@ function SidebarOrderedReportsContextProvider({
     const isBillPayBetaEnabled = isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY);
     // useOnyx only gives us a new reference when the guide set actually differs, so comparing references
     // below is enough to detect late guide hydration.
-    const [guideAccountIDs] = useOnyx(ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS);
+    const guideAccountIDs = useGuideAccountIDs();
     const prevGuideAccountIDs = usePrevious(guideAccountIDs);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
+    const [isReportAttributesComputeDeferred] = useOnyx(ONYXKEYS.RAM_ONLY_IS_REPORT_ATTRIBUTES_COMPUTE_DEFERRED);
     const reportAttributes = useReportAttributes();
     const prevReportAttributes = usePrevious(reportAttributes);
     const reportAttributesUpdates = useMemo(() => getReportAttributesUpdates(reportAttributes, prevReportAttributes), [reportAttributes, prevReportAttributes]);
+    const oneTransactionThreadUpdates = useMemo(() => {
+        const threadReportIDs = new Set<string>();
+        for (const reportID of reportAttributesUpdates ?? []) {
+            const previousThreadReportID = prevReportAttributes?.[reportID]?.oneTransactionThreadReportID;
+            const threadReportID = reportAttributes?.[reportID]?.oneTransactionThreadReportID;
+            if (previousThreadReportID === threadReportID) {
+                continue;
+            }
+            for (const changedThreadReportID of [previousThreadReportID, threadReportID]) {
+                if (changedThreadReportID) {
+                    threadReportIDs.add(changedThreadReportID);
+                }
+            }
+        }
+        return threadReportIDs.size > 0 ? Array.from(threadReportIDs) : undefined;
+    }, [reportAttributesUpdates, reportAttributes, prevReportAttributes]);
     // REPORT_ATTRIBUTES is rewritten with a new object whenever a recompute processes a report, even if nothing changed, so
     // the LHN reads a reference that only advances when the value diff above reports a change (kept in state during render)
     const [rememberedReportAttributes, setRememberedReportAttributes] = useState(reportAttributes);
@@ -172,6 +194,9 @@ function SidebarOrderedReportsContextProvider({
     const prevPriorityMode = usePrevious(priorityMode);
     const prevIsOffline = usePrevious(isOffline);
     const prevConciergeReportID = usePrevious(conciergeReportID);
+    const prevCurrentUserLogin = usePrevious(currentUserLogin);
+    const prevAccountID = usePrevious(accountID);
+    const prevSession = usePrevious(session);
 
     /**
      * Find the reports that need to be updated in the LHN
@@ -179,12 +204,16 @@ function SidebarOrderedReportsContextProvider({
     const getUpdatedReports = useCallback(() => {
         const reportsToUpdate = new Set<string>();
 
+        // These decide whether and how every report shows, so recheck all of them
         if (
             isDefaultRoomsBetaEnabled !== prevIsDefaultRoomsBetaEnabled ||
             isBillPayBetaEnabled !== prevIsBillPayBetaEnabled ||
             priorityMode !== prevPriorityMode ||
             isOffline !== prevIsOffline ||
-            conciergeReportID !== prevConciergeReportID
+            conciergeReportID !== prevConciergeReportID ||
+            currentUserLogin !== prevCurrentUserLogin ||
+            accountID !== prevAccountID ||
+            session !== prevSession
         ) {
             for (const key of Object.keys(chatReports ?? {})) {
                 reportsToUpdate.add(key);
@@ -206,8 +235,14 @@ function SidebarOrderedReportsContextProvider({
             }
         }
         if (transactionsUpdates) {
-            for (const key of Object.values(transactionsUpdates ?? {}).map((transaction) => `${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`)) {
-                reportsToUpdate.add(key);
+            for (const [transactionKey, transaction] of Object.entries(transactionsUpdates)) {
+                reportsToUpdate.add(`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`);
+
+                // A moved or deleted expense also changes the report it left
+                const previousReportID = prevTransactions?.[transactionKey]?.reportID;
+                if (previousReportID && previousReportID !== transaction?.reportID) {
+                    reportsToUpdate.add(`${ONYXKEYS.COLLECTION.REPORT}${previousReportID}`);
+                }
             }
         }
         if (transactionViolationsUpdates) {
@@ -261,10 +296,25 @@ function SidebarOrderedReportsContextProvider({
             reportsToUpdate.add(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`);
         }
 
+        // The thread of a report's only expense is hidden, so recheck the thread a report gained or lost as its only one
+        for (const threadReportID of oneTransactionThreadUpdates ?? []) {
+            reportsToUpdate.add(`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`);
+        }
+
+        // An expense report's violations and to-dos also show on its workspace chat, so recheck the chat too
+        for (const key of Array.from(reportsToUpdate)) {
+            const chatReportID = chatReports?.[key]?.chatReportID;
+            if (!chatReportID) {
+                continue;
+            }
+            reportsToUpdate.add(`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`);
+        }
+
         return Array.from(reportsToUpdate);
     }, [
         reportUpdates,
         reportNameValuePairsUpdates,
+        oneTransactionThreadUpdates,
         reportAttributesUpdates,
         transactionsUpdates,
         transactionViolationsUpdates,
@@ -272,6 +322,7 @@ function SidebarOrderedReportsContextProvider({
         policiesUpdates,
         chatReports,
         transactions,
+        prevTransactions,
         lhnReportAttributes,
         isDefaultRoomsBetaEnabled,
         isBillPayBetaEnabled,
@@ -283,23 +334,35 @@ function SidebarOrderedReportsContextProvider({
         prevIsOffline,
         conciergeReportID,
         prevConciergeReportID,
+        currentUserLogin,
+        prevCurrentUserLogin,
+        accountID,
+        prevAccountID,
+        session,
+        prevSession,
         prevDerivedCurrentReportID,
         derivedCurrentReportID,
     ]);
 
     const reportsToDisplayInLHN = useMemo(() => {
+        if (isReportAttributesComputeDeferred) {
+            return EMPTY_REPORTS_TO_DISPLAY;
+        }
         const updatedReports = getUpdatedReports();
         const hasCachedReports = Object.keys(currentReportsToDisplay).length > 0;
 
-        // When a dependency changes but no report-specific keys were updated, getUpdatedReports() returns [].
-        // Rather than falling through to a full scan of all reports, recheck only the already-displayed reports.
-        let effectiveUpdatedReports = updatedReports.length === 0 && hasCachedReports ? Object.keys(currentReportsToDisplay) : updatedReports;
+        let effectiveUpdatedReports = updatedReports;
 
         // When guide personal details hydrate after the reports collection, guideAccountIDs changes but
         // getUpdatedReports() returns no report keys. Re-evaluate all reports so domain rooms previously
         // filtered out can appear in the LHN.
         if (hasCachedReports && prevGuideAccountIDs !== undefined && guideAccountIDs !== prevGuideAccountIDs) {
             effectiveUpdatedReports = Object.keys(chatReports ?? {});
+        }
+
+        // No report changed, so the reports kept from the last run are still the ones to show
+        if (hasCachedReports && effectiveUpdatedReports.length === 0) {
+            return currentReportsToDisplay;
         }
         const shouldDoIncrementalUpdate = effectiveUpdatedReports.length > 0 && hasCachedReports;
         let reportsToDisplay: ReportsToDisplayInLHN = {};
@@ -371,6 +434,7 @@ function SidebarOrderedReportsContextProvider({
         prevGuideAccountIDs,
         session,
         allPolicies,
+        isReportAttributesComputeDeferred,
     ]);
 
     // Derive a stable boolean map indicating which reports have drafts.
@@ -447,14 +511,28 @@ function SidebarOrderedReportsContextProvider({
 
     // Held in a ref so getReportIDsForTab stays referentially stable (keeping the actions context stable) and only
     // filters when a bulk tab action actually asks for a tab's reports, rather than on every LHN update.
-    const inboxTabSourcesRef = useRef({orderedReportIDs, reportsToDisplayInLHN});
+    const inboxTabSourcesRef = useRef({orderedReportIDs, reportsToDisplayInLHN, stickyReport});
     useEffect(() => {
-        inboxTabSourcesRef.current = {orderedReportIDs, reportsToDisplayInLHN};
-    }, [orderedReportIDs, reportsToDisplayInLHN]);
-    const getReportIDsForTab = useCallback(
-        (tab: ValueOf<typeof CONST.INBOX_TAB>) => SidebarUtils.filterReportsForInboxTab(inboxTabSourcesRef.current.orderedReportIDs, inboxTabSourcesRef.current.reportsToDisplayInLHN, tab),
-        [],
-    );
+        inboxTabSourcesRef.current = {orderedReportIDs, reportsToDisplayInLHN, stickyReport};
+    }, [orderedReportIDs, reportsToDisplayInLHN, stickyReport]);
+    const getReportIDsForTab = useCallback((tab: ValueOf<typeof CONST.INBOX_TAB>) => {
+        const sources = inboxTabSourcesRef.current;
+        const reportIDs = SidebarUtils.filterReportsForInboxTab(sources.orderedReportIDs, sources.reportsToDisplayInLHN, tab);
+        // The sticky report is still listed under the tab it was opened from, even though it no longer matches the filter.
+        const sticky = sources.stickyReport;
+        if (sticky?.tab === tab && !reportIDs.includes(sticky.reportID)) {
+            return [...reportIDs, sticky.reportID];
+        }
+        return reportIDs;
+    }, []);
+
+    // "Mark all as read" (from a tab or the keyboard shortcut) also reads the sticky report, so stop keeping it in the list.
+    useEffect(() => {
+        const subscription = DeviceEventEmitter.addListener(CONST.EVENTS.MARK_ALL_AS_READ, (readUpToTimes: Record<string, string>) => {
+            setStickyReport((current) => (current && readUpToTimes[current.reportID] ? undefined : current));
+        });
+        return () => subscription.remove();
+    }, []);
 
     const clearLHNCache = useCallback(() => {
         Log.info('[useSidebarOrderedReports] Clearing sidebar cache manually via debug modal');

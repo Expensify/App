@@ -4,9 +4,12 @@ import {getImportFailedFinalModal} from '@libs/actions/ImportSpreadsheet';
 import * as API from '@libs/API';
 import type {
     AddMembersToWorkspaceParams,
+    CheckBulkTransferPolicyBillingOwnerParams,
     DeleteMembersFromWorkspaceParams,
     OpenPolicyMemberProfilePageParams,
     OpenWorkspaceMembersPageParams,
+    QueueBulkExportPolicyMembersParams,
+    QueueBulkTransferPolicyBillingOwnerParams,
     RequestWorkspaceOwnerChangeParams,
     UpdatePolicyMemberDisplayNameParams,
     UpdateWorkspaceMembersRoleParams,
@@ -20,16 +23,26 @@ import * as ErrorUtils from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
 import Log from '@libs/Log';
 import enhanceParameters from '@libs/Network/enhanceParameters';
+import {rand64} from '@libs/NumberUtils';
 import Parser from '@libs/Parser';
 import {buildPersonalDetailsUpdate} from '@libs/PersonalDetailsUtils';
 import type {PersonalDetailsOnyxUpdate} from '@libs/PersonalDetailsUtils';
 import * as PhoneNumber from '@libs/PhoneNumber';
-import {canRoleCreateExpenses, getDefaultApprover, getOwnerChangePayerSuccessData, hasDynamicExternalWorkflow, isControlPolicy, isPolicyAdmin, isSubmitPolicy} from '@libs/PolicyUtils';
+import {
+    canRoleCreateExpenses,
+    canRoleWriteAccounting,
+    getDefaultApprover,
+    getOwnerChangePayerSuccessData,
+    hasDynamicExternalWorkflow,
+    isControlPolicy,
+    isSubmitPolicy,
+} from '@libs/PolicyUtils';
 import * as ReportActionsUtils from '@libs/ReportActionsUtils';
 import * as ReportUtils from '@libs/ReportUtils';
 import {getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
 import {buildApproverChainFromRules, getApproverChainKey, getApproversFromImportedApprovers} from '@libs/WorkflowUtils';
 
+import {markExportInitiatedLocally} from '@userActions/Export';
 import * as FormActions from '@userActions/FormActions';
 import type {DisplayNamePersonalDetails} from '@userActions/PersonalDetails';
 import {buildOptimisticDisplayNameDetails} from '@userActions/PersonalDetails';
@@ -45,6 +58,7 @@ import type {
     PolicyCategories,
     PolicyCategory,
     PolicyEmployee,
+    PolicyEmployeeList,
     PolicyOwnershipChangeChecks,
     Report,
     ReportAction,
@@ -53,11 +67,10 @@ import type {
 } from '@src/types/onyx';
 import type {ImportFinalModal} from '@src/types/onyx/ImportedSpreadsheet';
 import type {ImportedSpreadsheetApprover} from '@src/types/onyx/ImportedSpreadsheetMemberData';
-import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 import type {JoinWorkspaceResolution} from '@src/types/onyx/OriginalMessage';
 import type {ApprovalRule} from '@src/types/onyx/Policy';
 import type {NotificationPreference, Participant} from '@src/types/onyx/Report';
-import type {OnyxData} from '@src/types/onyx/Request';
+import type {AnyOnyxUpdate, OnyxData} from '@src/types/onyx/Request';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {NullishDeep, OnyxCollection, OnyxCollectionInputValue, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
@@ -103,6 +116,7 @@ function hasPolicyAdminsRoomsAccess(role: string | undefined): boolean {
         role === CONST.POLICY.ROLE.CARD_ADMIN ||
         role === CONST.POLICY.ROLE.PEOPLE_ADMIN ||
         role === CONST.POLICY.ROLE.PAYMENTS_ADMIN ||
+        role === CONST.POLICY.ROLE.INTEGRATION_ADMIN ||
         role === CONST.POLICY.ROLE.EDITOR
     );
 }
@@ -298,15 +312,30 @@ function resetAccountingPreferredExporter(policy: OnyxEntry<Policy>, loginList: 
     const owner = policy?.owner ?? ReportUtils.getPersonalDetailsForAccountID(policy?.ownerAccountID).login ?? '';
     const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
 
-    const adminLoginList = loginList.filter((login) => isPolicyAdmin(policy, login, false));
-    const connections = [CONST.POLICY.CONNECTIONS.NAME.XERO, CONST.POLICY.CONNECTIONS.NAME.QBO, CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT, CONST.POLICY.CONNECTIONS.NAME.QBD];
+    const accountingWriterLoginList = loginList.filter((login) => canRoleWriteAccounting(policy?.employeeList?.[login]?.role));
+    const connections = [
+        CONST.POLICY.CONNECTIONS.NAME.XERO,
+        CONST.POLICY.CONNECTIONS.NAME.QBO,
+        CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT,
+        CONST.POLICY.CONNECTIONS.NAME.QBD,
+        CONST.POLICY.CONNECTIONS.NAME.RILLET,
+        CONST.POLICY.CONNECTIONS.NAME.DUALENTRY,
+        CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE,
+        CONST.POLICY.CONNECTIONS.NAME.ODOO,
+        CONST.POLICY.CONNECTIONS.NAME.DIGITS,
+        CONST.POLICY.CONNECTIONS.NAME.COUNT,
+        CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL,
+        CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS,
+        CONST.POLICY.CONNECTIONS.NAME.CERTINIA,
+    ];
 
-    if (!adminLoginList.length) {
+    if (!accountingWriterLoginList.length) {
         return {optimisticData, successData, failureData};
     }
     for (const connection of connections) {
-        const exporter = policy?.connections?.[connection]?.config?.export?.exporter;
-        if (!exporter || !adminLoginList.includes(exporter)) {
+        const config = policy?.connections?.[connection]?.config;
+        const exporter = config && 'export' in config ? config.export?.exporter : undefined;
+        if (!exporter || !accountingWriterLoginList.includes(exporter)) {
             continue;
         }
 
@@ -349,7 +378,7 @@ function resetAccountingPreferredExporter(policy: OnyxEntry<Policy>, loginList: 
     }
 
     const exporter = policy?.connections?.netsuite?.options?.config?.exporter;
-    if (exporter && adminLoginList.includes(exporter)) {
+    if (exporter && accountingWriterLoginList.includes(exporter)) {
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: policyKey,
@@ -379,13 +408,13 @@ function resetAccountingPreferredExporter(policy: OnyxEntry<Policy>, loginList: 
  * and return the first approver that is not in the removal set.
  * Falls back to the policy owner if no valid approver is found.
  */
-function findNextApproverInChain(policy: OnyxEntry<Policy>, selectedMemberEmails: string[]): string | undefined {
+function findNextApproverInChain(policy: OnyxEntry<Policy>, selectedMemberEmails: ReadonlySet<string>): string | undefined {
     const employeeList = policy?.employeeList ?? {};
     const visited = new Set<string>();
     let current = employeeList[policy?.approver ?? '']?.forwardsTo;
 
     while (current && !visited.has(current)) {
-        if (!selectedMemberEmails.includes(current)) {
+        if (!selectedMemberEmails.has(current)) {
             return current;
         }
         visited.add(current);
@@ -441,16 +470,22 @@ function removeMembers(policy: OnyxEntry<Policy>, selectedMemberEmails: string[]
     // to the login paired with a selected member. We must NOT use "missing personal details" as the
     // signal, because that would sweep in every other member whose details aren't loaded and delete them too.
     const selectedMemberEmailsWithDuplicates: string[] = [...selectedMemberEmails];
+    // These Sets are looked up once per invited login, approval rule and employee below, and the second one is kept in
+    // sync with selectedMemberEmailsWithDuplicates as logins are added to it.
+    const selectedMemberEmailSet = new Set(selectedMemberEmails);
+    const selectedMemberEmailWithDuplicatesSet = new Set(selectedMemberEmails);
     const primaryLoginsInvited = policy?.primaryLoginsInvited ?? {};
     const employeeList = policy?.employeeList ?? {};
     for (const [secondaryLogin, primaryLogin] of Object.entries(primaryLoginsInvited)) {
         // If the selected member is the secondary login, also remove its primary login (and vice versa),
         // but only when the paired login actually exists in the employeeList.
-        if (selectedMemberEmails.includes(secondaryLogin) && primaryLogin in employeeList && !selectedMemberEmailsWithDuplicates.includes(primaryLogin)) {
+        if (selectedMemberEmailSet.has(secondaryLogin) && primaryLogin in employeeList && !selectedMemberEmailWithDuplicatesSet.has(primaryLogin)) {
             selectedMemberEmailsWithDuplicates.push(primaryLogin);
+            selectedMemberEmailWithDuplicatesSet.add(primaryLogin);
         }
-        if (selectedMemberEmails.includes(primaryLogin) && secondaryLogin in employeeList && !selectedMemberEmailsWithDuplicates.includes(secondaryLogin)) {
+        if (selectedMemberEmailSet.has(primaryLogin) && secondaryLogin in employeeList && !selectedMemberEmailWithDuplicatesSet.has(secondaryLogin)) {
             selectedMemberEmailsWithDuplicates.push(secondaryLogin);
+            selectedMemberEmailWithDuplicatesSet.add(secondaryLogin);
         }
     }
 
@@ -464,7 +499,7 @@ function removeMembers(policy: OnyxEntry<Policy>, selectedMemberEmails: string[]
     }
 
     const approvalRules: ApprovalRule[] = policy?.rules?.approvalRules ?? [];
-    const optimisticApprovalRules = approvalRules.filter((rule) => !selectedMemberEmails.includes(rule?.approver ?? ''));
+    const optimisticApprovalRules = approvalRules.filter((rule) => !selectedMemberEmailSet.has(rule?.approver ?? ''));
 
     const optimisticData: Array<
         OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_METADATA | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS>
@@ -474,7 +509,7 @@ function removeMembers(policy: OnyxEntry<Policy>, selectedMemberEmails: string[]
             key: policyKey,
             value: {
                 employeeList: optimisticMembersState,
-                approver: selectedMemberEmails.includes(policy?.approver ?? '') ? findNextApproverInChain(policy, selectedMemberEmailsWithDuplicates) : policy?.approver,
+                approver: selectedMemberEmailSet.has(policy?.approver ?? '') ? findNextApproverInChain(policy, selectedMemberEmailWithDuplicatesSet) : policy?.approver,
                 rules: {
                     ...(policy?.rules ?? {}),
                     approvalRules: optimisticApprovalRules,
@@ -591,7 +626,7 @@ function removeMembers(policy: OnyxEntry<Policy>, selectedMemberEmails: string[]
     if (!isEmptyObject(policy?.primaryLoginsInvited ?? {})) {
         // Take the current policy members and remove them optimistically
         const employeeListEmails = Object.keys(policy?.employeeList ?? {});
-        const remainingLogins = employeeListEmails.filter((email) => !selectedMemberEmails.includes(email));
+        const remainingLogins = employeeListEmails.filter((email) => !selectedMemberEmailSet.has(email));
         const invitedPrimaryToSecondaryLogins: Record<string, string> = {};
 
         if (policy?.primaryLoginsInvited) {
@@ -655,18 +690,31 @@ function buildUpdateWorkspaceMembersRoleOnyxData(policy: OnyxEntry<Policy>, sele
         };
     });
 
+    const optimisticEmployeeList: PolicyEmployeeList = {};
+    const successEmployeeList: PolicyEmployeeList = {};
+    const failureEmployeeList: PolicyEmployeeList = {};
+    // Roles that cannot create expenses show a dedicated modal on refusal, so skip inline row errors.
+    const canCreateExpenses = canRoleCreateExpenses(newRole);
+    for (const memberRole of memberRoles) {
+        if (!memberRole) {
+            continue;
+        }
+        const {email, role} = memberRole;
+        optimisticEmployeeList[email] = {role, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE};
+        successEmployeeList[email] = {role, pendingAction: null};
+        failureEmployeeList[email] = {
+            ...(previousEmployeeList[email] ?? {}),
+            pendingAction: canCreateExpenses ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : null,
+            ...(canCreateExpenses && {errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage')}),
+        };
+    }
+
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.COLLECTION.REPORT>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             value: {
-                employeeList: {
-                    ...memberRoles.reduce((member: Record<string, {role: string; pendingAction: PendingAction}>, current) => {
-                        // eslint-disable-next-line no-param-reassign
-                        member[current.email] = {role: current?.role, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE};
-                        return member;
-                    }, {}),
-                },
+                employeeList: optimisticEmployeeList,
                 errors: null,
             },
         },
@@ -677,41 +725,23 @@ function buildUpdateWorkspaceMembersRoleOnyxData(policy: OnyxEntry<Policy>, sele
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             value: {
-                employeeList: {
-                    ...memberRoles.reduce((member: Record<string, {role: string; pendingAction: PendingAction}>, current) => {
-                        // eslint-disable-next-line no-param-reassign
-                        member[current.email] = {role: current?.role, pendingAction: null};
-                        return member;
-                    }, {}),
-                },
+                employeeList: successEmployeeList,
                 errors: null,
             },
         },
     ];
 
-    // Roles that cannot create expenses show a dedicated modal on refusal, so skip inline row errors.
-    const canCreateExpenses = canRoleCreateExpenses(newRole);
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.COLLECTION.REPORT>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             value: {
-                employeeList: {
-                    ...memberRoles.reduce((member: Record<string, PolicyEmployee>, current) => {
-                        // eslint-disable-next-line no-param-reassign
-                        member[current.email] = {
-                            ...(previousEmployeeList[current.email] ?? {}),
-                            pendingAction: canCreateExpenses ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : null,
-                            ...(canCreateExpenses && {errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.editor.genericFailureMessage')}),
-                        };
-                        return member;
-                    }, {}),
-                },
+                employeeList: failureEmployeeList,
             },
         },
     ];
 
-    if (newRole !== CONST.POLICY.ROLE.ADMIN) {
+    if (!canRoleWriteAccounting(newRole)) {
         const preferredExporterOnyxData = resetAccountingPreferredExporter(
             policy,
             memberRoles.map((member) => member.email),
@@ -861,6 +891,86 @@ function requestWorkspaceOwnerChange(policy: OnyxEntry<Policy>, currentUserAccou
     API.write(WRITE_COMMANDS.REQUEST_WORKSPACE_OWNER_CHANGE, params, {optimisticData, successData, failureData});
 }
 
+/**
+ * Saves in billingTakeoverPolicies which of the listed workspaces the user can take over billing for together.
+ */
+function checkBulkTransferPolicyBillingOwner(policyIDs: string[], checkID: string) {
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.BILLING_TAKEOVER_POLICIES>> = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: ONYXKEYS.BILLING_TAKEOVER_POLICIES,
+            value: {checkID, isLoading: true},
+        },
+    ];
+
+    // The server sets the answer without the checkID, so it's added back here.
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.BILLING_TAKEOVER_POLICIES>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.BILLING_TAKEOVER_POLICIES,
+            value: {checkID, isLoading: false},
+        },
+    ];
+
+    // Without an answer the transfer continues with this workspace only.
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.BILLING_TAKEOVER_POLICIES>> = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: ONYXKEYS.BILLING_TAKEOVER_POLICIES,
+            value: {checkID, policyIDs: [], isLoading: false},
+        },
+    ];
+
+    const params: CheckBulkTransferPolicyBillingOwnerParams = {policyIDList: policyIDs.join(',')};
+
+    API.read(READ_COMMANDS.CHECK_BULK_TRANSFER_POLICY_BILLING_OWNER, params, {optimisticData, successData, failureData});
+}
+
+/**
+ * Takes over billing for every listed workspace from the transfer flow of policyID.
+ */
+function queueBulkTransferPolicyBillingOwner(policyID: string, policyIDs: string[], shouldTransferSubscription: boolean) {
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {
+                errorFields: null,
+                isLoading: true,
+                isChangeOwnerSuccessful: false,
+                isChangeOwnerFailed: false,
+            },
+        },
+    ];
+
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {
+                isLoading: false,
+                isChangeOwnerSuccessful: true,
+                changeOwnerPolicyCount: policyIDs.length,
+            },
+        },
+    ];
+
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {
+                isLoading: false,
+                isChangeOwnerFailed: true,
+            },
+        },
+    ];
+
+    const params: QueueBulkTransferPolicyBillingOwnerParams = {policyIDList: policyIDs.join(','), shouldTransferSubscription};
+
+    API.write(WRITE_COMMANDS.QUEUE_BULK_TRANSFER_POLICY_BILLING_OWNER, params, {optimisticData, successData, failureData});
+}
+
 function clearWorkspaceOwnerChangeFlow(policyID: string | undefined) {
     if (!policyID) {
         return;
@@ -872,6 +982,7 @@ function clearWorkspaceOwnerChangeFlow(policyID: string | undefined) {
         isLoading: false,
         isChangeOwnerSuccessful: false,
         isChangeOwnerFailed: false,
+        changeOwnerPolicyCount: null,
     });
 }
 
@@ -1476,7 +1587,9 @@ function openWorkspaceMembersPage(policyID: string, clientMemberEmails: string[]
         clientMemberEmails: JSON.stringify(clientMemberEmails),
     };
 
-    API.read(READ_COMMANDS.OPEN_WORKSPACE_MEMBERS_PAGE, params);
+    API.read(READ_COMMANDS.OPEN_WORKSPACE_MEMBERS_PAGE, params, {
+        successData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${policyID}`, value: {hasOnceLoaded: true}}],
+    });
 }
 
 function openPolicyMemberProfilePage(policyID: string, accountID: number) {
@@ -1677,8 +1790,8 @@ function declineJoinRequest(reportID: string | undefined, reportAction: OnyxEntr
 }
 
 /**
- * @param shouldIncludeApprovers - Whether each row lists the member's approvers in order, each with their approval limit, instead of the member's own
- * submitsTo, approvesTo and approval limit
+ * @param shouldIncludeApprovers - Whether each row lists the member's approvers in order, each with their approval type and limit, instead of the
+ * member's own submitsTo, approvesTo and approval limit
  */
 function downloadMembersCSV(policyID: string, shouldIncludeApprovers: boolean, onDownloadFailed: () => void, translate: LocalizedTranslate) {
     const finalParameters = enhanceParameters(WRITE_COMMANDS.EXPORT_MEMBERS_CSV, {
@@ -1694,6 +1807,44 @@ function downloadMembersCSV(policyID: string, shouldIncludeApprovers: boolean, o
     }
 
     fileDownload(translate, ApiUtils.getCommandURL({command: WRITE_COMMANDS.EXPORT_MEMBERS_CSV}), fileName, '', false, formData, CONST.NETWORK.METHOD.POST, onDownloadFailed);
+}
+
+function queueBulkExportPolicyMembers(policyIDs: string[]): string {
+    const exportID = rand64();
+    const onyxKey = `${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${exportID}` as const;
+
+    const optimisticData: AnyOnyxUpdate[] = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: onyxKey,
+            value: {
+                state: CONST.EXPORT_DOWNLOAD.STATE.PREPARING,
+                exportType: CONST.EXPORT_DOWNLOAD.TYPE.CSV,
+            },
+        },
+    ];
+
+    const failureData: AnyOnyxUpdate[] = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: onyxKey,
+            value: {
+                state: CONST.EXPORT_DOWNLOAD.STATE.FAILED,
+                exportType: CONST.EXPORT_DOWNLOAD.TYPE.CSV,
+            },
+        },
+    ];
+
+    const params: QueueBulkExportPolicyMembersParams = {
+        policyIDList: policyIDs.join(','),
+        exportID,
+    };
+
+    markExportInitiatedLocally(exportID);
+
+    API.write(WRITE_COMMANDS.QUEUE_BULK_EXPORT_POLICY_MEMBERS, params, {optimisticData, failureData});
+
+    return exportID;
 }
 
 function clearInviteDraft(policyID: string) {
@@ -1776,6 +1927,8 @@ export {
     buildUpdateWorkspaceMembersRoleOnyxData,
     updateWorkspaceMembersRole,
     requestWorkspaceOwnerChange,
+    checkBulkTransferPolicyBillingOwner,
+    queueBulkTransferPolicyBillingOwner,
     clearWorkspaceOwnerChangeFlow,
     buildAddMembersToWorkspaceOnyxData,
     addMembersToWorkspace,
@@ -1792,6 +1945,7 @@ export {
     declineJoinRequest,
     importPolicyMembers,
     downloadMembersCSV,
+    queueBulkExportPolicyMembers,
     clearInviteDraft,
     buildRoomMembersOnyxData,
     openPolicyMemberProfilePage,

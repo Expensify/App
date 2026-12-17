@@ -19,6 +19,7 @@ import type {OnboardingTaskCompletionOnyxData} from './actions/Task';
 import {setPolicyCategoryMaxAmount} from './actions/Policy/Category';
 import {getDecodedCategoryName} from './CategoryUtils';
 import {convertToFrontendAmountAsString} from './CurrencyUtils';
+import {hasExplicitAmountLimit as hasExplicitFlagAmount} from './PolicyRulesUtils';
 
 type FlagForReviewTableItem = TableData & {
     ruleID: string;
@@ -30,10 +31,6 @@ type FlagForReviewTableItem = TableData & {
     pendingAction?: PendingAction;
     action: () => void;
 };
-
-function hasExplicitFlagAmount(maxExpenseAmount: number | null | undefined): maxExpenseAmount is number {
-    return maxExpenseAmount !== null && maxExpenseAmount !== undefined && maxExpenseAmount !== CONST.DISABLED_MAX_EXPENSE_VALUE;
-}
 
 function getFlagForReviewRuleAmountError(maxExpenseAmount: string | undefined, translate: LocaleContextProps['translate']): string | undefined {
     const trimmedAmount = maxExpenseAmount?.trim() ?? '';
@@ -77,10 +74,10 @@ function getMirroredCategoryFlagLimit(category: PolicyCategory, limits: Category
         if (!migrationID) {
             return undefined;
         }
-        const ruleKey = `${ONYXKEYS.COLLECTION.RULE}${migrationID}`;
-        return Object.values(limits).find((limit) => limit?.ruleKey === ruleKey);
+        return limits.byRuleKey[`${ONYXKEYS.COLLECTION.RULE}${migrationID}`];
     }
-    return Object.hasOwn(limits, category.name) ? limits[category.name] : undefined;
+    const ruleKey = Object.hasOwn(limits.byName, category.name) ? limits.byName[category.name] : undefined;
+    return ruleKey ? limits.byRuleKey[ruleKey] : undefined;
 }
 
 function getCategoryFlagLimit(category: PolicyCategory | undefined, limits: CategoryFlagLimits | undefined, policyCurrency: string): CategoryFlagLimit | undefined {

@@ -1,13 +1,12 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
 
-import useCategoryFlagLimits from '@hooks/useCategoryFlagLimits';
+import {useFlagLimitsForCategory} from '@hooks/useCategoryFlagLimits';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import usePolicy from '@hooks/usePolicy';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setDraftValues} from '@libs/actions/FormActions';
@@ -39,12 +38,11 @@ function DynamicExpenseLimitTypeSelectorPage({
     const {translate} = useLocalize();
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.EXPENSE_LIMIT_TYPE_SELECTOR.path);
     const [formDraft] = useOnyx(ONYXKEYS.FORMS.WORKSPACE_CATEGORY_FLAG_AMOUNTS_OVER_FORM_DRAFT);
-    const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
-    const category = policyCategories?.[categoryName];
-    const {categoryFlagLimits} = useCategoryFlagLimits(policyID, category);
-    const policy = usePolicy(policyID);
+    const [category] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, {selector: (categories) => categories?.[categoryName]});
+    const {categoryFlagLimits} = useFlagLimitsForCategory(policyID, category);
+    const [policyCurrency = CONST.CURRENCY.USD] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: (policy) => policy?.outputCurrency});
 
-    const limit = getCategoryFlagLimit(category, categoryFlagLimits, policy?.outputCurrency ?? CONST.CURRENCY.USD);
+    const limit = getCategoryFlagLimit(category, categoryFlagLimits, policyCurrency);
     const currentExpenseLimitType = formDraft?.expenseLimitType ?? limit?.expenseLimitType ?? CONST.POLICY.EXPENSE_LIMIT_TYPES.EXPENSE;
 
     const expenseLimitTypes = Object.values(CONST.POLICY.EXPENSE_LIMIT_TYPES).map((value) => ({
@@ -73,7 +71,7 @@ function DynamicExpenseLimitTypeSelectorPage({
                 enableEdgeToEdgeBottomSafeAreaPadding
                 testID="DynamicExpenseLimitTypeSelectorPage"
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('common.type')}
                     onBackButtonPress={() => Navigation.goBack(backPath)}
                 />

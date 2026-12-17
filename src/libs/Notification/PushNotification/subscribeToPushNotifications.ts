@@ -1,5 +1,6 @@
 import applyOnyxUpdatesReliably from '@libs/actions/applyOnyxUpdatesReliably';
 import Log from '@libs/Log';
+import NativeModules from '@libs/NativeModules';
 import Navigation from '@libs/Navigation/Navigation';
 import Visibility from '@libs/Visibility';
 
@@ -14,7 +15,6 @@ import type {OnyxUpdatesFromServer} from '@src/types/onyx';
 
 import type {OnyxKey} from 'react-native-onyx';
 
-import {NativeModules} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import type {AnyPushNotificationData, PushNotificationData} from './NotificationType';

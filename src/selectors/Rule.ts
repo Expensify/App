@@ -1,13 +1,13 @@
 /**
  * Selectors for the `rules_` collection.
  *
- * `GetRules` SETs every rule the user can see across every workspace, so the collection reference changes
- * on any rule write anywhere. A consumer that only needs a count or a flag reduces the collection to that
+ * The collection reference changes on any rule write. A consumer that only needs a count or a flag reduces the collection to that
  * value here, which keeps `useOnyx` from deep-comparing a filtered copy of it on each of those writes.
  */
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import {getExpenseDefaultRuleCount, hasExpenseDefaultRuleErrors} from '@libs/ExpenseDefaultRuleUtils';
-import {filterRulesForPolicy, fromIndexMap, isApprovalWorkflowRule, isRuleFilterComparison, isRuleFilterNode} from '@libs/RuleUtils';
+import {hasExplicitAmountLimit} from '@libs/PolicyRulesUtils';
+import {filterRulesForPolicy, fromIndexMap, isRuleFilterComparison, isRuleFilterNode} from '@libs/RuleUtils';
 import {parseAmountFilterValue} from '@libs/SearchAmountFilterUtils';
 
 import CONST from '@src/CONST';
@@ -24,7 +24,10 @@ type CategoryFlagLimit = {
     expenseLimitType: PolicyCategoryExpenseLimitType;
 };
 
-type CategoryFlagLimits = Partial<Record<string, CategoryFlagLimit & {ruleKey: string}>>;
+type CategoryFlagLimits = {
+    byName: Partial<Record<string, string>>;
+    byRuleKey: Partial<Record<string, CategoryFlagLimit>>;
+};
 
 const {ACTIONS, TRIGGERS, DAILY_BUDGET_FILTER} = CONST.RULES;
 const {AND, EQUAL_TO, GREATER_THAN} = CONST.SEARCH.SYNTAX_OPERATORS;
@@ -32,10 +35,11 @@ const {CATEGORY, AMOUNT} = CONST.SEARCH.SYNTAX_FILTER_KEYS;
 const {DAILY, EXPENSE} = CONST.POLICY.EXPENSE_LIMIT_TYPES;
 
 function getCategoryFlagLimitsForPolicy(rules: OnyxCollection<Rule>, policyID: string | undefined, policyCategory?: PolicyCategory): CategoryFlagLimits {
-    const limits: Array<[string, CategoryFlagLimit & {ruleKey: string}]> = [];
+    const ruleKeys: Array<[string, string]> = [];
+    const byRuleKey: CategoryFlagLimits['byRuleKey'] = {};
     const migrationRuleKey = policyCategory?.maxExpenseAmountMigrationID ? `${ONYXKEYS.COLLECTION.RULE}${policyCategory.maxExpenseAmountMigrationID}` : undefined;
     for (const [ruleKey, rule] of Object.entries(filterRulesForPolicy(rules, policyID))) {
-        if (!rule) {
+        if (!rule || rule.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
             continue;
         }
 
@@ -74,16 +78,17 @@ function getCategoryFlagLimitsForPolicy(rules: OnyxCollection<Rule>, policyID: s
 
         const {amount, currency} = parseAmountFilterValue(threshold.right.trim());
         const amountInHundredths = convertToBackendAmount(Number(amount));
-        if (!currency || !Number.isSafeInteger(amountInHundredths) || amountInHundredths < 0) {
+        const isDaily = threshold.left === DAILY_BUDGET_FILTER;
+        // Auth allows zero for per-expense limits only.
+        if (!currency || !Number.isSafeInteger(amountInHundredths) || !hasExplicitAmountLimit(amountInHundredths) || amountInHundredths < 0 || (isDaily && amountInHundredths === 0)) {
             continue;
         }
 
-        limits.push([category.right, {amount: amountInHundredths, currency, expenseLimitType: threshold.left === DAILY_BUDGET_FILTER ? DAILY : EXPENSE, ruleKey}]);
+        ruleKeys.push([category.right, ruleKey]);
+        byRuleKey[ruleKey] = {amount: amountInHundredths, currency, expenseLimitType: isDaily ? DAILY : EXPENSE};
     }
-    return Object.fromEntries(limits);
+    return {byName: Object.fromEntries(ruleKeys), byRuleKey};
 }
-
-const createCategoryFlagLimitsSelector = (policyID: string, category?: PolicyCategory) => (rules: OnyxCollection<Rule>) => getCategoryFlagLimitsForPolicy(rules, policyID, category);
 
 /** How many expense default rules the policy has, ignoring ones being deleted. */
 const createExpenseDefaultRuleCountSelector = (policyID: string | undefined) => (rules: OnyxCollection<Rule>) => getExpenseDefaultRuleCount(rules, policyID);
@@ -94,26 +99,5 @@ const createHasExpenseDefaultRulesSelector = (policyID: string | undefined) => (
 /** Whether any of the policy's expense default rules failed to save. */
 const createHasExpenseDefaultRuleErrorsSelector = (policyID: string | undefined) => (rules: OnyxCollection<Rule>) => hasExpenseDefaultRuleErrors(rules, policyID);
 
-/**
- * The policy-scoped approval workflow rules, keyed like the collection. Approval routing only reads these, and they are a tiny
- * share of the collection on accounts with many expense rules, so code that routes many reports reads this instead of every rule.
- */
-const approvalWorkflowRulesSelector = (rules: OnyxCollection<Rule>): OnyxCollection<Rule> => {
-    const approvalWorkflowRules: NonNullable<OnyxCollection<Rule>> = {};
-    for (const [onyxKey, rule] of Object.entries(rules ?? {})) {
-        if (rule?.scope === CONST.RULES.SCOPE.POLICY && isApprovalWorkflowRule(rule)) {
-            approvalWorkflowRules[onyxKey] = rule;
-        }
-    }
-    return approvalWorkflowRules;
-};
-
-export {
-    approvalWorkflowRulesSelector,
-    createCategoryFlagLimitsSelector,
-    createExpenseDefaultRuleCountSelector,
-    createHasExpenseDefaultRuleErrorsSelector,
-    createHasExpenseDefaultRulesSelector,
-    getCategoryFlagLimitsForPolicy,
-};
+export {createExpenseDefaultRuleCountSelector, createHasExpenseDefaultRuleErrorsSelector, createHasExpenseDefaultRulesSelector, getCategoryFlagLimitsForPolicy};
 export type {CategoryFlagLimit, CategoryFlagLimits};

@@ -105,6 +105,7 @@ const baseParams = {
     isReadOnly: false,
     shouldShowDate: true,
     isTaxAmountEmpty: false,
+    hasDateValidationError: false,
     shouldShowAttendees: true,
 } satisfies UseConfirmationValidationParams;
 
@@ -124,6 +125,26 @@ function createValidationParamsForParticipant(
 }
 
 describe('useConfirmationValidation', () => {
+    it('blocks confirmation for an oversized description and accepts the corrected draft', () => {
+        // Given a new expense with a description below the raw limit whose newlines expand beyond the HTML byte limit
+        const transaction = {...baseParams.transaction, comment: {comment: `${'line\n'.repeat(119)}${'a'.repeat(384)}`}};
+        const {result, rerender} = renderHook(({draft}) => useConfirmationValidation({...baseParams, transaction: draft}), {initialProps: {draft: transaction}});
+
+        // When the user confirms the expense
+        const validation = result.current.validate();
+
+        // Then the field error blocks the submit path
+        expect(validation).toEqual({isFieldError: true});
+        expect(result.current.fieldErrors.description).toBe('iou.error.descriptionTooLong');
+
+        // When the user corrects the draft to the byte boundary
+        rerender({draft: {...transaction, comment: {comment: 'é'.repeat(500)}}});
+
+        // Then confirmation is no longer blocked by the description
+        expect(result.current.fieldErrors.description).toBeUndefined();
+        expect(result.current.validate()).toEqual({errorKey: null});
+    });
+
     it('returns null when routeError is set', () => {
         const {result} = renderHook(() => useConfirmationValidation({...baseParams, routeError: 'route error'}));
         expect(result.current.validate()).toBeNull();
@@ -253,17 +274,32 @@ describe('useConfirmationValidation', () => {
             useConfirmationValidation({
                 ...baseParams,
                 isPerDiemRequest: true,
-                transaction: createTransactionBase({amount: 100, comment: {customUnit: {subRates: []}}}),
+                transaction: createTransactionBase({amount: 100, comment: {customUnit: {customUnitRateID: 'destination1', subRates: []}}}),
             }),
         );
         expect(result.current.validate()).toEqual({errorKey: 'iou.error.invalidSubrateLength'});
+    });
+
+    it('returns fieldRequired for per-diem with no destination', () => {
+        // Given a per diem expense submitted from the form before a destination was picked
+        const {result} = renderHook(() =>
+            useConfirmationValidation({
+                ...baseParams,
+                isPerDiemRequest: true,
+                transaction: createTransactionBase({amount: 100, comment: {customUnit: {subRates: []}}}),
+            }),
+        );
+
+        // When the form is validated
+        // Then it is blocked with the error the destination row shows inline, ahead of the missing subrate
+        expect(result.current.validate()).toEqual({errorKey: 'common.error.fieldRequired'});
     });
 
     describe('per diem move guard — moving a tracked per diem expense into a workspace', () => {
         const PER_DIEM_TRANSACTION_OVERRIDES: Partial<OnyxTypes.Transaction> = {
             amount: 5000,
             iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM,
-            comment: {customUnit: {subRates: [{id: 'rate1', name: 'Breakfast', quantity: 1, rate: 5000}]}},
+            comment: {customUnit: {customUnitRateID: 'destination1', subRates: [{id: 'rate1', name: 'Breakfast', quantity: 1, rate: 5000}]}},
         };
 
         function createPolicyWithPerDiemEnabled(): OnyxTypes.Policy {
@@ -391,6 +427,48 @@ describe('useConfirmationValidation', () => {
         expect(result.current.validate()).toEqual({errorKey: null});
     });
 
+    describe('date validation error', () => {
+        it('blocks on the date field when it reports an entry it could not read', () => {
+            // Given a date field holding digits that do not add up to a date, which it therefore never handed over
+            // When confirmation is validated
+            // Then the date field blocks it, since confirming would save the date from before the edit and discard what was typed
+            const {result} = renderHook(() => useConfirmationValidation({...baseParams, hasDateValidationError: true}));
+            expect(result.current.validate()).toEqual({isFieldError: true});
+            expect(result.current.fieldErrors.date).toBe('common.error.dateInvalid');
+        });
+
+        it('ignores the error while the date is not shown', () => {
+            // Given a flow with no date field on screen
+            // When confirmation is validated
+            // Then a stale error from a field the user cannot see does not block them
+            const {result} = renderHook(() => useConfirmationValidation({...baseParams, hasDateValidationError: true, shouldShowDate: false}));
+            expect(result.current.validate()).toEqual({errorKey: null});
+        });
+
+        it('ignores the error while the date is read only', () => {
+            // Given a date the user is not allowed to edit
+            // When confirmation is validated
+            // Then nothing blocks them, since they have no way to correct what is being reported
+            const {result} = renderHook(() => useConfirmationValidation({...baseParams, hasDateValidationError: true, isReadOnly: true}));
+            expect(result.current.validate()).toEqual({errorKey: null});
+        });
+
+        it('reports a missing date ahead of an unreadable one', () => {
+            // Given a date that was cleared outright while the field also reports an unreadable entry
+            // When confirmation is validated
+            // Then the date field's own required error wins, since the more specific thing to tell the user is that nothing is there
+            const {result} = renderHook(() =>
+                useConfirmationValidation({
+                    ...baseParams,
+                    hasDateValidationError: true,
+                    transaction: createManualTransaction([P2P_PARTICIPANT], {created: '', modifiedCreated: ''}),
+                }),
+            );
+            expect(result.current.validate()).toEqual({isFieldError: true});
+            expect(result.current.fieldErrors.date).toBe('common.error.fieldRequired');
+        });
+    });
+
     it('returns fieldRequired for manual expense when amount is not set with a policy expense chat participant', () => {
         // Given a manual workspace expense whose amount the user never entered
         const {result} = renderHook(() =>
@@ -432,7 +510,7 @@ describe('useConfirmationValidation', () => {
                 transaction: createTransactionBase({
                     amount: 5000,
                     iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM,
-                    comment: {customUnit: {subRates: [{id: 'rate1', name: 'Breakfast', quantity: 1, rate: 5000}]}},
+                    comment: {customUnit: {customUnitRateID: 'destination1', subRates: [{id: 'rate1', name: 'Breakfast', quantity: 1, rate: 5000}]}},
                 }),
             }),
         );
@@ -731,7 +809,7 @@ describe('useConfirmationValidation', () => {
                         amount: 5000,
                         iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM,
                         participants: [POLICY_EXPENSE_CHAT_PARTICIPANT],
-                        comment: {customUnit: {subRates: [{id: 'rate1', name: 'Breakfast', quantity: 1, rate: 5000}]}},
+                        comment: {customUnit: {customUnitRateID: 'destination1', subRates: [{id: 'rate1', name: 'Breakfast', quantity: 1, rate: 5000}]}},
                     }),
                     selectedParticipants: [POLICY_EXPENSE_CHAT_PARTICIPANT],
                 }),
@@ -802,6 +880,7 @@ describe('useConfirmationValidation', () => {
                         participants: [POLICY_EXPENSE_CHAT_PARTICIPANT],
                         comment: {
                             customUnit: {
+                                customUnitRateID: 'destination1',
                                 subRates: [{id: 'rate1', name: 'Breakfast', quantity: 100000, rate: 12345678}],
                             },
                         },

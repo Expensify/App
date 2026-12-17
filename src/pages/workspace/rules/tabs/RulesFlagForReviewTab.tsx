@@ -16,7 +16,6 @@ import usePolicy from '@hooks/usePolicy';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getPolicyCategories} from '@libs/actions/Policy/Category';
 import {getFlagForReviewTableData} from '@libs/FlagForReviewRulesUtils';
 import Navigation from '@libs/Navigation/Navigation';
 
@@ -52,7 +51,7 @@ function RulesFlagForReviewTab({policyID, canWriteRules, selectedKeys, onSelecti
     const StyleUtils = useStyleUtils();
     const {convertToDisplayString} = useCurrencyListActions();
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
-    const {categoryFlagLimits, areCategoryFlagLimitsLoading, haveCategoryFlagLimitsLoaded} = useCategoryFlagLimits(policyID);
+    const {categoryFlagLimits, areRulesLoading, haveRulesLoaded, hasRulesFetchFailed, retryRulesFetch} = useCategoryFlagLimits(policyID);
 
     const flagForReviewTableData = getFlagForReviewTableData({
         policy,
@@ -64,18 +63,23 @@ function RulesFlagForReviewTab({policyID, canWriteRules, selectedKeys, onSelecti
         onNavigate: Navigation.navigate,
     });
 
-    const needsCategories = !!policy?.areCategoriesEnabled && Object.keys(categoryFlagLimits ?? {}).some((categoryName) => !policyCategories?.[categoryName]);
-    useLoadPolicyCategories(needsCategories && policyCategories ? policyID : undefined);
-    if (!flagForReviewTableData.length && (areCategoryFlagLimitsLoading || !haveCategoryFlagLimitsLoaded || needsCategories)) {
+    // A lazy-loaded workspace can have only the categories already used on an expense.
+    const needsCategories = !!policy?.areCategoriesEnabled && Object.keys(categoryFlagLimits.byName).some((categoryName) => !policyCategories?.[categoryName]);
+    const {isLoadingCompletePolicyCategories, hasFailedToLoadPolicyCategories, retryLoadPolicyCategories} = useLoadPolicyCategories(needsCategories ? policyID : undefined);
+    const isLoading = areRulesLoading || isLoadingCompletePolicyCategories;
+    if (!flagForReviewTableData.length && (isLoading || !haveRulesLoaded || hasFailedToLoadPolicyCategories)) {
         return (
             <>
                 {headerComponent}
-                {areCategoryFlagLimitsLoading ? (
+                {isLoading ? (
                     <View style={[styles.flex1, styles.justifyContentCenter, styles.alignItemsCenter]}>
                         <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
                     </View>
                 ) : (
-                    <CategoryFlagLimitsLoadError missingCategoriesPolicyID={needsCategories ? policyID : undefined} />
+                    <CategoryFlagLimitsLoadError
+                        policyID={policyID}
+                        shouldLoadCategories={hasFailedToLoadPolicyCategories}
+                    />
                 )}
             </>
         );
@@ -116,13 +120,16 @@ function RulesFlagForReviewTab({policyID, canWriteRules, selectedKeys, onSelecti
             selectedKeys={selectedKeys}
             onRowSelectionChange={onSelectionChange}
             headerComponent={
-                needsCategories && !isOffline ? (
+                hasFailedToLoadPolicyCategories || hasRulesFetchFailed ? (
                     <>
                         {headerComponent}
                         <View style={styles.mh5}>
                             <TextLink
                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.FLAG_FOR_REVIEW_RETRY_CATEGORIES}
-                                onPress={() => getPolicyCategories(policyID)}
+                                onPress={() => {
+                                    retryRulesFetch();
+                                    retryLoadPolicyCategories();
+                                }}
                             >
                                 {translate('common.tryAgain')}
                             </TextLink>

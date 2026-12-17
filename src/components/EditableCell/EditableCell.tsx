@@ -10,6 +10,8 @@ import {useIsDisplayedInWideRHP} from '@hooks/useResponsiveLayoutOnWideRHP';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import blurActiveElement from '@libs/Accessibility/blurActiveElement';
+
 import CONST from '@src/CONST';
 
 import type {ComponentRef, ReactNode, RefObject} from 'react';
@@ -94,7 +96,7 @@ function EditableCell({
     const [isEditIconFocused, setIsEditIconFocused] = useState(false);
     const isEditable = isLargeScreenWidth && (!shouldUseNarrowLayout || isDisplayedInWideRHP);
     const cellId = useId();
-    const {setIsEditingCell, setFocusedCellId} = useEditingCellActions();
+    const {setIsEditingCell, setFocusedCellId, getShouldPreserveEditorFocus} = useEditingCellActions();
     const isInteractive = useDeferredValue(true, false);
 
     useEffect(() => {
@@ -182,7 +184,19 @@ function EditableCell({
                                 accessible={shouldShowEditIcon}
                                 tabIndex={0}
                                 sentryLabel={CONST.SENTRY_LABEL.TABLE.EDITABLE_CELL}
-                                onPress={onStartEditing}
+                                // Only expanding editors can move this button on blur. Other inputs must blur on mouse-down so confirmation dialogs can intercept the press.
+                                onMouseDown={(event) => {
+                                    if (!getShouldPreserveEditorFocus()) {
+                                        return;
+                                    }
+                                    event.preventDefault();
+                                }}
+                                onPress={() => {
+                                    if (getShouldPreserveEditorFocus()) {
+                                        blurActiveElement();
+                                    }
+                                    onStartEditing();
+                                }}
                                 onFocus={handleEditIconFocus}
                                 onBlur={handleEditIconBlur}
                                 style={[styles.editableCellEditButton, shouldShowEditIcon ? styles.opacity1 : styles.opacity0]}

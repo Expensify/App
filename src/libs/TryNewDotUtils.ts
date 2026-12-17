@@ -4,6 +4,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {differenceInDays} from 'date-fns';
+import {toDate} from 'date-fns-tz';
 
 const NEW_DOT_MIN_DAYS_BEFORE_HIDING_CLASSIC_REDIRECT = 30;
 
@@ -16,13 +17,21 @@ function isLockedToNewApp(tryNewDot: OnyxEntry<TryNewDot>): boolean {
     return tryNewDot?.isLockedToNewApp === true;
 }
 
+/**
+ * The backend stores classicRedirect timestamps in UTC, either as a SQL datetime with no zone (`2026-12-01 08:00:00`) or as ISO 8601 (`2026-12-01T08:00:00.000Z`).
+ * `new Date()` reads the SQL format as local time on web and has returned an invalid date for it on Hermes, so we parse it as UTC to match the backend's 30-day rule.
+ */
+function getDaysSinceClassicRedirectTimestamp(timestamp: string): number {
+    return differenceInDays(new Date(), toDate(timestamp, {timeZone: 'UTC'}));
+}
+
 function hasBeenInNewDot30Days(tryNewDot: OnyxEntry<TryNewDot>): boolean {
     const classicRedirect = tryNewDot?.classicRedirect;
     if (!classicRedirect || classicRedirect.dismissed !== false || !classicRedirect.timestamp) {
         return false;
     }
 
-    const daysSinceNudge = differenceInDays(new Date(), new Date(classicRedirect.timestamp));
+    const daysSinceNudge = getDaysSinceClassicRedirectTimestamp(classicRedirect.timestamp);
     return daysSinceNudge >= NEW_DOT_MIN_DAYS_BEFORE_HIDING_CLASSIC_REDIRECT;
 }
 
@@ -58,4 +67,22 @@ function shouldUseOldApp(tryNewDot: TryNewDot): boolean | undefined {
     return tryNewDot.classicRedirect.dismissed;
 }
 
-export {isTryNewDotLoading, hasBeenInNewDot30Days, isLockedToNewApp, isOldAppRedirectBlocked, shouldBlockOldAppExit, shouldHideOldAppRedirect, shouldUseOldApp};
+/**
+ * Whether the account uses Expensify Classic on the web. This matches the backend's choice of product, so the app and Classic never
+ * disagree about where the account belongs. Unlike `shouldUseOldApp`, the mobile app lock doesn't count, because it only applies to the mobile app.
+ */
+function shouldUseClassicOnWeb(tryNewDot: OnyxEntry<TryNewDot>): boolean {
+    return tryNewDot?.classicRedirect?.dismissed !== false;
+}
+
+export {
+    getDaysSinceClassicRedirectTimestamp,
+    isTryNewDotLoading,
+    hasBeenInNewDot30Days,
+    isLockedToNewApp,
+    isOldAppRedirectBlocked,
+    shouldBlockOldAppExit,
+    shouldHideOldAppRedirect,
+    shouldUseClassicOnWeb,
+    shouldUseOldApp,
+};

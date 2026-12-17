@@ -30,6 +30,7 @@ import Bill from '@assets/images/bill.svg';
 import Binoculars from '@assets/images/binoculars.svg';
 import boltSlash from '@assets/images/bolt-slash.svg';
 import Bolt from '@assets/images/bolt.svg';
+import Book from '@assets/images/book.svg';
 import Bookmark from '@assets/images/bookmark.svg';
 import Bot from '@assets/images/bot.svg';
 import Box from '@assets/images/box.svg';
@@ -147,6 +148,7 @@ import CertiniaSquare from '@assets/images/integrationicons/certinia-icon-square
 import ChatGPTSquare from '@assets/images/integrationicons/chatgpt-icon-square.svg';
 import CircleSlash from '@assets/images/integrationicons/circle-slash.svg';
 import ClaudeSquare from '@assets/images/integrationicons/claude-icon-square.svg';
+import CountSquare from '@assets/images/integrationicons/count-icon-square.svg';
 import CursorSquare from '@assets/images/integrationicons/cursor-icon-square.svg';
 import Delta from '@assets/images/integrationicons/delta.svg';
 import DigitsSquare from '@assets/images/integrationicons/digits-icon-square.svg';
@@ -157,6 +159,7 @@ import NetSuiteExport from '@assets/images/integrationicons/export/netsuite-icon
 import QBOExport from '@assets/images/integrationicons/export/qbo-icon.svg';
 import SageIntacctExport from '@assets/images/integrationicons/export/sage-intacct-icon.svg';
 import XeroExport from '@assets/images/integrationicons/export/xero-icon.svg';
+import GmailSquare from '@assets/images/integrationicons/gmail-icon-square.svg';
 import GrokSquare from '@assets/images/integrationicons/grok-icon-square.svg';
 import GustoSquare from '@assets/images/integrationicons/gusto-icon-square.svg';
 import Instacart from '@assets/images/integrationicons/instacart.svg';
@@ -308,6 +311,7 @@ import VolumeHigh from '@assets/images/volume-high.svg';
 import VolumeLow from '@assets/images/volume-low.svg';
 import Wallet from '@assets/images/wallet.svg';
 import Workflows from '@assets/images/workflows.svg';
+import WorkspaceCopy from '@assets/images/workspace-copy.svg';
 import Workspace from '@assets/images/workspace-default-avatar.svg';
 import Wrench from '@assets/images/wrench.svg';
 import Clear from '@assets/images/x-circle.svg';
@@ -351,6 +355,7 @@ const Expensicons = {
     Bell,
     Binoculars,
     Bolt,
+    Book,
     Bot,
     Box,
     Briefcase,
@@ -567,12 +572,14 @@ const Expensicons = {
     Wallet,
     Workflows,
     Workspace,
+    WorkspaceCopy,
     Wrench,
     XeroSquare,
     GustoSquare,
     ChatGPTSquare,
     ClaudeSquare,
     CursorSquare,
+    GmailSquare,
     GrokSquare,
     MCPSquare,
     IntacctSquare: SageIntacctSquare,
@@ -645,6 +652,7 @@ const Expensicons = {
     CampfireSquare,
     ZohoBooksSquare,
     DigitsSquare,
+    CountSquare,
 };
 
 // Create the ExpensifyIcons object from the imported Expensicons

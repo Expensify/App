@@ -1,3 +1,4 @@
+import {navigationRef} from '@libs/Navigation/Navigation';
 import {canEditFieldOfMoneyRequest} from '@libs/ReportUtils';
 import type {EditRequestField} from '@libs/ReportUtils';
 
@@ -336,6 +337,29 @@ describe('canEditFieldOfMoneyRequest', () => {
 
                 // Then they should be able to move the expense since there are multiple outstanding expense reports
                 expect(canEditReportField).toBe(true);
+            });
+
+            it('checks whether the report is outstanding only once when the owner moves an expense', async () => {
+                // Given an outstanding report that the current user owns, with their personal details loaded as in the app, so the owner check alone decides that the expense can move
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${IOUReportID}`, expenseReport);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, expensePolicy);
+                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[currentUserAccountID]: {accountID: currentUserAccountID, login: currentUserEmail}});
+                await waitForBatchedUpdates();
+                const getCurrentRouteSpy = jest.spyOn(navigationRef, 'getCurrentRoute');
+
+                // When the owner tries to move the expense to another report
+                const canEditReportField = canEditFieldOfMoneyRequest({
+                    rules: undefined,
+                    reportAction,
+                    fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
+                    transaction: moneyRequestTransaction,
+                    reportNameValuePairs: undefined,
+                });
+
+                // Then the move is allowed, and isReportOutstanding reads the current route only once, because its answer cannot change within one check
+                expect(canEditReportField).toBe(true);
+                expect(getCurrentRouteSpy).toHaveBeenCalledTimes(1);
+                getCurrentRouteSpy.mockRestore();
             });
 
             it('should return false when the server rejected the expense create', async () => {

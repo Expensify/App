@@ -99,9 +99,10 @@ function FlagForReviewRulePageBase({
     const scopedCategoryName = editCategoryName ?? initialCategoryName;
     const category = scopedCategoryName ? policyCategories?.[scopedCategoryName] : undefined;
     const shouldLoadPolicyCategories = !!policy?.areCategoriesEnabled && (!policyCategories || (!!scopedCategoryName && !category));
-    // A category read can fail without clearing its loading flag, so only wait on GetRules here.
-    useLoadPolicyCategories(shouldLoadPolicyCategories ? policyID : undefined);
-    const {categoryFlagLimits, areCategoryFlagLimitsLoading} = useCategoryFlagLimits(policyID);
+    const {isLoadingCompletePolicyCategories, hasLoadedPolicyCategories} = useLoadPolicyCategories(shouldLoadPolicyCategories ? policyID : undefined);
+    const {categoryFlagLimits, areRulesLoading, haveRulesLoaded, hasRulesFetchFailed} = useCategoryFlagLimits(policyID);
+    const shouldWaitForRules = !!scopedCategoryName && areRulesLoading;
+    const shouldRetryRules = !!policy?.areCategoriesEnabled && hasRulesFetchFailed;
     const [shouldShowError, setShouldShowError] = useState(false);
     const initializedDraftForRuleKeyRef = useRef<string | null>(null);
     const hasDraft = !isEmptyObject(form);
@@ -114,7 +115,7 @@ function FlagForReviewRulePageBase({
     // The legacy write has no currency parameter, so it cannot save a cap in another currency.
     const hasCurrencyMismatch = !!flagLimit && flagLimit.currency !== policyCurrency;
     const isRuleBeingDeleted = category?.pendingFields?.maxExpenseAmount === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
-    const canSaveRule = canWriteRules && !hasCurrencyMismatch && !isRuleBeingDeleted && !!policyCategories;
+    const canSaveRule = canWriteRules && !hasCurrencyMismatch && !isRuleBeingDeleted && !!policyCategories && !areRulesLoading;
     const canEditCategory = canSaveRule && !isCategoryLocked;
     const shouldShowDescribeRule = !isEditing && !isCategoryLocked;
     const selectedCategoryName = form?.[INPUT_IDS.CATEGORY];
@@ -129,7 +130,8 @@ function FlagForReviewRulePageBase({
     useEffect(() => () => clearDraftFlagForReviewRule(), []);
 
     useEffect(() => {
-        if (scopedCategoryName && !flagLimit && areCategoryFlagLimitsLoading) {
+        // The draft is seeded only once, so a direct link must wait for the first online snapshot even with a cached cap.
+        if (shouldWaitForRules || shouldRetryRules || shouldLoadPolicyCategories) {
             return;
         }
         if (!categoryName) {
@@ -158,7 +160,18 @@ function FlagForReviewRulePageBase({
 
         initializedDraftForRuleKeyRef.current = categoryName;
         setDraftFlagForReviewRule(getFlagForReviewFormFromLimit(categoryName, flagLimit, getCurrencyDecimals));
-    }, [areCategoryFlagLimitsLoading, categoryName, draftMaxExpenseAmount, flagLimit, getCurrencyDecimals, hasDraft, initialCategoryName, scopedCategoryName, selectedCategoryName]);
+    }, [
+        categoryName,
+        draftMaxExpenseAmount,
+        flagLimit,
+        getCurrencyDecimals,
+        hasDraft,
+        initialCategoryName,
+        selectedCategoryName,
+        shouldLoadPolicyCategories,
+        shouldRetryRules,
+        shouldWaitForRules,
+    ]);
     const errorMessage =
         selectedCategoryName && selectedCategoryName !== categoryName && hasFlagForReviewRuleForLegacyWrite(policyCategories?.[selectedCategoryName], categoryFlagLimits)
             ? translate('workspace.rules.newRule.promptErrors.categoryHasRule')
@@ -223,18 +236,25 @@ function FlagForReviewRulePageBase({
         backTo: initialCategoryName ? (categorySettingsBackPath ?? getWorkspaceCategorySettingsRoute(policyID, initialCategoryName)) : undefined,
     });
 
-    if (scopedCategoryName && !flagLimit && areCategoryFlagLimitsLoading) {
+    if (isLoadingCompletePolicyCategories || shouldWaitForRules) {
         return <FullScreenLoadingIndicator shouldUseGoBackButton />;
     }
 
-    if (shouldLoadPolicyCategories || (!flagLimit && (isEditing || hasFlagForReviewRuleForLegacyWrite(category, categoryFlagLimits)))) {
+    if ((scopedCategoryName && !category && hasLoadedPolicyCategories) || (isEditing && category && haveRulesLoaded && !flagLimit)) {
+        return <NotFoundPage />;
+    }
+
+    if (shouldLoadPolicyCategories || shouldRetryRules || (!flagLimit && (isEditing || hasFlagForReviewRuleForLegacyWrite(category, categoryFlagLimits)))) {
         return (
             <ScreenWrapper
                 testID={testID}
                 includeSafeAreaPaddingBottom
             >
                 <HeaderWithBackButtonAndTitle title={translate('workspace.rules.flagForReviewRule.title')} />
-                <CategoryFlagLimitsLoadError missingCategoriesPolicyID={shouldLoadPolicyCategories ? policyID : undefined} />
+                <CategoryFlagLimitsLoadError
+                    policyID={policyID}
+                    shouldLoadCategories={shouldLoadPolicyCategories}
+                />
             </ScreenWrapper>
         );
     }

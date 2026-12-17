@@ -1,4 +1,5 @@
 import useKeyboardState from '@hooks/useKeyboardState';
+import useRecordScrollForFrameDrops from '@hooks/useRecordScrollForFrameDrops';
 import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 import useScrollEnabled from '@hooks/useScrollEnabled';
 import useSingleExecution from '@hooks/useSingleExecution';
@@ -99,10 +100,12 @@ function BaseSelectionListImpl({
     shouldDisableHoverStyle = false,
     selectionButtonPosition,
     setShouldDisableHoverStyle = () => {},
+    shouldUseOptionRole = true,
 }: SelectionListProps<ListItem>) {
     const styles = useThemeStyles();
     const isFocused = useIsFocused();
     const scrollEnabled = useScrollEnabled();
+    const recordScrollForFrameDrops = useRecordScrollForFrameDrops();
     const {singleExecution} = useSingleExecution();
     const {isKeyboardShown} = useKeyboardState();
     const {safeAreaPaddingBottomStyle} = useSafeAreaPaddings();
@@ -141,6 +144,10 @@ function BaseSelectionListImpl({
             const isEffectivelyDisabled = isItemDisabled || !!item?.isDisabledCheckbox;
             if (itemIsSelected && (canSelectMultiple || acc.selectedOptions.length === 0)) {
                 acc.selectedOptions.push(item);
+            }
+            // A row that does nothing on press is not an arrow-key stop
+            if (item?.isInteractive === false && !isItemDisabled) {
+                acc.disabledArrowKeyIndexes.push(idx);
             }
             if (!isEffectivelyDisabled) {
                 return acc;
@@ -324,6 +331,7 @@ function BaseSelectionListImpl({
                 isLastItem={index === data.length - 1}
                 shouldPreventEnterKeySubmit={!disableKeyboardShortcuts}
                 selectionButtonPosition={selectionButtonPosition}
+                shouldUseOptionRole={shouldUseOptionRole}
             />
         );
     };
@@ -428,6 +436,10 @@ function BaseSelectionListImpl({
         setFocusedIndex,
     });
 
+    // A search input inside the list sits in the list header above the first row, so scrolling to that row would move the
+    // input off screen while the user types in it.
+    const scrollToTop = textInputOptions?.shouldBeInsideList ? () => listRef.current?.scrollToOffset({offset: 0, animated: false}) : undefined;
+
     useSearchFocusSync({
         searchValue: syncedSearchValue,
         data,
@@ -437,6 +449,7 @@ function BaseSelectionListImpl({
         shouldUpdateFocusedIndex,
         scrollToIndex,
         setFocusedIndex,
+        scrollToTop,
     });
 
     useEffect(() => {
@@ -505,7 +518,7 @@ function BaseSelectionListImpl({
                 <>
                     {!shouldHeaderBeInsideList && header}
                     <FlashList
-                        role={getListboxRole(canSelectMultiple)}
+                        role={shouldUseOptionRole ? getListboxRole(canSelectMultiple) : undefined}
                         data={data}
                         renderItem={renderItem}
                         ref={listRef}
@@ -534,6 +547,7 @@ function BaseSelectionListImpl({
                         contentContainerStyle={[styles.pb3, style?.contentContainerStyle]}
                         initialScrollIndex={shouldScrollToFocusedIndexOnMount ? initialFocusedIndex : undefined}
                         onScrollBeginDrag={onScrollBeginDrag}
+                        onScroll={recordScrollForFrameDrops}
                         maintainVisibleContentPosition={{disabled: disableMaintainingScrollPosition}}
                         ListHeaderComponent={
                             <>

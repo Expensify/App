@@ -41,7 +41,7 @@ import useWorkspaceDocumentTitle from '@hooks/useWorkspaceDocumentTitle';
 
 import {close} from '@libs/actions/Modal';
 import {clearOfficeLocationErrors, updateOfficeLocation} from '@libs/actions/Policy/DistanceRate';
-import {clearInviteDraft, clearWorkspaceOwnerChangeFlow, requestWorkspaceOwnerChange} from '@libs/actions/Policy/Member';
+import {clearInviteDraft, clearWorkspaceOwnerChangeFlow} from '@libs/actions/Policy/Member';
 import {
     clearAvatarErrors,
     clearPolicyErrorField,
@@ -362,7 +362,6 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
 
     const startChangeOwnershipFlow = () => {
         clearWorkspaceOwnerChangeFlow(policyID);
-        requestWorkspaceOwnerChange(policy, currentUserPersonalDetails.accountID, currentUserPersonalDetails.login ?? '');
         Navigation.navigate(
             buildDynamicRoute(
                 DYNAMIC_ROUTES.WORKSPACE_OWNER_CHANGE_CHECK.getRoute(policyID, currentUserPersonalDetails.accountID, 'amountOwed' as ValueOf<typeof CONST.POLICY.OWNERSHIP_ERRORS>),
@@ -553,7 +552,7 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
                     previewSourceURL={pendingRulesDocumentFile.uri ?? ''}
                     onLoadSuccess={() => {
                         if (policyID) {
-                            updatePolicyRulesDocument(policyID, pendingRulesDocumentFile as File, policy?.rulesDocumentURL);
+                            updatePolicyRulesDocument(policyID, pendingRulesDocumentFile, policy?.rulesDocumentURL);
                         }
                         setPendingRulesDocumentFile(undefined);
                     }}
@@ -619,7 +618,7 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
                             if (!policyID) {
                                 return;
                             }
-                            updateWorkspaceAvatar(policyID, policy.avatarURL, file as File);
+                            updateWorkspaceAvatar(policyID, policy.avatarURL, file);
                         }}
                         onImageRemoved={() => {
                             if (!policyID || !policy.avatarURL) {

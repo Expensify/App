@@ -2,16 +2,28 @@
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PolicyCategory} from '@src/types/onyx';
 
-import {createCategoryFlagLimitsSelector} from '@selectors/Rule';
+import {getCategoryFlagLimitsForPolicy} from '@selectors/Rule';
 
 import useOnyx from './useOnyx';
 import useRulesPrefetch from './useRulesPrefetch';
 
-function useCategoryFlagLimits(policyID: string, category?: PolicyCategory) {
-    const {areRulesLoading: areCategoryFlagLimitsLoading, haveRulesLoaded: haveCategoryFlagLimitsLoaded} = useRulesPrefetch();
-    const [categoryFlagLimits] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: createCategoryFlagLimitsSelector(policyID, category)});
+function useCategoryFlagLimits(policyID: string) {
+    const fetchStatus = useRulesPrefetch(policyID);
+    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const categoryFlagLimits = getCategoryFlagLimitsForPolicy(rules, policyID);
 
-    return {categoryFlagLimits, areCategoryFlagLimitsLoading, haveCategoryFlagLimitsLoaded};
+    return {categoryFlagLimits, ...fetchStatus};
 }
 
+/** Category links only need the one cap, even when the category has a pending rename. */
+function useFlagLimitsForCategory(policyID: string, category: PolicyCategory | undefined) {
+    const fetchStatus = useRulesPrefetch(policyID);
+    const [categoryFlagLimits] = useOnyx(ONYXKEYS.COLLECTION.RULE, {
+        selector: (rules) => (category ? getCategoryFlagLimitsForPolicy(rules, policyID, category) : undefined),
+    });
+
+    return {categoryFlagLimits, ...fetchStatus};
+}
+
+export {useFlagLimitsForCategory};
 export default useCategoryFlagLimits;

@@ -23,6 +23,8 @@ import type {ActivityProps, ComponentRef, RefObject} from 'react';
 import React, {Activity, useState} from 'react';
 import {View} from 'react-native';
 
+import type {FABMenuContextType} from './FABMenuContext';
+
 import {FABMenuContext} from './FABMenuContext';
 
 const FAB_ITEM_ORDER = [
@@ -89,8 +91,9 @@ function FABPopoverMenu({
         menuPaddingTopStyle = styles.pt3;
         menuPaddingBottom = variables.flatNavigationBarCreateMenuPaddingVertical;
     }
+    // Only the bottom docked menu reaches the bottom edge of the screen. The floating one sits above the button that opens it.
     const bottomSafeAreaPaddingStyle = useBottomSafeSafeAreaPaddingStyle({
-        addBottomSafeAreaPadding: true,
+        addBottomSafeAreaPadding: shouldUseNarrowLayout,
         style: menuPaddingTopStyle,
         additionalPaddingBottom: menuPaddingBottom,
     });
@@ -134,9 +137,15 @@ function FABPopoverMenu({
         onClose();
     };
 
-    const onItemPress = (onSelected: () => void, options?: {shouldCallAfterModalHide?: boolean}) => {
+    const onItemPress: FABMenuContextType['onItemPress'] = (onSelected, options) => {
         onClose();
-        if (options?.shouldCallAfterModalHide && !isSafari()) {
+        // On a narrow layout an item opens its page or modal only after the menu hides, so iOS shows it (#47341). Safari doesn't wait, so file pickers keep the user gesture (#47991).
+        const shouldWaitForMenuToHide = shouldUseNarrowLayout && !isSafari();
+        if (shouldWaitForMenuToHide && options?.shouldPassMenuHidden) {
+            const {promise: menuHidden, resolve} = Promise.withResolvers<void>();
+            close(resolve);
+            onSelected(menuHidden);
+        } else if (shouldWaitForMenuToHide) {
             close(() => {
                 onSelected();
             });

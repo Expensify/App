@@ -1,6 +1,6 @@
 import CardFeedIcon from '@components/CardFeedIcon';
 import FeedSelector from '@components/FeedSelector';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import RenderHTML from '@components/RenderHTML';
@@ -144,13 +144,15 @@ function CardReconciliationPage({policy, route}: CardReconciliationPageProps) {
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.PAID]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
+            policyFeature={CONST.POLICY.POLICY_FEATURE.ACCOUNTING}
+            policyFeatureAccess={CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE}
             shouldBeBlocked={!shouldShow}
         >
             <ScreenWrapper
                 shouldEnableMaxHeight
                 testID="CardReconciliationPage"
             >
-                <HeaderWithBackButton title={translate('workspace.accounting.cardReconciliation')} />
+                <HeaderWithBackButtonAndTitle title={translate('workspace.accounting.cardReconciliation')} />
                 <ScrollView
                     contentContainerStyle={styles.pb5}
                     addBottomSafeAreaPadding

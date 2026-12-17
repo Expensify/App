@@ -1,4 +1,5 @@
 import ActivityIndicator from '@components/ActivityIndicator';
+import CategoryFlagLimitsLoadError from '@components/Rule/CategoryFlagLimitsLoadError';
 import RuleCategoriesDisabledEmptyState from '@components/Rule/RuleCategoriesDisabledEmptyState';
 import RuleSelectionBase from '@components/Rule/RuleSelectionBase';
 
@@ -36,7 +37,7 @@ function FlagForReviewRuleCategoryPageBase({policyID, categoryName}: FlagForRevi
     const styles = useThemeStyles();
 
     const [form] = useOnyx(ONYXKEYS.FORMS.FLAG_FOR_REVIEW_RULE_FORM);
-    const {categoryFlagLimits, areCategoryFlagLimitsLoading} = useCategoryFlagLimits(policyID);
+    const {categoryFlagLimits, areRulesLoading, hasRulesFetchFailed} = useCategoryFlagLimits(policyID);
 
     const selectedCategoryName = form?.[INPUT_IDS.CATEGORY];
     const selectedCategoryItem = selectedCategoryName ? {name: getDecodedCategoryName(selectedCategoryName), value: selectedCategoryName} : undefined;
@@ -68,7 +69,9 @@ function FlagForReviewRuleCategoryPageBase({policyID, categoryName}: FlagForRevi
     let content: React.ReactNode;
     if (!areCategoriesEnabled) {
         content = <RuleCategoriesDisabledEmptyState policyID={policyID} />;
-    } else if (arePolicyCategoriesLoading || areCategoryFlagLimitsLoading) {
+    } else if (hasRulesFetchFailed) {
+        content = <CategoryFlagLimitsLoadError policyID={policyID} />;
+    } else if (arePolicyCategoriesLoading || areRulesLoading) {
         content = (
             <View style={[styles.flex1, styles.justifyContentCenter, styles.alignItemsCenter]}>
                 <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />

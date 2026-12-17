@@ -8,7 +8,7 @@ import useReusableAverageGraph from '@pages/Insights/useReusableAverageGraph';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {InsightsDashboard, InsightsDashboardID} from '@src/types/onyx';
+import type {InsightsDashboard, InsightsDashboardID, InsightsExclusions} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -20,6 +20,7 @@ type HookProps = {
     isCurrentDashboardLoaded: boolean;
     filters: InsightsFilters;
     violationStages: InsightsViolationStages;
+    exclusions: InsightsExclusions | undefined;
 };
 
 type InsightsGraph = NonNullable<NonNullable<InsightsDashboard['graphs']>[InsightsChartSpec['graphKey']]>;
@@ -51,6 +52,7 @@ function getChart(charts: InsightsChartSpec[], graphKey: InsightsChartSpec['grap
 
 const SPEND_HEADLINE = SPEND_SPECS.headlineChart;
 const TOP_SPENDERS = getChart(SPEND_SPECS.supportingCharts, CONST.INSIGHTS.GRAPH.TOP_SPENDERS);
+const TOP_MERCHANTS = getChart(SPEND_SPECS.supportingCharts, CONST.INSIGHTS.GRAPH.TOP_MERCHANTS);
 const TOP_CATEGORIES = getChart(SPEND_SPECS.supportingCharts, CONST.INSIGHTS.GRAPH.TOP_CATEGORIES);
 const TOP_TAGS = getChart(SPEND_SPECS.supportingCharts, CONST.INSIGHTS.GRAPH.TOP_TAGS);
 const COMPLIANCE_HEADLINE = COMPLIANCE_SPECS.headlineChart;
@@ -76,6 +78,7 @@ const SPEND_LOADED_PROPS: HookProps = {
     isCurrentDashboardLoaded: true,
     filters: FILTERS,
     violationStages: {},
+    exclusions: undefined,
 };
 
 describe('useReusableAverageGraph', () => {
@@ -183,6 +186,19 @@ describe('useReusableAverageGraph', () => {
         // Then the headline chart waits for the average of the new stage, while Violations by submitter keeps its own
         expect(result.current.getReusableAverageGraph(COMPLIANCE_HEADLINE)).toBeUndefined();
         expect(result.current.getReusableAverageGraph(VIOLATIONS_BY_SUBMITTER)).toEqual(GRAPH);
+    });
+
+    it('reuses the averages on an exclusion change except for the chart the exclusions changed on', async () => {
+        // Given a loaded Spend entry with a spender and a merchant excluded
+        await storeDashboard(CONST.INSIGHTS.DASHBOARD.SPEND, LOADED_HASH, [CONST.INSIGHTS.GRAPH.TOP_SPENDERS, CONST.INSIGHTS.GRAPH.TOP_MERCHANTS]);
+        const loadedProps: HookProps = {...SPEND_LOADED_PROPS, exclusions: {[CONST.INSIGHTS.GRAPH.TOP_SPENDERS]: ['1'], [CONST.INSIGHTS.GRAPH.TOP_MERCHANTS]: ['Acme']}};
+
+        // When the user clears the spender exclusion and the new entry can't load, as it happens offline
+        const {result} = await renderWithLoadedEntry(loadedProps, {exclusions: {[CONST.INSIGHTS.GRAPH.TOP_MERCHANTS]: ['Acme']}});
+
+        // Then Top spenders doesn't show an average computed without the excluded spender, while Top merchants keeps its own because its exclusions didn't change
+        expect(result.current.getReusableAverageGraph(TOP_SPENDERS)).toBeUndefined();
+        expect(result.current.getReusableAverageGraph(TOP_MERCHANTS)).toEqual(GRAPH);
     });
 
     it('does not reuse the averages of another dashboard', async () => {

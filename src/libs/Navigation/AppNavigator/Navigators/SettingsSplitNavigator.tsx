@@ -6,6 +6,7 @@ import withAgentAccessDenied from '@libs/Navigation/AppNavigator/withAgentAccess
 import type {SettingsSplitNavigatorParamList} from '@libs/Navigation/types';
 
 import SCREENS from '@src/SCREENS';
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 import type ReactComponentModule from '@src/types/utils/ReactComponentModule';
 
 import {useRoute} from '@react-navigation/native';
@@ -23,6 +24,7 @@ const CENTRAL_PANE_SETTINGS_SCREENS = {
     [SCREENS.SETTINGS.PROFILE.ROOT]: () => require<ReactComponentModule>('../../../../pages/settings/Profile/ProfilePage').default,
     [SCREENS.SETTINGS.WALLET.ROOT]: () => require<ReactComponentModule>('../../../../pages/settings/Wallet/WalletPage').default,
     [SCREENS.SETTINGS.AGENTS.ROOT]: withAgentAccessDenied(() => require<ReactComponentModule>('../../../../pages/settings/Agents/AgentsPage').default),
+    [SCREENS.SETTINGS.CONNECTIONS.ROOT]: () => require<ReactComponentModule>('../../../../pages/settings/Connections/ConnectionsPage').default,
     [SCREENS.SETTINGS.RULES.ROOT]: () => require<ReactComponentModule>('../../../../pages/settings/Rules/ExpenseRulesPage').default,
     [SCREENS.SETTINGS.HELP]: () => require<ReactComponentModule>('../../../../pages/settings/HelpPage/HelpPage').default,
     [SCREENS.SETTINGS.ABOUT]: () => require<ReactComponentModule>('../../../../pages/settings/AboutPage/AboutPage').default,
@@ -53,11 +55,11 @@ function SettingsSplitNavigator() {
                         // The Account screen shows the user's status, which is edited from screens stacked on top of it, so it must not freeze while covered
                         options={{...splitNavigatorScreenOptions.sidebarScreen, nonTopScreenBehavior: 'none'}}
                     />
-                    {Object.entries(CENTRAL_PANE_SETTINGS_SCREENS).map(([screenName, componentGetter]) => {
+                    {ObjectUtils.typedEntries(CENTRAL_PANE_SETTINGS_SCREENS).map(([screenName, componentGetter]) => {
                         return (
                             <Split.Screen
                                 key={screenName}
-                                name={screenName as keyof Screens}
+                                name={screenName}
                                 getComponent={componentGetter}
                             />
                         );

@@ -8,6 +8,7 @@ import Badge from '@components/Badge';
 import {useIsCompactMenu} from '@components/CompactMenuContext';
 import CopyTextToClipboard from '@components/CopyTextToClipboard';
 import FormHelpMessage from '@components/FormHelpMessage';
+import HiddenAccessibilityDescription from '@components/HiddenAccessibilityDescription';
 import Hoverable from '@components/Hoverable';
 import type HoverableProps from '@components/Hoverable/types';
 import Icon from '@components/Icon';
@@ -19,12 +20,12 @@ import RenderHTML from '@components/RenderHTML';
 import Text from '@components/Text';
 import EducationalTooltip from '@components/Tooltip/EducationalTooltip';
 import getContextMenuAccessibilityHint from '@components/utils/getContextMenuAccessibilityHint';
-import getContextMenuAccessibilityProps from '@components/utils/getContextMenuAccessibilityProps';
 
 import useCopyableTextRowPress from '@hooks/useCopyableTextRowPress';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useRecordableRowAccessibility from '@hooks/useRecordableRowAccessibility';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
@@ -50,10 +51,11 @@ import {showContextMenu} from '@pages/inbox/report/ContextMenu/ReportActionConte
 import {fontScale, lineHeightScale} from '@styles/typography';
 import variables from '@styles/variables';
 
-import {callIfAuthenticated} from '@userActions/Session';
+import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {Route} from '@src/ROUTES';
 import type {Icon as IconType} from '@src/types/onyx/OnyxCommon';
 import type {TooltipAnchorAlignment} from '@src/types/utils/AnchorAlignment';
 import type IconAsset from '@src/types/utils/IconAsset';
@@ -70,6 +72,8 @@ import React, {useRef} from 'react';
 import {View} from 'react-native';
 
 import useRemoveNonInteractiveClickHandler from './hooks/useRemoveNonInteractiveClickHandler';
+import isKeyboardActivatedClick from './isKeyboardActivatedClick';
+import MenuItemHtmlTitle from './MenuItemHtmlTitle';
 
 type IconProps = {
     /** Flag to choose between avatar image or an icon */
@@ -271,6 +275,12 @@ type MenuItemBaseProps = ForwardedFSClassProps &
         /** Background of the hovered item in place of the default hover background */
         hoveredStyle?: StyleProp<ViewStyle>;
 
+        /** Called as soon as a touch lands on the item, before it is known whether the touch becomes a press */
+        onPressIn?: () => void;
+
+        /** Called when a press on the item ends, whether or not it became a press */
+        onPressOut?: () => void;
+
         /** Added to the title's style while the item is hovered. Applies to plain text titles, not HTML ones. */
         hoveredTitleStyle?: StyleProp<TextStyle>;
 
@@ -379,6 +389,9 @@ type MenuItemBaseProps = ForwardedFSClassProps &
         /** The accessibility role to use for this menu item */
         role?: Role;
 
+        /** Renders the row as a link to this route on web, so it can be opened in a new tab */
+        linkRoute?: Route;
+
         /** Overrides the computed accessibilityState (e.g. `{checked}` for a row that acts as a switch) */
         accessibilityState?: AccessibilityState;
 
@@ -467,6 +480,8 @@ function MenuItem({
     shouldRemoveBackground = false,
     shouldRemoveHoverBackground = false,
     hoveredStyle,
+    onPressIn,
+    onPressOut,
     hoveredTitleStyle,
     shouldUseDefaultCursorWhenDisabled = false,
     shouldShowLoadingSpinnerIcon = false,
@@ -511,6 +526,7 @@ function MenuItem({
     shouldUseNativeHoverEvents = false,
     sentryLabel,
     role = CONST.ROLE.BUTTON,
+    linkRoute,
     accessibilityState,
     shouldBeAccessible = true,
     tabIndex = 0,
@@ -552,22 +568,14 @@ function MenuItem({
     }
     const defaultAccessibilityLabel = (shouldShowDescriptionOnTop ? [description, title] : [title, description]).filter(Boolean).join(', ');
     const isNewWindowIcon = iconRight === icons.NewWindow;
-    let enhancedAccessibilityLabel = accessibilityLabel ?? defaultAccessibilityLabel;
-    if (isNewWindowIcon) {
-        enhancedAccessibilityLabel = `${enhancedAccessibilityLabel}. ${translate('common.opensInNewTab')}`;
-    }
-
-    const combinedAccessibilityLabel = [
-        enhancedAccessibilityLabel,
-        brickRoadIndicator ? translate('common.yourReviewIsRequired') : '',
-        shouldReadErrorWithLabel && typeof errorText === 'string' ? errorText : '',
-    ]
-        .filter(Boolean)
-        .join('. ');
-    const contextMenuHint = shouldShowContextMenuHint ? getContextMenuAccessibilityHint({translate}) : undefined;
-    const {accessibilityLabel: accessibilityLabelWithContextMenuHint, accessibilityHint} = getContextMenuAccessibilityProps({
-        accessibilityLabel: combinedAccessibilityLabel,
-        contextMenuHint,
+    // The label repeats the title, so a masked title also masks the row that carries the label
+    const pressableFSClass = forwardedFSClass === CONST.FULLSTORY.CLASS.MASK ? forwardedFSClass : undefined;
+    const rowAccessibility = useRecordableRowAccessibility({
+        label: accessibilityLabel ?? defaultAccessibilityLabel,
+        announcements: [isNewWindowIcon ? translate('common.opensInNewTab') : '', brickRoadIndicator ? translate('common.yourReviewIsRequired') : ''],
+        shownAnnouncements: shouldReadErrorWithLabel && typeof errorText === 'string' ? [errorText] : [],
+        contextMenuHint: shouldShowContextMenuHint ? getContextMenuAccessibilityHint({translate}) : undefined,
+        fsClass: pressableFSClass,
     });
     const shouldDimIconRight = iconRight === icons.ArrowRight || !iconRight;
 
@@ -669,7 +677,8 @@ function MenuItem({
             return;
         }
 
-        if (event?.type === 'click') {
+        // Keyboard users need the focus to stay on a linked row they activate with Enter
+        if (event?.type === 'click' && !isKeyboardActivatedClick(event)) {
             const target = event.currentTarget;
             // On web the target is a DOM element that can lose focus; native targets have no blur method
             if (target && typeof target === 'object' && 'blur' in target && typeof target.blur === 'function') {
@@ -702,6 +711,11 @@ function MenuItem({
     // A copyable row without a label of its own still opens the copy menu on a long press, so it reports that under the
     // copy label.
     const pressableSentryLabel = sentryLabel ?? (copyable ? CONST.SENTRY_LABEL.MENU_ITEM.COPY_LONG_PRESS : undefined);
+
+    const pressableLinkRoute = onPress ? linkRoute : undefined;
+    const rowLinkRoute = shouldCheckActionAllowedOnPress && !isAnonymousAction ? getLinkRouteIfAuthenticated(pressableLinkRoute, session) : pressableLinkRoute;
+    // Only the default button role turns into a link, so a row given its own role, such as a tab, keeps it
+    const rowRole = rowLinkRoute && !disabled && role === CONST.ROLE.BUTTON ? CONST.ROLE.LINK : role;
 
     // A known account renders straight from the personal-details context. Only the report-derived avatars need `ReportAvatar`.
     const rightIconAccountIDNumber = Number(rightIconAccountID);
@@ -744,13 +758,17 @@ function MenuItem({
                                 }}
                                 shouldAllowTextSelection={isTitleSelectable}
                                 preventDefaultContextMenu={(event) => deviceHasHoverSupport || !isTitleSelectable || !isPressStartOnCopyableText(event)}
-                                onPressIn={() =>
+                                onPressIn={() => {
                                     handleCopyableTextRowPressIn({
                                         shouldEnableTextSelection,
                                         shouldBlockSelection: shouldBlockSelection && shouldUseNarrowLayout && canUseTouchScreen(),
-                                    })
-                                }
-                                onPressOut={ControlSelection.unblock}
+                                    });
+                                    onPressIn?.();
+                                }}
+                                onPressOut={() => {
+                                    ControlSelection.unblock();
+                                    onPressOut?.();
+                                }}
                                 // Keep the native selection menu available through press-out; reset on the next pointer start.
                                 onSecondaryInteraction={shouldEnableTextSelection && didTouchStartOnCopyableText ? undefined : secondaryInteractionHandler}
                                 wrapperStyle={outerWrapperStyle}
@@ -769,7 +787,7 @@ function MenuItem({
                                                 getButtonState({isActive: focused || isHovered, isPressed: pressed, isComplete: success, isDisabled: disabled, isInteractive: interactive}),
                                                 true,
                                             ),
-                                        ...(Array.isArray(wrapperStyle) ? wrapperStyle : [wrapperStyle]),
+                                        ...[wrapperStyle].flat(),
                                         shouldGreyOutWhenDisabled && disabled && styles.buttonOpacityDisabled,
                                         isHovered &&
                                             interactive &&
@@ -783,11 +801,12 @@ function MenuItem({
                                 disabledStyle={shouldUseDefaultCursorWhenDisabled && [styles.cursorDefault]}
                                 disabled={disabled}
                                 ref={mergeRefs(ref, popoverAnchor, pressableRef)}
-                                role={interactive ? role : undefined}
-                                accessibilityLabel={accessibilityLabelWithContextMenuHint}
-                                accessibilityHint={accessibilityHint}
-                                // The label repeats the title, so a masked title also masks the row that carries the label
-                                forwardedFSClass={forwardedFSClass === CONST.FULLSTORY.CLASS.MASK ? forwardedFSClass : undefined}
+                                role={interactive ? rowRole : undefined}
+                                linkRoute={rowLinkRoute}
+                                accessibilityLabel={rowAccessibility.accessibilityLabel}
+                                accessibilityHint={rowAccessibility.accessibilityHint}
+                                aria-describedby={rowAccessibility.accessibilityDescribedBy}
+                                forwardedFSClass={pressableFSClass}
                                 accessible={shouldBeAccessible}
                                 accessibilityState={accessibilityState ?? (role === CONST.ROLE.TAB ? {selected: focused} : undefined)}
                                 tabIndex={interactive ? tabIndex : -1}
@@ -929,7 +948,7 @@ function MenuItem({
                                                                                 isSelectable={shouldEnableTextSelection ? true : undefined}
                                                                             />
                                                                         ) : (
-                                                                            <Text style={styles.webViewStyles.baseFontStyle}>{convertToLTR(Parser.htmlToText(processedTitle))}</Text>
+                                                                            <MenuItemHtmlTitle processedTitle={processedTitle} />
                                                                         )}
                                                                     </View>
                                                                 )}
@@ -1101,6 +1120,10 @@ function MenuItem({
                                                 shouldRenderMessageAsHTML={shouldRenderHintAsHTML}
                                             />
                                         )}
+                                        <HiddenAccessibilityDescription
+                                            description={rowAccessibility.description}
+                                            nativeID={rowAccessibility.descriptionID}
+                                        />
                                     </View>
                                 )}
                             </PressableWithSecondaryInteraction>
