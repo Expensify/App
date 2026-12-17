@@ -135,7 +135,7 @@ import {getReportActionsFromSearchSnapshot, getReportFromSearchSnapshot, setOpti
 import {convertAttendeesToArray} from './AttendeeUtils';
 import {isBillReport} from './BillUtils';
 import {getCardFeedsForDisplay} from './CardFeedUtils';
-import {getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard, isTravelCardTransaction} from './CardUtils';
+import {getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard} from './CardUtils';
 import {getCategoryGLCode, getDecodedCategoryName} from './CategoryUtils';
 import getCollator from './CollatorUtils';
 import {convertToBackendAmount} from './CurrencyUtils';
@@ -3920,13 +3920,6 @@ function formattedCardNameWithDotAndLastFour(formattedCardName: string, lastFour
 }
 
 /**
- * Search sends "Expensify Card" as the group's card name when an Expensify Card has no title, so that value is not a title.
- */
-function getSearchExpensifyCardTitle(searchCardName?: string): string | undefined {
-    return searchCardName && searchCardName !== CONST.EXPENSIFY_CARD.BANK ? searchCardName : undefined;
-}
-
-/**
  * @private
  * Organizes data into List Sections grouped by card for display, for the TransactionGroupListItemType of Search Results.
  *
@@ -3974,12 +3967,11 @@ function getCardSections(
                     } else {
                         formattedCardName = getCardDescriptionForSearchTable(
                             {
-                                cardID: cardGroup.cardID,
                                 bank: cardGroup.bank,
                                 cardName: cardGroup.cardName,
                                 lastFourPAN: cardGroup.lastFourPAN,
                                 nameValuePairs: {cardTitle: card?.nameValuePairs?.cardTitle},
-                            } as OnyxTypes.Card,
+                            },
                             translate,
                             personalDetails?.displayName,
                         );
@@ -4000,13 +3992,9 @@ function getCardSections(
                     ? translate('cardTransactions.personalCard')
                     : getFeedNameForDisplay(
                           translate,
-                          cardGroup.bank as OnyxTypes.CompanyCardFeed,
+                          cardGroup.bank,
                           cardFeeds,
-                          card?.fundID
-                              ? cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${card.fundID}`]?.settings?.companyCardNicknames?.[
-                                    cardGroup.bank as OnyxTypes.CompanyCardFeed
-                                ]
-                              : undefined,
+                          card?.fundID ? cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${card.fundID}`]?.settings?.companyCardNicknames?.[card.bank] : undefined,
                           true,
                           cardGroup?.feedCountry,
                       ),
