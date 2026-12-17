@@ -1670,6 +1670,7 @@ const translations: TranslationDeepObject<typeof en> = {
         receiptEnhancementsEnabled: 'Beleg-Optimierungen aktiviert',
         processingReceipt: 'Beleg wird verarbeitet...',
         receiptCaptured: 'Beleg erfasst',
+        autoCaptureHoldStill: 'Stillhalten, Beleg wird aufgenommen',
         shutter: 'Foto aufnehmen',
         gallery: 'Galerie',
         deleteReceipt: 'Beleg löschen',
@@ -5968,6 +5969,8 @@ ${amount} für ${merchant} – ${date}`,
                         return 'Editor';
                     case CONST.POLICY.ROLE.CARD_ADMIN:
                         return 'Kartenverwaltung';
+                    case CONST.POLICY.ROLE.INTEGRATION_ADMIN:
+                        return 'Integrationsadministrator';
                     case CONST.POLICY.ROLE.PEOPLE_ADMIN:
                         return 'Personenverwaltung';
                     case CONST.POLICY.ROLE.PAYMENTS_ADMIN:
@@ -8500,6 +8503,7 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
             cardAdmins: 'Karten-Admins',
             peopleAdmins: 'Personaladministratoren',
             paymentsAdmins: 'Zahlungsadmins',
+            integrationAdmins: 'Integrationsadmins',
             members: 'Mitglieder',
             workArrangement: 'Arbeitsvereinbarung',
             officeBased: 'Bürobasiert',
@@ -8670,6 +8674,9 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
             errorODIntegration: (oldDotPolicyConnectionsURL: string) =>
                 `Bei einer in Expensify Classic eingerichteten Verbindung ist ein Fehler aufgetreten. [Wechsle zu Expensify Classic, um dieses Problem zu beheben.](${oldDotPolicyConnectionsURL})`,
             goToODToSettings: 'Wechsle zu Expensify Classic, um deine Einstellungen zu verwalten.',
+            errorODIntegrationNonAdmin:
+                'Bei einer in Expensify Classic eingerichteten Verbindung ist ein Fehler aufgetreten. Wende dich an einen Workspace-Admin, um das Problem zu beheben.',
+            goToODToSettingsNonAdmin: 'Diese Verbindung wird in Expensify Classic verwaltet. Wende dich an einen Workspace-Admin, um die Einstellungen zu verwalten.',
             integrationWaitlist: {
                 comingSoon: 'Demnächst verfügbar',
                 joinWaitlist: 'Warteliste beitreten',
@@ -12402,6 +12409,18 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             updateExisting: 'Vorhandene aktualisieren',
         },
         chartValueUnavailable: 'Nicht verfügbar',
+        mergeReportsSuggestion: {
+            title: 'Stattdessen diese Berichte zusammenführen?',
+            description: 'Sie verschieben alle Ausgaben aus diesem Bericht in einen anderen. Durch Zusammenführen geschieht dies in einem Schritt.',
+            findMergeReports: 'Gehen Sie das nächste Mal zu Ausgaben > Berichte, wählen Sie beide Berichte aus und wählen Sie Berichte zusammenführen.',
+            deletesEmptyReport: 'Beim Zusammenführen wird der leere Bericht ebenfalls gelöscht.',
+            justMove: 'Einfach verschieben',
+            mergeReports: 'Berichte zusammenführen',
+            destinationUnavailableTitle: 'Bericht nicht verfügbar',
+            destinationUnavailableDescription: 'Der ausgewählte Bericht ist nicht mehr verfügbar. Wählen Sie einen anderen Bericht aus, um Ihre Ausgaben zu verschieben.',
+            mergeBlockedTitle: 'Berichte konnten nicht zusammengeführt werden',
+            mergeBlockedDescription: 'Die Berichte oder die ausgewählten Ausgaben haben sich geändert. Daher können die Berichte nicht mehr zusammengeführt werden.',
+        },
     },
     genericErrorPage: {
         title: 'Ups, da ist etwas schiefgelaufen!',

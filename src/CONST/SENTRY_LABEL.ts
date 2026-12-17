@@ -1881,6 +1881,7 @@ const SENTRY_LABEL = {
             CHOOSE_FILE: 'Scan-ChooseFile',
             CHOOSE_FILES: 'Scan-ChooseFiles',
             SHUTTER: 'Scan-Shutter',
+            GO_BACK: 'Scan-GoBack',
             MULTI_SCAN_EDUCATIONAL_CONFIRM: 'Scan-MultiScanEducationalConfirm',
         },
         ODOMETER_IMAGE: {
@@ -4110,6 +4111,10 @@ const SENTRY_LABEL = {
     },
     HOLD_OR_REJECT_EDUCATIONAL_MODAL: {
         CONFIRM_BUTTON: 'HoldOrRejectEducationalModal-ConfirmButton',
+    },
+    MERGE_REPORTS_SUGGESTION: {
+        JUST_MOVE_BUTTON: 'MergeReportsSuggestion-JustMove',
+        MERGE_REPORTS_BUTTON: 'MergeReportsSuggestion-MergeReports',
     },
     HOLD_SUBMITTER_EDUCATIONAL_MODAL: {
         CONFIRM_BUTTON: 'HoldSubmitterEducationalModal-ConfirmButton',

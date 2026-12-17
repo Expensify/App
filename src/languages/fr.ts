@@ -1672,6 +1672,7 @@ const translations: TranslationDeepObject<typeof en> = {
         receiptEnhancementsEnabled: 'Améliorations des reçus activées',
         processingReceipt: 'Traitement du reçu...',
         receiptCaptured: 'Reçu capturé',
+        autoCaptureHoldStill: 'Ne bougez pas, capture du reçu en cours',
         shutter: 'Prendre une photo',
         gallery: 'Galerie',
         deleteReceipt: 'Supprimer le reçu',
@@ -5968,6 +5969,8 @@ ${amount} pour ${merchant} - ${date}`,
                         return 'Éditeur';
                     case CONST.POLICY.ROLE.CARD_ADMIN:
                         return 'Administrateur de carte';
+                    case CONST.POLICY.ROLE.INTEGRATION_ADMIN:
+                        return 'Administrateur des intégrations';
                     case CONST.POLICY.ROLE.PEOPLE_ADMIN:
                         return 'Administrateur des personnes';
                     case CONST.POLICY.ROLE.PAYMENTS_ADMIN:
@@ -8516,6 +8519,7 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
             cardAdmins: 'Administrateurs de cartes',
             peopleAdmins: 'Administrateurs des personnes',
             paymentsAdmins: 'Administrateurs des paiements',
+            integrationAdmins: 'Administrateurs des intégrations',
             members: 'Membres',
             workArrangement: 'Modalités de travail',
             officeBased: 'Basé au bureau',
@@ -8684,6 +8688,9 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
             errorODIntegration: (oldDotPolicyConnectionsURL: string) =>
                 `Une erreur s’est produite avec une connexion configurée dans Expensify Classic. [Accédez à Expensify Classic pour corriger ce problème.](${oldDotPolicyConnectionsURL})`,
             goToODToSettings: 'Accédez à Expensify Classic pour gérer vos paramètres.',
+            errorODIntegrationNonAdmin:
+                "Une erreur s'est produite avec une connexion configurée dans Expensify Classic. Contactez un administrateur de l'espace de travail pour résoudre ce problème.",
+            goToODToSettingsNonAdmin: "Cette connexion est gérée dans Expensify Classic. Contactez un administrateur de l'espace de travail pour gérer ses paramètres.",
             integrationWaitlist: {
                 comingSoon: 'Bientôt disponible',
                 joinWaitlist: 'Rejoindre la liste d’attente',
@@ -12427,6 +12434,18 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             updateExisting: 'Mettre à jour l’existant',
         },
         chartValueUnavailable: 'Indisponible',
+        mergeReportsSuggestion: {
+            title: 'Fusionner ces notes de frais à la place ?',
+            description: 'Vous déplacez toutes les dépenses de cette note de frais vers une autre. La fusion le fait en une seule étape.',
+            findMergeReports: 'La prochaine fois, allez dans Dépenses > Notes de frais, sélectionnez les deux notes de frais et choisissez Fusionner les notes de frais.',
+            deletesEmptyReport: 'La fusion supprime également la note de frais vide.',
+            justMove: 'Déplacer simplement',
+            mergeReports: 'Fusionner les notes de frais',
+            destinationUnavailableTitle: 'Note de frais indisponible',
+            destinationUnavailableDescription: 'La note de frais sélectionnée n’est plus disponible. Choisissez-en une autre pour déplacer vos dépenses.',
+            mergeBlockedTitle: 'Impossible de fusionner les notes de frais',
+            mergeBlockedDescription: 'Les notes de frais ou les dépenses sélectionnées ont changé. La fusion n’est plus possible.',
+        },
     },
     genericErrorPage: {
         title: 'Oups, quelque chose s’est mal passé !',

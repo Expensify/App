@@ -1663,6 +1663,7 @@ const translations: TranslationDeepObject<typeof en> = {
         receiptEnhancementsEnabled: 'Melhorias de recibos ativadas',
         processingReceipt: 'Processando recibo...',
         receiptCaptured: 'Recibo capturado',
+        autoCaptureHoldStill: 'Fique parado, capturando o recibo',
         shutter: 'Tirar foto',
         gallery: 'Galeria',
         deleteReceipt: 'Excluir recibo',
@@ -5925,6 +5926,8 @@ ${amount} para ${merchant} - ${date}`,
                         return 'Editor';
                     case CONST.POLICY.ROLE.CARD_ADMIN:
                         return 'Admin. do cartão';
+                    case CONST.POLICY.ROLE.INTEGRATION_ADMIN:
+                        return 'Admin de integrações';
                     case CONST.POLICY.ROLE.PEOPLE_ADMIN:
                         return 'Admin de pessoas';
                     case CONST.POLICY.ROLE.PAYMENTS_ADMIN:
@@ -8438,6 +8441,7 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
             cardAdmins: 'Administradores de cartões',
             peopleAdmins: 'Administradores de pessoas',
             paymentsAdmins: 'Administradores de pagamentos',
+            integrationAdmins: 'Administradores de integrações',
             members: 'Membros',
             workArrangement: 'Arranjo de trabalho',
             officeBased: 'Baseado em escritório',
@@ -8603,6 +8607,9 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
             errorODIntegration: (oldDotPolicyConnectionsURL: string) =>
                 `Há um erro em uma conexão configurada no Expensify Classic. [Acesse o Expensify Classic para corrigir esse problema.](${oldDotPolicyConnectionsURL})`,
             goToODToSettings: 'Vá para o Expensify Classic para gerenciar suas configurações.',
+            errorODIntegrationNonAdmin:
+                'Há um erro com uma conexão configurada no Expensify Classic. Entre em contato com um administrador do espaço de trabalho para corrigir este problema.',
+            goToODToSettingsNonAdmin: 'Esta conexão é gerenciada no Expensify Classic. Entre em contato com um administrador do espaço de trabalho para gerenciar suas configurações.',
             integrationWaitlist: {
                 comingSoon: 'Em breve',
                 joinWaitlist: 'Entrar na lista de espera',
@@ -12312,6 +12319,18 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             updateExisting: 'Atualizar existente',
         },
         chartValueUnavailable: 'Indisponível',
+        mergeReportsSuggestion: {
+            title: 'Mesclar estes relatórios em vez disso?',
+            description: 'Você está movendo todas as despesas deste relatório para outro. Mesclar faz isso em uma única etapa.',
+            findMergeReports: 'Da próxima vez, vá em Gastos > Relatórios, selecione os dois relatórios e escolha Mesclar relatórios.',
+            deletesEmptyReport: 'A mesclagem também exclui o relatório vazio.',
+            justMove: 'Apenas mova',
+            mergeReports: 'Mesclar relatórios',
+            destinationUnavailableTitle: 'Relatório indisponível',
+            destinationUnavailableDescription: 'O relatório selecionado não está mais disponível. Escolha outro relatório para mover suas despesas.',
+            mergeBlockedTitle: 'Não foi possível mesclar os relatórios',
+            mergeBlockedDescription: 'Os relatórios ou a seleção de despesas mudaram, por isso não é mais possível mesclar os relatórios.',
+        },
     },
     genericErrorPage: {
         title: 'Opa, algo deu errado!',

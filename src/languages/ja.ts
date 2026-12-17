@@ -1648,6 +1648,7 @@ const translations: TranslationDeepObject<typeof en> = {
         receiptEnhancementsEnabled: 'レシート補正をオンにしました',
         processingReceipt: 'レシートを処理しています...',
         receiptCaptured: 'レシートを取り込みました',
+        autoCaptureHoldStill: 'そのまま動かさないでください。レシートを撮影しています',
         shutter: '写真を撮る',
         gallery: 'ギャラリー',
         deleteReceipt: '領収書を削除',
@@ -5875,6 +5876,8 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
                         return '編集者';
                     case CONST.POLICY.ROLE.CARD_ADMIN:
                         return 'カード管理者';
+                    case CONST.POLICY.ROLE.INTEGRATION_ADMIN:
+                        return '連携管理者';
                     case CONST.POLICY.ROLE.PEOPLE_ADMIN:
                         return 'メンバー管理';
                     case CONST.POLICY.ROLE.PAYMENTS_ADMIN:
@@ -8329,6 +8332,7 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
             cardAdmins: 'カード管理者',
             peopleAdmins: 'People 管理者',
             paymentsAdmins: '支払い管理者',
+            integrationAdmins: '連携管理者',
             members: 'メンバー',
             workArrangement: '勤務形態',
             officeBased: 'オフィス勤務',
@@ -8494,6 +8498,8 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
             errorODIntegration: (oldDotPolicyConnectionsURL: string) =>
                 `Expensify Classic で設定されている接続にエラーがあります。[この問題を解決するには Expensify Classic に移動してください。](${oldDotPolicyConnectionsURL})`,
             goToODToSettings: '設定を管理するには、Expensify Classic に移動してください。',
+            errorODIntegrationNonAdmin: 'Expensify Classic で設定された接続にエラーがあります。この問題を解決するには、ワークスペース管理者に連絡してください。',
+            goToODToSettingsNonAdmin: 'この接続は Expensify Classic で管理されています。設定を管理するには、ワークスペース管理者に連絡してください。',
             integrationWaitlist: {
                 comingSoon: '近日公開予定',
                 joinWaitlist: 'ウェイトリストに参加',
@@ -12142,6 +12148,18 @@ ${reportName}`,
             updateExisting: '既存のものを更新',
         },
         chartValueUnavailable: '利用できません',
+        mergeReportsSuggestion: {
+            title: '代わりにこれらのレポートをマージしますか？',
+            description: 'このレポートのすべての経費を、別のレポートに移動しようとしています。マージを使えば、1 回の操作で実行できます。',
+            findMergeReports: '次回は、「支出」＞「レポート」に移動し、両方のレポートを選択して「レポートを結合」を選びます。',
+            deletesEmptyReport: 'マージすると、空のレポートも削除されます。',
+            justMove: '移動するだけ',
+            mergeReports: 'レポートを統合',
+            destinationUnavailableTitle: 'レポートを利用できません',
+            destinationUnavailableDescription: '選択したレポートは利用できなくなりました。経費を移動するには、別のレポートを選択してください。',
+            mergeBlockedTitle: 'レポートを統合できませんでした',
+            mergeBlockedDescription: 'レポートまたは選択した経費が変更されたため、レポートを統合できなくなりました。',
+        },
     },
     genericErrorPage: {
         title: 'おっと、問題が発生しました！',

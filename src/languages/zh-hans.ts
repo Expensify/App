@@ -1607,6 +1607,7 @@ const translations: TranslationDeepObject<typeof en> = {
         receiptEnhancementsEnabled: '已开启收据增强',
         processingReceipt: '正在处理收据...',
         receiptCaptured: '已拍摄收据',
+        autoCaptureHoldStill: '请保持不动，正在拍摄收据',
         shutter: '拍照',
         gallery: '图库',
         deleteReceipt: '删除收据',
@@ -5729,6 +5730,8 @@ ${amount}，商户：${merchant} - 日期：${date}`,
                         return '编辑';
                     case CONST.POLICY.ROLE.CARD_ADMIN:
                         return '卡管理员';
+                    case CONST.POLICY.ROLE.INTEGRATION_ADMIN:
+                        return '集成管理员';
                     case CONST.POLICY.ROLE.PEOPLE_ADMIN:
                         return '人员管理';
                     case CONST.POLICY.ROLE.PAYMENTS_ADMIN:
@@ -8113,6 +8116,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             cardAdmins: '卡片管理员',
             peopleAdmins: '人员管理员',
             paymentsAdmins: '付款管理员',
+            integrationAdmins: '集成管理员',
             members: '成员',
             workArrangement: '工作安排',
             officeBased: '以办公室为基地',
@@ -8270,6 +8274,8 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             },
             errorODIntegration: (oldDotPolicyConnectionsURL: string) => `Expensify Classic 中已设置的某个连接出错。[前往 Expensify Classic 解决此问题](${oldDotPolicyConnectionsURL})`,
             goToODToSettings: '前往 Expensify Classic 管理您的设置。',
+            errorODIntegrationNonAdmin: '在 Expensify Classic 中设置的连接出现错误。请联系工作区管理员以解决此问题。',
+            goToODToSettingsNonAdmin: '此连接在 Expensify Classic 中管理。请联系工作区管理员以管理其设置。',
             integrationWaitlist: {
                 comingSoon: '即将推出',
                 joinWaitlist: '加入候补名单',
@@ -11815,6 +11821,18 @@ ${reportName}`,
         weekOf: ({date}: {date: string}) => `${date} 当周`,
         saveEdits: {title: '保存编辑', prompt: ({name}: {name: string}) => `要更新对“${name}”的更改，还是创建一个新项？`, createNew: '新建', updateExisting: '更新现有内容'},
         chartValueUnavailable: '不可用',
+        mergeReportsSuggestion: {
+            title: '要改为合并这些报表吗？',
+            description: '您正在将此报表中的所有报销移动到另一份报表。合并功能可以一步完成。',
+            findMergeReports: '下次请前往“支出”>“报表”，选中这两个报表，然后选择“合并报表”。',
+            deletesEmptyReport: '合并操作还会删除空报销单。',
+            justMove: '只管移动',
+            mergeReports: '合并报表',
+            destinationUnavailableTitle: '报表不可用',
+            destinationUnavailableDescription: '所选报表已不可用。请选择其他报表来移动费用。',
+            mergeBlockedTitle: '无法合并报表',
+            mergeBlockedDescription: '报表或所选费用已发生变化，因此无法再合并这些报表。',
+        },
     },
     genericErrorPage: {
         title: '哎呀，出错了！',
