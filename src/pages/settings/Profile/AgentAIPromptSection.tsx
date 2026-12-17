@@ -8,7 +8,6 @@ import TextInput from '@components/TextInput';
 
 import useFetchAfterAppLoaded from '@hooks/useFetchAfterAppLoaded';
 import useKeyboardDrivenScroll from '@hooks/useKeyboardDrivenScroll';
-import type {ScrollWithKeyboardOptions} from '@hooks/useKeyboardDrivenScroll/types';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -17,10 +16,7 @@ import useScrollOnKeyboardReopen from '@hooks/useScrollOnKeyboardReopen';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearAgentPromptUpdateError, openProfilePage, updateAgentPrompt} from '@libs/actions/Agent';
-import getPlatform from '@libs/getPlatform';
 import {containsHtmlTag} from '@libs/ValidationUtils';
-
-import scrollToMultilineInput from '@pages/settings/Agents/scrollToMultilineInput';
 
 import variables from '@styles/variables';
 
@@ -35,6 +31,10 @@ import type {AnimatedRef} from 'react-native-reanimated';
 import {Str} from 'expensify-common';
 import React, {useEffect, useRef, useState} from 'react';
 import {Keyboard, View} from 'react-native';
+
+import type {ScrollAgentPromptOptions} from './scrollAgentPromptIntoView/types';
+
+import scrollAgentPromptIntoView from './scrollAgentPromptIntoView';
 
 const MAX_VISIBLE_PROMPT_LINES = 15;
 const SAVED_CONFIRMATION_DURATION_MS = 2000;
@@ -138,21 +138,13 @@ function AgentAIPromptSection({accountID, parentScrollViewRef}: AgentAIPromptSec
     };
 
     const promptWrapperRef = useRef<ComponentRef<typeof View>>(null);
-    // To the prompt's top, which the scroll view stops at its end where Save is. A window shorter than the prompt, e.g. landscape, is left to Android's own scroll to the caret. iOS has none to fall back on, so it keeps scrolling to the end.
-    const scrollPromptIntoView = (options?: ScrollWithKeyboardOptions) => {
-        const contentView = parentScrollViewRef.current?.getInnerViewRef?.();
-        if (getPlatform() !== CONST.PLATFORM.ANDROID || !contentView) {
-            scrollToMultilineInput(scrollWithKeyboard, true, Number.MAX_SAFE_INTEGER, options);
-            return;
-        }
-        promptWrapperRef.current?.measureLayout(contentView, (_x, y, _width, height) => {
-            scrollToMultilineInput(scrollWithKeyboard, true, y, {...options, minVisibleHeight: height});
-        });
+    const scrollPromptIntoView = (options?: ScrollAgentPromptOptions) => {
+        scrollAgentPromptIntoView(scrollWithKeyboard, promptWrapperRef.current, parentScrollViewRef.current?.getInnerViewRef?.(), options);
     };
 
     const isInputFocusedRef = useRef(false);
     // Android reopens the keyboard for a prompt that kept focus without a new focus event, so the page must scroll again
-    const resetScrollOnKeyboardReopen = useScrollOnKeyboardReopen(inputRef, () => scrollPromptIntoView({shouldIgnoreEarlierDrag: true}), true);
+    const resetScrollOnKeyboardReopen = useScrollOnKeyboardReopen(inputRef, () => scrollPromptIntoView({isRepeatScroll: true, shouldIgnoreEarlierDrag: true}), true);
 
     const scrollInputIntoView = () => {
         isInputFocusedRef.current = true;
@@ -191,7 +183,7 @@ function AgentAIPromptSection({accountID, parentScrollViewRef}: AgentAIPromptSec
     const handleChangeText = (text: string) => {
         setDraftPrompt(text);
         // Typing sends no focus, so the first change after a drag brings Save and the typed line back
-        scrollPromptIntoView({shouldScrollOnlyAfterDrag: true});
+        scrollPromptIntoView({isRepeatScroll: true, shouldScrollOnlyAfterDrag: true});
         if (showEmptyError && text.trim()) {
             setShowEmptyError(false);
         }
@@ -227,7 +219,7 @@ function AgentAIPromptSection({accountID, parentScrollViewRef}: AgentAIPromptSec
                             return;
                         }
                         // Typing brings the typed line back into view even after the user dragged the page, as the native caret scroll would
-                        scrollPromptIntoView({shouldIgnoreEarlierDrag: true});
+                        scrollPromptIntoView({isRepeatScroll: true, shouldIgnoreEarlierDrag: true});
                     }}
                 >
                     <TextInput
