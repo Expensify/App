@@ -711,6 +711,9 @@ const CONST = {
             NOTHING_TO_PAY: 'nothingToPay',
         },
     },
+    EXPORT_MODE: {
+        EXPENSIFY_CARD_SETTLEMENTS: 'expensifyCardSettlements',
+    },
     BULK_ACTION: {
         STATE: {
             RUNNING: 'running',
