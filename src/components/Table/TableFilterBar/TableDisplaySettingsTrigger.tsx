@@ -1,14 +1,17 @@
+import DisplaySettingsChangedIndicator from '@components/DisplaySettingsChangedIndicator';
 import Icon from '@components/Icon';
 import {PressableWithFeedback} from '@components/Pressable';
 import {ListFilterHeightContextProvider} from '@components/Search/FilterComponents/ListFilterHeightContext';
 import DropdownButton from '@components/Search/FilterDropdowns/DropdownButton';
 import FilterPopupButton from '@components/Search/FilterDropdowns/FilterPopupButton';
 import type {PopoverComponentProps} from '@components/Search/FilterDropdowns/FilterPopupButton';
+import getSearchHeaderIconSize from '@components/Search/SearchPageHeader/getSearchHeaderIconSize';
 import {useTableContext} from '@components/Table/TableContext';
 import type {TableColumn} from '@components/Table/types';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -47,6 +50,7 @@ export default function TableDisplaySettingsTrigger() {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Eye']);
+    const {shouldUseNarrowLayout: shouldUseNarrowFilterBarLayout, isMediumScreenWidth} = useResponsiveLayout();
     const {columns, shouldUseNarrowTableLayout, isSortingChanged} = useTableContext();
     const changedSettingsCount = isSortingChanged ? 1 : 0;
 
@@ -66,21 +70,16 @@ export default function TableDisplaySettingsTrigger() {
                         role={CONST.ROLE.BUTTON}
                         sentryLabel={CONST.SENTRY_LABEL.TABLE.SETTINGS}
                         hoverStyle={styles.buttonHoveredBG}
-                        style={[styles.justifyContentCenter, styles.alignItemsCenter, styles.componentSizeNormal, styles.borderRadiusCircle]}
+                        style={styles.searchActionsBar(shouldUseNarrowFilterBarLayout)}
                         onPress={onPress}
                     >
                         <View>
                             <Icon
-                                size={CONST.ICON_SIZE.SMALL}
+                                size={getSearchHeaderIconSize(isMediumScreenWidth, shouldUseNarrowFilterBarLayout)}
                                 src={icons.Eye}
                                 fill={theme.icon}
                             />
-                            {changedSettingsCount > 0 && (
-                                <View
-                                    testID="TableDisplayChangedIndicator"
-                                    style={[styles.statusIndicator, styles.searchDisplayIndicator, styles.statusIndicatorColor(theme.success)]}
-                                />
-                            )}
+                            {changedSettingsCount > 0 && <DisplaySettingsChangedIndicator isCompact={!shouldUseNarrowFilterBarLayout} />}
                         </View>
                     </PressableWithFeedback>
                 )}
@@ -93,7 +92,6 @@ export default function TableDisplaySettingsTrigger() {
             label={translate('search.display.labelWithCount', {count: changedSettingsCount})}
             sentryLabel={CONST.SENTRY_LABEL.TABLE.SETTINGS}
             value={null}
-            wrapperStyle={styles.mt0Half}
             PopoverComponent={renderTableDisplaySettingsPopover}
             popoverAnchorAlignment={DISPLAY_POPOVER_ANCHOR_ALIGNMENT}
         />

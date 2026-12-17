@@ -380,6 +380,7 @@ jest.mock('@hooks/useThemeStyles', () =>
         getSelectionListPopoverHeight: jest.fn(() => ({})),
         searchBarWidth: jest.fn(() => ({})),
         statusIndicatorColor: jest.fn(() => ({})),
+        searchActionsBar: jest.fn(() => ({})),
         ml3: {marginLeft: 12},
     })),
 );
@@ -3472,7 +3473,7 @@ describe('Table', () => {
             setLayout(layout);
             render(<TaxesWithDisplaySettings />);
             await waitForBatchedUpdatesWithAct();
-            expect(screen.queryByTestId('TableDisplayChangedIndicator')).toBeNull();
+            expect(screen.queryByTestId('DisplaySettingsChangedIndicator')).toBeNull();
             expect(screen.getByLabelText('search.display.labelWithCount')).toBeOnTheScreen();
 
             // When the user sorts by Tax code
@@ -3482,14 +3483,14 @@ describe('Table', () => {
             fireEvent.press(screen.getByText('common.apply'));
 
             // Then the icon shows a dot, and screen readers hear the count in the button's name
-            expect(screen.getByTestId('TableDisplayChangedIndicator')).toBeOnTheScreen();
+            expect(screen.getByTestId('DisplaySettingsChangedIndicator')).toBeOnTheScreen();
             expect(screen.getByLabelText('search.display.labelWithCount (1)')).toBeOnTheScreen();
 
             // When the user presses Reset in the Display popup
             fireEvent.press(screen.getByText('common.reset'));
 
             // Then the dot and the count go away
-            expect(screen.queryByTestId('TableDisplayChangedIndicator')).toBeNull();
+            expect(screen.queryByTestId('DisplaySettingsChangedIndicator')).toBeNull();
             expect(screen.getByLabelText('search.display.labelWithCount')).toBeOnTheScreen();
         });
     });
