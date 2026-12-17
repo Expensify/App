@@ -1576,6 +1576,8 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Utwórz',
             lessThanHours: (formattedHours: string) => `<${formattedHours} godz.`,
         },
+        copyChartImage: 'Skopiuj wykres jako obraz',
+        copyChartImageError: 'Nie udało się skopiować wykresu. Spróbuj ponownie.',
     },
     allSettingsScreen: {
         subscription: 'Subskrypcja',

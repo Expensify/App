@@ -1502,6 +1502,8 @@ const translations: TranslationDeepObject<typeof en> = {
             create: 'Erstellen',
             lessThanHours: (formattedHours: string) => `<${formattedHours} Stunden`,
         },
+        copyChartImage: 'Diagram als Bild kopieren',
+        copyChartImageError: 'Diagram konnte nicht kopiert werden. Bitte versuchen Sie es erneut.',
     },
     allSettingsScreen: {
         subscription: 'Abonnement',
