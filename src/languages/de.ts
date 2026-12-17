@@ -3579,7 +3579,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 expensifyTermsAccessibilityLabel: 'Ich stimme den Allgemeinen Geschäftsbedingungen und der Datenschutzerklärung von Expensify zu.',
                 wiseTerms: `<strong>Durch Klicken auf „Bestätigen“</strong> ermächtige ich Wise, meine Überweisungen zu verarbeiten, stimme den <a href="${CONST.WISE.TERMS_URL}">Nutzungsbedingungen</a> von Wise zu, erkläre mich mit dem Erhalt elektronischer Unterlagen gemäß der <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Richtlinie für elektronische Kommunikation</a> von Wise einverstanden und nehme die <a href="${CONST.WISE.PRIVACY_URL}">Datenschutzrichtlinie</a> zur Kenntnis.`,
                 wiseTermsAccessibilityLabel:
-                    'Wenn ich auf „Bestätigen“ klicke, ermächtige ich Wise, meine Überweisungen zu verarbeiten, stimme den Nutzungsbedingungen von Wise zu, willige in den Erhalt elektronischer Dokumente gemäß der Richtlinie für elektronische Kommunikation von Wise ein und akzeptiere die Datenschutzrichtlinie.',
+                    'Durch Klicken auf „Bestätigen“ ermächtige ich Wise, meine Überweisungen zu verarbeiten, stimme den Nutzungsbedingungen von Wise zu, erkläre mich mit dem Erhalt elektronischer Unterlagen gemäß der Richtlinie für elektronische Kommunikation von Wise einverstanden und nehme die Datenschutzrichtlinie zur Kenntnis.',
                 error: 'Bitte akzeptieren Sie alle Bedingungen, um fortzufahren.',
             },
             moreInfoNeeded: {

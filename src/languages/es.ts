@@ -3548,7 +3548,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 expensifyTermsAccessibilityLabel: 'Acepto los términos y condiciones y la política de privacidad de Expensify.',
                 wiseTerms: `<strong>Al hacer clic en Confirmar</strong>, autorizo a Wise a procesar mis transferencias y acepto las <a href="${CONST.WISE.TERMS_URL}">Condiciones de uso</a> de Wise, doy mi consentimiento para recibir registros electrónicos según lo establecido en la <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Política de comunicaciones electrónicas</a> de Wise y en la <a href="${CONST.WISE.PRIVACY_URL}">Política de privacidad</a>.`,
                 wiseTermsAccessibilityLabel:
-                    'Al hacer clic en Confirmar, autorizo a Wise a procesar mis transferencias y acepto las Condiciones de uso de Wise, doy mi consentimiento para recibir documentos electrónicos según lo establecido en la Política de comunicaciones electrónicas de Wise y acepto la Política de privacidad.',
+                    'Al hacer clic en Confirmar, autorizo a Wise a procesar mis transferencias y acepto las Condiciones de uso de Wise, doy mi consentimiento para recibir registros electrónicos según lo establecido en la Política de comunicaciones electrónicas de Wise y en la Política de privacidad.',
                 error: 'Acepta todos los términos para continuar.',
             },
             moreInfoNeeded: {

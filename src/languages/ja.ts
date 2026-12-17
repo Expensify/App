@@ -3534,7 +3534,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 expensifyTermsAccessibilityLabel: 'Expensifyの利用規約およびプライバシーポリシーに同意します。',
                 wiseTerms: `<strong>[確認] をクリックすることで</strong>、Wise が振替処理を行うことを承認し、Wise の<a href="${CONST.WISE.TERMS_URL}">利用規約</a>に同意するとともに、Wise の<a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">電子通信ポリシー</a>および<a href="${CONST.WISE.PRIVACY_URL}">プライバシーポリシー</a>に記載されたとおり電子記録を受け取ることに同意します。`,
                 wiseTermsAccessibilityLabel:
-                    '［確認］をクリックすると、Wise が送金を処理することを許可し、Wise の「利用規約」に同意するとともに、「電子コミュニケーションに関するポリシー」に記載されたとおり電子記録を受け取ること、および「プライバシーポリシー」に同意したものとみなされます。',
+                    '[確認] をクリックすることで、Wise が振替処理を行うことを承認し、Wise の利用規約に同意するとともに、Wise の電子通信ポリシーおよびプライバシーポリシーに記載されたとおり電子記録を受け取ることに同意します。',
                 error: '続行するにはすべての規約に同意してください。',
             },
             moreInfoNeeded: {headerTitle: '詳細情報が必要です', title: '追加情報を確認', subtitle: '決済パートナーが直接、追加情報を必要としています。数分で完了します。'},
