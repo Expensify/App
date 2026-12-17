@@ -1114,6 +1114,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             // Then the planner looks up the report preview in that chat's actions. The expense can't land in another chat, so no participant chat actions are needed.
