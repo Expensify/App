@@ -114,6 +114,7 @@ function bulkDuplicateTestExpenses(merchants: string[]) {
         targetPolicyCategories: undefined,
         targetPolicyTags: undefined,
         targetReport: undefined,
+        policyDraft: undefined,
         personalDetails: {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, login: EMAIL}},
         personalDetailsByLogins: {},
         isASAPSubmitBetaEnabled: false,
