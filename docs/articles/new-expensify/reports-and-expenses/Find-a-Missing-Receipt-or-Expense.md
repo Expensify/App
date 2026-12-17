@@ -19,15 +19,13 @@ If you added the receipt recently, open **Home** and check **Recently added** fo
 
 ## How to find a primary receipt
 
-Clear unexpected filters before narrowing your search:
-
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend > Expenses**.
-2. Select **X** in the search field to clear keyword text. Select **Reset** on web, or **Filters > Reset** on mobile, to clear filters.
-3. Select **Filters**. In **Describe your search**, enter any details you remember, such as the merchant, amount, or approximate date. Concierge uses your description to apply search filters.
+2. Select **Filters**.
+3. In **Describe your search**, enter any details you remember, such as the merchant, amount, or approximate date. Concierge uses your description to apply search filters.
 4. Select **Apply** and review the matching expenses.
 5. Open the expense or select its thumbnail in the **Receipt** column to view the primary receipt.
 
-To narrow your results, select **Filters** and add more criteria. In a saved search, **Reset** restores the saved filters rather than clearing them. Return to **Spend > Expenses** to start over. For general search instructions, see [Getting Started with the Spend Page](/articles/new-expensify/reports-and-expenses/Getting-Started-with-the-Spend-Page#how-to-search-expenses-and-reports).
+To narrow your results, select **Filters** and add more criteria. To start over, select **Reset**. [Learn how to use search operators to filter expenses](/articles/new-expensify/reports-and-expenses/Use-Search-Operators-to-Filter-and-Analyze).
 
 ![Spend page with filters exposed and Describe your search filled in]({{site.url}}/assets/images/spend_filters_describe-your-search.png){:width="100%"}
 
