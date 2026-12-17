@@ -89,4 +89,4 @@ function hasSameNames(names: string[], otherNames: string[]): boolean {
 }
 
 export {isVisibleToMember, getMemberVisibleNames, getMemberVisibilityPatches, hasSameNames};
-export type {VisibilityItem, VisibleToPatches};
+export type {VisibleToPatches};
