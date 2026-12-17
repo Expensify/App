@@ -28,6 +28,7 @@ import type SCREENS from '@src/SCREENS';
 import type {CompanyCardFeedWithDomainID, CompanyCardFeedWithNumber} from '@src/types/onyx/CardFeeds';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 
+import {CONST as COMMON_CONST} from 'expensify-common';
 import React, {useEffect, useState} from 'react';
 
 type WorkspaceVerifyWorkAccountPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.COMPANY_CARD_VERIFY_WORK_EMAIL>;
@@ -51,7 +52,7 @@ function WorkspaceVerifyWorkAccountPageContent({route}: WorkspaceVerifyWorkAccou
         if (!workEmail) {
             return;
         }
-        resendValidateCode({reasonCode: null}, workEmail);
+        resendValidateCode({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.VALIDATE_ACCOUNT}, workEmail);
     };
 
     const validateAccountAndMerge = (validateCode: string) => {
@@ -68,7 +69,11 @@ function WorkspaceVerifyWorkAccountPageContent({route}: WorkspaceVerifyWorkAccou
         }
         if (isWorkEmailValidated) {
             setLoading(true);
+            // The card feed name types leave out Plaid feed keys (plaid.ins_*); adding them reaches the 68 src files that name those types
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
             const feedValue = getCardFeedWithDomainID(feedInfo.feed, feedInfo.fundID) as CompanyCardFeedWithDomainID;
+            // The card feed name types leave out Plaid feed keys (plaid.ins_*); adding them reaches the 68 src files that name those types
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
             linkCardFeedToPolicy(Number(feedInfo.fundID), policyID, CONST.COMPANY_CARD.LINK_FEED_TYPE.COMPANY_CARD, feedInfo?.country, feedInfo.feed as CompanyCardFeedWithNumber)
                 .then(() => {
                     updateSelectedFeed(feedValue, policyID);
@@ -89,6 +94,7 @@ function WorkspaceVerifyWorkAccountPageContent({route}: WorkspaceVerifyWorkAccou
         <ValidateCodeActionContent
             handleSubmitForm={validateAccountAndMerge}
             sendValidateCode={sendValidateCode}
+            validateCodeReasonCode={COMMON_CONST.VALIDATE_CODE_REASONS.VALIDATE_ACCOUNT}
             validateCodeActionErrorField="getAccessiblePolicies"
             clearError={feedWithError?.error ? onDismissError : clearGetAccessiblePoliciesErrors}
             isLoading={loading || getAccessiblePoliciesAction?.loading}

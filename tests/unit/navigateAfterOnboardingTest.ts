@@ -2,7 +2,7 @@ import {
     exitOnboardingAfterAccountMerge,
     navigateAfterOnboarding,
     navigateAfterOnboardingWithMicrotaskQueue,
-    navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue,
+    navigateToConciergeAfterSubmitOnboardingWithMicrotaskQueue,
     setDeepLinkToOpenAfterOnboarding,
 } from '@libs/navigateAfterOnboarding';
 import dismissOnboardingModalBeforeExit from '@libs/Navigation/helpers/OnboardingNavigationUtils';
@@ -497,10 +497,10 @@ describe('navigateAfterOnboarding', () => {
             deferPendingNativeShareUntilOnboardingExit();
 
             // When that exit runs
-            exitOnboarding(() => navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue(undefined));
+            exitOnboarding(() => navigateToConciergeAfterSubmitOnboardingWithMicrotaskQueue(undefined));
 
             // Then the share flow is pushed after the landing navigation
-            expect(navigate).toHaveBeenNthCalledWith(1, ROUTES.HOME);
+            expect(navigate).toHaveBeenNthCalledWith(1, ROUTES.CONCIERGE);
             expect(navigate).toHaveBeenNthCalledWith(2, ROUTES.SHARE_ROOT, {waitForTransition: true});
         });
 

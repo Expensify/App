@@ -9,9 +9,11 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useLocalize from '@hooks/useLocalize';
 import useMultipleSnapshots from '@hooks/useMultipleSnapshots';
 import useNetwork from '@hooks/useNetwork';
+import useNonPersonalAndWorkspaceCardList from '@hooks/useNonPersonalAndWorkspaceCardList';
 import useOnyx from '@hooks/useOnyx';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
+import useReportAttributes from '@hooks/useReportAttributes';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useStableReference from '@hooks/useStableReference';
 
@@ -26,8 +28,6 @@ import type {PolicyCategories, PolicyTagLists, ReportNameValuePairs} from '@src/
 import type SearchResults from '@src/types/onyx/SearchResults';
 
 import type {OnyxCollection} from 'react-native-onyx';
-
-import {selectNoReportAttributes} from '@selectors/ReportAttributes';
 
 import useLiveFilteredReportActions from './useLiveFilteredReportActions';
 import useOptimisticSearchTracking from './useOptimisticSearchTracking';
@@ -209,7 +209,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
     const [onyxPersonalDetailsList] = useAllPersonalDetails();
     const [cardFeeds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER);
     const [personalAndWorkspaceCards] = useOnyx(ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST);
-    const [nonPersonalAndWorkspaceCards] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST);
+    const nonPersonalAndWorkspaceCards = useNonPersonalAndWorkspaceCardList();
     const [customCardNames] = useOnyx(ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [policyCategories] = useOnyx(ONYXKEYS.COLLECTION.POLICY_CATEGORIES);
@@ -246,7 +246,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
 
     // Only CHAT/TASK sections read report attributes, and only TASK sections read name-value pairs (parent archived state).
     // Both change on almost every report write, so other types select nothing and aren't re-rendered by them.
-    const [reportAttributesForSections] = useOnyx(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {selector: isChat || isTask ? undefined : selectNoReportAttributes});
+    const reportAttributesForSections = useReportAttributes(isChat || isTask);
     const [reportNameValuePairsForSections] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {selector: isTask ? undefined : selectNoReportNameValuePairs});
 
     const isLoading = !!searchResults?.search?.isLoading;
@@ -304,7 +304,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
                   onyxPersonalDetailsList,
                   isAttendeesEnabledForMovingPolicy,
                   convertToDisplayString,
-                  reportAttributesDerivedValue: reportAttributesForSections?.reports,
+                  reportAttributes: reportAttributesForSections,
                   optimisticTransactionID,
                   shouldReturnTripRooms,
                   accountIDToName: isTask || isExpenseReportType ? accountIDToName : undefined,
@@ -355,7 +355,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
                       onyxPersonalDetailsList,
                       convertToDisplayString,
                       reportActions: groupReportActions,
-                      reportAttributesDerivedValue: undefined,
+                      reportAttributes: undefined,
                   });
                   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- group children are flat transactions
                   const typedGroupTransactions = groupTransactions as TransactionListItemType[];

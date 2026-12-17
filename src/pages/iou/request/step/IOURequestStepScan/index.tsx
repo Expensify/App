@@ -14,14 +14,10 @@ import type IOURequestStepScanProps from './types';
 
 import ScanRouter from './ScanRouter';
 
-function DynamicIOURequestStepScan({
-    report,
-    route: {
-        params: {action, iouType, reportID, transactionID, backToReport},
-        name,
-    },
-    transaction,
-}: Omit<IOURequestStepScanProps, 'user'>) {
+function DynamicIOURequestStepScan({report, route: {params, name}, transaction}: Omit<IOURequestStepScanProps, 'user'>) {
+    const {action, iouType, reportID, transactionID, backToReport} = params;
+    // Only the dynamic scan step is opened to replace one page of a receipt
+    const receiptPage = 'receiptPage' in params ? params.receiptPage : undefined;
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_SCAN.path);
     // The page is also mounted as a tab of the static create screen, where there is no dynamic suffix to strip and
     // nothing to go back to within the flow. `ScanRouter` uses the presence of `backTo` to pick the receipt-edit variant.
@@ -37,6 +33,7 @@ function DynamicIOURequestStepScan({
             transaction={transaction}
             backTo={backTo}
             backToReport={backToReport}
+            receiptPage={receiptPage}
         />
     );
 }

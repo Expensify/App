@@ -52,7 +52,7 @@ jobs:
     steps:
       - name: Check out
         # Upstream checkout on macOS - Blacksmith's git-mirror cache can't work there (see workflows/README.md)
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@v6.0.2
         with:
           ref: main
           submodules: true
@@ -61,7 +61,7 @@ jobs:
           token: ${{ secrets.OS_BOTIFY_COMMIT_TOKEN }}
 
       - name: Validate actor
-        uses: ./.github/actions/composite/validateActor
+        uses: $/.github/actions/composite/validateActor
         with:
           OS_BOTIFY_TOKEN: ${{ secrets.OS_BOTIFY_COMMIT_TOKEN }}
 
@@ -75,7 +75,7 @@ jobs:
 
       - name: Generate new E/App version (including Mobile-Expensify version bump)
         id: bumpVersion
-        uses: ./.github/actions/javascript/bumpVersion
+        uses: $/.github/actions/javascript/bumpVersion
         with:
           SEMVER_LEVEL: ${{ inputs.SEMVER_LEVEL }}
 
@@ -172,6 +172,6 @@ jobs:
 
       - name: Announce failed workflow in Slack
         if: ${{ failure() }}
-        uses: ./.github/actions/composite/announceFailedWorkflowInSlack
+        uses: $/.github/actions/composite/announceFailedWorkflowInSlack
         with:
           SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}

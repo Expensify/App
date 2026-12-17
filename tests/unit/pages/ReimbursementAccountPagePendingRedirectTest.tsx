@@ -335,6 +335,18 @@ describe('ReimbursementAccountPage pending USD redirect', () => {
     });
 
     describe('cases that must not redirect', () => {
+        it('shows the entry point when max validation attempts have been reached', async () => {
+            // Given a pending USD account that can no longer validate test transactions
+            await seedOnyx({...PENDING_ACCOUNT, maxAttemptsReached: true});
+
+            // When the user reopens the bank account
+            await renderPage();
+
+            // Then the options entry point remains accessible instead of the validation redirect loader
+            expectNoPendingRedirect();
+            expect(mockLoadingIndicator).not.toHaveBeenCalled();
+        });
+
         it.each([[CONST.BANK_ACCOUNT.STATE.OPEN], [CONST.BANK_ACCOUNT.STATE.VERIFYING], [CONST.BANK_ACCOUNT.STATE.SETUP], [CONST.BANK_ACCOUNT.STATE.LOCKED]])(
             'leaves a %s account on the normal flow',
             async (state) => {

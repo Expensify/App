@@ -15,7 +15,7 @@ import type Locale from '@src/types/onyx/Locale';
 import {GoogleSignin, isCancelledResponse, isErrorWithCode} from '@react-native-google-signin/google-signin';
 import React from 'react';
 
-import type {GoogleSignInProps} from '.';
+import type GoogleSignInProps from './types';
 
 /**
  * Helper function returning webClientId based on a platform used

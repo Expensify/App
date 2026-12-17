@@ -1,15 +1,17 @@
 import useRootNavigationState from '@hooks/useRootNavigationState';
 
+import getIsSmallScreenWidth from '@libs/getIsSmallScreenWidth';
 import calculateReceiptPaneRHPWidth from '@libs/Navigation/helpers/calculateReceiptPaneRHPWidth';
 import calculateSuperWideRHPWidth from '@libs/Navigation/helpers/calculateSuperWideRHPWidth';
 import calculateWideRHPWidth from '@libs/Navigation/helpers/calculateWideRHPWidth';
+import navigationRef from '@libs/Navigation/navigationRef';
 import type {NavigationRoute} from '@libs/Navigation/types';
 
 import NAVIGATORS from '@src/NAVIGATORS';
 import arraysEqual from '@src/utils/arraysEqual';
 
 import {findFocusedRoute} from '@react-navigation/native';
-import React, {createContext, useContext, useEffect, useLayoutEffect, useState} from 'react';
+import React, {createContext, useContext, useEffect, useLayoutEffect, useRef, useState} from 'react';
 // We use Animated for all functionality related to wide RHP to make it easier
 // to interact with react-navigation components (e.g., CardContainer, interpolator), which also use Animated.
 // eslint-disable-next-line no-restricted-imports
@@ -17,6 +19,7 @@ import {Animated, Dimensions} from 'react-native';
 
 import type {RHPWidth, RHPWidthHint, WideRHPActionsContextType, WideRHPStateContextType} from './types';
 
+import countRHPScreensToClose from './countRHPScreensToClose';
 import {defaultWideRHPActionsContextValue, defaultWideRHPStateContextValue} from './default';
 import getIsRHPDisplayedBelow from './getIsRHPDisplayedBelow';
 import getVisibleRHPKeys, {emptyRHPKeysState} from './getVisibleRHPRouteKeys';
@@ -137,6 +140,12 @@ function WideRHPContextProvider({children}: React.PropsWithChildren) {
     // The only stored width state. What is on screen is derived from navigation below.
     const [rhpWidthRegistrations, setRHPWidthRegistrations] = useState<RHPWidthRegistration[]>([]);
 
+    // Read on press, so the actions keep their identity while registrations change.
+    const rhpWidthRegistrationsRef = useRef(rhpWidthRegistrations);
+    useLayoutEffect(() => {
+        rhpWidthRegistrationsRef.current = rhpWidthRegistrations;
+    }, [rhpWidthRegistrations]);
+
     // In state because the derivation reads it during render, so it must get a new identity when it changes.
     const [seenRHPRouteKeys, setSeenRHPRouteKeys] = useState<ReadonlyMap<string, string>>(() => new Map());
 
@@ -252,6 +261,17 @@ function WideRHPContextProvider({children}: React.PropsWithChildren) {
         markPendingRHPWidth(reportID, width);
     };
 
+    /** Counts on press, so a second quick press counts from the navigation state the first one left. */
+    const getRHPScreenCountToClose = () => {
+        if (getIsSmallScreenWidth()) {
+            return 0;
+        }
+        const registrations = rhpWidthRegistrationsRef.current;
+        const widthRouteKeys = new Set(registrations.map((registration) => registration.key));
+        const superWideRouteKeys = new Set(registrations.filter((registration) => registration.width === 'super-wide').map((registration) => registration.key));
+        return countRHPScreensToClose(navigationRef.getRootState(), widthRouteKeys, superWideRouteKeys);
+    };
+
     /**
      * Effect that handles responsive RHP width calculation when window dimensions change.
      * Listens for dimension changes and recalculates the optimal RHP width accordingly.
@@ -296,6 +316,7 @@ function WideRHPContextProvider({children}: React.PropsWithChildren) {
         setRHPWidth,
         removeRHPRouteKey,
         markReportRHPWidth,
+        getRHPScreenCountToClose,
     };
 
     return (

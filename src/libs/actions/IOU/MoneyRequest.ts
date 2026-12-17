@@ -82,7 +82,7 @@ import Onyx from 'react-native-onyx';
 import type BasePolicyParams from './types/BasePolicyParams';
 import type {GPSPoint as GpsPoint} from './types/TrackExpenseTransactionParams';
 
-import {commitRequestMoney, planRequestMoney, trackExpense} from './TrackExpense';
+import {commitRequestMoney, commitTrackExpense, planRequestMoney, planTrackExpense} from './TrackExpense';
 
 type CreateTransactionParams = {
     transactions: Transaction[];
@@ -205,7 +205,7 @@ function createTransaction({
             iouType,
         });
         if (iouType === CONST.IOU.TYPE.TRACK && report) {
-            const result = trackExpense({
+            const trackExpensePlan = planTrackExpense({
                 report,
                 existingIOUReport,
                 existingReportPreviewAction,
@@ -249,10 +249,14 @@ function createTransaction({
                 reportActionsList: undefined,
                 getCurrencyDecimals,
                 rules,
+                personalDetailsByLogins,
                 shouldDeferAutoSubmit,
             });
-            existingIOUReport = result?.iouReport;
-            existingReportPreviewAction = result?.reportPreviewAction;
+            if (trackExpensePlan) {
+                commitTrackExpense(trackExpensePlan);
+            }
+            existingIOUReport = trackExpensePlan?.iouReport;
+            existingReportPreviewAction = trackExpensePlan?.reportPreviewAction;
         } else {
             const existingTransactionID = getExistingTransactionID(transaction?.linkedTrackedExpenseReportAction);
             const existingTransactionDraft = existingTransactionID ? allTransactionDrafts?.[existingTransactionID] : undefined;
@@ -1162,6 +1166,20 @@ function setMoneyRequestAttendees(transactionID: string, attendees: Attendee[], 
     Onyx.merge(`${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {comment: {attendees}});
 }
 
+function setMoneyRequestVendor(transactionID: string, vendorID: string, vendorName: string) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {
+        comment: {
+            vendor: vendorID
+                ? {
+                      externalID: vendorID,
+                      name: vendorName,
+                      wasManuallySet: true,
+                  }
+                : null,
+        },
+    });
+}
+
 function setMoneyRequestAccountant(transactionID: string, accountant: Accountant, isDraft: boolean) {
     Onyx.merge(`${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {accountant});
 }
@@ -1342,6 +1360,7 @@ export {
     setMoneyRequestDescription,
     setMoneyRequestMerchant,
     setMoneyRequestAttendees,
+    setMoneyRequestVendor,
     setMoneyRequestAccountant,
     setMoneyRequestPendingFields,
     setMoneyRequestTag,

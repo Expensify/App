@@ -213,8 +213,8 @@ describe('SearchActionsBarCreateButton', () => {
         expect(mockCreateNewReport).toHaveBeenCalled();
     });
 
-    it('should open the empty report confirmation when an empty report appears while the menu is closed', async () => {
-        // Given user has a single valid policy and the component is rendered with the menu closed, so the empty report check is skipped
+    it('should open the empty report confirmation when an empty report is added after the button renders', async () => {
+        // Given user has a single valid policy and the component is rendered with the menu closed
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${MOCK_POLICY_ID}`, MOCK_POLICY);
             await Onyx.merge(ONYXKEYS.NVP_ACTIVE_POLICY_ID, MOCK_POLICY_ID);
@@ -223,7 +223,7 @@ describe('SearchActionsBarCreateButton', () => {
         renderComponent();
         await waitForBatchedUpdatesWithAct();
 
-        // And an empty open expense report owned by the user appears while the menu is closed
+        // And an empty open expense report owned by the user is added after the button renders
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}empty-report`, {
                 reportID: 'empty-report',
@@ -243,7 +243,7 @@ describe('SearchActionsBarCreateButton', () => {
         fireEvent.press(createReportItem, createMockPressEvent(createReportItem));
         await waitForBatchedUpdatesWithAct();
 
-        // Then the confirmation opens instead of creating a report, because the check runs as soon as the menu is visible
+        // Then the confirmation opens instead of creating a report, because the check reads the reports when "Create report" is pressed
         expect(mockOpenCreateReportConfirmation).toHaveBeenCalled();
         expect(mockCreateNewReport).not.toHaveBeenCalled();
     });

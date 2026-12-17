@@ -21,6 +21,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import usePolicy from '@hooks/usePolicy';
 import useReceiptTranslation from '@hooks/useReceiptTranslation';
+import useReceiptUpgradeCount from '@hooks/useReceiptUpgradeCount';
 import useRestartOnOdometerImagesFailure from '@hooks/useRestartOnOdometerImagesFailure';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -38,7 +39,9 @@ import getPlatform from '@libs/getPlatform';
 import {shouldUseTransactionDraft} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import type {AttachmentModalScreensParamList} from '@libs/Navigation/types';
 import ReceiptStorage from '@libs/ReceiptStorage';
+import {addUpgradeFragment, removeUpgradeFragment} from '@libs/ReceiptStorage/receiptUpgrades';
 import {getReceiptPages, getThumbnailAndImageURIs} from '@libs/ReceiptUtils';
 import {resolveTransactionThreadReport, isTrackExpenseAction} from '@libs/ReportActionsUtils';
 import {canEditFieldOfMoneyRequest, isMoneyRequestReport, isTrackExpenseReport} from '@libs/ReportUtils';
@@ -92,8 +95,13 @@ function getNextPdfRotation(rotation: RotationDegrees): RotationDegrees {
     }
 }
 
-function TransactionReceiptModalContent({navigation, route}: AttachmentModalScreenProps<typeof SCREENS.TRANSACTION_RECEIPT>) {
-    const {reportID, transactionID, action, iouType: iouTypeParam, readonly: readonlyParam, mergeTransactionID, imageType, isEditingConfirmation, backToReport} = route.params;
+/** The receipt screen and the two receipt preview screens share this content. */
+type ReceiptScreen = typeof SCREENS.TRANSACTION_RECEIPT | typeof SCREENS.MONEY_REQUEST.RECEIPT_PREVIEW | typeof SCREENS.MONEY_REQUEST.ODOMETER_PREVIEW;
+
+function TransactionReceiptModalContent({navigation, route}: AttachmentModalScreenProps<ReceiptScreen>) {
+    // The params of the two preview screens fit the params of the receipt screen, which marks their extra fields optional.
+    const receiptParams: AttachmentModalScreensParamList[typeof SCREENS.TRANSACTION_RECEIPT] = route.params;
+    const {reportID, transactionID, action, iouType: iouTypeParam, readonly: readonlyParam, mergeTransactionID, imageType, isEditingConfirmation, backToReport} = receiptParams;
 
     const {translate} = useLocalize();
     const {isBetaEnabledOrUnknown} = usePermissions();
@@ -209,6 +217,10 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     // Use odometer image if imageType is provided (it's present only when we display odometer image) otherwise use receipt
     const receiptSource = isDraftTransaction ? ReceiptStorage.resolve(currentPage?.source ?? transactionDraft?.receipt?.source) : tryResolveUrlFromApiRoot(receiptURIs.image ?? '');
     const source = isOdometerImage ? odometerImageSource : receiptSource;
+
+    const receiptUpgradeCount = useReceiptUpgradeCount(isDraftTransaction && !isOdometerImage && typeof source === 'string' ? source : undefined);
+    const addShownUpgradeFragment = <T,>(uri: T) => (typeof uri === 'string' ? addUpgradeFragment(uri, receiptUpgradeCount) : uri);
+    const removeShownUpgradeFragment = <T,>(uri: T) => (typeof uri === 'string' ? removeUpgradeFragment(uri) : uri);
     const [sourceUri, setSourceUri] = useState<ReceiptSource>('');
     const [loadedScanningImageUri, setLoadedScanningImageUri] = useState<string>();
 
@@ -569,7 +581,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             menuItems.push({
                 icon: expensifyIcons.Download,
                 text: translate('common.download'),
-                onSelected: () => onDownloadAttachment({source: innerSource, file}),
+                onSelected: () => onDownloadAttachment({source: removeShownUpgradeFragment(innerSource), file}),
                 shouldCallAfterModalHide: true,
                 sentryLabel: CONST.SENTRY_LABEL.RECEIPT_MODAL.DOWNLOAD_RECEIPT,
             });
@@ -632,7 +644,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
         return menuItems;
     };
 
-    const displayedImageUri = sourceUri || source;
+    const displayedImageUri = addShownUpgradeFragment(sourceUri || source);
     const shouldShowScanningLine = isTranslating && !isPDF && typeof displayedImageUri === 'string' && !!displayedImageUri;
     const isWaitingForScanningImage = shouldShowScanningLine && loadedScanningImageUri !== displayedImageUri;
 
@@ -756,6 +768,8 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                                               iouType,
                                               draftTransactionID ?? transaction?.transactionID,
                                               report?.reportID,
+                                              // Replace acts on the page on screen, like Rotate and Crop
+                                              isMultiPageDraftReceipt ? pageIndex + 1 : undefined,
                                           ),
                                       );
                             };
@@ -811,7 +825,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     }
 
     const contentProps: AttachmentModalBaseContentProps = {
-        source,
+        source: addShownUpgradeFragment(source),
         originalFileName,
         report,
         headerTitle,
@@ -835,7 +849,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
 
     return (
         <ImageLoadEventContext.Provider value={isOdometerImage ? undefined : createReceiptImageLoadReporter(transaction, 'modal')}>
-            <AttachmentModalContainer
+            <AttachmentModalContainer<ReceiptScreen>
                 navigation={navigation}
                 contentProps={contentProps}
             />

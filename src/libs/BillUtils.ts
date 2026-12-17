@@ -11,4 +11,9 @@ function shouldHideBillReport(reportType: string | undefined, isBillPayBetaEnabl
     return reportType === CONST.REPORT.TYPE.BILL && !isBillPayBetaEnabled;
 }
 
-export {isBillReport, shouldHideBillReport};
+/** Returns the account that gets a report rejected back to the start. A bill goes back to the invoice sender. */
+function getRejectToStartAccountID(report: OnyxInputOrEntry<Report>): number | undefined {
+    return isBillReport(report) ? report?.billSenderAccountID : report?.ownerAccountID;
+}
+
+export {getRejectToStartAccountID, isBillReport, shouldHideBillReport};

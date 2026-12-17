@@ -73,7 +73,7 @@ The **Date**, **Workspace**, and **Group currency** filters are shared across al
 
 To see spending for every merchant, select **More (⋮)** on the visualization, then select **View on Spend**. This opens the related results in **Spend**, where you can explore spending beyond the top five merchants.
 
-Select a merchant's bar or table row to open **Details** for that merchant. Review the matching expenses, or select **View all** when available to open the results in **Spend**.
+Select a merchant's bar or table row to open the details panel for that merchant. Review the matching expenses, or select **View all** when available to open the results in **Spend**.
 
 [Learn how to explore expenses from an insight](/articles/new-expensify/insights/How-to-Use-Insights#how-to-explore-expenses-from-an-insight).
 

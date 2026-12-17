@@ -13,7 +13,7 @@ import type {ThemeStyles} from '@styles/index';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
-import type {AccountData, BillingGraceEndPeriod, Policy, Report, Rule, Transaction, TransactionViolations} from '@src/types/onyx';
+import type {AccountData, BillingGraceEndPeriod, ExportDownload, Policy, Report, Rule, Transaction, TransactionViolations} from '@src/types/onyx';
 import type BankAccount from '@src/types/onyx/BankAccount';
 import type Fund from '@src/types/onyx/Fund';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
@@ -321,15 +321,13 @@ const selectPaymentType = (params: SelectPaymentTypeParams) => {
 type ApproveActionType = Extract<ValueOf<typeof CONST.IOU.REPORT_ACTION_TYPE>, 'approve'>;
 type PaymentOption = PopoverMenuItem & DropdownOption<ValueOf<typeof CONST.IOU.PAYMENT_TYPE>>;
 type PaymentOrApproveOption = Merge<PaymentOption, {value?: PaymentOption['value'] | ApproveActionType | typeof CONST.PAYMENT_METHODS.ABA}>;
-type SecondaryActionOption = DropdownOption<ValueOf<typeof CONST.REPORT.SECONDARY_ACTIONS>>;
 type WorkspacePolicyPaymentOption = PopoverMenuItem & {workspacePolicy: Policy};
 
 const isSecondaryActionAPaymentOption = (item: PopoverMenuItem): item is PaymentOption => {
     if (!('value' in item)) {
         return false;
     }
-    const payment = item.value as SecondaryActionOption['value'] | PaymentOrApproveOption['value'];
-    const isPaymentInArray = Object.values(CONST.IOU.PAYMENT_TYPE).filter((type) => type === payment);
+    const isPaymentInArray = Object.values(CONST.IOU.PAYMENT_TYPE).filter((type) => type === item.value);
     return isPaymentInArray.length > 0;
 };
 
@@ -345,7 +343,7 @@ function getActivePaymentType(
     businessBankAccountOptions: BankAccountMenuItem[] | undefined,
     policyID?: string | undefined,
 ) {
-    const isPaymentMethod = Object.values(CONST.PAYMENT_METHODS).includes(paymentMethod as ValueOf<typeof CONST.PAYMENT_METHODS>);
+    const isPaymentMethod = Object.values(CONST.PAYMENT_METHODS).some((method) => method === paymentMethod);
 
     let paymentType;
     switch (paymentMethod) {
@@ -386,8 +384,27 @@ function canPayOffline(paymentType: string | undefined, areAllMatchingItemsSelec
     return paymentType === CONST.IOU.PAYMENT_TYPE.ELSEWHERE && !areAllMatchingItemsSelected;
 }
 
+const KNOWN_SKIPPED_ABA_REPORT_REASONS = new Set<string>(Object.values(CONST.ABA_SKIPPED_REPORT_REASON));
+
+/** Returns the reasons why reports were left out of an ABA file */
+function getSkippedABAReportsMessages(skippedReportIDs: ExportDownload['skippedReportIDs'], translate: LocalizedTranslate): string[] {
+    const messages = [];
+    if (skippedReportIDs?.[CONST.ABA_SKIPPED_REPORT_REASON.MISSING_DEPOSIT_ACCOUNT]?.length) {
+        messages.push(translate('iou.submittersMissingABADepositAccount'));
+    }
+    if (skippedReportIDs?.[CONST.ABA_SKIPPED_REPORT_REASON.NOTHING_TO_PAY]?.length) {
+        messages.push(translate('iou.reportsWithNothingToPayViaABA'));
+    }
+    // Fall back to a generic message if there are skipped reports where we don't have the reason in App yet
+    if (Object.keys(skippedReportIDs ?? {}).some((reason) => !KNOWN_SKIPPED_ABA_REPORT_REASONS.has(reason))) {
+        messages.push(translate('iou.reportsLeftOutOfABAFile'));
+    }
+    return messages;
+}
+
 export {
     canPayOffline,
+    getSkippedABAReportsMessages,
     hasExpensifyPaymentMethod,
     getWalletTransferBankAccounts,
     getPaymentMethodDescription,

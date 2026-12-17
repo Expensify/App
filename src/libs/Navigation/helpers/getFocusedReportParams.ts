@@ -118,3 +118,4 @@ function getFocusedReportParams(state: State): FocusedReportParams | undefined {
 }
 
 export default getFocusedReportParams;
+export {getReportParamsFromRoute};

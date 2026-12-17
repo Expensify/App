@@ -25,9 +25,6 @@ import {trackSearchSnapshotAccess} from './SearchSnapshotCache';
 // The last GetInsights request sent for each dashboard key, so a slower, older response can't replace the tag levels a newer one stored
 const latestTagLevelsRequestIDs = new Map<string, string>();
 
-// Remounts share generation, but completed answers stay only in the evictable Onyx cache.
-const pendingExplanations = new Map<string, Promise<void>>();
-
 /**
  * Sends an Insights read command and stores the response's JSON code, which distinguishes backend errors from requests that got no response
  * @returns the response when the backend answered successfully, otherwise undefined
@@ -161,8 +158,8 @@ function getInsights(
     );
 }
 
-/** Fetches the Details panel's sections and fills the snapshot with its Top expenses */
-function getInsightsDetails(hash: number, jsonQuery: string, topExpensesSnapshotHash: number) {
+/** Fetches the Details panel's sections, and fills the snapshot with its Top expenses when given the snapshot's hash */
+function getInsightsDetails(hash: number, jsonQuery: string, topExpensesSnapshotHash: number | undefined) {
     const key = `${ONYXKEYS.COLLECTION.INSIGHTS_DETAILS}${hash}` as const;
     const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${topExpensesSnapshotHash}` as const;
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.INSIGHTS_DETAILS | typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [
@@ -171,21 +168,22 @@ function getInsightsDetails(hash: number, jsonQuery: string, topExpensesSnapshot
             key,
             value: {detailsErrors: null, detailsResponseJsonCode: null, biggestChangesErrors: null, biggestChangesResponseJsonCode: null},
         },
-        {
+    ];
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [];
+    if (topExpensesSnapshotHash !== undefined) {
+        optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: snapshotKey,
             value: {errors: null, search: {responseJsonCode: null, errorTranslationKey: null}},
-        },
-    ];
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [
-        {
+        });
+        successData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: snapshotKey,
             value: {
                 search: {state: CONST.SEARCH.SNAPSHOT_STATE.LOADED, type: CONST.SEARCH.DATA_TYPES.EXPENSE, hash: topExpensesSnapshotHash},
             },
-        },
-    ];
+        });
+    }
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.INSIGHTS_DETAILS>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -198,7 +196,13 @@ function getInsightsDetails(hash: number, jsonQuery: string, topExpensesSnapshot
     ];
     const storeFailedResponse = (jsonCode: number) => Onyx.merge(key, {detailsResponseJsonCode: jsonCode});
 
-    requestInsights(READ_COMMANDS.GET_INSIGHTS_DETAILS, jsonQuery, storeFailedResponse, {optimisticData, successData, failureData}, [topExpensesSnapshotHash]);
+    requestInsights(
+        READ_COMMANDS.GET_INSIGHTS_DETAILS,
+        jsonQuery,
+        storeFailedResponse,
+        {optimisticData, successData, failureData},
+        topExpensesSnapshotHash === undefined ? [] : [topExpensesSnapshotHash],
+    );
 }
 
 /** Fetches only the Details panel's Biggest changes and persists the section's grouping */
@@ -235,26 +239,9 @@ function setInsightsFilters(searchKey: InsightsSearchKey, query: SearchQueryStri
     Onyx.merge(ONYXKEYS.SEARCH_FILTERS, {[searchKey]: {query}});
 }
 
-function preloadInsightsExplanation(jsonQuery: string, hash: number): Promise<void> {
-    const pending = pendingExplanations.get(jsonQuery);
-    if (pending) {
-        return pending;
-    }
-    const request = waitForWrites(READ_COMMANDS.GET_INSIGHTS_EXPLANATION)
-        .then(async () => {
-            await makeRequestWithSideEffects(READ_COMMANDS.GET_INSIGHTS_EXPLANATION, {jsonQuery, hash});
-        })
-        .catch((error: unknown) => {
-            Log.hmmm('[Insights] explanation preload failed', {error: String(error)});
-        })
-        .finally(() => pendingExplanations.delete(jsonQuery));
-    pendingExplanations.set(jsonQuery, request);
-    return request;
-}
-
 /** Saves the items the user excluded from one chart, replacing its previous list. An empty list clears them, since the server needs a query to save. */
 function saveInsightsExclusions(searchKey: InsightsExclusionsSearchKey, excludedItemKeys: string[]) {
     saveSearchFilters(searchKey, JSON.stringify(excludedItemKeys));
 }
 
-export {getInsights, getInsightsBiggestChanges, getInsightsDetails, preloadInsightsExplanation, saveInsightsExclusions, setInsightsBiggestChangesGroupBy, setInsightsFilters};
+export {getInsights, getInsightsBiggestChanges, getInsightsDetails, saveInsightsExclusions, setInsightsBiggestChangesGroupBy, setInsightsFilters};

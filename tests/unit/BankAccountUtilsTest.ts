@@ -23,7 +23,9 @@ import {
     isPersonalBankAccountMissingInfo,
     isUserAddressVerificationRequired,
     isUserDOBVerificationRequired,
+    getDisplayedWiseOnboardingStatus,
     isWiseOnboardingAwaitingDecision,
+    isWiseDirectDebitRequired,
     isWiseOnboardingMoreInfoNeeded,
     isWiseEnabledOrOnboarding,
     PERSONAL_INFO_STEP,
@@ -1045,9 +1047,6 @@ describe('BankAccountUtils', () => {
     });
 
     describe('getCompletedStepsForBankAccount', () => {
-        const bankAccountID = 12345;
-        const bankAccountKey = String(bankAccountID);
-
         const fullAdditionalData = {
             firstName: 'John',
             lastName: 'Doe',
@@ -1059,95 +1058,70 @@ describe('BankAccountUtils', () => {
         };
 
         it('returns all steps when all data is present', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {accountData: {additionalData: fullAdditionalData}, bankCurrency: 'USD', bankCountry: 'US'},
-            });
-            const result = getCompletedStepsForBankAccount(bankAccountList, bankAccountID);
+            const bankAccount = createMock<BankAccount>({accountData: {additionalData: fullAdditionalData}, bankCurrency: 'USD', bankCountry: 'US'});
+            const result = getCompletedStepsForBankAccount(bankAccount);
             expect(result).toEqual([PERSONAL_INFO_STEP.NAME, PERSONAL_INFO_STEP.ADDRESS, PERSONAL_INFO_STEP.PHONE]);
         });
 
-        it('returns empty array when bank account is not found', () => {
-            const bankAccountList = {} as BankAccountList;
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([]);
-        });
-
-        it('returns empty array when bankAccountList is undefined', () => {
-            expect(getCompletedStepsForBankAccount(undefined, bankAccountID)).toEqual([]);
+        it('returns empty array when the bank account is undefined', () => {
+            expect(getCompletedStepsForBankAccount(undefined)).toEqual([]);
         });
 
         it('returns only NAME step when only name fields are present', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {accountData: {additionalData: {firstName: 'John', lastName: 'Doe'}}, bankCurrency: 'USD', bankCountry: 'US'},
-            });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([PERSONAL_INFO_STEP.NAME]);
+            const bankAccount = createMock<BankAccount>({accountData: {additionalData: {firstName: 'John', lastName: 'Doe'}}, bankCurrency: 'USD', bankCountry: 'US'});
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([PERSONAL_INFO_STEP.NAME]);
         });
 
         it('returns only ADDRESS step when only address fields are present', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {
-                    accountData: {additionalData: {addressStreet: '123 Main St', addressCity: 'New York', addressState: 'NY', addressZipCode: '10001'}},
-                    bankCurrency: 'USD',
-                    bankCountry: 'US',
-                },
+            const bankAccount = createMock<BankAccount>({
+                accountData: {additionalData: {addressStreet: '123 Main St', addressCity: 'New York', addressState: 'NY', addressZipCode: '10001'}},
+                bankCurrency: 'USD',
+                bankCountry: 'US',
             });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([PERSONAL_INFO_STEP.ADDRESS]);
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([PERSONAL_INFO_STEP.ADDRESS]);
         });
 
         it('returns only PHONE step when only phone is present', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {accountData: {additionalData: {companyPhone: '+15551234567'}}, bankCurrency: 'USD', bankCountry: 'US'},
-            });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([PERSONAL_INFO_STEP.PHONE]);
+            const bankAccount = createMock<BankAccount>({accountData: {additionalData: {companyPhone: '+15551234567'}}, bankCurrency: 'USD', bankCountry: 'US'});
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([PERSONAL_INFO_STEP.PHONE]);
         });
 
         it('returns empty array when accountData has no additionalData', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {accountData: {}, bankCurrency: 'USD', bankCountry: 'US'},
-            });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([]);
+            const bankAccount = createMock<BankAccount>({accountData: {}, bankCurrency: 'USD', bankCountry: 'US'});
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([]);
         });
 
         it('does not include NAME when only firstName is present (lastName missing)', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {accountData: {additionalData: {firstName: 'John'}}, bankCurrency: 'USD', bankCountry: 'US'},
-            });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([]);
+            const bankAccount = createMock<BankAccount>({accountData: {additionalData: {firstName: 'John'}}, bankCurrency: 'USD', bankCountry: 'US'});
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([]);
         });
 
         it('returns multiple steps when some groups are complete', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {
-                    accountData: {additionalData: {firstName: 'John', lastName: 'Doe', companyPhone: '+15551234567'}},
-                    bankCurrency: 'USD',
-                    bankCountry: 'US',
-                },
+            const bankAccount = createMock<BankAccount>({
+                accountData: {additionalData: {firstName: 'John', lastName: 'Doe', companyPhone: '+15551234567'}},
+                bankCurrency: 'USD',
+                bankCountry: 'US',
             });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([PERSONAL_INFO_STEP.NAME, PERSONAL_INFO_STEP.PHONE]);
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([PERSONAL_INFO_STEP.NAME, PERSONAL_INFO_STEP.PHONE]);
         });
 
         it('does not include ADDRESS when one address field is missing', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {
-                    accountData: {additionalData: {addressStreet: '123 Main St', addressCity: 'New York', addressState: 'NY'}},
-                    bankCurrency: 'USD',
-                    bankCountry: 'US',
-                },
+            const bankAccount = createMock<BankAccount>({
+                accountData: {additionalData: {addressStreet: '123 Main St', addressCity: 'New York', addressState: 'NY'}},
+                bankCurrency: 'USD',
+                bankCountry: 'US',
             });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([]);
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([]);
         });
 
         it('includes NAME step when only NewDot legalFirstName/legalLastName are present', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {accountData: {additionalData: {legalFirstName: 'John', legalLastName: 'Doe'}}, bankCurrency: 'USD', bankCountry: 'US'},
-            });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([PERSONAL_INFO_STEP.NAME]);
+            const bankAccount = createMock<BankAccount>({accountData: {additionalData: {legalFirstName: 'John', legalLastName: 'Doe'}}, bankCurrency: 'USD', bankCountry: 'US'});
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([PERSONAL_INFO_STEP.NAME]);
         });
 
         it('does not include NAME when only legalFirstName is present (legalLastName missing)', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {accountData: {additionalData: {legalFirstName: 'John'}}, bankCurrency: 'USD', bankCountry: 'US'},
-            });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([]);
+            const bankAccount = createMock<BankAccount>({accountData: {additionalData: {legalFirstName: 'John'}}, bankCurrency: 'USD', bankCountry: 'US'});
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([]);
         });
     });
 
@@ -1513,12 +1487,12 @@ describe('BankAccountUtils', () => {
                 pendingAction,
             });
 
-        it('returns true when Wise asked for more info', () => {
-            // Given an account whose Wise onboarding is waiting on more info Wise asked for
-            const bankAccount = createBankAccount(CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED);
+        it.each([CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED])('returns true when the onboarding status is %s', (status) => {
+            // Given an account whose Wise onboarding waits on the admin, for more info Wise asked for or for the direct-debit authorization
+            const bankAccount = createBankAccount(status);
 
-            // When checking whether the admin has to send Wise more info
-            // Then it does, so the Wallet row and the Home task prompt the admin
+            // When checking whether the admin has to act on Wise's page
+            // Then it does, so the Wallet row and the Home task send the admin to the status page, which opens the right page
             expect(isWiseOnboardingMoreInfoNeeded(bankAccount)).toBe(true);
         });
 
@@ -1533,6 +1507,47 @@ describe('BankAccountUtils', () => {
                 expect(isWiseOnboardingMoreInfoNeeded(bankAccount)).toBe(false);
             },
         );
+
+        it.each([CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED])(
+            "shows an account in review while the instrument from Wise's redirect is recorded, although its status is %s",
+            (status) => {
+                // Given the app records the instrument Wise named in its redirect, and the updates missed during the redirect replayed a status waiting on the admin
+                const bankAccount = createMock<BankAccount>({
+                    accountData: {bankAccountID: 1, additionalData: {wise: {status}}},
+                    pendingFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                });
+
+                // When the helpers evaluate the account
+                // Then it waits on Wise, so the Wallet row and the Home task don't ask for the authorization the admin just gave
+                expect(getDisplayedWiseOnboardingStatus(bankAccount)).toBe(CONST.WISE.ONBOARDING_STATUS.IN_REVIEW);
+                expect(isWiseOnboardingMoreInfoNeeded(bankAccount)).toBe(false);
+                expect(isWiseOnboardingAwaitingDecision(bankAccount)).toBe(true);
+            },
+        );
+
+        it("keeps a decided status while the instrument from Wise's redirect is recorded", () => {
+            // Given the app records the instrument while Wise already approved the account
+            const bankAccount = createMock<BankAccount>({
+                accountData: {bankAccountID: 1, additionalData: {wise: {status: CONST.WISE.ONBOARDING_STATUS.APPROVED}}},
+                pendingFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            });
+
+            // When the app reads the status to show
+            // Then it is the server's, since only a status waiting on the admin can be one the redirect left behind
+            expect(getDisplayedWiseOnboardingStatus(bankAccount)).toBe(CONST.WISE.ONBOARDING_STATUS.APPROVED);
+        });
+
+        it.each([
+            [CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED, true],
+            [CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, false],
+        ])('tells whether the onboarding status %s waits for the direct-debit authorization', (status, isDirectDebitRequired) => {
+            // Given an account whose Wise onboarding waits on the admin
+            const bankAccount = createBankAccount(status);
+
+            // When the Wallet row and the Home task pick their copy
+            // Then only the direct-debit status asks for the authorization, since the other one waits for more info on the business
+            expect(isWiseDirectDebitRequired(bankAccount)).toBe(isDirectDebitRequired);
+        });
 
         it('returns false when the account is pending deletion', () => {
             // Given an account Wise asked for more info on, deleted while offline

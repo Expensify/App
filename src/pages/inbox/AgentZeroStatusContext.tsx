@@ -146,7 +146,7 @@ function AgentZeroStatusGate({
     //
     // Keyed on the report only while an agent responds here: the gate mounts for every report, and
     // this selector re-runs on every report-action change.
-    // A thread's server-created action can be newer than its already visible preloaded reply.
+    // A thread's created action can arrive after the first reply.
     const [newestReportAction] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${isActive ? reportID : undefined}`, {
         selector: isConciergeThread ? getNewestCommentActionSelector : getNewestReportActionSelector,
     });

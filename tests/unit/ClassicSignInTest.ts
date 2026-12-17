@@ -26,6 +26,8 @@ const SIGN_IN_URL = 'https://expensify.com.dev/signin';
 const SIGN_OUT_URL = 'https://expensify.com.dev/signout';
 const ONE_MINUTE_MS = 60 * 1000;
 const SIGN_OUT_PAGE_LOAD_MS = 30 * 1000;
+const SIGN_IN_DESTINATION_MAX_AGE_MS = 60 * ONE_MINUTE_MS;
+const REPORT_PATH = '/r/123';
 
 /** Lets the cleanup promises settle */
 async function waitForPromises() {
@@ -39,6 +41,36 @@ function showPage(persisted: boolean) {
     const event = new Event('pageshow');
     Object.defineProperty(event, 'persisted', {value: persisted});
     window.dispatchEvent(event);
+}
+
+/** The path of the destination stored for the next page load of this tab */
+function getStoredDestinationPath(): string | null {
+    const storedDestination = window.sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.CLASSIC_SIGN_IN_DESTINATION);
+    if (!storedDestination) {
+        return null;
+    }
+    const parsedDestination: unknown = JSON.parse(storedDestination);
+    if (typeof parsedDestination !== 'object' || parsedDestination === null || !('path' in parsedDestination) || typeof parsedDestination.path !== 'string') {
+        return null;
+    }
+    return parsedDestination.path;
+}
+
+/** Stores a destination the way a page that left for the Classic sign-in page does */
+function storeDestination(path: string, storedAt = Date.now()) {
+    window.sessionStorage.setItem(CONST.SESSION_STORAGE_KEYS.CLASSIC_SIGN_IN_DESTINATION, JSON.stringify({path, storedAt}));
+}
+
+/** Loads a page with the given path that opens the Classic sign-in page */
+function openSignInPageFrom(path: string) {
+    setDocumentURL(`https://expensify.com.dev${path}`);
+    loadClassicSignIn().openClassicSignIn();
+}
+
+/** Loads the page that Classic returns the user to after signing in */
+function loadTransitionPage() {
+    setDocumentURL('https://expensify.com.dev/transition?shortLivedAuthToken=token&exitTo=%2F');
+    return loadClassicSignIn();
 }
 
 /** Opens the Classic sign-in page from a freshly loaded page, the way each return to New Expensify does */
@@ -494,10 +526,10 @@ describe('ClassicSignIn', () => {
 
     it('keeps the sign out when storage is unavailable', () => {
         // Given a browser that blocks storage
+        const {forgetClassicSignOut} = loadClassicSignIn();
         jest.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
             throw new Error('blocked');
         });
-        const {forgetClassicSignOut} = loadClassicSignIn();
 
         // When the sign out is forgotten
         const forget = () => forgetClassicSignOut();
@@ -534,6 +566,203 @@ describe('ClassicSignIn', () => {
         expect(window.localStorage.getItem(CONST.LOCAL_STORAGE_KEYS.CLASSIC_SIGN_OUT)).toBeNull();
     });
 
+    describe('sign-in destination', () => {
+        it.each([REPORT_PATH, '/workspaces/ABC123/overview', '/settings/profile', '/search?q=type:expense%20status:outstanding'])(
+            'remembers %s as the page to open after signing in',
+            (path) => {
+                // Given a signed-out page loaded with a link
+                // When it opens the Classic sign-in page
+                openSignInPageFrom(path);
+
+                // Then the link is stored for the page Classic returns to
+                expect(mockReplace).toHaveBeenCalledWith(SIGN_IN_URL);
+                expect(getStoredDestinationPath()).toBe(path);
+            },
+        );
+
+        it('remembers the page the tab loaded with, not the URL navigation rewrote since', () => {
+            // Given a page loaded with a report link whose URL was rewritten to the root once the sign-in screen mounted
+            setDocumentURL(`https://expensify.com.dev${REPORT_PATH}`);
+            const {openClassicSignIn} = loadClassicSignIn();
+            setDocumentURL('https://expensify.com.dev/');
+
+            // When it opens the Classic sign-in page
+            openClassicSignIn();
+
+            // Then the link the user opened is stored
+            expect(getStoredDestinationPath()).toBe(REPORT_PATH);
+        });
+
+        it.each([
+            '/',
+            '/home',
+            '/Home',
+            '/transition?exitTo=%2F',
+            '/signin',
+            '/sign-in-modal',
+            '/v/123/456789',
+            '/u/123/456789',
+            '/connection-complete',
+            '/bank-connection-complete',
+            '/sign-in-with-saml',
+            `${REPORT_PATH}?secureKey=abc`,
+        ])('does not remember %s', (path) => {
+            // Given a signed-out page loaded with Home, a public screen or a secure link
+            // When it opens the Classic sign-in page
+            openSignInPageFrom(path);
+
+            // Then nothing is stored, so the sign-in lands where it does today
+            expect(mockReplace).toHaveBeenCalledWith(SIGN_IN_URL);
+            expect(getStoredDestinationPath()).toBeNull();
+        });
+
+        it('does not remember the page once it has had a signed-in session', () => {
+            // Given a page loaded with a report link whose session ended, for example by expiring
+            setDocumentURL(`https://expensify.com.dev${REPORT_PATH}`);
+            const {noteSignedInSession, openClassicSignIn} = loadClassicSignIn();
+            noteSignedInSession();
+
+            // When it opens the Classic sign-in page
+            openClassicSignIn();
+
+            // Then nothing is stored, since the user didn't open the link to sign in
+            expect(getStoredDestinationPath()).toBeNull();
+        });
+
+        it('does not remember the page on other hosts', () => {
+            // Given a page on a host that serves only New Expensify
+            mockIsSharedProductHost = false;
+
+            // When it asks for the Classic sign-in page
+            openSignInPageFrom(REPORT_PATH);
+
+            // Then nothing is stored
+            expect(getStoredDestinationPath()).toBeNull();
+        });
+
+        it('returns the remembered page once after the sign-in brings the user back', () => {
+            // Given a page that left for the Classic sign-in page from a report link
+            openSignInPageFrom(REPORT_PATH);
+
+            // When the page Classic returns to loads
+            const {takeClassicSignInDestination} = loadTransitionPage();
+
+            // Then the link is returned once and removed from storage right away
+            expect(window.sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.CLASSIC_SIGN_IN_DESTINATION)).toBeNull();
+            expect(takeClassicSignInDestination()).toBe(REPORT_PATH);
+            expect(takeClassicSignInDestination()).toBeUndefined();
+        });
+
+        it('forgets the remembered page on the next page load', () => {
+            // Given a sign-in that was abandoned after storing a report link
+            openSignInPageFrom(REPORT_PATH);
+
+            // When the tab loads New Expensify again and then returns from a sign-in
+            setDocumentURL('https://expensify.com.dev/');
+            loadClassicSignIn();
+            const {takeClassicSignInDestination} = loadTransitionPage();
+
+            // Then the old link isn't opened
+            expect(takeClassicSignInDestination()).toBeUndefined();
+        });
+
+        it('forgets the remembered page when it opens the Classic sign-out page', async () => {
+            // Given a page that has a destination stored by the time it signs out
+            setDocumentURL('https://expensify.com.dev/');
+            const {openClassicSignOutAfter} = loadClassicSignIn();
+            storeDestination(REPORT_PATH);
+
+            // When it opens the Classic sign-out page
+            openClassicSignOutAfter(Promise.resolve());
+            await waitForPromises();
+
+            // Then the destination is gone, since it belonged to the previous sign-in
+            expect(mockReplace).toHaveBeenCalledWith(SIGN_OUT_URL);
+            expect(getStoredDestinationPath()).toBeNull();
+        });
+
+        it('does not return a page remembered an hour ago', () => {
+            // Given a destination stored an hour ago
+            storeDestination(REPORT_PATH, Date.now() - SIGN_IN_DESTINATION_MAX_AGE_MS);
+
+            // When the page Classic returns to loads
+            const {takeClassicSignInDestination} = loadTransitionPage();
+
+            // Then it's treated as an abandoned sign-in
+            expect(takeClassicSignInDestination()).toBeUndefined();
+        });
+
+        it('returns a page remembered just under an hour ago', () => {
+            // Given a destination stored just under an hour ago
+            storeDestination(REPORT_PATH, Date.now() - SIGN_IN_DESTINATION_MAX_AGE_MS + 1000);
+
+            // When the page Classic returns to loads
+            const {takeClassicSignInDestination} = loadTransitionPage();
+
+            // Then it's returned
+            expect(takeClassicSignInDestination()).toBe(REPORT_PATH);
+        });
+
+        it('does not return a page remembered in the future', () => {
+            // Given a destination with a time in the future, since the clock changed
+            storeDestination(REPORT_PATH, Date.now() + ONE_MINUTE_MS);
+
+            // When the page Classic returns to loads
+            const {takeClassicSignInDestination} = loadTransitionPage();
+
+            // Then it isn't returned
+            expect(takeClassicSignInDestination()).toBeUndefined();
+        });
+
+        it.each([
+            ['not JSON', 'not json'],
+            ['missing the time', JSON.stringify({path: REPORT_PATH})],
+            ['a path that is not a destination', JSON.stringify({path: '/transition', storedAt: Date.now()})],
+            ['a full URL', JSON.stringify({path: 'https://example.com/r/123', storedAt: Date.now()})],
+        ])('does not return an entry that is %s', (_, storedDestination) => {
+            // Given a corrupt entry
+            window.sessionStorage.setItem(CONST.SESSION_STORAGE_KEYS.CLASSIC_SIGN_IN_DESTINATION, storedDestination);
+
+            // When the page Classic returns to loads
+            const {takeClassicSignInDestination} = loadTransitionPage();
+
+            // Then nothing is returned and the entry is gone
+            expect(takeClassicSignInDestination()).toBeUndefined();
+            expect(window.sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.CLASSIC_SIGN_IN_DESTINATION)).toBeNull();
+        });
+
+        it('does not read the remembered page on other hosts', () => {
+            // Given a stored destination on a host that serves only New Expensify
+            mockIsSharedProductHost = false;
+            storeDestination(REPORT_PATH);
+
+            // When a page loads there
+            const {takeClassicSignInDestination} = loadTransitionPage();
+
+            // Then nothing is returned and storage stays untouched
+            expect(takeClassicSignInDestination()).toBeUndefined();
+            expect(getStoredDestinationPath()).toBe(REPORT_PATH);
+        });
+
+        it('opens the Classic sign-in page without a destination when storage is unavailable', () => {
+            // Given a browser whose storage throws
+            jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+                throw new Error('Storage is disabled');
+            });
+            jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+                throw new Error('Storage is disabled');
+            });
+
+            // When a page loaded with a report link opens the sign-in page and the page Classic returns to loads
+            openSignInPageFrom(REPORT_PATH);
+            const {takeClassicSignInDestination} = loadTransitionPage();
+
+            // Then the sign-in page still opens and nothing is returned
+            expect(mockReplace).toHaveBeenCalledWith(SIGN_IN_URL);
+            expect(takeClassicSignInDestination()).toBeUndefined();
+        });
+    });
+
     it('does nothing in native apps', () => {
         // Given the native implementation of the module
 
@@ -541,9 +770,11 @@ describe('ClassicSignIn', () => {
         NativeClassicSignIn.openClassicSignIn();
         NativeClassicSignIn.openClassicSignOutAfter(Promise.resolve());
         NativeClassicSignIn.forgetClassicSignOut();
+        NativeClassicSignIn.noteSignedInSession();
 
         // Then the page stays, and nothing limits the sign-in
         expect(mockReplace).not.toHaveBeenCalled();
         expect(NativeClassicSignIn.canOpenClassicSignIn()).toBe(true);
+        expect(NativeClassicSignIn.takeClassicSignInDestination()).toBeUndefined();
     });
 });

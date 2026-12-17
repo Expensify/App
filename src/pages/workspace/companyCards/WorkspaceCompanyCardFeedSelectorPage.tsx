@@ -93,6 +93,8 @@ function WorkspaceCompanyCardFeedSelectorPage({route}: WorkspaceCompanyCardFeedS
 
     const isUserFromPublicDomain = isEmailPublicDomain(primaryContactMethod);
 
+    // The card feed name types leave out Plaid feed keys (plaid.ins_*); adding them reaches the 68 src files that name those types
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     const feeds: CardFeedListItem[] = (Object.entries(companyCardFeeds ?? {}) as Array<[CompanyCardFeedWithDomainID, CombinedCardFeed]>).map(([feedName, feedSettings]) => {
         const plaidUrl = getPlaidInstitutionIconUrl(feedSettings.feed);
         const domain = allDomains?.[`${ONYXKEYS.COLLECTION.DOMAIN}${feedSettings.domainID}`];
@@ -104,6 +106,8 @@ function WorkspaceCompanyCardFeedSelectorPage({route}: WorkspaceCompanyCardFeedS
 
         return {
             value: feedName,
+            // The card feed name types leave out Plaid feed keys (plaid.ins_*); adding them reaches the 68 src files that name those types
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
             feed: feedSettings.feed as CompanyCardFeedWithNumber,
             alternateText: domainName ?? policyName,
             text: getCustomOrFormattedFeedName(translate, feedSettings.feed, feedSettings.customFeedName),

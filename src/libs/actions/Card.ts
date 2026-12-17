@@ -970,6 +970,38 @@ function freezeCard(workspaceAccountID: number, card: Card, currentUserAccountID
     });
 }
 
+/**
+ * Freezes the cardholder's open card locally after a fraud report, the same way the server's freeze job will.
+ * The failure data only runs when the server rejects the report, and then the server queues no freeze.
+ */
+function getFraudReportFreezeOnyxData(card: Card): {optimisticData: CardOnyxUpdate[]; failureData: CardOnyxUpdate[]} {
+    // The server only freezes cards that are open when the fraud is reported
+    if (card.state !== CONST.EXPENSIFY_CARD.STATE.OPEN) {
+        return {optimisticData: [], failureData: []};
+    }
+
+    const workspaceAccountID = Number(card.fundID ?? CONST.DEFAULT_NUMBER_ID);
+    const optimisticData = buildCardListUpdates(
+        workspaceAccountID,
+        card.cardID,
+        {
+            state: CONST.EXPENSIFY_CARD.STATE.STATE_SUSPENDED,
+            nameValuePairs: {frozen: {byAccountID: card.accountID, date: DateUtils.getDBTime()}},
+        },
+        true,
+    );
+    const failureData = buildCardListUpdates(
+        workspaceAccountID,
+        card.cardID,
+        {
+            state: card.state,
+            nameValuePairs: {frozen: card.nameValuePairs?.frozen ?? null},
+        },
+        true,
+    );
+    return {optimisticData, failureData};
+}
+
 function unfreezeCard(workspaceAccountID: number, card: Card, currentUserAccountID: number) {
     const cardID = card.cardID;
     const previousFrozen = card?.nameValuePairs?.frozen ?? null;
@@ -2123,6 +2155,7 @@ export {
     clearIssueNewCardFlow,
     updateExpensifyCardLimit,
     freezeCard,
+    getFraudReportFreezeOnyxData,
     unfreezeCard,
     updateExpensifyCardTitle,
     updateSettlementAccount,

@@ -5,6 +5,7 @@ import Header from '@components/Header';
 import HighlightableMenuItem from '@components/HighlightableMenuItem';
 import AccountAvatarButton from '@components/Navigation/AccountAvatarButton';
 import useFlatNavSidebarRowProps from '@components/Navigation/FlatNavigationBar/useFlatNavSidebarRowProps';
+import NavigationSectionHeader from '@components/Navigation/NavigationSectionHeader';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
 import useTabRootScreenWrapperProps from '@components/Navigation/TabBarBottomContent/useTabRootScreenWrapperProps';
 import useTabRootScrollProps from '@components/Navigation/TabBarBottomContent/useTabRootScrollProps';
@@ -49,6 +50,7 @@ import {canMemberRead, shouldShowPolicy as checkIfShouldShowPolicy, goBackFromIn
 import type {WorkspaceSplitNavigatorParamList} from '@navigation/types';
 
 import CONST from '@src/CONST';
+import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
@@ -219,6 +221,16 @@ function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: Workspac
         ...item,
         action: singleExecution(waitForNavigate(() => Navigation.navigate(item.getRoute()))),
     }));
+    // Rows arrive ordered by section, so consecutive rows that share a title form one section. A section with no visible row never gets a title.
+    const workspaceMenuSections: Array<{titleKey: TranslationPaths | undefined; firstScreenName: string; items: typeof workspaceMenuItems}> = [];
+    for (const item of workspaceMenuItems) {
+        const lastSection = workspaceMenuSections.at(-1);
+        if (lastSection && lastSection.titleKey === item.sectionTranslationKey) {
+            lastSection.items.push(item);
+        } else {
+            workspaceMenuSections.push({titleKey: item.sectionTranslationKey, firstScreenName: item.screenName, items: [item]});
+        }
+    }
     const triggerScrollEvent = useScrollEventEmitter();
     const connectionsMenuItem = workspaceMenuItems.find((item) => item.screenName === SCREENS.WORKSPACE.CONNECTIONS);
     const {
@@ -323,58 +335,67 @@ function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: Workspac
                         shouldShowErrorMessages={false}
                     >
                         <View
-                            style={[styles.pb4, styles.mh3, styles.mt3]}
+                            style={[styles.pb4, styles.mh3, styles.mt3, styles.gap4]}
                             onLayout={handleRevealContentLayout}
                         >
                             {/*
                                 Ideally we should use MenuList component for MenuItems with singleExecution/Navigation actions.
                                 In this case where user can click on workspace avatar or menu items, we need to have a check for `isExecuting`. So, we are directly mapping menuItems.
                             */}
-                            {workspaceMenuItems.map((item) => {
-                                const isConnectionsItem = item.screenName === SCREENS.WORKSPACE.CONNECTIONS;
-                                const isItemFocused = getItemScreenNames(item).some((screenName) => activeRoute?.startsWith(screenName));
-                                const {shouldShowBasicTitle, titleStyle, hoveredTitleStyle, selectedStyle, hoveredStyle} = getFlatNavRowProps(isItemFocused);
-                                const onPress = () => {
-                                    if (isConnectionsItem) {
-                                        hideConnectionsTooltip();
-                                    }
-                                    item.action();
-                                };
-                                return (
-                                    <HighlightableMenuItem
-                                        key={item.translationKey}
-                                        disabled={hasPolicyCreationError || (isExecuting && !isItemFocused)}
-                                        interactive={!hasPolicyCreationError}
-                                        title={translate(item.translationKey)}
-                                        icon={item.icon}
-                                        onPress={onPress}
-                                        brickRoadIndicator={item.brickRoadIndicator}
-                                        wrapperStyle={[menuItemWrapperStyle, selectedStyle]}
-                                        hoveredStyle={hoveredStyle}
-                                        shouldShowBasicTitle={shouldShowBasicTitle}
-                                        titleStyle={titleStyle}
-                                        hoveredTitleStyle={hoveredTitleStyle}
-                                        highlighted={!!item?.highlighted}
-                                        focused={isItemFocused}
-                                        role={CONST.ROLE.TAB}
-                                        linkRoute={item.getRoute()}
-                                        badgeText={item.badgeTranslationKey ? translate(item.badgeTranslationKey) : item.badgeText}
-                                        isBadgeSuccess={item.isBadgeSuccess}
-                                        shouldIconUseAutoWidthStyle
-                                        sentryLabel={item.sentryLabel}
-                                        shouldGreyOutWhenDisabled={hasPolicyCreationError}
-                                        shouldRenderTooltip={isConnectionsItem && shouldShowConnectionsTooltip}
-                                        renderTooltipContent={renderConnectionsTooltip}
-                                        tooltipWrapperStyle={styles.productTrainingTooltipWrapper}
-                                        tooltipAnchorAlignment={{horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT, vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP}}
-                                        onEducationTooltipPress={onPress}
-                                        // The workspace menu is the sidebar, which isn't the navigation-focused screen on wide layouts.
-                                        shouldHideTooltipOnNavigate={false}
-                                        shouldHideOnScroll
-                                        shouldCheckTooltipVisibilityOnFirstDisplay={shouldUseNarrowLayout}
-                                    />
-                                );
-                            })}
+                            {workspaceMenuSections.map((section) => (
+                                <View key={section.firstScreenName}>
+                                    {!!section.titleKey && (
+                                        <NavigationSectionHeader>
+                                            <NavigationSectionHeader.Title>{translate(section.titleKey)}</NavigationSectionHeader.Title>
+                                        </NavigationSectionHeader>
+                                    )}
+                                    {section.items.map((item) => {
+                                        const isConnectionsItem = item.screenName === SCREENS.WORKSPACE.CONNECTIONS;
+                                        const isItemFocused = getItemScreenNames(item).some((screenName) => activeRoute?.startsWith(screenName));
+                                        const {shouldShowBasicTitle, titleStyle, hoveredTitleStyle, selectedStyle, hoveredStyle} = getFlatNavRowProps(isItemFocused);
+                                        const onPress = () => {
+                                            if (isConnectionsItem) {
+                                                hideConnectionsTooltip();
+                                            }
+                                            item.action();
+                                        };
+                                        return (
+                                            <HighlightableMenuItem
+                                                key={item.translationKey}
+                                                disabled={hasPolicyCreationError || (isExecuting && !isItemFocused)}
+                                                interactive={!hasPolicyCreationError}
+                                                title={translate(item.translationKey)}
+                                                icon={item.icon}
+                                                onPress={onPress}
+                                                brickRoadIndicator={item.brickRoadIndicator}
+                                                wrapperStyle={[menuItemWrapperStyle, selectedStyle]}
+                                                hoveredStyle={hoveredStyle}
+                                                shouldShowBasicTitle={shouldShowBasicTitle}
+                                                titleStyle={titleStyle}
+                                                hoveredTitleStyle={hoveredTitleStyle}
+                                                highlighted={!!item?.highlighted}
+                                                focused={isItemFocused}
+                                                role={CONST.ROLE.TAB}
+                                                linkRoute={item.getRoute()}
+                                                badgeText={item.badgeTranslationKey ? translate(item.badgeTranslationKey) : item.badgeText}
+                                                isBadgeSuccess={item.isBadgeSuccess}
+                                                shouldIconUseAutoWidthStyle
+                                                sentryLabel={item.sentryLabel}
+                                                shouldGreyOutWhenDisabled={hasPolicyCreationError}
+                                                shouldRenderTooltip={isConnectionsItem && shouldShowConnectionsTooltip}
+                                                renderTooltipContent={renderConnectionsTooltip}
+                                                tooltipWrapperStyle={styles.productTrainingTooltipWrapper}
+                                                tooltipAnchorAlignment={{horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT, vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP}}
+                                                onEducationTooltipPress={onPress}
+                                                // The workspace menu is the sidebar, which isn't the navigation-focused screen on wide layouts.
+                                                shouldHideTooltipOnNavigate={false}
+                                                shouldHideOnScroll
+                                                shouldCheckTooltipVisibilityOnFirstDisplay={shouldUseNarrowLayout}
+                                            />
+                                        );
+                                    })}
+                                </View>
+                            ))}
                         </View>
                     </OfflineWithFeedback>
                 </ScrollView>

@@ -206,11 +206,6 @@ type CardFeedErrors = {
 type CardFeedErrorsDerivedValue = CardFeedErrors;
 
 /**
- * The derived value for merged non-personal and workspace card feeds.
- */
-type NonPersonalAndWorkspaceCardListDerivedValue = CardList;
-
-/**
  * The derived value for sorted report actions, last report actions, and cached transaction thread report IDs.
  */
 type SortedReportActionsDerivedValue = {
@@ -234,12 +229,6 @@ type PersonalAndWorkspaceCardListDerivedValue = CardList;
  * in `PersonalDetailsUtils` (see issue #66391). Keys are lowercased since logins/emails are case-insensitive.
  */
 type LoginToAccountIDMapDerivedValue = Record<string, number>;
-
-/**
- * The accountIDs of every Expensify Guide known to the personal details list, sorted ascending.
- * Lets callers check for a guide participant without re-scanning the whole list (see issue #66413).
- */
-type GuideAccountIDsDerivedValue = number[];
 
 /**
  * Counters that move when spend data changes, used by the Home cards to know a refetch is owed.
@@ -270,11 +259,9 @@ export type {
     ApprovalRulesByPolicyIDDerivedValue,
     VisibleReportActionsDerivedValue,
     SortedReportActionsDerivedValue,
-    NonPersonalAndWorkspaceCardListDerivedValue,
     PersonalAndWorkspaceCardListDerivedValue,
     CardFeedErrorsDerivedValue,
     LoginToAccountIDMapDerivedValue,
-    GuideAccountIDsDerivedValue,
     SpendDataSignatureDerivedValue,
     OneOnOneChatReportIDsDerivedValue,
     CardFeedErrorsObject,

@@ -19,10 +19,10 @@ jobs:
     steps:
       - name: Check out
         # Upstream checkout on macOS - Blacksmith's git-mirror cache can't work there (see workflows/README.md)
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@v6.0.2
 
       - name: Setup Node
-        uses: ./.github/actions/composite/setupNode
+        uses: $/.github/actions/composite/setupNode
 
       # The single-file form documented in tests/tooling/README.md. Both --preload flags come from the
       # `test:bun` script, which can't be reused here because it hardcodes the whole tests/tooling root.

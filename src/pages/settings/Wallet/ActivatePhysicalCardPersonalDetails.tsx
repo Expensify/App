@@ -69,9 +69,10 @@ function ActivatePhysicalCardPersonalDetails({card, lastFourDigits, onBackButton
     const personalDetailsValues = getNormalizedSubPageValues(privatePersonalDetails);
     const shippingAddress = card.nameValuePairs?.shippingAddress;
 
-    // The name and address the admin shipped the card to are prefilled until the cardholder has their own
+    // The name, address and phone number the admin shipped the card to are prefilled until the cardholder has their own
     const legalFirstName = personalDetailsValues[INPUT_IDS.LEGAL_FIRST_NAME] || shippingAddress?.legalFirstName;
     const legalLastName = personalDetailsValues[INPUT_IDS.LEGAL_LAST_NAME] || shippingAddress?.legalLastName;
+    const prefilledPhoneNumber = personalDetailsValues[INPUT_IDS.PHONE_NUMBER] || shippingAddress?.phoneNumber;
     const hasHomeAddress = !!personalDetailsValues[INPUT_IDS.ADDRESS_LINE_1];
     const [shippingStreet1, shippingStreet2] = getStreetLines(shippingAddress?.addressStreet);
     const street1 = hasHomeAddress ? personalDetailsValues[INPUT_IDS.ADDRESS_LINE_1] : shippingStreet1;
@@ -195,7 +196,7 @@ function ActivatePhysicalCardPersonalDetails({card, lastFourDigits, onBackButton
                             aria-label={translate('common.phoneNumber')}
                             role={CONST.ROLE.PRESENTATION}
                             inputMode={CONST.INPUT_MODE.TEL}
-                            defaultValue={personalDetailsValues[INPUT_IDS.PHONE_NUMBER]}
+                            defaultValue={prefilledPhoneNumber}
                             autoComplete="tel"
                         />
                         <Text style={[styles.textLabelSupporting, styles.mt6, styles.mb3]}>{translate('privatePersonalDetails.address')}</Text>

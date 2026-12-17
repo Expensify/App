@@ -68,7 +68,7 @@ function TagFields({
     hasDependentTags,
 }: TagFieldsProps) {
     const {shouldUseDropdownRows} = useExpenseFormLayout();
-    const {isEditingSplitBill} = useConfirmationFields();
+    const {isEditingSplitBill, onActiveFieldChange} = useConfirmationFields();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const shouldDisplayTagError = formError === 'violations.tagOutOfPolicy';
@@ -104,6 +104,7 @@ function TagFields({
                     rightLabel={isTagRequired ? translate('common.required') : ''}
                     errorText={shouldDisplayTagError && !!displayedTag ? translate(formError as TranslationPaths) : ''}
                     onPress={openTagPage}
+                    onOpen={onActiveFieldChange}
                     shouldOpenInDropdown={shouldOpenInDropdown && !isReadOnly && !didConfirm}
                     listHeaderHeight={SELECTION_LIST_POPOVER_HEADER_HEIGHT}
                     renderDropdown={(dropdownProps) =>

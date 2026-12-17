@@ -445,7 +445,7 @@ describe('getExpensifyCardFeedsForDisplay', () => {
         expect(result['5555_Expensify Card'].name).toBe(CONST.EXPENSIFY_CARD.BANK);
     });
 
-    it('emits a separate Travel Invoicing entry when a travel card is present', () => {
+    it('emits a separate Travel Billing entry when a travel card is present', () => {
         const allCards: CardList = {
             regular: createTestCard({cardID: 1, bank: CONST.EXPENSIFY_CARD.BANK, fundID: '5555', nameValuePairs: createCardNameValuePairs({feedCountry: CONST.COUNTRY.US})}),
             travel: createTestCard({cardID: 2, bank: CONST.EXPENSIFY_CARD.BANK, fundID: '5555', nameValuePairs: createCardNameValuePairs({feedCountry: CONST.TRAVEL.PROGRAM_TRAVEL_US})}),

@@ -75,9 +75,22 @@ function DynamicNetSuiteExportExpensesDestinationSelectPage({policy}: WithPolicy
             return;
         }
         if (isReimbursable) {
-            updateNetSuiteReimbursableExpensesExportDestination(policyID, value, currentDestination ?? CONST.NETSUITE_EXPORT_DESTINATION.EXPENSE_REPORT);
+            updateNetSuiteReimbursableExpensesExportDestination(
+                policyID,
+                value,
+                currentDestination ?? CONST.NETSUITE_EXPORT_DESTINATION.EXPENSE_REPORT,
+                config?.nonreimbursableExpensesExportDestination,
+                config?.guestExportPoolEmployee,
+                config?.guestExportPoolVendor,
+            );
         } else {
-            updateNetSuiteNonReimbursableExpensesExportDestination(policyID, value, currentDestination ?? CONST.NETSUITE_EXPORT_DESTINATION.VENDOR_BILL);
+            updateNetSuiteNonReimbursableExpensesExportDestination(
+                policyID,
+                value,
+                currentDestination ?? CONST.NETSUITE_EXPORT_DESTINATION.VENDOR_BILL,
+                config?.reimbursableExpensesExportDestination,
+                config?.guestExportPoolEmployee,
+            );
         }
         goBack();
     };

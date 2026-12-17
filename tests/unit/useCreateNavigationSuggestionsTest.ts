@@ -26,7 +26,6 @@ type MockUseCreateReportParams = {
     onCreateReport: (policy: unknown, shouldDismissEmptyReportsConfirmation?: boolean) => void;
     onNavigateToWorkspaceSelection: () => void;
     shouldHandleNavigationBack: boolean;
-    shouldSkipEmptyReportConfirmation?: boolean;
 };
 
 type MockOnyxOptions = {
@@ -36,7 +35,7 @@ type MockOnyxOptions = {
 const APPROVER_EMAIL = 'approver@test.com';
 
 const mockCreateReport = jest.fn();
-const mockBlockIfDefaultWorkspaceLacksTravel = jest.fn(() => false);
+const mockBlockIfTravelUnavailable = jest.fn(() => false);
 const mockUseCreateReport = jest.fn<typeof mockCreateReport, [MockUseCreateReportParams]>(() => mockCreateReport);
 const mockUseOnyx = jest.fn<unknown[], [key: string, options?: MockOnyxOptions]>();
 // Enabling preventSpotnanaTravel blocks travel, so keep it off by default and let the cases that need it opt in
@@ -59,7 +58,7 @@ jest.mock('@hooks/useCreateReport', () => ({
 
 jest.mock('@hooks/useDefaultWorkspaceTravelGuard', () => ({
     __esModule: true,
-    default: () => mockBlockIfDefaultWorkspaceLacksTravel,
+    default: () => mockBlockIfTravelUnavailable,
 }));
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
@@ -269,7 +268,7 @@ describe('useCreateNavigationSuggestions', () => {
 
     it('returns the same items when re-rendered with unchanged inputs', () => {
         // Given the Create suggestions built once
-        const {result, rerender} = renderHook(() => useCreateNavigationSuggestions('create'));
+        const {result, rerender} = renderHook(() => useCreateNavigationSuggestions());
         const firstItems = result.current;
 
         // When the Search Router re-renders without any of the hook's inputs changing
@@ -282,7 +281,7 @@ describe('useCreateNavigationSuggestions', () => {
     it('builds no Create items and skips the policy scans when they are not needed', () => {
         // Given the Search Router has a query that can't match any navigation suggestion
         // When it asks for the Create suggestions without building them
-        const {result} = renderHook(() => useCreateNavigationSuggestions('', false));
+        const {result} = renderHook(() => useCreateNavigationSuggestions(false));
 
         // Then no items are returned and the policies are not scanned
         expect(result.current).toEqual([]);
@@ -301,16 +300,6 @@ describe('useCreateNavigationSuggestions', () => {
             matchTerms: ['Start chat', 'New Chat'],
         });
         expect(result.current.find((item) => item.keyForList === 'create_workspace')?.matchTerms).toEqual(['New workspace', 'Create workspace', 'Create a workspace']);
-    });
-
-    it('skips empty-report confirmation scans until the query can match Create rows', () => {
-        renderHook(() => useCreateNavigationSuggestions('reports'));
-        expect(mockUseCreateReport).toHaveBeenLastCalledWith(expect.objectContaining({shouldSkipEmptyReportConfirmation: true}));
-
-        for (const query of ['new chat', 'add expense', 'go to']) {
-            renderHook(() => useCreateNavigationSuggestions(query));
-            expect(mockUseCreateReport).toHaveBeenLastCalledWith(expect.objectContaining({shouldSkipEmptyReportConfirmation: false}));
-        }
     });
 
     it('dismisses an existing RHP before running the Create report action', () => {

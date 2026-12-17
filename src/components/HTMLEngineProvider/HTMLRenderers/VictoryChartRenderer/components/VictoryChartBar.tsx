@@ -25,7 +25,7 @@ function VictoryChartBar({tnode}: VictoryChartBarProps) {
             chartBounds={chartBounds}
             color={nodeStyles.fill ?? VictoryTheme.colors.default}
             innerPadding={BAR_INNER_PADDING}
-            roundedCorners={parseCornerRadius(tnode.attributes.cornerradius, pixelScale)}
+            roundedCorners={parseCornerRadius(tnode.attributes.cornerradius, false, pixelScale)}
             barWidth={scalePixels(barWidth, pixelScale)}
         />
     );

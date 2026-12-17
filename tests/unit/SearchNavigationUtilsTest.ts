@@ -1,13 +1,13 @@
 import {setSearchContext} from '@libs/actions/Search';
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
-import type {FlatNavCannedSearchItem, FlatNavSavedSearchItem, FlatNavSection} from '@libs/Navigation/FlatNav/types';
+import type {FlatNavCannedSearchItem, FlatNavSavedSearchItem} from '@libs/Navigation/FlatNav/types';
 import Navigation from '@libs/Navigation/Navigation';
 import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 import type {SpendTabSearchKey} from '@libs/SearchNavigationUtils';
 import navigateToCannedSpendSearch, {
-    getFlatNavSectionRoute,
+    getFlatNavItemRoute,
+    getSpendTabSearch,
     navigateToFlatNavItem,
-    navigateToFlatNavSection,
     navigateToSearch,
     navigateToSpendTab,
     showSpendTabSearchOnMountedSearchPage,
@@ -107,7 +107,7 @@ describe('SearchNavigationUtils', () => {
             const searchKey: SpendTabSearchKey = SEARCH_KEYS.EXPENSES;
 
             // When we navigate to it
-            navigateToSpendTab(searchKey, undefined, clearSelectedTransactions);
+            navigateToSpendTab(getSpendTabSearch(searchKey), undefined, clearSelectedTransactions);
 
             // Then the default expenses query opens under the expenses key
             expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: EXPENSES_QUERY, searchKey: SEARCH_KEYS.EXPENSES}));
@@ -116,7 +116,7 @@ describe('SearchNavigationUtils', () => {
         it('should open the expense report query for the Reports tab', () => {
             // Given the Reports tab and no last query
             // When we navigate to it
-            navigateToSpendTab(SEARCH_KEYS.REPORTS, undefined, clearSelectedTransactions);
+            navigateToSpendTab(getSpendTabSearch(SEARCH_KEYS.REPORTS), undefined, clearSelectedTransactions);
 
             // Then the default query is the one for expense reports, not for expenses
             expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: REPORTS_QUERY, searchKey: SEARCH_KEYS.REPORTS}));
@@ -127,7 +127,7 @@ describe('SearchNavigationUtils', () => {
             const lastQuery = `${EXPENSES_QUERY} merchant:Starbucks`;
 
             // When we navigate to the tab
-            navigateToSpendTab(SEARCH_KEYS.EXPENSES, lastQuery, clearSelectedTransactions);
+            navigateToSpendTab(getSpendTabSearch(SEARCH_KEYS.EXPENSES), lastQuery, clearSelectedTransactions);
 
             // Then the user lands where they left off
             expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: lastQuery, searchKey: SEARCH_KEYS.EXPENSES}));
@@ -136,7 +136,7 @@ describe('SearchNavigationUtils', () => {
         it('should fall back to the default query when the last query is for another type', () => {
             // Given a last query for expense reports left on the Expenses tab
             // When we navigate to the tab
-            navigateToSpendTab(SEARCH_KEYS.EXPENSES, REPORTS_QUERY, clearSelectedTransactions);
+            navigateToSpendTab(getSpendTabSearch(SEARCH_KEYS.EXPENSES), REPORTS_QUERY, clearSelectedTransactions);
 
             // Then the default expenses query opens, since the last one no longer is an expenses search
             expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: EXPENSES_QUERY, searchKey: SEARCH_KEYS.EXPENSES}));
@@ -249,65 +249,20 @@ describe('SearchNavigationUtils', () => {
         });
     });
 
-    describe('navigateToFlatNavSection', () => {
-        it('should open the first item that can be opened', () => {
-            // Given a Saved section whose first saved search is pending delete
-            const section: FlatNavSection = {
-                id: FLAT_NAV.SECTION.SAVED,
-                translationPath: 'search.savedSearchesMenuItemTitle',
-                iconName: 'Bookmark',
-                items: [createSavedSearchItem({savedSearchID: '1', key: savedSearchIDToSearchKey('1'), isDisabled: true}), createSavedSearchItem()],
-            };
-
-            // When we navigate to the section
-            navigateToFlatNavSection(section, undefined, clearSelectedTransactions);
-
-            // Then the second saved search opens
-            expect(Navigation.navigate).toHaveBeenCalledTimes(1);
-            expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: SAVED_QUERY, name: 'Coffee', searchKey: SAVED_SEARCH_KEY}));
-        });
-
-        it('should do nothing when the section has no item', () => {
-            // Given an empty section
-            const section: FlatNavSection = {id: FLAT_NAV.SECTION.EXPENSES, translationPath: 'search.tabs.expenses', iconName: 'ReceiptMultiple', items: []};
-
-            // When we navigate to it
-            navigateToFlatNavSection(section, undefined, clearSelectedTransactions);
-
-            // Then navigation is aborted because the section has no item to open
-            expect(Navigation.navigate).not.toHaveBeenCalled();
-            expect(clearSelectedTransactions).not.toHaveBeenCalled();
-        });
-    });
-
-    describe('getFlatNavSectionRoute', () => {
-        it('should give the route the section row opens, so the row links to the same search it navigates to', () => {
-            // Given a Saved section whose first saved search is pending delete, and a last query left on the second
+    describe('getFlatNavItemRoute', () => {
+        it('should give the route the item opens, so a row links to the same search it navigates to', () => {
+            // Given a saved search the user last left on another query
             const lastQuery = 'type:expense merchant:Starbucks category:Coffee';
             const searchFilters: SearchFilters = {[SAVED_SEARCH_KEY]: {query: lastQuery, timestamp: FILTER_TIMESTAMP}};
-            const section: FlatNavSection = {
-                id: FLAT_NAV.SECTION.SAVED,
-                translationPath: 'search.savedSearchesMenuItemTitle',
-                iconName: 'Bookmark',
-                items: [createSavedSearchItem({savedSearchID: '1', key: savedSearchIDToSearchKey('1'), isDisabled: true}), createSavedSearchItem()],
-            };
+            const item = createSavedSearchItem();
 
             // When the row asks for its link and is then pressed
-            const route = getFlatNavSectionRoute(section, searchFilters);
-            navigateToFlatNavSection(section, searchFilters, clearSelectedTransactions);
+            const route = getFlatNavItemRoute(item, searchFilters);
+            navigateToFlatNavItem(item, searchFilters, clearSelectedTransactions);
 
-            // Then the link is the route the press opens: the first item that can be opened, on its last query
+            // Then the link is the route the press opens: the saved search on its last query
             expect(route).toBe(ROUTES.SEARCH_ROOT.getRoute({query: lastQuery, name: 'Coffee', searchKey: SAVED_SEARCH_KEY}));
             expect(Navigation.navigate).toHaveBeenCalledWith(route);
-        });
-
-        it('should give no route when the section has no item', () => {
-            // Given an empty section
-            const section: FlatNavSection = {id: FLAT_NAV.SECTION.EXPENSES, translationPath: 'search.tabs.expenses', iconName: 'ReceiptMultiple', items: []};
-
-            // When we ask for its route
-            // Then there is none, so the row is not a link to nowhere
-            expect(getFlatNavSectionRoute(section, undefined)).toBeUndefined();
         });
     });
 
@@ -328,7 +283,7 @@ describe('SearchNavigationUtils', () => {
             const clearSelection = jest.fn();
 
             // When the Reports search is shown on the mounted page
-            showSpendTabSearchOnMountedSearchPage(SEARCH_KEYS.REPORTS, LAST_REPORTS_QUERY, clearSelection, searchNavigatorState, undefined);
+            showSpendTabSearchOnMountedSearchPage(getSpendTabSearch(SEARCH_KEYS.REPORTS), LAST_REPORTS_QUERY, clearSelection, searchNavigatorState, undefined);
 
             // Then the Search navigator alone gets the new params, the way the type tabs of the page change its search,
             // so the page stays mounted. The name of a saved search and a raw query do not carry over to the new search.
@@ -350,7 +305,7 @@ describe('SearchNavigationUtils', () => {
         it('focuses the Search tab after changing its search when the press came from another tab', () => {
             // Given a mounted Search navigator while another tab is focused, and no query left for Expenses
             // When the Expenses search is shown on the mounted page with the tab navigator to focus Search in
-            showSpendTabSearchOnMountedSearchPage(SEARCH_KEYS.EXPENSES, undefined, jest.fn(), searchNavigatorState, 'tab-state-key');
+            showSpendTabSearchOnMountedSearchPage(getSpendTabSearch(SEARCH_KEYS.EXPENSES), undefined, jest.fn(), searchNavigatorState, 'tab-state-key');
 
             // Then the page first takes the default Expenses search in place of the search it had, with no step added
             // to its params history, so Android Back from Search returns to the tab the press came from. The route

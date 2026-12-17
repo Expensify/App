@@ -374,7 +374,7 @@ function AuthScreens() {
                         {!isVisitingSecureLink && (
                             <RootStack.Screen
                                 name={NAVIGATORS.ONBOARDING_MODAL_NAVIGATOR}
-                                options={{...rootNavigatorScreenOptions.basicModalNavigator, gestureEnabled: false}}
+                                options={{...rootNavigatorScreenOptions.onboardingModalNavigator, gestureEnabled: false}}
                                 component={OnboardingModalNavigator}
                                 listeners={{
                                     focus: () => {

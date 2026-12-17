@@ -3,6 +3,7 @@ import {act, renderHook} from '@testing-library/react-native';
 import {SearchQueryContext} from '@components/Search/SearchContextDefinitions';
 import SearchQueryProvider from '@components/Search/SearchQueryProvider';
 
+import {setFlatNavSectionLastSearchKey} from '@libs/actions/FlatNav';
 import {buildSearchQueryJSON, buildSearchQueryString} from '@libs/SearchQueryUtils';
 import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 
@@ -22,13 +23,14 @@ let mockAccountID = 1;
 let mockEmail = '';
 // `undefined` stands for betas that are not loaded yet
 let mockIsFlatNavEnabled: boolean | undefined = false;
+let mockIsAccountingWorkflowsEnabled = false;
 let mockPolicies: OnyxCollection<Policy>;
 // The policies not read from storage yet, when the real hook returns undefined without running the selector
 let mockArePoliciesLoading = false;
 // Whether OpenSearchPage has returned in this session
 let mockHasFreshSearchPageData = false;
 let mockRootState: unknown;
-let mockFocusedScreen: {name: string; params: {q: string; rawQuery?: string}} | undefined;
+let mockFocusedScreen: {name: string; params: {q: string; rawQuery?: string; searchKey?: string}} | undefined;
 const mockNavigationListeners = new Set<() => void>();
 
 jest.mock('@libs/Navigation/navigationRef', () => ({
@@ -75,8 +77,11 @@ jest.mock('@hooks/useOnyx', () => ({
 }));
 // One object for every render, as the real hook returns, so an unrelated render does not look like a permission change
 const mockPermissions = {
-    isBetaEnabled: (beta: string) => !!mockIsFlatNavEnabled && beta === CONST.BETAS.FLAT_NAV,
-    isBetaEnabledOrUnknown: (beta: string) => (mockIsFlatNavEnabled === undefined ? undefined : mockIsFlatNavEnabled && beta === CONST.BETAS.FLAT_NAV),
+    isBetaEnabled: (beta: string) => (!!mockIsFlatNavEnabled && beta === CONST.BETAS.FLAT_NAV) || (mockIsAccountingWorkflowsEnabled && beta === CONST.BETAS.ACCOUNTING_WORKFLOWS),
+    isBetaEnabledOrUnknown: (beta: string) =>
+        mockIsFlatNavEnabled === undefined
+            ? undefined
+            : (mockIsFlatNavEnabled && beta === CONST.BETAS.FLAT_NAV) || (mockIsAccountingWorkflowsEnabled && beta === CONST.BETAS.ACCOUNTING_WORKFLOWS),
 };
 jest.mock('@hooks/usePermissions', () => ({
     __esModule: true,
@@ -85,9 +90,10 @@ jest.mock('@hooks/usePermissions', () => ({
 jest.mock('@hooks/useCardFeedsForDisplay', () => ({__esModule: true, default: () => ({})}));
 jest.mock('@hooks/useLoadSearchCategoryData', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@hooks/useShouldReturnTripRooms', () => ({__esModule: true, default: () => false}));
+jest.mock('@libs/actions/FlatNav', () => ({setFlatNavSectionLastSearchKey: jest.fn()}));
 
-function setSearchRoute(q?: string, rawQuery?: string) {
-    mockFocusedScreen = q === undefined ? undefined : {name: SCREENS.SEARCH.ROOT, params: {q, rawQuery}};
+function setSearchRoute(q?: string, rawQuery?: string, searchKey?: string) {
+    mockFocusedScreen = q === undefined ? undefined : {name: SCREENS.SEARCH.ROOT, params: {q, rawQuery, searchKey}};
     mockRootState = {
         index: 0,
         routes: [
@@ -102,7 +108,7 @@ function setSearchRoute(q?: string, rawQuery?: string) {
                             : [
                                   {
                                       name: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR,
-                                      state: {index: 0, routes: [{name: SCREENS.SEARCH.ROOT, params: {q, rawQuery}}]},
+                                      state: {index: 0, routes: [{name: SCREENS.SEARCH.ROOT, params: {q, rawQuery, searchKey}}]},
                                   },
                               ],
                 },
@@ -125,6 +131,12 @@ function buildPolicies(policy: Partial<Policy>): OnyxCollection<Policy> {
             ...policy,
         },
     };
+}
+
+function renderSuggestedSearches() {
+    setSearchRoute(buildSearchQueryString());
+    const {result} = renderHook(() => useContext(SearchQueryContext), {wrapper: SearchQueryProvider});
+    return result.current.suggestedSearches;
 }
 
 describe('SearchQueryProvider policy updates', () => {
@@ -224,6 +236,46 @@ describe('SearchQueryProvider account-scoped retention', () => {
     });
 });
 
+describe('SearchQueryProvider flat nav sections', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockAccountID = 1;
+        mockIsFlatNavEnabled = true;
+        mockPolicies = undefined;
+        mockNavigationListeners.clear();
+        mockRootState = undefined;
+    });
+
+    it('should record each search the user opens for the flat nav, and keep it after Search is left for another tab', () => {
+        // Given the user opened Needs approval, then Export
+        const suggestedSearches = getSuggestedSearches(mockAccountID);
+        const {APPROVE, EXPORT} = CONST.SEARCH.SEARCH_KEYS;
+        setSearchRoute(suggestedSearches[APPROVE].searchQuery, undefined, APPROVE);
+        const {rerender} = renderHook(() => useContext(SearchQueryContext), {wrapper: SearchQueryProvider});
+        setSearchRoute(suggestedSearches[EXPORT].searchQuery, undefined, EXPORT);
+        rerender({});
+
+        // When they leave Search for another tab
+        setSearchRoute();
+        rerender({});
+
+        // Then both searches were recorded once and leaving Search records nothing, so Reports and Accounting each keep theirs
+        expect(jest.mocked(setFlatNavSectionLastSearchKey).mock.calls).toEqual([[APPROVE], [EXPORT]]);
+    });
+
+    it('should not record a search key guessed from the query', () => {
+        // Given a Search route without a search key, e.g. one typed in the search router, before its key is written back
+        const query = 'type:expense-report merchant:Amazon';
+        setSearchRoute(query, query);
+
+        // When the provider renders it
+        renderHook(() => useContext(SearchQueryContext), {wrapper: SearchQueryProvider});
+
+        // Then the key derived from the data type is not recorded, so it cannot overwrite the search Reports remembers
+        expect(setFlatNavSectionLastSearchKey).not.toHaveBeenCalled();
+    });
+});
+
 describe('My expenses', () => {
     const APPROVER_EMAIL = 'approver@test.com';
 
@@ -236,12 +288,6 @@ describe('My expenses', () => {
 
     const dualRolePolicies = () => buildPolicies({type: CONST.POLICY.TYPE.TEAM, approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC, approver: APPROVER_EMAIL});
     const submitOnlyPolicies = () => buildPolicies({type: CONST.POLICY.TYPE.TEAM, approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL, approver: undefined});
-
-    function renderSuggestedSearches() {
-        setSearchRoute(buildSearchQueryString());
-        const {result} = renderHook(() => useContext(SearchQueryContext), {wrapper: SearchQueryProvider});
-        return result.current.suggestedSearches;
-    }
 
     it('offers My expenses to a user who both submits and approves when flat nav is on', () => {
         // Given the flatNav beta and a user who is the approver of a workspace with an approval flow
@@ -264,10 +310,12 @@ describe('My expenses', () => {
         // When the provider builds the suggested searches
         const suggestedSearches = renderSuggestedSearches();
 
-        // Then My expenses is left out, so the seeded saved search keeps resolving to itself, and so is Invoices, the other flatNav only search
+        // Then My expenses is left out, so the seeded saved search keeps resolving to itself, and so are My reports and Invoices, the other flatNav only searches
         expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBeUndefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]).toBeUndefined();
         expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.INVOICES]).toBeUndefined();
         expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.EXPENSES]).toBeDefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.REPORTS]).toBeDefined();
     });
 
     it('does not offer My expenses to a user who only submits', () => {
@@ -392,8 +440,9 @@ describe('My expenses', () => {
         // When the provider builds the suggested searches
         const suggestedSearches = renderSuggestedSearches();
 
-        // Then My expenses stays, so a My expenses link opened by then keeps its key instead of being moved to Expenses for good
+        // Then My expenses and My reports stay, so a link to either opened by then keeps its key instead of being moved to Expenses or Reports for good
         expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBeDefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]).toBeDefined();
     });
 
     it('offers My expenses while the role of the user is still loading', () => {
@@ -437,5 +486,58 @@ describe('My expenses', () => {
 
         // Then it resolves to My expenses, because the role is confirmed
         expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES);
+    });
+});
+
+describe('Missing receipt and Out of policy', () => {
+    beforeEach(() => {
+        mockEmail = '';
+        mockIsFlatNavEnabled = false;
+        mockIsAccountingWorkflowsEnabled = false;
+        mockArePoliciesLoading = false;
+        mockHasFreshSearchPageData = false;
+        mockPolicies = buildPolicies({});
+    });
+
+    it('offers Missing receipt and Out of policy with the flatNav and accountingWorkflows betas', () => {
+        // Given both betas
+        mockIsFlatNavEnabled = true;
+        mockIsAccountingWorkflowsEnabled = true;
+
+        // When the provider builds the suggested searches
+        const suggestedSearches = renderSuggestedSearches();
+
+        // Then both are among them, so their queries resolve to their keys and open Exceptions and Audit
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]).toBeDefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]).toBeDefined();
+    });
+
+    it.each([
+        ['flatNav', true, false],
+        ['accountingWorkflows', false, true],
+    ])('does not offer Missing receipt or Out of policy with only the %s beta', (_, isFlatNavEnabled, isAccountingWorkflowsEnabled) => {
+        // Given only one of the two betas these searches need
+        mockIsFlatNavEnabled = isFlatNavEnabled;
+        mockIsAccountingWorkflowsEnabled = isAccountingWorkflowsEnabled;
+
+        // When the provider builds the suggested searches
+        const suggestedSearches = renderSuggestedSearches();
+
+        // Then both are left out, so their queries stay keyless instead of being stored under a search the user doesn't have
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]).toBeUndefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]).toBeUndefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.EXPENSES]).toBeDefined();
+    });
+
+    it('offers Missing receipt and Out of policy while the betas are still loading', () => {
+        // Given betas that are not loaded yet
+        mockIsFlatNavEnabled = undefined;
+
+        // When the provider builds the suggested searches
+        const suggestedSearches = renderSuggestedSearches();
+
+        // Then both stay, so a link opened by then keeps its key instead of losing it for good
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]).toBeDefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]).toBeDefined();
     });
 });

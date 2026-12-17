@@ -9,28 +9,27 @@ import {clearXeroErrorField, enablePolicyReportFields} from '@libs/actions/Polic
 import {getDecodedCategoryName} from '@libs/CategoryUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
+import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import {isControlPolicy, settingsPendingAction} from '@libs/PolicyUtils';
 
-import type {WithPolicyProps} from '@pages/workspace/withPolicy';
+import type {SettingsNavigatorParamList} from '@navigation/types';
+
+import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import ROUTES from '@src/ROUTES';
+import type SCREENS from '@src/SCREENS';
 
-import {useRoute} from '@react-navigation/native';
 import React from 'react';
 import {View} from 'react-native';
 
-type RouteParams = {
-    categoryId?: string;
-    categoryName?: string;
-};
+type XeroMapTrackingCategoryConfigurationPageProps = WithPolicyConnectionsProps &
+    PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.ACCOUNTING.XERO_MAP_TRACKING_CATEGORY>;
 
-function XeroMapTrackingCategoryConfigurationPage({policy}: WithPolicyProps) {
+function XeroMapTrackingCategoryConfigurationPage({policy, route}: XeroMapTrackingCategoryConfigurationPageProps) {
     const {translate} = useLocalize();
-    const route = useRoute();
-    const params = route.params as RouteParams;
+    const params = route.params;
     const styles = useThemeStyles();
     const categoryId = params?.categoryId ?? '';
     // Navigation already decodes route params, so decoding the name again would crash on names like `100% Billable`
@@ -49,7 +48,7 @@ function XeroMapTrackingCategoryConfigurationPage({policy}: WithPolicyProps) {
 
     const optionsList = Object.values(CONST.XERO_CONFIG.TRACKING_CATEGORY_OPTIONS).map((option) => ({
         value: option,
-        text: translate(`workspace.xero.trackingCategoriesOptions.${option.toUpperCase()}` as TranslationPaths),
+        text: translate(`workspace.xero.trackingCategoriesOptions.${option}`),
         keyForList: option,
         isSelected: option === currentTrackingCategoryValue,
     }));

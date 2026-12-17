@@ -119,6 +119,25 @@ describe('ApproverSelectionList', () => {
         mockIsFocused = true;
     });
 
+    it.each([undefined, null, false, 0])('keeps the supplied footer when children is non-rendering (%s)', (children) => {
+        // Given a real footer and optionally non-rendering children
+        const footer = <>Footer</>;
+        // When the list chooses which footer to render
+        render(
+            <ApproverSelectionList
+                testID="footer-test"
+                headerTitle="Approver"
+                allApprovers={buildApprovers()}
+                onBackButtonPress={jest.fn()}
+                footerContent={footer}
+            >
+                {children}
+            </ApproverSelectionList>,
+        );
+        // Then false/null/undefined fall back without discarding a renderable zero
+        expect(mockedSelectionList.mock.lastCall?.[0].footerContent).toBe(children === 0 ? 0 : footer);
+    });
+
     it('pins the initially selected approver to the top on open', () => {
         renderApproverSelectionList();
 

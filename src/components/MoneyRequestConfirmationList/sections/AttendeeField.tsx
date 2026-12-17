@@ -54,7 +54,7 @@ function AttendeeField({formattedAmountPerAttendee, isReadOnly, transactionID, a
     const {translate, localeCompare, formatPhoneNumber} = useLocalize();
     const personalDetailsList = usePersonalDetails();
     const [loginToAccountIDMap] = useOnyx(ONYXKEYS.DERIVED.LOGIN_TO_ACCOUNT_ID_MAP);
-    const {didConfirm, fieldViewRefs} = useConfirmationFields();
+    const {didConfirm, fieldViewRefs, onActiveFieldChange} = useConfirmationFields();
     const errorText = fieldError ? translate(fieldError) : '';
 
     const attendeeSlice = useTransactionSelector(transactionID, attendeeSliceSelector);
@@ -105,6 +105,7 @@ function AttendeeField({formattedAmountPerAttendee, isReadOnly, transactionID, a
                         accessibilityLabel={attendeesAccessibilityLabel}
                         errorText={errorText}
                         onPress={openAttendeePage}
+                        onOpen={onActiveFieldChange}
                         shouldOpenInDropdown={shouldOpenInDropdown}
                         listHeaderHeight={SELECTION_LIST_POPOVER_HEADER_HEIGHT}
                         renderDropdown={(dropdownProps) =>

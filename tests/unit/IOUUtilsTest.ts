@@ -700,6 +700,7 @@ describe('Check valid amount for IOU/Expense request', () => {
 
     test('Expense amount should be negative', () => {
         const expenseReport = ReportUtils.buildOptimisticExpenseReport({
+            personalDetailsByLogins: {},
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             chatReportID: '212',

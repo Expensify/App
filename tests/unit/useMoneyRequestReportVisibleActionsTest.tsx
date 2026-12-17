@@ -1,5 +1,6 @@
 import {act, renderHook} from '@testing-library/react-native';
 
+import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import useMoneyRequestReportVisibleActions from '@components/MoneyRequestReportView/useMoneyRequestReportVisibleActions';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
@@ -23,7 +24,11 @@ const TRANSACTION_ID = 'transaction1';
 
 type Params = Parameters<typeof useMoneyRequestReportVisibleActions>[0];
 
-const wrapper = ({children}: {children: ReactNode}) => <OnyxListItemProvider>{children}</OnyxListItemProvider>;
+const wrapper = ({children}: {children: ReactNode}) => (
+    <OnyxListItemProvider>
+        <CurrentUserPersonalDetailsProvider>{children}</CurrentUserPersonalDetailsProvider>
+    </OnyxListItemProvider>
+);
 
 /** A plain comment, which the money request report always renders. */
 function buildComment(reportActionID: string, overrides: Partial<ReportAction> = {}): ReportAction {
@@ -254,5 +259,23 @@ describe('useMoneyRequestReportVisibleActions', () => {
         const result = await renderWithActions(actions);
 
         expect(result.current.firstVisibleReportActionID).toBeUndefined();
+    });
+
+    it('should show a pending whisper only when the current user is its target', async () => {
+        // Given two pending whispers, one to the signed-in account 1 and one to account 2
+        const whisperToCurrentUser = buildComment('2', {
+            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+            message: [{type: 'COMMENT', html: 'hey', text: 'hey', whisperedTo: [1]}],
+        });
+        const whisperToOther = buildComment('1', {
+            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+            message: [{type: 'COMMENT', html: 'hey', text: 'hey', whisperedTo: [2]}],
+        });
+
+        // When the visible actions are computed
+        const result = await renderWithActions([whisperToCurrentUser, whisperToOther]);
+
+        // Then only the whisper to the current user is visible
+        expect(getVisibleIDs(result.current.visibleReportActions)).toEqual(['2']);
     });
 });

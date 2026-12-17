@@ -158,15 +158,20 @@ describe('filterReactCompilerMessages', () => {
     });
 
     it('drops suppressible messages when the compiler memoizes the file', async () => {
+        // Given two reports that ask for manual memoization, one of them exhaustive-deps for a dependency that changes every render
         const messages = [
             makeMessage({ruleID: 'react/jsx-no-constructed-context-values'}),
             makeMessage({
                 ruleID: 'react-hooks/exhaustive-deps',
-                message: 'React Hook useCallback() Hook is missing a dependency',
+                message: 'React hook useEffect depends on `onChange`, which changes every render\nTry memoizing this variable with `useRef` or `useCallback`.',
             }),
             makeMessage({ruleID: 'no-console'}),
         ];
+
+        // When React Compiler memoizes the file
         const result = await filterReactCompilerMessages(messages, '/tmp', () => true);
+
+        // Then only no-console is left, since manual memoization is banned in memoized files
         expect(result.map((message) => message.ruleID)).toEqual(['no-console']);
     });
 
@@ -177,13 +182,18 @@ describe('filterReactCompilerMessages', () => {
     });
 
     it('does not suppress genuine exhaustive-deps missing-deps warnings', async () => {
+        // Given an exhaustive-deps report for a missing dependency, whose fix still applies when React Compiler memoizes the file
         const messages = [
             makeMessage({
                 ruleID: 'react-hooks/exhaustive-deps',
-                message: 'React Hook useEffect has a missing dependency: "foo"',
+                message: "React Hook useEffect has a missing dependency: 'foo'\nEither include it or remove the dependency array.",
             }),
         ];
+
+        // When React Compiler memoizes the file
         const result = await filterReactCompilerMessages(messages, '/tmp', () => true);
+
+        // Then the report is kept
         expect(result).toEqual(messages);
     });
 

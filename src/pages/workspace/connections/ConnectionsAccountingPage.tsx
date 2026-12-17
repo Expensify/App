@@ -32,6 +32,8 @@ import ROUTES from '@src/ROUTES';
 import React from 'react';
 import {View} from 'react-native';
 
+import ConnectionIdentifiers from './ConnectionIdentifiers';
+
 /** Settings for the workspace's connected accounting integration, opened from the Connections page. */
 function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
     useWorkspaceDocumentTitle(policy?.name, 'workspace.common.accounting');
@@ -50,6 +52,7 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
         canWriteAccounting,
         overflowMenu,
         connectionDetails,
+        hasAccountingConnection,
         qboTokenExpiryHint,
         netSuiteOAuthMigrationHint,
         oldDotPolicyConnectionsURL,
@@ -94,7 +97,7 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
                     {!!connectionDetails && canWriteAccounting && !isSyncInProgress && <Header.ThreeDotsMenu items={overflowMenu} />}
                 </Header>
                 <ScrollView
-                    contentContainerStyle={styles.pt3}
+                    contentContainerStyle={[styles.flexGrow1, styles.pt3]}
                     addBottomSafeAreaPadding
                 >
                     <View style={styles.flex1}>
@@ -188,6 +191,13 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
                             </FormHelpMessage>
                         )}
                     </View>
+                    {!hasUnsupportedNDIntegration && hasAccountingConnection && (
+                        // The panel's flex1 content above pushes these to the bottom, where the design puts them
+                        <ConnectionIdentifiers
+                            policy={policy}
+                            connectionName={connectedIntegration}
+                        />
+                    )}
                 </ScrollView>
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>

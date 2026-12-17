@@ -1,8 +1,7 @@
 import ConnectionStatusBadge from '@components/ConnectionStatusBadge';
 import ConnectionStatusMessage from '@components/ConnectionStatusMessage';
-import Hoverable from '@components/Hoverable';
+import Icon from '@components/Icon';
 import getBankIcon from '@components/Icon/BankIcons';
-import type {BankName} from '@components/Icon/BankIconsUtils';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
@@ -57,8 +56,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import type {TupleToUnion} from 'type-fest';
-
 import {primaryLoginSelector} from '@selectors/Account';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {authTokenTypeSelector} from '@selectors/Session';
@@ -67,8 +64,6 @@ import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import WorkflowsSectionCard from './WorkflowsSectionCard';
-
-type CurrencyType = TupleToUnion<typeof CONST.DIRECT_REIMBURSEMENT_CURRENCIES>;
 
 type WorkflowsPaymentsTabProps = {
     policyID: string;
@@ -153,7 +148,7 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
     const isBankAccountPendingDelete = bankAccountPendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
 
     const bankIcon = getBankIcon({
-        bankName: bankName as BankName,
+        bankName,
         isCard: false,
         styles,
     });
@@ -193,7 +188,7 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
             showLockedAccountModal();
             return;
         }
-        if (!isCurrencySupportedForGlobalReimbursement((policy?.outputCurrency ?? '') as CurrencyType)) {
+        if (!isCurrencySupportedForGlobalReimbursement(policy?.outputCurrency)) {
             if (!isPolicyAdmin(policy, currentUserLogin)) {
                 showAddBankAccountPermissionModal();
                 return;
@@ -266,30 +261,6 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
             backTo: workflowsBackTo,
         });
     };
-
-    const bankAccountMenuItemProps: React.ComponentProps<typeof MenuItem> = {
-        title: bankTitle,
-        description: getPaymentMethodDescription(CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT, accountData, translate),
-        onPress: canInteractWithBankAccountRow ? pressBankAccount : undefined,
-        displayInDefaultIconColor: true,
-        icon: bankIcon.icon,
-        iconHeight: bankIcon.iconHeight ?? bankIcon.iconSize,
-        iconWidth: bankIcon.iconWidth ?? bankIcon.iconSize,
-        iconStyles: bankIcon.iconStyles,
-        titleStyle: isBankAccountPendingDelete ? styles.offlineFeedbackDeleted : undefined,
-        descriptionTextStyle: isBankAccountPendingDelete ? styles.offlineFeedbackDeleted : undefined,
-        sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.BANK_ACCOUNT,
-        shouldGreyOutWhenDisabled: !policy?.pendingFields?.reimbursementChoice,
-        disabled: !canWritePayments || isBankAccountPendingDelete,
-        shouldShowRightIcon: canWritePayments && !isBankAccountPendingDelete,
-        interactive: canInteractWithBankAccountRow,
-        descriptionAddon: bankConnectionStatusAddon,
-        shouldRemoveBackground: true,
-        shouldRemoveHoverBackground: true,
-        wrapperStyle: styles.ph0,
-        brickRoadIndicator: bankConnectionMessage ? undefined : bankConnectionBrickRoadIndicator,
-    };
-    const bankAccountMenuItem = <MenuItem {...bankAccountMenuItemProps} />;
 
     const updateReimbursementChoice = (isEnabled: boolean) => {
         let newReimbursementChoice;
@@ -369,26 +340,55 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
                             <View style={[styles.sectionMenuItemTopDescription, styles.mt5, styles.pb1, styles.pt1]}>
                                 <Text style={[styles.textLabelSupportingNormal, styles.colorMuted]}>{translate('workflowsPayerPage.paymentAccount')}</Text>
                             </View>
-                            <Hoverable>
-                                {(isHovered) => (
-                                    <View style={[styles.sectionMenuItemTopDescription, styles.mt3, styles.mbn3, isHovered && styles.hoveredComponentBG]}>
-                                        {bankAccountMenuItem}
-                                        {!!bankConnectionMessage && (
-                                            <View style={styles.mb2}>
-                                                <ConnectionStatusMessage
-                                                    message={bankConnectionMessage}
-                                                    actionText={bankConnectionActionText}
-                                                    onActionPress={canWritePayments && canPerformBankAccountAction ? pressBankAccount : undefined}
-                                                    actionSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.BANK_ACCOUNT_CONNECTION_ACTION}
-                                                    isActionDisabled={!canInteractWithBankAccountRow}
-                                                    statusTone="danger"
-                                                    shouldIncludeHorizontalPadding={false}
+                            <MenuItem.Group style={[styles.sectionMenuItemTopDescription, styles.mt3, styles.mbn3]}>
+                                <MenuItem.Root
+                                    onPress={canInteractWithBankAccountRow ? callIfAuthenticated(pressBankAccount, session) : undefined}
+                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.BANK_ACCOUNT}
+                                    isDisabled={(!canWritePayments || isBankAccountPendingDelete) && !policy?.pendingFields?.reimbursementChoice}
+                                    style={styles.ph0}
+                                    forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                                >
+                                    <MenuItem.Row>
+                                        <MenuItem.Leading>
+                                            <View style={[styles.popoverMenuIcon, bankIcon.iconStyles]}>
+                                                <Icon
+                                                    src={bankIcon.icon}
+                                                    height={bankIcon.iconHeight ?? bankIcon.iconSize}
+                                                    width={bankIcon.iconWidth ?? bankIcon.iconSize}
                                                 />
                                             </View>
-                                        )}
+                                        </MenuItem.Leading>
+                                        <MenuItem.Content>
+                                            <MenuItem.Title style={isBankAccountPendingDelete && styles.offlineFeedbackDeleted}>{bankTitle}</MenuItem.Title>
+                                            <View style={[styles.flexRow, styles.alignItemsCenter]}>
+                                                {bankConnectionStatusAddon}
+                                                <Text style={[styles.flex1, !!bankConnectionStatusAddon && styles.ml2, isBankAccountPendingDelete && styles.offlineFeedbackDeleted]}>
+                                                    <MenuItem.Description>
+                                                        {getPaymentMethodDescription(CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT, accountData, translate)}
+                                                    </MenuItem.Description>
+                                                </Text>
+                                            </View>
+                                        </MenuItem.Content>
+                                        <MenuItem.Trailing>
+                                            {!bankConnectionMessage && !!bankConnectionBrickRoadIndicator && <MenuItem.BrickRoadIndicator status={bankConnectionBrickRoadIndicator} />}
+                                            {canWritePayments && !isBankAccountPendingDelete && <MenuItem.Chevron />}
+                                        </MenuItem.Trailing>
+                                    </MenuItem.Row>
+                                </MenuItem.Root>
+                                {!!bankConnectionMessage && (
+                                    <View style={styles.mb2}>
+                                        <ConnectionStatusMessage
+                                            message={bankConnectionMessage}
+                                            actionText={bankConnectionActionText}
+                                            onActionPress={canWritePayments && canPerformBankAccountAction ? pressBankAccount : undefined}
+                                            actionSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.BANK_ACCOUNT_CONNECTION_ACTION}
+                                            isActionDisabled={!canInteractWithBankAccountRow}
+                                            statusTone="danger"
+                                            shouldIncludeHorizontalPadding={false}
+                                        />
                                     </View>
                                 )}
-                            </Hoverable>
+                            </MenuItem.Group>
                         </OfflineWithFeedback>
                     ) : (
                         canWritePayments && (

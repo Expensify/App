@@ -53,6 +53,7 @@ function ListItemPressable<TItem extends ListItem>({
     shouldAllowTextSelection = false,
     accessible,
     accessibilityLabel,
+    accessibilityDescribedBy,
     accessibilityRole = CONST.ROLE.BUTTON,
     shouldUseOptionRole,
     isSelected,
@@ -191,6 +192,7 @@ function ListItemPressable<TItem extends ListItem>({
                 role={role}
                 tabIndex={tabIndex}
                 {...accessibleAndAccessibilityLabel}
+                aria-describedby={accessibilityDescribedBy}
                 accessibilityState={accessibilityState}
                 aria-current={ariaCurrent}
                 onMouseLeave={clearHoverAndMouseDownState}

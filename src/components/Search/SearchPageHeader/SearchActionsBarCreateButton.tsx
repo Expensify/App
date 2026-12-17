@@ -83,7 +83,6 @@ function SearchActionsBarCreateButton() {
 
     const createReport = useCreateReport({
         onCreateReport: handleCreateWorkspaceReport,
-        shouldSkipEmptyReportConfirmation: !isCreateMenuActive,
     });
 
     const hideCreateMenu = () => setIsCreateMenuActive(false);

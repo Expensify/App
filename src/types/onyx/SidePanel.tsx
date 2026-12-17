@@ -1,5 +1,6 @@
 import type {InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
+import type {InsightsHandledByStage} from '@pages/Insights/insightsHandledByStage';
 
 import type {InsightsExclusions, InsightsExplanationContext, InsightsSearchKey} from './InsightsDashboard';
 
@@ -16,7 +17,7 @@ type SidePanel = {
     /** The report the Side Panel shows instead of the Concierge chat it defaults to */
     reportID?: string;
 
-    /** Positions a preloaded answer at its beginning instead of the bottom of its thread. */
+    /** Identifies the report action to scroll to when opening the side panel. */
     reportActionID?: string;
 };
 
@@ -27,6 +28,9 @@ type InsightsScope = Pick<InsightsFilters, 'policyIDs' | 'date' | 'groupCurrency
 
     /** Violation stage the explained Compliance chart counts. AI cards leave it out, since they cover both stages. */
     violationStage?: InsightsViolationStage;
+
+    /** Stage the explained Handled by chart counts, so each stage gets its own answer */
+    handledByStage?: InsightsHandledByStage;
 
     /** Encoded ancestor path when explaining a specific dependent tag. */
     tagParent?: string;

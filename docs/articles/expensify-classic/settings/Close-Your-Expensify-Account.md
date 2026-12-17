@@ -9,7 +9,7 @@ internalScope: Audience is all members. Covers how to close an Expensify account
   
 Closing an Expensify account permanently deletes all unsubmitted expenses and personal data tied to the account. 
 
-Instead of closing your account, you can downgrade to a free account to retain access to your historical data. [Learn how to downgrade to a free account](/articles/expensify-classic/expensify-billing/Change-Plan-Or-Subscription#downgrading-to-a-free-account). 
+Instead of closing your account, you can downgrade to a free account to retain access to your historical data. [Learn how to downgrade to a free account](/articles/expensify-classic/expensify-billing/manage-your-subscription-and-billing/manage-subscription/Cancel-an-Annual-Subscription). 
 
 **Note:** If you are the billing owner of a workspace on an annual subscription, you can’t close your account directly. You may be able to downgrade to a free account if you meet eligibility criteria, or you must transfer billing ownership before closing your account.
 
@@ -50,7 +50,7 @@ Expenses shared with others, such as expenses submitted on a workspace, may be r
 
 ## Why do I see the message "Outstanding balance" when closing my account?
 
-This error occurs when you have an outstanding balance on your Expensify account. To proceed with closing your account, you must first pay the balance owed. [Learn how to add a payment method and retry billing](/articles/expensify-classic/expensify-billing/Out-of-Date-Billing#update-payment-and-retry-billing).
+This error occurs when you have an outstanding balance on your Expensify account. To proceed with closing your account, you must first pay the balance owed. [Learn how to add a payment method and retry billing](/articles/expensify-classic/expensify-billing/manage-your-subscription-and-billing/manage-billing/Fix-a-Billing-Issue#how-to-fix-a-billing-issue).
 
 ## Why do I see the message "Shared workspaces" when closing my account?
 
@@ -81,4 +81,4 @@ If you are a workspace billing owner on an annual subscription, you must first e
 - Downgrade to a free account (if eligible), or
 - Transfer billing ownership to another workspace admin.
 
-Learn how to [submit a downgrade request](/articles/expensify-classic/expensify-billing/Change-Plan-Or-Subscription#annual-subscription) or [transfer workspace billing ownership](/articles/expensify-classic/expensify-billing/Change-Plan-Or-Subscription#annual-subscription).
+Learn how to [submit a downgrade request](/articles/expensify-classic/expensify-billing/manage-your-subscription-and-billing/manage-subscription/Cancel-an-Annual-Subscription) or [transfer workspace billing ownership](/articles/expensify-classic/expensify-billing/manage-your-subscription-and-billing/manage-subscription/Cancel-an-Annual-Subscription).

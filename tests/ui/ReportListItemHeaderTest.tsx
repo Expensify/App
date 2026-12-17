@@ -136,6 +136,7 @@ const createReportListItem = (
     type,
     unheldTotal: 100,
     keyForList: '789',
+    groupedBy: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
     // @ts-expect-error - Intentionally allowing undefined for testing edge cases
     from: from ? mockPersonalDetails[from] : undefined,
     // @ts-expect-error - Intentionally allowing undefined for testing edge cases

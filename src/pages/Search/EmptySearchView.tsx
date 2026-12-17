@@ -31,6 +31,7 @@ import {canSendInvoice, isWorkspaceProvisionedForTravel} from '@libs/PolicyUtils
 import {generateReportID} from '@libs/ReportUtils';
 import {TODO_SEARCH_KEYS} from '@libs/SearchKeyUtils';
 import {getAllPolicyValues, getFilterFromQuery, isDefaultExpenseReportsQuery, isDefaultExpensesQuery, isSearchBeforeViolationsSnapshotStarted} from '@libs/SearchQueryUtils';
+import {omitAccountingWorkflowsMenuItems} from '@libs/SearchUIUtils';
 import type {SearchTypeMenuSection} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -72,6 +73,7 @@ type EmptySearchViewContentProps = EmptySearchViewProps & {
     allPolicies: OnyxCollection<Policy>;
     activePolicy: OnyxEntry<Policy>;
     hasSeenTour: boolean;
+    createReport: ReturnType<typeof useCreateReport>;
 };
 
 type EmptySearchViewItem = {
@@ -98,81 +100,14 @@ function EmptySearchView({similarSearchHash, type, hasResults, queryJSON, violat
         selector: hasSeenTourSelector,
     });
 
-    return (
-        <SearchScopeProvider>
-            <EmptySearchViewContent
-                similarSearchHash={similarSearchHash}
-                type={type}
-                hasResults={hasResults}
-                currentUserPersonalDetails={currentUserPersonalDetails}
-                typeMenuSections={typeMenuSections}
-                allPolicies={allPolicies}
-                activePolicy={activePolicy}
-                hasSeenTour={hasSeenTour}
-                queryJSON={queryJSON}
-                violationSnapshotStartedAt={violationSnapshotStartedAt}
-                onScroll={onScroll}
-                contentContainerStyle={contentContainerStyle}
-            />
-        </SearchScopeProvider>
-    );
-}
-
-const hasTransactionsSelector = (transactions: OnyxCollection<Transaction>) =>
-    Object.values(transactions ?? {}).some((transaction) => transaction?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
-
-const hasExpenseReportsSelector = (reports: OnyxCollection<Report>) =>
-    Object.values(reports ?? {}).some((report) => report?.type === CONST.REPORT.TYPE.EXPENSE && report?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
-
-function EmptySearchViewContent({
-    similarSearchHash,
-    type,
-    hasResults,
-    currentUserPersonalDetails,
-    typeMenuSections,
-    allPolicies,
-    activePolicy,
-    hasSeenTour,
-    queryJSON,
-    violationSnapshotStartedAt,
-    onScroll,
-    contentContainerStyle,
-}: EmptySearchViewContentProps) {
-    const [session] = useOnyx(ONYXKEYS.SESSION);
-    const {translate, dateFnsLocale} = useLocalize();
-    const timezone = useCurrentTimezone();
-    const styles = useThemeStyles();
-    const isInLandscapeMode = useIsInLandscapeMode();
-    const tabRootScrollProps = useTabRootScrollProps([styles.flexGrow1, styles.flexShrink0, contentContainerStyle], {fillsVisibleArea: true});
-    const scrollLockStyle = useSearchListScrollLockStyle();
-    const scrollViewRef = useRegisterSearchScrollView();
-
-    const illustrations = useMemoizedLazyIllustrations(['EmptyStateTravel']);
     const {isBetaEnabled} = usePermissions();
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
-    // With the travelApproval beta, Book a trip shows once the workspace is set up in Spotnana, like the other Book travel entry points.
-    // Without the beta, it keeps showing whenever the Travel switch is on.
-    const shouldShowBookTrip = isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL) ? isWorkspaceProvisionedForTravel(activePolicy?.travelSettings) : !!activePolicy?.isTravelEnabled;
     const {getCurrencyDecimals} = useCurrencyListActions();
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     // A new report has no expenses yet, so it can't have violations.
     const hasViolations = false;
-    const [hasTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {
-        selector: hasTransactionsSelector,
-    });
-    const [hasExpenseReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
-        selector: hasExpenseReportsSelector,
-    });
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-
-    const filteredPolicyID = getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
-    let isFilteredWorkspaceAccessible = true;
-    if (filteredPolicyID.value) {
-        const policyIDToCheck = getAllPolicyValues(filteredPolicyID, ONYXKEYS.COLLECTION.POLICY, allPolicies).at(0)?.id;
-        const filteredPolicy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyIDToCheck}`];
-        isFilteredWorkspaceAccessible = !!filteredPolicy;
-    }
 
     const handleCreateWorkspaceReport = (policy: OnyxEntry<Policy>, shouldDismissEmptyReportsConfirmation?: boolean) => {
         if (!policy?.id) {
@@ -200,9 +135,81 @@ function EmptySearchViewContent({
         });
     };
 
+    // Keep this above SearchScopeProvider. The lint disable in useCreateReport is only valid while none of its callers are inside a Search scope.
     const createReport = useCreateReport({
         onCreateReport: handleCreateWorkspaceReport,
     });
+
+    return (
+        <SearchScopeProvider>
+            <EmptySearchViewContent
+                similarSearchHash={similarSearchHash}
+                type={type}
+                hasResults={hasResults}
+                currentUserPersonalDetails={currentUserPersonalDetails}
+                typeMenuSections={typeMenuSections}
+                allPolicies={allPolicies}
+                activePolicy={activePolicy}
+                hasSeenTour={hasSeenTour}
+                createReport={createReport}
+                queryJSON={queryJSON}
+                violationSnapshotStartedAt={violationSnapshotStartedAt}
+                onScroll={onScroll}
+                contentContainerStyle={contentContainerStyle}
+            />
+        </SearchScopeProvider>
+    );
+}
+
+const hasTransactionsSelector = (transactions: OnyxCollection<Transaction>) =>
+    Object.values(transactions ?? {}).some((transaction) => transaction?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+
+const hasExpenseReportsSelector = (reports: OnyxCollection<Report>) =>
+    Object.values(reports ?? {}).some((report) => report?.type === CONST.REPORT.TYPE.EXPENSE && report?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+
+function EmptySearchViewContent({
+    similarSearchHash,
+    type,
+    hasResults,
+    currentUserPersonalDetails,
+    typeMenuSections,
+    allPolicies,
+    activePolicy,
+    hasSeenTour,
+    createReport,
+    queryJSON,
+    violationSnapshotStartedAt,
+    onScroll,
+    contentContainerStyle,
+}: EmptySearchViewContentProps) {
+    const [session] = useOnyx(ONYXKEYS.SESSION);
+    const {translate, dateFnsLocale} = useLocalize();
+    const timezone = useCurrentTimezone();
+    const styles = useThemeStyles();
+    const isInLandscapeMode = useIsInLandscapeMode();
+    const tabRootScrollProps = useTabRootScrollProps([styles.flexGrow1, styles.flexShrink0, contentContainerStyle], {fillsVisibleArea: true});
+    const scrollLockStyle = useSearchListScrollLockStyle();
+    const scrollViewRef = useRegisterSearchScrollView();
+
+    const illustrations = useMemoizedLazyIllustrations(['EmptyStateTravel']);
+    const {isBetaEnabled} = usePermissions();
+    // With the travelApproval beta, Book a trip shows once the workspace is set up in Spotnana, like the other Book travel entry points.
+    // Without the beta, it keeps showing whenever the Travel switch is on.
+    const shouldShowBookTrip = isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL) ? isWorkspaceProvisionedForTravel(activePolicy?.travelSettings) : !!activePolicy?.isTravelEnabled;
+    const [hasTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {
+        selector: hasTransactionsSelector,
+    });
+    const [hasExpenseReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
+        selector: hasExpenseReportsSelector,
+    });
+
+    const filteredPolicyID = getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
+    let isFilteredWorkspaceAccessible = true;
+    if (filteredPolicyID.value) {
+        const policyIDToCheck = getAllPolicyValues(filteredPolicyID, ONYXKEYS.COLLECTION.POLICY, allPolicies).at(0)?.id;
+        const filteredPolicy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyIDToCheck}`];
+        isFilteredWorkspaceAccessible = !!filteredPolicy;
+    }
 
     // Read the drafts on press, since a subscription would re-render this hidden tab when Create expense writes its draft.
     const startMoneyRequestWithCurrentDrafts = async (iouType: typeof CONST.IOU.TYPE.CREATE | typeof CONST.IOU.TYPE.INVOICE) => {
@@ -216,7 +223,10 @@ function EmptySearchViewContent({
         }, session);
     };
 
-    const typeMenuItems = typeMenuSections.flatMap((section) => section.menuItems);
+    // Without both betas the Missing receipt query opens as plain Expenses, so its empty state copy must not match it
+    const areAccountingWorkflowsEnabled = isBetaEnabled(CONST.BETAS.FLAT_NAV) && isBetaEnabled(CONST.BETAS.ACCOUNTING_WORKFLOWS);
+    const availableTypeMenuSections = areAccountingWorkflowsEnabled ? typeMenuSections : omitAccountingWorkflowsMenuItems(typeMenuSections);
+    const typeMenuItems = availableTypeMenuSections.flatMap((section) => section.menuItems);
 
     // Default 'Folder' illustration styles
     const defaultViewItemHeader = useSearchEmptyStateIllustration();
@@ -249,7 +259,10 @@ function EmptySearchViewContent({
     // if it exists. Use fireworks for celebratory items (To-do, Unapproved Cash), folder for everything else.
     if (!content) {
         for (const menuItem of typeMenuItems) {
-            if (menuItem.similarSearchHash === similarSearchHash && menuItem.emptyState) {
+            const isMenuItemSearch = menuItem.emptyState?.shouldMatchFilterValues
+                ? menuItem.recentSearchHash === queryJSON?.recentSearchHash
+                : menuItem.similarSearchHash === similarSearchHash;
+            if (isMenuItemSearch && menuItem.emptyState) {
                 const useFireworks = TODO_SEARCH_KEYS.has(menuItem.key) || menuItem.key === CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH;
                 content = {
                     ...(useFireworks ? defaultViewItemHeader.fireworks : defaultViewItemHeader.folder),
@@ -324,7 +337,7 @@ function EmptySearchViewContent({
                             {
                                 buttonText: translate('quickAction.createReport'),
                                 sentryLabel: CONST.SENTRY_LABEL.SEARCH.EMPTY_STATE.CREATE_REPORT,
-                                buttonAction: createReport,
+                                buttonAction: () => createReport(),
                                 buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
                             },
                         ],

@@ -1,5 +1,6 @@
 import type {MultifactorAuthenticationScenarioParameters} from '@components/MultifactorAuthentication/config/types';
 
+import {getFraudReportFreezeOnyxData} from '@libs/actions/Card';
 import {makeRequestWithSideEffects} from '@libs/API';
 import type {DenyTransactionParams, RecordFraudFeedbackParams, RevokeMultifactorAuthenticationCredentialsParams} from '@libs/API/parameters';
 import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
@@ -10,7 +11,7 @@ import type {MultifactorAuthenticationActionParams, MultifactorAuthenticationRea
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {LocallyProcessed3DSChallengeReviews, LocallyProcessedFraudTransactionReviews, TransactionsPendingFraudReview} from '@src/types/onyx';
+import type {Card, LocallyProcessed3DSChallengeReviews, LocallyProcessedFraudTransactionReviews, TransactionsPendingFraudReview} from '@src/types/onyx';
 
 import type {OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
@@ -476,12 +477,21 @@ async function confirmRecognizedTransaction({
     }
 }
 
-async function reportFraudulentTransaction({transactionID}: Pick<RecordFraudFeedbackParams, 'transactionID'>) {
+type ReportFraudulentTransactionParams = Pick<RecordFraudFeedbackParams, 'transactionID'> & {
+    /** Card the transaction was made with, frozen locally until the server's freeze lands */
+    card?: OnyxEntry<Card>;
+};
+
+async function reportFraudulentTransaction({transactionID, card}: ReportFraudulentTransactionParams) {
+    const freezeOnyxData = card ? getFraudReportFreezeOnyxData(card) : undefined;
     try {
         const response = await makeRequestWithSideEffects(
             SIDE_EFFECT_REQUEST_COMMANDS.RECORD_FRAUD_FEEDBACK,
             {transactionID, transactionRecognized: false},
-            {optimisticData: getLocallyProcessedFraudReviewOptimisticData(transactionID)},
+            {
+                optimisticData: [...getLocallyProcessedFraudReviewOptimisticData(transactionID), ...(freezeOnyxData?.optimisticData ?? [])],
+                failureData: freezeOnyxData?.failureData,
+            },
         );
 
         const {jsonCode, message} = response ?? {};
@@ -494,8 +504,8 @@ async function reportFraudulentTransaction({transactionID}: Pick<RecordFraudFeed
 }
 
 /** Reports the transaction as fraud without waiting for the response */
-function fireAndForgetReportFraudulentTransaction({transactionID}: Pick<RecordFraudFeedbackParams, 'transactionID'>) {
-    reportFraudulentTransaction({transactionID});
+function fireAndForgetReportFraudulentTransaction(params: ReportFraudulentTransactionParams) {
+    reportFraudulentTransaction(params);
 }
 
 function getDeviceBiometricsOnyxKey(accountID: number): `${typeof ONYXKEYS.COLLECTION.DEVICE_BIOMETRICS}${string}` {

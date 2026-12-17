@@ -124,6 +124,7 @@ type LazyHydrationContext = {
     /** Currency formatter used when the option list was built. */
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
+    accountIDToName?: Record<string, string>;
 };
 
 type SearchOption<T> = SearchOptionData & {
@@ -310,6 +311,7 @@ type GetOptionsConfig = {
     activePolicyID?: OnyxEntry<string>;
     /** TODO: Should be required field in the future. Refactor issue: https://github.com/Expensify/App/issues/66407 */
     isOffline?: boolean;
+    accountIDToName?: Record<string, string>;
 } & GetValidReportsConfig;
 
 type GetUserToInviteConfig = {

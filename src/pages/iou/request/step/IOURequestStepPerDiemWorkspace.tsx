@@ -9,12 +9,13 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import useRequestStepWorkspaceList from '@hooks/useRequestStepWorkspaceList';
+import {useResolvedSelfDMReport} from '@hooks/useSelfDMReport';
 
 import {getInitialPerDiemTargetReport} from '@libs/IOUUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {hasAvailablePerDiemRates} from '@libs/PolicyPerDiemUtils';
 import {getActivePoliciesWithExpenseChatAndPerDiemEnabled, getPerDiemCustomUnit} from '@libs/PolicyUtils';
-import {findSelfDMReportID, getPolicyExpenseChat} from '@libs/ReportUtils';
+import {getPolicyExpenseChat} from '@libs/ReportUtils';
 
 import {setCustomUnitID, setMoneyRequestCategory, setMoneyRequestParticipants, setMoneyRequestParticipantsFromReport} from '@userActions/IOU/MoneyRequest';
 import {resetPerDiemCustomUnit} from '@userActions/IOU/PerDiem';
@@ -49,7 +50,7 @@ function IOURequestStepPerDiemWorkspace({route, transaction}: IOURequestStepPerD
         params: {action, iouType, transactionID, reportID, backToReport},
     } = route;
     const {accountID} = useCurrentUserPersonalDetails();
-    const [selfDMReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${findSelfDMReportID()}`);
+    const {selfDMReport} = useResolvedSelfDMReport();
     const defaultExpensePolicy = useDefaultExpensePolicy();
     const personalPolicy = usePersonalPolicy();
     const {isOffline} = useNetwork();

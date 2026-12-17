@@ -5,6 +5,7 @@ import type {PersonalDetails, PersonalDetailsList} from '@src/types/onyx';
 
 import {
     createDisplayDetailsByAccountIDsSelector,
+    loginListSelector,
     multiPersonalDetailsSelector,
     personalDetailsListSelector,
     personalDetailsLoginSelector,
@@ -233,6 +234,36 @@ describe('PersonalDetailsSelector', () => {
         it('should return an empty object when personalDetailsList is undefined', () => {
             const result = createDisplayDetailsByAccountIDsSelector([accountID])(undefined);
             expect(result).toEqual({});
+        });
+    });
+
+    describe('loginListSelector', () => {
+        it('keeps only the account ID and login of each account', () => {
+            // Given personal details with fields besides the login, like the display name and avatar
+            const list = createMock<PersonalDetailsList>({
+                [accountID]: {...personalDetails, avatar: 'https://example.com/avatar.png'},
+            });
+
+            // When only the logins are selected
+            const result = loginListSelector(list);
+
+            // Then the other fields are dropped, so a change to them leaves the selected value equal and doesn't re-render the subscriber
+            expect(result).toEqual({[accountID]: {accountID, login: personalDetails.login}});
+        });
+
+        it('skips accounts without personal details', () => {
+            // Given a list where one account's personal details were removed
+            const removedAccountID = 456;
+            const list = createMock<PersonalDetailsList>({
+                [accountID]: personalDetails,
+                [removedAccountID]: null,
+            });
+
+            // When only the logins are selected
+            const result = loginListSelector(list);
+
+            // Then the removed account is left out, because it has no login to look up
+            expect(result).toEqual({[accountID]: {accountID, login: personalDetails.login}});
         });
     });
 });

@@ -275,6 +275,12 @@ type MenuItemBaseProps = ForwardedFSClassProps &
         /** Background of the hovered item in place of the default hover background */
         hoveredStyle?: StyleProp<ViewStyle>;
 
+        /** Called as soon as a touch lands on the item, before it is known whether the touch becomes a press */
+        onPressIn?: () => void;
+
+        /** Called when a press on the item ends, whether or not it became a press */
+        onPressOut?: () => void;
+
         /** Added to the title's style while the item is hovered. Applies to plain text titles, not HTML ones. */
         hoveredTitleStyle?: StyleProp<TextStyle>;
 
@@ -474,6 +480,8 @@ function MenuItem({
     shouldRemoveBackground = false,
     shouldRemoveHoverBackground = false,
     hoveredStyle,
+    onPressIn,
+    onPressOut,
     hoveredTitleStyle,
     shouldUseDefaultCursorWhenDisabled = false,
     shouldShowLoadingSpinnerIcon = false,
@@ -750,13 +758,17 @@ function MenuItem({
                                 }}
                                 shouldAllowTextSelection={isTitleSelectable}
                                 preventDefaultContextMenu={(event) => deviceHasHoverSupport || !isTitleSelectable || !isPressStartOnCopyableText(event)}
-                                onPressIn={() =>
+                                onPressIn={() => {
                                     handleCopyableTextRowPressIn({
                                         shouldEnableTextSelection,
                                         shouldBlockSelection: shouldBlockSelection && shouldUseNarrowLayout && canUseTouchScreen(),
-                                    })
-                                }
-                                onPressOut={ControlSelection.unblock}
+                                    });
+                                    onPressIn?.();
+                                }}
+                                onPressOut={() => {
+                                    ControlSelection.unblock();
+                                    onPressOut?.();
+                                }}
                                 // Keep the native selection menu available through press-out; reset on the next pointer start.
                                 onSecondaryInteraction={shouldEnableTextSelection && didTouchStartOnCopyableText ? undefined : secondaryInteractionHandler}
                                 wrapperStyle={outerWrapperStyle}

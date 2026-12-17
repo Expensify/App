@@ -41,6 +41,9 @@ type DateSelectPopupProps = {
     /** Function to set the popover width dynamically */
     setPopoverWidth?: (width: number | undefined) => void;
 
+    /** Called when the back button is pressed. When set, a back-button header with `label` replaces the plain label above the preset list. */
+    onBackButtonPress?: () => void;
+
     applySentryLabel: SentryLabel;
 };
 
@@ -53,6 +56,7 @@ function DateSelectPopup({
     closeOverlay,
     onChange,
     setPopoverWidth,
+    onBackButtonPress,
     applySentryLabel,
 }: DateSelectPopupProps) {
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
@@ -143,6 +147,13 @@ function DateSelectPopup({
                             onBackPress={handleBackPress}
                         />
                     )}
+                    {!selectedDateModifier && !!onBackButtonPress && (
+                        <SelectedDateModifierHeader
+                            isCompact={false}
+                            title={label ?? ''}
+                            onBackPress={onBackButtonPress}
+                        />
+                    )}
                     <DatePresetFilterBase
                         ref={searchDatePresetFilterBaseRef}
                         defaultDateValues={value}
@@ -191,7 +202,14 @@ function DateSelectPopup({
 
     return (
         <View style={[styles.pv4, {maxHeight: maxPopupHeight}, mobileContainerStyle, style, isInLandscapeMode ? styles.h100 : undefined]}>
-            {!selectedDateModifier && !!label && <Text style={mobileLabelStyle}>{label}</Text>}
+            {!selectedDateModifier && !!onBackButtonPress && (
+                <SelectedDateModifierHeader
+                    isCompact={isSmallScreenWidth && useRangeLayout}
+                    title={label ?? ''}
+                    onBackPress={onBackButtonPress}
+                />
+            )}
+            {!selectedDateModifier && !onBackButtonPress && !!label && <Text style={mobileLabelStyle}>{label}</Text>}
             <ScrollView
                 ref={scrollViewRef}
                 keyboardShouldPersistTaps="handled"

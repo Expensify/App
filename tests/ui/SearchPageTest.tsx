@@ -24,6 +24,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import {clearPageRequestedSearch, consumePageRequestedSearch, markPageRequestedSearch, search} from '@libs/actions/Search';
 import type * as SearchActions from '@libs/actions/Search';
+import {trackSearchSnapshotAccess} from '@libs/actions/SearchSnapshotCache';
 import registerMiddlewares from '@libs/Middleware/register';
 import createRootStackNavigator from '@libs/Navigation/AppNavigator/createRootStackNavigator';
 import type {ModifiedMouseEvent} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
@@ -32,6 +33,7 @@ import navigationRef from '@libs/Navigation/navigationRef';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import Animations from '@libs/Navigation/PlatformStackNavigation/navigationOptions/animation';
 import type {SearchFullscreenNavigatorParamList} from '@libs/Navigation/types';
+import {isSearchWriteHeld, markPendingSearchWrite, resetForTesting as resetPendingSearchWrite} from '@libs/pendingSearchWrite';
 import {markQueryAsRefinement} from '@libs/SearchQueryRefinement';
 import * as SearchQueryUtils from '@libs/SearchQueryUtils';
 import {getSuggestedSearches} from '@libs/SearchUIUtils';
@@ -700,6 +702,43 @@ describe('SearchPageNarrow', () => {
 
         // Then the failed query is requested again instead of staying on the refresh view until tapped
         expect(mockSearch.mock.calls.some(([params]) => params?.queryJSON?.hash === failedQueryJSON?.hash)).toBe(true);
+    });
+
+    it('sends no search between a submit and showing the results it lands on, after the user browsed many other searches', async () => {
+        // Given cached Expenses results a submit lands on, then more other searches than the cache keeps
+        let now = 0;
+        const dateNowSpy = jest.spyOn(Date, 'now').mockImplementation(() => ++now);
+        try {
+            const destinationQuery = SearchQueryUtils.buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE});
+            const destinationHash = SearchQueryUtils.buildSearchQueryJSON(destinationQuery)?.hash ?? CONST.DEFAULT_NUMBER_ID;
+            await act(async () => {
+                const snapshot = getExpenseSnapshot(false);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${destinationHash}`, {...snapshot, search: {...snapshot.search, hash: destinationHash}});
+                await trackSearchSnapshotAccess([destinationHash]);
+
+                // A transaction the cached results include, for the pending write below to touch
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, createMock<Transaction>({transactionID: '1', amount: -5000, reportID: '1'}));
+                const otherHashes = Array.from({length: CONST.SEARCH.MAX_CACHED_SNAPSHOTS + 5}, (_, index) => 7000 + index);
+                await Promise.all(otherHashes.map((hash) => Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}`, {search: {hash}})));
+                await trackSearchSnapshotAccess(otherHashes);
+            });
+
+            // When a submit holds its write and Search opens on those results while an earlier write arrives
+            markPendingSearchWrite();
+            mockSearchQueryParam.mockReturnValue(destinationQuery);
+            renderPage(destinationQuery);
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.RAM_ONLY_SEARCH_TRANSACTION_WRITES, {writeID: 1, oldestWriteID: 1, transactionIDs: Object.fromEntries([['1', 1]]), reportIDs: {}});
+                jest.advanceTimersByTime(0);
+            });
+
+            // Then no Search request goes out while the submit is still held, so its results come from the cache
+            expect(isSearchWriteHeld()).toBe(true);
+            expect(mockSearch).not.toHaveBeenCalled();
+        } finally {
+            resetPendingSearchWrite();
+            dateNowSpy.mockRestore();
+        }
     });
 
     it('does not send the search again when only the column pins change', async () => {
@@ -1485,7 +1524,7 @@ describe('SearchPageNarrow', () => {
 
             renderPage(TODO_QUERY);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             expect(mockSearch).toHaveBeenCalledTimes(1);
@@ -1502,7 +1541,7 @@ describe('SearchPageNarrow', () => {
             // When the Drafts page opens during the account transition
             renderPage(TODO_QUERY);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             // Then the independent Search effect must also wait
@@ -1524,7 +1563,7 @@ describe('SearchPageNarrow', () => {
             await seedTodoSnapshot(false, {isLoading: true, state: CONST.SEARCH.SNAPSHOT_STATE.LOADING});
             renderPage(TODO_QUERY);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
             expect(lastWriteActionsRender()).toBeDefined();
             await act(async () => {
@@ -1556,7 +1595,7 @@ describe('SearchPageNarrow', () => {
             mockIsFocused.mockReturnValue(false);
             const {rerender} = renderPage(TODO_QUERY, true);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
             expect(mockSearch).not.toHaveBeenCalled();
 
@@ -1564,7 +1603,7 @@ describe('SearchPageNarrow', () => {
             mockIsFocused.mockReturnValue(true);
             rerender(getSearchPage(TODO_QUERY, false));
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             // Then the first page goes out once, as on a normal visit, since the page-level setup leaves live searches to Search
@@ -1579,7 +1618,7 @@ describe('SearchPageNarrow', () => {
 
             renderPage(TODO_QUERY);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
             mockSearch.mockClear();
 
@@ -1587,7 +1626,7 @@ describe('SearchPageNarrow', () => {
                 listProps.onEndReached?.();
             });
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             expect(mockSearch).toHaveBeenCalledWith(expect.objectContaining({offset: CONST.SEARCH.RESULTS_PAGE_SIZE}));
@@ -1599,7 +1638,7 @@ describe('SearchPageNarrow', () => {
             await seedTodoSnapshot(true, {reportCount: CONST.SEARCH.RESULTS_PAGE_SIZE + 10});
             renderPage(TODO_QUERY);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
             mockSearch.mockClear();
 
@@ -1608,7 +1647,7 @@ describe('SearchPageNarrow', () => {
                 listProps.onEndReached?.();
             });
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             // Then the next page is asked for without totals, since a later page with totals would start the counted reports over without page 1's
@@ -1623,7 +1662,7 @@ describe('SearchPageNarrow', () => {
             searchWritesLoadingState();
             renderPage(TODO_QUERY);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
             await act(async () => {
                 listProps.onEndReached?.();
@@ -1636,7 +1675,7 @@ describe('SearchPageNarrow', () => {
                 lastWriteActionsRender()?.selectAllMatchingItems(true);
             });
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             // Then the page on screen is asked for again with totals, so the count includes reports that left or joined since the first page
@@ -1651,7 +1690,7 @@ describe('SearchPageNarrow', () => {
 
             renderPage(TODO_QUERY);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
             mockSearch.mockClear();
 
@@ -1659,7 +1698,7 @@ describe('SearchPageNarrow', () => {
                 listProps.onEndReached?.();
             });
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             // The page is on the wire: the cap holds at the rows already answered.
@@ -1670,13 +1709,13 @@ describe('SearchPageNarrow', () => {
                 listProps.onEndReached?.();
             });
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
             expect(mockSearch).toHaveBeenCalledTimes(1);
 
             await answerTodoPage(CONST.SEARCH.RESULTS_PAGE_SIZE);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             expect(renderedRowKeys()).toHaveLength(rowCount);
@@ -1690,7 +1729,7 @@ describe('SearchPageNarrow', () => {
 
             renderPage(TODO_QUERY);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             expect(renderedRowKeys()).toHaveLength(CONST.SEARCH.RESULTS_PAGE_SIZE);
@@ -1700,7 +1739,7 @@ describe('SearchPageNarrow', () => {
                 listProps.onEndReached?.();
             });
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             // The Onyx scan still holds rows past the cap: reveal another page without the server.
@@ -1712,7 +1751,7 @@ describe('SearchPageNarrow', () => {
                 listProps.onEndReached?.();
             });
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
             expect(renderedRowKeys()).toHaveLength(rowCount);
             expect(mockSearch).not.toHaveBeenCalled();
@@ -1725,7 +1764,7 @@ describe('SearchPageNarrow', () => {
 
             renderPage(TODO_QUERY);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
             mockSearch.mockClear();
 
@@ -1733,7 +1772,7 @@ describe('SearchPageNarrow', () => {
                 listProps.onEndReached?.();
             });
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             expect(mockSearch).toHaveBeenCalledWith(expect.objectContaining({offset: CONST.SEARCH.RESULTS_PAGE_SIZE}));
@@ -1753,7 +1792,7 @@ describe('SearchPageNarrow', () => {
                 });
             renderPage(TODO_QUERY);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
             mockSearch.mockClear();
 
@@ -1767,7 +1806,7 @@ describe('SearchPageNarrow', () => {
                     listProps.onEndReached?.();
                 });
                 await act(async () => {
-                    jest.advanceTimersByTime(0);
+                    jest.runAllTimers();
                 });
             }
 
@@ -1780,7 +1819,7 @@ describe('SearchPageNarrow', () => {
                 listProps.onEndReached?.();
             });
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             // Then that end retries the page again
@@ -1794,13 +1833,13 @@ describe('SearchPageNarrow', () => {
 
             renderPage(TODO_QUERY);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
             await act(async () => {
                 listProps.onEndReached?.();
             });
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             const report = lastWriteActionsRender()?.filteredData.at(0);
@@ -1846,7 +1885,7 @@ describe('SearchPageNarrow', () => {
                 await seedTodoSnapshot(false);
                 renderPage(TODO_QUERY);
                 await act(async () => {
-                    jest.advanceTimersByTime(0);
+                    jest.runAllTimers();
                 });
             }
 
@@ -1914,7 +1953,7 @@ describe('SearchPageNarrow', () => {
                 await seedTodoSnapshot(false);
                 renderPage(TODO_QUERY);
                 await act(async () => {
-                    jest.advanceTimersByTime(0);
+                    jest.runAllTimers();
                 });
                 await act(async () => {
                     listProps.onSelectRow?.(expenseRow, true);
@@ -1967,7 +2006,7 @@ describe('SearchPageNarrow', () => {
                     await seedTodoSnapshot(false);
                     renderPage(TODO_QUERY);
                     await act(async () => {
-                        jest.advanceTimersByTime(0);
+                        jest.runAllTimers();
                     });
                     await act(async () => {
                         listProps.onSelectRow?.(oneExpenseReportRow, shouldSetOptimisticPreviewData);
@@ -2003,7 +2042,7 @@ describe('SearchPageNarrow', () => {
             mockUseNetwork.mockReturnValue({isOffline: true} as ReturnType<typeof useNetwork>);
             renderPage(TODO_QUERY);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
             mockSearch.mockClear();
 
@@ -2011,7 +2050,7 @@ describe('SearchPageNarrow', () => {
                 listProps.onEndReached?.();
             });
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             // Nothing goes on the wire offline: the request would only fail and leave an error on the snapshot.
@@ -2025,7 +2064,7 @@ describe('SearchPageNarrow', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${todoQueryJSON?.hash}`, {search: {isLoading: false}});
             });
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             expect(mockSearch).toHaveBeenCalledWith(expect.objectContaining({offset: CONST.SEARCH.RESULTS_PAGE_SIZE}));
@@ -2039,7 +2078,7 @@ describe('SearchPageNarrow', () => {
 
             renderPage(TODO_QUERY);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             const renderedKeys = new Set(renderedRowKeys());
@@ -2064,7 +2103,7 @@ describe('SearchPageNarrow', () => {
             // When the screen mounts
             renderPage(TODO_QUERY);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             // Then the rows stay at one page, because the page covering the rest hasn't answered yet
@@ -2076,7 +2115,7 @@ describe('SearchPageNarrow', () => {
                 listProps.onEndReached?.();
             });
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             // Then it re-asks the running page, in case a reload stranded it, and never the page after, which would leave it unaccounted for
@@ -2086,7 +2125,7 @@ describe('SearchPageNarrow', () => {
             // When the running page answers
             await answerTodoPage(CONST.SEARCH.RESULTS_PAGE_SIZE);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             // Then the rows it covers appear
@@ -2100,7 +2139,7 @@ describe('SearchPageNarrow', () => {
             searchWritesLoadingState();
             renderPage(TODO_QUERY);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             // When that page answers before the list ever reaches its end, and the next end asks for the page after it
@@ -2110,7 +2149,7 @@ describe('SearchPageNarrow', () => {
                 listProps.onEndReached?.();
             });
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
             expect(mockSearch).toHaveBeenCalledTimes(1);
 
@@ -2119,7 +2158,7 @@ describe('SearchPageNarrow', () => {
                 listProps.onEndReached?.();
             });
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             // Then it is not asked for again, because only the adopted page could have been stranded by a reload
@@ -2134,13 +2173,13 @@ describe('SearchPageNarrow', () => {
 
             renderPage(TODO_QUERY);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
             await act(async () => {
                 listProps.onEndReached?.();
             });
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
             expect(listProps.ListFooterComponent).toBeTruthy();
 
@@ -2164,7 +2203,7 @@ describe('SearchPageNarrow', () => {
 
             renderPage(TODO_QUERY);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             // When the list reaches its end
@@ -2172,7 +2211,7 @@ describe('SearchPageNarrow', () => {
                 listProps.onEndReached?.();
             });
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             // Then no footer shows, because the page is only held for reconnect, not on its way
@@ -2186,13 +2225,13 @@ describe('SearchPageNarrow', () => {
 
             renderPage(TODO_QUERY);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
             await act(async () => {
                 listProps.onEndReached?.();
             });
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
             expect(mockSearch).toHaveBeenCalledWith(expect.objectContaining({offset: CONST.SEARCH.RESULTS_PAGE_SIZE}));
             mockSearch.mockClear();
@@ -2202,7 +2241,7 @@ describe('SearchPageNarrow', () => {
                 listProps.onEndReached?.();
             });
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             // Then the same page is asked for again rather than the one after, which would leave a hole in the list
@@ -2218,14 +2257,14 @@ describe('SearchPageNarrow', () => {
 
             renderPage(TODO_QUERY);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
             await act(async () => {
                 listProps.onEndReached?.();
             });
             await answerTodoPage(CONST.SEARCH.RESULTS_PAGE_SIZE, true);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
             expect(renderedRowKeys()).toHaveLength(CONST.SEARCH.RESULTS_PAGE_SIZE * 2);
             mockSearch.mockClear();
@@ -2236,7 +2275,7 @@ describe('SearchPageNarrow', () => {
             });
             await answerTodoPage(0, true);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             // Then nothing is fetched again and the rows stay, because live rows are still in Onyx
@@ -2248,7 +2287,7 @@ describe('SearchPageNarrow', () => {
                 listProps.onEndReached?.();
             });
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             // Then it asks for the page after the rows on screen, not the ones the refresh rewound past
@@ -2264,7 +2303,7 @@ describe('SearchPageNarrow', () => {
             const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${todoQueryJSON?.hash}` as const;
             const firstRender = renderPage(TODO_QUERY);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
             await act(async () => {
                 listProps.onEndReached?.();
@@ -2274,7 +2313,7 @@ describe('SearchPageNarrow', () => {
             firstRender.unmount();
             renderPage(TODO_QUERY);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
             await act(async () => {
                 await Onyx.merge(snapshotKey, {search: {offset: 0, state: CONST.SEARCH.SNAPSHOT_STATE.LOADING, isLoading: true}});
@@ -2288,7 +2327,7 @@ describe('SearchPageNarrow', () => {
                 });
             }
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             // Then the second page's rows are on screen, because its response brings its own offset back before the first page rewinds it
@@ -2303,14 +2342,14 @@ describe('SearchPageNarrow', () => {
 
             renderPage(TODO_QUERY);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
             await act(async () => {
                 listProps.onEndReached?.();
             });
             await answerTodoPage(CONST.SEARCH.RESULTS_PAGE_SIZE, true);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
             mockSearch.mockClear();
 
@@ -2322,7 +2361,7 @@ describe('SearchPageNarrow', () => {
                 listProps.onEndReached?.();
             });
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             // Then the next page is still asked for, because the running request is not the page the list is waiting on
@@ -2341,7 +2380,7 @@ describe('SearchPageNarrow', () => {
 
             renderPage(TODO_QUERY);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
             mockSearch.mockClear();
 
@@ -2350,7 +2389,7 @@ describe('SearchPageNarrow', () => {
                 listProps.onEndReached?.();
             });
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             // Then the rows stay at one page, because `hasMoreResults` is only a default until the server answers
@@ -2360,7 +2399,7 @@ describe('SearchPageNarrow', () => {
             // When the first page answers that the server has nothing more
             await answerTodoPage(0, false);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             // Then the end the list already reached pages the cached rows in, without waiting for another end
@@ -2375,7 +2414,7 @@ describe('SearchPageNarrow', () => {
             mockUseNetwork.mockReturnValue({isOffline: true} as ReturnType<typeof useNetwork>);
             renderPage(TODO_QUERY);
             await act(async () => {
-                jest.advanceTimersByTime(0);
+                jest.runAllTimers();
             });
 
             // When the list reaches its end twice
@@ -2384,7 +2423,7 @@ describe('SearchPageNarrow', () => {
                     listProps.onEndReached?.();
                 });
                 await act(async () => {
-                    jest.advanceTimersByTime(0);
+                    jest.runAllTimers();
                 });
             }
 

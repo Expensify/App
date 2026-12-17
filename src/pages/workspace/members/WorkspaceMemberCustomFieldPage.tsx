@@ -75,7 +75,7 @@ function WorkspaceMemberCustomFieldPage({policy, route}: WorkspaceMemberCustomFi
                     enabledWhenOffline
                     submitButtonText={translate('common.save')}
                     onSubmit={() => {
-                        updateMemberCustomField(params.policyID, memberLogin, customFieldType, customField.trim(), member?.[customFieldKey]);
+                        updateMemberCustomField(params.policyID, memberLogin, customFieldType, customField.trim(), member?.[customFieldKey], !!member?.pendingFields?.[customFieldKey]);
                         goBack();
                     }}
                 >

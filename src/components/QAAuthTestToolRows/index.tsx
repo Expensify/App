@@ -11,7 +11,8 @@ import DateUtils from '@libs/DateUtils';
 
 import type {CloudflareAuthProbeResult, CloudflareAuthProbeStatus} from '@userActions/CloudflareProbe';
 import {runCloudflareAuthProbe} from '@userActions/CloudflareProbe';
-import {clearCloudflareSession, getCloudflareCodeExchangeError, getCloudflareSession} from '@userActions/CloudflareSession';
+import {clearCloudflareSession, getCloudflareCodeExchangeError} from '@userActions/CloudflareSession';
+import {readCloudflareSession} from '@userActions/CloudflareSessionStorage';
 
 import CONST from '@src/CONST';
 
@@ -28,7 +29,7 @@ const PROBE_STATUS_TRANSLATION_KEYS = {
 /** A failed round trip is otherwise invisible: the handler ran during boot, long before this mounts */
 function getFailedRedirectResult(): CloudflareAuthProbeResult | null {
     // A live session (this boot's or another tab's) outranks a recorded failure. It is history at that point
-    if (getCloudflareSession()) {
+    if (readCloudflareSession()) {
         return null;
     }
     const exchangeError = getCloudflareCodeExchangeError();
@@ -93,17 +94,9 @@ function QAAuthTestToolRows() {
                     size={CONST.BUTTON_SIZE.SMALL}
                     isDisabled={isOperationRunning}
                     onPress={() => {
-                        setIsOperationRunning(true);
-                        clearCloudflareSession()
-                            .then(() => {
-                                setProbeResult(null);
-                                setProbeCompletedAt(null);
-                            })
-                            .catch((error: unknown) => {
-                                setProbeResult({status: 'error', detail: error instanceof Error ? error.message : undefined});
-                                setProbeCompletedAt(DateUtils.getDBTime());
-                            })
-                            .finally(() => setIsOperationRunning(false));
+                        clearCloudflareSession();
+                        setProbeResult(null);
+                        setProbeCompletedAt(null);
                     }}
                 >
                     <Button.Text>{translate('initialSettingsPage.troubleshoot.qaAuthClearSession')}</Button.Text>

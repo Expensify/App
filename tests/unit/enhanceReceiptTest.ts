@@ -1,19 +1,30 @@
-import enhanceReceipt, {ENHANCE_TIMEOUT_MS} from '@pages/iou/request/step/IOURequestStepScan/documentDetection/enhanceReceipt';
+import enhanceReceipt, {CLEAN_UP_RETURN_MARGIN_MS, ENHANCE_TIMEOUT_MS} from '@pages/iou/request/step/IOURequestStepScan/documentDetection/enhanceReceipt';
 
 import CONST from '@src/CONST';
 
-import type {DetectedDocument, DocumentCorner} from '@expensify/nitro-utils';
+import type {CleanedReceipt, DetectedDocument, DocumentCorner} from '@expensify/nitro-utils';
 import type {Image} from 'react-native-nitro-image';
 
 const mockDetectInImage = jest.fn<Promise<DetectedDocument | undefined>, [Image, DocumentCorner[] | undefined]>();
 const mockWarpImage = jest.fn<Promise<Image>, [Image, DocumentCorner[], number]>();
 const mockEvenLighting = jest.fn<Promise<Image>, [Image]>();
 const mockEnhanceTones = jest.fn<Promise<Image>, [Image]>();
+const mockCleanUpReceipt = jest.fn<Promise<CleanedReceipt>, [Image, number]>();
 let mockIsDetectorAvailable = true;
+let mockIsEnhanceAndSaveSupported = true;
 
 jest.mock('@expensify/nitro-utils', () => ({
     getDocumentDetectorNitroModule: () =>
-        mockIsDetectorAvailable ? {detectInImage: mockDetectInImage, warpImage: mockWarpImage, evenLighting: mockEvenLighting, enhanceTones: mockEnhanceTones} : null,
+        mockIsDetectorAvailable
+            ? {
+                  detectInImage: mockDetectInImage,
+                  warpImage: mockWarpImage,
+                  evenLighting: mockEvenLighting,
+                  enhanceTones: mockEnhanceTones,
+                  cleanUpReceipt: mockCleanUpReceipt,
+                  isEnhanceAndSaveSupported: mockIsEnhanceAndSaveSupported,
+              }
+            : null,
 }));
 
 const MIN_CONFIDENCE = 0.5;
@@ -32,6 +43,20 @@ function getDisposeMock(image: Image): jest.Mock | undefined {
     return disposeMocks.get(image);
 }
 
+function createCleanedReceipt(image: Image, overrides: Partial<CleanedReceipt> = {}): CleanedReceipt {
+    return {
+        image,
+        lightingDurationMs: 120,
+        tonesDurationMs: 90,
+        textDurationMs: 150,
+        textLines: 34,
+        dewarpOutcome: 'glyph',
+        smudgeOutcome: 'skippedNoMap',
+        fingerMarks: 0,
+        ...overrides,
+    };
+}
+
 const CENTERED_RECEIPT: DetectedDocument = {
     corners: [
         {x: 0.2, y: 0.1},
@@ -45,6 +70,8 @@ const CENTERED_RECEIPT: DetectedDocument = {
 describe('enhanceReceipt', () => {
     beforeEach(() => {
         mockIsDetectorAvailable = true;
+        mockIsEnhanceAndSaveSupported = true;
+        mockCleanUpReceipt.mockReset();
         mockDetectInImage.mockReset();
         mockWarpImage.mockReset();
         mockEvenLighting.mockReset();
@@ -345,5 +372,189 @@ describe('enhanceReceipt', () => {
         expect(mockWarpImage).not.toHaveBeenCalled();
         expect(wasReleasedBeforeDetect).toBe(false);
         expect(isReleased).toBe(true);
+    });
+    describe('on platforms without enhanceAndSaveReceipt', () => {
+        beforeEach(() => {
+            mockIsEnhanceAndSaveSupported = false;
+        });
+
+        it('uses cleanUpReceipt after the crop on platforms without enhanceAndSaveReceipt', async () => {
+            // Given an iOS-like detector, where everything after the crop runs in one native call so the text map never
+            // crosses into JS, and a receipt that is cropped
+            const capture = createImage(1000, 1000);
+            const warped = createImage(640, 850);
+            const cleaned = createImage(640, 850);
+            mockDetectInImage.mockResolvedValue(CENTERED_RECEIPT);
+            mockWarpImage.mockResolvedValue(warped);
+            mockCleanUpReceipt.mockResolvedValue(createCleanedReceipt(cleaned));
+
+            // When the capture is enhanced
+            const result = await enhanceReceipt(capture, MIN_CONFIDENCE);
+
+            // Then the crop goes to cleanUpReceipt once, with what is left of the capture's time limit so the native steps
+            // can skip themselves before lighting and tones run out of time, the JS lighting and tone steps do not run, and
+            // the native result is saved with both shipped steps reported as applied
+            expect(mockCleanUpReceipt).toHaveBeenCalledTimes(1);
+            const [cleanUpInput, timeBudgetMs] = mockCleanUpReceipt.mock.calls.at(0) ?? [];
+            expect(cleanUpInput).toBe(warped);
+            expect(timeBudgetMs).toBeGreaterThan(0);
+            expect(timeBudgetMs).toBeLessThanOrEqual(ENHANCE_TIMEOUT_MS - CLEAN_UP_RETURN_MARGIN_MS);
+            expect(mockEvenLighting).not.toHaveBeenCalled();
+            expect(mockEnhanceTones).not.toHaveBeenCalled();
+            expect(result.image).toBe(cleaned);
+            expect(result.outcome).toBe(CONST.TELEMETRY.ENHANCE_OUTCOME.CROPPED);
+            expect(result.lightingOutcome).toBe(CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.APPLIED);
+            expect(result.tonesOutcome).toBe(CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.APPLIED);
+            expect(result.lightingDurationMs).toBe(120);
+            expect(result.tonesDurationMs).toBe(90);
+            expect(getDisposeMock(warped)).toHaveBeenCalled();
+        });
+
+        it('gives cleanUpReceipt what is left of the time limit less the return-trip margin', async () => {
+            // Given a clock that does not move, so the whole capture limit is left when the crop is ready, and a receipt
+            // that is cropped
+            const now = jest.spyOn(performance, 'now').mockReturnValue(1000);
+            const warped = createImage(640, 850);
+            mockDetectInImage.mockResolvedValue(CENTERED_RECEIPT);
+            mockWarpImage.mockResolvedValue(warped);
+            mockCleanUpReceipt.mockResolvedValue(createCleanedReceipt(createImage(640, 850)));
+
+            // When the capture is enhanced
+            await enhanceReceipt(createImage(1000, 1000), MIN_CONFIDENCE);
+            now.mockRestore();
+
+            // Then the native budget ends the margin before JS's limit, so the result has time to cross back to JS before
+            // the limit throws it away with its lighting and tones
+            const [, timeBudgetMs] = mockCleanUpReceipt.mock.calls.at(0) ?? [];
+            expect(timeBudgetMs).toBe(ENHANCE_TIMEOUT_MS - CLEAN_UP_RETURN_MARGIN_MS);
+        });
+
+        it('gives cleanUpReceipt a budget of 0, not below, when less than the margin is left', async () => {
+            // Given a clock that has nearly reached the end of the capture limit when the crop is ready (the limit starts at
+            // the first reading), so less than the return-trip margin is left
+            let readings = 0;
+            const now = jest.spyOn(performance, 'now').mockImplementation(() => {
+                readings += 1;
+                return readings === 1 ? 0 : ENHANCE_TIMEOUT_MS - CLEAN_UP_RETURN_MARGIN_MS / 2;
+            });
+            mockDetectInImage.mockResolvedValue(CENTERED_RECEIPT);
+            mockWarpImage.mockResolvedValue(createImage(640, 850));
+            mockCleanUpReceipt.mockResolvedValue(createCleanedReceipt(createImage(640, 850)));
+
+            // When the capture is enhanced
+            await enhanceReceipt(createImage(1000, 1000), MIN_CONFIDENCE);
+            now.mockRestore();
+
+            // Then the native call gets 0, so every step that can skip itself does, instead of a negative deadline
+            const [, timeBudgetMs] = mockCleanUpReceipt.mock.calls.at(0) ?? [];
+            expect(timeBudgetMs).toBe(0);
+        });
+
+        it('marks lighting failed when cleanUpReceipt reports lightingDurationMs -1', async () => {
+            // Given a native clean-up whose lighting failed, which reports -1 as the lighting duration
+            const capture = createImage(1000, 1000);
+            const warped = createImage(640, 850);
+            const unlit = createImage(640, 850);
+            mockDetectInImage.mockResolvedValue(CENTERED_RECEIPT);
+            mockWarpImage.mockResolvedValue(warped);
+            mockCleanUpReceipt.mockResolvedValue(createCleanedReceipt(unlit, {lightingDurationMs: -1, tonesDurationMs: -1}));
+
+            // When the capture is enhanced
+            const result = await enhanceReceipt(capture, MIN_CONFIDENCE);
+
+            // Then the native image is saved, as the full-resolution clean-up keeps it, since it is the dewarped crop; the
+            // tones count as skipped because they need evened paper, and the crop it replaces is freed
+            expect(result.image).toBe(unlit);
+            expect(result.outcome).toBe(CONST.TELEMETRY.ENHANCE_OUTCOME.CROPPED);
+            expect(result.lightingOutcome).toBe(CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.FAILED);
+            expect(result.tonesOutcome).toBe(CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.SKIPPED);
+            expect(getDisposeMock(warped)).toHaveBeenCalled();
+            expect(getDisposeMock(unlit)).not.toHaveBeenCalled();
+            // and the failed lighting reports no duration, so -1 never reaches the span's duration stats
+            expect(result.lightingDurationMs).toBeUndefined();
+        });
+
+        it('reports no tones duration when cleanUpReceipt reports tonesDurationMs -1', async () => {
+            // Given a native clean-up whose lighting worked but whose tones failed, which reports -1 as the tones duration
+            const capture = createImage(1000, 1000);
+            const warped = createImage(640, 850);
+            const lit = createImage(640, 850);
+            mockDetectInImage.mockResolvedValue(CENTERED_RECEIPT);
+            mockWarpImage.mockResolvedValue(warped);
+            mockCleanUpReceipt.mockResolvedValue(createCleanedReceipt(lit, {tonesDurationMs: -1}));
+
+            // When the capture is enhanced
+            const result = await enhanceReceipt(capture, MIN_CONFIDENCE);
+
+            // Then the lit image is kept with its lighting duration, and the failed tones report no duration, so -1 never
+            // reaches the span's duration stats
+            expect(result.image).toBe(lit);
+            expect(result.tonesOutcome).toBe(CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.FAILED);
+            expect(result.tonesDurationMs).toBeUndefined();
+            expect(result.lightingDurationMs).toBe(120);
+        });
+
+        it('keeps the crop when cleanUpReceipt rejects', async () => {
+            // Given a receipt that is cropped, and a native clean-up that throws, as an out-of-memory bitmap would
+            const capture = createImage(1000, 1000);
+            const warped = createImage(640, 850);
+            mockDetectInImage.mockResolvedValue(CENTERED_RECEIPT);
+            mockWarpImage.mockResolvedValue(warped);
+            mockCleanUpReceipt.mockRejectedValue(new Error('out of memory'));
+
+            // When the capture is enhanced
+            const result = await enhanceReceipt(capture, MIN_CONFIDENCE);
+
+            // Then the crop is still saved, since a failed step keeps the best result so far, and it counts as a failed lighting
+            expect(result.image).toBe(warped);
+            expect(result.outcome).toBe(CONST.TELEMETRY.ENHANCE_OUTCOME.CROPPED);
+            expect(result.lightingOutcome).toBe(CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.FAILED);
+            expect(result.tonesOutcome).toBe(CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.SKIPPED);
+            expect(getDisposeMock(warped)).not.toHaveBeenCalled();
+            // and the failed call reports no lighting duration, since its time covers every native step
+            expect(result.lightingDurationMs).toBeUndefined();
+        });
+
+        it('keeps the crop when cleanUpReceipt passes the time limit', async () => {
+            // Given a receipt that is cropped in time, and a native clean-up that finishes only after the time limit
+            jest.useFakeTimers();
+            const capture = createImage(1000, 1000);
+            const warped = createImage(640, 850);
+            const lateCleaned = createImage(640, 850);
+            let finishCleanUp: (cleaned: CleanedReceipt) => void = () => {};
+            mockDetectInImage.mockResolvedValue(CENTERED_RECEIPT);
+            mockWarpImage.mockResolvedValue(warped);
+            mockCleanUpReceipt.mockReturnValue(
+                new Promise<CleanedReceipt>((resolve) => {
+                    finishCleanUp = resolve;
+                }),
+            );
+
+            // When the time limit passes before the native clean-up finishes, and it then lands
+            const pending = enhanceReceipt(capture, MIN_CONFIDENCE);
+            await jest.advanceTimersByTimeAsync(ENHANCE_TIMEOUT_MS);
+            const result = await pending;
+            let isImageReleased = false;
+            result.imageReleased.then(() => {
+                isImageReleased = true;
+            });
+            await Promise.resolve();
+            const wasReleasedBeforeCleanUp = isImageReleased;
+            finishCleanUp(createCleanedReceipt(lateCleaned));
+            await jest.runAllTimersAsync();
+
+            // Then the crop is saved without waiting, the lighting counts as timed out and the tones as skipped, the crop counts
+            // as released only once the native call stops reading it, and the late image nobody will save is freed
+            expect(result.image).toBe(warped);
+            expect(result.outcome).toBe(CONST.TELEMETRY.ENHANCE_OUTCOME.CROPPED);
+            expect(result.lightingOutcome).toBe(CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.TIMED_OUT);
+            expect(result.tonesOutcome).toBe(CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.SKIPPED);
+            expect(getDisposeMock(warped)).not.toHaveBeenCalled();
+            expect(wasReleasedBeforeCleanUp).toBe(false);
+            expect(isImageReleased).toBe(true);
+            expect(getDisposeMock(lateCleaned)).toHaveBeenCalled();
+            // and no lighting duration is reported, since the time spent covers every native step
+            expect(result.lightingDurationMs).toBeUndefined();
+        });
     });
 });

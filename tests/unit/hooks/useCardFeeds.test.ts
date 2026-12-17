@@ -87,6 +87,36 @@ describe('useCardFeeds', () => {
             });
         });
 
+        it('returns feeds from the linked domain when workspaceAccountID is 0 and the policy is linked with different casing', async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {policyAccountID: 0});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainID}`, {
+                settings: {
+                    companyCards: {
+                        // Old-style feed linking the domain to this policy with a lowercase policy ID — no cards, will be filtered by the gray zone rule
+                        [oldStyleFeed]: {preferredPolicy: '', linkedPolicyIDs: [policyID.toLowerCase()], liabilityType: 'corporate'},
+                        // Active OAuth feed with no link of its own — should appear because domainID matches effectiveWorkspaceAccountID
+                        [oauthFeed]: {preferredPolicy: '', liabilityType: 'corporate'},
+                    },
+                    oAuthAccountDetails: {
+                        [oauthFeed]: {credentials: 'xxxx', expiration: 9999999999, accountList: ['Card 1']},
+                    },
+                },
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${domainID}_${oauthFeed}`, {
+                '123': {cardID: 123, cardName: 'Card 1'},
+            });
+            await waitForBatchedUpdates();
+
+            const {result} = renderHook(() => useCardFeeds(policyID));
+            await waitForBatchedUpdates();
+
+            await waitFor(() => {
+                const [workspaceFeeds] = result.current;
+                const feedKeys = Object.keys(workspaceFeeds ?? {});
+                expect(feedKeys.some((key) => key.includes(oauthFeed))).toBe(true);
+            });
+        });
+
         it('does not use the fallback when workspaceAccountID is non-zero', async () => {
             const policyAccountID = 99999999;
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {policyAccountID});

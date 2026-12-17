@@ -37,7 +37,7 @@ const baseGetSectionsParams = {
     approvalRulesByPolicyID: undefined,
     conciergeReportID: undefined,
     convertToDisplayString,
-    reportAttributesDerivedValue: undefined,
+    reportAttributes: undefined,
 };
 
 const buildGroupedQueryJSON = (groupBy: SearchQueryJSON['groupBy'], sortBy: SearchQueryJSON['sortBy']): SearchQueryJSON => {

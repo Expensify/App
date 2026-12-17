@@ -3,7 +3,7 @@ import {showSearchSnapshots, trackSearchSnapshotAccess} from '@libs/actions/Sear
 import * as API from '@libs/API';
 import SeedSearchSnapshotAccess from '@libs/migrations/SeedSearchSnapshotAccess';
 import readOnceOnyxValue from '@libs/readOnceOnyxValue';
-import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
+import {buildCannedSearchQuery, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -64,6 +64,26 @@ describe('trackSearchSnapshotAccess', () => {
 
         // Then Only the most recent ones stay cached, so storage stops growing with every new query
         expect(await getSnapshotHashes()).toEqual(range(4, MAX));
+    });
+
+    it('keeps the searches a submitted expense lands on, however long ago they were used', async () => {
+        // Given The canned Expenses and Invoices searches used once, long before anything else
+        const destinationHashes = [CONST.SEARCH.DATA_TYPES.EXPENSE, CONST.SEARCH.DATA_TYPES.INVOICE].map((type) => {
+            const hash = buildSearchQueryJSON(buildCannedSearchQuery({type}))?.hash;
+            if (hash === undefined) {
+                throw new Error(`Unparseable canned ${type} query`);
+            }
+            return hash;
+        });
+        await cacheSearches(destinationHashes);
+
+        // When More newer searches run than the cap allows
+        await cacheSearches(range(1, MAX + 3));
+
+        // Then The next submit still finds them cached, so it doesn't wait for a Search request
+        const hashes = await getSnapshotHashes();
+        expect(hashes).toEqual(expect.arrayContaining([...destinationHashes, ...range(4, MAX)]));
+        expect(hashes).toHaveLength(MAX + destinationHashes.length);
     });
 
     it('keeps a revisited search over ones used after it was first opened', async () => {

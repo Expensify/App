@@ -419,4 +419,5 @@ function reauthenticate(command = '', authTokenAtFlowStart?: string | null): Pro
 }
 
 export default reauthenticate;
+export {UnableToRetryAuthenticateError};
 export type {ReauthenticationResult};

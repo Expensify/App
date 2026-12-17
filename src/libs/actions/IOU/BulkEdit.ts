@@ -33,8 +33,10 @@ import {
     getAmount,
     getClearedPendingFields,
     getCurrency,
+    getDefaultTaxCode,
     getTaxValue,
     getUpdatedTransaction,
+    hasReceipt,
     isDistanceRequest,
     isFailedScanAmountPlaceholder,
     isOnHold,
@@ -60,6 +62,20 @@ import lodashUnionBy from 'lodash/unionBy';
 import Onyx from 'react-native-onyx';
 
 import {getRecentAttendees} from '.';
+import {
+    setDraftHasUserEdits,
+    setMoneyRequestAmount,
+    setMoneyRequestAttendees,
+    setMoneyRequestBillable,
+    setMoneyRequestCategory,
+    setMoneyRequestCreated,
+    setMoneyRequestCurrency,
+    setMoneyRequestDescription,
+    setMoneyRequestMerchant,
+    setMoneyRequestReimbursable,
+    setMoneyRequestTag,
+    setMoneyRequestTaxRateValues,
+} from './MoneyRequest';
 import {getUpdatedMoneyRequestReportData} from './MoneyRequestBuilder';
 
 type BulkEditWriteOnyxData = {
@@ -1019,16 +1035,112 @@ function updateMultipleMoneyRequests({
     }
 }
 
+type UpdateMultipleDraftMoneyRequestsParams = {
+    /** The expenses being created, which are only drafts until the user confirms them */
+    transactions: OnyxTypes.Transaction[];
+    changes: TransactionChanges;
+    /** Per-level tag edits from the bulk-edit draft, keyed by tag list index. */
+    bulkEditTagChanges?: Record<string, string>;
+    policy: OnyxEntry<OnyxTypes.Policy>;
+    policyTags: OnyxEntry<OnyxTypes.PolicyTagLists>;
+    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
+};
+
+/** The tax code a draft should have after a bulk edit that didn't pick a rate. Returns undefined when the tax needs no update. */
+function getDraftTaxCodeAfterBulkEdit(transaction: OnyxTypes.Transaction, changes: TransactionChanges, policy: OnyxEntry<OnyxTypes.Policy>) {
+    if (!transaction.taxCode) {
+        return undefined;
+    }
+    const isCurrencyChanged = !!changes.currency && changes.currency !== getCurrency(transaction);
+    // A workspace has a separate default rate for foreign currencies, so a draft still on the old currency's default moves to the new one
+    if (isCurrencyChanged && transaction.taxCode === getDefaultTaxCode(policy, transaction)) {
+        return getDefaultTaxCode(policy, transaction, changes.currency) ?? transaction.taxCode;
+    }
+    return isCurrencyChanged || changes.amount !== undefined ? transaction.taxCode : undefined;
+}
+
+/**
+ * Applies a bulk edit to expenses that are still being created. Each value goes through the same draft write as
+ * picking it on the confirmation page, so it counts as the user's choice and SmartScan leaves it alone.
+ */
+function updateMultipleDraftMoneyRequests({transactions, changes, bulkEditTagChanges, policy, policyTags, getCurrencyDecimals}: UpdateMultipleDraftMoneyRequestsParams) {
+    const editedTagIndexes = Object.keys(bulkEditTagChanges ?? {})
+        .map(Number)
+        .sort((first, second) => first - second);
+    const policyHasDependentTags = hasDependentTags(policy, policyTags);
+
+    for (const transaction of transactions) {
+        const {transactionID} = transaction;
+        const shouldStopSmartscan = hasReceipt(transaction);
+
+        if (changes.amount !== undefined) {
+            setMoneyRequestAmount(transactionID, changes.amount, changes.currency ?? getCurrency(transaction));
+        } else if (changes.currency) {
+            setMoneyRequestCurrency(transactionID, changes.currency, false, true);
+        }
+        if (changes.merchant) {
+            setMoneyRequestMerchant(transactionID, changes.merchant, true, shouldStopSmartscan);
+        }
+        if (changes.comment) {
+            setMoneyRequestDescription(transactionID, changes.comment, true, shouldStopSmartscan);
+        }
+        if (changes.created) {
+            setMoneyRequestCreated(transactionID, changes.created, true, shouldStopSmartscan);
+        }
+        if (changes.category) {
+            setMoneyRequestCategory(transactionID, changes.category, policy);
+        }
+        if (editedTagIndexes.length > 0) {
+            // Rebuild from each expense's own tag so the levels the user didn't edit keep their values
+            let tag = transaction.tag ?? '';
+            for (const editedIndex of editedTagIndexes) {
+                tag = getUpdatedTransactionTag({
+                    transactionTag: tag,
+                    selectedTagName: bulkEditTagChanges?.[editedIndex] ?? '',
+                    currentTag: '',
+                    tagListIndex: editedIndex,
+                    policyTags,
+                    hasDependentTags: policyHasDependentTags,
+                    hasMultipleTagLists: policy?.hasMultipleTagLists ?? false,
+                });
+            }
+            setMoneyRequestTag(transactionID, tag);
+        }
+
+        // The tax amount follows the amount and the currency's decimals, so it is worked out again when the rate, the amount or the currency changes
+        const taxCode = changes.taxCode ?? getDraftTaxCodeAfterBulkEdit(transaction, changes, policy);
+        const taxValue = taxCode ? getTaxValue(policy, transaction, taxCode) : undefined;
+        if (taxCode && taxValue) {
+            const amount = Math.abs(changes.amount ?? getAmount(transaction));
+            const taxAmount = calculateTaxAmount(taxValue, amount, getCurrencyDecimals(changes.currency ?? getCurrency(transaction)));
+            setMoneyRequestTaxRateValues(transactionID, {taxCode, taxValue, taxAmount: convertToBackendAmount(taxAmount)});
+        }
+
+        if (changes.billable !== undefined) {
+            setMoneyRequestBillable(transactionID, changes.billable);
+        }
+        if (changes.reimbursable !== undefined) {
+            setMoneyRequestReimbursable(transactionID, changes.reimbursable);
+        }
+        if (changes.attendees) {
+            setMoneyRequestAttendees(transactionID, changes.attendees, true);
+        }
+        setDraftHasUserEdits(transactionID);
+    }
+}
+
 /**
  * Initializes the bulk-edit draft transaction under one fixed placeholder ID.
  * We keep a single draft in Onyx to store the shared edits for a multi-select,
  * then apply those edits to each real transaction later. The placeholder ID is
  * just the storage key and never equals any actual transactionID.
  */
-function initBulkEditDraftTransaction(selectedTransactionIDs: string[]) {
+function initBulkEditDraftTransaction(selectedTransactionIDs: string[], bulkEditPolicyID?: string, bulkEditReportType?: ValueOf<typeof CONST.REPORT.TYPE>) {
     Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID}`, {
         transactionID: CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID,
         selectedTransactionIDs,
+        bulkEditPolicyID,
+        bulkEditReportType,
     });
 }
 
@@ -1046,4 +1158,4 @@ function updateBulkEditDraftTransaction(transactionChanges: NullishDeep<OnyxType
     Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID}`, transactionChanges);
 }
 
-export {updateMultipleMoneyRequests, initBulkEditDraftTransaction, clearBulkEditDraftTransaction, updateBulkEditDraftTransaction};
+export {updateMultipleMoneyRequests, updateMultipleDraftMoneyRequests, initBulkEditDraftTransaction, clearBulkEditDraftTransaction, updateBulkEditDraftTransaction};

@@ -47,6 +47,18 @@ function makeCharts(headline: SearchResults | undefined, supporting: SearchResul
     ];
 }
 
+/** Charts of a dashboard whose supporting chart is the Handled by table, which has a stage control */
+function makeChartsWithHandledBy(headline: SearchResults | undefined, handledBy: SearchResults | undefined): InsightsDashboardChart[] {
+    const handledByChart = INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.EFFICIENCY].supportingCharts.find(({graphKey}) => graphKey === CONST.INSIGHTS.GRAPH.HANDLED_BY);
+    if (!handledByChart) {
+        throw new Error('The Efficiency dashboard has no Handled by chart');
+    }
+    return [
+        {chart: HEADLINE_CHART, snapshot: headline, queryJSON: QUERY_JSON},
+        {chart: handledByChart, snapshot: handledBy, queryJSON: QUERY_JSON},
+    ];
+}
+
 describe('getDashboardState', () => {
     it('says the user is offline while no response has landed', () => {
         // Given no stored response and no connection
@@ -289,5 +301,23 @@ describe('getDashboardState', () => {
 
         // Then the dashboard renders instead of waiting on GetInsights for data it already has
         expect(state).toBe(INSIGHTS_DASHBOARD_STATE.READY);
+    });
+
+    it('keeps the charts on screen when every chart is empty and one has a Handled by stage control', () => {
+        // Given an account with expenses and no rows in any chart, one of which is the Handled by table
+        // When the page's state is resolved
+        const state = getDashboardState(LOADED_DASHBOARD, false, makeChartsWithHandledBy(SNAPSHOT_WITHOUT_ROWS, SNAPSHOT_WITHOUT_ROWS), false);
+
+        // Then the charts stay rather than the page's empty state, since the other stage may have data and its control is the way back
+        expect(state).toBe(INSIGHTS_DASHBOARD_STATE.READY);
+    });
+
+    it('says the user is offline on a dashboard with a Handled by stage control while nothing is stored', () => {
+        // Given no stored response, no connection and a Handled by table among the charts
+        // When the page's state is resolved
+        const state = getDashboardState(undefined, true, makeChartsWithHandledBy(undefined, undefined), false);
+
+        // Then the page says it is offline, rather than drawing a card-level offline state in every chart
+        expect(state).toBe(INSIGHTS_DASHBOARD_STATE.OFFLINE);
     });
 });

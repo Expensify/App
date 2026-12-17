@@ -68,7 +68,7 @@ function BookTravelButton({
     const {translate} = useLocalize();
     const {environmentURL} = useEnvironment();
     const policy = usePolicy(activePolicyID);
-    const blockIfDefaultWorkspaceLacksTravel = useDefaultWorkspaceTravelGuard();
+    const blockIfTravelUnavailable = useDefaultWorkspaceTravelGuard();
     const [errorMessage, setErrorMessage] = useState<string | ReactElement>('');
     const isRequestingTravelAccess = useRef(false);
     const [travelSettings] = useOnyx(ONYXKEYS.NVP_TRAVEL_SETTINGS);
@@ -185,7 +185,7 @@ function BookTravelButton({
         }
 
         if (hasPolicyAcceptedTravelTerms) {
-            if (blockIfDefaultWorkspaceLacksTravel()) {
+            if (blockIfTravelUnavailable()) {
                 return;
             }
 

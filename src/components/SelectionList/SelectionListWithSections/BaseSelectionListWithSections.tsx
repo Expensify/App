@@ -10,7 +10,6 @@ import useSelectionListScroll from '@components/SelectionList/hooks/useSelection
 import useSelectionListShortcuts from '@components/SelectionList/hooks/useSelectionListShortcuts';
 import useSelectionListTextInput from '@components/SelectionList/hooks/useSelectionListTextInput';
 import ListItemRenderer from '@components/SelectionList/ListItem/ListItemRenderer';
-import {ListItemOptionRoleContext} from '@components/SelectionList/ListItemContext';
 import {getListboxRole} from '@components/SelectionList/utils/getListboxRole';
 import Text from '@components/Text';
 
@@ -318,32 +317,30 @@ function BaseSelectionListWithSectionsImpl({
                 const isItemVisuallyFocused = isItemFocused && (shouldHighlightInitiallyFocusedItem || isKeyboardNavigating);
                 const isDisabled = !!item.isDisabled && !item.isSelected;
 
-                // The provider wraps each row rather than the whole list, so a list rendered in the header or footer, such as a field's dropdown, keeps its own row roles
                 return (
-                    <ListItemOptionRoleContext.Provider value={shouldUseOptionRole}>
-                        <ListItemRenderer
-                            ListItem={ListItem}
-                            selectRow={selectRow}
-                            showTooltip={shouldShowTooltips}
-                            item={item}
-                            index={index}
-                            normalizedIndex={index}
-                            isFocused={isItemFocused}
-                            isFocusVisible={isItemVisuallyFocused}
-                            isDisabled={isDisabled}
-                            canSelectMultiple={canSelectMultiple}
-                            shouldSingleExecuteRowSelect={shouldSingleExecuteRowSelect}
-                            onDismissError={onDismissError}
-                            setFocusedIndex={setFocusedIndex}
-                            singleExecution={singleExecution}
-                            shouldSyncFocus={!isTextInputFocusedRef.current && isKeyboardNavigating}
-                            shouldIgnoreFocus={shouldIgnoreFocus}
-                            titleNumberOfLines={titleNumberOfLines}
-                            shouldDisableHoverStyle={shouldDisableHoverStyle}
-                            selectionButtonPosition={selectionButtonPosition}
-                            shouldPreventEnterKeySubmit={!disableKeyboardShortcuts}
-                        />
-                    </ListItemOptionRoleContext.Provider>
+                    <ListItemRenderer
+                        ListItem={ListItem}
+                        selectRow={selectRow}
+                        showTooltip={shouldShowTooltips}
+                        item={item}
+                        index={index}
+                        normalizedIndex={index}
+                        isFocused={isItemFocused}
+                        isFocusVisible={isItemVisuallyFocused}
+                        isDisabled={isDisabled}
+                        canSelectMultiple={canSelectMultiple}
+                        shouldSingleExecuteRowSelect={shouldSingleExecuteRowSelect}
+                        onDismissError={onDismissError}
+                        setFocusedIndex={setFocusedIndex}
+                        singleExecution={singleExecution}
+                        shouldSyncFocus={!isTextInputFocusedRef.current && isKeyboardNavigating}
+                        shouldIgnoreFocus={shouldIgnoreFocus}
+                        titleNumberOfLines={titleNumberOfLines}
+                        shouldDisableHoverStyle={shouldDisableHoverStyle}
+                        selectionButtonPosition={selectionButtonPosition}
+                        shouldPreventEnterKeySubmit={!disableKeyboardShortcuts}
+                        shouldUseOptionRole={shouldUseOptionRole}
+                    />
                 );
             }
             default:

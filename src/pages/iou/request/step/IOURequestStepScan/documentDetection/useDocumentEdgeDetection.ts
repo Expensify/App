@@ -7,7 +7,6 @@ import Log from '@libs/Log';
 import type {RefObject} from 'react';
 import type {CameraRef, Frame, PreviewView} from 'react-native-vision-camera';
 
-import {getDocumentDetectorNitroModule} from '@expensify/nitro-utils';
 import {useFocusEffect} from '@react-navigation/native';
 import {useEffect, useState} from 'react';
 import {useSharedValue} from 'react-native-reanimated';
@@ -18,11 +17,12 @@ import type DocumentQuad from './types';
 import type {DocumentEdge, QuadPoint} from './types';
 
 import {buildEdge, EDGE_POINT_COUNT, filterOneEuro, getEdgeShape, getViewEdgeAndCorners, hasLocalBendChange, resampleEdge} from './edgeGeometry';
+import getDocumentDetector from './getDocumentDetector';
 import documentReader from './readDocument';
 import useDisposableFrameOutput from './useDisposableFrameOutput';
 
 // A module-level value, not an import: under Worklets Bundle Mode a worklet resolves captured imports again on its own runtime.
-const documentDetector = getDocumentDetectorNitroModule();
+const documentDetector = getDocumentDetector();
 
 // Same reason: a worklet that captures an import gets a remote function, which throws when the worklet calls it.
 const edgeGeometry = {EDGE_POINT_COUNT, buildEdge, filterOneEuro, getEdgeShape, getViewEdgeAndCorners, hasLocalBendChange, resampleEdge};

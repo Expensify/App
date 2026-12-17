@@ -9,7 +9,6 @@ import fileURIToPath from '@libs/fileURIToPath';
 import {cleanAndTransformState, importState} from '@libs/ImportOnyxStateUtils';
 import Navigation from '@libs/Navigation/Navigation';
 
-import type {OnyxValues} from '@src/ONYXKEYS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {FileObject} from '@src/types/utils/Attachment';
@@ -47,7 +46,7 @@ export default function ImportOnyxState({setIsLoading}: ImportOnyxStateProps) {
         readOnyxFile(file.uri)
             .then((fileContent: string) => {
                 rollbackOngoingRequest();
-                const transformedState = cleanAndTransformState<OnyxValues>(fileContent);
+                const transformedState = cleanAndTransformState(fileContent);
                 const currentUserSessionCopy = {...session};
                 setPreservedUserSession(currentUserSessionCopy);
 

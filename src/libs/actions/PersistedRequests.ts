@@ -23,6 +23,8 @@ let isInitialized = false;
 const knownRequestIDs = new Set<number>();
 const knownOngoingRequestIDs = new Set<number>();
 let crossTabRequestsCallback: (() => void) | undefined;
+let ongoingRequestFinishedByOtherTabCallback: ((request: AnyRequest) => void) | undefined;
+let latestStoredRequestIDs = new Set<number>();
 // Tracks the number of unresolved Onyx.set()/Onyx.multiSet() promises initiated
 // by this tab. While any own writes are pending, the Onyx callback must NOT
 // reconcile deletions, because the callback may have been triggered synchronously
@@ -57,6 +59,14 @@ function onInitialization(callbackFunction: () => void) {
 
 function onCrossTabRequestsMerged(callbackFunction: () => void) {
     crossTabRequestsCallback = callbackFunction;
+}
+
+/**
+ * Runs the callback in this tab when another tab (the leader) finishes sending a queued request. The leader applies the
+ * response only in its own memory, so RAM-only keys the request updates never reach this tab and have to be settled here.
+ */
+function onOngoingRequestFinishedByOtherTab(callbackFunction: (request: AnyRequest) => void) {
+    ongoingRequestFinishedByOtherTabCallback = callbackFunction;
 }
 
 function adoptLeaderDeletions(diskRequests: AnyRequest[]) {
@@ -99,6 +109,8 @@ Onyx.connectWithoutView({
         if (isInitialized && val == null && persistedRequests.length > 0) {
             Log.hmmm('[PersistedRequests] Onyx.clear dropped queued requests', {droppedCommands: getCommands(persistedRequests)});
         }
+
+        latestStoredRequestIDs = new Set((val ?? []).map((r) => getClientRequestIndex(r)).filter((requestIndex): requestIndex is number => requestIndex != null));
 
         // After initialization, in-memory is authoritative — ignore stale disk
         // callbacks to prevent out-of-order Onyx.set() from overwriting the
@@ -220,6 +232,21 @@ Onyx.connectWithoutView({
             Log.info('[PersistedRequests] Triggering initialization callback from ongoing request', false);
             triggerInitializationCallback();
         }
+
+        // The ongoing request changed and the previous one is not queued again, so another tab finished sending it. Requests
+        // this tab sent itself are skipped: it applied their response directly.
+        if (!previousOngoingRequest) {
+            return;
+        }
+        const previousRequestIndex = getClientRequestIndex(previousOngoingRequest);
+        const isSameRequest = !!val && previousRequestIndex === requestIndex;
+        const wasSentByThisTab = previousRequestIndex != null && knownOngoingRequestIDs.has(previousRequestIndex);
+        const wasQueuedAgain = previousRequestIndex != null && latestStoredRequestIDs.has(previousRequestIndex);
+        if (isSameRequest || wasSentByThisTab || wasQueuedAgain) {
+            return;
+        }
+        Log.info('[PersistedRequests] Ongoing request finished in another tab', false, {command: previousOngoingRequest.command});
+        ongoingRequestFinishedByOtherTabCallback?.(previousOngoingRequest);
     },
 });
 
@@ -570,5 +597,6 @@ export {
     deleteRequestsByIndices,
     onInitialization,
     onCrossTabRequestsMerged,
+    onOngoingRequestFinishedByOtherTab,
     resetPendingWritesForTest,
 };

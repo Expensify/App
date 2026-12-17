@@ -44,11 +44,9 @@ function useAskConcierge({forceConcierge = false}: {forceConcierge?: boolean} = 
     const shouldShowAskConcierge = !!targetReportID && !!targetReport;
 
     const shouldRespondInThread = targetReportID === conciergeReportID;
-    const openThreadInSidePanel = isInSidePanel
-        ? (threadReportID: string, reportActionID?: string) => openConciergeAnywhere({forceConcierge, reportID: threadReportID, ...(reportActionID && {reportActionID})})
-        : undefined;
+    const openThreadInSidePanel = isInSidePanel ? (threadReportID: string) => openConciergeAnywhere({forceConcierge, reportID: threadReportID}) : undefined;
 
-    const askConcierge = (searchQuery: string, sidePanelContext?: SidePanelContext, preloadedResponse?: string) => {
+    const askConcierge = (searchQuery: string, sidePanelContext?: SidePanelContext) => {
         const trimmedQuery = searchQuery.trim();
         if (!trimmedQuery || !shouldShowAskConcierge) {
             return;
@@ -63,7 +61,7 @@ function useAskConcierge({forceConcierge = false}: {forceConcierge?: boolean} = 
             return;
         }
         const conciergeThreadReportID = shouldRespondInThread ? generateReportID() : undefined;
-        const reportActionID = addComment({
+        addComment({
             report: targetReport,
             notifyReportID: targetReportID,
             ancestors: [],
@@ -73,14 +71,13 @@ function useAskConcierge({forceConcierge = false}: {forceConcierge?: boolean} = 
             shouldPlaySound: true,
             isInSidePanel,
             sidePanelContext,
-            preloadedResponse,
             delegateAccountID,
             conciergeReportID,
             conciergeThreadReportID,
             openInSidePanel: openThreadInSidePanel,
         });
         if (!conciergeThreadReportID) {
-            openConciergeAnywhere({forceConcierge, ...(reportActionID && {reportActionID})});
+            openConciergeAnywhere({forceConcierge});
         }
     };
 

@@ -37,6 +37,7 @@ import {
     buildNewTransactionAfterReviewingDuplicates,
     canMergeDuplicates,
     compareDuplicateTransactionFields,
+    doesReportKeepExpensesAfterMerge,
     hasMultipleCardImports,
     wouldDeleteCardExpense,
 } from '../../src/libs/TransactionUtils/duplicates';
@@ -2010,6 +2011,80 @@ describe('TransactionUtils', () => {
             const transaction = generateTransaction({managedCard: true, feedCountry: CONST.TRAVEL.PROGRAM_TRAVEL_US});
 
             expect(TransactionUtils.getDetailedExpenseTypeTranslationKey(transaction)).toBe('cardTransactions.travelCard');
+        });
+    });
+
+    describe('hasHeldCorporateCardExpenses', () => {
+        const holdComment = {hold: '1234'};
+
+        it('returns true for a held managed card expense with a corporate liability', () => {
+            // Given a held company card expense marked as a corporate liability
+            const transaction = generateTransaction({managedCard: true, comment: {...holdComment, liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.RESTRICT}});
+
+            // When checking the report's expenses
+            // Then it counts, because the backend can't move it off its statement report
+            expect(TransactionUtils.hasHeldCorporateCardExpenses([transaction])).toBe(true);
+        });
+
+        it('returns true for a held managed card expense without a stored liability', () => {
+            // Given a held Expensify Card expense, which stores no liability
+            const transaction = generateTransaction({managedCard: true, comment: holdComment});
+
+            // When checking the report's expenses
+            // Then it counts, because the backend treats a managed card expense without a liability as corporate
+            expect(TransactionUtils.hasHeldCorporateCardExpenses([transaction])).toBe(true);
+        });
+
+        it('returns false for a held managed card expense with a personal liability', () => {
+            // Given a held company card expense that the domain marked as a personal liability
+            const transaction = generateTransaction({managedCard: true, comment: {...holdComment, liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.ALLOW}});
+
+            // When checking the report's expenses
+            // Then it doesn't count, because personal liability expenses can leave the statement report
+            expect(TransactionUtils.hasHeldCorporateCardExpenses([transaction])).toBe(false);
+        });
+
+        it('returns false when the corporate card expense is not held or the held expense is not on a managed card', () => {
+            // Given an unheld corporate card expense and a held cash expense
+            const unheldCardTransaction = generateTransaction({managedCard: true, comment: {liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.RESTRICT}});
+            const heldCashTransaction = generateTransaction({managedCard: false, comment: holdComment});
+
+            // When checking the report's expenses
+            // Then neither counts, because only held corporate card expenses get moved off the statement report
+            expect(TransactionUtils.hasHeldCorporateCardExpenses([unheldCardTransaction, heldCashTransaction])).toBe(false);
+        });
+    });
+
+    describe('getSubmitBlockReason', () => {
+        const holdComment = {hold: '1234'};
+
+        it('returns the pending card reason when every expense is a pending card transaction', () => {
+            // Given a report with only a pending card transaction
+            const pendingTransaction = generateTransaction({status: CONST.TRANSACTION.STATUS.PENDING});
+
+            // When checking whether Submit is blocked
+            // Then it is blocked because pending card transactions can't be submitted
+            expect(TransactionUtils.getSubmitBlockReason([pendingTransaction], false)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CARD);
+        });
+
+        it('returns the all held reason when every expense is held', () => {
+            // Given a card statement report whose only expense is a held corporate card expense
+            const heldCardTransaction = generateTransaction({managedCard: true, comment: holdComment});
+
+            // When checking whether Submit is blocked
+            // Then the all held reason wins, because nothing would be left to submit
+            expect(TransactionUtils.getSubmitBlockReason([heldCardTransaction], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.ALL_HELD);
+        });
+
+        it('returns the held corporate card reason only for a card statement report', () => {
+            // Given a held corporate card expense next to an unheld expense
+            const heldCardTransaction = generateTransaction({managedCard: true, comment: holdComment});
+            const unheldTransaction = generateTransaction({managedCard: false});
+
+            // When checking whether Submit is blocked on a statement report and on a regular report
+            // Then only the statement report is blocked, because only there the held expense can't be moved off the report
+            expect(TransactionUtils.getSubmitBlockReason([heldCardTransaction, unheldTransaction], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.HELD_CORPORATE_CARD_ON_STATEMENT);
+            expect(TransactionUtils.getSubmitBlockReason([heldCardTransaction, unheldTransaction], false)).toBeUndefined();
         });
     });
 
@@ -6155,6 +6230,71 @@ describe('TransactionUtils', () => {
         });
     });
 
+    describe('doesReportKeepExpensesAfterMerge', () => {
+        const DISCARDED_TRANSACTION_ID = 'discarded';
+        const OTHER_TRANSACTION_ID = 'other';
+
+        it('returns true when another expense stays on the report', () => {
+            // Given a report with the discarded expense and another active expense
+            const reportTransactions = [
+                {...createRandomTransaction(1), transactionID: DISCARDED_TRANSACTION_ID},
+                {...createRandomTransaction(2), transactionID: OTHER_TRANSACTION_ID},
+            ];
+
+            // When the merge discards one of them
+            const doesKeepExpenses = doesReportKeepExpensesAfterMerge(reportTransactions, new Set([DISCARDED_TRANSACTION_ID]), 2);
+
+            // Then the report still has the other one, so it isn't deleted
+            expect(doesKeepExpenses).toBe(true);
+        });
+
+        it('returns false when the merge discards the only expense on the report', () => {
+            // Given a report whose only expense is the one being discarded
+            const reportTransactions = [{...createRandomTransaction(1), transactionID: DISCARDED_TRANSACTION_ID}];
+
+            // When the merge discards it
+            const doesKeepExpenses = doesReportKeepExpensesAfterMerge(reportTransactions, new Set([DISCARDED_TRANSACTION_ID]), 1);
+
+            // Then the report has no expenses left, so it is deleted and going back to it would show "Not here"
+            expect(doesKeepExpenses).toBe(false);
+        });
+
+        it('returns false when the only other expense is already pending deletion', () => {
+            // Given a report with the discarded expense and another expense that is already being deleted
+            const reportTransactions = [
+                {...createRandomTransaction(1), transactionID: DISCARDED_TRANSACTION_ID},
+                {...createRandomTransaction(2), transactionID: OTHER_TRANSACTION_ID, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+            ];
+
+            // When the merge discards the first one
+            const doesKeepExpenses = doesReportKeepExpensesAfterMerge(reportTransactions, new Set([DISCARDED_TRANSACTION_ID]), 2);
+
+            // Then the pending delete doesn't count, so the report has no expenses left
+            expect(doesKeepExpenses).toBe(false);
+        });
+
+        it('returns true when the report transactions are not loaded', () => {
+            // Given no transactions loaded for the report, so there is nothing to tell that it would be emptied
+
+            // When the merge discards an expense
+            const doesKeepExpenses = doesReportKeepExpensesAfterMerge([], new Set([DISCARDED_TRANSACTION_ID]), 1);
+
+            // Then the report is treated as keeping its expenses, so the app goes back to it as before
+            expect(doesKeepExpenses).toBe(true);
+        });
+
+        it('returns true when not every expense of the report is loaded', () => {
+            // Given a report with two expenses, of which only the discarded one is loaded
+            const reportTransactions = [{...createRandomTransaction(1), transactionID: DISCARDED_TRANSACTION_ID}];
+
+            // When the merge discards it
+            const doesKeepExpenses = doesReportKeepExpensesAfterMerge(reportTransactions, new Set([DISCARDED_TRANSACTION_ID]), 2);
+
+            // Then the report is treated as keeping its expenses, because the expense that hasn't loaded stays on it
+            expect(doesKeepExpenses).toBe(true);
+        });
+    });
+
     describe('buildNewTransactionAfterReviewingDuplicates', () => {
         it.each(['0', ''])('preserves selected description %j through confirmation and merge', (description) => {
             // Given a reviewed description must not fall back to the original text, even when it is empty
@@ -7207,16 +7347,36 @@ describe('isCardTransactionReimbursableEditable', () => {
     });
 });
 
-describe('showHeldExpensesBlockModal', () => {
+describe('showSubmitBlockModal', () => {
+    const mockTranslate: LocaleContextProps['translate'] = (path, ...parameters) => translateWithLocale(CONST.LOCALES.EN, path, ...parameters);
+
     it('shows a confirm modal explaining that a report with only held expenses cannot be submitted', () => {
+        // Given a report blocked because every expense is held
         const showConfirmModal = jest.fn();
-        const mockTranslate: LocaleContextProps['translate'] = (path, ...parameters) => translateWithLocale(CONST.LOCALES.EN, path, ...parameters);
 
-        TransactionUtils.showHeldExpensesBlockModal(showConfirmModal, mockTranslate);
+        // When showing the block modal for a Submit button
+        TransactionUtils.showSubmitBlockModal(CONST.REPORT.SUBMIT_BLOCK_REASON.ALL_HELD, showConfirmModal, mockTranslate);
 
+        // Then the modal uses the Submit copy for held expenses
         expect(showConfirmModal).toHaveBeenCalledWith({
             title: mockTranslate('iou.error.unableToSubmitReport'),
             prompt: mockTranslate('iou.error.allExpensesOnHoldDescription'),
+            confirmText: mockTranslate('common.buttonConfirm'),
+            shouldShowCancelButton: false,
+        });
+    });
+
+    it('uses the mark as done copy for held corporate card expenses on a statement report', () => {
+        // Given a statement report blocked by a held corporate card expense
+        const showConfirmModal = jest.fn();
+
+        // When showing the block modal for a Mark as done button
+        TransactionUtils.showSubmitBlockModal(CONST.REPORT.SUBMIT_BLOCK_REASON.HELD_CORPORATE_CARD_ON_STATEMENT, showConfirmModal, mockTranslate, true);
+
+        // Then the modal matches the button's Mark as done copy
+        expect(showConfirmModal).toHaveBeenCalledWith({
+            title: mockTranslate('iou.error.unableToMarkAsDone'),
+            prompt: mockTranslate('iou.error.heldCorporateCardExpensesMarkAsDoneDescription'),
             confirmText: mockTranslate('common.buttonConfirm'),
             shouldShowCancelButton: false,
         });
