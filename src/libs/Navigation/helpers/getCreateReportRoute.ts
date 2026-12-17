@@ -34,10 +34,15 @@ function navigateToCreateReportWorkspaceSelection(options?: LinkToOptions) {
 }
 
 /**
- * Returns the latest Search page route when it is Reports or My reports, whose snapshot createNewReport adds the new report to.
- * Other reports searches (e.g. Approve) may not list the new report, so they are skipped.
+ * Returns the open Search page route when it is Reports or My reports, whose snapshot createNewReport adds the new report to.
+ * A Search state kept from an earlier visit is skipped, so a report created outside Search always opens over Reports.
+ * Other reports searches (e.g. Approve) may not list the new report, so they are skipped too.
  */
-function getLatestReportsSearchRoute(accountID: number): Route | undefined {
+function getOpenReportsSearchRoute(accountID: number): Route | undefined {
+    if (!isSearchTopmostFullScreenRoute()) {
+        return undefined;
+    }
+
     const searchParams = getSearchRootParamsFromRootState(navigationRef.getRootState(), false);
     const queryJSON = searchParams ? buildSearchQueryJSON(searchParams.q, searchParams.rawQuery) : undefined;
     if (!searchParams || !queryJSON || !(isDefaultExpenseReportsQuery(queryJSON) || isDefaultOwnQuery(queryJSON, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, accountID))) {
@@ -48,8 +53,8 @@ function getLatestReportsSearchRoute(accountID: number): Route | undefined {
 }
 
 type CreatedReportDestination = {
-    /** The latest Search page when it is Reports or My reports, which createNewReport already adds the new report to. */
-    latestReportsSearchRoute: Route | undefined;
+    /** The open Search page when it is Reports or My reports, which createNewReport already adds the new report to. */
+    openReportsSearchRoute: Route | undefined;
 
     /** Hashes of other searches that should also get the new report, passed to createNewReport. */
     additionalSnapshotHashes: number[];
@@ -57,32 +62,32 @@ type CreatedReportDestination = {
 
 /**
  * Computed before the report is created so createNewReport and navigateToCreatedReportInReports agree on the search behind the report.
- * When the latest Search page isn't Reports or My reports, the report opens over Reports, so its cached results get the report too.
+ * When the open Search page isn't Reports or My reports, the report opens over Reports, so its cached results get the report too.
  */
 function getCreatedReportDestination(accountID: number): CreatedReportDestination {
-    const latestReportsSearchRoute = getLatestReportsSearchRoute(accountID);
-    if (latestReportsSearchRoute) {
-        return {latestReportsSearchRoute, additionalSnapshotHashes: []};
+    const openReportsSearchRoute = getOpenReportsSearchRoute(accountID);
+    if (openReportsSearchRoute) {
+        return {openReportsSearchRoute, additionalSnapshotHashes: []};
     }
 
     const reportsRootQueryHash = buildSearchQueryJSON(getReportsRootQuery())?.hash;
-    return {latestReportsSearchRoute, additionalSnapshotHashes: reportsRootQueryHash === undefined ? [] : [reportsRootQueryHash]};
+    return {openReportsSearchRoute, additionalSnapshotHashes: reportsRootQueryHash === undefined ? [] : [reportsRootQueryHash]};
 }
 
 /**
  * Opens a newly created report over a reports search so back navigation returns there instead of Inbox.
  */
-function navigateToCreatedReportInReports(reportID: string, {latestReportsSearchRoute}: CreatedReportDestination, options?: LinkToOptions) {
+function navigateToCreatedReportInReports(reportID: string, {openReportsSearchRoute}: CreatedReportDestination, options?: LinkToOptions) {
     // Switching to another reports search would show its cached results without the new report.
-    if (latestReportsSearchRoute && isSearchTopmostFullScreenRoute()) {
-        Navigation.navigate(ROUTES.SEARCH_MONEY_REQUEST_REPORT.getRoute({reportID, backTo: latestReportsSearchRoute}), options);
+    if (openReportsSearchRoute) {
+        Navigation.navigate(ROUTES.SEARCH_MONEY_REQUEST_REPORT.getRoute({reportID, backTo: openReportsSearchRoute}), options);
         return;
     }
 
-    const reportsSearchRoute = latestReportsSearchRoute ?? getReportsRootRoute();
-    Navigation.navigate(reportsSearchRoute, options);
+    const reportsRootRoute = getReportsRootRoute();
+    Navigation.navigate(reportsRootRoute, options);
     Navigation.setNavigationActionToMicrotaskQueue(() => {
-        Navigation.navigate(ROUTES.SEARCH_MONEY_REQUEST_REPORT.getRoute({reportID, backTo: reportsSearchRoute}));
+        Navigation.navigate(ROUTES.SEARCH_MONEY_REQUEST_REPORT.getRoute({reportID, backTo: reportsRootRoute}));
     });
 }
 

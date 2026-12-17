@@ -121,8 +121,8 @@ describe('getCreateReportRoute', () => {
         expect(mockNavigate).toHaveBeenNthCalledWith(2, ROUTES.SEARCH_MONEY_REQUEST_REPORT.getRoute({reportID: '42', backTo: getReportsRootRoute()}));
     });
 
-    it('navigates to the last opened reports search before opening the created report when Search is not the topmost fullscreen route', () => {
-        // Given the user started the upgrade from Home after last opening My reports, whose snapshot createNewReport adds the new report to
+    it('navigates to Reports before opening the created report when Search is not the topmost fullscreen route, even after My reports was opened', () => {
+        // Given the user started the upgrade from Home after last opening My reports, whose Search state is still kept
         const myReportsQuery = buildQueryStringFromFilterFormValues({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, from: ['1']});
         mockIsSearchTopmostFullScreenRoute.mockReturnValue(false);
         mockGetSearchRootParamsFromRootState.mockReturnValue({q: myReportsQuery, searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
@@ -130,16 +130,29 @@ describe('getCreateReportRoute', () => {
         // When the created report is opened after the upgrade
         navigateToCreatedReportInReports('42', getCreatedReportDestination(1));
 
-        // Then My reports opens first, so the list behind the report shows it without a refresh and going back returns to My reports
-        const myReportsRoute = ROUTES.SEARCH_ROOT.getRoute({query: myReportsQuery, searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
+        // Then Reports opens first, since only a search the user is on decides the list behind the report
         expect(mockNavigate).toHaveBeenCalledTimes(2);
-        expect(mockNavigate).toHaveBeenNthCalledWith(1, myReportsRoute, undefined);
-        expect(mockNavigate).toHaveBeenNthCalledWith(2, ROUTES.SEARCH_MONEY_REQUEST_REPORT.getRoute({reportID: '42', backTo: myReportsRoute}));
+        expect(mockNavigate).toHaveBeenNthCalledWith(1, getReportsRootRoute(), undefined);
+        expect(mockNavigate).toHaveBeenNthCalledWith(2, ROUTES.SEARCH_MONEY_REQUEST_REPORT.getRoute({reportID: '42', backTo: getReportsRootRoute()}));
     });
 
-    it('adds the created report to no other search when the latest Search page lists reports', () => {
-        // Given the user last opened My reports, whose snapshot createNewReport adds the new report to
+    it('adds the created report to Reports when My reports was opened earlier but Search is not the topmost fullscreen route', () => {
+        // Given the user is outside Search and last opened My reports, so the report opens over Reports
         const myReportsQuery = buildQueryStringFromFilterFormValues({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, from: ['1']});
+        mockIsSearchTopmostFullScreenRoute.mockReturnValue(false);
+        mockGetSearchRootParamsFromRootState.mockReturnValue({q: myReportsQuery, searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
+
+        // When the searches that should also get the created report are computed
+        const hashes = getCreatedReportDestination(1).additionalSnapshotHashes;
+
+        // Then it is Reports, whose cached results would not show the report until the next request
+        expect(hashes).toEqual([reportsRootQueryHash]);
+    });
+
+    it('adds the created report to no other search when the open Search page lists reports', () => {
+        // Given the user is on My reports, whose snapshot createNewReport adds the new report to
+        const myReportsQuery = buildQueryStringFromFilterFormValues({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, from: ['1']});
+        mockIsSearchTopmostFullScreenRoute.mockReturnValue(true);
         mockGetSearchRootParamsFromRootState.mockReturnValue({q: myReportsQuery, searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
 
         // When the searches that should also get the created report are computed
@@ -161,8 +174,9 @@ describe('getCreateReportRoute', () => {
         ],
         ["lists another user's reports, which never include the new report", {q: buildQueryStringFromFilterFormValues({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, from: ['2']})}],
         ['was never opened, so no results get the new report', undefined],
-    ])('adds the created report to Reports when the latest Search page %s', (_name, searchRootParams) => {
-        // Given a latest Search page that is neither Reports nor My reports of the current user
+    ])('adds the created report to Reports when the open Search page %s', (_name, searchRootParams) => {
+        // Given the user is on a Search page that is neither Reports nor My reports of the current user
+        mockIsSearchTopmostFullScreenRoute.mockReturnValue(true);
         mockGetSearchRootParamsFromRootState.mockReturnValue(searchRootParams);
 
         // When the searches that should also get the created report are computed
