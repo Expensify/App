@@ -52,8 +52,7 @@ import {autoReportedRejectedExpenseViolationsSelector} from '@selectors/Transact
 import React from 'react';
 import {View} from 'react-native';
 // Use the original useOnyx hook to get the real-time personal details list data from Onyx and not from the snapshot
-// eslint-disable-next-line no-restricted-imports
-import {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
+import Onyx from 'react-native-onyx';
 
 import type {SearchListActionProps, TransactionReportGroupListItemType} from './types';
 
@@ -319,9 +318,6 @@ function ReportListItemHeaderInner({
         transactions: mergedReportTransactions,
         violationsCollection: approvalViolations,
     });
-    // Approving also recomputes the chat's hasOutstandingChildRequest, which checks sibling reports' transactions for auto-reported rejected expenses.
-    const [autoReportedRejectedExpenseViolations] = useOnyxWithoutSnapshots(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS, {selector: autoReportedRejectedExpenseViolationsSelector});
-
     const {currentUserAccountID, currentUserLogin, isASAPSubmitBetaEnabled, isWiseReimbursementsBetaEnabled, activePolicy, chatReportPolicy, delegateEmail, delegateAccountID} =
         useReportPaymentContext({
             chatReportPolicyID: chatReport?.policyID,
@@ -346,6 +342,10 @@ function ReportListItemHeaderInner({
         if (!pressTimeInputs) {
             return;
         }
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- deliberately live: replaces a useOnyx read of this key that never went through the snapshot redirection
+        const allTransactionViolations = await Onyx.get(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
+        // Approving also recomputes the chat's hasOutstandingChildRequest, which checks sibling reports' transactions for auto-reported rejected expenses.
+        const autoReportedRejectedExpenseViolations = autoReportedRejectedExpenseViolationsSelector(allTransactionViolations);
         handleActionButtonPress({
             isASAPSubmitBetaEnabled,
             isWiseReimbursementsBetaEnabled,

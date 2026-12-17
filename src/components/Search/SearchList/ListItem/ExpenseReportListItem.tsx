@@ -59,7 +59,7 @@ import {View} from 'react-native';
 // without triggering the wrapper's additional logic, ensuring violations
 // sync immediately when category settings change
 // eslint-disable-next-line no-restricted-imports
-import {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
+import Onyx, {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
 
 import type {ExpenseReportListItemProps, ExpenseReportListItemType, SearchListItem} from './types';
 
@@ -165,9 +165,6 @@ function ExpenseReportListItemInner({
     const snapshotChatReport = chatReportID ? searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`] : undefined;
 
     const chatReport = parentChatReport ?? snapshotChatReport;
-    const [chatReportActions] = useOnyxWithoutSnapshots(
-        `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(chatReport?.reportID ?? snapshotReport?.chatReportID ?? snapshotReport.parentReportID)}`,
-    );
 
     // Same as snapshotReport: handleActionButtonPress takes snapshotPolicy as a full Policy, but a policy missing from the snapshot is {}.
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
@@ -268,8 +265,6 @@ function ExpenseReportListItemInner({
         transactions: mergedReportTransactions,
         violationsCollection: approvalViolations,
     });
-    // Approving also recomputes the chat's hasOutstandingChildRequest, which checks sibling reports' transactions for auto-reported rejected expenses.
-    const [autoReportedRejectedExpenseViolations] = useOnyxWithoutSnapshots(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS, {selector: autoReportedRejectedExpenseViolationsSelector});
     const {currentUserAccountID, currentUserLogin, isASAPSubmitBetaEnabled, isWiseReimbursementsBetaEnabled, activePolicy, chatReportPolicy, delegateEmail, delegateAccountID} =
         useReportPaymentContext({
             chatReportPolicyID: chatReport?.policyID,
@@ -280,6 +275,13 @@ function ExpenseReportListItemInner({
         if (!pressTimeInputs) {
             return;
         }
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- deliberately live: replaces a useOnyx read of this key that never went through the snapshot redirection
+        const [chatReportActions, allTransactionViolations] = await Onyx.multiGet([
+            `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(chatReport?.reportID ?? snapshotReport?.chatReportID ?? snapshotReport.parentReportID)}`,
+            ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
+        ]);
+        // Approving also recomputes the chat's hasOutstandingChildRequest, which checks sibling reports' transactions for auto-reported rejected expenses.
+        const autoReportedRejectedExpenseViolations = autoReportedRejectedExpenseViolationsSelector(allTransactionViolations);
         handleActionButtonPress({
             isASAPSubmitBetaEnabled,
             isWiseReimbursementsBetaEnabled,
