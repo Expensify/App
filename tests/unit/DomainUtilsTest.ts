@@ -68,7 +68,7 @@ describe('DomainUtils', () => {
             // Given a failed denial left a retryable error on the merge-request errors key
             const domainErrors: DomainErrors = {
                 errors: {},
-                accountMergeRequestErrors: {'merge-1': {errors: {timestamp1: 'Account merge denial failed'}}},
+                accountMergeRequestErrors: {merge1: {errors: {timestamp1: 'Account merge denial failed'}}},
             };
 
             // When checking whether the domain has errors
@@ -80,7 +80,7 @@ describe('DomainUtils', () => {
             // Given a merge-request error entry whose errors were cleared
             const domainErrors: DomainErrors = {
                 errors: {},
-                accountMergeRequestErrors: {'merge-1': {errors: {}}},
+                accountMergeRequestErrors: {merge1: {errors: {}}},
             };
 
             // When checking whether the domain has errors

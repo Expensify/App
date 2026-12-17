@@ -1130,7 +1130,7 @@ describe('domainSelectors', () => {
             // Given the pending action lives on the pending-actions key, keyed by the merge request ID, so the OpenDomainPage response cannot clear it
             const pendingAction: OnyxEntry<DomainPendingActions> = {
                 accountMergeRequest: {
-                    'merge-1': {
+                    merge1: {
                         pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
                     },
                 },
@@ -1139,7 +1139,7 @@ describe('domainSelectors', () => {
             // When the selector reads the pending actions
             // Then it returns the merge request's pending action so the row can render greyed and the deny guard can block a resubmit
             expect(accountMergeRequestPendingActionSelector(pendingAction)).toEqual({
-                'merge-1': {pendingAction: 'delete'},
+                merge1: {pendingAction: 'delete'},
             });
         });
     });
@@ -1156,7 +1156,7 @@ describe('domainSelectors', () => {
             // Given a pending-actions collection where only one domain has a merge-request denial in flight, while another only has an unrelated member change
             const collection: OnyxCollection<DomainPendingActions> = {
                 [`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}1`]: {
-                    accountMergeRequest: {'merge-1': {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+                    accountMergeRequest: {merge1: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
                     member: {user1: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}},
                 },
                 [`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}2`]: {
@@ -1167,7 +1167,7 @@ describe('domainSelectors', () => {
             // When the collection is narrowed for the "For you" row
             // Then only the merge-request pending actions survive, so an unrelated change on either domain yields an equal result and no re-render
             expect(accountMergeRequestPendingActionsByDomainSelector(collection)).toEqual({
-                [`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}1`]: {'merge-1': {pendingAction: 'delete'}},
+                [`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}1`]: {merge1: {pendingAction: 'delete'}},
             });
         });
     });
