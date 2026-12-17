@@ -4091,7 +4091,7 @@ const ROUTES = {
                 Log.warn('Invalid policyID is used to build the WORKSPACE_ACCOUNTING_CARD_RECONCILIATION route');
             }
 
-            // String() keeps the resulting template literal type simple and avoids TS2590 union complexity errors; the text is the same for every value, including undefined.
+            // String() keeps the resulting template literal type simple and avoids TS2590 union complexity errors; the text is the same for every connection name and for undefined.
             return `workspaces/${policyID}/accounting/${String(connection)}/card-reconciliation` as const;
         },
     },
