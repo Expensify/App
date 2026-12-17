@@ -4,6 +4,7 @@ const SENTRY_LABEL = {
     TEXT_INPUT: {
         FIELD: 'TextInput-Field',
         CLEAR_BUTTON: 'TextInput-ClearButton',
+        ICON_BUTTON: 'TextInput-IconButton',
         PASSWORD_VISIBILITY_TOGGLE: 'TextInput-PasswordVisibilityToggle',
     },
     MENU_ITEM: {
@@ -78,6 +79,9 @@ const SENTRY_LABEL = {
     },
     DATE_PICKER: {
         CLEAR_BUTTON: 'DatePicker-ClearButton',
+    },
+    DATE_SEGMENTS_INPUT: {
+        EMPTY_SPACE: 'DateSegmentsInput-EmptySpace',
     },
     COUNTRY_PICKER: {
         OPEN: 'CountryPicker-Open',
@@ -1196,6 +1200,7 @@ const SENTRY_LABEL = {
         REIMBURSEMENT_QUEUED_ADD_BANK_ACCOUNT_BUTTON: 'Report-ReimbursementQueuedAddBankAccountButton',
         REIMBURSEMENT_QUEUED_ENABLE_WALLET_BUTTON: 'Report-ReimbursementQueuedEnableWalletButton',
         RE_EXPORT_FAILED_REPORTS_BUTTON: 'Report-ReExportFailedReportsButton',
+        VIEW_FAILED_EXPORT_REPORTS_BUTTON: 'Report-ViewFailedExportReportsButton',
         CHRONOS_OOO_LEAVE_TYPE_FIELD: 'Report-ChronosOOOLeaveTypeField',
         PARTICIPANTS_SELECTION_DROPDOWN: 'Report-ParticipantsSelectionDropdown',
         PARTICIPANTS_INVITE_BUTTON: 'Report-ParticipantsInviteButton',
@@ -1876,6 +1881,7 @@ const SENTRY_LABEL = {
             CHOOSE_FILE: 'Scan-ChooseFile',
             CHOOSE_FILES: 'Scan-ChooseFiles',
             SHUTTER: 'Scan-Shutter',
+            GO_BACK: 'Scan-GoBack',
             MULTI_SCAN_EDUCATIONAL_CONFIRM: 'Scan-MultiScanEducationalConfirm',
         },
         ODOMETER_IMAGE: {
@@ -1965,22 +1971,22 @@ const SENTRY_LABEL = {
         LIST: {
             NEW_WORKSPACE_BUTTON: 'WorkspaceList-NewWorkspaceButton',
             NEW_DOMAIN_BUTTON: 'WorkspaceList-NewDomainButton',
-            THREE_DOT_MENU: 'WorkspaceList-ThreeDotMenu',
+            BULK_ACTIONS_DROPDOWN: 'WorkspaceList-BulkActionsDropdown',
             ROW: 'WorkspaceList-Row',
             EMPTY_STATE_NEW_WORKSPACE: 'WorkspaceList-EmptyStateNewWorkspace',
             TAB: {
                 WORKSPACES: 'WorkspaceList-Tab-Workspaces',
                 DOMAINS: 'WorkspaceList-Tab-Domains',
             },
-            THREE_DOT_MENU_GO_TO_WORKSPACE: 'WorkspaceList-ThreeDotMenuGoToWorkspace',
-            THREE_DOT_MENU_LEAVE: 'WorkspaceList-ThreeDotMenuLeave',
-            THREE_DOT_MENU_DUPLICATE: 'WorkspaceList-ThreeDotMenuDuplicate',
-            THREE_DOT_MENU_COPY_SETTINGS: 'WorkspaceList-ThreeDotMenuCopySettings',
-            THREE_DOT_MENU_SET_AS_DEFAULT: 'WorkspaceList-ThreeDotMenuSetAsDefault',
-            THREE_DOT_MENU_ARCHIVE: 'WorkspaceList-ThreeDotMenuArchive',
-            THREE_DOT_MENU_DELETE: 'WorkspaceList-ThreeDotMenuDelete',
-            THREE_DOT_MENU_UNARCHIVE: 'WorkspaceList-ThreeDotMenuUnarchive',
-            THREE_DOT_MENU_TRANSFER_OWNER: 'WorkspaceList-ThreeDotMenuTransferOwner',
+            BULK_ACTIONS_SET_AS_DEFAULT: 'WorkspaceList-BulkActionsSetAsDefault',
+            BULK_ACTIONS_EXPORT_MEMBERS: 'WorkspaceList-BulkActionsExportMembers',
+            BULK_ACTIONS_TRANSFER_OWNER: 'WorkspaceList-BulkActionsTransferOwner',
+            BULK_ACTIONS_COPY_SETTINGS: 'WorkspaceList-BulkActionsCopySettings',
+            BULK_ACTIONS_DUPLICATE: 'WorkspaceList-BulkActionsDuplicate',
+            BULK_ACTIONS_ARCHIVE: 'WorkspaceList-BulkActionsArchive',
+            BULK_ACTIONS_DELETE: 'WorkspaceList-BulkActionsDelete',
+            BULK_ACTIONS_UNARCHIVE: 'WorkspaceList-BulkActionsUnarchive',
+            BULK_ACTIONS_LEAVE: 'WorkspaceList-BulkActionsLeave',
         },
         INITIAL: {
             PROFILE: 'WorkspaceInitial-NavItem-Profile',
@@ -2064,16 +2070,12 @@ const SENTRY_LABEL = {
             DETAILS_CUSTOM_FIELD_2: 'WorkspaceMemberDetails-CustomField2',
             DETAILS_DISPLAY_NAME: 'WorkspaceMemberDetails-DisplayName',
             DETAILS_MESSAGE: 'WorkspaceMemberDetails-Message',
-            DETAILS_MORE_DROPDOWN: 'WorkspaceMemberDetails-MoreDropdown',
             DETAILS_OFFICE_LOCATION: 'WorkspaceMemberDetails-OfficeLocation',
             DETAILS_OFFICE_LOCATION_CONFIRM: 'WorkspaceMemberDetails-OfficeLocationConfirm',
-            DETAILS_OFFICE_LOCATION_DROPDOWN_BACK_BUTTON: 'WorkspaceMemberDetails-OfficeLocationDropdownBackButton',
             DETAILS_REMOVE: 'WorkspaceMemberDetails-Remove',
             DETAILS_ROLE: 'WorkspaceMemberDetails-Role',
-            DETAILS_ROLE_DROPDOWN_BACK_BUTTON: 'WorkspaceMemberDetails-RoleDropdownBackButton',
             DETAILS_TRANSFER_OWNER: 'WorkspaceMemberDetails-TransferOwner',
             DETAILS_WORK_ARRANGEMENT: 'WorkspaceMemberDetails-WorkArrangement',
-            DETAILS_WORK_ARRANGEMENT_DROPDOWN_BACK_BUTTON: 'WorkspaceMemberDetails-WorkArrangementDropdownBackButton',
             DETAILS_TRAVEL_ACCESS: 'WorkspaceMemberDetails-TravelAccess',
             DETAILS_WORK_ARRANGEMENT_CONFIRM: 'WorkspaceMemberDetails-WorkArrangementConfirm',
             IMPORTED_MEMBERS_ROLE: 'ImportedMembersConfirmation-Role',
@@ -2572,6 +2574,11 @@ const SENTRY_LABEL = {
                 ACCOUNTS_SWITCH: 'WorkspaceAccountingCount-AccountsSwitch',
                 ENABLE_NEW_ACCOUNTS_SWITCH: 'WorkspaceAccountingCount-EnableNewAccountsSwitch',
                 TAG_GROUP_SWITCH: 'WorkspaceAccountingCount-TagGroupSwitch',
+                PREFERRED_EXPORTER: 'WorkspaceAccountingCount-PreferredExporter',
+                EXPORT_DATE: 'WorkspaceAccountingCount-ExportDate',
+                DEFAULT_COMPANY_CARD_VENDOR: 'WorkspaceAccountingCount-DefaultCompanyCardVendor',
+                COMPANY_CARD_ACCOUNT: 'WorkspaceAccountingCount-CompanyCardAccount',
+                CARD_HAS_FEED_SWITCH: 'WorkspaceAccountingCount-CardHasFeedSwitch',
             },
             DIGITS: {
                 ACCOUNTS_SWITCH: 'WorkspaceAccountingDigits-AccountsSwitch',
@@ -4100,6 +4107,10 @@ const SENTRY_LABEL = {
     },
     HOLD_OR_REJECT_EDUCATIONAL_MODAL: {
         CONFIRM_BUTTON: 'HoldOrRejectEducationalModal-ConfirmButton',
+    },
+    MERGE_REPORTS_SUGGESTION: {
+        JUST_MOVE_BUTTON: 'MergeReportsSuggestion-JustMove',
+        MERGE_REPORTS_BUTTON: 'MergeReportsSuggestion-MergeReports',
     },
     HOLD_SUBMITTER_EDUCATIONAL_MODAL: {
         CONFIRM_BUTTON: 'HoldSubmitterEducationalModal-ConfirmButton',

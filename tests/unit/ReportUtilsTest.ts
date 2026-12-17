@@ -31,7 +31,7 @@ import Parser from '@libs/Parser';
 import * as PolicyUtils from '@libs/PolicyUtils';
 import {getOriginalMessage, getReportAction, getReportActionHtml, getSortedReportActions, getSystemMessageDisplayState, isActionOfType, isWhisperAction} from '@libs/ReportActionsUtils';
 import {buildReportNameFromParticipantNames, getGroupChatName, getPolicyExpenseChatName, getReportName} from '@libs/ReportNameUtils';
-import type {OptionData} from '@libs/ReportUtils';
+import type {Ancestor, OptionData} from '@libs/ReportUtils';
 import {
     applyLabelToUploadingAttachmentHtml,
     areAllRequestsBeingSmartScanned,
@@ -675,6 +675,25 @@ describe('ReportUtils', () => {
     beforeEach(() => IntlStore.load(CONST.LOCALES.DEFAULT).then(waitForBatchedUpdates));
 
     describe('navigateToLinkedReportAction', () => {
+        const REPORT_ID = '4100';
+        const WHISPER_TARGET_ACCOUNT_ID = 959;
+        const ancestor: Ancestor = {
+            report: {reportID: REPORT_ID},
+            reportAction: {
+                reportActionID: '4101',
+                reportID: REPORT_ID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                created: '2024-01-01 00:00:00.000',
+                message: [{type: 'COMMENT', html: 'whisper', text: 'whisper', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            },
+            shouldDisplayNewMarker: false,
+        };
+        const linkedActionRoute = ROUTES.REPORT_WITH_ID.getRoute(REPORT_ID, ancestor.reportAction.reportActionID);
+
+        beforeEach(() => {
+            jest.mocked(Navigation.goBack).mockClear();
+        });
+
         it('returns to the linked parent action using cached visibility', () => {
             // Given the thread's parent action is visible in the cached report, including while offline.
             const parentReport = {...createRandomReport(1), reportID: '1234'};
@@ -682,7 +701,7 @@ describe('ReportUtils', () => {
             jest.mocked(Navigation.goBack).mockClear();
 
             // When the reader taps the parent message, navigation must carry its link back to the parent.
-            navigateToLinkedReportAction({report: parentReport, reportAction: parentAction, shouldDisplayNewMarker: false}, false, true, {'1234': {'5678': true}});
+            navigateToLinkedReportAction({report: parentReport, reportAction: parentAction, shouldDisplayNewMarker: false}, false, true, currentUserAccountID, {'1234': {'5678': true}});
 
             // Then the parent can position and highlight the message instead of restoring an unrelated viewport.
             expect(Navigation.goBack).toHaveBeenLastCalledWith(ROUTES.REPORT_WITH_ID.getRoute('1234', '5678'));
@@ -695,11 +714,30 @@ describe('ReportUtils', () => {
             jest.mocked(Navigation.goBack).mockClear();
 
             // When the reader returns from its thread.
-            navigateToLinkedReportAction({report: parentReport, reportAction: parentAction, shouldDisplayNewMarker: false}, false, true, {'1234': {'5678': false}});
+            navigateToLinkedReportAction({report: parentReport, reportAction: parentAction, shouldDisplayNewMarker: false}, false, true, currentUserAccountID, {'1234': {'5678': false}});
 
             // Then the ordinary report remains reachable without targeting a message it cannot display.
             expect(Navigation.goBack).toHaveBeenCalledTimes(1);
             expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('1234'));
+        });
+
+        it('opens the parent chat at a whisper for the account it is whispered to', () => {
+            // Given a thread whose parent action is a whisper to one account
+            // When that account opens the parent action
+            navigateToLinkedReportAction(ancestor, false, true, WHISPER_TARGET_ACCOUNT_ID);
+
+            // Then the parent chat opens scrolled to the whisper
+            expect(Navigation.goBack).toHaveBeenCalledWith(linkedActionRoute);
+        });
+
+        it('opens the parent chat without scrolling to a whisper for an account it is not whispered to', () => {
+            // Given a thread whose parent action is a whisper to one account
+            // When another account opens the parent action
+            navigateToLinkedReportAction(ancestor, false, true, WHISPER_TARGET_ACCOUNT_ID + 1);
+
+            // Then the parent chat opens without scrolling to the whisper, because that account cannot see it
+            expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(REPORT_ID));
+            expect(Navigation.goBack).not.toHaveBeenCalledWith(linkedActionRoute);
         });
     });
 
@@ -3819,13 +3857,14 @@ describe('ReportUtils', () => {
                     expect(reportName).toBe('rejected');
                 });
 
-                test('should handle integration sync failed action', () => {
+                test('should preserve encoded error text in the integration sync failure thread name', () => {
+                    // Given a sync error with encoded angle brackets and an ampersand
                     const integrationFailedAction: ReportAction = {
                         ...baseParentReportAction,
                         actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED,
                         originalMessage: {
                             label: 'QuickBooks',
-                            errorMessage: 'Sync failed',
+                            errorMessage: 'Invalid &lt;token&gt; &amp; credentials',
                             source: 'quickbooks',
                         },
                     };
@@ -3839,9 +3878,11 @@ describe('ReportUtils', () => {
                     const reportActions = {
                         [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${threadReport.parentReportID}`]: {[integrationFailedAction.reportActionID]: integrationFailedAction},
                     };
+                    // When the thread title is converted from HTML to plain text
                     const reportName = computeReportName(threadReport, undefined, undefined, undefined, undefined, participantsPersonalDetails, reportActions);
 
-                    expect(reportName).toBe(`there was a problem syncing with QuickBooks ("Sync failed"). Please fix the issue in workspace settings.`);
+                    // Then the error is decoded exactly once so the token remains visible
+                    expect(reportName).toBe(`there was a problem syncing with QuickBooks ("Invalid <token> & credentials"). Please fix the issue in workspace settings.`);
                 });
 
                 test('should handle concierge company card connection broken action', () => {

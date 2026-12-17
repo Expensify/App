@@ -44,6 +44,7 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'Não foi possível pagar esta conta. Tente novamente.',
     },
     common: {
+        dateSegments: {year: 'Ano', month: 'Mês', day: 'Dia'},
         durationDays: ({count}: {count: number}) => ({
             one: `${count} dia`,
             other: `${count} dias`,
@@ -471,7 +472,7 @@ const translations: TranslationDeepObject<typeof en> = {
             `Se você sair deste espaço de trabalho, você será substituído como exportador preferencial por ${workspaceOwner}, o proprietário do espaço de trabalho.`,
         leaveWorkspaceConfirmationTechContact: (workspaceOwner: string) =>
             `Se você sair deste workspace, você será substituído como contato técnico por ${workspaceOwner}, o proprietário do workspace.`,
-        leaveWorkspaceReimburser: 'Você não pode sair deste workspace sendo o reembolsador. Defina um novo reembolsador em Workspaces > Fazer ou acompanhar pagamentos e tente novamente.',
+        leaveWorkspaceReimburser: 'Você não pode sair deste workspace sendo o pagador. Defina um novo pagador em Fluxos de trabalho > Pagamentos e tente novamente.',
         reimbursable: 'Reembolsável',
         nonReimbursable: 'Não reembolsável',
         editYourProfile: 'Editar seu perfil',
@@ -579,6 +580,15 @@ const translations: TranslationDeepObject<typeof en> = {
         exportsTo: 'Exportações para',
         shareReport: 'Compartilhar relatório',
         reportShared: 'Relatório compartilhado',
+        archive: 'Arquivar',
+        leaveWorkspacesConfirmation: 'Se você sair destes espaços de trabalho:',
+        leaveWorkspacesConsequenceMember: 'Você não poderá enviar despesas para eles',
+        leaveWorkspacesConsequenceAuditor: 'Você não poderá ver os relatórios e as configurações deles',
+        leaveWorkspacesConsequenceAdmin: 'Você não poderá gerenciar as configurações deles',
+        leaveWorkspacesConsequenceApprover: 'O proprietário do espaço de trabalho vai substituir você no fluxo de aprovação',
+        leaveWorkspacesConsequenceExporter: 'O proprietário do espaço de trabalho vai substituir você como exportador preferencial',
+        leaveWorkspacesConsequenceTechContact: 'O proprietário do workspace vai substituir você como contato técnico',
+        leaveWorkspacesFailed: 'Você não pode sair de espaços de trabalho que você possui ou nos quais está definido como pagador. Verifique esses espaços de trabalho e tente novamente.',
         dayCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
             one: (count: number) => `${formattedCount ?? count} dia`,
             other: (count: number) => `${formattedCount ?? count} dias`,
@@ -600,6 +610,7 @@ const translations: TranslationDeepObject<typeof en> = {
         nextExpense: 'Próxima despesa',
         previousReport: 'Relatório anterior',
         nextReport: 'Próximo relatório',
+        showCalendar: (fieldName: string) => `Mostrar calendário para ${fieldName}`,
     },
     socials: {
         podcast: 'Siga-nos no Podcast',
@@ -1652,6 +1663,7 @@ const translations: TranslationDeepObject<typeof en> = {
         receiptEnhancementsEnabled: 'Melhorias de recibos ativadas',
         processingReceipt: 'Processando recibo...',
         receiptCaptured: 'Recibo capturado',
+        autoCaptureHoldStill: 'Fique parado, capturando o recibo',
         shutter: 'Tirar foto',
         gallery: 'Galeria',
         deleteReceipt: 'Excluir recibo',
@@ -5837,7 +5849,7 @@ ${amount} para ${merchant} - ${date}`,
             archive: 'Arquivar workspace',
             archiveConfirmation: 'Tem certeza de que deseja arquivar este workspace?',
             archiveWithThirdPartyCardsConfirmation:
-                'Tem certeza de que deseja arquivar este workspace? Isso removerá a atribuição de todos os cartões de crédito dos usuários e excluirá permanentemente as despesas de cartão não enviadas.',
+                'Tem certeza de que quer arquivar este workspace? Isso vai desatribuir todos os cartões de crédito dos membros e excluir permanentemente todas as despesas de cartão não enviadas.',
             archiveWithExpensifyCardsConfirmation:
                 'Tem certeza de que deseja arquivar este workspace? Isso definirá todos os limites do Expensify Card como $0 e recusará automaticamente novas tentativas de compra.',
             unarchive: 'Desarquivar',
@@ -5914,6 +5926,8 @@ ${amount} para ${merchant} - ${date}`,
                         return 'Editor';
                     case CONST.POLICY.ROLE.CARD_ADMIN:
                         return 'Admin. do cartão';
+                    case CONST.POLICY.ROLE.INTEGRATION_ADMIN:
+                        return 'Admin de integrações';
                     case CONST.POLICY.ROLE.PEOPLE_ADMIN:
                         return 'Admin de pessoas';
                     case CONST.POLICY.ROLE.PAYMENTS_ADMIN:
@@ -5971,6 +5985,27 @@ ${amount} para ${merchant} - ${date}`,
             roleSelectorDescription: `Atribua uma função para gerenciar as permissões de área de trabalho de um membro. <a href="${CONST.HELP_DOC_LINKS.WORKSPACE_ROLES_AND_PERMISSIONS}">Compare funções de área de trabalho</a>.`,
             roleSelectorFeedback: 'Não está vendo a função que você precisa?',
             roleSelectorFeedbackLink: 'Conte para a gente',
+            archiveWorkspacesConfirmation: 'Tem certeza de que quer arquivar esses espaços de trabalho?',
+            archiveWorkspacesConfirmationWithConsequences: 'Tem certeza de que quer arquivar esses espaços de trabalho? Isso vai:',
+            archiveConsequenceExpensifyCardLimits: 'Definir todos os limites do Cartão Expensify como US$0',
+            archiveConsequenceDeclinePurchases: 'Recusar automaticamente todas as novas tentativas de compra',
+            archiveConsequenceUnassignCards: 'Desatribuir todos os cartões de crédito dos membros',
+            archiveConsequenceDeleteCardExpenses: 'Excluir permanentemente todas as despesas de cartão não enviadas',
+            setAsDefaultShort: 'Definir como padrão',
+            exportMembers: 'Exportar membros',
+            archiveWorkspacesTitle: () => ({
+                one: 'Arquivar 1 espaço de trabalho?',
+                other: (count: number) => `Arquivar ${count} espaços de trabalho?`,
+            }),
+            leaveWorkspacesTitle: () => ({
+                one: 'Sair de 1 espaço de trabalho?',
+                other: (count: number) => `Sair de ${count} espaços de trabalho?`,
+            }),
+            leftWorkspacesTitle: (count: number, total: number) => `Saiu de ${count} de ${total} espaços de trabalho`,
+            archivedWorkspacesTitle: (count: number, total: number) => `Arquivou ${count} de ${total} espaços de trabalho`,
+            archiveWorkspacesFailed: 'Você não pode arquivar espaços de trabalho que não são seus ou que já estão arquivados. Verifique isso e tente novamente.',
+            exportedMembersWorkspacesTitle: (count: number, total: number) => `Membros exportados de ${count} de ${total} espaços de trabalho`,
+            exportMembersFailed: 'Você não pode exportar membros de espaços de trabalho em que não pode gerenciar membros. Confira esses casos e tente novamente.',
         },
         createdForClient: {
             title: 'Você criou um espaço de trabalho para seu cliente!',
@@ -8406,6 +8441,7 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
             cardAdmins: 'Administradores de cartões',
             peopleAdmins: 'Administradores de pessoas',
             paymentsAdmins: 'Administradores de pagamentos',
+            integrationAdmins: 'Administradores de integrações',
             members: 'Membros',
             workArrangement: 'Arranjo de trabalho',
             officeBased: 'Baseado em escritório',
@@ -8434,13 +8470,6 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
             newRolesBanner: {
                 title: 'Novos cargos disponíveis',
                 subtitle: '<label-text>Dê aos membros apenas o acesso de que precisam com os novos papéis <strong>Apenas aprovar</strong> e <strong>Convidado</strong>.</label-text>',
-            },
-            memberDetailsPage: {
-                memberDetails: 'Detalhes do membro',
-                workflow: 'Fluxo de trabalho',
-                expenseDetails: 'Detalhes da despesa',
-                addAName: 'Adicionar um nome',
-                bankAccountEndingIn: ({lastFour}: {lastFour: string}) => `Termina em ${lastFour}`,
             },
         },
         card: {
@@ -8571,6 +8600,9 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
             errorODIntegration: (oldDotPolicyConnectionsURL: string) =>
                 `Há um erro em uma conexão configurada no Expensify Classic. [Acesse o Expensify Classic para corrigir esse problema.](${oldDotPolicyConnectionsURL})`,
             goToODToSettings: 'Vá para o Expensify Classic para gerenciar suas configurações.',
+            errorODIntegrationNonAdmin:
+                'Há um erro com uma conexão configurada no Expensify Classic. Entre em contato com um administrador do espaço de trabalho para corrigir este problema.',
+            goToODToSettingsNonAdmin: 'Esta conexão é gerenciada no Expensify Classic. Entre em contato com um administrador do espaço de trabalho para gerenciar suas configurações.',
             integrationWaitlist: {
                 comingSoon: 'Em breve',
                 joinWaitlist: 'Entrar na lista de espera',
@@ -10215,7 +10247,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                 describeRulePlaceholder: 'Bloquear todos os gastos acima de $2.000',
                 selectTemplateOrDescribe: 'Selecione um modelo ou descreva uma regra para continuar',
                 describe: 'Descrever',
-                describeRule: 'Descreva sua regra em linguagem simples e o Concierge criará a regra para você',
+                describeRule: 'Descreva sua regra e deixe o Concierge criar a regra para você',
                 describeRuleInputLabel: 'Descreva a regra',
                 promptErrors: {
                     unsupported: 'Essa regra ainda não tem suporte — estamos trabalhando nisso. Tente uma regra diferente por enquanto.',
@@ -10964,6 +10996,43 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             enableNewAccountsTitle: 'Ativar novas contas importadas',
             enableNewAccountsDescription: 'Novas contas do COUNT estarão disponíveis como categorias.',
             tagGroupsImport: 'Grupos de tags COUNT que você ativar serão importados como tags',
+            exportDescription: 'Configure como os dados do Expensify são exportados para o COUNT.',
+            exportReimbursable: {
+                label: 'Exportar despesas reembolsáveis como',
+                value: 'Faturas de fornecedor',
+            },
+            exportDate: {
+                label: 'Data da fatura do fornecedor',
+                description: 'Use esta data ao exportar relatórios para o COUNT.',
+                values: {
+                    LAST_EXPENSE: {
+                        label: 'Data da última despesa',
+                        description: 'Data da despesa mais recente no relatório.',
+                    },
+                    REPORT_EXPORTED: {
+                        label: 'Data de exportação',
+                        description: 'Data em que o relatório foi exportado para o COUNT.',
+                    },
+                    REPORT_SUBMITTED: {
+                        label: 'Data de envio',
+                        description: 'Data em que o relatório foi enviado para aprovação.',
+                    },
+                },
+            },
+            defaultCompanyCardVendor: {
+                label: 'Fornecedor padrão para todos os cartões da empresa',
+                description: 'Escolha um fornecedor padrão do COUNT para despesas que não sejam correspondidas automaticamente.',
+            },
+            companyCardAccount: {
+                label: 'Conta de cartão corporativo',
+                description: 'Escolha para onde exportar as transações do cartão corporativo.',
+            },
+            noVendorsFound: 'Nenhum fornecedor encontrado',
+            noVendorsFoundDescription: 'Adicione fornecedores no COUNT e sincronize a conexão novamente',
+            noAccountsFound: 'Nenhuma conta encontrada',
+            noAccountsFoundDescription: 'Adicione contas bancárias ou de cartão de crédito no COUNT e sincronize a conexão novamente',
+            cardFeedsWithBankFeed:
+                'Ative os feeds de cartão corporativo que já têm um feed bancário no COUNT. As despesas deles são exportadas como recibos de despesa, e as demais como transações.',
         },
     },
     getAssistancePage: {
@@ -11960,7 +12029,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             },
             describeSearch: {
                 title: 'Descreva sua pesquisa',
-                description: 'Descreva em inglês simples quais despesas você quer ver e nós aplicaremos os filtros certos automaticamente.',
+                description: 'Descreva quais despesas você quer ver e vamos aplicar os filtros certos automaticamente.',
                 inputLabel: 'Descreva sua pesquisa',
                 buttonText: 'Aplicar',
             },
@@ -12243,6 +12312,18 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             updateExisting: 'Atualizar existente',
         },
         chartValueUnavailable: 'Indisponível',
+        mergeReportsSuggestion: {
+            title: 'Mesclar estes relatórios em vez disso?',
+            description: 'Você está movendo todas as despesas deste relatório para outro. Mesclar faz isso em uma única etapa.',
+            findMergeReports: 'Da próxima vez, vá em Gastos > Relatórios, selecione os dois relatórios e escolha Mesclar relatórios.',
+            deletesEmptyReport: 'A mesclagem também exclui o relatório vazio.',
+            justMove: 'Apenas mova',
+            mergeReports: 'Mesclar relatórios',
+            destinationUnavailableTitle: 'Relatório indisponível',
+            destinationUnavailableDescription: 'O relatório selecionado não está mais disponível. Escolha outro relatório para mover suas despesas.',
+            mergeBlockedTitle: 'Não foi possível mesclar os relatórios',
+            mergeBlockedDescription: 'Os relatórios ou a seleção de despesas mudaram, por isso não é mais possível mesclar os relatórios.',
+        },
     },
     genericErrorPage: {
         title: 'Opa, algo deu errado!',

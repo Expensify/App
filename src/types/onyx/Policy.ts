@@ -3900,6 +3900,11 @@ type CountAccount = {
     id: string;
 
     name: string;
+
+    isActive?: boolean;
+
+    /** Whether the account is a real bank, cash or card account, as opposed to a ledger-only account */
+    isPhysicalAccount?: boolean;
 };
 
 /**
@@ -3909,6 +3914,9 @@ type CountVendor = {
     id: string;
 
     name: string;
+
+    /** Whether the vendor is active. The backend only accepts active vendors */
+    isActive: boolean;
 };
 
 /**
@@ -3950,6 +3958,37 @@ type CountCoding = {
 type CountCodingFieldMappingsOfflineFeedbackKey = `${typeof CONST.COUNT_CONFIG.FIELD_MAPPING_PREFIX}${string}`;
 
 /**
+ * Which date the bills exported to COUNT carry.
+ */
+type CountExportDate = ValueOf<typeof CONST.COUNT_EXPORT_DATE>;
+
+/**
+ * Export configuration for COUNT.
+ */
+type CountExport = {
+    /** Email of the workspace admin who exports reports. Unset means the workspace owner */
+    exporter: string;
+
+    /** Defaults to LAST_EXPENSE when unset */
+    exportDate: CountExportDate;
+
+    /** The COUNT vendor that company card expenses fall back to when vendor matching finds none */
+    defaultVendorID: string;
+
+    /** The COUNT account that company card expenses export to */
+    creditCardAccountID: string;
+
+    /**
+     * Whether each company card feed already has a bank feed in COUNT, keyed by feed. Expenses from those feeds export
+     * as expense receipts, and the rest as transactions. Off when unset.
+     */
+    cardHasFeed: Record<CardFeedWithNumber, boolean>;
+};
+
+/** Offline feedback key for a company card feed's bank feed toggle */
+type CountExportCardHasFeedOfflineFeedbackKey = `${typeof CONST.COUNT_CONFIG.CARD_HAS_FEED_PREFIX}${string}`;
+
+/**
  * Automatic synchronization settings for COUNT.
  */
 type CountAutoSync = {
@@ -3968,6 +4007,8 @@ type CountConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         coding?: CountCoding;
 
+        export?: CountExport;
+
         /** Auto-sync settings, which the Advanced page adds in a later release */
         autoSync?: CountAutoSync;
 
@@ -3976,7 +4017,7 @@ type CountConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         errorFields?: OnyxCommon.ErrorFields;
     },
-    CountCodingFieldMappingsOfflineFeedbackKey
+    CountCodingFieldMappingsOfflineFeedbackKey | CountExportCardHasFeedOfflineFeedbackKey | keyof CountExport
 >;
 
 /** State of integration connection */
@@ -4990,6 +5031,10 @@ export type {
     CountConnectionsConfig,
     CountMappingValue,
     CountTagGroup,
+    CountExport,
+    CountExportDate,
+    CountAccount,
+    CountVendor,
 };
 
 /**
