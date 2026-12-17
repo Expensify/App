@@ -110,7 +110,6 @@ function DropdownButton({label, value, medium = false, labelStyle, innerStyles, 
                                 removeBorderRadius={CONST.BUTTON_REMOVE_BORDER_RADIUS.LEFT}
                                 innerStyles={[styles.pl0, styles.pr0half, styles.filterDropDownCloseIcon]}
                                 onPress={onClosePress}
-                                accessibilityLabel={translate('workspace.common.clearFilter')}
                             >
                                 <Icon
                                     src={icons.Close}
